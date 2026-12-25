@@ -430,7 +430,7 @@ pub async fn customer_of(tx: &mut TenantTx, id: Uuid) -> Result<Option<Uuid>, Er
 // ---------------------------------------------------------------------------------------
 // Read models
 
-/// A pickup point as chosen in the carrier's widget (snapshot).
+/// The chosen pickup point (snapshot).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct PickupPoint {
@@ -442,6 +442,9 @@ pub struct PickupPoint {
     pub zip: String,
     /// ISO 3166-1 alpha-2, upper case.
     pub country: String,
+    /// Whether the point takes cash on delivery; missing where the carrier does not say.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub takes_cash: Option<bool>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]

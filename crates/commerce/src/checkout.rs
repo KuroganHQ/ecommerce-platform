@@ -53,7 +53,7 @@ use crate::orders::{self, MethodSnapshot, OrderView, PickupPoint};
 use crate::payments::{self, MethodKind, Payments};
 use crate::pricing::cart::{CartInput, ChargeKind, PricedCart, price_cart};
 use crate::promotions::coupons;
-use crate::shipping::{self, Carrier, ShippingMethod};
+use crate::shipping::{self, Carrier, Pickup, ShippingMethod};
 use crate::staff::normalize_email;
 use crate::storefront::{self, Context, PlatformLink, messages};
 use crate::tax;
@@ -136,9 +136,24 @@ pub enum Details {
 #[serde(deny_unknown_fields)]
 pub struct ShippingInput {
     pub method_id: Uuid,
-    /// Required for pickup-point carriers: the widget's selection.
+    /// Required for a method with `needs_pickup_point`.
     #[serde(default)]
     pub pickup_point: Option<PickupPoint>,
+}
+
+#[derive(Debug, Clone)]
+pub enum PointCheck {
+    Country(String),
+    Listed(PickupPoint),
+}
+
+impl PointCheck {
+    fn country(&self) -> &str {
+        match self {
+            Self::Country(country) => country,
+            Self::Listed(point) => &point.country,
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
@@ -232,6 +247,7 @@ pub(crate) fn clean_pickup(p: &PickupPoint) -> Result<PickupPoint, Error> {
         city: text(&p.city, 100)?,
         zip: text(&p.zip, 20)?,
         country,
+        takes_cash: None,
     })
 }
 
@@ -257,6 +273,11 @@ impl State {
     fn ship_to(&self) -> Option<&str> {
         let address = self.shipping.as_ref().or(self.billing.as_ref())?;
         Some(&address.country)
+    }
+
+    fn has_phone(&self) -> bool {
+        let address = self.shipping.as_ref().or(self.billing.as_ref());
+        self.phone.is_some() || address.is_some_and(|a| a.phone.is_some())
     }
 }
 
@@ -488,7 +509,7 @@ pub async fn set_shipping(
     ctx: &Context,
     cart: &cart::CartRef,
     input: &ShippingInput,
-    confirmed_country: Option<&str>,
+    check: Option<&PointCheck>,
 ) -> Result<(), Error> {
     let st = state(tx, cart.id).await?;
     let method = offered_method(tx, ctx, input.method_id, st.ship_to())
@@ -506,7 +527,13 @@ pub async fn set_shipping(
                 "choose a pickup point for this method",
             )
         })?;
-        let p = clean_pickup(p)?;
+        let mut p = match check {
+            Some(PointCheck::Listed(listed)) => listed.clone(),
+            Some(PointCheck::Country(_)) | None => clean_pickup(p)?,
+        };
+        if method.carrier.pickup() == Pickup::GlsList {
+            p.takes_cash.get_or_insert(false);
+        }
         if !ship_to_countries(tx, ctx).await?.contains(&p.country) {
             return Err(invalid(
                 "ship_to_not_allowed",
@@ -526,8 +553,8 @@ pub async fn set_shipping(
         cart.id,
         method.id,
         pickup.as_ref().map(to_json).transpose()?,
-        method.cod_allowed,
-        confirmed_country.filter(|_| pickup.is_some())
+        cash_refusal(ctx, Some(&method), pickup.as_ref()).is_none(),
+        check.filter(|_| pickup.is_some()).map(PointCheck::country)
     )
     .execute(&mut **tx)
     .await?;
@@ -553,11 +580,10 @@ pub async fn set_payment(
             "this payment method is not offered",
         ));
     }
-    if input.method.is_cod() && !method.as_ref().is_some_and(|m| m.cod_allowed) {
-        return Err(invalid(
-            "cod_not_allowed",
-            "cash on delivery is not possible with this shipping method",
-        ));
+    if input.method.is_cod()
+        && let Some((code, detail)) = cash_refusal(ctx, method.as_ref(), st.pickup_point.as_ref())
+    {
+        return Err(invalid(code, detail));
     }
     sqlx::query!(
         "UPDATE carts SET payment_method = $2, updated_at = now() WHERE id = $1",
@@ -567,6 +593,89 @@ pub async fn set_payment(
     .execute(&mut **tx)
     .await?;
     cart::touch(tx, cart.id).await
+}
+
+fn cash_refusal(
+    ctx: &Context,
+    method: Option<&ShippingMethod>,
+    point: Option<&PickupPoint>,
+) -> Option<(&'static str, &'static str)> {
+    let Some(method) = method.filter(|m| m.cod_allowed) else {
+        return Some((
+            "cod_not_allowed",
+            "cash on delivery is not possible with this shipping method",
+        ));
+    };
+    let point = point?;
+    let currency = ctx.market.currency.code();
+    let collects =
+        CarrierKind::of(method.carrier).is_none_or(|c| c.collects(&point.country, currency));
+    (point.takes_cash == Some(false) || !collects).then_some((
+        "cod_not_at_this_point",
+        "this pickup point takes no cash on delivery",
+    ))
+}
+
+pub async fn check_point_search(
+    tx: &mut TenantTx,
+    ctx: &Context,
+    method_id: Uuid,
+    country: &str,
+) -> Result<(), Error> {
+    let method = offered_method(tx, ctx, method_id, Some(country))
+        .await?
+        .ok_or_else(|| {
+            invalid(
+                "unknown_shipping_method",
+                "this shipping method is not offered",
+            )
+        })?;
+    if method.carrier.pickup() != Pickup::GlsList {
+        return Err(invalid(
+            "no_point_list",
+            "this shipping method has no list of pickup points",
+        ));
+    }
+    if !ship_to_countries(tx, ctx)
+        .await?
+        .iter()
+        .any(|c| c == country)
+    {
+        return Err(invalid(
+            "ship_to_not_allowed",
+            "the market does not ship to this country",
+        ));
+    }
+    Ok(())
+}
+
+pub async fn listed_point(
+    tx: &mut TenantTx,
+    ctx: &Context,
+    cart_id: Uuid,
+) -> Result<Option<PickupPoint>, Error> {
+    let st = state(tx, cart_id).await?;
+    let method = selected_shipping(tx, ctx, &st).await?;
+    Ok(st
+        .pickup_point
+        .filter(|_| method.is_some_and(|m| m.carrier.pickup() == Pickup::GlsList)))
+}
+
+pub async fn refresh_point_keeping_version(
+    tx: &mut TenantTx,
+    cart_id: Uuid,
+    point: &PickupPoint,
+) -> Result<(), Error> {
+    sqlx::query!(
+        "UPDATE carts SET pickup_point = $2
+         WHERE id = $1 AND status = 'open' AND pickup_point->>'id' = $3",
+        cart_id,
+        to_json(point)?,
+        point.id
+    )
+    .execute(&mut **tx)
+    .await?;
+    Ok(())
 }
 
 async fn selected_shipping(
@@ -618,8 +727,10 @@ pub struct ShippingOption {
     pub price: Option<MoneyView>,
     pub cod_allowed: bool,
     pub cod_fee: MoneyView,
-    /// Pickup-point carriers: the widget to choose the point with.
+    /// A pickup point has to be chosen: from our list with `has_point_list`, else in the widget.
     pub needs_pickup_point: bool,
+    /// The points are searched with `/checkout/pickup-points`.
+    pub has_point_list: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
@@ -677,7 +788,7 @@ pub struct CheckoutView {
     pub totals: Totals,
     pub legal: Legal,
     /// What is still missing before the order can be placed (`email`, `billing_address`,
-    /// `shipping_method`, `pickup_point`, `payment_method`, `cart_unavailable`).
+    /// `shipping_method`, `pickup_point`, `phone`, `payment_method`, `cart_unavailable`).
     pub missing: Vec<String>,
 }
 
@@ -806,6 +917,7 @@ pub async fn view(
                 cod_allowed: m.cod_allowed,
                 cod_fee: ctx.money(c.fee(m.cod_fee_minor)?),
                 needs_pickup_point: m.carrier.needs_pickup_point(),
+                has_point_list: m.carrier.pickup() == Pickup::GlsList,
             })
         })
         .collect::<Result<_, Error>>()?;
@@ -825,7 +937,8 @@ pub async fn view(
             name: payment_name(ctx, &m),
             ways: (!ways.is_empty()).then(|| ways.join(", ")),
             fee: ctx.money(if m.kind.is_cod() { cod_fee } else { 0 }),
-            selectable: !m.kind.is_cod() || c.method.as_ref().is_some_and(|s| s.cod_allowed),
+            selectable: !m.kind.is_cod()
+                || cash_refusal(ctx, c.method.as_ref(), st.pickup_point.as_ref()).is_none(),
         });
     }
     let mut missing = Vec::new();
@@ -842,6 +955,9 @@ pub async fn view(
         }
         Some(_) if c.shipping_minor.is_none() => missing.push("shipping_method"),
         Some(_) => {}
+    }
+    if c.method.as_ref().is_some_and(|m| m.carrier.needs_phone()) && !st.has_phone() {
+        missing.push("phone");
     }
     if st.payment_method.is_none() {
         missing.push("payment_method");
@@ -1126,11 +1242,16 @@ async fn place(
             ));
         }
     }
-    if kind.is_cod() && !method.cod_allowed {
-        return Err(conflict(
-            "cod_not_allowed",
-            "cash on delivery is not possible with this shipping method",
+    if method.carrier.needs_phone() && !st.has_phone() {
+        return Err(invalid(
+            "phone_required",
+            "the carrier needs a phone number for this delivery",
         ));
+    }
+    if kind.is_cod()
+        && let Some((code, detail)) = cash_refusal(ctx, Some(&method), st.pickup_point.as_ref())
+    {
+        return Err(conflict(code, detail));
     }
     let shipping_minor = c.shipping_minor.ok_or_else(|| {
         conflict(

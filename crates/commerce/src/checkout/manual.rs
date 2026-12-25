@@ -6,8 +6,8 @@ use utoipa::ToSchema;
 use uuid::Uuid;
 
 use super::{
-    AddressesInput, CheckoutView, ContactInput, PaymentInput, PlacedBy, Placing, Settings,
-    ShippingInput, VatCheck, conflict, place, set_addresses, set_contact, set_payment,
+    AddressesInput, CheckoutView, ContactInput, PaymentInput, PlacedBy, Placing, PointCheck,
+    Settings, ShippingInput, VatCheck, conflict, place, set_addresses, set_contact, set_payment,
     set_shipping, state, store_vies_answer, vat_number_to_check, view,
 };
 use crate::cart::{self, CartRef, NewLine};
@@ -71,7 +71,7 @@ pub struct CreatedOrder {
 
 #[derive(Debug, Clone, Default)]
 pub struct Answers {
-    pub pickup_country: Option<String>,
+    pub point: Option<PointCheck>,
     pub vies: Option<(String, ViesStatus)>,
 }
 
@@ -128,8 +128,7 @@ async fn build(
         set_addresses(tx, ctx, &cart, addresses).await?;
     }
     if let Some(shipping) = &order.shipping {
-        let country = answers.pickup_country.as_deref();
-        set_shipping(tx, ctx, &cart, shipping, country).await?;
+        set_shipping(tx, ctx, &cart, shipping, answers.point.as_ref()).await?;
     }
     if let Some((number, status)) = &answers.vies {
         store_vies_answer(tx, cart.id, number, *status).await?;

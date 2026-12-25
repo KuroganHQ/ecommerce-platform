@@ -4,7 +4,9 @@ use std::time::Duration;
 
 use axum::extract::Path;
 use axum::http::StatusCode;
-use commerce::pickup_points::{Found, ListedPoint, Lookup, PickupPoints, PointKind, Timing};
+use commerce::pickup_points::{
+    Found, ListedPoint, Lookup, OpeningTime, PickupPoints, PointKind, Timing,
+};
 use platform::Error;
 use serde_json::{Value, json};
 
@@ -178,12 +180,8 @@ async fn answers_twenty_points_and_the_number_of_all() {
 #[tokio::test]
 async fn a_point_has_its_kind_hours_and_whether_it_takes_cash() {
     let points = Server::start().await.points(Timing::default());
-    let Lookup::Known(ListedPoint {
-        place,
-        kind,
-        takes_cash,
-        hours,
-    }) = points.find("CZ", "CZ10000-PSHOP901").await
+    let Lookup::Known(ListedPoint { place, kind, hours }) =
+        points.find("CZ", "CZ10000-PSHOP901").await
     else {
         panic!("not found");
     };
@@ -197,12 +195,15 @@ async fn a_point_has_its_kind_hours_and_whether_it_takes_cash() {
         ],
         ["Vzorová trafika", "Vzorová 45", "10000", "Praha", "CZ"]
     );
-    assert_eq!((kind, takes_cash), (PointKind::Shop, true));
+    assert_eq!((kind, place.takes_cash), (PointKind::Shop, Some(true)));
     let hours: Vec<_> = hours
         .iter()
         .map(|h| (h.first_day, h.last_day, h.times.clone()))
         .collect();
-    let time = |a: &str, b: &str| (a.to_owned(), b.to_owned());
+    let time = |from: &str, to: &str| OpeningTime {
+        from: from.to_owned(),
+        to: to.to_owned(),
+    };
     assert_eq!(
         hours,
         [
@@ -212,7 +213,10 @@ async fn a_point_has_its_kind_hours_and_whether_it_takes_cash() {
     );
     let found = points.search("SK", "Medzev").await.unwrap();
     let open = &found.points[0];
-    assert_eq!((open.kind, open.takes_cash), (PointKind::Box, false));
+    assert_eq!(
+        (open.kind, open.place.takes_cash),
+        (PointKind::Box, Some(false))
+    );
     assert_eq!(open.hours.len(), 1);
     assert_eq!(open.hours[0].times, [time("00:00", "24:00")]);
 }
@@ -488,7 +492,11 @@ async fn reads_a_break_in_both_orders_gls_writes() {
         .hours
         .iter()
         .map(|h| {
-            let times: Vec<_> = h.times.iter().map(|(a, b)| format!("{a}-{b}")).collect();
+            let times: Vec<_> = h
+                .times
+                .iter()
+                .map(|t| format!("{}-{}", t.from, t.to))
+                .collect();
             (h.first_day, h.last_day, times.join(" "))
         })
         .collect();

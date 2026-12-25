@@ -74,7 +74,8 @@ export function problemText(error: unknown) {
   if (!(error instanceof ApiError)) return errorMessage(error);
   const label = labelProblemOf(error);
   const value = error.field ?? "–";
-  if (label) return t(`errors.${label}`, { parcel: value, limit: value, number: value });
+  if (label)
+    return t(`errors.${label}`, { parcel: value, limit: value, number: value, point: value });
   return error.detail ?? errorMessage(error);
 }
 

@@ -198,7 +198,8 @@ pub(crate) async fn announce(
     let address_id = match method {
         Carrier::PacketaPickup => req
             .pickup_point
-            .clone()
+            .as_ref()
+            .map(|point| point.id.clone())
             .ok_or_else(|| super::rejected(NAME, "the order has no pickup point"))?,
         _ => home_carrier(&req.country)
             .ok_or_else(|| super::rejected(NAME, format!("no home delivery to {}", req.country)))?

@@ -2,10 +2,11 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use platform::Error;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use serde_json::value::RawValue;
 use tokio::sync::{Mutex, watch};
+use utoipa::ToSchema;
 
 use crate::carriers::{read_capped, unavailable};
 use crate::checkout::clean_pickup;
@@ -17,30 +18,41 @@ const COUNTRIES: [&str; 3] = ["CZ", "SK", "HU"];
 const MAX_FILE_BYTES: usize = 16 * 1024 * 1024;
 const SHOWN: usize = 20;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
 pub enum PointKind {
     Shop,
     Box,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct OpeningHours {
-    pub first_day: u8,
-    pub last_day: u8,
-    pub times: Vec<(String, String)>,
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
+pub struct OpeningTime {
+    pub from: String,
+    pub to: String,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
+pub struct OpeningHours {
+    /// 1 is Monday.
+    pub first_day: u8,
+    pub last_day: u8,
+    pub times: Vec<OpeningTime>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
 pub struct ListedPoint {
+    #[serde(flatten)]
     pub place: PickupPoint,
     pub kind: PointKind,
-    pub takes_cash: bool,
     pub hours: Vec<OpeningHours>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
+#[schema(as = FoundPoints)]
 pub struct Found {
+    /// All points found, of which `points` has the first 20.
     pub total: usize,
+    /// No point has the postcode asked for; these are the nearest ones.
     pub nearby: bool,
     pub points: Vec<ListedPoint>,
 }
@@ -287,16 +299,18 @@ struct Entry {
 impl Entry {
     fn new(record: Record, country: &str) -> Option<Self> {
         let takes_cash = record.has("acceptsCash");
-        let place = clean_pickup(&PickupPoint {
+        let mut place = clean_pickup(&PickupPoint {
             id: record.id,
             name: record.name,
             street: record.contact.address,
             city: record.contact.city,
             zip: record.contact.zip.replace(' ', ""),
             country: record.contact.country,
+            takes_cash: None,
         })
         .ok()
         .filter(|place| place.country == country)?;
+        place.takes_cash = Some(takes_cash);
         let town = words(&place.city);
         let mut all = town.clone();
         all.extend(words(&place.name));
@@ -311,7 +325,6 @@ impl Entry {
                     RecordKind::Shop => PointKind::Shop,
                     RecordKind::Box => PointKind::Box,
                 },
-                takes_cash,
                 hours: opening_hours(&record.hours),
             },
         })
@@ -333,25 +346,31 @@ impl Entry {
     }
 }
 
-fn day(row: &Value) -> Option<(u8, Vec<(String, String)>)> {
+fn day(row: &Value) -> Option<(u8, Vec<OpeningTime>)> {
     let row = row.as_array()?;
     let day = u8::try_from(row.first()?.as_u64()?).ok()?;
     let times: Option<Vec<&str>> = row[1..]
         .iter()
         .map(|t| t.as_str().filter(|t| is_time(t)))
         .collect();
-    let mut times = times?;
-    match times.len() {
-        2 => {}
-        4 => times.sort_unstable(),
+    let spans = match times?[..] {
+        [open, close] => vec![(open, close)],
+        [open, close, pause, resume] if open < pause && pause < resume && resume < close => {
+            vec![(open, pause), (resume, close)]
+        }
+        [open, close, again, end] if open < close && close <= again && again < end => {
+            vec![(open, close), (again, end)]
+        }
+        [open, close, _, _] => vec![(open, close)],
         _ => return None,
-    }
-    let times: Vec<_> = times
-        .as_chunks()
-        .0
-        .iter()
-        .filter(|[from, to]| from != to)
-        .map(|[from, to]| ((*from).to_owned(), (*to).to_owned()))
+    };
+    let times: Vec<_> = spans
+        .into_iter()
+        .filter(|(from, to)| from != to)
+        .map(|(from, to)| OpeningTime {
+            from: from.to_owned(),
+            to: to.to_owned(),
+        })
         .collect();
     if times.is_empty() {
         return None;

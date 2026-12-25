@@ -26,6 +26,7 @@ use uuid::Uuid;
 use crate::content::legal::LegalEntity;
 use crate::modules::accounts::{self, refused};
 use crate::money::Currency;
+use crate::orders::PickupPoint;
 use crate::pickup_points::{PickupPoints, Timing};
 use crate::shipping;
 
@@ -295,8 +296,7 @@ pub struct ShipmentRequest {
     pub postal_code: String,
     /// ISO alpha-2.
     pub country: String,
-    /// Packeta pickup point id (pickup delivery).
-    pub pickup_point: Option<String>,
+    pub pickup_point: Option<PickupPoint>,
     /// Cash on delivery amount (minor units, order currency).
     pub cod_minor: Option<i64>,
     pub value_minor: i64,

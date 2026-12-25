@@ -281,10 +281,9 @@ async fn shipment_request(
         country: a.country,
         pickup_point: o
             .pickup_point
-            .as_ref()
-            .and_then(|p| p.get("id"))
-            .and_then(Value::as_str)
-            .map(str::to_owned),
+            .map(serde_json::from_value)
+            .transpose()
+            .map_err(|e| Error::Internal(format!("stored pickup point: {e}")))?,
         cod_minor: (o.payment_method == "cod" && !settled).then_some(o.total_minor),
         value_minor: o.total_minor,
         currency: o.currency,

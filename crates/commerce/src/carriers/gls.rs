@@ -13,6 +13,7 @@ use super::{
     ShipmentRequest, TIMEOUT, Tracked,
 };
 use crate::money::Currency;
+use crate::pickup_points::Lookup;
 use crate::shipping::Carrier;
 
 const NAME: &str = "GLS";
@@ -231,10 +232,10 @@ pub(crate) fn cash_currency(to: &str) -> &'static str {
     }
 }
 
-fn cash(from: &str, to: &str, sent: &str, minor: i64) -> Result<Value, Error> {
+fn cash(from: &str, to: &str, to_point: bool, sent: &str, minor: i64) -> Result<Value, Error> {
     let currency = cash_currency(to);
     let (max, limit) = match (from, currency) {
-        ("HU", "HUF") => (200_000_000, "2\u{a0}000\u{a0}000 HUF"),
+        ("HU", "HUF") if !to_point => (200_000_000, "2\u{a0}000\u{a0}000 HUF"),
         (_, "HUF") => (49_999_500, "499\u{a0}995 HUF"),
         (_, "EUR") => (265_550, "2\u{a0}655,50 EUR"),
         _ => (6_000_000, "60\u{a0}000 CZK"),
@@ -266,6 +267,22 @@ pub(crate) async fn announce(
         let detail = format!("no delivery to {}", req.country);
         return Err(super::rejected(NAME, detail));
     }
+    let point = req.pickup_point.as_ref();
+    if let (Some(point), Some(points)) = (point, &c.gls_points)
+        && points.find(&point.country, &point.id).await == Lookup::Gone
+    {
+        let which = format!("{}, {}, {}", point.name, point.street, point.city);
+        return Err(Error::Field {
+            code: "pickup_point_closed",
+            detail: "GLS: this pickup point no longer takes parcels".into(),
+            field: which.chars().take(150).collect(),
+        });
+    }
+    let to = match point {
+        Some(p) => [&p.street, &p.city, &p.zip, &p.country],
+        None => [&req.street, &req.city, &req.postal_code, &req.country],
+    };
+    let services = point.map(|p| json!({"Code": "PSD", "PSDParameter": {"StringValue": p.id}}));
     let from = &req.sender;
     if [&from.street, &from.city, &from.postal_code, &from.country]
         .into_iter()
@@ -291,12 +308,18 @@ pub(crate) async fn announce(
                 [&from.street, &from.city, &from.postal_code, &from.country],
                 &from.phone, &from.email),
             "DeliveryAddress": address(name, &req.recipient_name,
-                [&req.street, &req.city, &req.postal_code, &req.country],
+                to.map(String::as_str),
                 req.phone.as_deref().unwrap_or_default(), &req.email),
-            "ServiceList": [],
+            "ServiceList": services.as_slice(),
     });
     if let Some(minor) = req.cod_minor {
-        parcel["CODAmount"] = cash(s.get(COUNTRY), &req.country, &req.currency, minor)?;
+        parcel["CODAmount"] = cash(
+            s.get(COUNTRY),
+            &req.country,
+            point.is_some(),
+            &req.currency,
+            minor,
+        )?;
         parcel["CODCurrency"] = json!(req.currency);
         parcel["CODReference"] = json!(req.reference);
     }
@@ -491,11 +514,11 @@ mod tests {
             ("SK", "HU", "HUF", 49_999_549, 499_995.0),
             ("HU", "HU", "HUF", 200_000_049, 2_000_000.0),
         ] {
-            let at = |minor| cash(from, to, currency, minor);
+            let at = |minor| cash(from, to, false, currency, minor);
             assert_eq!(at(most).unwrap().as_f64(), Some(sent), "{from} {to}");
             assert_eq!(at(most + 1).unwrap_err().code(), "cod_over_limit");
             assert_eq!(
-                cash(from, to, "PLN", 100).unwrap_err().code(),
+                cash(from, to, false, "PLN", 100).unwrap_err().code(),
                 "cod_currency_refused"
             );
         }

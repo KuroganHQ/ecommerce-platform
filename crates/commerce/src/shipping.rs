@@ -35,6 +35,13 @@ pub enum Carrier {
     PersonalPickup,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Pickup {
+    None,
+    PacketaWidget,
+    GlsList,
+}
+
 impl Carrier {
     pub fn as_str(self) -> &'static str {
         match self {
@@ -59,9 +66,27 @@ impl Carrier {
         })
     }
 
-    /// The parcel goes to a pickup point chosen in the carrier's widget.
+    pub fn pickup(self) -> Pickup {
+        match self {
+            Self::PacketaPickup => Pickup::PacketaWidget,
+            Self::GlsPoint => Pickup::GlsList,
+            Self::PacketaHome | Self::Ppl | Self::GlsAddress | Self::PersonalPickup => Pickup::None,
+        }
+    }
+
     pub fn needs_pickup_point(self) -> bool {
-        matches!(self, Self::PacketaPickup | Self::GlsPoint)
+        self.pickup() != Pickup::None
+    }
+
+    pub fn needs_phone(self) -> bool {
+        match self {
+            Self::GlsPoint => true,
+            Self::PacketaPickup
+            | Self::PacketaHome
+            | Self::Ppl
+            | Self::GlsAddress
+            | Self::PersonalPickup => false,
+        }
     }
 }
 

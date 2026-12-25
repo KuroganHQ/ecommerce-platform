@@ -778,6 +778,7 @@ export const en = {
     packeta_home: "Packeta – home delivery",
     ppl: "PPL",
     gls_address: "GLS – home delivery",
+    gls_point: "GLS – pickup point or box",
     personal_pickup: "Personal pickup",
   },
   payments: {
@@ -2178,6 +2179,8 @@ export const en = {
     carrier_too_busy: "The carrier got too many requests. Wait five minutes and try again.",
     cod_currency_refused:
       "Cash on delivery has to be in the currency of the country the parcel goes to. This order cannot go with cash on delivery.",
+    pickup_point_closed:
+      "The pickup point {{point}} no longer takes parcels. Agree on another one with the customer, cancel this order and create a new one.",
     cod_over_limit:
       "The carrier collects at most {{limit}} in cash. Agree on another payment with the customer.",
     carrier_login_refused:

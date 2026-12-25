@@ -781,6 +781,7 @@ export const sk: Dictionary = {
     packeta_home: "Zásilkovna (Packeta) – na adresu",
     ppl: "PPL",
     gls_address: "GLS – na adresu",
+    gls_point: "GLS – výdajné miesto alebo box",
     personal_pickup: "Osobný odber",
   },
   payments: {
@@ -2177,6 +2178,8 @@ export const sk: Dictionary = {
       "Dopravca dostal príliš veľa požiadaviek. Počkajte päť minút a skúste to znova.",
     cod_currency_refused:
       "Dobierka musí byť v mene krajiny, kam balík ide. Túto objednávku na dobierku poslať nejde.",
+    pickup_point_closed:
+      "Výdajné miesto {{point}} už neprijíma balíky. Dohodnite sa so zákazníkom na inom, túto objednávku zrušte a vytvorte novú.",
     cod_over_limit:
       "Dopravca vyberie na dobierku najviac {{limit}}. Dohodnite sa so zákazníkom na inej platbe.",
     carrier_login_refused: "Dopravca odmietol prihlásenie. Opravte účet v nastaveniach dopravcov.",

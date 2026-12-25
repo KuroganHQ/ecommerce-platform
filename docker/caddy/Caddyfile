@@ -53,6 +53,9 @@ http://mocks.localhost {
 	handle /ppl/_shipments/* {
 		reverse_proxy mocks:4010
 	}
+	handle /gls-points/* {
+		reverse_proxy mocks:4010
+	}
 	handle /ads/* {
 		reverse_proxy mocks:4010
 	}
