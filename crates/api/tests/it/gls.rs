@@ -18,6 +18,7 @@ use crate::{manual_orders, order_edits};
 const PREPARE: &str = "PrepareLabels";
 const PRINT: &str = "GetPrintedLabels";
 const DELETE: &str = "DeleteLabels";
+const STATUSES: &str = "GetParcelStatuses";
 
 #[derive(Clone)]
 enum Next {
@@ -38,6 +39,7 @@ struct Gls {
     next: HashMap<&'static str, Next>,
     calls: Vec<(String, Value)>,
     last_id: i64,
+    statuses: Value,
 }
 
 impl Gls {
@@ -80,6 +82,8 @@ impl Gls {
                 Some(_) => json!({"SuccessfullyDeletedList": [{"ParcelId": id}],
                                   "DeleteLabelsErrorList": []}),
             },
+            STATUSES => json!({"ParcelNumber": body["ParcelNumber"], "GetParcelStatusErrors": [],
+                               "ParcelStatusList": self.statuses}),
             other => panic!("{other} is not a method we call"),
         }
     }
@@ -427,10 +431,6 @@ async fn what_gls_cannot_take_is_refused_and_can_be_put_right(db: PgPool) {
         .await;
     assert_eq!(code(&c.label(&path).await), (422, "sender_address_missing"));
     c.company().await;
-    c.run("UPDATE orders SET payment_method = 'cod'").await;
-    assert_eq!(code(&c.label(&path).await), (422, "carrier_rejected"));
-    c.run("UPDATE orders SET payment_method = 'bank_transfer'")
-        .await;
     c.run("UPDATE order_addresses SET country = 'AT'").await;
     assert_eq!(code(&c.label(&path).await), (422, "carrier_rejected"));
     c.run("UPDATE order_addresses SET country = 'CZ'").await;
@@ -438,7 +438,7 @@ async fn what_gls_cannot_take_is_refused_and_can_be_put_right(db: PgPool) {
 
     c.next(PREPARE, Next::Refused(13));
     let refused = c.label(&path).await;
-    assert_eq!(code(&refused), (422, "carrier_rejected"));
+    assert_eq!(code(&refused), (422, "parcel_address_refused"));
     assert!(
         !refused.1.to_string().contains("Nováková"),
         "the text of GLS may name the customer"
@@ -591,6 +591,45 @@ async fn gls_is_not_sold_where_it_does_not_deliver(db: PgPool) {
     assert!(!offers(&abroad), "{abroad}");
     let (status, body, _) = c.phone.create(&order, total.unwrap(), "abroad").await;
     assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{body}");
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn cash_is_sold_only_where_gls_collects_the_money_of_the_market(db: PgPool) {
+    let (c, _, _) = Ctx::ready(db).await;
+    c.run("UPDATE markets SET country_codes = '{CZ,SK}'").await;
+    let list = c.ok(Call::get("/admin/v1/shipping-methods")).await;
+    let list = list["items"].as_array().unwrap();
+    let gls = list.iter().find(|m| m["carrier"] == "gls_address").unwrap();
+    let to = |country: &str| {
+        let mut order = c.phone.order("cod");
+        order["shipping"] = json!({"method_id": gls["id"]});
+        order["addresses"]["billing"]["country"] = json!(country);
+        order
+    };
+    let mut totals = Vec::new();
+    for (country, sold) in [("CZ", true), ("SK", false)] {
+        let mut order = to(country);
+        order.as_object_mut().unwrap().remove("payment");
+        let (status, shown) = c.phone.preview(&order).await;
+        assert_eq!(status, StatusCode::OK, "{shown}");
+        let checkout = &shown["checkout"];
+        for m in checkout["shipping_methods"].as_array().unwrap() {
+            let expected = sold || m["carrier"] != "gls_address";
+            assert_eq!(m["cod_allowed"], expected, "{country}: {m}");
+        }
+        let ways = checkout["payment_methods"].as_array().unwrap();
+        let cod = ways.iter().find(|p| p["kind"] == "cod").unwrap();
+        assert_eq!(cod["selectable"], sold, "{country}");
+        totals.push(
+            checkout["totals"]["total"]["amount_minor"]
+                .as_i64()
+                .unwrap(),
+        );
+    }
+    let (status, body, _) = c.phone.create(&to("SK"), totals[1], "slovak").await;
+    assert_eq!(code(&(status, body)), (422, "cod_not_allowed"));
+    let (status, body, _) = c.phone.create(&to("CZ"), totals[0], "czech").await;
+    assert_eq!(status, StatusCode::CREATED, "{body}");
 }
 
 #[sqlx::test(migrations = "../../migrations")]
@@ -749,4 +788,187 @@ async fn a_parcel_known_only_after_the_cancellation_is_named(db: PgPool) {
     let (made, ()) = tokio::join!(c.label(&path), cancel);
     assert_eq!(code(&made), (409, "parcel_left_at_carrier"));
     assert_eq!(c.told(&id).await, "cancelled parcel_left_at_carrier 1");
+}
+
+impl Ctx {
+    async fn track(&self, statuses: Value) -> Value {
+        self.gls.lock().unwrap().statuses = statuses;
+        self.run("UPDATE shipments SET tracked_at = NULL").await;
+        let s = &self.phone.s;
+        commerce::fulfillment::track_due(
+            &self.runtime,
+            s.carriers.as_ref().unwrap(),
+            &s.public_urls,
+            10,
+        )
+        .await
+        .unwrap();
+        let orders = self.ok(Call::get("/admin/v1/orders")).await;
+        let id = orders["items"][0]["id"].as_str().unwrap().to_owned();
+        self.ok(Call::get(&format!("/admin/v1/orders/{id}"))).await
+    }
+}
+
+fn status(at: i64, code: &str, text: &str) -> Value {
+    json!({"StatusDate": format!("/Date({at}000+0100)/"), "StatusCode": code,
+           "StatusDescription": text, "StatusInfo": "Jana Nováková", "DepotCity": "Praha"})
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_parcel_moves_by_its_latest_status_at_gls(db: PgPool) {
+    let (c, _, path) = Ctx::ready(db).await;
+    c.label(&path).await;
+    let entered = status(1_798_000_000, "51", "Data vložena");
+    let handed = status(1_798_000_100, "1", "Předáno GLS");
+    let done = status(1_798_000_200, "05", "Doručeno");
+    let order = c.track(json!([entered])).await;
+    assert_eq!(order["order"]["fulfillment_status"], "label_created");
+    let order = c.track(json!([handed, entered])).await;
+    assert_eq!(order["order"]["fulfillment_status"], "shipped");
+    assert_eq!(order["shipments"][0]["carrier_status"], "1 Předáno GLS");
+    let order = c.track(json!([entered, done, handed])).await;
+    assert_eq!(order["order"]["fulfillment_status"], "delivered");
+    assert!(!order["shipments"].to_string().contains("Nováková"));
+    let gls = c.gls.lock().unwrap();
+    let (method, asked) = gls.calls.last().unwrap();
+    assert_eq!(method, "cz GetParcelStatuses");
+    assert_eq!(asked["ParcelNumber"], 50_000_000_001_i64);
+    assert_eq!(asked["LanguageIsoCode"], "CS");
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_parcel_gls_sends_back_is_told_to_staff_once(db: PgPool) {
+    let (c, _, path) = Ctx::ready(db).await;
+    c.label(&path).await;
+    c.track(json!([status(1_798_000_000, "1", "Handed over")]))
+        .await;
+    let back = json!([status(1_798_000_100, "23", "Returned to sender")]);
+    c.track(back.clone()).await;
+    let order = c.track(back).await;
+    assert_eq!(order["order"]["fulfillment_status"], "shipped");
+    let told = order.to_string().matches("\"carrier_exception\"").count();
+    assert_eq!(told, 1, "{order}");
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_returned_parcel_delivered_to_the_sender_is_not_delivered(db: PgPool) {
+    let (c, _, path) = Ctx::ready(db).await;
+    c.run("UPDATE orders SET payment_method = 'cod'").await;
+    c.label(&path).await;
+    let handed = status(1_798_000_000, "1", "Předáno GLS");
+    c.track(json!([handed])).await;
+    let back = status(1_798_000_100, "23", "Vráceno odesílateli");
+    let left = status(1_798_000_200, "2", "Opustilo depo");
+    let home = status(1_798_000_300, "5", "Doručeno");
+    for list in [
+        json!([home, left, back, handed]),
+        json!([handed, back, left]),
+    ] {
+        let order = c.track(list).await;
+        assert_eq!(order["order"]["fulfillment_status"], "shipped");
+        assert_eq!(order["order"]["payment"]["status"], "unpaid");
+        assert_eq!(
+            order["shipments"][0]["carrier_status"],
+            "23 Vráceno odesílateli"
+        );
+        let told = order.to_string().matches("\"carrier_exception\"").count();
+        assert_eq!(told, 1, "{order}");
+    }
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_status_that_comes_after_the_cancellation_wipes_no_note(db: PgPool) {
+    let (c, id, path) = Ctx::ready(db).await;
+    c.label(&path).await;
+    let gate = Arc::new(Notify::new());
+    c.next(STATUSES, Next::Held(gate.clone()));
+    let cancel = async {
+        c.until_called(STATUSES, 1).await;
+        c.next(DELETE, Next::Refused(6));
+        let cancelled = c.admin(Call::delete(&path)).await;
+        assert_eq!(code(&cancelled), (409, "parcel_left_at_carrier"));
+        gate.notify_one();
+    };
+    let back = json!([status(1_798_000_000, "23", "Returned to sender")]);
+    let (order, ()) = tokio::join!(c.track(back), cancel);
+    assert_eq!(c.told(&id).await, "cancelled parcel_left_at_carrier 1");
+    assert!(!order.to_string().contains("\"carrier_exception\""));
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn gls_collects_cash_up_to_its_limit(db: PgPool) {
+    let (c, _, path) = Ctx::ready(db).await;
+    c.run("UPDATE orders SET payment_method = 'cod', total_minor = 6000100")
+        .await;
+    let over = c.label(&path).await;
+    assert_eq!(code(&over), (422, "cod_over_limit"));
+    assert_eq!(over.1["field"], "60 000 CZK");
+    c.run("UPDATE orders SET total_minor = 100000, currency = 'EUR'")
+        .await;
+    assert_eq!(code(&c.label(&path).await), (422, "cod_currency_refused"));
+    assert_eq!(c.calls(PREPARE), 0, "nothing of that reached GLS");
+    c.run("UPDATE orders SET total_minor = 6000000, currency = 'CZK'")
+        .await;
+    let made = c.label(&path).await;
+    assert_eq!(made.0, StatusCode::CREATED, "{}", made.1);
+    let gls = c.gls.lock().unwrap();
+    let parcel = &gls
+        .calls
+        .iter()
+        .find(|(m, _)| m.ends_with(PREPARE))
+        .unwrap()
+        .1["ParcelList"][0];
+    assert_eq!(parcel["CODAmount"].as_f64(), Some(60_000.0));
+    assert_eq!(parcel["CODCurrency"], "CZK");
+    assert_eq!(parcel["CODReference"], parcel["Content"]);
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn the_courier_asks_no_cash_for_an_order_paid_in_the_shop(db: PgPool) {
+    let (c, id, path) = Ctx::ready(db).await;
+    c.run("UPDATE orders SET payment_method = 'cod'").await;
+    let asked = async || {
+        let made = c.label(&path).await;
+        assert_eq!(made.0, StatusCode::CREATED, "{}", made.1);
+        c.ok(Call::delete(&path)).await;
+        let gls = c.gls.lock().unwrap();
+        let mut sent = gls.calls.iter().filter(|(m, _)| m.ends_with(PREPARE));
+        let parcel = &sent.next_back().unwrap().1["ParcelList"][0];
+        ["CODAmount", "CODCurrency", "CODReference"].map(|key| !parcel[key].is_null())
+    };
+    assert_eq!(asked().await, [true; 3], "still owed");
+    let paid = json!({"tender": "cash", "collector": "merchant"});
+    c.ok(Call::post(
+        &format!("/admin/v1/orders/{id}/cod/collect"),
+        paid,
+    ))
+    .await;
+    assert_eq!(asked().await, [false; 3], "paid");
+    c.run("UPDATE orders SET payment_status = 'partially_refunded'")
+        .await;
+    assert_eq!(asked().await, [false; 3], "partly paid back");
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn staff_can_tell_what_gls_wants_corrected(db: PgPool) {
+    let (c, id, path) = Ctx::ready(db).await;
+    for (number, told, field) in [
+        (13, "parcel_address_refused", None),
+        (14, "carrier_login_refused", None),
+        (23, "parcel_address_refused", None),
+        (27, "client_number_refused", None),
+        (31, "carrier_too_busy", None),
+        (48, "cod_currency_refused", None),
+        (39, "carrier_refused", Some("39")),
+    ] {
+        c.next(PREPARE, Next::Refused(number));
+        let refused = c.label(&path).await;
+        assert_eq!(code(&refused), (422, told));
+        assert_eq!(refused.1["field"].as_str(), field);
+        assert!(!refused.1.to_string().contains("Nováková"));
+        let detail = c.ok(Call::get(&format!("/admin/v1/orders/{id}"))).await;
+        let shown = detail["shipments"].as_array().unwrap().last().unwrap();
+        let kept = [Some(told), field].into_iter().flatten();
+        assert_eq!(shown["carrier_status"], kept.collect::<Vec<_>>().join(":"));
+    }
 }

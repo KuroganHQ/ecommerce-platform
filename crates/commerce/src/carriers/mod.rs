@@ -127,6 +127,13 @@ impl CarrierKind {
         }
     }
 
+    pub(crate) fn collects(self, country: &str, currency: &str) -> bool {
+        match self {
+            Self::Packeta | Self::Ppl => true,
+            Self::Gls => gls::cash_currency(country) == currency,
+        }
+    }
+
     pub fn as_str(self) -> &'static str {
         self.module().key
     }
@@ -728,11 +735,12 @@ impl Carriers {
         &self,
         account: &Account,
         carrier_ref: &str,
+        number: Option<&str>,
     ) -> Result<(Tracked, String), Error> {
         match account.carrier {
             CarrierKind::Packeta => packeta::track(self, &account.settings, carrier_ref).await,
             CarrierKind::Ppl => ppl::track(self, &account.settings, carrier_ref).await,
-            CarrierKind::Gls => gls::track(self, &account.settings, carrier_ref).await,
+            CarrierKind::Gls => gls::track(self, &account.settings, number).await,
         }
     }
 }

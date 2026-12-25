@@ -2008,3 +2008,65 @@ async fn a_carrier_of_a_later_version_takes_neither_checkout_nor_settings_from_a
     assert_eq!(offered[0]["carrier"], "packeta_pickup");
     assert_eq!(offered[1], Value::Null);
 }
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn the_shop_takes_no_cash_where_gls_collects_other_money(db: PgPool) {
+    let c = setup(db).await;
+    let mut tx = platform::db::tenant_tx(&c.runtime, c.shop.tenant)
+        .await
+        .unwrap();
+    for sql in [
+        "UPDATE markets SET country_codes = '{CZ,SK}' WHERE tenant_id = $1 AND code = 'cz'",
+        "INSERT INTO payment_methods (tenant_id, market_id, kind, enabled)
+         SELECT tenant_id, id, 'cod', true FROM markets WHERE tenant_id = $1 AND code = 'cz'",
+    ] {
+        let change = sqlx::query(sql).bind(c.shop.tenant);
+        change.execute(&mut *tx).await.unwrap();
+    }
+    let gls: Uuid = sqlx::query_scalar(
+        "INSERT INTO shipping_methods (tenant_id, market_id, carrier, name_i18n, price_minor, cod_allowed)
+         VALUES ($1, $2, 'gls_address', '{\"cs\": \"GLS\"}', 100, true) RETURNING id",
+    )
+    .bind(c.shop.tenant)
+    .bind(c.shop.cz)
+    .fetch_one(&mut *tx)
+    .await
+    .unwrap();
+    tx.commit().await.unwrap();
+    let cart = c.checkout_cart().await;
+    c.fill(&cart).await;
+    let to = async |country: &str| {
+        let address = json!({"billing": {"name": "Jana Nováková", "street": "Dlouhá 12",
+                             "city": "Praha", "postal_code": "110 00", "country": country}});
+        let call = Call::put("/storefront/v1/checkout/addresses", address);
+        c.checkout(&cart, call).await.1
+    };
+    let cash = async || {
+        let call = Call::put("/storefront/v1/checkout/payment", json!({"method": "cod"}));
+        let (status, body, _) = c.checkout(&cart, call).await;
+        (
+            status.as_u16(),
+            body["code"].as_str().unwrap_or_default().to_owned(),
+        )
+    };
+    let method = json!({"method_id": gls});
+    let call = Call::put("/storefront/v1/checkout/shipping", method);
+    assert_eq!(c.checkout(&cart, call).await.0, StatusCode::OK);
+
+    to("SK").await;
+    assert_eq!(cash().await, (422, "cod_not_allowed".to_owned()));
+    to("CZ").await;
+    assert_eq!(cash().await, (200, String::new()));
+    let view = to("SK").await;
+    let ways = view["payment_methods"].as_array().unwrap();
+    let cod = ways.iter().find(|p| p["kind"] == "cod").unwrap();
+    assert_eq!(cod["selectable"], false, "{view}");
+    let call = Call::post(
+        "/storefront/v1/checkout/place-order",
+        Ctx::place_body(&view),
+    )
+    .key("k");
+    let (status, refused, _) = c.checkout(&cart, call).await;
+    assert_eq!(status, StatusCode::CONFLICT, "{refused}");
+    assert_eq!(refused["code"], "cod_not_allowed");
+}

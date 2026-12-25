@@ -2156,6 +2156,18 @@ export const cs: Dictionary = {
       "GLS potřebuje adresu vaší firmy. Doplňte ji na stránce Právní údaje a spuštění.",
     label_cancelled: "Štítek mezitím někdo zrušil.",
     label_not_loaded: "Štítek se nepodařilo načíst. Vytvořte ho znovu.",
+    parcel_address_refused:
+      "Dopravce nepřijal některou z adres. Zkontrolujte adresu, telefon a e-mail příjemce v objednávce a adresu vaší firmy na stránce Právní údaje a spuštění. Potom vytvořte štítek znovu.",
+    client_number_refused: "Dopravce nezná klientské číslo účtu. Opravte ho v nastavení dopravců.",
+    carrier_too_busy:
+      "Dopravce dostal příliš mnoho požadavků. Počkejte pět minut a zkuste to znovu.",
+    cod_currency_refused:
+      "Dobírka musí být v měně země, kam balík jde. Tuto objednávku na dobírku poslat nejde.",
+    cod_over_limit:
+      "Dopravce vybere na dobírku nejvýš {{limit}}. Domluvte se se zákazníkem na jiné platbě.",
+    carrier_login_refused: "Dopravce odmítl přihlášení. Opravte účet v nastavení dopravců.",
+    carrier_refused:
+      "Dopravce zásilku odmítl a důvod neznáme (chyba {{number}}). Zeptejte se dopravce.",
     label_lost_at_carrier:
       "Dopravce má štítek, který se nepodařilo načíst. Smažte na portálu dopravce zásilku s ID {{parcel}}. Potom zrušte štítek tady a vytvořte ho znovu.",
     parcel_left_at_carrier:
@@ -5348,7 +5360,7 @@ export const cs: Dictionary = {
     chooseCountry: "Vyberte zemi",
     gls_name: "GLS",
     gls_about:
-      "Doručení na adresu v Česku, na Slovensku a v Maďarsku. Se skutečným účtem GLS jsme to zatím nezkoušeli. Dobírka a sledování zásilek zatím chybí.",
+      "Doručení na adresu v Česku, na Slovensku a v Maďarsku, i na dobírku. Se skutečným účtem GLS jsme to zatím nezkoušeli.",
     gls_country_label: "Země účtu",
     gls_country_help: "Země, ve které máte s GLS smlouvu.",
     gls_client_number_label: "Klientské číslo",

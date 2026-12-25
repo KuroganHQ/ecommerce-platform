@@ -15,6 +15,7 @@ interface Parcel {
   reference: string;
   recipient: string;
   number: number | null;
+  cash: number;
 }
 const parcels = new Map<number, Parcel>();
 let nextId = 700_001;
@@ -29,8 +30,18 @@ const ERRORS: Record<number, string> = {
   33: "The Content field is required",
   27: "User is not authorized to access to Client",
   34: "Value of TypeOfPrinter is invalid",
+  9: "Parcel number not exists",
+  48: "Invalid COD currency ISO code",
 };
-const METHODS = ["PrepareLabels", "GetPrintedLabels", "DeleteLabels", "GetDeliveryPoints"];
+const METHODS = [
+  "PrepareLabels",
+  "GetPrintedLabels",
+  "DeleteLabels",
+  "GetDeliveryPoints",
+  "GetParcelStatuses",
+];
+const CASH: Record<string, string> = { CZ: "CZK", SK: "EUR", HU: "HUF" };
+const statuses = new Map<number, object[]>();
 interface Next {
   error?: number;
   lose?: boolean;
@@ -64,11 +75,14 @@ function prepare(body: Record<string, unknown>) {
   if (!filled(parcel.Content)) return refused(33);
   const wrong = addressError(parcel.PickupAddress) ?? addressError(parcel.DeliveryAddress);
   if (wrong) return refused(wrong);
+  const cash = typeof parcel.CODAmount === "number" ? parcel.CODAmount : 0;
+  const to = String(record(parcel.DeliveryAddress).CountryIsoCode);
+  if (cash > 0 && parcel.CODCurrency !== CASH[to]) return refused(48);
   if (!filled(body.WebshopEngine) || parcels.size >= MAX_PARCELS) return refused(13);
   const id = nextId++;
   const reference = String(parcel.ClientReference ?? "");
   const recipient = String(record(parcel.DeliveryAddress).Name);
-  parcels.set(id, { id, reference, recipient, number: null });
+  parcels.set(id, { id, reference, recipient, number: null, cash });
   return {
     ParcelInfoList: [{ ClientReference: reference, ParcelId: id }],
     PrepareLabelsError: [],
@@ -107,11 +121,25 @@ function remove(body: Record<string, unknown>) {
     : { SuccessfullyDeletedList: [], DeleteLabelsErrorList: errors(4, [id]) };
 }
 
+const printed = (number: number) => [...parcels.values()].some((p) => p.number === number);
+
+function track(body: Record<string, unknown>) {
+  const number = Number(body.ParcelNumber);
+  return printed(number)
+    ? {
+        ParcelNumber: number,
+        ParcelStatusList: statuses.get(number) ?? [],
+        GetParcelStatusErrors: [],
+      }
+    : { ParcelNumber: number, ParcelStatusList: [], GetParcelStatusErrors: errors(9) };
+}
+
 function refusal(method: string, code: number) {
   if (method === "PrepareLabels") return { ParcelInfoList: [], PrepareLabelsError: errors(code) };
   if (method === "GetPrintedLabels")
     return { Labels: null, GetPrintedLabelsErrorList: errors(code) };
   if (method === "DeleteLabels") return { DeleteLabelsErrorList: errors(code) };
+  if (method === "GetParcelStatuses") return { GetParcelStatusErrors: errors(code) };
   return { ErrorCode: code, ErrorDescription: ERRORS[code] ?? "Error" };
 }
 
@@ -129,6 +157,7 @@ async function call(c: Context, method: string) {
     PrepareLabels: () => prepare(body),
     GetPrintedLabels: () => print(body),
     DeleteLabels: () => remove(body),
+    GetParcelStatuses: () => track(body),
     GetDeliveryPoints: () => ({ ErrorCode: 0, IsChanged: false, Data: null }),
   };
   const answer = answers[method]?.();
@@ -142,6 +171,16 @@ export function glsRoutes(app: Hono) {
     app.post(`/gls/:country/${service}.svc/json/${method}`, (c) => call(c, method));
   }
   app.get("/gls/_parcels", (c) => c.json([...parcels.values()]));
+  app.post("/gls/_status/:number", async (c) => {
+    const number = Number(c.req.param("number"));
+    if (!printed(number)) return c.json({ error: "Unknown parcel" }, 404);
+    const { code, text } = record(await c.req.json().catch(() => null));
+    const list = statuses.get(number) ?? [];
+    const StatusDate = `/Date(${Date.now() + list.length}+0100)/`;
+    list.unshift({ StatusCode: String(code), StatusDate, StatusDescription: String(text ?? "") });
+    statuses.set(number, list);
+    return c.json({ number, statuses: list.length });
+  });
   app.post("/gls/_next/:method", async (c) => {
     const method = c.req.param("method");
     if (!METHODS.includes(method)) return c.json({ error: "Unknown method" }, 404);

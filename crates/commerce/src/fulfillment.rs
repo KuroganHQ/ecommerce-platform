@@ -235,12 +235,17 @@ async fn shipment_request(
     weight_g: Option<i64>,
 ) -> Result<ShipmentRequest, Error> {
     let o = sqlx::query!(
-        "SELECT number, email, phone, currency, total_minor, payment_method, pickup_point
+        "SELECT number, email, phone, currency, total_minor, payment_method, payment_status,
+                pickup_point
          FROM orders WHERE id = $1",
         order_id
     )
     .fetch_one(&mut **tx)
     .await?;
+    let settled = matches!(
+        o.payment_status.as_str(),
+        "paid" | "partially_refunded" | "refunded"
+    );
     let a = sqlx::query!(
         "SELECT name, company, street, city, postal_code, country, phone FROM order_addresses
          WHERE order_id = $1 ORDER BY CASE kind WHEN 'shipping' THEN 0 ELSE 1 END LIMIT 1",
@@ -280,7 +285,7 @@ async fn shipment_request(
             .and_then(|p| p.get("id"))
             .and_then(Value::as_str)
             .map(str::to_owned),
-        cod_minor: (o.payment_method == "cod").then_some(o.total_minor),
+        cod_minor: (o.payment_method == "cod" && !settled).then_some(o.total_minor),
         value_minor: o.total_minor,
         currency: o.currency,
         weight_g: weight,
@@ -899,7 +904,7 @@ async fn track_one(
 ) -> Result<(), Error> {
     let mut tx = platform::db::tenant_tx(db, tenant_id).await?;
     let s = sqlx::query!(
-        "SELECT order_id, carrier, carrier_ref, status FROM shipments WHERE id = $1",
+        "SELECT order_id, carrier, carrier_ref, tracking_number, status FROM shipments WHERE id = $1",
         shipment_id
     )
     .fetch_one(&mut *tx)
@@ -912,7 +917,9 @@ async fn track_one(
     };
     let account = carriers::account(&mut tx, carriers, kind).await?;
     tx.commit().await?;
-    let (state, text) = carriers.track(&account, &carrier_ref).await?;
+    let (state, text) = carriers
+        .track(&account, &carrier_ref, s.tracking_number.as_deref())
+        .await?;
 
     let mut tx = platform::db::tenant_tx(db, tenant_id).await?;
     orders::lock(&mut tx, s.order_id).await?;
@@ -922,6 +929,9 @@ async fn track_one(
     )
     .fetch_one(&mut *tx)
     .await?;
+    if before.status == "cancelled" {
+        return Ok(());
+    }
     sqlx::query!(
         "UPDATE shipments SET carrier_status = $2, tracked_at = now() WHERE id = $1",
         shipment_id,

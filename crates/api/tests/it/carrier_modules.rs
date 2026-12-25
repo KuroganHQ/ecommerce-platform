@@ -32,7 +32,12 @@ async fn carrier_stand_in() -> String {
             return fault("IncorrectApiPasswordFault");
         }
         if body.starts_with("<createPacket>") {
-            return ok("<id>2000000001</id><barcode>Z2000000001</barcode>");
+            let cash = if body.contains("<cod>") {
+                "CASH"
+            } else {
+                "PAID"
+            };
+            return ok(&format!("<id>2000000001</id><barcode>{cash}</barcode>"));
         }
         if !body.contains("<packetId>2000000001</packetId>") {
             return fault("PacketIdFault");
@@ -429,11 +434,15 @@ async fn a_switched_off_carrier_serves_the_orders_placed_before(db: PgPool) {
         "an order by phone"
     );
 
-    for id in &placed {
+    let collect = format!("/admin/v1/orders/{}/cod/collect", placed[1]);
+    let paid = json!({"tender": "card", "collector": "merchant"});
+    let (status, paid) = admin(Call::post(&collect, paid)).await;
+    assert_eq!(status, StatusCode::OK, "{paid}");
+    for (id, asked) in placed.iter().zip(["CASH", "PAID"]) {
         let shipment = format!("/admin/v1/orders/{id}/shipment");
         let (status, label) = admin(Call::post(&shipment, json!({}))).await;
         assert_eq!(status, StatusCode::CREATED, "{label}");
-        assert_eq!(label["tracking_number"], "Z2000000001");
+        assert_eq!(label["tracking_number"], asked);
     }
     let cancel = format!("/admin/v1/orders/{}/shipment", placed[1]);
     assert!(admin(Call::delete(&cancel)).await.0.is_success());

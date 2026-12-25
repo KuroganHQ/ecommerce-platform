@@ -2169,6 +2169,19 @@ export const en = {
       "GLS needs the address of your company. Fill it in on the page Legal & go-live.",
     label_cancelled: "Somebody cancelled the label in the meantime.",
     label_not_loaded: "The label could not be loaded. Create it again.",
+    parcel_address_refused:
+      "The carrier did not accept one of the addresses. Check the address, phone and email of the recipient in the order and your company address on the page Legal & go-live. Then create the label again.",
+    client_number_refused:
+      "The carrier does not know the client number of the account. Correct it in the settings of carriers.",
+    carrier_too_busy: "The carrier got too many requests. Wait five minutes and try again.",
+    cod_currency_refused:
+      "Cash on delivery has to be in the currency of the country the parcel goes to. This order cannot go with cash on delivery.",
+    cod_over_limit:
+      "The carrier collects at most {{limit}} in cash. Agree on another payment with the customer.",
+    carrier_login_refused:
+      "The carrier refused the login. Correct the account in the settings of carriers.",
+    carrier_refused:
+      "The carrier refused the parcel and we do not know why (error {{number}}). Ask the carrier.",
     label_lost_at_carrier:
       "The carrier has a label that could not be loaded. Delete the parcel with the ID {{parcel}} in the portal of the carrier. Then cancel the label here and create it again.",
     parcel_left_at_carrier:
@@ -5384,7 +5397,7 @@ export const en = {
     chooseCountry: "Choose a country",
     gls_name: "GLS",
     gls_about:
-      "Delivery to an address in Czechia, Slovakia and Hungary. We have not tried it with a real GLS account yet. Cash on delivery and parcel tracking are still missing.",
+      "Delivery to an address in Czechia, Slovakia and Hungary, also with cash on delivery. We have not tried it with a real GLS account yet.",
     gls_country_label: "Country of the account",
     gls_country_help: "The country where you have your contract with GLS.",
     gls_client_number_label: "Client number",

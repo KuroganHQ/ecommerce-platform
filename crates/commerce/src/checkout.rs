@@ -36,6 +36,7 @@ use serde_json::{Value, json};
 use utoipa::ToSchema;
 use uuid::Uuid;
 
+use crate::carriers::CarrierKind;
 use crate::cart::{self, CartView, Priced, VatRow};
 use crate::checkout_access;
 use crate::company::{Company, CompanyInput, Sale, VatDecision, ViesAnswer, ViesCheck, ViesStatus};
@@ -585,8 +586,23 @@ async fn offered_method(
     id: Uuid,
     country: Option<&str>,
 ) -> Result<Option<ShippingMethod>, Error> {
-    let offered = shipping::offered(tx, ctx.market.id, country).await?;
+    let offered = offered(tx, ctx, country).await?;
     Ok(offered.into_iter().find(|m| m.id == id))
+}
+
+async fn offered(
+    tx: &mut TenantTx,
+    ctx: &Context,
+    country: Option<&str>,
+) -> Result<Vec<ShippingMethod>, Error> {
+    let mut methods = shipping::offered(tx, ctx.market.id, country).await?;
+    if let Some(to) = country {
+        let currency = ctx.market.currency.code();
+        for m in &mut methods {
+            m.cod_allowed &= CarrierKind::of(m.carrier).is_none_or(|c| c.collects(to, currency));
+        }
+    }
+    Ok(methods)
 }
 
 // ---------------------------------------------------------------------------------------
@@ -774,7 +790,7 @@ pub async fn view(
 ) -> Result<CheckoutView, Error> {
     let st = state(tx, cart.id).await?;
     let c = compute(tx, ctx, cart.id, &st).await?;
-    let methods = shipping::offered(tx, ctx.market.id, st.ship_to()).await?;
+    let methods = offered(tx, ctx, st.ship_to()).await?;
     let shipping_methods = methods
         .iter()
         .map(|m| {

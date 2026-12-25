@@ -157,11 +157,16 @@ impl Run<'_> {
     }
 
     pub async fn failed(&self, e: Error) -> Result<Error, Error> {
-        let refused = self.parcel.is_none() && matches!(e, Error::Validation { .. });
-        let text = match &e {
-            Error::ConflictOn { code, .. } => (*code).to_owned(),
-            e if refused => e.to_string().chars().take(200).collect(),
-            _ => NOT_LOADED.to_owned(),
+        let refused = self.parcel.is_none();
+        let (refused, text) = match &e {
+            Error::Validation {
+                code: "carrier_rejected",
+                detail,
+            } if refused => (true, detail.chars().take(200).collect()),
+            Error::Validation { code, .. } if refused => (true, (*code).to_owned()),
+            Error::Field { code, field, .. } if refused => (true, format!("{code}:{field}")),
+            Error::ConflictOn { code, .. } => (false, (*code).to_owned()),
+            _ => (false, NOT_LOADED.to_owned()),
         };
         let mut tx = tenant_tx(self.db, self.tenant).await?;
         sqlx::query!(

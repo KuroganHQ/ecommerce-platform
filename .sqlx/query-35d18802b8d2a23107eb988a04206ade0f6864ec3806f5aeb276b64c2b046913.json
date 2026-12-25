@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT order_id, carrier, carrier_ref, status FROM shipments WHERE id = $1",
+  "query": "SELECT order_id, carrier, carrier_ref, tracking_number, status FROM shipments WHERE id = $1",
   "describe": {
     "columns": [
       {
@@ -38,6 +38,17 @@
       },
       {
         "ordinal": 3,
+        "name": "tracking_number",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "shipments",
+            "name": "tracking_number"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
         "name": "status",
         "type_info": "Text",
         "origin": {
@@ -57,8 +68,9 @@
       false,
       false,
       true,
+      true,
       false
     ]
   },
-  "hash": "54b1651043a7867a306f8316cd44e22dd0500ece746d96aa98428ca72ddde3ad"
+  "hash": "35d18802b8d2a23107eb988a04206ade0f6864ec3806f5aeb276b64c2b046913"
 }

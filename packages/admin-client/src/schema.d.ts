@@ -19973,7 +19973,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description carrier_rejected */
+            /** @description carrier_rejected | sender_address_missing | parcel_address_refused | client_number_refused | carrier_login_refused | carrier_too_busy | cod_currency_refused | cod_over_limit | carrier_refused */
             422: {
                 headers: {
                     [name: string]: unknown;

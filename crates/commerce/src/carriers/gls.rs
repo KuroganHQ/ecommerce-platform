@@ -83,9 +83,34 @@ fn refusal(errors: Errors) -> Option<Error> {
             code: "label_already_made",
             detail: "GLS made this label before".into(),
         },
+        13 | 23 => told(
+            "parcel_address_refused",
+            "check the address, phone and e-mail",
+        ),
+        14 => told("carrier_login_refused", "check the login of the account"),
+        27 => told(
+            "client_number_refused",
+            "check the client number of the account",
+        ),
+        31 => told("carrier_too_busy", "too many requests, wait five minutes"),
+        48 => told(
+            "cod_currency_refused",
+            "wrong currency of the cash on delivery",
+        ),
         1000 | 1001 => super::unavailable(NAME, format!("error {code}")),
-        _ => super::rejected(NAME, format!("error {code}")),
+        _ => Error::Field {
+            code: "carrier_refused",
+            detail: "GLS refused the parcel".into(),
+            field: code.to_string(),
+        },
     })
+}
+
+fn told(code: &'static str, detail: &str) -> Error {
+    Error::Validation {
+        code,
+        detail: format!("GLS: {detail}"),
+    }
 }
 
 async fn post<T: DeserializeOwned>(
@@ -109,7 +134,10 @@ async fn post<T: DeserializeOwned>(
         .await
         .map_err(|e| super::unavailable(NAME, e.without_url()))?;
     if res.status().as_u16() == 401 {
-        return Err(super::rejected(NAME, "the login was refused"));
+        return Err(told(
+            "carrier_login_refused",
+            "check the login of the account",
+        ));
     }
     if !res.status().is_success() {
         return Err(super::unavailable(NAME, format!("HTTP {}", res.status())));
@@ -135,8 +163,8 @@ pub(crate) async fn check(c: &Carriers, s: &Settings) -> Result<(), Error> {
     let answer: Points = post(c, s, method, body, 32 * 1024 * 1024).await?;
     match answer.code {
         0 => Ok(()),
-        code => Err(refusal(Some(vec![ErrorInfo { code }]))
-            .unwrap_or_else(|| super::unavailable(NAME, "unexpected response"))),
+        code @ (31 | 1000 | 1001) => Err(super::unavailable(NAME, format!("error {code}"))),
+        code => Err(super::rejected(NAME, format!("error {code}"))),
     }
 }
 
@@ -194,6 +222,40 @@ pub(crate) fn reference(req: &ShipmentRequest) -> String {
     format!("{}-{}", req.reference, &id[id.len() - 8..])
 }
 
+pub(crate) fn cash_currency(to: &str) -> &'static str {
+    match to {
+        "HU" => "HUF",
+        "SK" => "EUR",
+        _ => "CZK",
+    }
+}
+
+fn cash(from: &str, to: &str, sent: &str, minor: i64) -> Result<Value, Error> {
+    let currency = cash_currency(to);
+    let (max, limit) = match (from, currency) {
+        ("HU", "HUF") => (200_000_000, "2\u{a0}000\u{a0}000 HUF"),
+        (_, "HUF") => (49_999_500, "499\u{a0}995 HUF"),
+        (_, "EUR") => (265_550, "2\u{a0}655,50 EUR"),
+        _ => (6_000_000, "60\u{a0}000 CZK"),
+    };
+    if sent != currency {
+        let detail = format!("cash on delivery there is in {currency}");
+        return Err(told("cod_currency_refused", &detail));
+    }
+    let minor = match currency {
+        "EUR" => minor,
+        _ => (minor + 50) / 100 * 100,
+    };
+    if minor > max {
+        return Err(Error::Field {
+            code: "cod_over_limit",
+            detail: "more than GLS collects in cash".into(),
+            field: limit.to_owned(),
+        });
+    }
+    serde_json::from_str(&super::decimal(minor)).map_err(|e| Error::Internal(e.to_string()))
+}
+
 pub(crate) async fn announce(
     c: &Carriers,
     s: &Settings,
@@ -202,9 +264,6 @@ pub(crate) async fn announce(
     if !COUNTRIES.contains(&req.country.as_str()) {
         let detail = format!("no delivery to {}", req.country);
         return Err(super::rejected(NAME, detail));
-    }
-    if req.cod_minor.is_some() {
-        return Err(super::rejected(NAME, "no cash on delivery yet"));
     }
     let from = &req.sender;
     if [&from.street, &from.city, &from.postal_code, &from.country]
@@ -222,9 +281,7 @@ pub(crate) async fn announce(
         .map_err(|_| Error::Internal("stored GLS client number".into()))?;
     let sender = s.get(SENDER_LABEL.key);
     let name = req.company.as_deref().unwrap_or(&req.recipient_name);
-    let body = json!({
-        "WebshopEngine": "EU Commerce Platform",
-        "ParcelList": [{
+    let mut parcel = json!({
             "ClientNumber": client,
             "ClientReference": reference(req),
             "Count": 1,
@@ -236,8 +293,13 @@ pub(crate) async fn announce(
                 [&req.street, &req.city, &req.postal_code, &req.country],
                 req.phone.as_deref().unwrap_or_default(), &req.email),
             "ServiceList": [],
-        }],
     });
+    if let Some(minor) = req.cod_minor {
+        parcel["CODAmount"] = cash(s.get(COUNTRY), &req.country, &req.currency, minor)?;
+        parcel["CODCurrency"] = json!(req.currency);
+        parcel["CODReference"] = json!(req.reference);
+    }
+    let body = json!({ "WebshopEngine": "EU Commerce Platform", "ParcelList": [parcel] });
     let method = "ParcelService.svc/json/PrepareLabels";
     let answer: Prepared = post(c, s, method, body, 256 * 1024).await?;
     if let Some(e) = refusal(answer.errors) {
@@ -339,17 +401,118 @@ pub(crate) async fn delete(c: &Carriers, s: &Settings, carrier_ref: &str) -> Res
     }
 }
 
+#[derive(Deserialize)]
+struct Statuses {
+    #[serde(rename = "ParcelStatusList", default)]
+    list: Option<Vec<ParcelStatus>>,
+    #[serde(rename = "GetParcelStatusErrors", default)]
+    errors: Errors,
+}
+
+#[derive(Deserialize)]
+struct ParcelStatus {
+    #[serde(rename = "StatusCode")]
+    code: String,
+    #[serde(rename = "StatusDate")]
+    date: String,
+    #[serde(rename = "StatusDescription", default)]
+    text: Option<String>,
+}
+
+impl ParcelStatus {
+    fn at(&self) -> i64 {
+        let digits = self.date.trim_start_matches("/Date(");
+        let end = digits.find(|c: char| !c.is_ascii_digit());
+        digits[..end.unwrap_or(digits.len())].parse().unwrap_or(0)
+    }
+
+    fn code(&self) -> &str {
+        self.code.trim_start_matches('0')
+    }
+
+    fn state(&self) -> Tracked {
+        state(self.code())
+    }
+}
+
+fn state(code: &str) -> Tracked {
+    match code {
+        "51" | "52" | "83" | "84" | "85" => Tracked::Announced,
+        "5" | "58" | "92" | "93" => Tracked::Delivered,
+        "23" | "40" => Tracked::Returned,
+        "28" | "42" | "75" | "91" => Tracked::Cancelled,
+        _ => Tracked::InTransit,
+    }
+}
+
 pub(crate) async fn track(
-    _: &Carriers,
-    _: &Settings,
-    _carrier_ref: &str,
+    c: &Carriers,
+    s: &Settings,
+    number: Option<&str>,
 ) -> Result<(Tracked, String), Error> {
-    Ok((Tracked::Announced, String::new()))
+    let body = json!({
+        "ParcelNumber": parcel_id(number.unwrap_or_default())?,
+        "ReturnPOD": false,
+        "LanguageIsoCode": match s.get(COUNTRY) {
+            "SK" => "SK",
+            "HU" => "HU",
+            _ => "CS",
+        },
+    });
+    let method = "ParcelService.svc/json/GetParcelStatuses";
+    let answer: Statuses = post(c, s, method, body, 1024 * 1024).await?;
+    if let Some(e) = refusal(answer.errors) {
+        return Err(super::unavailable(NAME, e));
+    }
+    let list = answer.list.unwrap_or_default();
+    let back = |s: &&ParcelStatus| s.state() == Tracked::Returned;
+    let returned = list.iter().filter(back).max_by_key(|s| s.at());
+    let Some(last) = returned.or_else(|| list.iter().max_by_key(|s| s.at())) else {
+        return Ok((Tracked::Announced, String::new()));
+    };
+    let text = format!(
+        "{} {}",
+        last.code(),
+        last.text.as_deref().unwrap_or_default()
+    );
+    Ok((last.state(), text.trim().chars().take(200).collect()))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn collects_cash_in_the_money_and_up_to_the_limit_of_each_country() {
+        for (from, to, currency, most, sent) in [
+            ("CZ", "CZ", "CZK", 6_000_049, 60_000.0),
+            ("CZ", "SK", "EUR", 265_550, 2_655.5),
+            ("SK", "HU", "HUF", 49_999_549, 499_995.0),
+            ("HU", "HU", "HUF", 200_000_049, 2_000_000.0),
+        ] {
+            let at = |minor| cash(from, to, currency, minor);
+            assert_eq!(at(most).unwrap().as_f64(), Some(sent), "{from} {to}");
+            assert_eq!(at(most + 1).unwrap_err().code(), "cod_over_limit");
+            assert_eq!(
+                cash(from, to, "PLN", 100).unwrap_err().code(),
+                "cod_currency_refused"
+            );
+        }
+    }
+
+    #[test]
+    fn reads_the_statuses_of_the_document() {
+        for (code, is) in [
+            ("51", Tracked::Announced),
+            ("56", Tracked::InTransit),
+            ("58", Tracked::Delivered),
+            ("40", Tracked::Returned),
+            ("42", Tracked::Cancelled),
+            ("401", Tracked::InTransit),
+        ] {
+            assert_eq!(state(code), is, "{code}");
+        }
+    }
 
     #[test]
     fn splits_the_house_number_off_the_street() {
