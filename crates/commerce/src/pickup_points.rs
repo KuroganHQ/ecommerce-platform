@@ -1,6 +1,3 @@
-//! Pickup points of carriers that publish theirs as one open file per country (GLS), held in the
-//! memory of each process.
-
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -308,7 +305,6 @@ impl Entry {
     }
 }
 
-/// `[day, open, close]` or `[day, open, close, start of the break, end of the break]`.
 fn day(row: &Value) -> Option<(u8, Vec<(String, String)>)> {
     let row = row.as_array()?;
     let day = u8::try_from(row.first()?.as_u64()?).ok()?;
