@@ -799,8 +799,7 @@ export const en = {
     switchedOff: "{{method}} is off",
     shownAs: "Customers see it as “{{name}}”.",
     about_fake: "For trying out orders: an order goes through without any money.",
-    about_stripe:
-      "Card, Apple Pay, Google Pay and, in zloty, BLIK and Przelewy24. Paid right away.",
+    about_stripe: "Card, Apple Pay, Google Pay and, in zloty, BLIK and Przelewy24.",
     about_bank_transfer: "The customer sends the money to your bank account.",
     about_cod:
       "The customer pays when the parcel arrives. Offered only with shipping methods that allow it.",

@@ -802,7 +802,7 @@ export const sk: Dictionary = {
     switchedOff: "{{method}}: vypnuté",
     shownAs: "Zákazníkom sa zobrazuje ako „{{name}}“.",
     about_fake: "Na vyskúšanie objednávok: objednávka prejde bez akýchkoľvek peňazí.",
-    about_stripe: "Karta, Apple Pay, Google Pay a v zlotých aj BLIK a Przelewy24. Zaplatené hneď.",
+    about_stripe: "Karta, Apple Pay, Google Pay a v zlotých aj BLIK a Przelewy24.",
     about_bank_transfer: "Zákazník pošle peniaze na váš bankový účet.",
     about_cod:
       "Zákazník zaplatí pri prevzatí zásielky. Ponúka sa len pri spôsoboch dopravy, ktoré to umožňujú.",
