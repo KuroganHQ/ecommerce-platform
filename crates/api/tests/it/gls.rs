@@ -1030,6 +1030,74 @@ async fn the_label_goes_to_the_pickup_point(db: PgPool) {
 }
 
 #[sqlx::test(migrations = "../../migrations")]
+async fn a_method_that_now_delivers_home_forgets_the_chosen_point(db: PgPool) {
+    let (mut c, _, _) = Ctx::ready(db).await;
+    let gls = gls_points::Gls::start().await;
+    let carriers = c.phone.s.carriers.take().unwrap();
+    c.phone.s.carriers = Some(gls.listed_in(carriers));
+    let mut method = json!({"market_id": c.phone.shop.cz, "carrier": "gls_point",
+                            "name_i18n": {"cs": "GLS"}, "price_minor": 7900, "cod_allowed": true});
+    let made = Call::post("/admin/v1/shipping-methods", method.clone()).key("point");
+    let id = c.ok(made).await["id"].as_str().unwrap().to_owned();
+    let shop = gls_points::Ctx {
+        phone: c.phone,
+        runtime: c.runtime.clone(),
+        point: id.parse().unwrap(),
+        gls,
+    };
+    let cart = shop.ready(gls_points::SHOP, "cod").await;
+    let at_a_box = shop.cart(None).await;
+    let chosen = shop.choose(&at_a_box, gls_points::BOX).await;
+    assert_eq!(chosen.0, StatusCode::OK, "{}", chosen.1);
+
+    method["carrier"] = json!("gls_address");
+    let path = format!("/admin/v1/shipping-methods/{id}");
+    let (status, body, _) = Call::put(&path, method)
+        .token(&c.owner)
+        .tenant(shop.phone.shop.tenant)
+        .send(&shop.phone.s)
+        .await;
+    assert!(status.is_success(), "{body}");
+    let placed = shop.place(&cart, "home").await;
+    assert_eq!(placed.0, StatusCode::CREATED, "{}", placed.1);
+
+    let order: String = shop
+        .one("SELECT id::text FROM orders ORDER BY number DESC LIMIT 1")
+        .await;
+    let cash = shop.pay(&at_a_box, "cod").await;
+    c.phone = shop.phone;
+    let made = c.label(&format!("/admin/v1/orders/{order}/shipment")).await;
+    assert_eq!(made.0, StatusCode::CREATED, "{}", made.1);
+    let parcel = c.prepared();
+    assert_eq!(parcel["ServiceList"], json!([]));
+    assert_eq!(parcel["DeliveryAddress"]["Street"], "Dlouhá");
+    assert_eq!(cash.0, StatusCode::OK, "{}", cash.1);
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_corrected_address_keeps_the_phone_for_a_pickup_point(db: PgPool) {
+    let (mut c, _, home) = Ctx::ready(db).await;
+    let (_points, path) = c.point_order("bank_transfer").await;
+    c.run("UPDATE orders SET phone = NULL").await;
+    c.run("UPDATE order_addresses SET phone = '+420 777 123 456' WHERE kind = 'billing'")
+        .await;
+    for (path, phone) in [(path, "+420 777 123 456"), (home, "")] {
+        let corrected = json!({"name": "Jana Nová", "street": "Krátká 3", "city": "Praha",
+                               "postal_code": "110 00", "country": "CZ"});
+        let address = path.replace("/shipment", "/shipping-address");
+        let (status, body) = c.admin(Call::put(&address, corrected)).await;
+        assert_eq!(status, StatusCode::NO_CONTENT, "{body}");
+        let made = c.label(&path).await;
+        assert_eq!(made.0, StatusCode::CREATED, "{}", made.1);
+        let to = &c.prepared()["DeliveryAddress"];
+        assert_eq!(
+            (&to["Name"], &to["ContactPhone"]),
+            (&json!("Jana Nová"), &json!(phone))
+        );
+    }
+}
+
+#[sqlx::test(migrations = "../../migrations")]
 async fn two_clicks_make_one_label_for_a_pickup_point(db: PgPool) {
     let (mut c, _, _) = Ctx::ready(db).await;
     let (_points, path) = c.point_order("bank_transfer").await;

@@ -16,7 +16,7 @@ use crate::manual_orders;
 const CZ: &str = include_str!("../../../commerce/tests/it/pickup_points/cz.json");
 pub(crate) const SHOP: &str = "CZ10000-PSHOP901";
 const SLOVAK_SHOP: &str = "SK81101-PSHOP901";
-const BOX: &str = "CZ14000-PLOCKER003";
+pub(crate) const BOX: &str = "CZ14000-PLOCKER003";
 
 pub(crate) struct Gls {
     pub(crate) url: String,
@@ -111,11 +111,11 @@ pub(crate) fn chosen(id: &str) -> Value {
            "zip": "110 00", "country": "CZ"})
 }
 
-struct Ctx {
-    phone: manual_orders::Ctx,
-    runtime: PgPool,
-    point: Uuid,
-    gls: Gls,
+pub(crate) struct Ctx {
+    pub(crate) phone: manual_orders::Ctx,
+    pub(crate) runtime: PgPool,
+    pub(crate) point: Uuid,
+    pub(crate) gls: Gls,
 }
 
 async fn setup(db: PgPool) -> Ctx {
@@ -181,10 +181,22 @@ impl Ctx {
             .1
     }
 
-    async fn cart(&self, phone: Option<&str>) -> String {
+    pub(crate) async fn cart(&self, phone: Option<&str>) -> String {
         let cart = self.cart_without_address(phone).await;
         self.lives_in_czechia(&cart).await;
         cart
+    }
+
+    async fn delivers_to_slovakia_too(&self) {
+        let mut tx = platform::db::tenant_tx(&self.runtime, self.phone.shop.tenant)
+            .await
+            .unwrap();
+        sqlx::query("UPDATE markets SET country_codes = '{CZ,SK}' WHERE id = $1")
+            .bind(self.phone.shop.cz)
+            .execute(&mut *tx)
+            .await
+            .unwrap();
+        tx.commit().await.unwrap();
     }
 
     async fn lives_in_czechia(&self, cart: &str) -> Value {
@@ -215,16 +227,16 @@ impl Ctx {
         cart
     }
 
-    async fn choose(&self, cart: &str, id: &str) -> (StatusCode, Value) {
+    pub(crate) async fn choose(&self, cart: &str, id: &str) -> (StatusCode, Value) {
         let body = json!({"method_id": self.point, "pickup_point": chosen(id)});
         self.put(cart, "shipping", body).await
     }
 
-    async fn pay(&self, cart: &str, method: &str) -> (StatusCode, Value) {
+    pub(crate) async fn pay(&self, cart: &str, method: &str) -> (StatusCode, Value) {
         self.put(cart, "payment", json!({ "method": method })).await
     }
 
-    async fn ready(&self, id: &str, payment: &str) -> String {
+    pub(crate) async fn ready(&self, id: &str, payment: &str) -> String {
         let cart = self.cart(Some("+420 777 123 456")).await;
         let chosen = self.choose(&cart, id).await;
         assert_eq!(chosen.0, StatusCode::OK, "{}", chosen.1);
@@ -233,7 +245,7 @@ impl Ctx {
         cart
     }
 
-    async fn place(&self, cart: &str, key: &str) -> (StatusCode, Value) {
+    pub(crate) async fn place(&self, cart: &str, key: &str) -> (StatusCode, Value) {
         let view = self.view(cart).await;
         self.place_view(cart, key, &view).await
     }
@@ -248,7 +260,7 @@ impl Ctx {
         self.step(cart, call).await
     }
 
-    async fn one<T>(&self, sql: &'static str) -> T
+    pub(crate) async fn one<T>(&self, sql: &'static str) -> T
     where
         T: for<'r> sqlx::Decode<'r, sqlx::Postgres> + sqlx::Type<sqlx::Postgres> + Send + Unpin,
     {
@@ -505,15 +517,7 @@ async fn cash_is_offered_only_where_the_point_takes_it(db: PgPool) {
 #[sqlx::test(migrations = "../../migrations")]
 async fn cash_goes_by_the_country_of_the_chosen_point(db: PgPool) {
     let c = setup(db).await;
-    let mut tx = platform::db::tenant_tx(&c.runtime, c.phone.shop.tenant)
-        .await
-        .unwrap();
-    sqlx::query("UPDATE markets SET country_codes = '{CZ,SK}' WHERE id = $1")
-        .bind(c.phone.shop.cz)
-        .execute(&mut *tx)
-        .await
-        .unwrap();
-    tx.commit().await.unwrap();
+    c.delivers_to_slovakia_too().await;
     let mut slovak = chosen(SLOVAK_SHOP);
     slovak["country"] = json!("SK");
     let slovak = json!({"method_id": c.point, "pickup_point": slovak});
@@ -540,6 +544,29 @@ async fn cash_goes_by_the_country_of_the_chosen_point(db: PgPool) {
     assert_eq!(c.pay(&no_address, "cod").await.0, StatusCode::OK);
     let (_, view) = c.put(&no_address, "shipping", slovak).await;
     assert_eq!(view["payment_method"], Value::Null, "cash is dropped");
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn an_address_abroad_takes_no_cash_from_the_chosen_point(db: PgPool) {
+    let c = setup(db).await;
+    c.delivers_to_slovakia_too().await;
+    let cart = c.cart_without_address(Some("+420 777 123 456")).await;
+    let abroad = json!({"billing": {"name": "Jana Nováková", "street": "Dlhá 12",
+                        "city": "Bratislava", "postal_code": "811 01", "country": "SK"}});
+    let (status, view) = c.put(&cart, "addresses", abroad).await;
+    assert_eq!(status, StatusCode::OK, "{view}");
+
+    let (_, view) = c.choose(&cart, SHOP).await;
+    assert_eq!(payment(&view, "cod")["selectable"], true);
+    let (status, view) = c.pay(&cart, "cod").await;
+    assert_eq!(status, StatusCode::OK, "{view}");
+    assert_eq!(view["totals"]["payment_fee"]["amount_minor"], 3900);
+    let elsewhere = c.place(&cart, "k").await;
+    assert_eq!(code(&elsewhere), (422, "pickup_point_country"));
+
+    let view = c.lives_in_czechia(&cart).await;
+    assert_eq!(view["payment_method"], "cod");
+    assert_eq!(c.place(&cart, "k").await.0, StatusCode::CREATED);
 }
 
 #[sqlx::test(migrations = "../../migrations")]
