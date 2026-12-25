@@ -35,6 +35,7 @@ import { claims } from "../../lib/session.ts";
 import { ApiProblem } from "../CheckoutSettings.tsx";
 import { Th, tableClass, tdClass } from "../Page.tsx";
 import { CashAction } from "./CashAction.tsx";
+import { BeforeAndAfter, ChangedItems } from "./ChangedItems.tsx";
 import { ChangeItems } from "./ItemsDialog.tsx";
 import {
   adminMoney,
@@ -478,6 +479,20 @@ export function Timeline(props: Data) {
               <Show when={entry.detail}>
                 {(detail) => <Detail entry={entry} text={detail()} />}
               </Show>
+              <Show when={entry.change}>
+                {(change) => (
+                  <>
+                    <ChangedItems added={change().added} removed={change().removed} />
+                    <p class="figures">
+                      {t("orderItems.totals", {
+                        before: orderMoney(props.data.order, change().from),
+                        after: orderMoney(props.data.order, change().to),
+                      })}
+                    </p>
+                    <BeforeAndAfter before={change().before} after={change().after} />
+                  </>
+                )}
+              </Show>
               <p class="text-xs text-muted-foreground">
                 {actorName(entry)} · <time dateTime={entry.at}>{formatDateTime(entry.at)}</time>
               </p>
@@ -685,15 +700,18 @@ export function Payment(props: Data & { cash?: CashStep }) {
       payment_status: payment().status,
       payment_method: payment().method,
     });
-  const last = () => props.data.attempts.at(-1);
+  const last = () => props.data.attempts.findLast((a) => !a.edit_id);
   const cash = () => props.data.attempts.findLast((a) => a.method === "cod");
-  const transferred = () => props.data.transfers.find((tx) => tx.attempt_id === last()?.id);
-  const gap = () => {
-    const [came, due] = [transferred(), last()];
-    return came && due && props.data.order.exception !== "late_payment"
-      ? transferGap(came.amount_minor, due.amount_minor)
-      : undefined;
-  };
+  const transferred = () =>
+    props.data.attempts
+      .filter((a) => a === last() || (a.edit_id && a.status === "succeeded"))
+      .flatMap((due) =>
+        props.data.transfers
+          .filter((tx) => tx.attempt_id === due.id)
+          .map((came) => ({ due, came })),
+      );
+  const gap = (came: number, due: number) =>
+    props.data.order.exception === "late_payment" ? undefined : transferGap(came, due);
   return (
     <Card class={afterDelivery} title={t("orders.payment")}>
       <div class="grid gap-2 text-sm">
@@ -706,12 +724,12 @@ export function Payment(props: Data & { cash?: CashStep }) {
             <dt>{t("pay.vs")}</dt>
             <dd class="figures">{last()?.variable_symbol}</dd>
           </Show>
-          <Show when={transferred()}>
-            {(came) => (
+          <For each={transferred()}>
+            {({ came, due }) => (
               <>
                 <dt>{t("orders.received")}</dt>
-                <dd class="figures">{orderMoney(props.data.order, came().amount_minor)}</dd>
-                <Show when={gap()}>
+                <dd class="figures">{orderMoney(props.data.order, came.amount_minor)}</dd>
+                <Show when={gap(came.amount_minor, due.amount_minor)}>
                   {(gap) => (
                     <dd class="figures col-span-2 text-xs text-muted-foreground">
                       {t(gap().key, { amount: orderMoney(props.data.order, gap().minor) })}
@@ -720,7 +738,7 @@ export function Payment(props: Data & { cash?: CashStep }) {
                 </Show>
               </>
             )}
-          </Show>
+          </For>
           <Show when={cash()}>
             {(attempt) => (
               <>

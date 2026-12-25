@@ -34,9 +34,6 @@ const problemTones: Record<ProblemState, Tone> = {
   returned: "success",
 };
 
-const problem = (order: Schemas["OrderView"], money: Schemas["ExceptionMoney"]) =>
-  problemText(order.exception, money);
-
 export default function OrderDetail() {
   const params = useParams();
   const query = createQuery(() => ({
@@ -48,8 +45,10 @@ export default function OrderDetail() {
         }),
       ),
     refetchOnWindowFocus: "always",
-    refetchInterval: (q) =>
-      q.state.data?.invoices.some((invoice) => !invoice.pdf_ready) ? 5_000 : false,
+    refetchInterval: (q) => {
+      if (q.state.data?.invoices.some((invoice) => !invoice.pdf_ready)) return 5_000;
+      return q.state.data?.order.payment.change ? 15_000 : false;
+    },
   }));
   const { can } = useMembership();
   const steps = (data: Schemas["AdminOrder"]) => orderSteps(data, can("admin"));
@@ -80,7 +79,7 @@ export default function OrderDetail() {
                     {(money) => (
                       <Alert
                         tone={problemTones[problemState(money())]}
-                        title={problem(data().order, money())}
+                        title={problemText(data().order, money())}
                         actions={
                           can("admin") && problemState(money()) !== "on_its_way" ? (
                             <>
@@ -94,7 +93,7 @@ export default function OrderDetail() {
                               <ResolveOrderException
                                 orderId={data().order.id}
                                 state={problemState(money())}
-                                text={problem(data().order, money())}
+                                text={problemText(data().order, money())}
                               />
                             </>
                           ) : undefined

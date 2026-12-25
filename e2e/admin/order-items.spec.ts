@@ -52,6 +52,8 @@ function newOrder(id: string, number: string) {
     events: [] as unknown[],
     waiting: undefined as Waiting | undefined,
     dropped: [] as string[],
+    more: {} as Record<string, unknown>,
+    exception: undefined as string | undefined,
   };
 }
 type Order = ReturnType<typeof newOrder>;
@@ -92,8 +94,10 @@ async function open(page: Page, { role = "owner", lang = "en", at = "/orders/o1"
     soldOut: new Set<string>(),
     previews: [] as Change[],
     posts: [] as { key?: string; shop?: string; body: Record<string, unknown> }[],
+    drops: [] as { edit: string; shop?: string }[],
     made: new Map<string, unknown>(),
     refuse: undefined as Answer | undefined,
+    refuseAction: undefined as Answer | undefined,
     details: undefined as Promise<void> | undefined,
     probe: undefined as (() => Promise<Answer>) | undefined,
     lose: false,
@@ -197,6 +201,7 @@ async function open(page: Page, { role = "owner", lang = "en", at = "/orders/o1"
     shipments: [],
     transfers: [],
     withdrawals: [],
+    ...o.more,
     order: {
       id: o.id,
       number: o.number,
@@ -213,6 +218,7 @@ async function open(page: Page, { role = "owner", lang = "en", at = "/orders/o1"
       locale: "cs",
       status: o.paid ? "confirmed" : "pending",
       fulfillment_status: "unfulfilled",
+      exception: o.exception,
       placed_at: "2026-12-20T10:00:00Z",
       charges: [],
       vat: [],
@@ -339,6 +345,18 @@ async function open(page: Page, { role = "owner", lang = "en", at = "/orders/o1"
       if (!probe && (await state.before?.(route))) return;
       return send(price(order, change));
     }
+    const [, edit] = /^edits\/(.+)$/.exec(action) ?? [];
+    if (edit && request.method() === "DELETE") {
+      state.drops.push({ edit, shop: request.headers()["x-tenant-id"] });
+      if (state.refuse) return send(state.refuse);
+      if (order.waiting?.id === edit) {
+        order.waiting = undefined;
+        order.dropped.push(edit);
+      } else if (!order.dropped.includes(edit)) return send(problem(409, "change_ended"));
+      if (await state.before?.(route)) return;
+      return route.fulfill({ status: 204, headers });
+    }
+    if (state.refuseAction && !action.startsWith("edits")) return send(state.refuseAction);
     if (action === "shipment")
       order.locked = request.method() === "POST" ? "label_exists" : undefined;
     if (action === "cancel") order.locked = "order_cancelled";
@@ -509,6 +527,371 @@ test("a paid order that gets more expensive waits for the customer's money", asy
   expect(server.posts).toHaveLength(1);
   await expect(page.getByRole("main")).toContainText(kc(700));
 });
+
+const dropButton = (page: Page) => banner(page).getByRole("button", { name: "Drop change" });
+const question = (page: Page) => page.getByRole("dialog", { name: "Drop change" });
+const answer = (page: Page) => question(page).getByRole("button", { name: "Drop change" });
+const waits = (more: Partial<Waiting> = {}): Waiting => ({
+  id: "change-1",
+  expires_at: "2026-12-31T17:30:00Z",
+  difference: money(5_000),
+  new_total: money(75_000),
+  added: [{ sku: "CAP-1", name: "Cap", options_label: "Blue", quantity: 1, total: money(15_000) }],
+  removed: [
+    { sku: "SHIRT-1", name: "Shirt", options_label: "", quantity: 1, total: money(10_000) },
+  ],
+  ...more,
+});
+
+async function openWaiting(page: Page, how: Parameters<typeof open>[1] = {}) {
+  const server = await open(page, { ...how, at: "/orders" });
+  server.order.waiting = waits();
+  await follow(page, "/orders/o1");
+  await expect(page.getByRole("heading", { name: /1001/, level: 1 })).toBeVisible();
+  return server;
+}
+
+test("a waiting change says what it is, until when, and what it holds up; dropping asks once", async ({
+  page,
+}) => {
+  const server = await openWaiting(page);
+  await expect(banner(page)).toContainText("− 1 × Shirt");
+  await expect(banner(page)).toContainText("+ 1 × Cap, Blue");
+  await expect(banner(page)).toContainText(kc(50));
+  await expect(banner(page)).toContainText(/Dec 31, 2026, \d+:30/);
+  await expect(banner(page)).toContainText("The order stays as it was until the money is there.");
+  await expect(banner(page)).toContainText("no parcel label, no other change and no refund");
+  await expect(page.getByRole("main")).toContainText(
+    "Items cannot be changed. A change of the items",
+  );
+  await expectAccessible(page, "a waiting change", {
+    within: 'section[aria-label="A change of the items waits for the payment"]',
+  });
+  await dropButton(page).click();
+  await expect(question(page)).toContainText("The order stays as it was.");
+  await expectAccessible(page, "drop a change");
+  await question(page).getByRole("button", { name: "Keep waiting" }).click();
+  await expect(question(page)).toHaveCount(0);
+  expect(server.drops).toHaveLength(0);
+  await dropButton(page).click();
+  await answer(page).dblclick();
+  await expect(banner(page)).toHaveCount(0);
+  await expect(page.getByText("Change dropped", { exact: true })).toBeVisible();
+  expect(server.drops).toEqual([{ edit: "change-1", shop: "a" }]);
+  await expect(opener(page)).toBeVisible();
+});
+
+test("a drop while the customer is just paying says so, and the change still waits", async ({
+  page,
+}) => {
+  const server = await openWaiting(page);
+  server.refuse = problem(409, "payment_in_progress");
+  await dropButton(page).click();
+  await answer(page).click();
+  await expect(question(page).getByRole("alert")).toHaveText(
+    "The customer is just paying. Try again in a few minutes.",
+  );
+  await expect(answer(page)).toBeFocused();
+  server.refuse = undefined;
+  await answer(page).click();
+  await expect(banner(page)).toHaveCount(0);
+});
+
+test("a change that was paid meanwhile is not dropped, and staff read that it no longer waits", async ({
+  page,
+}) => {
+  const server = await openWaiting(page);
+  await dropButton(page).click();
+  server.order.waiting = undefined;
+  await answer(page).click();
+  await expect(page.getByRole("main").getByRole("status")).toContainText(
+    "The change no longer waits.",
+  );
+  await expect(question(page)).toHaveCount(0);
+  await expect(banner(page)).toHaveCount(0);
+  expect(await page.getByText("Change dropped", { exact: true }).count()).toBe(0);
+});
+
+for (const [what, arrived] of [
+  ["reached the shop", true],
+  ["never reached it", false],
+] as const)
+  test(`a lost answer to a drop that ${what} shows what is true now`, async ({ page }) => {
+    const server = await openWaiting(page);
+    await dropButton(page).click();
+    server.before = async (route) => {
+      server.before = undefined;
+      if (!arrived) server.order.waiting = waits();
+      await route.abort();
+      return true;
+    };
+    await answer(page).click();
+    if (arrived) {
+      await expect(page.getByRole("main").getByRole("status")).toContainText("no longer waits");
+      await expect(banner(page)).toHaveCount(0);
+      return;
+    }
+    await expect(question(page).getByRole("alert")).toContainText("The change still waits.");
+    await answer(page).click();
+    await expect(banner(page)).toHaveCount(0);
+    expect(server.drops).toHaveLength(2);
+  });
+
+test("a change that somebody else dropped or the customer paid leaves the open page by itself", async ({
+  page,
+}) => {
+  await page.clock.install();
+  const server = await openWaiting(page);
+  await expect(banner(page)).toBeVisible();
+  await expect(opener(page)).toHaveCount(0);
+  server.order.waiting = undefined;
+  await page.clock.runFor(20_000);
+  await expect(banner(page)).toHaveCount(0);
+  await expect(opener(page)).toBeVisible();
+});
+
+test("a late answer to a drop does not reach another order in another shop", async ({ page }) => {
+  const server = await openWaiting(page);
+  const second = server.orders[1];
+  if (second) second.waiting = waits({ id: "change-2", difference: money(7_700) });
+  const slow = held();
+  server.before = async () => {
+    server.before = undefined;
+    await slow.until;
+    return false;
+  };
+  await dropButton(page).click();
+  await answer(page).click();
+  await expect.poll(() => server.drops.length).toBe(1);
+  await follow(page, "/orders");
+  await page.getByRole("button", { name: /^Shop: / }).click();
+  await page.getByRole("menuitem", { name: "Shop B" }).click();
+  await expect(page.getByRole("button", { name: "Shop: Shop B" })).toBeVisible();
+  await follow(page, "/orders/o2");
+  await expect(banner(page)).toContainText(kc(77));
+  const answered = page.waitForResponse(/\/edits\/change-1$/);
+  slow.release();
+  await answered;
+  await page.waitForTimeout(300);
+  expect(await page.getByText("Change dropped", { exact: true }).count()).toBe(0);
+  await expect(banner(page)).toContainText(kc(77));
+  await expect(question(page)).toHaveCount(0);
+});
+
+const piece = (name: string, quantity = 1, options_label = "") => ({
+  sku: name,
+  name,
+  options_label,
+  quantity,
+  total: money(1_000),
+});
+const event = (kind: string, data: unknown, actor = "u1") => ({
+  kind,
+  data,
+  actor,
+  at: "2026-12-24T09:15:00Z",
+});
+const many = Array.from({ length: 12 }, (_, i) => piece(`Thing ${i + 1}`));
+const summary = (edit_id: string, more = {}) => ({
+  edit_id,
+  added: [piece("Cap", 1, "Blue")],
+  removed: [],
+  before: [piece("Shirt", 2)],
+  after: [piece("Shirt", 2), piece("Cap", 1, "Blue")],
+  old_total_minor: 70_000,
+  new_total_minor: 85_000,
+  currency: "CZK",
+  ...more,
+});
+const ended = (edit_id: string) => ({
+  edit_id,
+  old_total_minor: 70_000,
+  new_total_minor: 85_000,
+});
+const history = (page: Page, text: string) =>
+  page.getByRole("listitem").filter({ has: page.getByText(text, { exact: true }) });
+
+test("the history names each change with who, when, items and totals", async ({ page }) => {
+  const server = await open(page, { at: "/orders" });
+  const { before: _before, after: _after, edit_id: _edit, ...old } = summary("");
+  server.order.events = [
+    event("items_changed", { ...old, removed: [piece("Hoodie")] }),
+    event("change_waiting", summary("e1")),
+    event("change_expired", ended("e1"), "system"),
+    event("change_waiting", summary("e2")),
+    event("change_dropped", ended("e2")),
+    event("change_waiting", summary("e3")),
+    event("items_changed", summary("e3", { added: many }), "customer"),
+  ];
+  await follow(page, "/orders/o1");
+  const paid = history(page, "Extra payment received, items changed");
+  await expect(paid).toContainText("Customer · Dec 24, 2026");
+  await expect(paid.getByText("+ 1 × Thing 12", { exact: true })).toBeHidden();
+  await paid.getByText("12 changed items").click();
+  await expect(paid.getByText("+ 1 × Thing 12", { exact: true })).toBeVisible();
+  await expect(paid).toContainText(/Total before .*700.*, after .*850/);
+  await paid.getByText("All items before and after").click();
+  await expect(paid.getByRole("list", { name: "Before" })).toHaveText("2 × Shirt");
+  await expect(paid.getByRole("list", { name: "After" })).toContainText("1 × Cap, Blue");
+  const lapsed = history(page, "The customer did not pay for the change in time");
+  await expect(lapsed).toContainText("+ 1 × Cap, Blue");
+  await expect(lapsed).toContainText("Automatic");
+  await expect(history(page, "Change of the items dropped")).toContainText("You");
+  await expect(history(page, "Change of the items waits for the payment")).toHaveCount(3);
+  const first = history(page, "Items changed");
+  await expect(first).toContainText("− 1 × Hoodie");
+  await expect(first).toContainText(/Total before .*700/);
+  await expect(first.getByText("All items before and after")).toHaveCount(0);
+  await expectAccessible(page, "history", { within: "ol" });
+});
+
+test("a label, a refund and a cancellation refused by the shop say why in plain words", async ({
+  page,
+}) => {
+  const server = await open(page, { at: "/orders" });
+  server.order.more = { actions: { create_label: true, refund: true, cancel: true } };
+  await follow(page, "/orders/o1");
+  const main = page.getByRole("main");
+  const asked = page.getByRole("dialog");
+  server.refuseAction = problem(409, "change_waiting");
+  await main.getByRole("button", { name: "Create label" }).click();
+  await asked.getByRole("button", { name: "Create label" }).click();
+  await expect(asked.getByRole("alert")).toContainText("waits for the customer's payment");
+  await asked.getByRole("button", { name: "Cancel" }).click();
+  server.refuseAction = problem(409, "refund_part_failed");
+  await page.getByRole("button", { name: "More actions" }).click();
+  await page.getByRole("menuitem", { name: "Refund" }).click();
+  await asked.getByLabel(/^Shirt/).fill("1");
+  await expect(asked.getByRole("alert")).toContainText("Try that part again first");
+  await asked.getByRole("button", { name: "Cancel" }).click();
+  await page.getByRole("button", { name: "More actions" }).click();
+  await page.getByRole("menuitem", { name: "Cancel order" }).click();
+  server.refuseAction = problem(409, "payment_in_progress");
+  await asked.getByRole("button", { name: "Cancel order" }).click();
+  await expect(asked.getByRole("alert")).toContainText("The customer is just paying.");
+});
+
+test("what came by bank transfer stays on the page beside the payments for changes", async ({
+  page,
+}) => {
+  const server = await open(page, { at: "/orders" });
+  server.order.method = "bank_transfer";
+  const attempt = (id: string, status: string, amount_minor: number, edit_id?: string) => ({
+    id,
+    status,
+    amount_minor,
+    edit_id,
+    order_id: "o1",
+    method: "bank_transfer",
+    currency: "CZK",
+    created_at: "2026-12-20T10:00:00Z",
+    variable_symbol: "1001",
+  });
+  const came = (attempt_id: string, amount_minor: number) => ({
+    attempt_id,
+    amount_minor,
+    transfers: [{ booked_on: "2026-12-21", amount_minor }],
+  });
+  server.order.more = {
+    attempts: [
+      attempt("a1", "succeeded", 70_000),
+      attempt("a2", "succeeded", 15_000, "e1"),
+      attempt("a3", "expired", 9_900, "e2"),
+    ],
+    transfers: [came("a1", 70_000), came("a2", 15_000)],
+  };
+  await follow(page, "/orders/o1");
+  const received = page
+    .locator("dt", { hasText: "Received" })
+    .locator("xpath=following-sibling::dd[1]");
+  await expect(received).toHaveText([kc(700), kc(150)]);
+});
+
+test("money for a change that ended is not said to follow a cancelled order", async ({ page }) => {
+  const server = await open(page, { at: "/orders" });
+  server.order.events = [
+    event("change_waiting", summary("e1")),
+    event("change_expired", ended("e1"), "system"),
+    event("exception", { exception: "late_payment" }, "system"),
+  ];
+  server.order.exception = "late_payment";
+  server.order.more = {
+    exception_money: {
+      amount: money(15_000),
+      to_return: money(15_000),
+      on_its_way: money(0),
+      by_hand: false,
+    },
+  };
+  await follow(page, "/orders/o1");
+  const main = page.getByRole("main");
+  await expect(main).toContainText(/150.* came for a change of the items that had already ended/);
+  await expect(history(page, "Paid after the change had ended")).toBeVisible();
+  await expect(main).not.toContainText("after the order was cancelled");
+});
+
+for (const [lang, title, drop, keep, done, paid] of [
+  [
+    "cs",
+    "Změna položek čeká na zaplacení",
+    "Zrušit změnu",
+    "Čekat dál",
+    "Změna je zrušená",
+    "Doplatek přišel, položky jsou změněné",
+  ],
+  [
+    "sk",
+    "Zmena položiek čaká na zaplatenie",
+    "Zrušiť zmenu",
+    "Čakať ďalej",
+    "Zmena je zrušená",
+    "Doplatok prišiel, položky sú zmenené",
+  ],
+  [
+    "en",
+    "A change of the items waits for the payment",
+    "Drop change",
+    "Keep waiting",
+    "Change dropped",
+    "Extra payment received, items changed",
+  ],
+] as const)
+  test(`a waiting change is dropped on a phone by keyboard alone (${lang})`, async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    const server = await open(page, { at: "/orders", lang });
+    const long = piece("Mikina s velmi dlouhým názvem".repeat(4));
+    server.order.waiting = waits({ added: [long, ...many] });
+    server.order.events = [
+      event("change_waiting", summary("e1", { added: many })),
+      event("items_changed", summary("e1", { added: [long] }), "customer"),
+    ];
+    await follow(page, "/orders/o1");
+    const region = page.getByRole("region", { name: title });
+    await expect(region).toBeVisible();
+    await expect(history(page, paid)).toBeVisible();
+    if (process.env.SHOTS)
+      await page.screenshot({ path: `${process.env.SHOTS}/phone-${lang}.png`, fullPage: true });
+    expect(
+      await page.getByRole("main").evaluate((main) => main.scrollWidth <= main.clientWidth),
+    ).toBe(true);
+    const ask = page.getByRole("dialog", { name: drop });
+    await region.getByRole("button", { name: drop }).focus();
+    await page.keyboard.press("Enter");
+    await expect(ask).toBeVisible();
+    await expectAccessible(page, `drop a change in ${lang}`);
+    await page.keyboard.press("Escape");
+    await expect(ask).toHaveCount(0);
+    await expect(region.getByRole("button", { name: drop })).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(ask.getByRole("button", { name: keep })).toBeFocused();
+    await page.keyboard.press("Tab");
+    await expect(ask.getByRole("button", { name: drop })).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(page.getByText(done, { exact: true })).toBeVisible();
+    await expect(region).toHaveCount(0);
+    await expect(page.getByRole("main")).toBeFocused();
+    expect(server.drops).toHaveLength(1);
+  });
 
 test("a bank transfer asks for the account, and a refused one is named there", async ({ page }) => {
   const server = await open(page);

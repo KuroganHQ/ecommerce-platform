@@ -87,6 +87,18 @@ export type Refusal = (typeof refusals)[number];
 export const refusalOf = (error: unknown): Refusal | undefined =>
   error instanceof ApiError ? refusals.find((code) => code === error.code) : undefined;
 
+const plainEverywhere: readonly Refusal[] = [
+  "change_waiting",
+  "refund_part_failed",
+  "payment_in_progress",
+  "change_ended",
+];
+
+export const plainRefusalOf = (error: unknown) => {
+  const code = refusalOf(error);
+  return code && plainEverywhere.includes(code) ? code : undefined;
+};
+
 export const itemRefusalOf = (error: unknown) =>
   itemRefusals.find((code) => code === refusalOf(error));
 

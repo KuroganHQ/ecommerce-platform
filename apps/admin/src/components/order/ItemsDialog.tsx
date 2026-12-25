@@ -27,6 +27,7 @@ import {
   someChange,
   validKept,
 } from "../../lib/order-items.ts";
+import { nameOf } from "../../lib/orders.ts";
 import { ItemRow } from "./ItemRow.tsx";
 import { ItemSearch } from "./OrderSearch.tsx";
 import { useFulfillmentRefresh, viewMoney } from "./shared.tsx";
@@ -59,9 +60,6 @@ async function mayChange(id: string): Promise<"yes" | Refusal> {
   throw new Error("an empty change got a price");
 }
 
-export const nameOf = (item: { name: string; options_label: string }) =>
-  [item.name, item.options_label].filter(Boolean).join(", ");
-
 export function ChangeItems(props: Data) {
   const [open, setOpen] = createSignal(false);
   const [reloading, setReloading] = createSignal(false);
@@ -74,7 +72,12 @@ export function ChangeItems(props: Data) {
     setTimeout(() => opener?.focus());
   };
   const may = createQuery(() => ({
-    queryKey: tenantKey("order", props.data.order.id, "may-change-items"),
+    queryKey: tenantKey(
+      "order",
+      props.data.order.id,
+      "may-change-items",
+      props.data.order.payment.change?.id,
+    ),
     queryFn: () => mayChange(props.data.order.id),
     gcTime: 0,
     refetchOnWindowFocus: "always",

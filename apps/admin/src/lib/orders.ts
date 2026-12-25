@@ -281,6 +281,11 @@ const entryKeys = [
   "duplicate_payment",
   "exception_resolved",
   "exception_refunded",
+  "change_waiting",
+  "change_paid",
+  "change_expired",
+  "change_dropped",
+  "late_change_payment",
   "cod_delivered",
   "cod_collected",
   "cod_remitted",
@@ -296,8 +301,48 @@ const warnings: readonly EntryKey[] = [
   "carrier_exception",
   "invoice_delayed",
   "late_payment",
+  "late_change_payment",
   "duplicate_payment",
 ];
+
+export interface Piece {
+  name: string;
+  quantity: number;
+}
+
+export const nameOf = (item: { name: string; options_label: string }) =>
+  [item.name, item.options_label].filter(Boolean).join(", ");
+
+export const pieces = (items: readonly Schemas["ChangedItem"][]): Piece[] =>
+  items.map((item) => ({ name: nameOf(item), quantity: item.quantity }));
+
+export interface ItemsChange {
+  added: Piece[];
+  removed: Piece[];
+  before: Piece[];
+  after: Piece[];
+  from: number;
+  to: number;
+}
+
+type StoredChange = Partial<Record<"added" | "removed" | "before" | "after", unknown>>;
+
+function itemsChange(totals: unknown, items: unknown = totals): ItemsChange | undefined {
+  if (typeof totals !== "object" || totals === null) return undefined;
+  const from: unknown = Reflect.get(totals, "old_total_minor");
+  const to: unknown = Reflect.get(totals, "new_total_minor");
+  if (typeof from !== "number" || typeof to !== "number") return undefined;
+  const stored = (typeof items === "object" && items !== null ? items : {}) as StoredChange;
+  const list = (of: unknown) => (Array.isArray(of) ? pieces(of as Schemas["ChangedItem"][]) : []);
+  return {
+    added: list(stored.added),
+    removed: list(stored.removed),
+    before: list(stored.before),
+    after: list(stored.after),
+    from,
+    to,
+  };
+}
 
 export interface TimelineEntry {
   key: EntryKey;
@@ -310,6 +355,7 @@ export interface TimelineEntry {
   transfers?: readonly Schemas["BookedTransfer"][];
   number?: string;
   detail?: string;
+  change?: ItemsChange;
 }
 
 const methods: readonly Schemas["MethodKind"][] = ["stripe", "bank_transfer", "cod", "fake"];
@@ -321,6 +367,22 @@ export function timeline(data: {
   transfers: readonly Schemas["AttemptTransfers"][];
 }): TimelineEntry[] {
   const has = (kind: string) => data.events.some((e) => e.kind === kind);
+  const asked = (edit: unknown) =>
+    edit === undefined
+      ? undefined
+      : data.events.find(
+          (e) =>
+            e.kind === "change_waiting" &&
+            (e.data as { edit_id?: unknown } | null)?.edit_id === edit,
+        );
+  const lateFor = (event: Schemas["OrderEventView"]) => {
+    const earlier = data.events.slice(0, data.events.indexOf(event));
+    const cancelled = earlier.some(
+      (e) => e.kind === "status_changed" && (e.data as { to?: unknown } | null)?.to === "cancelled",
+    );
+    const ended = earlier.some((e) => e.kind === "change_expired" || e.kind === "change_dropped");
+    return ended && !cancelled ? "late_change_payment" : "late_payment";
+  };
   const entry = (event: Schemas["OrderEventView"]): TimelineEntry | TimelineEntry[] | undefined => {
     const field = (name: string, of: unknown = event.data): unknown =>
       typeof of === "object" && of !== null ? Reflect.get(of, name) : undefined;
@@ -401,8 +463,18 @@ export function timeline(data: {
       }
       case "exception":
         return make(
-          text("exception") === "duplicate_payment" ? "duplicate_payment" : "late_payment",
+          text("exception") === "duplicate_payment" ? "duplicate_payment" : lateFor(event),
         );
+      case "items_changed":
+        return make(asked(field("edit_id")) ? "change_paid" : "items_changed", {
+          change: itemsChange(event.data),
+        });
+      case "change_waiting":
+      case "change_expired":
+      case "change_dropped":
+        return make(event.kind, {
+          change: itemsChange(event.data, asked(field("edit_id"))?.data),
+        });
       case "exception_resolved": {
         const returned = text("note")?.match(/^refunded (\d+) \(minor units\) to the customer$/);
         if (!returned) return make("exception_resolved", { detail: text("note") });

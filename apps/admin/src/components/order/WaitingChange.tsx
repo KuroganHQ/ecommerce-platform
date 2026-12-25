@@ -1,9 +1,11 @@
 import { Alert, Button, Dialog, showToast } from "@platform/ui";
-import { createSignal, For, onCleanup, Show } from "solid-js";
+import { createSignal, onCleanup, Show } from "solid-js";
 import { formatDateTime, t } from "../../i18n/index.ts";
 import { api, type Schemas, tenantHeader, unwrap } from "../../lib/api.ts";
 import { noAnswer } from "../../lib/order-items.ts";
-import { nameOf, refusalText } from "./ItemsDialog.tsx";
+import { pieces } from "../../lib/orders.ts";
+import { ChangedItems } from "./ChangedItems.tsx";
+import { refusalText } from "./ItemsDialog.tsx";
 import { useFulfillmentRefresh, viewMoney } from "./shared.tsx";
 
 export function WaitingChange(props: { data: Schemas["AdminOrder"] }) {
@@ -13,10 +15,17 @@ export function WaitingChange(props: { data: Schemas["AdminOrder"] }) {
   const [dropping, setDropping] = createSignal(false);
   const [problem, setProblem] = createSignal("");
   const [ended, setEnded] = createSignal(false);
+  let opener: HTMLButtonElement | undefined;
   let alive = true;
   onCleanup(() => {
     alive = false;
   });
+
+  const keep = () => {
+    if (dropping()) return;
+    setAsked(undefined);
+    setTimeout(() => opener?.focus());
+  };
 
   const drop = async (edit: string) => {
     if (dropping()) return;
@@ -60,6 +69,7 @@ export function WaitingChange(props: { data: Schemas["AdminOrder"] }) {
               title={t("orderItems.waiting.title")}
               actions={
                 <Button
+                  ref={opener}
                   onClick={() => {
                     setProblem("");
                     setEnded(false);
@@ -70,14 +80,7 @@ export function WaitingChange(props: { data: Schemas["AdminOrder"] }) {
                 </Button>
               }
             >
-              <ul>
-                <For each={now().removed}>
-                  {(item) => <li>{`− ${item.quantity} × ${nameOf(item)}`}</li>}
-                </For>
-                <For each={now().added}>
-                  {(item) => <li>{`+ ${item.quantity} × ${nameOf(item)}`}</li>}
-                </For>
-              </ul>
+              <ChangedItems added={pieces(now().added)} removed={pieces(now().removed)} />
               <p class="mt-1">
                 {t("orderItems.waiting.asked", {
                   amount: viewMoney(now().difference),
@@ -88,16 +91,21 @@ export function WaitingChange(props: { data: Schemas["AdminOrder"] }) {
             </Alert>
             <Dialog
               open={asked() === now().id}
-              onOpenChange={(open) => !open && !dropping() && setAsked(undefined)}
+              onOpenChange={(open) => !open && keep()}
               title={t("orderItems.waiting.drop")}
               description={t("orderItems.waiting.dropAsk")}
               size="sm"
               footer={
                 <>
-                  <Button disabled={dropping()} onClick={() => setAsked(undefined)}>
+                  <Button aria-disabled={dropping()} onClick={keep}>
                     {t("orderItems.waiting.keep")}
                   </Button>
-                  <Button variant="danger" loading={dropping()} onClick={() => void drop(now().id)}>
+                  <Button
+                    variant="danger"
+                    aria-busy={dropping()}
+                    aria-disabled={dropping()}
+                    onClick={() => void drop(now().id)}
+                  >
                     {t("orderItems.waiting.drop")}
                   </Button>
                 </>
