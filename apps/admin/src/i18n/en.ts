@@ -2185,6 +2185,12 @@ export const en = {
     carrier_not_configured: "Configure the carrier in settings first.",
     carrier_rejected: "The carrier rejected the shipment. Check its address and weight.",
     carrier_unavailable: "The carrier is unavailable. Try again later.",
+    carrier_account_refused:
+      "The account is saved, but the carrier is switched off: it does not accept these credentials.",
+    carrier_account_unreachable:
+      "The account is saved, but the carrier is switched off: it could not be reached for a check. Save again later.",
+    carrier_not_checked: "Check the connection to the carrier first.",
+    carrier_account_changed: "The account changed during the check. Check it again.",
     address_locked: "The address is locked because a label exists.",
     country_change_not_allowed: "The shipping country cannot be changed.",
     invalid_refund: "Check the selected quantities and charges.",
@@ -3221,6 +3227,8 @@ export const en = {
       carrier_account: {
         updated: "Changed the connection to carrier",
         removed: "Removed the connection to carrier",
+        switched_on: "Switched on carrier",
+        switched_off: "Switched off carrier",
       },
       brand: {
         name_updated: "Changed the name of the shop",

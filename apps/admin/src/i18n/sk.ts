@@ -2184,6 +2184,12 @@ export const sk: Dictionary = {
     carrier_not_configured: "Najprv nastavte dopravcu v nastaveniach.",
     carrier_rejected: "Dopravca odmietol zásielku. Skontrolujte adresu a hmotnosť.",
     carrier_unavailable: "Dopravca nie je dostupný. Skúste to neskôr.",
+    carrier_account_refused:
+      "Účet je uložený, ale dopravca je vypnutý: tieto prístupové údaje neprijal.",
+    carrier_account_unreachable:
+      "Účet je uložený, ale dopravca je vypnutý: na overenie sa s ním nepodarilo spojiť. Uložte účet neskôr znova.",
+    carrier_not_checked: "Najprv overte spojenie s dopravcom.",
+    carrier_account_changed: "Účet sa počas overovania zmenil. Overte ho znova.",
     address_locked: "Adresa je uzamknutá, pretože existuje štítok.",
     country_change_not_allowed: "Krajinu doručenia nemožno zmeniť.",
     invalid_refund: "Skontrolujte vybrané množstvá a poplatky.",
@@ -3213,6 +3219,8 @@ export const sk: Dictionary = {
       carrier_account: {
         updated: "Upravené prepojenie s dopravcom",
         removed: "Zrušené prepojenie s dopravcom",
+        switched_on: "Zapnutý dopravca",
+        switched_off: "Vypnutý dopravca",
       },
       brand: {
         name_updated: "Zmenený názov obchodu",

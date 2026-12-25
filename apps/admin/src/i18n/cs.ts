@@ -2172,6 +2172,12 @@ export const cs: Dictionary = {
     carrier_not_configured: "Nejprve nastavte dopravce v nastavení.",
     carrier_rejected: "Dopravce odmítl zásilku. Zkontrolujte adresu a hmotnost.",
     carrier_unavailable: "Dopravce není dostupný. Zkuste to později.",
+    carrier_account_refused:
+      "Účet je uložený, ale dopravce je vypnutý: tyto přístupové údaje nepřijal.",
+    carrier_account_unreachable:
+      "Účet je uložený, ale dopravce je vypnutý: kvůli ověření se s ním nepodařilo spojit. Uložte účet později znovu.",
+    carrier_not_checked: "Nejprve ověřte spojení s dopravcem.",
+    carrier_account_changed: "Účet se během ověřování změnil. Ověřte ho znovu.",
     address_locked: "Adresa je uzamčena, protože existuje štítek.",
     country_change_not_allowed: "Zemi doručení nelze změnit.",
     invalid_refund: "Zkontrolujte vybraná množství a poplatky.",
@@ -3195,6 +3201,8 @@ export const cs: Dictionary = {
       carrier_account: {
         updated: "Upraveno propojení s dopravcem",
         removed: "Zrušeno propojení s dopravcem",
+        switched_on: "Zapnut dopravce",
+        switched_off: "Vypnut dopravce",
       },
       brand: {
         name_updated: "Změněn název obchodu",
