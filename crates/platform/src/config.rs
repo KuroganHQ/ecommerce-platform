@@ -577,6 +577,8 @@ pub struct FulfillmentConfig {
     pub gls_api_url: String,
     /// `INPOST_API_URL`: the InPost ShipX API.
     pub inpost_api_url: String,
+    /// `DPD_CZ_API_URL`: DPD Czechia's GeoAPI.
+    pub dpd_cz_api_url: String,
     pub gls_points_url: String,
     /// `CNB_RATES_URL`: the ČNB daily fixing (`denni_kurz.txt`).
     pub cnb_rates_url: Url,
@@ -612,6 +614,8 @@ impl FulfillmentConfig {
                 .unwrap_or_else(|| "https://api.mygls.COUNTRY".into()),
             inpost_api_url: get(lookup, "INPOST_API_URL")
                 .unwrap_or_else(|| "https://api-shipx-pl.easypack24.net".into()),
+            dpd_cz_api_url: get(lookup, "DPD_CZ_API_URL")
+                .unwrap_or_else(|| "https://geoapi.dpd.cz".into()),
             gls_points_url: get(lookup, "GLS_POINTS_URL").unwrap_or_else(|| {
                 "https://map.gls-hungary.com/data/deliveryPoints/COUNTRY.json".into()
             }),

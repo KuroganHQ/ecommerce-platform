@@ -15,6 +15,9 @@ export const cs: Dictionary = {
       "Štítek InPost s ID {{parcel}} už může být zaplacený. Po zrušení ho tady nepůjde načíst.",
     lookedAtInPost:
       "Zásilku s ID {{parcel}} mám u InPostu ověřenou a chci nový štítek. Platí se znovu.",
+    dpdLabelStays:
+      "DPD štítek zrušit neumí, zruší se jen tady. Štítek s číslem {{parcel}} zničte: když zůstane na balíku, DPD ho odveze a naúčtuje.",
+    dpdLabelDestroyed: "Štítek s číslem {{parcel}} mám zničený a chci nový.",
     parcelSize: "Velikost balíku",
     usualParcelSize: "Obvyklá velikost z účtu",
     reason: "Důvod",
@@ -781,6 +784,7 @@ export const cs: Dictionary = {
     ppl: "PPL",
     gls_address: "GLS – na adresu",
     inpost_address: "InPost – kurýr na adresu",
+    dpd_cz_address: "DPD – kurýr na adresu",
     gls_point: "GLS – výdejní místo nebo box",
     personal_pickup: "Osobní odběr",
   },
@@ -2192,6 +2196,18 @@ export const cs: Dictionary = {
       "Tady je zrušeno, ale InPost zaplacený štítek zrušit neumí. Zničte ho. Nový štítek stojí znovu.",
     cancelled_label_maybe_paid:
       "Tady je zrušeno, ale štítek může být u InPostu zaplacený. Než vytvoříte nový, najděte u InPostu zásilku s ID {{parcel}}.",
+    cancelled_label_still_valid:
+      "Tady je zrušeno, ale DPD štítek zrušit neumí. Než vytvoříte nový, zničte štítek s číslem {{parcel}}: když zůstane na balíku, DPD ho odveze a naúčtuje.",
+    dpd_name_refused:
+      "DPD jméno příjemce nepřijme. Musí se vejít na dva řádky po 31 znacích. Zkraťte ho v objednávce a vytvořte štítek znovu.",
+    dpd_street_refused:
+      "DPD ulici nepřijme. Před první čárku napište ulici s číslem domu, za ni všechno ostatní. Každá část může mít nejvýš 31 znaků. Opravte ulici v objednávce a vytvořte štítek znovu.",
+    dpd_city_refused:
+      "DPD město nepřijme. Smí mít nejvýš 31 znaků. Opravte ho v objednávce a vytvořte štítek znovu.",
+    dpd_postcode_refused:
+      "DPD poštovní směrovací číslo nepřijme. Opravte ho v objednávce a vytvořte štítek znovu.",
+    dpd_recipient_refused:
+      "DPD údaje příjemce nepřijme. Zkontrolujte v objednávce zemi, telefon a e-mail a vytvořte štítek znovu.",
     carrier_state_unknown:
       "Nevíme, jestli má InPost pro tuto objednávku zaplacený štítek. Vytvořte štítek znovu za několik minut, použije se stejná zásilka. Když to nepomůže, najděte u InPostu zásilku s ID {{parcel}}.",
     recipient_refused:
@@ -5507,5 +5523,16 @@ export const cs: Dictionary = {
     inpost_parcel_size_label: "Obvyklá velikost balíku",
     inpost_parcel_size_help:
       "Rozměry, které InPostu pošleme u každého balíku. Odesílatele si InPost vezme z vašeho účtu.",
+    dpd_cz_name: "DPD",
+    dpd_cz_about:
+      "Doručení na adresu v Česku a na Slovensku. Potřebujete smlouvu s DPD v Česku, se slovenskou smlouvou to zatím nefunguje. Svoz si domluvte přímo s DPD. Vytištěný štítek DPD zrušit neumí. Se skutečným účtem DPD jsme to zatím nezkoušeli. Dobírka jde do 50 000 Kč v Česku a do 2 500 EUR na Slovensku, DPD ji posílá na účet z vašeho formuláře pro dobírku. Balík smí vážit nejvýš 31,5 kg.",
+    dpd_cz_api_key_label: "Klíč API",
+    dpd_cz_api_key_help:
+      "Pošle vám ho podpora DPD, napište na mojedpd@dpd.cz. Klíče dostanete dva, sem patří ten pro ostrý provoz.",
+    dpd_cz_customer_number_label: "Zákaznické číslo (DSW)",
+    dpd_cz_customer_number_help: "Má 11 nebo 12 znaků. Podpora DPD vám ho řekne spolu s klíčem.",
+    dpd_cz_address_id_label: "ID adresy svozu (it4em)",
+    dpd_cz_address_id_help:
+      "Číslo adresy, kde DPD vaše balíky vyzvedává. Dostanete ho od podpory DPD. Tuto adresu má DPD jako odesílatele.",
   },
 };

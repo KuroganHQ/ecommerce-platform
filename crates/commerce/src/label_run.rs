@@ -48,6 +48,7 @@ pub(crate) struct Run<'a> {
     pub shipment: Uuid,
     pub claim: DateTime<Utc>,
     pub parcel: Option<String>,
+    pub asked_for_label: bool,
 }
 
 impl Run<'_> {
@@ -82,6 +83,7 @@ impl Run<'_> {
             tracking_url: None,
         };
         self.renew().await?;
+        self.asked_for_label = true;
         self.carriers.label(self.account, &announced).await
     }
 
@@ -143,7 +145,8 @@ impl Run<'_> {
             Ok(false) => return in_progress(),
             Err(e) => return e,
         }
-        if let Some(parcel) = &self.parcel {
+        let counts = self.asked_for_label || !self.account.carrier.forgets_an_unprinted_parcel();
+        if let Some(parcel) = self.parcel.as_ref().filter(|_| counts) {
             let deleted = self.carriers.delete(self.account, parcel).await;
             let (db, tenant, shipment) = (self.db, self.tenant, self.shipment);
             if let Err(e) =

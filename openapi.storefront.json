@@ -9162,6 +9162,7 @@
           "ppl",
           "gls_address",
           "inpost_address",
+          "dpd_cz_address",
           "gls_point",
           "personal_pickup"
         ]

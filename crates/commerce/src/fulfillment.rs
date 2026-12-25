@@ -448,6 +448,7 @@ pub async fn create_label(
             shipment: id,
             claim,
             parcel: announced.take().map(|a| a.carrier_ref),
+            asked_for_label: false,
         };
         let printed = async {
             let l = r.print(carrier, &req).await?;

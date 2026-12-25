@@ -194,13 +194,13 @@ test("a parcel the carrier kept is named in words and the order is read again", 
   await page.unroute(address);
 });
 
-test("an InPost label that is or may be paid asks before it is cancelled", async () => {
+test("a label InPost or DPD cannot cancel asks before it is cancelled", async () => {
   const [carrier, status, ref] = sql(
     `SELECT carrier, status, carrier_ref FROM shipments WHERE order_id = '${id}' LIMIT 1`,
   ).split("|");
   const set = (...to: (string | undefined)[]) =>
-    sql(`UPDATE shipments SET carrier = '${to[0]}', status = '${to[1]}', carrier_ref = '${to[2]}'
-         WHERE order_id = '${id}'`);
+    sql(`UPDATE shipments SET carrier = '${to[0]}', status = '${to[1]}', carrier_ref = '${to[2]}',
+           carrier_status = NULL WHERE order_id = '${id}'`);
   const dialog = page.getByRole("dialog");
   const asks = async (step: string, words: string) => {
     await moreAction(page, step);
@@ -237,6 +237,21 @@ test("an InPost label that is or may be paid asks before it is cancelled", async
   await expect(create).toBeDisabled();
   await page.keyboard.press("Escape");
   sql(`DELETE FROM shipments WHERE order_id = '${id}' AND carrier_ref = '78'`);
+  const number = "13810000000077";
+  set("dpd_cz_address", "label_created", number);
+  await page.reload();
+  await asks("Cancel label", `Destroy the label with the number ${number}`);
+  await asks("Cancel order", `Destroy the label with the number ${number}`);
+  set("dpd_cz_address", "cancelled", number);
+  await page.reload();
+  await expect(main()).toContainText(`destroy the label with the number ${number}`);
+  await main().getByRole("button", { name: "Create label" }).click();
+  await expect(create).toBeDisabled();
+  await dialog
+    .getByRole("checkbox", { name: `I destroyed the label with the number ${number}` })
+    .press("Space");
+  await expect(create).toBeEnabled();
+  await page.keyboard.press("Escape");
   set(carrier, status, ref);
 });
 

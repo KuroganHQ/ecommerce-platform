@@ -546,6 +546,12 @@ export const labelProblems = [
   "pickup_point_closed",
   "paid_label_left_at_carrier",
   "cancelled_label_maybe_paid",
+  "cancelled_label_still_valid",
+  "dpd_name_refused",
+  "dpd_street_refused",
+  "dpd_city_refused",
+  "dpd_postcode_refused",
+  "dpd_recipient_refused",
   "carrier_state_unknown",
   "polish_phone_needed",
   "polish_postcode_needed",
@@ -557,11 +563,16 @@ export const labelProblems = [
 
 type Noted = Pick<
   Schemas["ShipmentView"],
-  "status" | "carrier_status" | "carrier_ref" | "blocks_new_label"
+  "carrier" | "status" | "carrier_status" | "carrier_ref" | "blocks_new_label"
 >;
 
 const problemNoted = (code: string, field: string | null | undefined) =>
   new ApiError(0, code, undefined, field ?? undefined);
+
+const isDpd = (carrier: string) => carrier.startsWith("dpd_cz_");
+
+export const lockOf = (carrier: string) =>
+  isDpd(carrier) ? "cancelled_label_still_valid" : "cancelled_label_maybe_paid";
 
 export const labelTask = (shipment: Noted) => {
   const [code = "", ...value] = (shipment.carrier_status ?? "").split(":");
@@ -569,7 +580,7 @@ export const labelTask = (shipment: Noted) => {
   const createAgain = code === "label_not_loaded" || code === "carrier_state_unknown";
   if (labelProblemOf(task) && !(createAgain && shipment.status !== "creating")) return task;
   return shipment.blocks_new_label
-    ? problemNoted("cancelled_label_maybe_paid", shipment.carrier_ref)
+    ? problemNoted(lockOf(shipment.carrier), shipment.carrier_ref)
     : undefined;
 };
 
@@ -586,9 +597,13 @@ export const labelProblemOf = (error: unknown) =>
 export const PARCEL_SIZES = ["A", "B", "C"] as const;
 export type ParcelSize = (typeof PARCEL_SIZES)[number];
 
-export function paidLabel(
-  shipments: Pick<Schemas["ShipmentView"], "carrier" | "status" | "carrier_ref">[],
-) {
+type LiveLabel = Pick<Schemas["ShipmentView"], "carrier" | "status" | "carrier_ref">;
+
+export const dpdLabel = (shipments: LiveLabel[]) =>
+  shipments.find((s) => isDpd(s.carrier) && ["creating", "label_created"].includes(s.status))
+    ?.carrier_ref ?? undefined;
+
+export function paidLabel(shipments: LiveLabel[]) {
   const label = shipments.find(
     (s) => s.carrier.startsWith("inpost_") && ["creating", "label_created"].includes(s.status),
   );

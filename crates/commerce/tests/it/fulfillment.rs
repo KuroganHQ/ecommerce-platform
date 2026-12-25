@@ -64,6 +64,7 @@ fn carriers() -> Carriers {
         "http://127.0.0.1:1/ppl".into(),
         "http://127.0.0.1:1/gls".into(),
         "http://127.0.0.1:1/inpost".into(),
+        "http://127.0.0.1:1/dpd-cz".into(),
         None,
     )
     .unwrap()

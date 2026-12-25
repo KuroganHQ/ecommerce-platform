@@ -7,6 +7,7 @@
 //! `INPOST_API_URL`), never tenant input, so the plain HTTP client is used (not the SSRF-safe
 //! fetcher); locally they point to `apps/mocks`, which serves the same request/response shapes.
 
+pub mod dpd_cz;
 pub mod gls;
 pub mod inpost;
 pub mod packeta;
@@ -108,10 +109,17 @@ pub enum CarrierKind {
     Ppl,
     Gls,
     Inpost,
+    DpdCz,
 }
 
 impl CarrierKind {
-    pub const ALL: [Self; 4] = [Self::Packeta, Self::Ppl, Self::Gls, Self::Inpost];
+    pub const ALL: [Self; 5] = [
+        Self::Packeta,
+        Self::Ppl,
+        Self::Gls,
+        Self::Inpost,
+        Self::DpdCz,
+    ];
 
     pub fn module(self) -> &'static Module {
         match self {
@@ -119,26 +127,27 @@ impl CarrierKind {
             Self::Ppl => &ppl::MODULE,
             Self::Gls => &gls::MODULE,
             Self::Inpost => &inpost::MODULE,
+            Self::DpdCz => &dpd_cz::MODULE,
         }
     }
 
     pub(crate) fn labels_once(self) -> bool {
         match self {
             Self::Packeta | Self::Ppl => false,
-            Self::Gls | Self::Inpost => true,
+            Self::Gls | Self::Inpost | Self::DpdCz => true,
         }
     }
 
     pub(crate) fn delivers_to(self, country: &str) -> bool {
         match self {
             Self::Packeta | Self::Ppl => true,
-            Self::Gls | Self::Inpost => self.module().countries.contains(&country),
+            Self::Gls | Self::Inpost | Self::DpdCz => self.module().countries.contains(&country),
         }
     }
 
     pub(crate) fn takes_phone(self, phone: &str) -> bool {
         match self {
-            Self::Packeta | Self::Ppl | Self::Gls => true,
+            Self::Packeta | Self::Ppl | Self::Gls | Self::DpdCz => true,
             Self::Inpost => inpost::polish_phone(phone).is_some(),
         }
     }
@@ -148,12 +157,13 @@ impl CarrierKind {
             Self::Packeta | Self::Ppl => true,
             Self::Gls => gls::cash_currency(country) == currency,
             Self::Inpost => country == "PL" && currency == Currency::Pln.code(),
+            Self::DpdCz => dpd_cz::cash_currency(country) == currency,
         }
     }
 
     pub(crate) fn sells_in(self, currency: Currency) -> bool {
         match self {
-            Self::Packeta | Self::Ppl | Self::Gls => true,
+            Self::Packeta | Self::Ppl | Self::Gls | Self::DpdCz => true,
             Self::Inpost => self.module().currencies.contains(&currency),
         }
     }
@@ -161,7 +171,15 @@ impl CarrierKind {
     pub(crate) fn cancelled_parcel_blocks_a_new_label(self) -> bool {
         match self {
             Self::Packeta | Self::Ppl | Self::Gls => false,
-            Self::Inpost => true,
+            Self::Inpost | Self::DpdCz => true,
+        }
+    }
+
+    /// Its parcel counts from the print on. The others take an unprinted one back.
+    pub(crate) fn forgets_an_unprinted_parcel(self) -> bool {
+        match self {
+            Self::Packeta | Self::Ppl | Self::Gls | Self::Inpost => false,
+            Self::DpdCz => true,
         }
     }
 
@@ -174,6 +192,10 @@ impl CarrierKind {
             Self::Inpost => (
                 "cancelled_label_maybe_paid",
                 "it may be paid, look at InPost before you create a new one",
+            ),
+            Self::DpdCz => (
+                "cancelled_label_still_valid",
+                "DPD cannot cancel a label, destroy it before you create a new one",
             ),
         }
     }
@@ -203,6 +225,7 @@ pub struct Carriers {
     pub ppl_url: String,
     pub gls_url: String,
     pub inpost_url: String,
+    pub dpd_cz_url: String,
     pub gls_points: Option<PickupPoints>,
     /// `SECRETS_KEY`; without it no credentials can be stored or used.
     pub secrets: Option<Arc<SecretBox>>,
@@ -216,6 +239,7 @@ impl std::fmt::Debug for Carriers {
             .field("ppl_url", &self.ppl_url)
             .field("gls_url", &self.gls_url)
             .field("inpost_url", &self.inpost_url)
+            .field("dpd_cz_url", &self.dpd_cz_url)
             .field("secrets", &self.secrets.is_some())
             .finish_non_exhaustive()
     }
@@ -230,6 +254,7 @@ impl Carriers {
         ppl_url: String,
         gls_url: String,
         inpost_url: String,
+        dpd_cz_url: String,
         secrets: Option<Arc<SecretBox>>,
     ) -> Result<Self, Error> {
         let http = reqwest::Client::builder()
@@ -244,6 +269,7 @@ impl Carriers {
             ppl_url: ppl_url.trim_end_matches('/').to_owned(),
             gls_url,
             inpost_url: inpost_url.trim_end_matches('/').to_owned(),
+            dpd_cz_url: dpd_cz_url.trim_end_matches('/').to_owned(),
             gls_points: None,
             secrets,
             ppl_tokens: Arc::default(),
@@ -413,6 +439,7 @@ impl Carriers {
             CarrierKind::Ppl => ppl::check(self, settings).await,
             CarrierKind::Gls => gls::check(self, settings).await,
             CarrierKind::Inpost => inpost::check(self, settings).await,
+            CarrierKind::DpdCz => dpd_cz::check(self, settings).await,
         }
     }
 
@@ -429,6 +456,7 @@ impl Carriers {
             CarrierKind::Ppl => ppl::announce(self, &account.settings, req).await,
             CarrierKind::Gls => gls::announce(self, &account.settings, req).await,
             CarrierKind::Inpost => inpost::announce(self, &account.settings, req).await,
+            CarrierKind::DpdCz => dpd_cz::announce(self, &account.settings, req).await,
         }
     }
 
@@ -439,6 +467,7 @@ impl Carriers {
             CarrierKind::Ppl => ppl::label(self, &account.settings, announced).await,
             CarrierKind::Gls => gls::label(self, &account.settings, announced).await,
             CarrierKind::Inpost => inpost::label(self, &account.settings, announced).await,
+            CarrierKind::DpdCz => dpd_cz::label(self, &account.settings, announced).await,
         }
     }
 
@@ -447,6 +476,7 @@ impl Carriers {
             CarrierKind::Packeta | CarrierKind::Ppl => Ok(()),
             CarrierKind::Gls => gls::delete(self, &account.settings, carrier_ref).await,
             CarrierKind::Inpost => inpost::delete(self, &account.settings, carrier_ref).await,
+            CarrierKind::DpdCz => Err(dpd_cz::delete()),
         }
     }
 
@@ -462,6 +492,7 @@ impl Carriers {
             CarrierKind::Ppl => ppl::track(self, &account.settings, carrier_ref).await,
             CarrierKind::Gls => gls::track(self, &account.settings, number).await,
             CarrierKind::Inpost => inpost::track(self, &account.settings, carrier_ref).await,
+            CarrierKind::DpdCz => dpd_cz::track(self, &account.settings, carrier_ref).await,
         }
     }
 }
@@ -553,7 +584,8 @@ mod tests {
                 .unwrap_or_else(|| panic!("{key}: not in ALL"));
             let module = carrier.module();
             assert!(
-                module.fields.contains(&SENDER_LABEL) || carrier == CarrierKind::Inpost,
+                module.fields.contains(&SENDER_LABEL)
+                    || matches!(carrier, CarrierKind::Inpost | CarrierKind::DpdCz),
                 "{key}: its account needs a sender"
             );
             for other in CarrierKind::ALL {
@@ -573,6 +605,7 @@ mod tests {
             "http://ppl".into(),
             "http://gls".into(),
             "http://inpost".into(),
+            "http://dpd".into(),
             None,
         )
         .unwrap_or_else(|e| panic!("{e}"));

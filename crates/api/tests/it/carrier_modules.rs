@@ -72,6 +72,7 @@ fn carriers_at(url: &str) -> commerce::carriers::Carriers {
         format!("{url}/ppl"),
         format!("{url}/gls/COUNTRY"),
         format!("{url}/inpost"),
+        format!("{url}/dpd-cz"),
         Some(Arc::new(SecretBox::new(&[5; 32]))),
     )
     .unwrap()
