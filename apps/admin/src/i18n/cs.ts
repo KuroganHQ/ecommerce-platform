@@ -1186,6 +1186,8 @@ export const cs: Dictionary = {
     editAddress: "Upravit adresu",
     customerNote: "Poznámka od zákazníka",
     payUntil: "Pokud nebude zaplacena do {{date}}, zruší se.",
+    checkingUntil:
+      "Čas na zaplacení vypršel. Zjišťujeme u platební brány, zda peníze dorazily, nejpozději do {{date}}.",
     pdf: "PDF",
     shippedOn: "Odesláno {{date}}",
     deliveredOn: "Doručeno {{date}}",

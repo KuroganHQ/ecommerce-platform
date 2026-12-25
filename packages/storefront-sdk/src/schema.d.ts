@@ -2598,6 +2598,12 @@ export interface components {
             change?: components["schemas"]["WaitingChange"] | null;
             /**
              * Format: date-time
+             * @description Set after `expires_at` while the provider is asked about a started payment: no new payment
+             *     can start, and the order or change expires at this time at the latest.
+             */
+            checking_until?: string | null;
+            /**
+             * Format: date-time
              * @description Unpaid orders are cancelled after this.
              */
             expires_at?: string | null;

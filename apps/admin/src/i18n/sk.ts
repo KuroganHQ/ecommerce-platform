@@ -1197,6 +1197,8 @@ export const sk: Dictionary = {
     editAddress: "Upraviť adresu",
     customerNote: "Poznámka od zákazníka",
     payUntil: "Ak nebude zaplatená do {{date}}, zruší sa.",
+    checkingUntil:
+      "Čas na zaplatenie vypršal. Zisťujeme u platobnej brány, či peniaze dorazili, najneskôr do {{date}}.",
     pdf: "PDF",
     shippedOn: "Odoslané {{date}}",
     deliveredOn: "Doručené {{date}}",

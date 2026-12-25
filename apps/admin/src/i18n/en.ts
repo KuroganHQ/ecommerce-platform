@@ -1195,6 +1195,8 @@ export const en = {
     editAddress: "Edit address",
     customerNote: "Note from the customer",
     payUntil: "Will be cancelled if not paid by {{date}}.",
+    checkingUntil:
+      "The time to pay is over. We are asking the payment provider whether the money arrived, until {{date}} at the latest.",
     pdf: "PDF",
     shippedOn: "Shipped on {{date}}",
     deliveredOn: "Delivered on {{date}}",
