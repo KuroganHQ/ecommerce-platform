@@ -16,6 +16,7 @@ interface Payment {
 }
 
 const PAGE = process.env.BESTERON_PAGE_URL ?? "http://mocks.localhost:8080/besteron";
+const MESSAGES_TO = process.env.BESTERON_MESSAGES_TO;
 const TOKEN_S = 600;
 const MAX_KEPT = 1_000;
 const GUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
@@ -156,7 +157,8 @@ ${button("pay", "Pay")}${button("decline", "Decline")}${button("quiet", "Pay, bu
 async function notify({ intent }: Payment, id: string) {
   const { notificationUrl } = record(intent.callback);
   if (!URL.canParse(String(notificationUrl))) return;
-  await fetch(withId(notificationUrl, id)).catch((error) =>
+  const { pathname, search, origin } = new URL(withId(notificationUrl, id));
+  await fetch((MESSAGES_TO ?? origin) + pathname + search).catch((error) =>
     console.warn("Besteron stand-in: message not delivered", error),
   );
 }

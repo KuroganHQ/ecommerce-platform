@@ -166,6 +166,7 @@ services:
       TATRAPAY_PAGE_URL: http://mocks.localhost:${HTTP_PORT:-8080}/tatrapay
       PAYPAL_PAGE_URL: http://mocks.localhost:${HTTP_PORT:-8080}/paypal
       BESTERON_PAGE_URL: http://mocks.localhost:${HTTP_PORT:-8080}/besteron
+      BESTERON_MESSAGES_TO: http://api:8000
     healthcheck:
       test: ["CMD", "wget", "-qO-", "http://127.0.0.1:4010/healthz"]
       interval: 2s
@@ -360,6 +361,7 @@ services:
       TATRAPAY_RETURN_URL: ${TATRAPAY_RETURN_URL-http://api.localhost:${HTTP_PORT:-8080}/webhooks/tatrapay/return}
       PAYU_NOTIFY_URL: ${PAYU_NOTIFY_URL-http://api:8000/webhooks/payu}
       BESTERON_API_URL: ${BESTERON_API_URL:-http://mocks:4010/besteron/SERVICE/api/v1}
+      BESTERON_NOTIFY_URL: ${BESTERON_NOTIFY_URL-http://api.localhost:${HTTP_PORT:-8080}/webhooks/besteron}
       GLS_POINTS_URL: ${GLS_POINTS_URL:-http://mocks:4010/gls-points/COUNTRY.json}
       DPD_CZ_POINTS_URL: ${DPD_CZ_POINTS_URL:-http://mocks:4010/dpd-cz-points}
       INPOST_POINTS_URL: ${INPOST_POINTS_URL:-http://mocks:4010/inpost-points}
@@ -429,6 +431,7 @@ services:
       PAYPAL_API_URL: ${PAYPAL_API_URL:-http://mocks:4010/paypal}
       PAYPAL_NOTIFY_URL: ${PAYPAL_NOTIFY_URL-http://api:8000/webhooks/paypal}
       BESTERON_API_URL: ${BESTERON_API_URL:-http://mocks:4010/besteron/SERVICE/api/v1}
+      BESTERON_NOTIFY_URL: ${BESTERON_NOTIFY_URL-http://api.localhost:${HTTP_PORT:-8080}/webhooks/besteron}
       # WP12: Stripe for refunds a crash left unsubmitted (same settings as the api).
       STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY:-}
       STRIPE_PUBLISHABLE_KEY: ${STRIPE_PUBLISHABLE_KEY:-}
