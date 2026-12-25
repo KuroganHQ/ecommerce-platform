@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE payment_attempts SET ask_at = now() + interval '1 minute', asked_at = now()\n         WHERE id = $1 AND ask_at <= now()",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "9fb1a2d68ec712afb1d96e8e999ff0d4a8c15f5ac74b7d4a249939f489768804"
+}
