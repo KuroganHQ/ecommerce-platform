@@ -177,11 +177,36 @@ async fn a_customer_pays_at_payu_and_comes_back_to_a_paid_order(db: PgPool) {
     assert_eq!(stored, json!({"orderId": id}), "nothing about the customer");
 }
 
+impl Ctx {
+    pub(crate) async fn invoices_mailed(&self, order: Uuid) -> i64 {
+        let (s, tenant) = (&self.pay.s, self.pay.shop.tenant);
+        let typst = commerce::documents::Typst::default();
+        let Issued::New(id) = self.issue(order).await else {
+            panic!("no invoice is due");
+        };
+        invoicing::render(
+            &self.pay.runtime,
+            &s.storage,
+            &typst,
+            &s.public_urls,
+            tenant,
+            id,
+        )
+        .await
+        .unwrap();
+        let mail = "SELECT count(*) FROM email_messages WHERE template = 'invoice'
+                    AND attachments::text LIKE '%' || $1 || '%'";
+        sqlx::query_scalar(mail)
+            .bind(id.to_string())
+            .fetch_one(&mut *self.tx().await)
+            .await
+            .unwrap()
+    }
+}
+
 #[sqlx::test(migrations = "../../migrations")]
 async fn a_paid_payu_order_gets_its_invoice(db: PgPool) {
     let c = shop(&db).await;
-    let (s, tenant) = (&c.pay.s, c.pay.shop.tenant);
-    let typst = commerce::documents::Typst::default();
     for in_its_language in [
         "UPDATE orders SET locale = 'cs-CZ' WHERE id = $1",
         "UPDATE orders SET locale = 'sk-SK' WHERE id = $1",
@@ -194,27 +219,7 @@ async fn a_paid_payu_order_gets_its_invoice(db: PgPool) {
             .says(&c, "", payment(&order), News::Paid)
             .await;
         c.pay.process_events().await;
-        let Issued::New(id) = c.issue(placed.id).await else {
-            panic!("no invoice is due");
-        };
-        invoicing::render(
-            &c.pay.runtime,
-            &s.storage,
-            &typst,
-            &s.public_urls,
-            tenant,
-            id,
-        )
-        .await
-        .unwrap();
-        let mail = "SELECT count(*) FROM email_messages WHERE template = 'invoice'
-                    AND attachments::text LIKE '%' || $1 || '%'";
-        let sent: i64 = sqlx::query_scalar(mail)
-            .bind(id.to_string())
-            .fetch_one(&mut *c.tx().await)
-            .await
-            .unwrap();
-        assert_eq!(sent, 1, "{in_its_language}");
+        assert_eq!(c.invoices_mailed(placed.id).await, 1, "{in_its_language}");
     }
 }
 

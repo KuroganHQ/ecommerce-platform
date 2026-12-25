@@ -392,3 +392,11 @@ async fn staff_return_the_money_by_hand_and_besteron_is_not_asked(db: PgPool) {
     assert_eq!(c.refunds(id).await, [(7_900, "succeeded".into())]);
     assert_eq!(*c.besteron.unexpected_reads.lock().unwrap(), asked);
 }
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_paid_order_gets_its_invoice(db: PgPool) {
+    let c = shop(&db).await;
+    let (placed, attempt, id) = started(&c).await;
+    assert_eq!(c.besteron_says(attempt, &id, "Completed", BANK).await, PAID);
+    assert_eq!(c.invoices_mailed(placed.id).await, 1);
+}
