@@ -37,6 +37,8 @@ pub(crate) const MAX_LABEL_BYTES: usize = 5 * 1024 * 1024;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
 pub struct Field {
     pub key: &'static str,
+    /// Fields of one currency stand together: filled in as a whole, or left empty.
+    pub group: Option<Currency>,
     pub kind: FieldKind,
     /// Stored encrypted and never returned; sent empty, the stored value stays.
     pub secret: bool,
@@ -55,6 +57,7 @@ pub enum FieldKind {
 
 pub(crate) const SENDER_LABEL: Field = Field {
     key: "sender_label",
+    group: None,
     kind: FieldKind::Text,
     secret: false,
     required: true,
@@ -134,10 +137,6 @@ impl CarrierKind {
 
     pub fn as_str(self) -> &'static str {
         self.module().key
-    }
-
-    pub(crate) fn parse(s: &str) -> Option<Self> {
-        Self::ALL.into_iter().find(|c| c.as_str() == s)
     }
 
     pub fn of(method: shipping::Carrier) -> Option<Self> {
@@ -250,12 +249,12 @@ pub async fn account(
     carriers: &Carriers,
     carrier: CarrierKind,
 ) -> Result<Account, Error> {
-    let stored = accounts::stored(tx, carrier)
+    let stored = accounts::stored(tx, carrier.into())
         .await?
-        .ok_or_else(|| accounts::not_configured(carrier))?;
+        .ok_or_else(|| accounts::not_configured(carrier.into()))?;
     Ok(Account {
         carrier,
-        settings: stored.open(tx.tenant_id(), carriers, carrier)?,
+        settings: stored.open(tx.tenant_id(), carriers, carrier.into())?,
     })
 }
 
@@ -471,7 +470,10 @@ mod tests {
     #[test]
     fn every_carrier_is_listed_and_names_its_sender() {
         for key in codes::<CarrierKind>() {
-            let carrier = CarrierKind::parse(&key).unwrap_or_else(|| panic!("{key}: not in ALL"));
+            let carrier = CarrierKind::ALL
+                .into_iter()
+                .find(|c| c.as_str() == key)
+                .unwrap_or_else(|| panic!("{key}: not in ALL"));
             let module = carrier.module();
             assert!(
                 module.fields.contains(&SENDER_LABEL),

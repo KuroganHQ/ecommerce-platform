@@ -180,6 +180,7 @@ fn fulfillment(
             stripe: platform::config::PaymentsConfig::from_env(env)?
                 .stripe
                 .map(|cfg| commerce::payments::stripe::Stripe::new(&cfg, http.clone())),
+            payu: None,
             secrets: None,
         },
         rates: commerce::invoicing::Rates {

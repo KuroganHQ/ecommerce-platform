@@ -7,8 +7,9 @@ use std::time::Duration;
 use platform::Error;
 use serde::Deserialize;
 
-use crate::carriers::read_capped;
+use crate::carriers::{Field, FieldKind, Module, read_capped};
 use crate::markets::{all_bytes, invalid};
+use crate::modules::accounts::refused;
 use crate::money::Currency;
 
 const NAME: &str = "PayU";
@@ -21,6 +22,44 @@ const POS_ID: &str = "pos_id";
 const CLIENT_SECRET: &str = "client_secret";
 const SECOND_KEY: &str = "second_key";
 
+const fn field(currency: Currency, key: &'static str, secret: bool) -> Field {
+    let kind = if secret {
+        FieldKind::Password
+    } else {
+        FieldKind::Text
+    };
+    Field {
+        key,
+        group: Some(currency),
+        kind,
+        secret,
+        required: false,
+        min_length: if secret { 32 } else { 1 },
+        max_length: if secret { 32 } else { 20 },
+    }
+}
+
+pub(crate) const MODULE: Module = Module {
+    key: "payu",
+    services: &[],
+    countries: &["SK", "CZ", "PL"],
+    currencies: &CURRENCIES,
+    fields: &[
+        field(Currency::Eur, "eur_pos_id", false),
+        field(Currency::Eur, "eur_client_secret", true),
+        field(Currency::Eur, "eur_second_key", true),
+        field(Currency::Czk, "czk_pos_id", false),
+        field(Currency::Czk, "czk_client_secret", true),
+        field(Currency::Czk, "czk_second_key", true),
+        field(Currency::Pln, "pln_pos_id", false),
+        field(Currency::Pln, "pln_client_secret", true),
+        field(Currency::Pln, "pln_second_key", true),
+    ],
+    test_mode: false,
+    normalize: |_| Ok(()),
+    public_key: |_| None,
+};
+
 fn key(currency: Currency, part: &str) -> String {
     format!("{}_{part}", currency.code().to_ascii_lowercase())
 }
@@ -31,7 +70,6 @@ pub fn account(
     mut sent: BTreeMap<String, String>,
     stored: &BTreeMap<String, String>,
 ) -> Result<BTreeMap<String, String>, Error> {
-    let refuse = |detail: &str| invalid("invalid_carrier_account", detail);
     let mut account = BTreeMap::new();
     for currency in CURRENCIES {
         let mut take = |part| {
@@ -45,25 +83,26 @@ pub fn account(
             continue;
         }
         if !all_bytes(&pos_id, 1..=20, |b| b.is_ascii_digit()) {
-            return Err(refuse("the POS ID has only digits").in_field(&pos_key));
+            return Err(refused(&pos_key, "the POS ID has only digits"));
         }
         let same = stored.get(&pos_key) == Some(&pos_id);
         for (key, typed) in secrets {
             let kept = stored.get(&key).filter(|_| same && typed.is_empty());
             let value = kept.cloned().unwrap_or(typed);
             if !all_bytes(&value, 32..=32, |b| matches!(b, b'0'..=b'9' | b'a'..=b'f')) {
-                return Err(refuse("32 characters, 0-9 and a-f").in_field(&key));
+                return Err(refused(&key, "32 characters, 0-9 and a-f"));
             }
             account.insert(key, value);
         }
         account.insert(pos_key, pos_id);
     }
     if let Some(unknown) = sent.keys().next() {
-        return Err(refuse(&format!("{unknown}: not a field of PayU")));
+        let detail = format!("{unknown}: not a field of PayU");
+        return Err(invalid("invalid_carrier_account", detail));
     }
     if account.is_empty() {
         let first = key(CURRENCIES[0], POS_ID);
-        return Err(refuse("fill in at least one currency").in_field(&first));
+        return Err(refused(&first, "fill in at least one currency"));
     }
     Ok(account)
 }
@@ -75,7 +114,7 @@ pub enum Checked {
     Unreachable,
 }
 
-#[derive(Clone)]
+#[derive(Debug, Clone)]
 pub struct PayU {
     http: reqwest::Client,
     api: String,

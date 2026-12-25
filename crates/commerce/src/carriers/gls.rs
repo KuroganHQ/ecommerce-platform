@@ -24,6 +24,7 @@ const COUNTRIES: &[&str] = &["CZ", "SK", "HU"];
 
 const fn field(key: &'static str, kind: FieldKind, min_length: usize, max_length: usize) -> Field {
     Field {
+        group: None,
         key,
         kind,
         secret: false,

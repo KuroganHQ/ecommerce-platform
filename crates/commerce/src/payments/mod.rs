@@ -115,6 +115,8 @@ pub struct Payments {
     pub fake: Option<FakeGateway>,
     /// Stripe Connect (real, or stripe-mock + simulator locally).
     pub stripe: Option<stripe::Stripe>,
+    /// `PAYU_API_URL`; only the connection check uses it so far.
+    pub payu: Option<payu::PayU>,
     /// `SECRETS_KEY`: encrypts stored provider credentials (Fio API tokens).
     pub secrets: Option<Arc<SecretBox>>,
 }
@@ -124,6 +126,7 @@ impl std::fmt::Debug for Payments {
         f.debug_struct("Payments")
             .field("fake", &self.fake)
             .field("stripe", &self.stripe)
+            .field("payu", &self.payu)
             .field("secrets", &self.secrets.is_some())
             .finish()
     }

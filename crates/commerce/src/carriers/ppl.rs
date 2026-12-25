@@ -32,6 +32,7 @@ pub(crate) const MODULE: Module = Module {
     currencies: &[Currency::Czk],
     fields: &[
         Field {
+            group: None,
             key: CLIENT_ID,
             kind: FieldKind::Text,
             secret: true,
@@ -40,6 +41,7 @@ pub(crate) const MODULE: Module = Module {
             max_length: 100,
         },
         Field {
+            group: None,
             key: CLIENT_SECRET,
             kind: FieldKind::Password,
             secret: true,

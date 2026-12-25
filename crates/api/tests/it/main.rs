@@ -33,6 +33,7 @@ mod order_edits;
 mod paid_order_edits;
 mod payment_providers;
 mod payments;
+mod payu_module;
 mod portability;
 mod pricing;
 mod recommendations;

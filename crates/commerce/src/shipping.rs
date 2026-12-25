@@ -303,8 +303,9 @@ pub async fn offered(
         .into_iter()
         .filter(|m| {
             m.active
-                && CarrierKind::of(m.carrier)
-                    .is_none_or(|c| on.contains(&c) && country.is_none_or(|to| c.delivers_to(to)))
+                && CarrierKind::of(m.carrier).is_none_or(|c| {
+                    on.contains(&c.into()) && country.is_none_or(|to| c.delivers_to(to))
+                })
         })
         .collect())
 }

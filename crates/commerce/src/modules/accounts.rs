@@ -8,9 +8,12 @@ use serde_json::json;
 use utoipa::ToSchema;
 use uuid::Uuid;
 
+use super::ModuleKind;
 use crate::audit;
-use crate::carriers::{CarrierKind, Carriers, Module, SENDER_LABEL, Settings};
+use crate::carriers::{Carriers, Module, SENDER_LABEL, Settings};
 use crate::markets::invalid;
+use crate::payments::Payments;
+use crate::payments::payu::{self, Checked};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
@@ -43,11 +46,13 @@ impl CheckResult {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
 pub struct AccountCheck {
     pub result: CheckResult,
+    /// The part of the account that was refused: the currency of a point of sale.
+    pub part: Option<String>,
     pub at: DateTime<Utc>,
 }
 
-fn aad(tenant: Uuid, carrier: CarrierKind) -> Vec<u8> {
-    format!("carrier:{tenant}:{}", carrier.as_str()).into_bytes()
+fn aad(tenant: Uuid, kind: ModuleKind) -> Vec<u8> {
+    format!("carrier:{tenant}:{}", kind.as_str()).into_bytes()
 }
 
 pub(crate) fn refused(field: &str, detail: impl Into<String>) -> Error {
@@ -87,30 +92,43 @@ fn settings_from(
     Ok(settings)
 }
 
+fn sealed_name(kind: ModuleKind) -> String {
+    match kind {
+        ModuleKind::Carrier(carrier) => format!("{carrier:?}"),
+        ModuleKind::Payu => "Payu".into(),
+    }
+}
+
 pub async fn configure(
     tx: &mut TenantTx,
     carriers: &Carriers,
     actor: &str,
-    carrier: CarrierKind,
+    kind: impl Into<ModuleKind>,
     values: BTreeMap<String, String>,
 ) -> Result<(), Error> {
-    let module = carrier.module();
+    let kind = kind.into();
+    let module = kind.module();
     let keeps_a_secret = module
         .fields
         .iter()
         .any(|f| f.secret && values.get(f.key).is_none_or(|v| v.trim().is_empty()));
-    let stored = match stored_for_update(tx, carrier).await? {
-        Some(s) if keeps_a_secret => s.open(tx.tenant_id(), carriers, carrier)?,
+    let stored = match stored_for_update(tx, kind).await? {
+        Some(s) if keeps_a_secret => s.open(tx.tenant_id(), carriers, kind)?,
         _ => Settings::default(),
     };
-    let mut settings = settings_from(module, values, &stored)?;
+    let mut settings = match kind {
+        ModuleKind::Carrier(_) => settings_from(module, values, &stored)?,
+        ModuleKind::Payu => Settings(payu::account(values, &stored.0)?),
+    };
     let public_key = (module.public_key)(&settings);
-    let sender_label = settings.0.remove(SENDER_LABEL.key).unwrap_or_default();
-    let sealed = serde_json::to_vec(&HashMap::from([(format!("{carrier:?}"), settings.0)]))
+    // The version before the first module without a sender reads this column as always filled.
+    let sender_label = settings.0.remove(SENDER_LABEL.key);
+    let sender_label = sender_label.unwrap_or_else(|| module.key.to_owned());
+    let sealed = serde_json::to_vec(&HashMap::from([(sealed_name(kind), settings.0)]))
         .map_err(|e| Error::Internal(e.to_string()))?;
     let sealed = carriers
         .secrets()?
-        .seal(&sealed, &aad(tx.tenant_id(), carrier));
+        .seal(&sealed, &aad(tx.tenant_id(), kind));
     sqlx::query!(
         "INSERT INTO carrier_accounts (tenant_id, carrier, credentials, public_key, sender_label,
              updated_by)
@@ -118,7 +136,7 @@ pub async fn configure(
          ON CONFLICT (tenant_id, carrier) DO UPDATE SET credentials = EXCLUDED.credentials,
              public_key = EXCLUDED.public_key, sender_label = EXCLUDED.sender_label,
              updated_by = EXCLUDED.updated_by, updated_at = now(),
-             check_result = NULL, checked_at = NULL",
+             check_result = NULL, checked_at = NULL, check_part = NULL",
         tx.tenant_id(),
         module.key,
         sealed,
@@ -134,22 +152,27 @@ pub async fn configure(
         "carrier_account.updated",
         "carrier_account",
         Some(module.key),
-        &json!({ "carrier": carrier, "sender_label": sender_label }),
+        &json!({ "carrier": module.key, "sender_label": sender_label }),
     )
     .await?;
     Ok(())
 }
 
-pub async fn remove(tx: &mut TenantTx, actor: &str, carrier: CarrierKind) -> Result<(), Error> {
+pub async fn remove(
+    tx: &mut TenantTx,
+    actor: &str,
+    kind: impl Into<ModuleKind>,
+) -> Result<(), Error> {
+    let kind = kind.into();
     sqlx::query!(
         "DELETE FROM carrier_accounts WHERE carrier = $1",
-        carrier.as_str()
+        kind.as_str()
     )
     .execute(&mut **tx)
     .await?;
     sqlx::query!(
         "DELETE FROM enabled_carriers WHERE carrier = $1",
-        carrier.as_str()
+        kind.as_str()
     )
     .execute(&mut **tx)
     .await?;
@@ -158,8 +181,8 @@ pub async fn remove(tx: &mut TenantTx, actor: &str, carrier: CarrierKind) -> Res
         actor,
         "carrier_account.removed",
         "carrier_account",
-        Some(carrier.as_str()),
-        &json!({ "carrier": carrier }),
+        Some(kind.as_str()),
+        &json!({ "carrier": kind.as_str() }),
     )
     .await?;
     Ok(())
@@ -176,11 +199,11 @@ impl Stored {
         &self,
         tenant: Uuid,
         carriers: &Carriers,
-        carrier: CarrierKind,
+        kind: ModuleKind,
     ) -> Result<Settings, Error> {
         let plain = carriers
             .secrets()?
-            .open(&self.credentials, &aad(tenant, carrier))
+            .open(&self.credentials, &aad(tenant, kind))
             .map_err(|e| Error::Internal(e.to_string()))?;
         let secrets: HashMap<String, BTreeMap<String, String>> =
             serde_json::from_slice(&plain).map_err(|e| Error::Internal(e.to_string()))?;
@@ -190,66 +213,73 @@ impl Stored {
     }
 }
 
-pub(crate) async fn stored(
-    tx: &mut TenantTx,
-    carrier: CarrierKind,
-) -> Result<Option<Stored>, Error> {
+pub(crate) async fn stored(tx: &mut TenantTx, kind: ModuleKind) -> Result<Option<Stored>, Error> {
     Ok(sqlx::query_as!(
         Stored,
         "SELECT credentials, sender_label, check_result FROM carrier_accounts
          WHERE carrier = $1",
-        carrier.as_str()
+        kind.as_str()
     )
     .fetch_optional(&mut **tx)
     .await?)
 }
 
-async fn stored_for_update(
-    tx: &mut TenantTx,
-    carrier: CarrierKind,
-) -> Result<Option<Stored>, Error> {
+async fn stored_for_update(tx: &mut TenantTx, kind: ModuleKind) -> Result<Option<Stored>, Error> {
     Ok(sqlx::query_as!(
         Stored,
         "SELECT credentials, sender_label, check_result FROM carrier_accounts
          WHERE carrier = $1 FOR UPDATE",
-        carrier.as_str()
+        kind.as_str()
     )
     .fetch_optional(&mut **tx)
     .await?)
 }
 
-pub(crate) fn not_configured(carrier: CarrierKind) -> Error {
+pub(crate) fn not_configured(kind: ModuleKind) -> Error {
     Error::Conflict {
         code: "carrier_not_configured",
-        detail: format!("set up the {} account first", carrier.as_str()),
+        detail: format!("set up the {} account first", kind.as_str()),
     }
 }
 
 pub async fn check(
     db: &sqlx::PgPool,
     carriers: &Carriers,
+    payments: &Payments,
     tenant_id: Uuid,
-    carrier: CarrierKind,
+    kind: ModuleKind,
 ) -> Result<CheckResult, Error> {
     let mut tx = platform::db::tenant_tx(db, tenant_id).await?;
-    let stored = stored(&mut tx, carrier)
+    let stored = stored(&mut tx, kind)
         .await?
-        .ok_or_else(|| not_configured(carrier))?;
+        .ok_or_else(|| not_configured(kind))?;
     tx.commit().await?;
-    let settings = stored.open(tenant_id, carriers, carrier)?;
-    let result = match carriers.check(carrier, &settings).await {
-        Ok(()) => CheckResult::Passed,
-        Err(Error::Validation { .. }) => CheckResult::Refused,
-        Err(Error::Unavailable(_)) => CheckResult::Unreachable,
-        Err(e) => return Err(e),
+    let settings = stored.open(tenant_id, carriers, kind)?;
+    let (result, part) = match kind {
+        ModuleKind::Carrier(kind) => match carriers.check(kind, &settings).await {
+            Ok(()) => (CheckResult::Passed, None),
+            Err(Error::Validation { .. }) => (CheckResult::Refused, None),
+            Err(Error::Unavailable(_)) => (CheckResult::Unreachable, None),
+            Err(e) => return Err(e),
+        },
+        ModuleKind::Payu => {
+            let payu = payments.payu.as_ref();
+            let payu = payu.ok_or_else(|| Error::Unavailable("PayU is not configured".into()))?;
+            match payu.check(&settings.0).await {
+                Checked::Passed => (CheckResult::Passed, None),
+                Checked::Refused(currency) => (CheckResult::Refused, Some(currency.code())),
+                Checked::Unreachable => (CheckResult::Unreachable, None),
+            }
+        }
     };
     let mut tx = platform::db::tenant_tx(db, tenant_id).await?;
     let same_account = sqlx::query!(
-        "UPDATE carrier_accounts SET check_result = $3, checked_at = now()
+        "UPDATE carrier_accounts SET check_result = $3, check_part = $4, checked_at = now()
          WHERE carrier = $1 AND credentials = $2",
-        carrier.as_str(),
+        kind.as_str(),
         stored.credentials,
-        result.as_str()
+        result.as_str(),
+        part
     )
     .execute(&mut *tx)
     .await?
@@ -265,7 +295,7 @@ pub async fn check(
     Ok(result)
 }
 
-pub async fn enabled(tx: &mut TenantTx) -> Result<Vec<CarrierKind>, Error> {
+pub async fn enabled(tx: &mut TenantTx) -> Result<Vec<ModuleKind>, Error> {
     let keys = sqlx::query_scalar!("SELECT carrier FROM enabled_carriers")
         .fetch_all(&mut **tx)
         .await?;
@@ -275,16 +305,17 @@ pub async fn enabled(tx: &mut TenantTx) -> Result<Vec<CarrierKind>, Error> {
 pub async fn set_enabled(
     tx: &mut TenantTx,
     actor: &str,
-    carrier: CarrierKind,
+    kind: impl Into<ModuleKind>,
     on: bool,
 ) -> Result<(), Error> {
-    if enabled(tx).await?.contains(&carrier) == on {
+    let kind = kind.into();
+    if enabled(tx).await?.contains(&kind) == on {
         return Ok(());
     }
     if on {
-        let account = stored_for_update(tx, carrier)
+        let account = stored_for_update(tx, kind)
             .await?
-            .ok_or_else(|| not_configured(carrier))?;
+            .ok_or_else(|| not_configured(kind))?;
         if account.check_result.as_deref() != Some(CheckResult::Passed.as_str()) {
             return Err(Error::Conflict {
                 code: "carrier_not_checked",
@@ -295,14 +326,14 @@ pub async fn set_enabled(
             "INSERT INTO enabled_carriers (tenant_id, carrier) VALUES ($1, $2)
              ON CONFLICT DO NOTHING",
             tx.tenant_id(),
-            carrier.as_str()
+            kind.as_str()
         )
         .execute(&mut **tx)
         .await?;
     } else {
         sqlx::query!(
             "DELETE FROM enabled_carriers WHERE carrier = $1",
-            carrier.as_str()
+            kind.as_str()
         )
         .execute(&mut **tx)
         .await?;
@@ -316,8 +347,8 @@ pub async fn set_enabled(
             "carrier_account.switched_off"
         },
         "carrier_account",
-        Some(carrier.as_str()),
-        &json!({ "carrier": carrier }),
+        Some(kind.as_str()),
+        &json!({ "carrier": kind.as_str() }),
     )
     .await?;
     Ok(())
@@ -327,20 +358,21 @@ pub async fn set_enabled(
 pub async fn states(
     tx: &mut TenantTx,
     carriers: Option<&Carriers>,
-) -> Result<HashMap<CarrierKind, (Option<AccountCheck>, BTreeMap<String, String>)>, Error> {
+) -> Result<HashMap<ModuleKind, (Option<AccountCheck>, BTreeMap<String, String>)>, Error> {
     let tenant = tx.tenant_id();
     sqlx::query!(
-        "SELECT carrier, credentials, sender_label, check_result, checked_at
+        "SELECT carrier, credentials, sender_label, check_result, check_part, checked_at
          FROM carrier_accounts"
     )
     .fetch_all(&mut **tx)
     .await?
     .into_iter()
-    .filter_map(|r| known(&r.carrier).map(|carrier| (carrier, r)))
-    .map(|(carrier, r)| {
+    .filter_map(|r| known(&r.carrier).map(|kind| (kind, r)))
+    .map(|(kind, r)| {
         let check = match (r.check_result, r.checked_at) {
             (Some(result), Some(at)) => Some(AccountCheck {
                 result: CheckResult::parse(&result)?,
+                part: r.check_part,
                 at,
             }),
             _ => None,
@@ -352,27 +384,27 @@ pub async fn states(
         };
         let mut settings = carriers
             .and_then(|c| {
-                let opened = stored.open(tenant, c, carrier);
+                let opened = stored.open(tenant, c, kind);
                 opened
-                    .inspect_err(|e| tracing::warn!(?carrier, error = %e, "account not shown"))
+                    .inspect_err(|e| tracing::warn!(?kind, error = %e, "account not shown"))
                     .ok()
             })
             .unwrap_or_default();
         settings.set(SENDER_LABEL.key, stored.sender_label);
         let shown = |key: &str| {
-            let mut fields = carrier.module().fields.iter();
+            let mut fields = kind.module().fields.iter();
             fields.any(|f| f.key == key && !f.secret)
         };
         settings.0.retain(|key, _| shown(key));
-        Ok((carrier, (check, settings.0)))
+        Ok((kind, (check, settings.0)))
     })
     .collect()
 }
 
-fn known(key: &str) -> Option<CarrierKind> {
-    let carrier = CarrierKind::parse(key);
-    if carrier.is_none() {
-        tracing::warn!(key, "stored carrier is not known to this version");
+fn known(key: &str) -> Option<ModuleKind> {
+    let kind = ModuleKind::parse(key);
+    if kind.is_none() {
+        tracing::warn!(key, "stored module is not known to this version");
     }
-    carrier
+    kind
 }

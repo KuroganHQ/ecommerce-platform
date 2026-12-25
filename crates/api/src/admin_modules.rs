@@ -4,8 +4,8 @@ use axum::Json;
 use axum::body::Bytes;
 use axum::extract::rejection::PathRejection;
 use axum::extract::{Path, State};
-use commerce::carriers::CarrierKind;
-use commerce::modules::{self, ModuleState, accounts};
+use axum::http::StatusCode;
+use commerce::modules::{self, ModuleKind, ModuleState, accounts};
 use commerce::tenancy::Role;
 use platform::Error;
 use serde::{Deserialize, Serialize};
@@ -21,7 +21,7 @@ use crate::auth::TenantStaff;
 pub fn routes() -> OpenApiRouter<AppState> {
     OpenApiRouter::new()
         .routes(routes!(list_modules))
-        .routes(routes!(put_module_account))
+        .routes(routes!(put_module_account, disconnect_module))
         .routes(routes!(check_module))
         .routes(routes!(switch_module))
 }
@@ -44,23 +44,23 @@ pub struct ModuleSwitch {
     pub enabled: bool,
 }
 
-fn carrier_for(
+fn module_for(
     staff: &TenantStaff,
-    path: Result<Path<CarrierKind>, PathRejection>,
-) -> Result<CarrierKind, Error> {
+    path: Result<Path<String>, PathRejection>,
+) -> Result<ModuleKind, Error> {
     staff.require(Role::Admin)?;
     staff.require_fresh_auth()?;
-    path.map(|Path(carrier)| carrier)
-        .map_err(|_| Error::NotFound)
+    let Path(key) = path.map_err(|_| Error::NotFound)?;
+    ModuleKind::parse(&key).ok_or(Error::NotFound)
 }
 
 async fn state_of(
     s: &AppState,
     staff: &TenantStaff,
-    carrier: CarrierKind,
+    kind: ModuleKind,
 ) -> Result<Json<ModuleState>, Error> {
     in_tx(s, staff.tenant_id, async |tx| {
-        modules::carrier(tx, &s.checkout.payments, s.carriers.as_ref(), carrier).await
+        modules::one(tx, &s.checkout.payments, s.carriers.as_ref(), kind).await
     })
     .await
     .map(Json)
@@ -86,91 +86,124 @@ async fn list_modules(
     Ok(Json(ModuleList { items }))
 }
 
-/// Stores a carrier's account. Secrets are sealed and never returned; an empty one keeps the
+/// Stores a module's account. Secrets are sealed and never returned; an empty one keeps the
 /// stored value. The new account has to be checked again.
 #[utoipa::path(
     put,
-    path = "/admin/v1/modules/{carrier}/account",
+    path = "/admin/v1/modules/{key}/account",
     tag = "fulfillment",
     security(("staff_jwt" = [])),
-    params(TenantHeader, ("carrier" = CarrierKind, Path)),
+    params(TenantHeader, ("key" = String, Path, description = "The `key` of a module with fields")),
     request_body = ModuleAccountInput,
     responses(
         (status = 200, body = ModuleState),
         (status = 401, body = platform::Problem, content_type = "application/problem+json"),
         (status = 403, body = platform::Problem, content_type = "application/problem+json"),
+        (status = 404, body = platform::Problem, content_type = "application/problem+json"),
         (status = 422, description = "invalid_carrier_account", body = platform::Problem, content_type = "application/problem+json"),
     )
 )]
 async fn put_module_account(
     staff: TenantStaff,
     State(s): State<AppState>,
-    path: Result<Path<CarrierKind>, PathRejection>,
+    path: Result<Path<String>, PathRejection>,
     body: Bytes,
 ) -> Result<Json<ModuleState>, Error> {
-    let carrier = carrier_for(&staff, path)?;
+    let kind = module_for(&staff, path)?;
     let input: ModuleAccountInput = parse_json(&body)?;
     let c = carriers_of(&s)?;
     let actor = &staff.user.user_id;
     in_tx(&s, staff.tenant_id, async |tx| {
-        accounts::configure(tx, c, actor, carrier, input.settings).await
+        accounts::configure(tx, c, actor, kind, input.settings).await
     })
     .await?;
-    state_of(&s, &staff, carrier).await
+    state_of(&s, &staff, kind).await
 }
 
-/// Asks the carrier whether it accepts the stored account and stores the answer with its time.
+/// Deletes a module's account and switches it off.
 #[utoipa::path(
-    post,
-    path = "/admin/v1/modules/{carrier}/check",
+    delete,
+    path = "/admin/v1/modules/{key}/account",
     tag = "fulfillment",
     security(("staff_jwt" = [])),
-    params(TenantHeader, ("carrier" = CarrierKind, Path)),
+    params(TenantHeader, ("key" = String, Path, description = "The `key` of a module with fields")),
+    responses(
+        (status = 204),
+        (status = 401, body = platform::Problem, content_type = "application/problem+json"),
+        (status = 403, body = platform::Problem, content_type = "application/problem+json"),
+        (status = 404, body = platform::Problem, content_type = "application/problem+json"),
+    )
+)]
+async fn disconnect_module(
+    staff: TenantStaff,
+    State(s): State<AppState>,
+    path: Result<Path<String>, PathRejection>,
+) -> Result<StatusCode, Error> {
+    let kind = module_for(&staff, path)?;
+    let actor = &staff.user.user_id;
+    in_tx(&s, staff.tenant_id, async |tx| {
+        accounts::remove(tx, actor, kind).await
+    })
+    .await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Asks the carrier or payment provider whether it accepts the stored account and stores the
+/// answer with its time.
+#[utoipa::path(
+    post,
+    path = "/admin/v1/modules/{key}/check",
+    tag = "fulfillment",
+    security(("staff_jwt" = [])),
+    params(TenantHeader, ("key" = String, Path, description = "The `key` of a module with fields")),
     responses(
         (status = 200, body = ModuleState),
         (status = 401, body = platform::Problem, content_type = "application/problem+json"),
         (status = 403, body = platform::Problem, content_type = "application/problem+json"),
+        (status = 404, body = platform::Problem, content_type = "application/problem+json"),
         (status = 409, description = "carrier_not_configured, carrier_account_changed", body = platform::Problem, content_type = "application/problem+json"),
     )
 )]
 async fn check_module(
     staff: TenantStaff,
     State(s): State<AppState>,
-    path: Result<Path<CarrierKind>, PathRejection>,
+    path: Result<Path<String>, PathRejection>,
 ) -> Result<Json<ModuleState>, Error> {
-    let carrier = carrier_for(&staff, path)?;
-    accounts::check(&s.db, carriers_of(&s)?, staff.tenant_id, carrier).await?;
-    state_of(&s, &staff, carrier).await
+    let kind = module_for(&staff, path)?;
+    let (c, payments) = (carriers_of(&s)?, &s.checkout.payments);
+    accounts::check(&s.db, c, payments, staff.tenant_id, kind).await?;
+    state_of(&s, &staff, kind).await
 }
 
-/// Switches a carrier on or off for new orders. On needs a passed check of the present account;
+/// Switches a module on or off for new orders. On needs a passed check of the present account;
 /// orders placed before keep their label and tracking either way.
 #[utoipa::path(
     put,
-    path = "/admin/v1/modules/{carrier}/enabled",
+    path = "/admin/v1/modules/{key}/enabled",
     tag = "fulfillment",
     security(("staff_jwt" = [])),
-    params(TenantHeader, ("carrier" = CarrierKind, Path)),
+    params(TenantHeader, ("key" = String, Path, description = "The `key` of a module with fields")),
     request_body = ModuleSwitch,
     responses(
         (status = 200, body = ModuleState),
         (status = 401, body = platform::Problem, content_type = "application/problem+json"),
         (status = 403, body = platform::Problem, content_type = "application/problem+json"),
+        (status = 404, body = platform::Problem, content_type = "application/problem+json"),
         (status = 409, description = "carrier_not_configured, carrier_not_checked", body = platform::Problem, content_type = "application/problem+json"),
     )
 )]
 async fn switch_module(
     staff: TenantStaff,
     State(s): State<AppState>,
-    path: Result<Path<CarrierKind>, PathRejection>,
+    path: Result<Path<String>, PathRejection>,
     body: Bytes,
 ) -> Result<Json<ModuleState>, Error> {
-    let carrier = carrier_for(&staff, path)?;
+    let kind = module_for(&staff, path)?;
     let input: ModuleSwitch = parse_json(&body)?;
     let actor = &staff.user.user_id;
     in_tx(&s, staff.tenant_id, async |tx| {
-        accounts::set_enabled(tx, actor, carrier, input.enabled).await
+        accounts::set_enabled(tx, actor, kind, input.enabled).await
     })
     .await?;
-    state_of(&s, &staff, carrier).await
+    state_of(&s, &staff, kind).await
 }

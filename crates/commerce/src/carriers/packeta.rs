@@ -34,6 +34,7 @@ pub(crate) const MODULE: Module = Module {
     currencies: &[Currency::Czk, Currency::Eur],
     fields: &[
         Field {
+            group: None,
             key: PASSWORD,
             kind: FieldKind::Password,
             secret: true,

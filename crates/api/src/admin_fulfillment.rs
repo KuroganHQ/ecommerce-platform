@@ -13,12 +13,11 @@ use axum::extract::rejection::{PathRejection, QueryRejection};
 use axum::extract::{Path, Query, State};
 use axum::http::{HeaderMap, StatusCode, header};
 use axum::response::{IntoResponse, Response};
-use commerce::carriers::{self, CarrierKind};
+use commerce::carriers;
 use commerce::checkout::CheckoutAddress;
 use commerce::documents::{self, DocumentInput, GeneratedDocument};
 use commerce::fulfillment::{self, LabelInput, ShipmentView};
 use commerce::invoicing;
-use commerce::modules::accounts;
 use commerce::order_edits::{self, Answer, ItemChanges, OrderEditInput, OrderEditPreview};
 use commerce::refunds::{self, CancelInput, CancelOutcome, RefundInput, RefundOutcome, RefundPlan};
 use commerce::tenancy::Role;
@@ -39,7 +38,6 @@ use crate::auth::TenantStaff;
 
 pub fn routes() -> OpenApiRouter<AppState> {
     OpenApiRouter::new()
-        .routes(routes!(delete_carrier))
         .routes(routes!(start_processing))
         .routes(routes!(create_label, cancel_label))
         .routes(routes!(label_url))
@@ -71,37 +69,6 @@ pub(crate) fn carriers_of(s: &AppState) -> Result<&carriers::Carriers, Error> {
     s.carriers
         .as_ref()
         .ok_or_else(|| Error::Unavailable("carrier integrations are not configured".into()))
-}
-
-// ---------------------------------------------------------------------------------------
-// Carrier accounts
-
-#[utoipa::path(
-    delete,
-    path = "/admin/v1/carriers/{carrier}",
-    tag = "fulfillment",
-    security(("staff_jwt" = [])),
-    params(TenantHeader, ("carrier" = CarrierKind, Path)),
-    responses(
-        (status = 204),
-        (status = 401, body = platform::Problem, content_type = "application/problem+json"),
-        (status = 403, body = platform::Problem, content_type = "application/problem+json"),
-    )
-)]
-async fn delete_carrier(
-    staff: TenantStaff,
-    State(s): State<AppState>,
-    path: Result<Path<CarrierKind>, PathRejection>,
-) -> Result<StatusCode, Error> {
-    staff.require(Role::Admin)?;
-    staff.require_fresh_auth()?;
-    let Path(carrier) = path.map_err(|_| Error::NotFound)?;
-    let actor = &staff.user.user_id;
-    in_tx(&s, staff.tenant_id, async |tx| {
-        accounts::remove(tx, actor, carrier).await
-    })
-    .await?;
-    Ok(StatusCode::NO_CONTENT)
 }
 
 // ---------------------------------------------------------------------------------------

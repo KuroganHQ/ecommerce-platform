@@ -62,6 +62,7 @@ fn settings() -> Settings {
     Settings {
         payments: Payments {
             fake: None,
+            payu: None,
             stripe: Some(stripe_client()),
             secrets: Some(Arc::new(SecretBox::new(&KEY))),
         },

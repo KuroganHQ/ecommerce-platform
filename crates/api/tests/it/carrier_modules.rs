@@ -14,9 +14,9 @@ use crate::manual_orders;
 const GOOD: &str = "0123456789abcdef0123456789abcdef";
 const WRONG: &str = "ffffffffffffffffffffffffffffffff";
 
-struct Ctx {
-    s: api::AppState,
-    shop: Shop,
+pub(crate) struct Ctx {
+    pub(crate) s: api::AppState,
+    pub(crate) shop: Shop,
     owner: String,
     _jwks: Jwks,
 }
@@ -80,12 +80,12 @@ fn account(password: &str) -> Value {
     json!({"api_password": password, "sender_label": "Demo"})
 }
 
-fn code(answer: &(StatusCode, Value)) -> (u16, &str) {
+pub(crate) fn code(answer: &(StatusCode, Value)) -> (u16, &str) {
     let (status, body) = answer;
     (status.as_u16(), body["code"].as_str().unwrap_or_default())
 }
 
-async fn setup(db: PgPool) -> Ctx {
+pub(crate) async fn setup(db: PgPool) -> Ctx {
     let jwks = jwks_server(json!([jwk("a", X_A)])).await;
     let runtime = testkit::runtime_pool(&db, 4).await;
     let shop = testkit::storefront::shop(&runtime, "modules").await;
@@ -99,14 +99,14 @@ async fn setup(db: PgPool) -> Ctx {
         _jwks: jwks,
     };
     for carrier in ["packeta", "ppl"] {
-        let path = format!("/admin/v1/carriers/{carrier}");
+        let path = format!("/admin/v1/modules/{carrier}/account");
         assert_eq!(c.admin(Call::delete(&path)).await.0, StatusCode::NO_CONTENT);
     }
     c
 }
 
 impl Ctx {
-    async fn admin(&self, call: Call<'_>) -> (StatusCode, Value) {
+    pub(crate) async fn admin(&self, call: Call<'_>) -> (StatusCode, Value) {
         let (status, body, _) = call
             .token(&self.owner)
             .tenant(self.shop.tenant)
@@ -115,27 +115,27 @@ impl Ctx {
         (status, body)
     }
 
-    async fn module(&self, key: &str) -> Value {
+    pub(crate) async fn module(&self, key: &str) -> Value {
         let (status, body) = self.admin(Call::get("/admin/v1/modules")).await;
         assert_eq!(status, StatusCode::OK, "{body}");
         let items = body["items"].as_array().unwrap();
         items.iter().find(|m| m["key"] == key).unwrap().clone()
     }
 
-    async fn save(&self, carrier: &str, settings: Value) -> (StatusCode, Value) {
+    pub(crate) async fn save(&self, carrier: &str, settings: Value) -> (StatusCode, Value) {
         let path = format!("/admin/v1/modules/{carrier}/account");
         self.admin(Call::put(&path, json!({ "settings": settings })))
             .await
     }
 
-    async fn check(&self, carrier: &str) -> Value {
+    pub(crate) async fn check(&self, carrier: &str) -> Value {
         let path = format!("/admin/v1/modules/{carrier}/check");
         let (status, body) = self.admin(Call::post(&path, json!({}))).await;
         assert_eq!(status, StatusCode::OK, "{body}");
         body["check"].clone()
     }
 
-    async fn switch(&self, carrier: &str, on: bool) -> (StatusCode, Value) {
+    pub(crate) async fn switch(&self, carrier: &str, on: bool) -> (StatusCode, Value) {
         let path = format!("/admin/v1/modules/{carrier}/enabled");
         self.admin(Call::put(&path, json!({ "enabled": on }))).await
     }
@@ -615,7 +615,7 @@ async fn disconnecting_while_somebody_switches_on_leaves_the_carrier_off(db: PgP
     commerce::modules::accounts::set_enabled(&mut switching, "a", packeta, true)
         .await
         .unwrap();
-    let disconnect = c.admin(Call::delete("/admin/v1/carriers/packeta"));
+    let disconnect = c.admin(Call::delete("/admin/v1/modules/packeta/account"));
     let (status, _) = c.during(switching, disconnect).await;
     assert_eq!(status, StatusCode::NO_CONTENT);
     let packeta = c.module("packeta").await;

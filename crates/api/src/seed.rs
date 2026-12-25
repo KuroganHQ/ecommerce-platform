@@ -1435,7 +1435,7 @@ impl Seeder<'_> {
                 ],
             ),
         ] {
-            if !existing.contains_key(&kind) {
+            if !existing.contains_key(&kind.into()) {
                 let values = account
                     .into_iter()
                     .chain([("sender_label", "Demo obchod")])
