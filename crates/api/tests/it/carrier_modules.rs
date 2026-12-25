@@ -222,25 +222,36 @@ async fn an_account_is_saved_from_the_described_fields_and_keeps_its_secrets_to_
         "as the version before the modules reads it"
     );
 
-    for path in [
-        "/admin/v1/modules",
-        "/admin/v1/carriers",
-        "/admin/v1/audit-log",
-    ] {
+    for path in ["/admin/v1/modules", "/admin/v1/audit-log"] {
         let (status, body) = c.admin(Call::get(path)).await;
         assert_eq!(status, StatusCode::OK, "{body}");
         let body = body.to_string();
         assert!(!body.contains("good-secret") && !body.contains("shop-id"));
     }
-    for wrong in [
-        json!({"client_id": "a b c", "client_secret": "good-secret", "sender_label": "Demo"}),
-        json!({"client_id": "shop-id", "client_secret": "short", "sender_label": "Demo"}),
-        json!({"client_id": "shop-id", "client_secret": "good-secret", "sender_label": " "}),
-        json!({"api_password": GOOD, "sender_label": "Demo"}),
+    for (field, wrong) in [
+        (
+            json!("client_id"),
+            json!({"client_id": "a b c", "client_secret": "good-secret", "sender_label": "Demo"}),
+        ),
+        (
+            json!("client_secret"),
+            json!({"client_id": "shop-id", "client_secret": "short", "sender_label": "Demo"}),
+        ),
+        (
+            json!("sender_label"),
+            json!({"client_id": "shop-id", "client_secret": "good-secret", "sender_label": " "}),
+        ),
+        (
+            Value::Null,
+            json!({"api_password": GOOD, "sender_label": "Demo"}),
+        ),
     ] {
         let answer = c.save("ppl", wrong).await;
         assert_eq!(code(&answer), (422, "invalid_carrier_account"));
+        assert_eq!(answer.1["field"], field, "the form shows it there");
     }
+    let not_hexadecimal = c.save("packeta", account(&"z".repeat(32))).await;
+    assert_eq!(not_hexadecimal.1["field"], "api_password");
     let first_without_a_secret = c.save("packeta", json!({"sender_label": "Demo"})).await;
     assert_eq!(
         code(&first_without_a_secret),
@@ -274,41 +285,15 @@ async fn a_check_tells_a_refusal_from_a_carrier_that_does_not_answer(db: PgPool)
 }
 
 #[sqlx::test(migrations = "../../migrations")]
-async fn the_present_carrier_page_switches_a_carrier_on_once_the_carrier_accepts_it(db: PgPool) {
-    let mut c = setup(db).await;
-    let put = async |c: &Ctx, password: &str| {
-        c.admin(Call::put("/admin/v1/carriers/packeta", account(password)))
-            .await
-    };
-    assert_eq!(
-        code(&put(&c, WRONG).await),
-        (422, "carrier_account_refused")
-    );
-    let packeta = c.module("packeta").await;
-    assert_eq!(packeta["enabled"], false);
-    assert_eq!(packeta["check"]["result"], "refused");
-
-    c.s.carriers = Some(carriers_at("http://127.0.0.1:1"));
-    let answer = put(&c, GOOD).await;
-    assert_eq!(code(&answer), (409, "carrier_account_unreachable"));
-    let packeta = c.module("packeta").await;
-    assert_eq!(
-        (&packeta["set_up"], &packeta["enabled"]),
-        (&json!(true), &json!(false))
-    );
-
-    c.s.carriers = Some(carriers_at(&carrier_stand_in().await));
-    let (status, saved) = put(&c, GOOD).await;
+async fn a_changed_account_keeps_the_carrier_on_and_has_to_be_checked_again(db: PgPool) {
+    let c = setup(db).await;
+    c.save("packeta", account(GOOD)).await;
+    c.check("packeta").await;
+    c.switch("packeta", true).await;
+    let (status, saved) = c.save("packeta", account(WRONG)).await;
     assert_eq!(status, StatusCode::OK, "{saved}");
-    assert_eq!(saved["public_key"], "0123456789abcdef");
-    assert_eq!(saved["sender_label"], "Demo");
-    assert_eq!(c.module("packeta").await["enabled"], true);
-
-    let (status, saved) = put(&c, WRONG).await;
-    assert_eq!(status, StatusCode::OK, "{saved}");
-    let packeta = c.module("packeta").await;
-    assert_eq!(packeta["enabled"], true, "sales go on");
-    assert_eq!(packeta["check"], Value::Null, "to be checked again");
+    assert_eq!(saved["enabled"], true, "sales go on");
+    assert_eq!(saved["check"], Value::Null, "to be checked again");
 }
 
 #[sqlx::test(migrations = "../../migrations")]

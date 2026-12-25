@@ -68,7 +68,8 @@ pub struct Module {
     pub currencies: &'static [Currency],
     pub fields: &'static [Field],
     pub test_mode: bool,
-    pub(crate) normalize: fn(&mut Settings) -> Result<(), &'static str>,
+    /// Refuses with the key of the field and the reason.
+    pub(crate) normalize: fn(&mut Settings) -> Result<(), (&'static str, &'static str)>,
     pub(crate) public_key: fn(&Settings) -> Option<String>,
 }
 
@@ -247,74 +248,8 @@ pub struct AccountCheck {
     pub at: DateTime<Utc>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
-pub struct CarrierAccount {
-    pub carrier: CarrierKind,
-    pub configured: bool,
-    /// Packeta: the public widget/API key (first 16 characters of the API password).
-    pub public_key: Option<String>,
-    /// The sender name on labels (Packeta `eshop`).
-    pub sender_label: Option<String>,
-    pub updated_at: Option<DateTime<Utc>>,
-    /// The newest label the carrier made with these credentials; absent until the first one.
-    pub last_label_at: Option<DateTime<Utc>>,
-}
-
-/// Credentials to store. Packeta: `api_password`; PPL: `client_id` + `client_secret`.
-#[derive(Debug, Clone, Deserialize, ToSchema)]
-#[serde(deny_unknown_fields)]
-pub struct CarrierAccountInput {
-    #[serde(default)]
-    pub api_password: Option<String>,
-    #[serde(default)]
-    pub client_id: Option<String>,
-    #[serde(default)]
-    pub client_secret: Option<String>,
-    pub sender_label: String,
-}
-
-impl CarrierAccountInput {
-    pub fn into_values(self) -> BTreeMap<String, String> {
-        [
-            ("api_password", self.api_password),
-            ("client_id", self.client_id),
-            ("client_secret", self.client_secret),
-            ("sender_label", Some(self.sender_label)),
-        ]
-        .into_iter()
-        .filter_map(|(key, value)| Some((key.to_owned(), value?)))
-        .collect()
-    }
-}
-
 fn aad(tenant: Uuid, carrier: CarrierKind) -> Vec<u8> {
     format!("carrier:{tenant}:{}", carrier.as_str()).into_bytes()
-}
-
-pub async fn accounts(tx: &mut TenantTx) -> Result<Vec<CarrierAccount>, Error> {
-    let rows = sqlx::query!(
-        "SELECT carrier, public_key, sender_label, updated_at,
-                (SELECT max(s.created_at) FROM shipments s
-                 WHERE s.carrier LIKE a.carrier || '%' AND s.label_key IS NOT NULL
-                   AND s.created_at >= a.updated_at) AS last_label_at
-         FROM carrier_accounts a"
-    )
-    .fetch_all(&mut **tx)
-    .await?;
-    Ok(CarrierKind::ALL
-        .into_iter()
-        .map(|c| {
-            let row = rows.iter().find(|r| r.carrier == c.as_str());
-            CarrierAccount {
-                carrier: c,
-                configured: row.is_some(),
-                public_key: row.and_then(|r| r.public_key.clone()),
-                sender_label: row.map(|r| r.sender_label.clone()),
-                updated_at: row.map(|r| r.updated_at),
-                last_label_at: row.and_then(|r| r.last_label_at),
-            }
-        })
-        .collect())
 }
 
 fn settings_from(
@@ -334,17 +269,17 @@ fn settings_from(
             continue;
         }
         if !(f.min_length..=f.max_length).contains(&value.chars().count()) {
-            return Err(refuse(format!(
-                "{}: {}-{} characters",
-                f.key, f.min_length, f.max_length
-            )));
+            return Err(
+                refuse(format!("{}-{} characters", f.min_length, f.max_length)).in_field(f.key),
+            );
         }
         settings.set(f.key, value.to_owned());
     }
     if let Some(key) = values.keys().next() {
         return Err(refuse(format!("{key}: not a field of this carrier")));
     }
-    (module.normalize)(&mut settings).map_err(|detail| refuse(detail.to_owned()))?;
+    (module.normalize)(&mut settings)
+        .map_err(|(field, detail)| refuse(detail.to_owned()).in_field(field))?;
     Ok(settings)
 }
 
@@ -604,7 +539,7 @@ pub async fn set_enabled(
     Ok(())
 }
 
-pub(crate) async fn states(
+pub async fn states(
     tx: &mut TenantTx,
 ) -> Result<HashMap<CarrierKind, (Option<AccountCheck>, BTreeMap<String, String>)>, Error> {
     sqlx::query!("SELECT carrier, sender_label, check_result, checked_at FROM carrier_accounts")

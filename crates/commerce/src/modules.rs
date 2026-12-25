@@ -20,6 +20,12 @@ const PAYMENT_CURRENCIES: &[Currency] = &[
     Currency::Sek,
 ];
 
+const PAYMENTS: [MethodKind; 3] = [
+    MethodKind::Stripe,
+    MethodKind::BankTransfer,
+    MethodKind::Cod,
+];
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum ModuleGroup {
@@ -89,27 +95,23 @@ async fn payment_modules(
         methods.extend(payments::methods(tx, payments, market.id).await?);
     }
     let of = |kind: MethodKind| methods.iter().filter(move |m| m.kind == kind);
-    Ok([
-        MethodKind::Stripe,
-        MethodKind::BankTransfer,
-        MethodKind::Cod,
-    ]
-    .into_iter()
-    .map(|kind| ModuleState {
-        key: kind.as_str(),
-        group: ModuleGroup::Payment,
-        services: vec![kind.as_str()],
-        countries: &EU_COUNTRIES,
-        currencies: PAYMENT_CURRENCIES,
-        fields: &[],
-        can_check: false,
-        test_mode: false,
-        set_up: of(kind).any(|m| m.available),
-        check: None,
-        enabled: of(kind).any(|m| m.available && m.enabled),
-        settings: BTreeMap::new(),
-    })
-    .collect())
+    Ok(PAYMENTS
+        .into_iter()
+        .map(|kind| ModuleState {
+            key: kind.as_str(),
+            group: ModuleGroup::Payment,
+            services: vec![kind.as_str()],
+            countries: &EU_COUNTRIES,
+            currencies: PAYMENT_CURRENCIES,
+            fields: &[],
+            can_check: false,
+            test_mode: false,
+            set_up: of(kind).any(|m| m.available),
+            check: None,
+            enabled: of(kind).any(|m| m.available && m.enabled),
+            settings: BTreeMap::new(),
+        })
+        .collect())
 }
 
 pub async fn carrier(
@@ -122,4 +124,42 @@ pub async fn carrier(
         .into_iter()
         .find(|m| m.key == carrier.as_str())
         .ok_or(Error::NotFound)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_module_has_its_texts_in_the_admin() {
+        let texts = include_str!("../../../apps/admin/src/i18n/en.ts");
+        let section = |name: &str| {
+            let start = texts.find(&format!("\n  {name}: {{")).expect(name);
+            let end = texts[start..].find("\n  },").expect(name);
+            &texts[start..start + end]
+        };
+        let expect = |name: &str, key: &str| {
+            assert!(
+                section(name).contains(&format!("\n    {key}:")),
+                "{name}.{key}: no text in apps/admin/src/i18n"
+            );
+        };
+        for carrier in CarrierKind::ALL {
+            let module = carrier.module();
+            for part in ["name", "about"] {
+                expect("modules", &format!("{}_{part}", module.key));
+            }
+            for field in module.fields {
+                expect("modules", &format!("{}_{}_label", module.key, field.key));
+                expect("modules", &format!("{}_{}_help", module.key, field.key));
+            }
+            for service in module.services {
+                expect("carriers", service.as_str());
+            }
+        }
+        for payment in PAYMENTS {
+            expect("paymentKinds", payment.as_str());
+            expect("payments", &format!("about_{}", payment.as_str()));
+        }
+    }
 }

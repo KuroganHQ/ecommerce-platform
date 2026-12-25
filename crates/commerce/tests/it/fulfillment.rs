@@ -8,7 +8,7 @@ use std::sync::Arc;
 
 use chrono::Utc;
 use commerce::analytics::{self, DashboardQuery};
-use commerce::carriers::{self, Carriers};
+use commerce::carriers::Carriers;
 use commerce::cart::{self, NewLine};
 use commerce::checkout::{
     self, AddressesInput, CheckoutAddress, ContactInput, Details, PaymentInput, PlaceOrderInput,
@@ -2064,60 +2064,4 @@ async fn a_duplicate_payment_is_returned_and_the_exception_closes_when_settled(d
         .await
         .unwrap();
     assert_eq!(status, "paid");
-}
-
-#[sqlx::test(migrations = "../../migrations")]
-async fn a_label_after_the_keys_were_saved_shows_that_the_carrier_accepts_them(db: PgPool) {
-    let runtime = testkit::runtime_pool(&db, 2).await;
-    let shop = testkit::storefront::shop(&runtime, "keys").await;
-    let order =
-        testkit::storefront::raw_order(&runtime, &shop, shop.cz, "CZK", 100, 1, "confirmed").await;
-    let mut tx = tenant_tx(&runtime, shop.tenant).await.unwrap();
-    sqlx::query(
-        "INSERT INTO carrier_accounts (tenant_id, carrier, credentials, sender_label, updated_by,
-                                       updated_at)
-         SELECT $1, c, decode(repeat('ab', 40), 'hex'), 'Shop', 'staff', now() - interval '1 hour'
-         FROM unnest(ARRAY['packeta', 'ppl']) c",
-    )
-    .bind(shop.tenant)
-    .execute(&mut *tx)
-    .await
-    .unwrap();
-    sqlx::query(
-        "INSERT INTO shipments (tenant_id, order_id, carrier, status, created_by)
-         VALUES ($1, $2, 'packeta_home', 'creating', 'staff')",
-    )
-    .bind(shop.tenant)
-    .bind(order)
-    .execute(&mut *tx)
-    .await
-    .unwrap();
-    let mut labels = async |change: &'static str| {
-        sqlx::query(change).execute(&mut *tx).await.unwrap();
-        carriers::accounts(&mut tx)
-            .await
-            .unwrap()
-            .iter()
-            .map(|a| a.last_label_at.is_some())
-            .collect::<Vec<_>>()
-    };
-    assert_eq!(
-        labels("SELECT 1").await,
-        [false, false],
-        "a refused label proves nothing"
-    );
-    assert_eq!(
-        labels("UPDATE shipments SET carrier_ref = 'Z1', status = 'cancelled'").await,
-        [false, false],
-        "a batch the carrier took and refused later has no label"
-    );
-    assert_eq!(
-        labels("UPDATE shipments SET label_key = 'labels/z1.pdf', status = 'label_created'").await,
-        [true, false]
-    );
-    assert_eq!(
-        labels("UPDATE carrier_accounts SET updated_at = now() + interval '1 second'").await,
-        [false, false],
-        "new keys are not checked by an old label"
-    );
 }

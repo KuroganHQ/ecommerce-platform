@@ -58,7 +58,7 @@ pub(crate) const MODULE: Module = Module {
         {
             Ok(())
         } else {
-            Err("client_id: letters, digits, - and _")
+            Err((CLIENT_ID, "letters, digits, - and _"))
         }
     },
     public_key: |_| None,
