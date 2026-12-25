@@ -2402,6 +2402,9 @@ export const cs: Dictionary = {
     invalid_tax_number: "Zadejte platné DIČ (10 číslic).",
     invalid_vat_number: "Zadejte DIČ s předponou země, například CZ12345678.",
     pickup_point_country: "Výdejní místo je v jiné zemi než doručovací adresa. Vyberte jiné.",
+    pickup_point_gone: "Toto výdejní místo už nepřijímá balíky. Vyberte jiné.",
+    cod_not_at_this_point:
+      "Na tomto výdejním místě nejde platit dobírkou. Vyberte jinou platbu nebo jiné místo.",
     invalid_pickup_point: "Toto výdejní místo použít nejde. Vyberte jiné.",
     checkout_incomplete: "V objednávce ještě něco chybí.",
     shipping_unavailable: "Touto dopravou objednávku poslat nejde. Vyberte jinou.",
@@ -5183,6 +5186,19 @@ export const cs: Dictionary = {
     mapUnreadable:
       "Mapa poslala výdejní místo, které obchod neumí použít. Vyberte jiné místo nebo jinou dopravu.",
     mapUnavailable: "Mapa výdejních míst není pro tento obchod nastavená.",
+    points: {
+      search: "Město, ulice nebo PSČ výdejního místa",
+      found: "Nalezeno výdejních míst: {{count}}.",
+      more: "Zobrazeno {{shown}} z {{count}} výdejních míst. Doplňte ulici nebo PSČ.",
+      nearby: "Na PSČ {{postcode}} žádné výdejní místo není. Tato jsou nejblíž.",
+      none: "Nic jsme nenašli. Zkuste město nebo PSČ.",
+      failed: "Seznam výdejních míst teď nejde načíst. Zkuste to znovu, nebo zvolte jinou dopravu.",
+      retry: "Zkusit znovu",
+      shop: "Obchod",
+      box: "Box",
+      nonstop: "nonstop",
+      noCash: "bez platby na dobírku",
+    },
     paymentHint: {
       stripe: "Zákazník dostane odkaz k platbě a na zaplacení má 7 dní.",
       bank_transfer: "Zákazník dostane QR kód a na zaplacení má 7 dní.",
@@ -5208,6 +5224,7 @@ export const cs: Dictionary = {
       billing_address: "adresa",
       shipping_method: "doprava",
       pickup_point: "výdejní místo",
+      phone: "telefon",
       payment_method: "platba",
     },
     noDomain:
