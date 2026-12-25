@@ -1,4 +1,5 @@
 import { expect, type Locator, type Page, type Route, test } from "@playwright/test";
+import { lookPreviewScript } from "../../apps/edge/src/look-preview.ts";
 import { expectAccessible, tooWide } from "./support.ts";
 
 const SHOPS = ["0193d1f0-0000-7000-8000-000000000001", "0193d1f0-0000-7000-8000-000000000002"];
@@ -29,6 +30,7 @@ interface Shop {
   missing?: (page: Content) => { section: string; locale: string }[];
   versions?: object[];
   lost?: Section[] | "unknown";
+  storefront?: (page: Content, locale: string, path: string) => string;
   saves: (Content & { revision: Revision })[];
   refuse?: (page: Content) => { status: number; code: string; field?: string } | undefined;
   hold?: Promise<void>;
@@ -71,7 +73,7 @@ const version = (number: number, status: string, active: boolean) => ({
 let count = 0;
 const nextId = () => `0193d1f0-0000-7000-8000-${String(++count).padStart(12, "0")}`;
 
-async function open(page: Page, shops: Shop[]) {
+async function open(page: Page, shops: Shop[], language = "en") {
   const cors = {
     "access-control-allow-origin": "*",
     "access-control-allow-headers": "*",
@@ -80,7 +82,7 @@ async function open(page: Page, shops: Shop[]) {
   const part = (v: object) => Buffer.from(JSON.stringify(v)).toString("base64url");
   const now = Math.floor(Date.now() / 1000);
   const claims = { sub: "owner", email: "owner@lnen.example", exp: now + 3600, iat: now };
-  await page.addInitScript(() => localStorage.setItem("admin.locale", "en"));
+  await page.addInitScript((l) => localStorage.setItem("admin.locale", l), language);
   await page.route("**/api/auth/token", (route) =>
     route.fulfill({ json: { token: `${part({ alg: "EdDSA" })}.${part(claims)}.x` } }),
   );
@@ -149,7 +151,7 @@ async function open(page: Page, shops: Shop[]) {
           missing_translations: s.missing?.(s.draft ?? s.live) ?? [],
           empty_sections: [{ section: "home-blog", market: SK, reason: "no_posts" }],
           standard: {
-            title: { cs: "Vítejte", sk: "Vitajte", en: "Welcome" },
+            title: { cs: "Vítejte", sk: "Vitajte", en: "Welcome", ...s.live.hero.title },
             subtitle: {},
             cta: {},
           },
@@ -223,13 +225,29 @@ async function open(page: Page, shops: Shop[]) {
   });
   await page.route(/\/\/preview-\d+--/, (route) => {
     const { host, pathname } = new URL(route.request().url());
+    const [s] = shops;
+    const [, locale = "", path = "/"] = /^\/(cs|sk|en-GB|en)(\/.*)?$/.exec(pathname) ?? [];
+    if (s?.storefront) {
+      if (pathname === "/_p/look-preview.js")
+        return route.fulfill({
+          contentType: "text/javascript",
+          body: lookPreviewScript(new URL(page.url()).origin),
+        });
+      if (path === "/_p/public/shop") return route.fulfill({ json: shopData(locale) });
+      if (path === "/_p/public/pages/product/tricko")
+        return route.fulfill({ json: { product: { id: PRODUCT } } });
+      return route.fulfill({
+        contentType: "text/html",
+        body: s.storefront(s.draft ?? s.live, locale, path),
+      });
+    }
     return route.fulfill({
       contentType: "text/html",
       body: `<!doctype html><html lang="en"><title>Shop</title><h1>${host.split(".")[0]}${pathname}</h1></html>`,
     });
   });
   await page.goto("/home-page");
-  await expect(page.getByRole("heading", { name: "Sections" })).toBeVisible();
+  await expect(page.locator("#home-sections")).toBeVisible();
 }
 
 const list = (page: Page) => page.locator("#home-list");
@@ -1026,3 +1044,530 @@ test("a dialog that cannot learn which sections a version drops says so", async 
     dialog.getByRole("button", { name: "Publish version 2 for everyone" }),
   ).toBeEnabled();
 });
+
+const PRODUCT = "0193d1f0-0000-7000-8000-0000000000f1";
+const shopData = (l: string) => ({
+  name: "Demo",
+  menus: {
+    main: [{ label: "Trika", href: `/${l}/c/trika`, children: [] }],
+    footer: [{ label: "Doprava", href: `/${l}/pages/doprava`, children: [] }],
+  },
+});
+const PICTURE = `<img alt="" width="80" height="60" src="data:image/gif;base64,R0lGODlhAQABAAAAACwAAAAAAQABAAA=">`;
+
+const conversionThemeMarkup = (page: Content, l: string, path: string) => {
+  const texts = (s: object, field: string) =>
+    (s as Record<string, Record<string, string> | undefined>)[field]?.[l] ?? "";
+  const card = `<article>${PICTURE}<h3><a href="/${l}/p/tricko">Tričko</a></h3><p>390 Kč</p></article>`;
+  const section = (s: Section) => {
+    const heading = `<h2 id="${s.id}-title">${texts(s, "heading") || s.type}</h2>`;
+    if (s.type === "categories")
+      return `<section id="${s.id}">${heading}<nav><ul><li><a href="/${l}/c/trika">${PICTURE}<span>Tile</span></a></li></ul></nav></section>`;
+    if (s.type === "products")
+      return `<section id="${s.id}">${heading}<ul><li>${card}</li><li><article>${PICTURE}<h3><a href="/${l}/p/mikina">Mikina</a></h3><p>890 Kč</p></article></li></ul></section>`;
+    if (s.type === "blog")
+      return `<section id="${s.id}">${heading}<article>${PICTURE}<h3><a href="/${l}/blog/mikiny">Mikiny</a></h3></article></section>`;
+    if (s.type === "text_picture")
+      return `<section id="${s.id}">${PICTURE}<div>${heading}<p>${texts(s, "text")}</p><a href="/${l}/p/tricko">${texts((s.button as object) ?? {}, "label")}</a></div></section>`;
+    return `<section aria-labelledby="for-you"><h2 id="for-you">Pro vás</h2></section>`;
+  };
+  const home = `<section>
+    <h1>${texts(page.hero, "title") || "Vítejte"}</h1><p>${texts(page.hero, "subtitle") || "Podtitul"}</p>
+    <a href="/${l}/c/trika">${texts(page.hero, "cta") || "Prohlédnout"}</a> <a href="#featured">Nejprodávanější</a>
+    <div>${PICTURE}</div></section>${page.sections.map(section).join("")}`;
+  const text = `<article><h1>Page ${path}</h1><div><p>Šijeme doma.</p>
+    <ul><li><a href="/${l}/p/tricko">Tričko v textu</a></li></ul></div></article>`;
+  return `<!doctype html><html lang="${l}"><head><meta charset="utf-8"><title>Shop</title>
+    <script src="/_p/look-preview.js" async></script></head><body>
+    <a href="#main">Skip</a>
+    <header><button type="button" popovertarget="drawer">Menu</button> <a href="/${l}">Demo</a>
+      <nav><ul><li><a href="/${l}/c/trika">Trika</a></li></ul></nav></header>
+    <nav id="drawer" popover><ul><li><a href="/${l}/pages/doprava">Doprava v menu</a></li></ul></nav>
+    <div><ul><li>Vrácení do 30 dnů</li></ul></div>
+    <main id="main">${path === "/" ? home : path.startsWith("/pages/") ? text : `<h1>Page ${path}</h1>${card}`}</main>
+    <footer><p>Demo</p><button type="button">Cookies</button> <a href="#">Back to top</a> <a href="/${l}/pages/podminky">Podmínky</a> <a href="/en">English</a></footer>
+    <div><p>Cookies?</p><button type="button" onclick="this.parentElement.remove()">Rozumím</button></div>
+  </body></html>`;
+};
+
+const STORY: Section = {
+  id: "s-story",
+  type: "text_picture",
+  heading: { cs: "Dílna" },
+  text: { cs: "Šijeme doma." },
+  button: { label: { cs: "O nás" }, href: "/pages/o-nas" },
+};
+const shopWithTheme = () => {
+  const s = shop("Demo");
+  s.live = {
+    hero: { title: { cs: "Léto" }, subtitle: { cs: "Lehké bundy" }, cta: { cs: "Nakoupit" } },
+    sections: [
+      { id: "categories", type: "categories", layout: "small", heading: { cs: "Oddělení" } },
+      { id: "featured", type: "products", layout: "row", source: { kind: "automatic" } },
+      { id: "for-you", type: "for_you" },
+      { id: "home-blog", type: "blog", heading: { cs: "Čtení" } },
+      STORY,
+    ],
+  } as Content;
+  s.categories = [{ id: "trika", name: "Trika" }];
+  s.storefront = conversionThemeMarkup;
+  return s;
+};
+const settled = (page: Page) => page.evaluate(() => new Promise((done) => setTimeout(done, 300)));
+const speakIn = async (page: Page, ...locales: string[]) => {
+  await page.route("**/admin/v1/markets", (route) =>
+    route.fulfill({
+      headers: { "access-control-allow-origin": "*", "access-control-allow-headers": "*" },
+      json: {
+        items: [{ id: CZ, name: "Czechia", is_default: true, default_locale: locales[0], locales }],
+      },
+    }),
+  );
+  await page.reload();
+};
+const inFrame = (page: Page) => page.locator('iframe[title="Preview"]').contentFrame();
+const editable = async (page: Page) => {
+  await expect(inFrame(page).locator("[data-edit-mark]")).toBeAttached();
+};
+const field = (page: Page, section: string, name: string) =>
+  page.locator(`[data-section="${section}"] [data-field="${name}"] :is(input, textarea, select)`);
+
+test("a click in the preview opens the field of what was clicked", async ({ page }) => {
+  const s = shopWithTheme();
+  await open(page, [s]);
+  await editable(page);
+  const shown = inFrame(page);
+  const mark = shown.locator("[data-edit-mark]");
+  await expect(mark).toBeHidden();
+  await shown.getByRole("heading", { name: "Léto" }).hover();
+  await expect(mark, "what can be edited gets a frame").toBeVisible();
+
+  const story = shown.locator("#s-story");
+  const banner = shown.locator("section").first();
+  const places: [Locator, string, string][] = [
+    [shown.getByRole("heading", { name: "Léto" }), "hero", "title"],
+    [shown.getByText("Lehké bundy"), "hero", "subtitle"],
+    [shown.getByRole("link", { name: "Nakoupit" }), "hero", "cta"],
+    [banner.locator("img"), "hero", "image"],
+    [shown.getByRole("heading", { name: "Oddělení" }), "categories", "heading"],
+    [shown.getByText("Tile"), "categories", "category_ids"],
+    [shown.locator("#categories img"), "categories", "category_ids"],
+    [shown.getByRole("heading", { name: "Čtení" }), "home-blog", "heading"],
+    [banner.getByRole("link", { name: "Nejprodávanější" }), "featured", "heading"],
+    [story.getByRole("heading"), "s-story", "heading"],
+    [story.getByText("Šijeme doma."), "s-story", "text"],
+    [story.getByRole("link"), "s-story", "label"],
+    [story.locator("img"), "s-story", "image"],
+  ];
+  for (const [clicked, section, name] of places) {
+    await clicked.click();
+    await expect(field(page, section, name).first(), `${section}.${name}`).toBeFocused();
+  }
+  await shown.getByRole("heading", { name: "Léto" }).click({ position: { x: 300, y: 5 } });
+  await expect(field(page, "hero", "title")).toBeFocused();
+  expect(s.saves, "looking for a field changes nothing").toEqual([]);
+});
+
+test("the mark stays on what is under the mouse while the preview scrolls", async ({ page }) => {
+  await open(page, [shopWithTheme()]);
+  await editable(page);
+  const shown = inFrame(page);
+  await shown.locator("body").evaluate((body) => {
+    body.style.minHeight = "5000px";
+  });
+  const picture = shown.locator("section").first().locator("img");
+  const mark = shown.locator("[data-edit-mark]");
+  await picture.hover();
+  await expect(mark).toBeVisible();
+  await page.mouse.wheel(0, 10);
+  await expect.poll(() => shown.locator("html").evaluate(() => scrollY)).toBeGreaterThan(0);
+  await expect(mark).toBeVisible();
+  const top = async (at: Locator) => (await at.boundingBox())?.y ?? 0;
+  await expect.poll(async () => Math.abs((await top(mark)) - (await top(picture)))).toBeLessThan(2);
+});
+
+test("what has its own page takes one more press, and nothing in the frame opens it", async ({
+  page,
+}) => {
+  await open(page, [shopWithTheme()]);
+  await editable(page);
+  const shown = inFrame(page);
+  const footer = shown.locator("footer");
+  const product = [
+    "This belongs to a product.",
+    "Open the product",
+    `/products/${PRODUCT}`,
+  ] as const;
+  const page_ = ["This belongs to a page.", "Open pages", "/content/pages"] as const;
+  const logo = ["This is the name or logo of the shop.", "Open name and logo", "/settings/brand"];
+  const none = ["There is no field for this here", "Open the theme page", "/themes"];
+  const places: [Locator, readonly string[]][] = [
+    [shown.locator("#featured img").first(), product],
+    [shown.getByRole("link", { name: "Tričko" }), product],
+    [shown.getByText("390 Kč"), product],
+    [shown.locator("header").getByRole("link", { name: "Demo" }), logo],
+    [footer.getByText("Demo"), logo],
+    [
+      shown.locator("header").getByRole("link", { name: "Trika" }),
+      ["This belongs to a menu.", "Open menus", "/content/menus"],
+    ],
+    [
+      shown.locator("#home-blog").getByRole("link"),
+      ["This belongs to a blog post.", "Open the blog", "/content/blog"],
+    ],
+    [footer.getByRole("link", { name: "Podmínky" }), page_],
+    [shown.getByRole("heading", { name: "Pro vás" }), none],
+    [footer.getByRole("button", { name: "Cookies" }), none],
+    [footer.getByRole("link", { name: "Podmínky" }), page_],
+    [footer.getByRole("link", { name: "Back to top" }), none],
+    [footer.getByRole("link", { name: "Podmínky" }), page_],
+    [shown.getByText("Vrácení do 30 dnů"), none],
+  ];
+  const notice = page.getByTestId("pointed");
+  for (const [clicked, [text = "", action = "", to = ""]] of places) {
+    await clicked.click();
+    await expect(notice).toContainText(text);
+    const link = notice.getByRole("link", { name: action });
+    await expect(link).toHaveAttribute("href", to);
+    await expect(link).toBeFocused();
+    await expect(page).toHaveURL(/\/home-page$/);
+  }
+  await shown.getByRole("button", { name: "Menu" }).click();
+  await shown.getByRole("link", { name: "Doprava v menu" }).click();
+  await expect(notice, "the menu of the theme still opens").toContainText("a menu");
+  await shown.getByRole("button", { name: "Rozumím" }).click();
+  await expect(shown.getByText("Cookies?"), "its other buttons still work").toHaveCount(0);
+  await shown.getByRole("heading", { name: "Léto" }).click();
+  await expect(notice).toHaveCount(0);
+  await shown.locator("#featured img").first().click();
+  await notice.getByRole("link").press("Enter");
+  await expect(page).toHaveURL(new RegExp(PRODUCT));
+});
+
+test("typing shows in the preview before anything is saved, and as text", async ({ page }) => {
+  const s = shopWithTheme();
+  await open(page, [s]);
+  await editable(page);
+  const shown = inFrame(page);
+  const title = shown.getByRole("heading", { level: 1 });
+  let release = () => {};
+  await title.click();
+  s.hold = new Promise((done) => {
+    release = done;
+  });
+  await expect(page.getByTestId("preview-state")).toContainText("This is what shoppers see now.");
+  await field(page, "hero", "title").fill("<b>Zima</b>");
+  await expect(page.getByTestId("preview-state")).toContainText("Your changes, not published yet.");
+  await expect(title).toHaveText("<b>Zima</b>");
+  await expect(title.locator("b")).toHaveCount(0);
+  await field(page, "hero", "title").fill("");
+  await expect(title, "an empty field waits for the text of the shop").toHaveText("<b>Zima</b>");
+  await field(page, "hero", "title").fill("x".repeat(81));
+  await expect(title, "a text over the limit is not shown").toHaveText("<b>Zima</b>");
+  await field(page, "hero", "title").fill("Zima");
+  await field(page, "hero", "subtitle").fill("Teplé bundy");
+  await field(page, "hero", "cta").fill("Vybrat");
+  await shown.locator("#s-story h2").click();
+  await field(page, "s-story", "heading").fill("Ateliér");
+  await field(page, "s-story", "label").fill("Víc");
+  await expect(title).toHaveText("Zima");
+  await expect(shown.getByText("Teplé bundy")).toBeVisible();
+  await expect(shown.getByRole("link", { name: "Vybrat" })).toBeVisible();
+  await expect(shown.locator("#s-story h2")).toHaveText("Ateliér");
+  await expect(shown.locator("#s-story").getByRole("link")).toHaveText("Víc");
+  expect(s.draft, "the server has none of it yet").toBeUndefined();
+  release();
+  s.hold = undefined;
+  await expect(saved(page)).toHaveText(SAVED);
+  await expect.poll(() => last(s)?.hero.title).toEqual({ cs: "Zima" });
+  await expect(title).toHaveText("Zima");
+});
+
+test("a text put back to the saved one shows again", async ({ page }) => {
+  const s = shopWithTheme();
+  await open(page, [s]);
+  await editable(page);
+  const title = inFrame(page).getByRole("heading", { level: 1 });
+  let release = () => {};
+  await title.click();
+  s.hold = new Promise((done) => {
+    release = done;
+  });
+  await field(page, "hero", "title").fill("Zima");
+  await expect(title).toHaveText("Zima");
+  await field(page, "hero", "title").fill("Léto");
+  await expect(title).toHaveText("Léto");
+  expect(s.draft, "nothing was saved in between").toBeUndefined();
+  release();
+});
+
+test("a click in the old picture opens its own language, not the one just chosen", async ({
+  page,
+}) => {
+  const s = shopWithTheme();
+  s.live.hero.title = { cs: "Léto", sk: "Leto" };
+  await open(page, [s]);
+  await editable(page);
+  const title = inFrame(page).getByRole("heading", { level: 1 });
+  let release = () => {};
+  const held = new Promise<void>((done) => {
+    release = done;
+  });
+  await page.route("**/admin/v1/home/preview", async (route) => {
+    await held;
+    await route.fallback();
+  });
+  await button(page, "Main banner Léto").click();
+  await page.getByLabel("Market", { exact: true }).selectOption({ label: "Slovakia" });
+  await page.locator('[data-section="hero"]').getByRole("tab", { name: "Slovak" }).click();
+  await field(page, "hero", "title").fill("Zima");
+  await settled(page);
+  await expect(title, "a Slovak text is not shown in a Czech picture").toHaveText("Léto");
+  await title.click();
+  await expect(field(page, "hero", "title")).toBeFocused();
+  await expect(field(page, "hero", "title")).toHaveValue("Léto");
+  release();
+  await expect.poll(() => last(s)?.hero.title).toEqual({ cs: "Léto", sk: "Zima" });
+});
+
+test("a page of another language opened in Browse edits that language", async ({ page }) => {
+  const s = shopWithTheme();
+  s.live.hero.title = { cs: "Léto", en: "Summer" };
+  await open(page, [s]);
+  await speakIn(page, "cs", "en");
+  await editable(page);
+  const title = inFrame(page).getByRole("heading", { level: 1 });
+  let release = () => {};
+  s.hold = new Promise((done) => {
+    release = done;
+  });
+  await button(page, "Main banner Léto").click();
+  await page.getByText("Browse", { exact: true }).click();
+  await inFrame(page).getByRole("link", { name: "English" }).click();
+  await expect(title).toHaveText("Summer");
+  await page.getByText("Edit", { exact: true }).click();
+  await editable(page);
+  await field(page, "hero", "title").fill("Zima");
+  await settled(page);
+  await expect(title, "a Czech text is not shown on the English page").toHaveText("Summer");
+  await field(page, "hero", "title").fill("Léto");
+
+  await title.click();
+  await expect(field(page, "hero", "title")).toBeFocused();
+  await expect(field(page, "hero", "title")).toHaveValue("Summer");
+  await field(page, "hero", "title").fill("Winter");
+  await expect(title).toHaveText("Winter");
+  release();
+  s.hold = undefined;
+  await expect.poll(() => last(s)?.hero.title).toEqual({ cs: "Léto", en: "Winter" });
+});
+
+test("a language the market does not offer has no field", async ({ page }) => {
+  await open(page, [shopWithTheme()]);
+  await editable(page);
+  await page.getByText("Browse", { exact: true }).click();
+  await inFrame(page).getByRole("link", { name: "English" }).click();
+  await expect.poll(() => inFrame(page).locator("html").getAttribute("lang")).toBe("en");
+  await page.getByText("Edit", { exact: true }).click();
+  await editable(page);
+  await inFrame(page).getByRole("heading", { level: 1 }).click();
+  await expect(page.getByTestId("pointed")).toContainText("There is no field for this here");
+});
+
+test("a language with a region works like the others", async ({ page }) => {
+  const s = shopWithTheme();
+  s.live.hero.title = { cs: "Léto", "en-GB": "Summer" };
+  await open(page, [s]);
+  await speakIn(page, "cs", "en-GB");
+  await page.getByRole("combobox", { name: "Language", exact: true }).selectOption("en-GB");
+  const title = inFrame(page).getByRole("heading", { level: 1 });
+  await expect(title).toHaveText("Summer");
+  await editable(page);
+  await title.click();
+  await expect(field(page, "hero", "title")).toBeFocused();
+  await expect(field(page, "hero", "title")).toHaveValue("Summer");
+  await field(page, "hero", "title").fill("Winter");
+  await expect(title).toHaveText("Winter");
+  await inFrame(page).locator("header").getByRole("link", { name: "Trika" }).click();
+  await expect(page.getByTestId("pointed")).toContainText("menu");
+});
+
+test("of two products clicked quickly the last one counts", async ({ page }) => {
+  await open(page, [shopWithTheme()]);
+  await editable(page);
+  const answers: Record<string, () => void> = {};
+  const second = PRODUCT.replace("f1", "f2");
+  await page.route("**/_p/public/pages/product/*", async (route) => {
+    const slug = route.request().url().split("/").at(-1) ?? "";
+    await new Promise<void>((done) => {
+      answers[slug] = done;
+    });
+    await route.fulfill({ json: { product: { id: slug === "mikina" ? second : PRODUCT } } });
+  });
+  const shown = inFrame(page);
+  await shown.getByRole("link", { name: "Tričko" }).click();
+  await shown.getByRole("link", { name: "Mikina" }).click();
+  await expect.poll(() => Object.keys(answers)).toEqual(["tricko", "mikina"]);
+  answers.tricko?.();
+  await page.evaluate(() => new Promise((done) => setTimeout(done, 300)));
+  answers.mikina?.();
+  const link = page.getByTestId("pointed").getByRole("link");
+  await expect(link).toHaveAttribute("href", `/products/${second}`);
+});
+
+test("Browse gives the shop back, Edit holds its links", async ({ page }) => {
+  await open(page, [shopWithTheme()]);
+  await editable(page);
+  const shown = inFrame(page);
+  const heading = shown.getByRole("heading", { level: 1 });
+  const link = shown.locator("header").getByRole("link", { name: "Trika" });
+  await expect(page.getByRole("radio", { name: "Edit" })).toBeChecked();
+  await link.click();
+  await expect(page.getByTestId("pointed")).toBeVisible();
+  await expect(heading).toHaveText("Léto");
+
+  await page.getByText("Browse", { exact: true }).click();
+  await expect(page.getByTestId("pointed")).toHaveCount(0);
+  await link.hover();
+  await expect(shown.locator("[data-edit-mark]")).toBeHidden();
+  await link.click();
+  await expect(heading).toHaveText("Page /c/trika");
+  await page.getByText("Edit", { exact: true }).click();
+  await editable(page);
+  await heading.click();
+  await expect(page.getByTestId("pointed").getByRole("link")).toHaveAttribute(
+    "href",
+    "/categories",
+  );
+  await shown.getByRole("link", { name: "Tričko" }).click();
+  await expect(page.getByTestId("pointed").getByRole("link")).toHaveAttribute(
+    "href",
+    `/products/${PRODUCT}`,
+  );
+});
+
+test("a page that links to one product is still a page", async ({ page }) => {
+  await open(page, [shopWithTheme()]);
+  await editable(page);
+  const main = inFrame(page).locator("main");
+  await page.getByText("Browse", { exact: true }).click();
+  await inFrame(page).getByRole("link", { name: "Podmínky" }).click();
+  await expect(main.getByRole("heading", { level: 1 })).toHaveText("Page /pages/podminky");
+  await page.getByText("Edit", { exact: true }).click();
+  await editable(page);
+  for (const clicked of [
+    main.getByText("Šijeme doma."),
+    main.getByText("Tričko v textu"),
+    main.getByRole("heading", { level: 1 }),
+  ]) {
+    await clicked.click();
+    await expect(page.getByTestId("pointed")).toContainText("This belongs to a page.");
+    await page.getByTestId("pointed").getByRole("button", { name: "Close" }).click();
+  }
+});
+
+test("a message can only point, and only after a click in the frame", async ({ page }) => {
+  const s = shopWithTheme();
+  await open(page, [s]);
+  await editable(page);
+  const shown = inFrame(page);
+  const forge = (...places: unknown[]) =>
+    shown.locator("body").evaluate((_, all) => {
+      for (const place of all) parent.postMessage({ type: "edit-place", place }, "*");
+    }, places);
+  const notice = page.getByTestId("pointed");
+  const settled = () => page.evaluate(() => new Promise((done) => setTimeout(done, 300)));
+
+  await button(page, "Main banner Léto").click();
+  const typing = field(page, "hero", "title");
+  await typing.fill("Rozepsané");
+  await forge(...Array(50).fill({ kind: "section", id: "s-story", part: "text" }));
+  await forge({ kind: "theme" });
+  await page.evaluate(() => {
+    const place = { kind: "theme" };
+    window.postMessage({ type: "edit-place", place }, "*");
+  });
+  await settled();
+  await expect(typing, "the frame cannot take the keyboard away").toBeFocused();
+  await expect(typing).toHaveValue("Rozepsané");
+  await expect(notice).toHaveCount(0);
+
+  await shown.locator("footer").click();
+  await expect(notice).toBeVisible();
+  await page.locator('iframe[title="Preview"]').focus();
+  const text = (await notice.textContent()) ?? "";
+  await forge(
+    null,
+    "theme",
+    {},
+    { kind: "orders" },
+    { kind: "toString" },
+    { kind: "product", id: "../orders" },
+    { kind: "product", id: "https://evil.example" },
+    { kind: "section", id: '"]', part: "text" },
+  );
+  await settled();
+  await expect(notice).toHaveText(text);
+  await expect(page).toHaveURL(/\/home-page$/);
+
+  await shown.locator("body").evaluate(() => {
+    for (const data of [
+      { type: "edit-mode", on: false },
+      { type: "edit-text", texts: [{ id: "hero", part: "heading", text: "Forged" }] },
+    ])
+      window.postMessage(data, "*");
+  });
+  await settled();
+  await expect(shown.getByRole("heading", { level: 1 })).not.toHaveText("Forged");
+  await shown.locator("footer").click();
+  await expect(notice.getByRole("link"), "still editing").toBeFocused();
+});
+
+test("a block of an older theme with the id of a section is not taken for it", async ({ page }) => {
+  const s = shopWithTheme();
+  s.supported = ["hero"];
+  await open(page, [s]);
+  await editable(page);
+  await inFrame(page).locator("#s-story h2").click();
+  await expect(page.getByTestId("pointed")).toContainText("There is no field for this here");
+  await inFrame(page).getByRole("heading", { level: 1 }).click();
+  await expect(field(page, "hero", "title")).toBeFocused();
+});
+
+for (const [locale, edit, back] of [
+  ["en", "Edit", "Back to the preview"],
+  ["cs", "Upravit", "Zpět na náhled"],
+  ["sk", "Upraviť", "Späť na náhľad"],
+] as const)
+  test(`the preview works by keyboard and by a tap on a phone (${locale})`, async ({ browser }) => {
+    const context = await browser.newContext({
+      viewport: { width: 390, height: 844 },
+      hasTouch: true,
+      isMobile: true,
+    });
+    const page = await context.newPage();
+    const s = shopWithTheme();
+    await open(page, [s], locale);
+    await expect(page.locator("html")).toHaveAttribute("lang", locale);
+    const shown = page.locator("iframe").contentFrame();
+    await expect(shown.locator("[data-edit-mark]")).toBeAttached();
+    await expect(page.getByRole("radio", { name: edit, exact: true })).toBeChecked();
+    await shown.getByRole("heading", { level: 1 }).tap();
+    await expect(field(page, "hero", "title")).toBeFocused();
+    await expect(field(page, "hero", "title")).toBeInViewport();
+    await page.getByRole("button", { name: back }).tap();
+    await expect(page.locator("#home-preview")).toBeFocused();
+
+    await shown.getByRole("link", { name: "Nakoupit" }).focus();
+    await expect(shown.locator("[data-edit-mark]")).toBeVisible();
+    await page.keyboard.press("Enter");
+    await expect(field(page, "hero", "cta")).toBeFocused();
+    await shown.locator("#featured img").first().tap();
+    await expect(page.getByTestId("pointed").getByRole("link")).toBeFocused();
+    expect(await tooWide(page)).toEqual([]);
+    const title = await page.locator("iframe").getAttribute("title");
+    await expectAccessible(page, `preview with a notice (${locale})`, {
+      withoutFrame: title ?? "",
+    });
+    await context.close();
+  });
