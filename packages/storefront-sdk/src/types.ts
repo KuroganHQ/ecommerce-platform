@@ -100,6 +100,7 @@ export type ShippingOption = S["ShippingOption"];
 export type PaymentOption = S["PaymentOption"];
 export type PaymentMethodKind = S["MethodKind"];
 export type PickupPoint = S["PickupPoint"];
+export type FoundPoints = S["FoundPoints"];
 export type PacketaWidget = S["PacketaWidget"];
 export type PlaceOrderInput = S["PlaceOrderInput"];
 export type PlacedOrder = S["PlacedOrder"];

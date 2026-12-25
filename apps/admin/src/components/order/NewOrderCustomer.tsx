@@ -52,6 +52,7 @@ export function CustomerCards(props: {
   countries: readonly string[];
   tried: boolean;
   refused: (code: string) => string | undefined;
+  phoneProblem: string | undefined;
   loading: boolean;
   onPick: (person: Person) => void;
   onType: (change: Partial<Draft>) => void;
@@ -107,7 +108,7 @@ export function CustomerCards(props: {
               autocomplete="off"
               value={props.draft.phone}
               onChange={(phone) => props.onType({ phone })}
-              error={props.refused("invalid_phone")}
+              error={props.refused("invalid_phone") ?? props.phoneProblem}
             />
           </div>
         </div>
