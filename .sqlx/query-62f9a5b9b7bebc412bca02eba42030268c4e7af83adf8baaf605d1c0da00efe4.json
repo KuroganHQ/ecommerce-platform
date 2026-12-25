@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO enabled_carriers (tenant_id, carrier) VALUES ($1, $2)\n                     ON CONFLICT DO NOTHING",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "62f9a5b9b7bebc412bca02eba42030268c4e7af83adf8baaf605d1c0da00efe4"
+}

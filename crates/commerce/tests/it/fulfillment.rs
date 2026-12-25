@@ -911,6 +911,7 @@ async fn wp12_tables_are_isolated_per_tenant(db: PgPool) {
         "invoice_series",
         "withdrawal_tokens",
         "carrier_accounts",
+        "enabled_carriers",
         "documents",
     ] {
         let n: i64 =
@@ -2074,9 +2075,9 @@ async fn a_label_after_the_keys_were_saved_shows_that_the_carrier_accepts_them(d
         testkit::storefront::raw_order(&runtime, &shop, shop.cz, "CZK", 100, 1, "confirmed").await;
     let mut tx = tenant_tx(&runtime, shop.tenant).await.unwrap();
     sqlx::query(
-        "INSERT INTO carrier_accounts (tenant_id, carrier, credentials, sender_label, updated_by,
+        "INSERT INTO carrier_accounts (tenant_id, carrier, credentials, settings, updated_by,
                                        updated_at)
-         SELECT $1, c, decode(repeat('ab', 40), 'hex'), 'Shop', 'staff', now() - interval '1 hour'
+         SELECT $1, c, decode(repeat('ab', 40), 'hex'), '{}', 'staff', now() - interval '1 hour'
          FROM unnest(ARRAY['packeta', 'ppl']) c",
     )
     .bind(shop.tenant)

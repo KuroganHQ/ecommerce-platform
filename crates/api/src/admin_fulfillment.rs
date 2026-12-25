@@ -13,7 +13,7 @@ use axum::extract::rejection::{PathRejection, QueryRejection};
 use axum::extract::{Path, Query, State};
 use axum::http::{HeaderMap, StatusCode, header};
 use axum::response::{IntoResponse, Response};
-use commerce::carriers::{self, CarrierAccount, CarrierAccountInput, CarrierKind};
+use commerce::carriers::{self, CarrierAccount, CarrierAccountInput, CarrierKind, CheckResult};
 use commerce::checkout::CheckoutAddress;
 use commerce::documents::{self, DocumentInput, GeneratedDocument};
 use commerce::fulfillment::{self, LabelInput, ShipmentView};
@@ -67,7 +67,7 @@ pub fn routes() -> OpenApiRouter<AppState> {
         .routes(routes!(refund_withdrawal))
 }
 
-fn carriers_of(s: &AppState) -> Result<&carriers::Carriers, Error> {
+pub(crate) fn carriers_of(s: &AppState) -> Result<&carriers::Carriers, Error> {
     s.carriers
         .as_ref()
         .ok_or_else(|| Error::Unavailable("carrier integrations are not configured".into()))
@@ -98,7 +98,8 @@ async fn list_carriers(
 }
 
 /// Stores a carrier's API credentials (sealed; never returned). Admin with a fresh login.
-/// Packeta: `api_password`; PPL: `client_id` + `client_secret`.
+/// Packeta: `api_password`; PPL: `client_id` + `client_secret`. A carrier that is off is checked
+/// with the stored account and switched on when it passes.
 #[utoipa::path(
     put,
     path = "/admin/v1/carriers/{carrier}",
@@ -125,12 +126,39 @@ async fn put_carrier(
     let input: CarrierAccountInput = parse_json(&body)?;
     let c = carriers_of(&s)?;
     let actor = &staff.user.user_id;
-    Ok(Json(
-        in_tx(&s, staff.tenant_id, async |tx| {
-            carriers::configure(tx, c, actor, carrier, &input).await
-        })
-        .await?,
-    ))
+    let on = in_tx(&s, staff.tenant_id, async |tx| {
+        carriers::configure(tx, c, actor, carrier, input.into_values()).await?;
+        Ok(carriers::enabled(tx).await?.contains(&carrier))
+    })
+    .await?;
+    if !on {
+        match carriers::check(&s.db, c, staff.tenant_id, carrier).await? {
+            CheckResult::Passed => {}
+            CheckResult::Refused => {
+                return Err(Error::Validation {
+                    code: "carrier_account_refused",
+                    detail: "saved, but the carrier does not accept this account".into(),
+                });
+            }
+            CheckResult::Unreachable => {
+                return Err(Error::Unavailable(
+                    "saved, but the carrier could not be reached to check the account".into(),
+                ));
+            }
+        }
+    }
+    in_tx(&s, staff.tenant_id, async |tx| {
+        if !on {
+            carriers::set_enabled(tx, actor, carrier, true).await?;
+        }
+        carriers::accounts(tx)
+            .await?
+            .into_iter()
+            .find(|a| a.carrier == carrier)
+            .ok_or(Error::NotFound)
+    })
+    .await
+    .map(Json)
 }
 
 #[utoipa::path(

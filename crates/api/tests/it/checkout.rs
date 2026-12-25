@@ -1877,3 +1877,48 @@ async fn checkout_links_the_legal_pages_the_shop_published(db: PgPool) {
         ]
     );
 }
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_switched_off_carrier_leaves_open_carts_new_carts_and_the_shop_pages(db: PgPool) {
+    let c = setup(db).await;
+    let cart = c.checkout_cart().await;
+    let view = c.fill(&cart).await;
+    assert_eq!(view["shipping_method_id"], json!(c.pickup));
+    assert!(view["cart"]["free_shipping_remaining"].is_object());
+
+    let owner = sign(&claims("owner"));
+    let (status, body, _) = Call::put(
+        "/admin/v1/modules/packeta/enabled",
+        json!({"enabled": false}),
+    )
+    .token(&owner)
+    .tenant(c.shop.tenant)
+    .send(&c.s)
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+
+    let place = Call::post(
+        "/storefront/v1/checkout/place-order",
+        Ctx::place_body(&view),
+    );
+    let (status, body, _) = c.checkout(&cart, place.key("stale")).await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{body}");
+    assert_eq!(body["code"], "checkout_incomplete");
+    let new = c.checkout_cart().await;
+    for cart in [&cart, &new] {
+        let (_, view, _) = c.checkout(cart, Call::get("/storefront/v1/checkout")).await;
+        assert_eq!(view["shipping_methods"], json!([]));
+        assert_eq!(view["shipping_method_id"], Value::Null);
+        assert_eq!(view["cart"]["free_shipping_remaining"], Value::Null);
+        let choose = Call::put(
+            "/storefront/v1/checkout/shipping",
+            json!({"method_id": c.pickup, "pickup_point": {"id": "4321", "name": "Z-BOX",
+                   "street": "Dlouhá 1", "city": "Praha", "zip": "110 00", "country": "cz"}}),
+        );
+        let (status, body, _) = c.checkout(cart, choose).await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{body}");
+        assert_eq!(body["code"], "unknown_shipping_method");
+    }
+    let (_, shop, _) = c.call(Call::get("/storefront/v1/shop")).await;
+    assert_eq!(shop["trust"]["carriers"], json!([]));
+}

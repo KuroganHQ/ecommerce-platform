@@ -10,16 +10,16 @@ use uuid::Uuid;
 
 use crate::common::*;
 
-struct Ctx {
-    s: api::AppState,
-    shop: Shop,
+pub(crate) struct Ctx {
+    pub(crate) s: api::AppState,
+    pub(crate) shop: Shop,
     runtime: PgPool,
-    pickup: Uuid,
+    pub(crate) pickup: Uuid,
     employee: String,
     _jwks: Jwks,
 }
 
-async fn setup(db: PgPool) -> Ctx {
+pub(crate) async fn setup(db: PgPool) -> Ctx {
     let jwks = jwks_server(json!([jwk("a", X_A)])).await;
     let runtime = testkit::runtime_pool(&db, 4).await;
     let shop = testkit::storefront::shop(&runtime, "phone").await;
@@ -88,7 +88,7 @@ impl Ctx {
             .await
     }
 
-    fn order(&self, payment: &str) -> Value {
+    pub(crate) fn order(&self, payment: &str) -> Value {
         json!({
             "market_id": self.shop.cz,
             "lines": [{"variant_id": self.shop.variants[0], "quantity": 2}],
@@ -102,7 +102,7 @@ impl Ctx {
         })
     }
 
-    async fn create(
+    pub(crate) async fn create(
         &self,
         order: &Value,
         total_minor: i64,
@@ -122,7 +122,7 @@ impl Ctx {
 }
 
 impl Ctx {
-    async fn preview(&self, order: &Value) -> (StatusCode, Value) {
+    pub(crate) async fn preview(&self, order: &Value) -> (StatusCode, Value) {
         let (status, body, _) = self
             .admin(Call::post("/admin/v1/orders/preview", order.clone()))
             .await;

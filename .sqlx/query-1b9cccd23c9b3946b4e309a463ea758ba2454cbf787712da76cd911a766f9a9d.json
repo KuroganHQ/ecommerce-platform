@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "DELETE FROM carrier_accounts WHERE carrier = $1",
+  "query": "DELETE FROM enabled_carriers WHERE carrier = $1",
   "describe": {
     "columns": [],
     "parameters": {
@@ -10,5 +10,5 @@
     },
     "nullable": []
   },
-  "hash": "c5143a4d05b61ebb0dfa758131fe2d766af349724baa7aa3c1cce54d78ff84c9"
+  "hash": "1b9cccd23c9b3946b4e309a463ea758ba2454cbf787712da76cd911a766f9a9d"
 }

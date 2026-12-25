@@ -1333,6 +1333,16 @@ impl Seeder<'_> {
                 },
             )
             .await?;
+            if let Some(kind) = commerce::carriers::CarrierKind::of(carrier) {
+                sqlx::query!(
+                    "INSERT INTO enabled_carriers (tenant_id, carrier) VALUES ($1, $2)
+                     ON CONFLICT DO NOTHING",
+                    tenant_id,
+                    kind.as_str()
+                )
+                .execute(&mut *tx)
+                .await?;
+            }
         }
         // WP11: a receiving account per market (well-formed demo IBANs, not real accounts).
         for (market, iban, bic) in [
@@ -1431,7 +1441,7 @@ impl Seeder<'_> {
             ),
         ] {
             if !existing.iter().any(|a| a.carrier == kind && a.configured) {
-                carriers::configure(&mut tx, &c, ACTOR, kind, &input).await?;
+                carriers::configure(&mut tx, &c, ACTOR, kind, input.into_values()).await?;
             }
         }
         tx.commit().await?;

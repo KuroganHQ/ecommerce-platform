@@ -482,10 +482,8 @@ pub async fn set_shipping(
     input: &ShippingInput,
     confirmed_country: Option<&str>,
 ) -> Result<(), Error> {
-    let method = shipping::get(tx, input.method_id)
-        .await
-        .ok()
-        .filter(|m| m.active && m.market_id == ctx.market.id)
+    let method = offered_method(tx, ctx, input.method_id)
+        .await?
         .ok_or_else(|| {
             invalid(
                 "unknown_shipping_method",
@@ -570,10 +568,16 @@ async fn selected_shipping(
     let Some(id) = st.shipping_method_id else {
         return Ok(None);
     };
-    Ok(shipping::get(tx, id)
-        .await
-        .ok()
-        .filter(|m| m.active && m.market_id == ctx.market.id))
+    offered_method(tx, ctx, id).await
+}
+
+async fn offered_method(
+    tx: &mut TenantTx,
+    ctx: &Context,
+    id: Uuid,
+) -> Result<Option<ShippingMethod>, Error> {
+    let offered = shipping::offered(tx, ctx.market.id).await?;
+    Ok(offered.into_iter().find(|m| m.id == id))
 }
 
 // ---------------------------------------------------------------------------------------
@@ -759,7 +763,7 @@ pub async fn view(
 ) -> Result<CheckoutView, Error> {
     let st = state(tx, cart.id).await?;
     let c = compute(tx, ctx, cart.id, &st).await?;
-    let methods = shipping::active(tx, ctx.market.id).await?;
+    let methods = shipping::offered(tx, ctx.market.id).await?;
     let shipping_methods = methods
         .iter()
         .map(|m| {
