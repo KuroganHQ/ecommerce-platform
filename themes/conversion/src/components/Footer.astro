@@ -25,6 +25,7 @@ const CARRIER_ICON = {
   personal_pickup: "pin",
   packeta_home: "truck",
   ppl: "truck",
+  gls_address: "truck",
 } as const;
 const { payment_methods: payments, carriers } = shop.trust;
 const same = (hreflang: string) => alternates.find((a) => a.locale === hreflang)?.href;
