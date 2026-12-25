@@ -189,7 +189,7 @@ impl Ctx {
         .await
         .unwrap();
         for id in ids {
-            commerce::payments::stripe::process_event(&self.runtime, id)
+            commerce::payments::stripe::process_event(&self.runtime, &self.s.checkout.payments, id)
                 .await
                 .unwrap();
         }

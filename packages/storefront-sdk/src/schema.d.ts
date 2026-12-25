@@ -2397,7 +2397,7 @@ export interface components {
             main: components["schemas"]["MenuItem"][];
         };
         /** @enum {string} */
-        MethodKind: "stripe" | "bank_transfer" | "cod" | "fake";
+        MethodKind: "stripe" | "payu" | "bank_transfer" | "cod" | "fake";
         /** @description The API shape of an amount (spec §8.1): `{amount_minor, currency, formatted}`. */
         MoneyView: {
             /** Format: int64 */
@@ -2747,7 +2747,8 @@ export interface components {
             detail?: string | null;
             /**
              * @description The refused section or field, where the route names it, e.g. `s-story.text.sk`; for
-             *     `label_lost_at_carrier` and `parcel_left_at_carrier` the carrier's id of the parcel.
+             *     `label_lost_at_carrier` and `parcel_left_at_carrier` the carrier's id of the parcel; for
+             *     `payu_open_payments` the time until which a payment may still arrive.
              */
             field?: string | null;
             /** Format: int32 */

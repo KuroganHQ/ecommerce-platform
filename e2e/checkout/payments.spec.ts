@@ -10,6 +10,7 @@
 import { createHmac } from "node:crypto";
 import { expect, type Page, test } from "@playwright/test";
 import {
+  adminApi,
   adminMoney,
   expectAccessible,
   magicLink,
@@ -103,6 +104,47 @@ async function uploadStatement(admin: Page, file: Buffer, name: string): Promise
   await expect(report).toBeVisible();
   return (await report.textContent()) ?? "";
 }
+
+test("PayU: declined, given up, continued by the same link and paid", async ({ browser }) => {
+  test.setTimeout(120_000);
+  const key = "0123456789abcdef0123456789abcdef";
+  const second = "fedcba9876543210fedcba9876543210";
+  const settings = { czk_pos_id: "145227", czk_client_secret: key, czk_second_key: second };
+  const { items } = await adminApi<{ items: { id: string; code: string }[] }>(
+    admin,
+    "GET",
+    "/markets",
+  );
+  const offer = `/markets/${items.find((m) => m.code === "cz")?.id}/payment-methods/payu`;
+  await adminApi(admin, "PUT", "/modules/payu/account", { settings });
+  await adminApi(admin, "POST", "/modules/payu/check");
+  await adminApi(admin, "PUT", "/modules/payu/enabled", { enabled: true });
+  await adminApi(admin, "PUT", offer, { enabled: true });
+
+  const page = await newPage(browser);
+  await toCheckout(page, CZ, "tricko-henley");
+  await fillContactAndAddress(page, `payu-${run}@example.test`);
+  await page.getByRole("radio", { name: /na adresu/ }).check();
+  await page.getByRole("radio", { name: "PayU" }).check();
+  await acceptAndPlace(page);
+  const atPayu = page.getByRole("heading", { name: "PayU (test)" });
+  await expect(atPayu).toBeVisible();
+  await page.getByRole("button", { name: "Decline" }).click();
+  const status = page.getByTestId("payment-status");
+  await expect(status).toHaveText("Platba se nezdařila", { timeout: 20_000 });
+  await page.getByRole("button", { name: "Zaplatit znovu" }).click();
+  await expect(atPayu).toBeVisible();
+  const link = page.url();
+  await page.getByRole("button", { name: "Back to the shop" }).click();
+  await expect(status).toHaveText("Nezaplaceno");
+  await expectAccessible(page, "an order to be paid at PayU");
+  await page.getByRole("button", { name: "Pokračovat k platbě" }).click();
+  await expect(atPayu).toBeVisible();
+  expect(page.url()).toBe(link);
+  await page.getByRole("button", { name: "Pay", exact: true }).click();
+  await expect(status).toHaveText("Zaplaceno", { timeout: 20_000 });
+  await adminApi(admin, "PUT", offer, { enabled: false });
+});
 
 test("Stripe simulator: declined, retried, paid; a redelivered event changes nothing", async ({
   browser,

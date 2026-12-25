@@ -34,7 +34,8 @@ use utoipa_axum::routes;
 use uuid::Uuid;
 
 use super::customer::{
-    CLIENT_UA_HEADER, CONSENT_SUBJECT_HEADER, SESSION_HEADER, header_str, ip_hash, no_store,
+    CLIENT_UA_HEADER, CONSENT_SUBJECT_HEADER, SESSION_HEADER, client_ip, header_str, ip_hash,
+    no_store,
 };
 use super::{CART_HEADER, CartHeader, Shopper, StorefrontHeaders, with_ctx};
 use crate::AppState;
@@ -624,19 +625,12 @@ pub struct PlacedOrder {
 /// left to the client's retry through the init endpoint.
 pub(crate) async fn start_payment(
     s: &AppState,
-    tenant_id: Uuid,
+    shopper: &Shopper,
+    headers: &HeaderMap,
     attempt_id: Uuid,
-    return_path: &str,
+    page: &str,
 ) -> PaymentStart {
-    let action = match payments::init(
-        &s.db,
-        tenant_id,
-        &s.checkout.payments,
-        attempt_id,
-        return_path,
-    )
-    .await
-    {
+    let action = match init_payment(s, shopper, headers, attempt_id, page).await {
         Ok(a) => Some(a),
         Err(e) => {
             tracing::warn!(attempt = %attempt_id, error = %e, "payment init failed; the client retries");
@@ -644,6 +638,23 @@ pub(crate) async fn start_payment(
         }
     };
     PaymentStart { attempt_id, action }
+}
+
+pub(crate) async fn init_payment(
+    s: &AppState,
+    shopper: &Shopper,
+    headers: &HeaderMap,
+    attempt_id: Uuid,
+    page: &str,
+) -> Result<payments::NextAction, Error> {
+    let links = with_ctx(s, shopper, commerce::storefront::links).await?;
+    let payer = payments::Payer {
+        checkout_origin: links.base(),
+        order_page: page,
+        ip: client_ip(headers),
+    };
+    let cfg = &s.checkout.payments;
+    payments::init(&s.db, shopper.tenant_id, cfg, attempt_id, payer).await
 }
 
 /// Places the order (A12): one order per cart, `Idempotency-Key` required (a retry with the
@@ -715,7 +726,7 @@ async fn place_order(
     };
     link_after_commit(&s, &shopper, &headers, placed.order_id).await;
     let confirmation_url = page;
-    let payment = start_payment(&s, shopper.tenant_id, placed.attempt_id, &confirmation_url).await;
+    let payment = start_payment(&s, &shopper, &headers, placed.attempt_id, &confirmation_url).await;
     let mut res = (
         StatusCode::CREATED,
         Json(PlacedOrder {

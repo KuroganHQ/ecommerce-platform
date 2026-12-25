@@ -817,6 +817,9 @@ export const en = {
     shownAs: "Customers see it as “{{name}}”.",
     about_fake: "For trying out orders: an order goes through without any money.",
     about_stripe: "Card, Apple Pay, Google Pay and, in zloty, BLIK and Przelewy24.",
+    about_payu:
+      "Card and bank payments on PayU's page. Which banks and methods it offers depends on your contract with PayU.",
+    toModules: "To carriers and payments",
     about_bank_transfer: "The customer sends the money to your bank account.",
     about_cod:
       "The customer pays when the parcel arrives. Offered only with shipping methods that allow it.",
@@ -931,6 +934,9 @@ export const en = {
     unavailable_not_configured: "This platform does not support this method.",
     unavailable_no_bank_account: "It needs your bank account first.",
     unavailable_stripe_onboarding: "It needs a finished Stripe account first.",
+    unavailable_payu_off: "It needs PayU switched on among carriers and payments first.",
+    unavailable_payu_currency:
+      "Your PayU account has no point of sale for the currency of this market.",
     codState: "Money",
     tender: "How the customer paid",
     collector: "Who has the money",
@@ -1091,6 +1097,7 @@ export const en = {
   paymentKinds: {
     fake: "Test payment",
     stripe: "Online payment (Stripe)",
+    payu: "PayU",
     bank_transfer: "Bank transfer",
     cod: "Cash on delivery",
   },
@@ -2242,6 +2249,8 @@ export const en = {
     carrier_unavailable: "The carrier is unavailable. Try again later.",
     carrier_not_checked: "Check the connection to the carrier first.",
     carrier_account_changed: "Somebody changed this account meanwhile. Open it again.",
+    payu_open_payments:
+      "A payment through this PayU account may still be on its way. You can change or remove the account or currency when PayU has the result, {{until}} at the latest.",
     address_locked: "The address is locked because a label exists.",
     country_change_not_allowed: "The shipping country cannot be changed.",
     invalid_refund: "Check the selected quantities and charges.",
@@ -5253,6 +5262,7 @@ export const en = {
     },
     paymentHint: {
       stripe: "The customer gets a payment link and has 7 days to pay.",
+      payu: "The customer gets a payment link and has 7 days to pay.",
       bank_transfer: "The customer gets a QR code and has 7 days to pay.",
       cod: "The order is confirmed at once.",
     },
@@ -5282,6 +5292,7 @@ export const en = {
       "This market has no working address of the shop yet, so orders cannot be taken for it.",
     sent: {
       stripe: "We emailed {{email}} the order with a payment link.",
+      payu: "We emailed {{email}} the order with a payment link.",
       bank_transfer: "We emailed {{email}} the order with a QR code for the payment.",
       cod: "We emailed {{email}} the order confirmation. The customer pays on delivery.",
     },
@@ -5512,7 +5523,9 @@ export const en = {
     oneCurrency: "Fill in at least one currency.",
     payu_name: "PayU",
     payu_about:
-      "Bank buttons such as TatraPay and SporoPay, card and BLIK, paid on PayU's page. Customers cannot choose PayU yet: for now you can set up your account here and check it. It was not tried with a real PayU account yet.",
+      "Card and bank payments on PayU's page. Which banks and methods it offers depends on your contract with PayU. Customers cannot choose PayU yet: for now you can set up your account here and check it. It was not tried with a real PayU account yet.",
+    payu_open_about:
+      "Card and bank payments on PayU's page. Which banks and methods it offers depends on your contract with PayU. It was not tried with a real PayU account yet.",
     payu_pos_id_label: "POS ID",
     payu_pos_id_help:
       "Digits only. Sign in to PayU, open your shop and its point of sale for this currency. PayU also calls it client_id. If you do not sell in this currency, leave all three fields empty. Emptying a saved POS ID removes the currency with its keys.",
@@ -5542,6 +5555,12 @@ export const en = {
     pay_offTitle: "Switch off {{carrier}}?",
     pay_offDesc:
       "The account stays saved. Customers cannot choose {{carrier}} yet, so nothing changes for them.",
+    pay_open_on:
+      "{{carrier}} is on. In the payment settings, choose the markets where customers can pay with it.",
+    pay_open_ready: "Switch it on, then choose the markets in the payment settings.",
+    pay_open_still: "It stays switched on, but payments may fail.",
+    pay_open_offDesc:
+      "Customers can no longer choose {{carrier}} for new orders. Payments that were started can still be finished.",
     pay_disconnectTitle: "Disconnect {{carrier}}?",
     pay_disconnectDesc:
       "This deletes the saved account with its keys and also switches {{carrier}} off. To use it again, you have to enter the keys again.",

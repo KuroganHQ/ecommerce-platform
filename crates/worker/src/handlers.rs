@@ -141,7 +141,8 @@ pub fn all(
     let sweep_storage = storage.clone();
     let (m1, m3, m4, m5) = (meili.clone(), meili.clone(), meili.clone(), meili);
     let webhooks = extra.webhooks.clone();
-    let (wp12, wp12_expiry) = (extra.fulfillment.clone(), extra.fulfillment.clone());
+    let wp12 = extra.fulfillment.clone();
+    let (wp12_expiry, wp12_events) = (wp12.clone(), wp12.clone());
     let hosts_stripe = extra
         .fulfillment
         .as_ref()
@@ -267,7 +268,9 @@ pub fn all(
         .register(PAYMENTS_EXPIRE, move |ctx, job| {
             payments_expire(ctx, job, wp12_expiry.clone(), urls4.clone())
         })
-        .register(events::EVENT_JOB, provider_event)
+        .register(events::EVENT_JOB, move |ctx, job| {
+            provider_event(ctx, job, wp12_events.clone())
+        })
         .register(PAYMENTS_REMIND, move |ctx, job| {
             payments_remind(ctx, job, urls.clone())
         })
@@ -424,14 +427,15 @@ async fn theme_maintenance(ctx: Ctx, _job: Job, storage: Storage) -> Result<(), 
 
 /// A11: processes one stored provider event. Mismatches are recorded on the event (never
 /// retried); database errors retry.
-async fn provider_event(ctx: Ctx, job: Job) -> Result<(), JobError> {
+async fn provider_event(ctx: Ctx, job: Job, f: Option<Fulfillment>) -> Result<(), JobError> {
+    let payments = f.map(|f| f.payments).unwrap_or_default();
     let id = job
         .payload
         .get("id")
         .and_then(serde_json::Value::as_str)
         .and_then(|s| s.parse::<Uuid>().ok())
         .ok_or_else(|| JobError::Permanent("provider event job without id".into()))?;
-    match events::process_event(&ctx.db, id).await {
+    match events::process_event(&ctx.db, &payments, id).await {
         Ok(outcome) => {
             tracing::info!(event = %id, ?outcome, "provider event processed");
             Ok(())

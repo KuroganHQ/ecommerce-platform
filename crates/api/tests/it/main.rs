@@ -38,6 +38,8 @@ mod payment_deadline;
 mod payment_providers;
 mod payments;
 mod payu_module;
+mod payu_payments;
+mod payu_stand_in;
 mod portability;
 mod pricing;
 mod recommendations;

@@ -22,7 +22,7 @@ mod simulator;
 
 pub use account::{StripeAccount, account, refresh_account, start_onboarding};
 pub use client::Stripe;
-pub(super) use connection::Connection;
+pub(super) use connection::{Connection, not_ready};
 pub use events::receive;
 pub(super) use events::{apply, tenant_of};
 pub use hosts::{ALL_HOSTS_JOB, HOSTS_JOB, hosts_job, job_for_event, register_hosts};

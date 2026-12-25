@@ -195,6 +195,10 @@ pub struct PlatformLinks {
 }
 
 impl PlatformLinks {
+    pub fn base(&self) -> &str {
+        &self.base
+    }
+
     pub fn href(&self, link: PlatformLink<'_>) -> String {
         let same = self.mode == CheckoutMode::SameOrigin;
         let path = match link {

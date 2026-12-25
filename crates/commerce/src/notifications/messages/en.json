@@ -105,6 +105,7 @@
   "payment.cod": "Cash on delivery",
   "payment.fake": "Test payment",
   "payment.stripe": "Online payment",
+  "payment.payu": "PayU",
   "payment_reminder.cancel_note": "Unpaid orders are cancelled when the payment period ends.",
   "payment_reminder.heading": "We are waiting for the payment of order {number}",
   "payment_reminder.intro": "Your order at {shop} is still unpaid. If you have already paid, please ignore this email.",

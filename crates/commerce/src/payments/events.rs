@@ -6,7 +6,7 @@ use uuid::Uuid;
 
 use super::provider::ProviderKind;
 use crate::orders;
-use crate::payments::{self, AttemptStatus, Outcome, RefundStatus};
+use crate::payments::{self, AttemptStatus, Outcome, Payments, RefundStatus};
 
 /// Processes one stored provider event (payload `{"id": <provider_events.id>}`).
 pub const EVENT_JOB: &str = "payments.provider_event";
@@ -69,8 +69,12 @@ impl Processed {
 }
 
 /// Processes a stored event once (A11). Mismatches are recorded as `rejected` and never
-/// applied; database errors are returned so the job retries.
-pub async fn process_event(db: &sqlx::PgPool, id: Uuid) -> Result<Processed, Error> {
+/// applied; errors of the database or the provider are returned so the job retries.
+pub async fn process_event(
+    db: &sqlx::PgPool,
+    payments: &Payments,
+    id: Uuid,
+) -> Result<Processed, Error> {
     let ev = sqlx::query!(
         "SELECT provider, event_id, type, account, livemode, payload, processed_at, outcome, detail
          FROM platform.provider_events WHERE id = $1",
@@ -106,6 +110,7 @@ pub async fn process_event(db: &sqlx::PgPool, id: Uuid) -> Result<Processed, Err
         t.commit().await?;
         return Ok(outcome);
     };
+    let message = provider.confirmed(db, payments, tenant_id, message).await?;
     let mut tx = platform::db::tenant_tx(db, tenant_id).await?;
     // Serializes concurrent deliveries of the same stored event.
     let open = sqlx::query_scalar!(
@@ -117,7 +122,7 @@ pub async fn process_event(db: &sqlx::PgPool, id: Uuid) -> Result<Processed, Err
     .await?;
     if !open {
         tx.commit().await?;
-        return Box::pin(process_event(db, id)).await;
+        return Box::pin(process_event(db, payments, id)).await;
     }
     let outcome = provider.apply(&mut tx, &message).await?;
     if let Processed::Rejected(reason) = &outcome {

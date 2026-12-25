@@ -820,6 +820,9 @@ export const sk: Dictionary = {
     shownAs: "Zákazníkom sa zobrazuje ako „{{name}}“.",
     about_fake: "Na vyskúšanie objednávok: objednávka prejde bez akýchkoľvek peňazí.",
     about_stripe: "Karta, Apple Pay, Google Pay a v zlotých aj BLIK a Przelewy24.",
+    about_payu:
+      "Platby kartou a cez banku na stránke PayU. Ktoré banky a spôsoby platby PayU ponúkne, závisí od vašej zmluvy s PayU.",
+    toModules: "Na dopravcov a platby",
     about_bank_transfer: "Zákazník pošle peniaze na váš bankový účet.",
     about_cod:
       "Zákazník zaplatí pri prevzatí zásielky. Ponúka sa len pri spôsoboch dopravy, ktoré to umožňujú.",
@@ -931,6 +934,8 @@ export const sk: Dictionary = {
     unavailable_not_configured: "Táto platforma túto metódu nepodporuje.",
     unavailable_no_bank_account: "Najprv potrebuje váš bankový účet.",
     unavailable_stripe_onboarding: "Najprv potrebuje dokončený účet Stripe.",
+    unavailable_payu_off: "Najprv treba zapnúť PayU medzi dopravcami a platbami.",
+    unavailable_payu_currency: "Váš účet PayU nemá platobné miesto pre menu tohto trhu.",
     codState: "Peniaze",
     tender: "Ako zákazník zaplatil",
     collector: "Kto má peniaze",
@@ -1093,6 +1098,7 @@ export const sk: Dictionary = {
   paymentKinds: {
     fake: "Testovacia platba",
     stripe: "Online platba (Stripe)",
+    payu: "PayU",
     bank_transfer: "Bankový prevod",
     cod: "Dobierka",
   },
@@ -2240,6 +2246,8 @@ export const sk: Dictionary = {
     carrier_unavailable: "Dopravca nie je dostupný. Skúste to neskôr.",
     carrier_not_checked: "Najprv overte spojenie s dopravcom.",
     carrier_account_changed: "Účet medzitým niekto zmenil. Otvorte ho znova.",
+    payu_open_payments:
+      "Platba cez tento účet PayU môže byť ešte na ceste. Účet alebo menu budete môcť zmeniť, keď PayU oznámi výsledok, najneskôr {{until}}.",
     address_locked: "Adresa je uzamknutá, pretože existuje štítok.",
     country_change_not_allowed: "Krajinu doručenia nemožno zmeniť.",
     invalid_refund: "Skontrolujte vybrané množstvá a poplatky.",
@@ -5243,6 +5251,7 @@ export const sk: Dictionary = {
     },
     paymentHint: {
       stripe: "Zákazník dostane odkaz na platbu a na zaplatenie má 7 dní.",
+      payu: "Zákazník dostane platobný odkaz a na zaplatenie má 7 dní.",
       bank_transfer: "Zákazník dostane QR kód a na zaplatenie má 7 dní.",
       cod: "Objednávka sa hneď potvrdí.",
     },
@@ -5272,6 +5281,7 @@ export const sk: Dictionary = {
     noDomain: "Tento trh ešte nemá funkčnú adresu obchodu, preto preň objednávku vytvoriť nejde.",
     sent: {
       stripe: "Na {{email}} sme poslali objednávku s odkazom na platbu.",
+      payu: "Na {{email}} sme poslali objednávku s odkazom na platbu.",
       bank_transfer: "Na {{email}} sme poslali objednávku s QR kódom na platbu.",
       cod: "Na {{email}} sme poslali potvrdenie objednávky. Zákazník platí pri prevzatí.",
     },
@@ -5501,7 +5511,9 @@ export const sk: Dictionary = {
     oneCurrency: "Vyplňte aspoň jednu menu.",
     payu_name: "PayU",
     payu_about:
-      "Bankové tlačidlá ako TatraPay a SporoPay, karta a BLIK. Platí sa na stránke PayU. Zákazníci si PayU zatiaľ nemôžu vybrať: účet tu zatiaľ môžete nastaviť a overiť. So skutočným účtom PayU to ešte nebolo vyskúšané.",
+      "Platby kartou a cez banku na stránke PayU. Ktoré banky a spôsoby platby PayU ponúkne, závisí od vašej zmluvy s PayU. Zákazníci si PayU zatiaľ nemôžu vybrať: účet tu zatiaľ môžete nastaviť a overiť. So skutočným účtom PayU to ešte nebolo vyskúšané.",
+    payu_open_about:
+      "Platby kartou a cez banku na stránke PayU. Ktoré banky a spôsoby platby PayU ponúkne, závisí od vašej zmluvy s PayU. So skutočným účtom PayU to ešte nebolo vyskúšané.",
     payu_pos_id_label: "POS ID",
     payu_pos_id_help:
       "Len číslice. Prihláste sa do PayU, otvorte svoj obchod a jeho platobné miesto (POS) pre túto menu. PayU ho volá aj client_id. Ak v tejto mene nepredávate, nechajte všetky tri polia prázdne. Keď vymažete uložené POS ID, mena sa odoberie aj s kľúčmi.",
@@ -5531,6 +5543,12 @@ export const sk: Dictionary = {
     pay_offTitle: "Vypnúť {{carrier}}?",
     pay_offDesc:
       "Účet zostane uložený. Zákazníci si {{carrier}} zatiaľ nemôžu vybrať, takže sa pre nich nič nezmení.",
+    pay_open_on:
+      "{{carrier}} je zapnuté. V nastavení platieb vyberte trhy, kde s ním zákazníci môžu platiť.",
+    pay_open_ready: "Zapnite ho a potom vyberte trhy v nastavení platieb.",
+    pay_open_still: "Zostáva zapnuté, ale platby sa nemusia podariť.",
+    pay_open_offDesc:
+      "Zákazníci si {{carrier}} pri nových objednávkach už nevyberú. Začaté platby bude možné dokončiť.",
     pay_disconnectTitle: "Odpojiť {{carrier}}?",
     pay_disconnectDesc:
       "Uložený účet sa vymaže aj s kľúčmi a {{carrier}} sa zároveň vypne. Ak ho budete chcieť znova používať, zadáte kľúče znova.",

@@ -370,6 +370,7 @@
   "payment.cod": "Dobírka",
   "payment.fake": "Testovací platba",
   "payment.stripe": "Online platba",
+  "payment.payu": "PayU",
   "price.current": "Aktuální cena",
   "price.discount": "Sleva {percent} %",
   "price.lowest_30_days": "Nejnižší cena za 30 dní před slevou: {price}",

@@ -6045,6 +6045,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/webhooks/payu/{tenant}/{currency}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * PayU's messages about the orders of one shop in one currency (`PAYU_NOTIFY_URL`). The MD5
+         *     signature with the shop's second key is verified. A message about a stored payment of that shop
+         *     is stored before the 200, any other is dropped (`new` is false). Its processing asks PayU for
+         *     the order before anything is recorded. `404` without such an account.
+         */
+        post: operations["payu_webhook"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/webhooks/ses": {
         parameters: {
             query?: never;
@@ -9982,7 +10004,7 @@ export interface components {
             to_email: string;
         };
         /** @enum {string} */
-        MethodKind: "stripe" | "bank_transfer" | "cod" | "fake";
+        MethodKind: "stripe" | "payu" | "bank_transfer" | "cod" | "fake";
         /**
          * @description What the file needs and the document lacks.
          * @enum {string}
@@ -10032,6 +10054,11 @@ export interface components {
             fields: components["schemas"]["Field"][];
             group: components["schemas"]["ModuleGroup"];
             key: string;
+            /**
+             * @description Whether customers can use it once it is on. False while this installation takes no
+             *     payments with it.
+             */
+            open_to_customers: boolean;
             /** @description Codes of the payment or shipping methods it offers. */
             services: string[];
             set_up: boolean;
@@ -11164,7 +11191,8 @@ export interface components {
             detail?: string | null;
             /**
              * @description The refused section or field, where the route names it, e.g. `s-story.text.sk`; for
-             *     `label_lost_at_carrier` and `parcel_left_at_carrier` the carrier's id of the parcel.
+             *     `label_lost_at_carrier` and `parcel_left_at_carrier` the carrier's id of the parcel; for
+             *     `payu_open_payments` the time until which a payment may still arrive.
              */
             field?: string | null;
             /** Format: int32 */
@@ -29694,6 +29722,61 @@ export interface operations {
                 };
             };
             /** @description event_mismatch */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    payu_webhook: {
+        parameters: {
+            query?: never;
+            header: {
+                "OpenPayu-Signature": string;
+            };
+            path: {
+                tenant: string;
+                currency: string;
+            };
+            cookie?: never;
+        };
+        /** @description A PayU notification */
+        requestBody: {
+            content: {
+                "application/json": string;
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Received"];
+                };
+            };
+            /** @description invalid_signature */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description invalid_event */
             422: {
                 headers: {
                     [name: string]: unknown;

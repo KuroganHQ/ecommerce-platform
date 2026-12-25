@@ -19,7 +19,13 @@ const { t } = i18n(shop);
 // Outcome of the no-JS newsletter form: the edge redirects back with ?newsletter=ok|invalid.
 const newsletter = Astro.url.searchParams.get("newsletter");
 // Marks are the methods checkout offers in this market (own text marks, no third-party logos).
-const PAYMENT_ICON = { stripe: "card", fake: "card", bank_transfer: "bank", cod: "cash" } as const;
+const PAYMENT_ICON = {
+  stripe: "card",
+  payu: "bank",
+  fake: "card",
+  bank_transfer: "bank",
+  cod: "cash",
+} as const;
 const CARRIER_ICON = {
   packeta_pickup: "pin",
   personal_pickup: "pin",

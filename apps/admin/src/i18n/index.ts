@@ -67,6 +67,8 @@ export function errorMessage(err: unknown): string {
   if (err instanceof ApiError || err instanceof DraftError) {
     const key = `errors.${err.code}`;
     const known = flat()[key as keyof ReturnType<typeof flat>];
+    if (err.code === "payu_open_payments" && "field" in err && err.field)
+      return t("errors.payu_open_payments", { until: formatDate(err.field) });
     if (typeof known === "string") return known;
     return t("errors.generic", { code: err.code });
   }

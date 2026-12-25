@@ -1,0 +1,33 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT currency, max(coalesce(expires_at, created_at)) + interval '14 days' AS \"until!\"\n           FROM payment_attempts\n           WHERE method = 'payu' AND final_at IS NULL AND status <> 'succeeded'\n             AND (status = 'pending' OR provider_ref IS NOT NULL)\n             AND coalesce(expires_at, created_at) > now() - interval '14 days'\n           GROUP BY currency",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "currency",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "payment_attempts",
+            "name": "currency"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "until!",
+        "type_info": "Timestamptz",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      false,
+      null
+    ]
+  },
+  "hash": "664ad40e28c2bfb0c2fb0b78583a3a5cb23edf609ab192de8cde2e7216be2beb"
+}

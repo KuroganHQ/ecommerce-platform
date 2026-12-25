@@ -334,7 +334,7 @@ pub async fn account(
         .ok_or_else(|| accounts::not_configured(carrier.into()))?;
     Ok(Account {
         carrier,
-        settings: stored.open(tx.tenant_id(), carriers, carrier.into())?,
+        settings: stored.open(tx.tenant_id(), carriers.secrets()?, carrier.into())?,
     })
 }
 

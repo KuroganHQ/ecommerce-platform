@@ -810,6 +810,9 @@ export const cs: Dictionary = {
     shownAs: "Zákazníkům se zobrazuje jako „{{name}}“.",
     about_fake: "Na vyzkoušení objednávek: objednávka projde bez jakýchkoli peněz.",
     about_stripe: "Karta, Apple Pay, Google Pay a ve zlotých také BLIK a Przelewy24.",
+    about_payu:
+      "Platby kartou a přes banku na stránce PayU. Které banky a způsoby platby PayU nabídne, záleží na vaší smlouvě s PayU.",
+    toModules: "Na dopravce a platby",
     about_bank_transfer: "Zákazník pošle peníze na váš bankovní účet.",
     about_cod:
       "Zákazník zaplatí při převzetí zásilky. Nabízí se jen u způsobů dopravy, které to umožňují.",
@@ -921,6 +924,8 @@ export const cs: Dictionary = {
     unavailable_not_configured: "Tato platforma tuto metodu nepodporuje.",
     unavailable_no_bank_account: "Nejdříve potřebuje váš bankovní účet.",
     unavailable_stripe_onboarding: "Nejdříve potřebuje dokončený účet Stripe.",
+    unavailable_payu_off: "Nejdřív je třeba zapnout PayU mezi dopravci a platbami.",
+    unavailable_payu_currency: "Váš účet PayU nemá platební místo pro měnu tohoto trhu.",
     codState: "Peníze",
     tender: "Jak zákazník zaplatil",
     collector: "Kdo má peníze",
@@ -1082,6 +1087,7 @@ export const cs: Dictionary = {
   paymentKinds: {
     fake: "Testovací platba",
     stripe: "Online platba (Stripe)",
+    payu: "PayU",
     bank_transfer: "Bankovní převod",
     cod: "Dobírka",
   },
@@ -2228,6 +2234,8 @@ export const cs: Dictionary = {
     carrier_unavailable: "Dopravce není dostupný. Zkuste to později.",
     carrier_not_checked: "Nejprve ověřte spojení s dopravcem.",
     carrier_account_changed: "Účet mezitím někdo změnil. Otevřete ho znovu.",
+    payu_open_payments:
+      "Platba přes tento účet PayU může být ještě na cestě. Účet nebo měnu půjde změnit, až PayU oznámí výsledek, nejpozději {{until}}.",
     address_locked: "Adresa je uzamčena, protože existuje štítek.",
     country_change_not_allowed: "Zemi doručení nelze změnit.",
     invalid_refund: "Zkontrolujte vybraná množství a poplatky.",
@@ -5217,6 +5225,7 @@ export const cs: Dictionary = {
     },
     paymentHint: {
       stripe: "Zákazník dostane odkaz k platbě a na zaplacení má 7 dní.",
+      payu: "Zákazník dostane platební odkaz a na zaplacení má 7 dní.",
       bank_transfer: "Zákazník dostane QR kód a na zaplacení má 7 dní.",
       cod: "Objednávka se hned potvrdí.",
     },
@@ -5247,6 +5256,7 @@ export const cs: Dictionary = {
       "Tento trh ještě nemá funkční adresu obchodu, proto pro něj objednávku vytvořit nejde.",
     sent: {
       stripe: "Na {{email}} jsme poslali objednávku s odkazem k platbě.",
+      payu: "Na {{email}} jsme poslali objednávku s odkazem k platbě.",
       bank_transfer: "Na {{email}} jsme poslali objednávku s QR kódem k platbě.",
       cod: "Na {{email}} jsme poslali potvrzení objednávky. Zákazník platí při převzetí.",
     },
@@ -5473,7 +5483,9 @@ export const cs: Dictionary = {
     oneCurrency: "Vyplňte aspoň jednu měnu.",
     payu_name: "PayU",
     payu_about:
-      "Bankovní tlačítka jako TatraPay a SporoPay, karta a BLIK. Platí se na stránce PayU. Zákazníci si PayU zatím nemohou vybrat: účet tu zatím můžete nastavit a ověřit. Se skutečným účtem PayU to ještě nebylo vyzkoušeno.",
+      "Platby kartou a přes banku na stránce PayU. Které banky a způsoby platby PayU nabídne, záleží na vaší smlouvě s PayU. Zákazníci si PayU zatím nemohou vybrat: účet tu zatím můžete nastavit a ověřit. Se skutečným účtem PayU to ještě nebylo vyzkoušeno.",
+    payu_open_about:
+      "Platby kartou a přes banku na stránce PayU. Které banky a způsoby platby PayU nabídne, záleží na vaší smlouvě s PayU. Se skutečným účtem PayU to ještě nebylo vyzkoušeno.",
     payu_pos_id_label: "POS ID",
     payu_pos_id_help:
       "Jen číslice. Přihlaste se do PayU, otevřete svůj obchod a jeho platební místo (POS) pro tuto měnu. PayU mu říká také client_id. Pokud v této měně neprodáváte, nechte všechna tři pole prázdná. Když vymažete uložené POS ID, měna se odebere i s klíči.",
@@ -5503,6 +5515,12 @@ export const cs: Dictionary = {
     pay_offTitle: "Vypnout {{carrier}}?",
     pay_offDesc:
       "Účet zůstane uložený. Zákazníci si {{carrier}} zatím nemohou vybrat, takže se pro ně nic nezmění.",
+    pay_open_on:
+      "{{carrier}} je zapnuté. V nastavení plateb vyberte trhy, kde s ním zákazníci mohou platit.",
+    pay_open_ready: "Zapněte ho a pak vyberte trhy v nastavení plateb.",
+    pay_open_still: "Zůstává zapnuté, ale platby se nemusí podařit.",
+    pay_open_offDesc:
+      "Zákazníci si {{carrier}} u nových objednávek už nevyberou. Zahájené platby půjde dokončit.",
     pay_disconnectTitle: "Odpojit {{carrier}}?",
     pay_disconnectDesc:
       "Uložený účet se smaže i s klíči a {{carrier}} se zároveň vypne. Pokud ho budete chtít znovu používat, zadáte klíče znovu.",

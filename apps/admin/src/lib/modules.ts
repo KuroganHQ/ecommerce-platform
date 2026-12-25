@@ -29,13 +29,26 @@ export const hasAccount = (m: Module) => m.fields.length > 0;
 export const nameOf = (m: Module) =>
   hasAccount(m) ? carrierName(m.key) : text(`paymentKinds.${m.key}`);
 export const aboutOf = (m: Module) =>
-  text(hasAccount(m) ? `modules.${m.key}_about` : `payments.about_${m.key}`);
+  text(
+    hasAccount(m) ? `modules.${m.key}_${sells(m) ? "open_" : ""}about` : `payments.about_${m.key}`,
+  );
 const partOf = (f: Field) => (f.group ? f.key.slice(f.group.length + 1) : f.key);
 export const labelOf = (m: Module, f: Field) => text(`modules.${m.key}_${partOf(f)}_label`);
 export const helpOf = (m: Module, f: Field) => text(`modules.${m.key}_${partOf(f)}_help`);
 
-export const say = (m: Module, key: string, params?: Record<string, string>) =>
-  t((m.group === "payment" ? `modules.pay_${key}` : `modules.${key}`) as TextKey, params);
+const sells = (m: Module) => m.group === "payment" && m.open_to_customers;
+const WHEN_IT_SELLS: Record<string, string> = {
+  then_on: "open_on",
+  then_ready: "open_ready",
+  then_still: "open_still",
+  then_failing: "open_still",
+  offDesc: "open_offDesc",
+};
+
+export const say = (m: Module, key: string, params?: Record<string, string>) => {
+  const said = (sells(m) && WHEN_IT_SELLS[key]) || key;
+  return t((m.group === "payment" ? `modules.pay_${said}` : `modules.${key}`) as TextKey, params);
+};
 
 export function badges(m: Module): { tone: Tone; label: string }[] {
   const on = { tone: "success", label: t("modules.on") } as const;

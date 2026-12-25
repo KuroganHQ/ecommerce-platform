@@ -369,15 +369,50 @@ fn partial_credit_note_reverses_the_original_allocations() {
     assert_eq!(to_credit(&invoice, &both, &src), []);
 }
 
+fn typst() -> commerce::documents::Typst {
+    let bin = std::env::var("TYPST_BIN").unwrap_or_else(|_| "typst".into());
+    commerce::documents::Typst { bin: bin.into() }
+}
+
+#[tokio::test]
+async fn every_payment_method_has_its_invoice_and_credit_note() {
+    let mut missing = Vec::new();
+    for method in commerce::payments::MethodKind::ALL.map(|m| m.as_str()) {
+        for locale in ["cs-CZ", "sk-SK", "en"] {
+            let mut src = cz_order();
+            src.locale = locale.into();
+            let paid = |number| issue(number, d(2026, 9, 24), method, true, None);
+            let invoice = document::invoice(&src, paid("FV202600001"));
+            let original = OriginalRef {
+                id: id(9),
+                number: "FV202600001".into(),
+                issued_on: d(2026, 9, 24),
+            };
+            let one_piece = Reversed {
+                quantity: 1,
+                gross_minor: 11_900,
+                vat_minor: 2_066,
+            };
+            let back = to_credit(&invoice, &[], &after(&src, one_piece));
+            let credit = document::credit_note(&src, paid("DB202600001"), back, original, None);
+            for doc in [invoice, credit] {
+                let (kind, data) = (doc.kind, document::render_model(&doc));
+                let template = commerce::documents::Template::Invoice;
+                match typst().render(template, &data, &[]).await {
+                    Ok(pdf) => assert!(pdf.starts_with(b"%PDF-")),
+                    Err(e) => missing.push(format!("{method} {locale} {kind:?}: {e}")),
+                }
+            }
+        }
+    }
+    assert!(missing.is_empty(), "{}", missing.join("\n"));
+}
+
 /// The one PDF smoke test: the worker's renderer and the invoice template produce a PDF.
 /// Needs the Typst CLI (`TYPST_BIN` or `typst` on PATH; CI installs it).
 #[tokio::test]
 async fn invoice_pdf_renders() {
-    let typst = commerce::documents::Typst {
-        bin: std::env::var("TYPST_BIN")
-            .unwrap_or_else(|_| "typst".into())
-            .into(),
-    };
+    let typst = typst();
     for doc in [
         document::invoice(
             &cz_order(),

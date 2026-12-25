@@ -39,7 +39,7 @@ async fn stand_in() -> String {
 fn payu_at(c: &mut Ctx, url: &str) {
     c.s.checkout = Arc::new(Settings {
         payments: Payments {
-            payu: Some(PayU::new(url).unwrap()),
+            payu: Some(PayU::new(url, None).unwrap()),
             ..c.s.checkout.payments.clone()
         },
         packeta: None,

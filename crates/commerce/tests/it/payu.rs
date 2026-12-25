@@ -171,7 +171,7 @@ async fn stand_in() -> (PayU, Seen) {
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let url = format!("http://{}/", listener.local_addr().unwrap());
     tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
-    (PayU::new(&url).unwrap(), seen)
+    (PayU::new(&url, None).unwrap(), seen)
 }
 
 #[tokio::test]
@@ -198,7 +198,7 @@ async fn the_check_asks_for_every_currency_and_names_the_refused_one() {
 
 #[tokio::test]
 async fn a_payu_that_does_not_answer_is_not_a_refusal() {
-    let nobody = PayU::new("http://127.0.0.1:1").unwrap();
+    let nobody = PayU::new("http://127.0.0.1:1", None).unwrap();
     let account = point_of_sale("eur", "1", SECRET);
     assert_eq!(nobody.check(&account).await, Checked::Unreachable);
 }

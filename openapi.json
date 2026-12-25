@@ -28013,6 +28013,93 @@
         }
       }
     },
+    "/webhooks/payu/{tenant}/{currency}": {
+      "post": {
+        "tags": [
+          "webhooks"
+        ],
+        "summary": "PayU's messages about the orders of one shop in one currency (`PAYU_NOTIFY_URL`). The MD5\nsignature with the shop's second key is verified. A message about a stored payment of that shop\nis stored before the 200, any other is dropped (`new` is false). Its processing asks PayU for\nthe order before anything is recorded. `404` without such an account.",
+        "operationId": "payu_webhook",
+        "parameters": [
+          {
+            "name": "tenant",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "currency",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "OpenPayu-Signature",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "A PayU notification",
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "string"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Received"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "invalid_signature",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "invalid_event",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/webhooks/ses": {
       "post": {
         "tags": [
@@ -40861,6 +40948,7 @@
         "type": "string",
         "enum": [
           "stripe",
+          "payu",
           "bank_transfer",
           "cod",
           "fake"
@@ -40959,6 +41047,7 @@
           "test_mode",
           "set_up",
           "enabled",
+          "open_to_customers",
           "settings"
         ],
         "properties": {
@@ -41013,6 +41102,10 @@
           },
           "key": {
             "type": "string"
+          },
+          "open_to_customers": {
+            "type": "boolean",
+            "description": "Whether customers can use it once it is on. False while this installation takes no\npayments with it."
           },
           "services": {
             "type": "array",
@@ -44417,7 +44510,7 @@
               "string",
               "null"
             ],
-            "description": "The refused section or field, where the route names it, e.g. `s-story.text.sk`; for\n`label_lost_at_carrier` and `parcel_left_at_carrier` the carrier's id of the parcel."
+            "description": "The refused section or field, where the route names it, e.g. `s-story.text.sk`; for\n`label_lost_at_carrier` and `parcel_left_at_carrier` the carrier's id of the parcel; for\n`payu_open_payments` the time until which a payment may still arrive."
           },
           "status": {
             "type": "integer",
