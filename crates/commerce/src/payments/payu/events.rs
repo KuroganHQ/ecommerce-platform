@@ -34,7 +34,6 @@ fn verify(header: &str, body: &[u8], second_key: &str) -> Result<(), Error> {
     same.then_some(()).ok_or_else(refused)
 }
 
-/// `false`: nothing new, or a message about something else than a payment.
 pub async fn receive(
     db: &sqlx::PgPool,
     payments: &Payments,
