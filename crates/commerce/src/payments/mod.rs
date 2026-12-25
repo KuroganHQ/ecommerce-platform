@@ -17,6 +17,7 @@
 pub mod bank;
 pub mod cod;
 mod lzma;
+pub mod provider;
 pub mod qr;
 pub mod statements;
 pub mod stripe;
@@ -41,6 +42,7 @@ use crate::markets::invalid;
 use crate::order_edits;
 use crate::orders::{self, status::CodStatus, status::PaymentCommand};
 use crate::pricing::cart::Tender;
+use provider::{Cancel, Payout, ProviderKind, Sent, Start};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
@@ -67,13 +69,10 @@ impl MethodKind {
     }
 
     pub fn parse(s: &str) -> Result<Self, Error> {
-        Ok(match s {
-            "stripe" => Self::Stripe,
-            "bank_transfer" => Self::BankTransfer,
-            "cod" => Self::Cod,
-            "fake" => Self::Fake,
-            other => return Err(Error::Internal(format!("unknown payment method {other}"))),
-        })
+        Self::ALL
+            .into_iter()
+            .find(|m| m.as_str() == s)
+            .ok_or_else(|| Error::Internal(format!("unknown payment method {s}")))
     }
 
     /// The payment window when the merchant did not set one (§10.3: Stripe 1 h, bank transfer
@@ -87,7 +86,10 @@ impl MethodKind {
     }
 
     pub fn is_online(self) -> bool {
-        matches!(self, Self::Stripe | Self::Fake)
+        match self {
+            Self::Stripe | Self::Fake => true,
+            Self::BankTransfer | Self::Cod => false,
+        }
     }
 
     pub fn is_cod(self) -> bool {
@@ -377,23 +379,17 @@ pub async fn methods(
     .fetch_all(&mut **tx)
     .await?;
     let has_bank_account = bank::account(tx, market_id).await?.is_some();
-    let stripe_ready = match &payments.stripe {
-        Some(s) => stripe::account(tx)
-            .await?
-            .is_some_and(|a| a.ready && a.livemode == s.livemode()),
-        None => false,
-    };
     let mut out = Vec::new();
     for kind in MethodKind::ALL {
         let row = rows.iter().find(|r| r.kind == kind.as_str());
         let unavailable_reason = if !payments.available(kind) {
             Some("not_configured")
-        } else if kind == MethodKind::BankTransfer && !has_bank_account {
-            Some("no_bank_account")
-        } else if kind == MethodKind::Stripe && !stripe_ready {
-            Some("stripe_onboarding")
         } else {
-            None
+            match kind {
+                MethodKind::BankTransfer => (!has_bank_account).then_some("no_bank_account"),
+                MethodKind::Stripe => ProviderKind::Stripe.not_ready(tx, payments).await?,
+                MethodKind::Cod | MethodKind::Fake => None,
+            }
         };
         out.push(PaymentMethod {
             market_id,
@@ -644,9 +640,9 @@ pub async fn init(
                 && window.payment_expires_at.is_none_or(|e| e > Utc::now())
         }
     };
-    let stripe_account = match a.method {
-        MethodKind::Stripe => stripe::account(&mut tx).await?,
-        _ => None,
+    let connection = match a.method.provider() {
+        Some(provider) => provider.connect(&mut tx, payments).await?,
+        None => None,
     };
     let fee_bps = sqlx::query_scalar!(
         "SELECT application_fee_bps FROM platform.tenants WHERE id = $1",
@@ -690,46 +686,19 @@ pub async fn init(
             action: NextAction::None,
         },
         MethodKind::Stripe => {
-            let s = payments.stripe.as_ref().ok_or_else(unavailable)?;
-            let acc = stripe_account
-                .filter(|acc| acc.ready && acc.livemode == s.livemode())
-                .ok_or_else(unavailable)?;
-            // A stored intent is reused (the idempotency key expires after 24 h).
-            let pi = match &a.provider_ref {
-                Some(id) if s.simulator() => stripe::PaymentIntent {
-                    id: id.clone(),
-                    client_secret: None,
-                },
-                Some(id) => s.retrieve_intent(&acc.account_id, id).await?,
-                None => {
-                    s.create_intent(
-                        &acc.account_id,
-                        &stripe::IntentRequest {
-                            tenant_id,
-                            order_id: a.order_id,
-                            attempt_id,
-                            amount_minor: a.amount_minor,
-                            currency: a.currency.clone(),
-                            application_fee_minor: stripe::application_fee(a.amount_minor, fee_bps),
-                            description: format!("{shop} {}", window.number),
-                        },
-                    )
-                    .await?
-                }
+            let start = Start {
+                tenant_id,
+                order_id: a.order_id,
+                attempt_id,
+                amount_minor: a.amount_minor,
+                currency: a.currency,
+                description: format!("{shop} {}", window.number),
+                platform_fee_bps: fee_bps,
+                return_path: return_path.to_owned(),
+                expires_at: a.expires_at,
             };
-            let action = match (s.simulator(), s.publishable_key(), pi.client_secret) {
-                (true, _, _) => NextAction::StripeSimulator,
-                (false, Some(pk), Some(secret)) => NextAction::Stripe {
-                    publishable_key: pk.to_owned(),
-                    account_id: acc.account_id.clone(),
-                    client_secret: secret,
-                },
-                _ => return Err(Error::Unavailable("stripe: no client secret".into())),
-            };
-            Intent {
-                provider_ref: pi.id,
-                action,
-            }
+            let connection = connection.ok_or_else(unavailable)?;
+            connection.start(&start, a.provider_ref.as_deref()).await?
         }
     };
     let mut tx = platform::db::tenant_tx(db, tenant_id).await?;
@@ -765,6 +734,59 @@ pub(crate) fn in_progress() -> Error {
 
 fn unavailable() -> Error {
     Error::Unavailable("this payment method is not available".into())
+}
+
+/// A payment the customer can still make at its provider.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct OpenPayment {
+    provider: ProviderKind,
+    reference: String,
+}
+
+pub(crate) async fn open_payments(
+    tx: &mut TenantTx,
+    order_id: Uuid,
+    edit_id: Option<Uuid>,
+) -> Result<Vec<OpenPayment>, Error> {
+    let rows = sqlx::query!(
+        r#"SELECT method, provider_ref AS "reference!" FROM payment_attempts
+           WHERE order_id = $1 AND edit_id IS NOT DISTINCT FROM $2
+             AND status IN ('pending', 'failed') AND provider_ref IS NOT NULL ORDER BY id"#,
+        order_id,
+        edit_id
+    )
+    .fetch_all(&mut **tx)
+    .await?;
+    let mut open = Vec::new();
+    for r in rows {
+        if let Some(provider) = MethodKind::parse(&r.method)?.provider() {
+            open.push(OpenPayment {
+                provider,
+                reference: r.reference,
+            });
+        }
+    }
+    Ok(open)
+}
+
+/// Returns once nobody can pay any of them; `409 payment_in_progress` when one is being paid.
+pub(crate) async fn cancel_payments(
+    db: &sqlx::PgPool,
+    payments: &Payments,
+    tenant_id: Uuid,
+    open: &[OpenPayment],
+) -> Result<(), Error> {
+    for payment in open {
+        let mut tx = platform::db::tenant_tx(db, tenant_id).await?;
+        let connection = payment.provider.connect(&mut tx, payments).await?;
+        tx.commit().await?;
+        let connection = connection.ok_or_else(unavailable)?;
+        match connection.cancel(&payment.reference).await? {
+            Cancel::Cancelled => {}
+            Cancel::TooLate => return Err(in_progress()),
+        }
+    }
+    Ok(())
 }
 
 /// A new attempt after a failed one (A10), within the order's payment window.
@@ -960,15 +982,6 @@ impl RefundStatus {
             _ => Self::Pending,
         }
     }
-
-    /// Stripe's refund states.
-    pub(crate) fn from_stripe(s: &str) -> Self {
-        match s {
-            "succeeded" => Self::Succeeded,
-            "failed" | "canceled" => Self::Failed,
-            _ => Self::Pending,
-        }
-    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
@@ -1129,7 +1142,7 @@ pub struct RefundDetails {
 
 /// Records a refund of `amount_minor` of a successful attempt under the (locked) order: the
 /// balance is reserved (pending refunds count), bank/COD refunds are recorded as done and
-/// settled. Returns the refund id and whether it was manual (a Stripe refund still has to be
+/// settled. Returns the refund id and whether it was manual (a provider's refund still has to be
 /// submitted with [`submit_refund`] after the commit).
 pub(crate) async fn record_refund(
     tx: &mut TenantTx,
@@ -1170,7 +1183,7 @@ pub(crate) async fn record_refund(
             detail: format!("at most {left} can be refunded"),
         });
     }
-    let manual = paid.method != MethodKind::Stripe;
+    let manual = paid.method.provider().is_none();
     let id = crate::id::new_id();
     let status = if manual {
         RefundStatus::Succeeded
@@ -1215,8 +1228,8 @@ pub(crate) async fn record_refund(
     Ok((id, manual))
 }
 
-/// Repeats a `pending` Stripe refund with the same idempotency key (after an ambiguous failure
-/// or a crash between recording and sending it).
+/// Repeats a `pending` refund at its provider with the same id (after an ambiguous failure or a
+/// crash between recording and sending it).
 pub async fn retry_refund(
     db: &sqlx::PgPool,
     payments: &Payments,
@@ -1232,8 +1245,8 @@ pub async fn retry_refund(
     submit_refund(db, payments, tenant_id, refund_id).await
 }
 
-/// Asks Stripe what became of a `pending` refund. Never sends one, not even a refund Stripe
-/// does not know.
+/// Asks the provider what became of a `pending` refund. Never sends one, not even a refund the
+/// provider does not know.
 pub(crate) async fn check_refund(
     db: &sqlx::PgPool,
     payments: &Payments,
@@ -1246,7 +1259,7 @@ pub(crate) async fn check_refund(
     if r.status != RefundStatus::Pending {
         return Ok(r);
     }
-    settle_with_stripe(db, payments, tenant_id, refund_id, false).await
+    settle_with_provider(db, payments, tenant_id, refund_id, false).await
 }
 
 pub(crate) async fn submit_refund(
@@ -1255,7 +1268,7 @@ pub(crate) async fn submit_refund(
     tenant_id: Uuid,
     refund_id: Uuid,
 ) -> Result<Refund, Error> {
-    settle_with_stripe(db, payments, tenant_id, refund_id, true).await
+    settle_with_provider(db, payments, tenant_id, refund_id, true).await
 }
 
 async fn part_may_go(db: &sqlx::PgPool, tenant_id: Uuid, refund_id: Uuid) -> Result<bool, Error> {
@@ -1276,42 +1289,45 @@ async fn part_may_go(db: &sqlx::PgPool, tenant_id: Uuid, refund_id: Uuid) -> Res
     }
 }
 
-async fn settle_with_stripe(
+async fn settle_with_provider(
     db: &sqlx::PgPool,
     payments: &Payments,
     tenant_id: Uuid,
     refund_id: Uuid,
     send_unknown: bool,
 ) -> Result<Refund, Error> {
-    let s = payments.stripe.as_ref().ok_or_else(unavailable)?;
     let mut tx = platform::db::tenant_tx(db, tenant_id).await?;
     let r = refund_row(&mut tx, refund_id).await?;
-    let pi = attempt(&mut tx, r.attempt_id)
-        .await?
-        .provider_ref
-        .ok_or_else(|| Error::Internal("Stripe payment without intent".into()))?;
-    let account = stripe::account(&mut tx)
-        .await?
-        .ok_or_else(unavailable)?
-        .account_id;
+    let paid = attempt(&mut tx, r.attempt_id).await?;
+    let internal = |detail: &str| Error::Internal(detail.into());
+    let provider = paid.method.provider();
+    let provider = provider.ok_or_else(|| internal("pending refund without a provider"))?;
+    let connection = provider.connect(&mut tx, payments).await?;
+    let connection = connection.ok_or_else(unavailable)?;
+    let payment = paid.provider_ref;
+    let payment = payment.ok_or_else(|| internal("payment without the provider's reference"))?;
     tx.commit().await?;
-    // A refund Stripe already knows (a lost response) is reconciled instead of being sent
-    // again: idempotency keys expire after 24 hours, the refund id in the metadata does not.
-    let known = s.find_refund(&account, &pi, refund_id).await?;
+    // A refund the provider already knows (a lost response) is reconciled instead of being sent
+    // again: Stripe's idempotency keys expire after 24 hours, our id on the refund does not.
+    let known = connection.find_refund(&payment, refund_id).await?;
     // The API call runs outside any transaction; the refund id makes a repeat idempotent.
     let result = match known {
-        Some(found) => Ok(found),
+        Some(found) => Ok(Sent::Accepted(found)),
         None if !send_unknown => return Ok(r),
         None if !part_may_go(db, tenant_id, refund_id).await? => {
             let mut tx = platform::db::tenant_tx(db, tenant_id).await?;
             return refund_row(&mut tx, refund_id).await;
         }
-        None => s.refund(&account, &pi, r.amount_minor, refund_id).await,
+        None => {
+            let amount = r.amount_minor;
+            connection.refund(&payment, refund_id, amount).await
+        }
     };
+    let name = provider.name();
     let (status, provider_ref, outcome) = match result {
-        Ok((re, status)) => (RefundStatus::from_stripe(&status), Some(re), Ok(())),
-        Err(Error::Conflict { detail, .. }) => {
-            tracing::warn!(refund = %refund_id, detail, "stripe rejected the refund");
+        Ok(Sent::Accepted(Payout { reference, status })) => (status, Some(reference), Ok(())),
+        Ok(Sent::Refused(detail)) => {
+            tracing::warn!(refund = %refund_id, name, detail, "the provider rejected the refund");
             (
                 RefundStatus::Failed,
                 None,
@@ -1322,13 +1338,13 @@ async fn settle_with_stripe(
             )
         }
         Err(e) => {
-            tracing::warn!(refund = %refund_id, error = %e, "stripe refund outcome unknown");
+            tracing::warn!(refund = %refund_id, name, error = %e, "refund outcome unknown");
             (
                 RefundStatus::Pending,
                 None,
-                Err(Error::Unavailable(
-                    "the refund is pending: retry it, or wait for Stripe's confirmation".into(),
-                )),
+                Err(Error::Unavailable(format!(
+                    "the refund is pending: retry it, or wait for {name}'s confirmation"
+                ))),
             )
         }
     };
@@ -1345,7 +1361,7 @@ async fn settle_with_stripe(
     )
     .execute(&mut *tx)
     .await?;
-    settle_refunds(&mut tx, &mut order, "stripe").await?;
+    settle_refunds(&mut tx, &mut order, provider.as_str()).await?;
     let out = refund_row(&mut tx, refund_id).await?;
     tx.commit().await?;
     outcome.map(|()| out)

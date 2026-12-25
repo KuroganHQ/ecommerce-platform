@@ -15,10 +15,12 @@
 
 mod account;
 mod client;
+mod connection;
 mod events;
 mod simulator;
 
 pub use account::{StripeAccount, account, refresh_account, start_onboarding};
-pub use client::{IntentRequest, PaymentIntent, Stripe, application_fee};
+pub use client::Stripe;
+pub(super) use connection::Connection;
 pub use events::{EVENT_JOB, Processed, process_event, receive};
 pub use simulator::{simulate_account, simulate_payment};

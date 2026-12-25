@@ -7,6 +7,7 @@ use sha2::Sha256;
 use uuid::Uuid;
 
 use super::events::text;
+use crate::payments::provider::Cancel;
 
 /// `Stripe-Signature` timestamps older than this are refused (Stripe's default tolerance).
 const TOLERANCE_SECS: i64 = 300;
@@ -179,7 +180,7 @@ impl Stripe {
         })
     }
 
-    pub async fn ensure_intent_cancelled(&self, account: &str, id: &str) -> Result<(), Error> {
+    pub(super) async fn cancel_intent(&self, account: &str, id: &str) -> Result<Cancel, Error> {
         let path = format!("/v1/payment_intents/{id}");
         let Err(refused) = self
             .call(
@@ -191,18 +192,18 @@ impl Stripe {
             )
             .await
         else {
-            return Ok(());
+            return Ok(Cancel::Cancelled);
         };
         let intent = self
             .call(reqwest::Method::GET, &path, Some(account), None, &[])
             .await?;
         if text(&intent, "status") == Some("canceled") {
-            return Ok(());
+            return Ok(Cancel::Cancelled);
         }
-        Err(match refused {
-            Error::Conflict { .. } => crate::payments::in_progress(),
-            unknown => unknown,
-        })
+        match refused {
+            Error::Conflict { .. } => Ok(Cancel::TooLate),
+            unknown => Err(unknown),
+        }
     }
 
     pub async fn retrieve_intent(&self, account: &str, id: &str) -> Result<PaymentIntent, Error> {

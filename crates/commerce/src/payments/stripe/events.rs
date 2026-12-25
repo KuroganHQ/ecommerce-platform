@@ -7,6 +7,7 @@ use uuid::Uuid;
 
 use super::account::{StripeAccount, account, store_account_state};
 use super::client::Stripe;
+use super::connection::refund_status;
 use crate::audit;
 use crate::orders::{self, status::PaymentCommand};
 use crate::payments::{self, AttemptStatus, MethodKind, Outcome};
@@ -366,7 +367,7 @@ async fn apply_refund_object(tx: &mut TenantTx, re: &Value) -> Result<Processed,
     let Some(amount) = re.get("amount").and_then(Value::as_i64).filter(|a| *a > 0) else {
         return Ok(Processed::Rejected("refund without amount".into()));
     };
-    let status = payments::RefundStatus::from_stripe(text(re, "status").unwrap_or("pending"));
+    let status = refund_status(text(re, "status").unwrap_or("pending"));
     let Some(a) = sqlx::query!(
         "SELECT id, order_id, currency FROM payment_attempts
          WHERE method = 'stripe' AND provider_ref = $1 AND status = 'succeeded'
