@@ -958,6 +958,8 @@ export const sk: Dictionary = {
       "Obchod žiadne peniaze neposiela: problém sa uzavrie a vaša poznámka sa uloží do priebehu objednávky.",
     problem: {
       late_payment: "{{amount}} prišlo až po zrušení objednávky a ešte ich treba vrátiť.",
+      late_change:
+        "{{amount}} prišlo za zmenu položiek, ktorá sa už skončila, a ešte ich treba vrátiť.",
       duplicate_payment: "Zákazník zaplatil dvakrát. Ešte treba vrátiť {{amount}}.",
       no_variable_symbol:
         "Platba nemá variabilný symbol, takže nie je jasné, ku ktorej objednávke patrí.",
@@ -993,6 +995,8 @@ export const sk: Dictionary = {
     cards_inactive: "Vypnuté",
     returned: {
       late_payment: "{{amount}} prišlo až po zrušení objednávky a zákazníkovi už bolo vrátené.",
+      late_change:
+        "{{amount}} prišlo za zmenu položiek, ktorá sa už skončila, a zákazníkovi už bolo vrátené.",
       duplicate_payment: "Zákazník zaplatil dvakrát. Prebytok {{amount}} už bol vrátený.",
     },
     search: "Hľadať platiteľa, účet, číslo objednávky alebo variabilný symbol",
@@ -1016,6 +1020,8 @@ export const sk: Dictionary = {
     byHand: {
       late_payment:
         "{{amount}} prišlo až po zrušení objednávky. Pošlite peniaze späť zo svojej banky a potom tu vrátenie zaznamenajte.",
+      late_change:
+        "{{amount}} prišlo za zmenu položiek, ktorá sa už skončila. Pošlite peniaze späť zo svojej banky a potom tu vrátenie zaznamenajte.",
       duplicate_payment:
         "Zákazník zaplatil dvakrát, {{amount}} prišlo navyše. Pošlite peniaze späť zo svojej banky a potom tu vrátenie zaznamenajte.",
     },
@@ -1339,6 +1345,11 @@ export const sk: Dictionary = {
     payment_waiting: "Čaká sa na {{amount}}: {{method}}",
     payment_received: "Zaplatené: {{method}}",
     exception_refunded: "{{amount}} vrátené zákazníkovi",
+    change_waiting: "Zmena položiek čaká na zaplatenie",
+    change_paid: "Doplatok prišiel, položky sú zmenené",
+    change_expired: "Zákazník zmenu včas nezaplatil",
+    change_dropped: "Zmena položiek zrušená",
+    late_change_payment: "Zaplatené, až keď sa zmena skončila",
   },
   withdrawals: {
     desc: "Evidujte vrátený tovar a pri zaplatených objednávkach vráťte peniaze včas.",
@@ -5128,8 +5139,6 @@ export const sk: Dictionary = {
       out_of_stock: "Pridaná položka je vypredaná.",
       insufficient_stock: "Pridanej položky nie je na sklade dosť.",
       unknown_variant: "Pridaná položka sa teraz v tomto obchode nepredáva.",
-      total_higher:
-        "Objednávka je už zaplatená, jej cena preto nemôže byť vyššia. Na pridané položky vytvorte novú objednávku.",
       last_item:
         "V objednávke musí zostať aspoň jedna položka. Ak chcete odobrať všetko, zatvorte toto okno a v ponuke Ďalšie akcie zvoľte Zrušiť objednávku.",
       already_refunded:
@@ -5158,6 +5167,47 @@ export const sk: Dictionary = {
       invalid_iban: "Toto číslo účtu nie je platné. Skontrolujte ho.",
       insufficient_role:
         "Zákazníkovi sa vracajú peniaze, preto môže zmenu potvrdiť len správca alebo majiteľ.",
+      change_waiting:
+        "Zmena položiek čaká na platbu zákazníka. Počkajte na ňu, alebo zmenu najprv zrušte.",
+      refund_part_failed:
+        "Časť skoršieho vrátenia peňazí zlyhala a zákazníkovi ju stále dlhujete. Najprv ju skúste vrátiť znova, v objednávke v časti Vrátenia platieb.",
+      bank_account_missing:
+        "Obchod nemá bankový účet v mene tejto objednávky, zákazníka preto nemožno vyzvať na platbu. Pridajte ho v nastavení platieb.",
+      change_ended: "Zmena je už zaplatená, alebo čas na jej zaplatenie uplynul.",
     },
+    due: "Zákazník doplatí",
+    daysToPay: {
+      one: "Zákazník dostane e-mailom výzvu na platbu a má na ňu {{count}} deň.",
+      few: "Zákazník dostane e-mailom výzvu na platbu a má na ňu {{count}} dni.",
+      other: "Zákazník dostane e-mailom výzvu na platbu a má na ňu {{count}} dní.",
+    },
+    stays: "Kým peniaze neprídu, objednávka zostane, aká je.",
+    started: "Zmena je potvrdená",
+    waiting: {
+      title: "Zmena položiek čaká na zaplatenie",
+      asked:
+        "Zákazník má doplatiť {{amount}} do {{date}}. Kým peniaze neprídu, objednávka zostáva, aká bola.",
+      blocked:
+        "Dovtedy sa nedá vytvoriť štítok zásielky, urobiť ďalšia zmena ani vrátiť peniaze. Ak to potrebujete hneď, najprv zmenu zrušte.",
+      drop: "Zrušiť zmenu",
+      keep: "Čakať ďalej",
+      dropAsk:
+        "Zákazník ju už nebude môcť zaplatiť a pridané položky sa uvoľnia. Objednávka zostane, aká bola.",
+      dropped: "Zmena je zrušená",
+      stillWaits: "Odpoveď neprišla. Zmena stále čaká. Skúste to znova.",
+      ended: "Zmena už nečaká. Čo sa s ňou stalo, nájdete v objednávke v časti Priebeh.",
+    },
+    changed: {
+      one: "{{count}} zmenená položka",
+      few: "{{count}} zmenené položky",
+      other: "{{count}} zmenených položiek",
+    },
+    totals: "Spolu pred zmenou {{before}}, po zmene {{after}}",
+    both: "Všetky položky pred zmenou a po nej",
+    was: "Pred zmenou",
+    now: "Po zmene",
+    owed: "Tieto peniaze zákazníkovi stále dlhujete.",
+    othersWait:
+      "Ďalšie vrátenia peňazí, zrušenie objednávky aj lacnejšie zmeny počkajú, kým sa nevrátia, aby na ne peniaze zostali.",
   },
 };

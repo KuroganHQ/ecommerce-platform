@@ -957,6 +957,8 @@ export const en = {
       "The shop moves no money: this closes the problem and saves your note in the timeline of the order.",
     problem: {
       late_payment: "{{amount}} came after the order was cancelled and is still to be refunded.",
+      late_change:
+        "{{amount}} came for a change of the items that had already ended, and is still to be refunded.",
       duplicate_payment: "The customer paid twice. {{amount}} is still to be refunded.",
       no_variable_symbol: "The payment has no variable symbol, so its order is not known.",
       unknown_variable_symbol: "No order has the number {{order}}.",
@@ -990,6 +992,8 @@ export const en = {
     cards_inactive: "Off",
     returned: {
       late_payment: "{{amount}} came after the order was cancelled and was refunded.",
+      late_change:
+        "{{amount}} came for a change of the items that had already ended, and was refunded.",
       duplicate_payment: "The customer paid twice. The extra {{amount}} was refunded.",
     },
     search: "Search payer, account, order number or variable symbol",
@@ -1013,6 +1017,8 @@ export const en = {
     byHand: {
       late_payment:
         "{{amount}} came in after the order was cancelled. Send it back from your bank, then record the refund here.",
+      late_change:
+        "{{amount}} came in for a change of the items that had already ended. Send it back from your bank, then record the refund here.",
       duplicate_payment:
         "The customer paid twice, {{amount}} came in extra. Send it back from your bank, then record the refund here.",
     },
@@ -1337,6 +1343,11 @@ export const en = {
     payment_waiting: "Waiting for {{amount}}: {{method}}",
     payment_received: "Paid: {{method}}",
     exception_refunded: "{{amount}} returned to the customer",
+    change_waiting: "Change of the items waits for the payment",
+    change_paid: "Extra payment received, items changed",
+    change_expired: "The customer did not pay for the change in time",
+    change_dropped: "Change of the items dropped",
+    late_change_payment: "Paid after the change had ended",
   },
   withdrawals: {
     desc: "Record returned goods and refund paid orders in time.",
@@ -5136,8 +5147,6 @@ export const en = {
       out_of_stock: "An added item is sold out.",
       insufficient_stock: "There are not enough pieces of an added item in stock.",
       unknown_variant: "An added item is not sold in this shop now.",
-      total_higher:
-        "The order is already paid, so its total cannot go up. Take a new order for the added items.",
       last_item:
         "An order needs at least one item. To remove everything, close this window and choose Cancel order under More actions.",
       already_refunded: "Some of these pieces were already refunded, so they cannot be removed.",
@@ -5164,7 +5173,48 @@ export const en = {
       invalid_iban: "This account number is not valid. Check it.",
       insufficient_role:
         "Money goes back to the customer, so only an admin or the owner can confirm this change.",
+      change_waiting:
+        "A change of the items waits for the customer's payment. Wait for it, or drop the change first.",
+      refund_part_failed:
+        "A part of an earlier refund failed and is still owed to the customer. Try that part again first, in the Refunds section of the order.",
+      bank_account_missing:
+        "The shop has no bank account in the currency of this order, so the customer cannot be asked to pay. Add it in the payment settings.",
+      change_ended: "The change was already paid, or its time to pay ran out.",
     },
+    due: "Customer has to pay",
+    daysToPay: {
+      one: "The customer gets a payment request by email and has {{count}} day to pay.",
+      few: "The customer gets a payment request by email and has {{count}} days to pay.",
+      other: "The customer gets a payment request by email and has {{count}} days to pay.",
+    },
+    stays: "The order stays as it is until the money is there.",
+    started: "The change is confirmed",
+    waiting: {
+      title: "A change of the items waits for the payment",
+      asked:
+        "The customer has to pay {{amount}} by {{date}}. The order stays as it was until the money is there.",
+      blocked:
+        "Until then there can be no parcel label, no other change and no refund. If you need one now, drop the change first.",
+      drop: "Drop change",
+      keep: "Keep waiting",
+      dropAsk:
+        "The customer can no longer pay for it and the added items are released. The order stays as it was.",
+      dropped: "Change dropped",
+      stillWaits: "No answer came. The change still waits. Try again.",
+      ended: "The change no longer waits. The timeline of the order says what happened to it.",
+    },
+    changed: {
+      one: "{{count}} changed item",
+      few: "{{count}} changed items",
+      other: "{{count}} changed items",
+    },
+    totals: "Total before {{before}}, after {{after}}",
+    both: "All items before and after",
+    was: "Before",
+    now: "After",
+    owed: "This money is still owed to the customer.",
+    othersWait:
+      "Other refunds, cancelling the order and cheaper changes wait until it is paid, so that they do not use up the money for it.",
   },
 };
 
