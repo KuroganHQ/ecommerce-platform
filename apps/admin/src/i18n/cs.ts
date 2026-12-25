@@ -4889,6 +4889,19 @@ export const cs: Dictionary = {
     publishAnyway: "Přesto zveřejnit",
     lookFirst: "Nejdřív se podívat",
     sectionsHint: "Na stránce může být nejvýše {{max}} sekcí.",
+    notInTheme: "Váš vzhled tuto sekci nezobrazuje.",
+    onlyHeroTitle: "Váš vzhled sekce nepoužívá",
+    onlyHeroText:
+      "Z tohoto seznamu zobrazuje jen hlavní banner. Zbytek úvodní stránky je ve vzhledu pevně daný. Vaše sekce zůstávají uložené. Aby je zákazníci viděli, vraťte se k základnímu vzhledu, nebo požádejte AI, ať je do vašeho vzhledu přidá.",
+    openTheme: "Otevřít stránku vzhledu",
+    missing: "Chybějící překlady: {{count}}",
+    missingHint:
+      "Zákazníci v těchto jazycích uvidí text z jiného jazyka. Stránku můžete zveřejnit i tak.",
+    themeDrops:
+      "Tato verze nezobrazuje tyto sekce úvodní stránky: {{sections}}. Jejich obsah zůstane uložený.",
+    onlyHero: "Jen hlavní banner",
+    wasHidden: "{{name}} (skryté)",
+    themeUnchecked: "Nepodařilo se ověřit, zda tato verze zobrazuje všechny sekce úvodní stránky.",
   },
   domains: {
     title: "Domény",
