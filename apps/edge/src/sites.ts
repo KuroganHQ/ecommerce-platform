@@ -57,7 +57,6 @@ export interface RunningExperiment {
   id: string;
   version: number;
   name: string;
-  /** This arm's visitors get another revision's artifact (SHOP-100) or, in a look test, look. */
   theme_arm?: { arm: string; artifact: string; look?: unknown; look_test?: boolean } | null;
 }
 

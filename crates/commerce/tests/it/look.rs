@@ -419,8 +419,8 @@ async fn a_winner_taken_over_late_leaves_later_changes_of_the_look(db: PgPool) {
 async fn a_tested_look_is_checked_again_at_its_start_and_when_it_wins(db: PgPool) {
     let c = setup(&db, "look-ab-recheck").await;
     published_cookie_page(&c.runtime, c.tenant).await;
-    let grey = async || c.changed("colors", "muted-foreground", "#707070").await;
-    let draft = c.draft(grey().await).await.unwrap().id;
+    let grey = c.changed("colors", "muted-foreground", "#707070").await;
+    let draft = c.draft(grey).await.unwrap().id;
     c.publish("colors", "card", "#dddddd").await.unwrap();
     let refused = start(&c.runtime, c.tenant, draft).await.unwrap_err();
     assert_eq!(refused.code(), "unreadable_look");
