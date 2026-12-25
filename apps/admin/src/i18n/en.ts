@@ -823,6 +823,7 @@ export const en = {
       "Card and bank payments on PayU's page. Which banks and methods it offers depends on your contract with PayU.",
     about_tatrapay:
       "Payment from a bank account on the page of Tatra banka, also from other Slovak banks.",
+    about_paypal: "Payment with a PayPal account or by card on PayPal's page.",
     toModules: "To carriers and payments",
     about_bank_transfer: "The customer sends the money to your bank account.",
     about_cod:
@@ -944,6 +945,8 @@ export const en = {
     unavailable_tatrapay_off: "It needs TatraPay switched on among carriers and payments first.",
     unavailable_tatrapay_currency:
       "TatraPay takes euros only, and this market has another currency.",
+    unavailable_paypal_off: "It needs PayPal switched on among carriers and payments first.",
+    unavailable_paypal_currency: "PayPal does not take the currency of this market.",
     codState: "Money",
     tender: "How the customer paid",
     collector: "Who has the money",
@@ -1106,6 +1109,7 @@ export const en = {
     stripe: "Online payment (Stripe)",
     payu: "PayU",
     tatrapay: "TatraPay",
+    paypal: "PayPal",
     bank_transfer: "Bank transfer",
     cod: "Cash on delivery",
   },
@@ -2280,6 +2284,8 @@ export const en = {
       "A payment or refund through this PayU account may still be on its way. You can change or remove the account or currency when PayU has the result, {{until}} at the latest.",
     tatrapay_open_payments:
       "A payment through this TatraPay account may still be on its way. You can change or remove the account when Tatra banka has the result, in 8 days at the latest.",
+    paypal_open_payments:
+      "A payment through this PayPal account is not finished yet. You can change the Client ID or disconnect the account when it is, in 8 days at the latest.",
     address_locked: "The address is locked because a label exists.",
     country_change_not_allowed: "The shipping country cannot be changed.",
     invalid_refund: "Check the selected quantities and charges.",
@@ -5299,6 +5305,7 @@ export const en = {
       stripe: "The customer gets a payment link and has 7 days to pay.",
       payu: "The customer gets a payment link and has 7 days to pay.",
       tatrapay: "The customer gets a payment link and has 7 days to pay.",
+      paypal: "The customer gets a payment link and has 7 days to pay.",
       bank_transfer: "The customer gets a QR code and has 7 days to pay.",
       cod: "The order is confirmed at once.",
     },
@@ -5334,6 +5341,7 @@ export const en = {
       stripe: "We emailed {{email}} the order with a payment link.",
       payu: "We emailed {{email}} the order with a payment link.",
       tatrapay: "We emailed {{email}} the order with a payment link.",
+      paypal: "We emailed {{email}} the order with a payment link.",
       bank_transfer: "We emailed {{email}} the order with a QR code for the payment.",
       cod: "We emailed {{email}} the order confirmation. The customer pays on delivery.",
     },
@@ -5450,12 +5458,12 @@ export const en = {
     title: "Carriers and payments",
     description: "What the shop can offer at checkout, and whether each part is running.",
     adminOnly:
-      "Only owners and admins can set up carriers, PayU and TatraPay and switch them on or off.",
+      "Only owners and admins can set up carriers, PayU, TatraPay and PayPal and switch them on or off.",
     carriers: "Carriers",
     carriersDesc: "Set up your account with the carrier, check it and switch the carrier on.",
     payments: "Payment methods",
     paymentsDesc:
-      "Stripe, bank transfer and cash on delivery are set up in the payment settings, PayU and TatraPay right here.",
+      "Stripe, bank transfer and cash on delivery are set up in the payment settings, PayU, TatraPay and PayPal right here.",
     paymentSettings: "Payment settings",
     stripeOffers: "What your Stripe account offers",
     offer_offered: "Offered",
@@ -5604,6 +5612,27 @@ export const en = {
       "{{carrier}} accepts this account, but not for bank transfers ({{date}})",
     tatrapay_advice_no_transfers:
       "Ask Tatra banka to add bank transfers to your contract. Then check the connection again.",
+    paypal_name: "PayPal",
+    paypal_about:
+      "Payment with a PayPal account or by card on PayPal's page. You need a PayPal business account of your own. Forints are not possible, because PayPal takes only whole ones. Customers cannot choose PayPal yet: for now you can set up your account here and check it.",
+    paypal_open_about:
+      "Payment with a PayPal account or by card on PayPal's page. You need a PayPal business account of your own. Forints are not possible, because PayPal takes only whole ones. It was not tried with a real PayPal account yet.",
+    paypal_client_id_label: "Client ID",
+    paypal_client_id_help:
+      "On developer.paypal.com, switch to Live, open Apps & Credentials and your app, or create one, and copy the Client ID.",
+    paypal_client_secret_label: "Client secret",
+    paypal_client_secret_help: "In the same app at PayPal, as the client secret.",
+    paypal_result_passed:
+      "{{carrier}} accepts these keys (checked {{date}}). Whether your PayPal account is verified and takes every currency cannot be checked this way.",
+    paypal_result_refused: "{{carrier}} refused the keys ({{date}})",
+    paypal_advice_refused:
+      "Choose Change the account, copy the Client ID and the Client secret again from the same app at PayPal, and save. Keys from Sandbox do not work here.",
+    paypal_result_no_room:
+      "{{carrier}} accepts these keys, but has no room for our address ({{date}})",
+    paypal_advice_no_room:
+      "PayPal tells us about payments at an address it keeps in your app. One app takes 10 and yours is full. Delete one you do not need under Webhooks in the app, or create a new app for this shop. Then check the connection again.",
+    paypal_address_left:
+      "The account is deleted here. PayPal did not confirm that it removed our address, so it may still be in your app at PayPal under Webhooks. It does no harm, and you can delete it there.",
     pay_result_none: "Nobody has checked this account with {{carrier}} yet.",
     payu_result_refused: "{{carrier}} refused the point of sale for {{part}} ({{date}})",
     pay_result_unreachable: "{{carrier}} could not be reached ({{date}})",

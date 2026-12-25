@@ -11580,6 +11580,7 @@
           "stripe",
           "payu",
           "tatrapay",
+          "paypal",
           "bank_transfer",
           "cod",
           "fake"

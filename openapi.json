@@ -9353,7 +9353,7 @@
         "tags": [
           "fulfillment"
         ],
-        "summary": "Deletes a module's account and switches it off.",
+        "summary": "Deletes a module's account and switches it off. `200` instead of `204` when the provider did\nnot take our address off its list.",
         "operationId": "disconnect_module",
         "parameters": [
           {
@@ -9377,6 +9377,15 @@
           }
         ],
         "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModuleDisconnected"
+                }
+              }
+            }
+          },
           "204": {},
           "401": {
             "content": {
@@ -28306,7 +28315,7 @@
               "string",
               "null"
             ],
-            "description": "The part of the account that was refused: the currency of a point of sale, or\n`BANK_TRANSFER` when the contract has no bank transfers."
+            "description": "The part of the account that was refused: the currency of a point of sale, `BANK_TRANSFER`\nwhen the contract has no bank transfers, or `ADDRESSES` when the PayPal app has no room for\nours."
           },
           "result": {
             "$ref": "#/components/schemas/CheckResult"
@@ -41043,6 +41052,7 @@
           "stripe",
           "payu",
           "tatrapay",
+          "paypal",
           "bank_transfer",
           "cod",
           "fake"
@@ -41105,6 +41115,18 @@
           }
         },
         "additionalProperties": false
+      },
+      "ModuleDisconnected": {
+        "type": "object",
+        "required": [
+          "address_left"
+        ],
+        "properties": {
+          "address_left": {
+            "type": "boolean",
+            "description": "Our address may still be registered at the provider: it did not answer or refused the keys."
+          }
+        }
       },
       "ModuleGroup": {
         "type": "string",
