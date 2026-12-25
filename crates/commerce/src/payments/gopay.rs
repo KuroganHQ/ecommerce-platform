@@ -81,12 +81,14 @@ enum Asked {
     NotAllowed,
 }
 
+type Tokens = HashMap<[u8; 32], (String, Instant)>;
+
 #[derive(Clone)]
 pub struct GoPay {
     http: reqwest::Client,
     api: String,
     notify_url: Option<String>,
-    tokens: Arc<Mutex<HashMap<[u8; 32], (String, Instant)>>>,
+    tokens: Arc<Mutex<Tokens>>,
 }
 
 impl std::fmt::Debug for GoPay {

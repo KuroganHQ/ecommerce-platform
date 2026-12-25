@@ -11582,6 +11582,7 @@
           "tatrapay",
           "paypal",
           "besteron",
+          "gopay",
           "bank_transfer",
           "cod",
           "fake"
