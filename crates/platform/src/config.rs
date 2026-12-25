@@ -728,7 +728,8 @@ impl PaymentsConfig {
         let besteron_api_url = get(lookup, "BESTERON_API_URL")
             .unwrap_or_else(|| "https://SERVICE.besteron.com/api/v1".into());
         let gate = Url::parse(&besteron_api_url.replace("SERVICE", "gate"));
-        let safe = |url: Url| env != AppEnv::Prod || url.scheme() == "https";
+        let off = besteron_notify_url.is_none();
+        let safe = |url: Url| off || env != AppEnv::Prod || url.scheme() == "https";
         if !besteron_api_url.contains("SERVICE") || !gate.is_ok_and(safe) {
             let expected = "expected an https address with SERVICE in it";
             return Err(invalid("BESTERON_API_URL", expected));
