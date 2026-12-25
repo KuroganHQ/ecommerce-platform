@@ -879,8 +879,8 @@ for (const [locale, send, table, rowsShown] of [
       /^Picked for you\s*removed$/,
     ],
   ],
-  ["cs", "Vyzkoušet koncept v A/B testu", "Úvodní stránka", undefined],
-  ["sk", "Vyskúšať koncept v A/B teste", "Úvodná stránka", undefined],
+  ["cs", "Vyzkoušet návrh v A/B testu", "Úvodní stránka", undefined],
+  ["sk", "Vyskúšať návrh v A/B teste", "Úvodná stránka", undefined],
 ] as const)
   test(`a draft goes into a test by keyboard on a phone: ${locale}`, async ({ page }) => {
     await page.setViewportSize({ width: 360, height: 740 });
@@ -897,6 +897,19 @@ for (const [locale, send, table, rowsShown] of [
     await expectAccessible(page, `a prepared test of the home page, ${locale}`);
     expect(await tooWide(page)).toEqual([]);
     expect(s.revision.draft, "the draft stays").toBe(draft);
+
+    s.made = { ...s.made, status: "running", started_at: WHEN };
+    await page.reload();
+    const buttons = page.getByRole("main").getByRole("button");
+    await expect(buttons).toHaveCount(2);
+    for (const b of await buttons.all())
+      expect(
+        await b.evaluate((el) => {
+          const card = el.closest("section")?.getBoundingClientRect().right ?? 0;
+          return el.getBoundingClientRect().right < card;
+        }),
+        await b.innerText(),
+      ).toBe(true);
   });
 
 test("a draft that cannot be tested says why and stays", async ({ page }) => {
@@ -924,6 +937,9 @@ test("what is typed last is in the test, and a late answer leaves another page a
   s.tests = { status: 201, hold: new Promise((done) => (answer = done)) };
   await open(page, [s]);
   await expect(button(page, TEST_IT)).toHaveAttribute("aria-disabled", "true");
+  await list(page)
+    .getByRole("button", { name: /^Main banner/ })
+    .click();
   await page.getByRole("textbox", { name: "Heading", exact: true }).fill("Na poslední chvíli");
   await button(page, TEST_IT).press("Enter");
   await expect.poll(() => s.asked.length).toBe(1);
@@ -953,7 +969,7 @@ test("a running test of the page locks publishing, not the draft", async ({ page
   await expect(note).toContainText("until the test home ends");
   for (const name of ["Publish", TEST_IT])
     await expect(button(page, name)).toHaveAttribute("aria-disabled", "true");
-  await page.getByText("Earlier versions").click();
+  await page.getByText("Earlier versions", { exact: true }).click();
   await expect(button(page, /^Put back the version/)).toHaveAttribute("aria-disabled", "true");
   await expectAccessible(page, "a home page under test", { withoutFrame: "Preview" });
 
@@ -984,14 +1000,14 @@ for (const changed of [false, true])
     s.made = homeTest(differing(), { status: "running", started_at: WHEN });
     s.liveChanged = changed;
     await open(page, [s], "en", `/experiments/${HOME_TEST}`);
-    await button(page, "Publish the new home page for everyone").click();
+    await button(page, "Publish it for everyone").click();
     const dialog = page.getByRole("dialog");
     await expect(dialog).toContainText("It replaces the whole home page.");
     await expect(dialog).toContainText("under Earlier versions on the page Home page");
     await expect(dialog.getByText("Publishing takes those changes back")).toHaveCount(
       changed ? 1 : 0,
     );
-    await dialog.getByRole("button", { name: "Publish the new home page for everyone" }).click();
+    await dialog.getByRole("button", { name: "Publish it for everyone" }).click();
     await expect(compared(page)).toHaveCount(0);
     await expect(page.getByText("Main banner: Léto · Blog: Čtení")).toBeVisible();
   });

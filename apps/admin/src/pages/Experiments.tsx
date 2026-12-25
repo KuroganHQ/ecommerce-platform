@@ -21,6 +21,7 @@ import { A, useNavigate, useParams } from "@solidjs/router";
 import { createMutation, createQuery, useQueryClient } from "@tanstack/solid-query";
 import { createMemo, createSignal, createUniqueId, For, type JSX, Show } from "solid-js";
 import { EstimateNote } from "../components/EstimateNote.tsx";
+import { HomeChange } from "../components/home/HomeChange.tsx";
 import { lostSections } from "../components/home/names.ts";
 import { PageHeader, QueryState, Th, tableClass, tdClass } from "../components/Page.tsx";
 import { LookChange } from "../components/theme/LookChange.tsx";
@@ -486,6 +487,8 @@ function ExperimentDetail(props: { id: string }) {
         qc.invalidateQueries({ queryKey: tenantKey("experiments") }),
         qc.invalidateQueries({ queryKey: key() }),
         qc.invalidateQueries({ queryKey: tenantKey("look") }),
+        qc.invalidateQueries({ queryKey: tenantKey("home-live") }),
+        a === "promote" && qc.invalidateQueries({ queryKey: tenantKey("home-versions") }),
         a === "promote" && qc.invalidateQueries({ queryKey: tenantKey("look-versions") }),
         a === "promote" && qc.invalidateQueries({ queryKey: tenantKey("theme-revisions") }),
         a === "promote" && qc.invalidateQueries({ queryKey: tenantKey("insights") }),
@@ -522,6 +525,17 @@ function ExperimentDetail(props: { id: string }) {
         label: t("experiments.actions.promoteLook"),
         title: t("experiments.actions.promoteLookTitle"),
         body: t("experiments.actions.promoteLookBody"),
+      };
+    if (e.change.kind === "home")
+      return {
+        label: t("experiments.actions.promoteHome"),
+        title: t("experiments.actions.promoteHomeTitle"),
+        body: [
+          detail.data?.home_changed ? t("experiments.actions.promoteHomeChanged") : "",
+          t("experiments.actions.promoteHomeBody"),
+        ]
+          .filter(Boolean)
+          .join(" "),
       };
     return {
       label: t("experiments.actions.promoteHero"),
@@ -634,6 +648,12 @@ function ExperimentDetail(props: { id: string }) {
                         {t("experiments.cookieLink")}
                       </A>
                     </Show>
+                    <Show when={isError(err(), "home_changed")}>
+                      {" "}
+                      <A href="/home-page" class={linkClass}>
+                        {t("homePage.pageTitle")}
+                      </A>
+                    </Show>
                     <Show when={isError(err(), "ai_run_not_accepted")}>
                       {" "}
                       <A href="/themes" class={linkClass}>
@@ -719,6 +739,10 @@ function ChangeView(props: { experiment: Experiment; now: Schemas["HeroCopy"] | 
     const c = change();
     return c.kind === "look" ? c.tokens : undefined;
   };
+  const homeContent = () => {
+    const c = change();
+    return c.kind === "home" ? c : undefined;
+  };
   const live = useLook(() => Boolean(lookTokens()) && !props.experiment.promoted_at);
   return (
     <Show
@@ -727,16 +751,25 @@ function ChangeView(props: { experiment: Experiment; now: Schemas["HeroCopy"] | 
         <Show
           when={lookTokens()}
           fallback={
-            <p class="text-sm text-foreground">
-              <Show
-                when={change().kind === "theme"}
-                fallback={say(changeMessage(props.experiment))}
-              >
-                <A href="/themes" class={linkClass}>
-                  {say(changeMessage(props.experiment))}
-                </A>
-              </Show>
-            </p>
+            <Show
+              when={homeContent()}
+              fallback={
+                <p class="text-sm text-foreground">
+                  <Show
+                    when={change().kind === "theme"}
+                    fallback={say(changeMessage(props.experiment))}
+                  >
+                    <A href="/themes" class={linkClass}>
+                      {say(changeMessage(props.experiment))}
+                    </A>
+                  </Show>
+                </p>
+              }
+            >
+              {(tested) => (
+                <HomeChange tested={tested()} promoted={Boolean(props.experiment.promoted_at)} />
+              )}
+            </Show>
           }
         >
           {(tokens) => (

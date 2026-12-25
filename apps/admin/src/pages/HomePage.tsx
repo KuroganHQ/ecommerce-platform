@@ -13,8 +13,8 @@ import {
   SelectField,
   showToast,
 } from "@platform/ui";
-import { A } from "@solidjs/router";
-import { createMutation, createQuery } from "@tanstack/solid-query";
+import { A, useNavigate } from "@solidjs/router";
+import { createMutation, createQuery, useQueryClient } from "@tanstack/solid-query";
 import {
   type Accessor,
   createEffect,
@@ -43,7 +43,15 @@ import { RowMenu } from "../components/Row.tsx";
 import { SaveBar } from "../components/SaveBar.tsx";
 import { PreviewFrame } from "../components/theme/Preview.tsx";
 import { formatDateTime, languageName, t } from "../i18n/index.ts";
-import { ApiError, api, type Schemas, tenantHeader, tenantId, unwrap } from "../lib/api.ts";
+import {
+  ApiError,
+  api,
+  type Schemas,
+  submission,
+  tenantHeader,
+  tenantId,
+  unwrap,
+} from "../lib/api.ts";
 import { autosave, type SaveState } from "../lib/autosave.ts";
 import { refusal } from "../lib/content-api.ts";
 import { moveItem } from "../lib/content-form.ts";
@@ -129,6 +137,9 @@ function Editor(props: { start: Home }) {
   const header = tenantHeader();
   const previewKey = tenantKey("home-preview");
   const versionsKey = tenantKey("home-versions");
+  const testsKey = tenantKey("experiments");
+  const qc = useQueryClient();
+  const navigate = useNavigate();
   const { can } = useMembership();
   const markets = useMarkets();
   const versions = createQuery(() => ({
@@ -201,7 +212,8 @@ function Editor(props: { start: Home }) {
     setRefused(() => error);
     setState({ at: "refused", error });
     if (overtaken(error)) void read(header).then(setTheirs, () => {});
-    if (codeOf(error) === "hero_test_running") void read(header).then(setServer, () => {});
+    if (["hero_test_running", "home_test_running"].includes(codeOf(error) ?? ""))
+      void read(header).then(setServer, () => {});
   };
   const saver = autosave<PageForm>({
     save,
@@ -439,11 +451,37 @@ function Editor(props: { start: Home }) {
     },
     onError: failed,
   }));
+  const creation = submission();
+  const test = createMutation(() => ({
+    mutationFn: async () => {
+      if (heroUnsaved()) saver.change(form());
+      const made = await saver.afterSaving(async () => {
+        const body: Schemas["NewExperiment"] = {
+          name: "home",
+          change: { kind: "home", draft: revision().draft ?? "" },
+        };
+        return unwrap(
+          api.POST("/admin/v1/experiments", {
+            params: { header: { ...creation.header(body), ...header } },
+            body,
+          }),
+        );
+      });
+      if (!made) return;
+      creation.done();
+      await qc.invalidateQueries({ queryKey: testsKey });
+      if (!open) return;
+      navigate(`/experiments/${made.id}`);
+      showToast({ title: t("experiments.form.created"), closeLabel: t("common.close") });
+    },
+    onError: failed,
+  }));
   const [asking, setAsking] = createSignal(false);
   const [askingOld, setAskingOld] = createSignal(false);
   const [lookingBack, setLookingBack] = createSignal(false);
   const replacing = () => discard.isPending || restore.isPending;
-  const busy = () => publish.isPending || discard.isPending || restore.isPending;
+  const busy = () => publish.isPending || discard.isPending || restore.isPending || test.isPending;
+  const ready = () => changed() && !busy() && !theirs() && !server().home_test;
   const mine = () => state().at !== "saved";
   const changed = () => unpublished() || mine();
 
@@ -586,7 +624,7 @@ function Editor(props: { start: Home }) {
                       small
                       label={t("homePage.restoreFrom", { date: formatDateTime(v().published_at) })}
                       pending={restore.isPending && restore.variables?.id === id}
-                      off={busy() || Boolean(theirs())}
+                      off={busy() || Boolean(theirs()) || Boolean(server().home_test)}
                       onClick={() => restore.mutate(v())}
                     >
                       {t("homePage.restore")}
@@ -635,7 +673,7 @@ function Editor(props: { start: Home }) {
           class="flex min-w-0 flex-col gap-4"
           onSubmit={(e) => {
             e.preventDefault();
-            if (!changed() || busy() || theirs()) return;
+            if (!ready()) return;
             if (oldDraft()) {
               focusNext = PUBLISH;
               setAskingOld(true);
@@ -678,6 +716,18 @@ function Editor(props: { start: Home }) {
                 <Show when={heroUnsaved()}>{t("homePage.heroWaits")} </Show>
                 <Show when={can("admin")}>
                   <A href={`/experiments/${test().id}`} class={linkClass}>
+                    {t("homePage.openTest")}
+                  </A>
+                </Show>
+              </Alert>
+            )}
+          </Show>
+          <Show when={server().home_test}>
+            {(running) => (
+              <Alert tone="warning" live title={t("homePage.pageLockedTitle")}>
+                {t("homePage.pageLocked", { name: running().name })}{" "}
+                <Show when={can("admin")}>
+                  <A href={`/experiments/${running().id}`} class={linkClass}>
                     {t("homePage.openTest")}
                   </A>
                 </Show>
@@ -862,13 +912,14 @@ function Editor(props: { start: Home }) {
                   </ul>
                 </Collapse>
               </Show>
-              <ActionButton
-                submit
-                pending={publish.isPending}
-                off={!changed() || busy() || Boolean(theirs())}
-              >
+              <ActionButton submit pending={publish.isPending} off={!ready()}>
                 {t("homePage.publish")}
               </ActionButton>
+              <Show when={can("admin")}>
+                <ActionButton pending={test.isPending} off={!ready()} onClick={() => test.mutate()}>
+                  {t("homePage.test")}
+                </ActionButton>
+              </Show>
               <Show when={changed()}>
                 <Button
                   category="tertiary"
