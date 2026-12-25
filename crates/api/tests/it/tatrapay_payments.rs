@@ -480,3 +480,24 @@ async fn it_is_offered_for_euros_only_and_while_it_is_on(db: PgPool) {
         assert_eq!(reason().await, why);
     }
 }
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn the_account_stays_until_the_bank_has_said_its_last_word(db: PgPool) {
+    let c = shop(&db).await;
+    let (placed, attempt, id) = started(&c).await;
+    c.bank_says(attempt, &id, PAYING).await;
+    let given_up =
+        "UPDATE orders SET payment_expires_at = now() - interval '25 hours' WHERE id = $1";
+    c.sql(given_up, placed.id).await;
+    assert_eq!(c.expiry_runs().await, 1);
+    let account = || Call::delete("/admin/v1/modules/tatrapay/account");
+    let (status, body) = c.pay.admin(account(), &c.pay.owner).await;
+    let on_its_way = (StatusCode::CONFLICT, &json!("tatrapay_open_payments"));
+    assert_eq!((status, &body["code"]), on_its_way);
+
+    c.bank_says(attempt, &id, ("AUTH_DONE", "ACCC")).await;
+    let order = c.order(placed.id).await["order"].clone();
+    assert_eq!(order["exception"], "late_payment", "{order}");
+    let (status, body) = c.pay.admin(account(), &c.pay.owner).await;
+    assert_eq!(status, StatusCode::NO_CONTENT, "{body}");
+}

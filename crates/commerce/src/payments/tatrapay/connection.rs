@@ -215,18 +215,18 @@ pub(crate) async fn not_ready(
     Ok((currency != "EUR").then_some("tatrapay_currency"))
 }
 
-pub(crate) async fn nobody_is_paying(tx: &mut TenantTx) -> Result<(), Error> {
+pub(crate) async fn every_payment_is_final(tx: &mut TenantTx) -> Result<(), Error> {
     let open = sqlx::query_scalar!(
         r#"SELECT EXISTS (SELECT 1 FROM payment_attempts
-               WHERE method = 'tatrapay' AND status = 'pending'
-                 AND provider_ref IS NOT NULL) AS "open!""#
+               WHERE method = 'tatrapay' AND provider_ref IS NOT NULL
+                 AND ask_at IS NOT NULL) AS "open!""#
     )
     .fetch_one(&mut **tx)
     .await?;
     if open {
         return Err(Error::Conflict {
             code: "tatrapay_open_payments",
-            detail: "somebody is paying with TatraPay".into(),
+            detail: "a TatraPay payment is not final yet".into(),
         });
     }
     Ok(())

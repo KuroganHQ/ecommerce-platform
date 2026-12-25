@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT EXISTS (SELECT 1 FROM payment_attempts\n               WHERE method = 'tatrapay' AND status = 'pending'\n                 AND provider_ref IS NOT NULL) AS \"open!\"",
+  "query": "SELECT EXISTS (SELECT 1 FROM payment_attempts\n               WHERE method = 'tatrapay' AND provider_ref IS NOT NULL\n                 AND ask_at IS NOT NULL) AS \"open!\"",
   "describe": {
     "columns": [
       {
@@ -17,5 +17,5 @@
       null
     ]
   },
-  "hash": "a612a4043afb164ff13981b64da3d65102b638df22ba7454ea4def3314f6a85e"
+  "hash": "361bacce0c4b5de4c18b2ad62f9b6bb54a28bb7ecd060f8860ea9bf39cf5ebeb"
 }

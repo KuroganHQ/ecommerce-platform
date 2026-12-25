@@ -151,7 +151,7 @@ pub async fn configure(
     }
     let other_client = stored.0.get("client_id") != settings.0.get("client_id");
     if kind == ModuleKind::Tatrapay && other_client {
-        tatrapay::connection::nobody_is_paying(tx).await?;
+        tatrapay::connection::every_payment_is_final(tx).await?;
     }
     let public_key = (module.public_key)(&settings);
     let sender_label = settings.0.remove(SENDER_LABEL.key);
@@ -202,7 +202,7 @@ pub async fn remove(
         return Err(payu::connection::in_use(payment));
     }
     if kind == ModuleKind::Tatrapay {
-        tatrapay::connection::nobody_is_paying(tx).await?;
+        tatrapay::connection::every_payment_is_final(tx).await?;
     }
     sqlx::query!(
         "DELETE FROM carrier_accounts WHERE carrier = $1",
