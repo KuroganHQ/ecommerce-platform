@@ -9,7 +9,6 @@ import { tenantKey, useMembership } from "../lib/me.ts";
 import {
   type Action,
   aboutOf,
-  actions,
   badges,
   type Field,
   fieldProblem,
@@ -18,6 +17,8 @@ import {
   labelOf,
   type Module,
   nameOf,
+  nextStep,
+  otherSteps,
   useModules,
 } from "../lib/modules.ts";
 import { countryName, EU_COUNTRIES } from "./TaxProfile.tsx";
@@ -133,7 +134,6 @@ function CarrierRow(props: { module: Module; editable: boolean }) {
   let row: HTMLLIElement | undefined;
   let nextButton: HTMLButtonElement | undefined;
   const name = () => nameOf(props.module);
-  const steps = () => actions(props.module);
   onMount(() => {
     if (location.hash === `#module-${props.module.key}`) showSection(`module-${props.module.key}`);
   });
@@ -213,7 +213,7 @@ function CarrierRow(props: { module: Module; editable: boolean }) {
       module={props.module}
       action={
         <Show when={props.editable}>
-          <Step action={steps().next} next />
+          <Step action={nextStep(props.module)} next />
         </Show>
       }
     >
@@ -226,9 +226,9 @@ function CarrierRow(props: { module: Module; editable: boolean }) {
       <Show when={work.error && !refusedField(work.error)}>
         <Alert tone="error">{errorMessage(work.error)}</Alert>
       </Show>
-      <Show when={props.editable && steps().others.length}>
+      <Show when={props.editable && otherSteps(props.module).length}>
         <div class="-ml-2 flex flex-wrap gap-1">
-          <For each={steps().others}>{(action) => <Step action={action} />}</For>
+          <For each={otherSteps(props.module)}>{(action) => <Step action={action} />}</For>
         </div>
       </Show>
       <Show when={props.editable && open()}>
@@ -282,6 +282,11 @@ function State(props: { module: Module; checking: boolean }) {
     carrier: nameOf(props.module),
     date: props.module.check ? formatDateTime(props.module.check.at) : "",
   });
+  const then = (problem: string) => {
+    if (!on()) return t("modules.then_blocked");
+    if (problem === "refused") return t("modules.then_failing", params());
+    return problem === "missing" ? "" : t("modules.then_still");
+  };
   const problem = () => {
     const r = result();
     return r === "passed" || props.checking ? undefined : r;
@@ -301,12 +306,11 @@ function State(props: { module: Module; checking: boolean }) {
         {(r) => (
           <Alert
             class="my-1"
-            tone={r === "refused" ? "error" : "warning"}
+            tone={r === "refused" || r === "missing" ? "error" : "warning"}
             live={r === "unreachable"}
             title={t(`modules.result_${r}`, params())}
           >
-            {t(`modules.advice_${r}`, params())}{" "}
-            {t(on() ? "modules.then_still" : "modules.then_blocked")}
+            {t(`modules.advice_${r}`, params())} {then(r)}
           </Alert>
         )}
       </Show>

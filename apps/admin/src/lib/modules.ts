@@ -29,8 +29,10 @@ export const helpOf = (m: Module, f: Field) => text(`modules.${m.key}_${f.key}_h
 export function badges(m: Module): { tone: Tone; label: string }[] {
   const on = { tone: "success", label: t("modules.on") } as const;
   const off = { tone: "neutral", label: t("modules.off") } as const;
-  const missing = { tone: "neutral", label: t("modules.notSetUp") } as const;
-  if (!m.set_up) return m.enabled ? [on, missing] : [missing];
+  if (!m.set_up) {
+    const label = t("modules.notSetUp");
+    return m.enabled ? [on, { tone: "error", label }] : [{ tone: "neutral", label }];
+  }
   const state = m.enabled ? on : off;
   if (!m.can_check || m.check?.result === "passed") return [state];
   if (m.check?.result === "refused") return [state, { tone: "error", label: t("modules.refused") }];
@@ -40,20 +42,16 @@ export function badges(m: Module): { tone: Tone; label: string }[] {
   ];
 }
 
-export function actions(m: Module): { next: Action; others: Action[] } {
-  const passed = m.check?.result === "passed";
-  const next = (): Action => {
-    if (!m.set_up) return "change";
-    if (m.enabled) return "switchOff";
-    if (passed) return "switchOn";
-    return m.check?.result === "refused" ? "change" : "check";
-  };
-  const possible: Action[] = [
-    ...(m.set_up ? (["check", "change"] as const) : []),
-    ...(m.enabled ? (["switchOff"] as const) : []),
-    ...(m.set_up ? (["disconnect"] as const) : []),
-  ];
-  return { next: next(), others: possible.filter((a) => a !== next()) };
+export function nextStep(m: Module): Action {
+  if (!m.set_up || m.check?.result === "refused") return "change";
+  if (m.enabled) return "switchOff";
+  return m.check?.result === "passed" ? "switchOn" : "check";
+}
+
+export function otherSteps(m: Module): Action[] {
+  const possible: Action[] = m.set_up ? ["check", "change", "disconnect"] : [];
+  if (m.enabled) possible.unshift("switchOff");
+  return possible.filter((action) => action !== nextStep(m));
 }
 
 export const keepsStored = (m: Module, f: Field) => f.secret && m.set_up;

@@ -114,6 +114,7 @@ async function open(
     answers: "" as "" | Result,
     hold: undefined as { call: string; until: Promise<void> } | undefined,
     refuse: undefined as { call: string; answer: Answer } | undefined,
+    lose: "",
   };
   const part = (value: unknown) => Buffer.from(JSON.stringify(value)).toString("base64url");
   const now = Math.floor(Date.now() / 1000);
@@ -230,7 +231,8 @@ async function open(
     state.calls.push({ shop: shopId, call: `${call} ${key}`, ...(body && { body }) });
     if (state.hold?.call === call) await state.hold.until;
     if (state.refuse?.call === call) return send(state.refuse.answer);
-    return send(change(shopId, module, call, body));
+    const answer = change(shopId, module, call, body);
+    return state.lose === call ? route.abort() : send(answer);
   });
   await page.goto(at);
   return state;
@@ -434,10 +436,49 @@ test("a shop from before says what is missing while its carriers stay on", async
   await expect(row(page, "Packeta").getByText("On", { exact: true })).toBeVisible();
   await expect(row(page, "Packeta").getByText("Not checked", { exact: true })).toBeVisible();
   await expect(row(page, "Packeta")).toContainText("customers can still choose it");
+  await expect(row(page, "Packeta").getByRole("alert")).toHaveCount(0);
   await expect(row(page, "PPL").getByText("On", { exact: true })).toBeVisible();
-  await expect(row(page, "PPL")).toContainText("cannot create labels");
+  const alert = row(page, "PPL").getByRole("alert");
+  await expect(alert).toContainText("PPL is on, but not set up");
+  await expect(alert).toContainText("labels will fail");
+  await expect(alert).toContainText("Set up the account or switch PPL off");
   await expect(button(page, "Set up", "PPL")).toBeVisible();
-  await expect(button(page, "Switch off", "PPL")).toBeVisible();
+  await button(page, "Switch off", "PPL").click();
+  await page.getByRole("button", { name: "Switch off", exact: true }).click();
+  await expect(alert).toHaveCount(0);
+  await expect(button(page, "Set up", "PPL")).toBeVisible();
+});
+
+test("a refused account of a carrier that is on warns of failing labels and offers both ways out", async ({
+  page,
+}) => {
+  const server = await open(page, { before: (shop) => running(shop.packeta) });
+  const packeta = row(page, "Packeta");
+  await button(page, "Change the account", "Packeta").click();
+  await fill(page, "Packeta", { "API password": WRONG });
+  await saveAndCheck(page, "Packeta");
+  await expect(packeta.getByRole("alert")).toContainText("customers can still choose it");
+  await expect(packeta.getByRole("alert")).toContainText("labels will fail");
+  await expect(packeta.getByRole("alert")).toContainText("Correct the account or switch");
+  await expect(packeta.getByText("On", { exact: true })).toBeVisible();
+  await expect(button(page, "Switch off", "Packeta")).toBeVisible();
+  await expect(button(page, "Change the account", "Packeta")).toBeVisible();
+  expect(server.shop.packeta.enabled).toBe(true);
+});
+
+test("a check whose answer is lost shows what is true and saves nothing twice", async ({
+  page,
+}) => {
+  const server = await open(page);
+  const packeta = row(page, "Packeta");
+  server.lose = "POST check";
+  await button(page, "Set up", "Packeta").click();
+  await fill(page, "Packeta", { "API password": GOOD, Sender: "My shop" });
+  await saveAndCheck(page, "Packeta");
+  await expect(packeta.getByRole("alert")).toContainText("connection");
+  await expect(packeta.getByRole("status")).toContainText("accepted the account");
+  await expect(button(page, "Switch on", "Packeta")).toBeVisible();
+  expect(calls(server)).toEqual(["PUT account packeta", "POST check packeta"]);
 });
 
 test("staff without the right see the state from the old address and change nothing", async ({
