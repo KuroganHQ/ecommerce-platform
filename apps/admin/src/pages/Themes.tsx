@@ -353,7 +353,7 @@ export default function Themes() {
         )}
         description={[
           t("themes.publishDesc"),
-          lostSections(nextTokens.data),
+          lostSections(nextTokens),
           bringsOtherLook() && t("look.versionBrings"),
         ]
           .filter(Boolean)

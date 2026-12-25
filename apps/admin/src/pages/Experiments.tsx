@@ -685,7 +685,7 @@ function ExperimentDetail(props: { id: string }) {
                 description={[
                   say(readoutMessage(d(), locale())),
                   promote(e()).body,
-                  lostSections(nextTheme.data),
+                  lostSections(nextTheme),
                   e().status === "running" ? t("experiments.actions.promoteStops") : "",
                 ]
                   .filter(Boolean)

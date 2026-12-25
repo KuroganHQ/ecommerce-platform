@@ -36,8 +36,12 @@ export function sectionsOf(
     .join(" · ");
 }
 
-export function lostSections(theme: Schemas["RevisionDetail"] | undefined): string {
-  if (!theme?.lost_sections.length) return "";
-  const names = theme.lost_sections.map((s) => nameOf(sectionForm(s), contentLocales()));
+export function lostSections(theme: {
+  data?: Schemas["RevisionDetail"];
+  isError: boolean;
+}): string {
+  if (theme.isError) return t("homePage.themeUnchecked");
+  if (!theme.data?.lost_sections.length) return "";
+  const names = theme.data.lost_sections.map((s) => nameOf(sectionForm(s), contentLocales()));
   return t("homePage.themeDrops", { sections: names.join(", ") });
 }

@@ -28,7 +28,7 @@ interface Shop {
   products?: string[];
   missing?: (page: Content) => { section: string; locale: string }[];
   versions?: object[];
-  lost?: Section[];
+  lost?: Section[] | "unknown";
   saves: (Content & { revision: Revision })[];
   refuse?: (page: Content) => { status: number; code: string; field?: string } | undefined;
   hold?: Promise<void>;
@@ -195,6 +195,7 @@ async function open(page: Page, shops: Shop[]) {
         return json({ items: [version(1, "published", true), version(2, "ready", false)] });
       case `GET /themes/revisions/${THEMES[0]}`:
       case `GET /themes/revisions/${THEMES[1]}`:
+        if (s.lost === "unknown") return refuse(route, 500, "internal");
         return json({
           revision: version(2, "ready", false),
           checks: {},
@@ -990,4 +991,38 @@ test("whoever puts a theme version live hears which sections it drops", async ({
   await button(page, "Publish").first().click();
   await expect(dialog.getByRole("button", { name: "Publish" })).toBeEnabled();
   await expect(dialog).not.toContainText("does not show these sections");
+});
+
+test("a dialog that cannot learn which sections a version drops says so", async ({ page }) => {
+  const s = shop("Demo");
+  s.lost = [{ id: "for-you", type: "for_you" }];
+  const unknown =
+    "It could not be checked whether this version shows all sections of your home page.";
+  const dialog = page.getByRole("dialog");
+  const theme = async () => {
+    await button(page, "Publish").first().click();
+    await expect(dialog.getByRole("button", { name: "Publish" })).toBeEnabled({ timeout: 15_000 });
+  };
+  await open(page, [s]);
+  await page.goto("/themes");
+  await theme();
+  await expect(dialog).toContainText("Picked for you");
+  await expect(dialog).not.toContainText(unknown);
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await expect(dialog).toHaveCount(0);
+
+  s.lost = "unknown";
+  await theme();
+  await expect(dialog).toContainText(unknown);
+  await expect(dialog, "the answer from before may be wrong now").not.toContainText(
+    "Picked for you",
+  );
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+
+  await page.goto(`/experiments/${TEST}`);
+  await button(page, "Publish version 2 for everyone").click();
+  await expect(dialog).toContainText(unknown, { timeout: 15_000 });
+  await expect(
+    dialog.getByRole("button", { name: "Publish version 2 for everyone" }),
+  ).toBeEnabled();
 });
