@@ -25,6 +25,7 @@ mod gls;
 mod gls_points;
 mod home;
 mod http;
+mod inpost;
 mod insights;
 mod look;
 mod manual_orders;

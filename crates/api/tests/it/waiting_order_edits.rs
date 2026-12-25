@@ -169,7 +169,8 @@ impl Ctx {
 
     async fn label(&self, id: Uuid) -> Result<(), platform::Error> {
         let nowhere = || "http://127.0.0.1:1/x".to_owned();
-        let carriers = Carriers::new(nowhere(), nowhere(), nowhere(), nowhere(), None).unwrap();
+        let carriers =
+            Carriers::new(nowhere(), nowhere(), nowhere(), nowhere(), nowhere(), None).unwrap();
         let (db, tenant) = (&self.pay.runtime, self.pay.shop.tenant);
         let storage = testkit::memory_storage();
         fulfillment::create_label(

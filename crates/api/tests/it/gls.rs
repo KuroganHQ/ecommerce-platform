@@ -155,7 +155,7 @@ fn account() -> Value {
 fn carriers(url: &str) -> Carriers {
     let key = Some(Arc::new(SecretBox::new(&[5; 32])));
     let gls = format!("{url}/COUNTRY");
-    Carriers::new(url.into(), url.into(), url.into(), gls, key).unwrap()
+    Carriers::new(url.into(), url.into(), url.into(), gls, url.into(), key).unwrap()
 }
 
 async fn setup(db: PgPool) -> Ctx {
@@ -401,8 +401,15 @@ async fn a_check_tells_a_refused_login_from_a_silent_gls(db: PgPool) {
     let nowhere = || "http://127.0.0.1:1".to_owned();
     let secrets = Some(Arc::new(SecretBox::new(&[5; 32])));
     c.phone.s.carriers = Some(
-        commerce::carriers::Carriers::new(nowhere(), nowhere(), nowhere(), nowhere(), secrets)
-            .unwrap(),
+        commerce::carriers::Carriers::new(
+            nowhere(),
+            nowhere(),
+            nowhere(),
+            nowhere(),
+            nowhere(),
+            secrets,
+        )
+        .unwrap(),
     );
     assert_eq!(c.ok(check()).await["check"]["result"], "unreachable");
     for (field, value) in [

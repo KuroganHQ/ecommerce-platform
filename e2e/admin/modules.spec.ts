@@ -6,7 +6,7 @@ type Result = "passed" | "refused" | "unreachable";
 type Field = {
   key: string;
   group?: string;
-  kind: "text" | "password" | "country";
+  kind: "text" | "password" | "country" | "parcel_size";
   secret: boolean;
   required: boolean;
   min_length: number;
@@ -119,6 +119,16 @@ const newShop = () => ({
       { ...sender, key: "username" },
       secret("password", "password", 1, 100),
       sender,
+    ],
+  }),
+  inpost: carrier("inpost", {
+    services: ["inpost_address"],
+    countries: ["PL"],
+    currencies: ["PLN"],
+    fields: [
+      { ...sender, key: "organization_id" },
+      secret("token", "password", 1, 1800),
+      { ...sender, key: "parcel_size", kind: "parcel_size", max_length: 1 },
     ],
   }),
   stripe: payment("stripe", true, true),
@@ -403,6 +413,27 @@ test("GLS is set up by keyboard, its country is chosen from a list", async ({ pa
         sender_label: "My shop",
       },
     },
+  });
+});
+
+test("InPost is set up by keyboard, with the usual size of a parcel", async ({ page }) => {
+  const server = await open(page);
+  await expect(row(page, "InPost")).toContainText("Poland");
+  await button(page, "Set up", "InPost").press("Enter");
+  await expect(row(page, "InPost").getByLabel("Organization number")).toBeFocused();
+  await page.keyboard.type("1001");
+  await page.keyboard.press("Tab");
+  await page.keyboard.type("secret");
+  await page.keyboard.press("Tab");
+  await page.keyboard.type("B");
+  await expect(row(page, "InPost").getByLabel("Usual parcel size")).toHaveValue("B");
+  await expectAccessible(page, "form with a parcel size");
+  await saveAndCheck(page, "InPost");
+  await expect(button(page, "Switch on", "InPost")).toBeFocused();
+  expect(server.calls.at(-2)).toEqual({
+    shop: "a",
+    call: "PUT account inpost",
+    body: { settings: { organization_id: "1001", token: "secret", parcel_size: "B" } },
   });
 });
 
