@@ -1406,7 +1406,7 @@ impl Seeder<'_> {
     /// WP12: demo Packeta and PPL accounts (the local mocks accept these credentials). Needs
     /// `SECRETS_KEY`; without it the shop simply has no carrier accounts.
     async fn carrier_accounts(&self, tenant_id: Uuid) -> anyhow::Result<()> {
-        use commerce::carriers::{self, CarrierAccountInput, CarrierKind, Carriers};
+        use commerce::carriers::{self, CarrierKind, Carriers};
         let Some(key) = platform::config::OpsConfig::from_env()?.secrets_key else {
             tracing::warn!("SECRETS_KEY not set: the demo shop gets no carrier accounts");
             return Ok(());
@@ -1419,29 +1419,27 @@ impl Seeder<'_> {
             Some(std::sync::Arc::new(platform::crypto::SecretBox::new(&key))),
         )?;
         let mut tx = self.tx(tenant_id).await?;
-        let existing = carriers::accounts(&mut tx).await?;
-        for (kind, input) in [
+        let existing = carriers::states(&mut tx).await?;
+        for (kind, account) in [
             (
                 CarrierKind::Packeta,
-                CarrierAccountInput {
-                    api_password: Some("0123456789abcdef0123456789abcdef".into()),
-                    client_id: None,
-                    client_secret: None,
-                    sender_label: "Demo obchod".into(),
-                },
+                vec![("api_password", "0123456789abcdef0123456789abcdef")],
             ),
             (
                 CarrierKind::Ppl,
-                CarrierAccountInput {
-                    api_password: None,
-                    client_id: Some("demo-ppl".into()),
-                    client_secret: Some("demo-ppl-secret".into()),
-                    sender_label: "Demo obchod".into(),
-                },
+                vec![
+                    ("client_id", "demo-ppl"),
+                    ("client_secret", "demo-ppl-secret"),
+                ],
             ),
         ] {
-            if !existing.iter().any(|a| a.carrier == kind && a.configured) {
-                carriers::configure(&mut tx, &c, ACTOR, kind, input.into_values()).await?;
+            if !existing.contains_key(&kind) {
+                let values = account
+                    .into_iter()
+                    .chain([("sender_label", "Demo obchod")])
+                    .map(|(key, value)| (key.to_owned(), value.to_owned()))
+                    .collect();
+                carriers::configure(&mut tx, &c, ACTOR, kind, values).await?;
             }
         }
         tx.commit().await?;

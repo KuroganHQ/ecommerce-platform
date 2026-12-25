@@ -253,7 +253,11 @@ function MethodRow(props: {
         body: patch,
       }),
     );
-  const refresh = () => qc.invalidateQueries({ queryKey: tenantKey("payment-methods", marketId) });
+  const modules = tenantKey("modules");
+  const refresh = () => {
+    void qc.invalidateQueries({ queryKey: modules });
+    return qc.invalidateQueries({ queryKey: tenantKey("payment-methods", marketId) });
+  };
   const switching = () => tenantKey("payment-method-switch", marketId);
   const saving = useIsMutating(() => ({ mutationKey: switching() }));
   const flip = createMutation(() => ({
@@ -524,6 +528,7 @@ function BankAccountRow(props: { market: Market; editable: boolean }) {
               onSaved={(a) => {
                 qc.setQueryData(key(), a);
                 void qc.invalidateQueries({ queryKey: tenantKey("bank-accounts") });
+                void qc.invalidateQueries({ queryKey: tenantKey("modules") });
                 void qc.invalidateQueries({
                   queryKey: tenantKey("payment-methods", props.market.id),
                 });
@@ -641,6 +646,10 @@ function StripeRow(props: { editable: boolean }) {
   const qc = useQueryClient();
   // A function: the tenant may be chosen after the first render (keys must follow it).
   const key = () => tenantKey("stripe");
+  const reload = () => {
+    void qc.invalidateQueries({ queryKey: key() });
+    void qc.invalidateQueries({ queryKey: tenantKey("modules") });
+  };
   const [params, setParams] = useSearchParams();
   const status = useStripe();
   const onboard = createMutation(() => ({
@@ -651,7 +660,7 @@ function StripeRow(props: { editable: boolean }) {
     onSuccess: (link) => {
       // Stripe-hosted onboarding (or, in simulator mode, this page again).
       if (new URL(link.url, location.href).origin === location.origin) {
-        void qc.invalidateQueries({ queryKey: key() });
+        reload();
         showToast({ title: t("pay.simulated"), closeLabel: t("common.close") });
       } else location.assign(link.url);
     },
@@ -659,7 +668,10 @@ function StripeRow(props: { editable: boolean }) {
   const refresh = createMutation(() => ({
     mutationFn: () =>
       unwrap(api.POST("/admin/v1/payments/stripe/refresh", { params: { header: tenantHeader() } })),
-    onSuccess: (data) => qc.setQueryData(key(), data),
+    onSuccess: (data) => {
+      qc.setQueryData(key(), data);
+      void qc.invalidateQueries({ queryKey: tenantKey("modules") });
+    },
   }));
   const simulate = createMutation(() => ({
     mutationFn: (enabled: boolean) =>
@@ -671,7 +683,7 @@ function StripeRow(props: { editable: boolean }) {
       ),
     onSuccess: () => {
       showToast({ title: t("pay.simulated"), closeLabel: t("common.close") });
-      setTimeout(() => void qc.invalidateQueries({ queryKey: key() }), 3000);
+      setTimeout(reload, 3000);
     },
   }));
   // Back from Stripe-hosted onboarding: read the account state once.

@@ -14,6 +14,7 @@ import { ResetPassword } from "./pages/ResetPassword.tsx";
 const Home = lazy(() => import("./pages/Home.tsx"));
 const Dashboard = lazy(() => import("./pages/Dashboard.tsx"));
 const Products = lazy(() => import("./pages/Products.tsx"));
+const Modules = lazy(() => import("./pages/Modules.tsx"));
 const NewProduct = lazy(() => import("./pages/NewProduct.tsx"));
 const ProductEditor = lazy(() => import("./pages/ProductEditor.tsx"));
 const Categories = lazy(() => import("./pages/Categories.tsx"));
@@ -50,7 +51,6 @@ const BankTransactions = lazy(() => import("./pages/BankTransactions.tsx"));
 const Orders = lazy(() => import("./pages/Orders.tsx"));
 const NewOrder = lazy(() => import("./pages/NewOrder.tsx"));
 const Withdrawals = lazy(() => import("./pages/Withdrawals.tsx"));
-const Carriers = lazy(() => import("./pages/Carriers.tsx"));
 const OrderDetail = lazy(() => import("./pages/OrderDetail.tsx"));
 const AiSettings = lazy(() => import("./pages/AiSettings.tsx"));
 const Webhooks = lazy(() => import("./pages/Webhooks.tsx"));
@@ -168,7 +168,11 @@ export function App() {
           <Route path="/customers" component={Customers} />
           <Route path="/customers/:id" component={CustomerDetail} />
           <Route path="/withdrawals" component={Withdrawals} />
-          <Route path="/settings/carriers" component={Carriers} />
+          <Route path="/settings/modules" component={Modules} />
+          <Route
+            path="/settings/carriers"
+            component={() => <Navigate href="/settings/modules" />}
+          />
           <Route path="/orders/:id" component={OrderDetail} />
           <Route path="/payments/exceptions" component={PaymentExceptions} />
           <Route path="/payments/bank" component={BankTransactions} />

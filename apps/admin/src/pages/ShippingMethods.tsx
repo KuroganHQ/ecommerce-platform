@@ -8,18 +8,22 @@ import {
   ConfirmDialog,
   Dialog,
   EmptyState,
+  linkClass,
   SelectField,
   showToast,
   TextField,
 } from "@platform/ui";
+import { A } from "@solidjs/router";
 import { createMutation, useQueryClient } from "@tanstack/solid-query";
 import { createSignal, createUniqueId, For, Index, Show } from "solid-js";
 import { ApiProblem, MarketSettings, TranslationFields } from "../components/CheckoutSettings.tsx";
 import { PageHeader, QueryState, Th, tableClass, tdClass } from "../components/Page.tsx";
 import { RowButton, RowMenu } from "../components/Row.tsx";
+import { en } from "../i18n/en.ts";
 import { locale, t } from "../i18n/index.ts";
 import { api, type Schemas, submission, tenantHeader, unwrap } from "../lib/api.ts";
 import { tenantKey, useMembership } from "../lib/me.ts";
+import { nameOf as moduleName, useModules } from "../lib/modules.ts";
 import { formatMoney } from "../lib/money.ts";
 import { useMarkets, useShippingMethods } from "../lib/queries.ts";
 import {
@@ -31,7 +35,7 @@ import {
   shippingInput,
 } from "../lib/shipping-form.ts";
 
-const carriers: Schemas["Carrier"][] = ["packeta_pickup", "packeta_home", "ppl", "personal_pickup"];
+const carriers = Object.keys(en.carriers) as Schemas["Carrier"][];
 type Market = Schemas["Market"];
 type Method = Schemas["ShippingMethod"];
 type Target = Method | "new";
@@ -81,10 +85,15 @@ export default function ShippingMethods() {
   );
 }
 
-const State = (props: { active: boolean }) => (
-  <Badge tone={props.active ? "success" : "neutral"}>
-    {t(props.active ? "shipping.offered" : "shipping.notOffered")}
-  </Badge>
+const STATES = {
+  offered: { tone: "success", label: "shipping.offered" },
+  notOffered: { tone: "neutral", label: "shipping.notOffered" },
+  loading: { tone: "neutral", label: "common.loading" },
+  notKnown: { tone: "warning", label: "modules.notKnown" },
+} as const;
+
+const State = (props: { of: keyof typeof STATES }) => (
+  <Badge tone={STATES[props.of].tone}>{t(STATES[props.of].label)}</Badge>
 );
 
 function Methods(props: { market: Market; onEdit: (m: Method) => void }) {
@@ -92,6 +101,16 @@ function Methods(props: { market: Market; onEdit: (m: Method) => void }) {
   const { can } = useMembership();
   const key = tenantKey("shipping-methods", props.market.id);
   const methods = useShippingMethods(props.market.id);
+  const modules = useModules();
+  const switchedOff = (m: Method) =>
+    m.active
+      ? modules.data?.items.find((module) => module.services.includes(m.carrier) && !module.enabled)
+      : undefined;
+  const stateOf = (m: Method) => {
+    if (!m.active || switchedOff(m)) return "notOffered";
+    if (modules.data || m.carrier === "personal_pickup") return "offered";
+    return modules.isError ? "notKnown" : "loading";
+  };
   const [deleting, setDeleting] = createSignal<Method>();
   const money = (n: number) => formatMoney(n, props.market.currency, locale());
   const fee = (n: number) => (n === 0 ? t("shipping.free") : money(n));
@@ -155,6 +174,16 @@ function Methods(props: { market: Market; onEdit: (m: Method) => void }) {
       <div class="mb-4 empty:hidden">
         <ApiProblem error={remove.error} />
       </div>
+      <Show when={modules.isError && !modules.data}>
+        <Alert
+          class="mb-4"
+          tone="warning"
+          live
+          actions={<Button onClick={() => modules.refetch()}>{t("common.retry")}</Button>}
+        >
+          {t("modules.notRead")}
+        </Alert>
+      </Show>
       <QueryState query={methods}>
         {(data) => (
           <Show
@@ -195,18 +224,31 @@ function Methods(props: { market: Market; onEdit: (m: Method) => void }) {
                             <p class="text-xs text-muted-foreground">
                               {t(`carriers.${m.carrier}`)}
                             </p>
+                            <Show when={switchedOff(m)}>
+                              {(module) => (
+                                <p class="mt-1 text-sm text-warning-700">
+                                  {t("modules.methodOff", { carrier: moduleName(module()) })}{" "}
+                                  <A
+                                    class={`relative z-10 ${linkClass}`}
+                                    href={`/settings/modules#module-${module().key}`}
+                                  >
+                                    {t("modules.toCarrier", { carrier: moduleName(module()) })}
+                                  </A>
+                                </p>
+                              )}
+                            </Show>
                             <div class="figures mt-1 @2xl:hidden">
                               <Price of={m} />
                             </div>
                             <div class="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground @2xl:hidden">
-                              <State active={m.active} />
+                              <State of={stateOf(m)} />
                               <span class="figures">
                                 {m.cod_allowed ? cod(m) : t("shipping.codUnavailable")}
                               </span>
                             </div>
                           </td>
                           <td class={`${tdClass} ${wide}`}>
-                            <State active={m.active} />
+                            <State of={stateOf(m)} />
                           </td>
                           <td class={`${tdClass} figures text-right ${wide}`}>
                             {m.cod_allowed ? codFee(m) : t("shipping.noCod")}

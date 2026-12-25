@@ -769,22 +769,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/admin/v1/carriers": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["list_carriers"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/admin/v1/carriers/{carrier}": {
         parameters: {
             query?: never;
@@ -793,12 +777,7 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        /**
-         * Stores a carrier's API credentials (sealed; never returned). Admin with a fresh login.
-         *     Packeta: `api_password`; PPL: `client_id` + `client_secret`. A carrier that is off is checked
-         *     with the stored account and switched on when it passes.
-         */
-        put: operations["put_carrier"];
+        put?: never;
         post?: never;
         delete: operations["delete_carrier"];
         options?: never;
@@ -7263,31 +7242,6 @@ export interface components {
         };
         /** @enum {string} */
         Carrier: "packeta_pickup" | "packeta_home" | "ppl" | "personal_pickup";
-        CarrierAccount: {
-            carrier: components["schemas"]["CarrierKind"];
-            configured: boolean;
-            /**
-             * Format: date-time
-             * @description The newest label the carrier made with these credentials; absent until the first one.
-             */
-            last_label_at?: string | null;
-            /** @description Packeta: the public widget/API key (first 16 characters of the API password). */
-            public_key?: string | null;
-            /** @description The sender name on labels (Packeta `eshop`). */
-            sender_label?: string | null;
-            /** Format: date-time */
-            updated_at?: string | null;
-        };
-        /** @description Credentials to store. Packeta: `api_password`; PPL: `client_id` + `client_secret`. */
-        CarrierAccountInput: {
-            api_password?: string | null;
-            client_id?: string | null;
-            client_secret?: string | null;
-            sender_label: string;
-        };
-        CarrierAccountList: {
-            items: components["schemas"]["CarrierAccount"][];
-        };
         /** @enum {string} */
         CarrierKind: "packeta" | "ppl";
         CarrierMark: {
@@ -15083,89 +15037,6 @@ export interface operations {
                 };
             };
             404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-        };
-    };
-    list_carriers: {
-        parameters: {
-            query?: never;
-            header: {
-                /** @description The tenant to act in; the caller must be a member. */
-                "X-Tenant-Id": string;
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["CarrierAccountList"];
-                };
-            };
-        };
-    };
-    put_carrier: {
-        parameters: {
-            query?: never;
-            header: {
-                /** @description The tenant to act in; the caller must be a member. */
-                "X-Tenant-Id": string;
-            };
-            path: {
-                carrier: components["schemas"]["CarrierKind"];
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["CarrierAccountInput"];
-            };
-        };
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["CarrierAccount"];
-                };
-            };
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-            /** @description carrier_account_unreachable (saved, but off) */
-            409: {
                 headers: {
                     [name: string]: unknown;
                 };

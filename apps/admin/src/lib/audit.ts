@@ -1,6 +1,7 @@
 import { contentLocales, formatDateTime, languageInText, plural, t } from "../i18n/index.ts";
 import type { Schemas } from "./api.ts";
 import { emailName } from "./emails.ts";
+import { carrierName } from "./modules.ts";
 import { fromLocalInput } from "./money.ts";
 
 type Entry = Schemas["AuditEntry"];
@@ -44,7 +45,7 @@ const LIST_PAGES: Record<string, string> = {
   bank_account: "/settings/payments",
   brand: "/settings/brand",
   bank_transaction: "/payments/bank",
-  carrier_account: "/settings/carriers",
+  carrier_account: "/settings/modules",
   category: "/categories",
   checkout_origin: "/settings/checkout-origins",
   collection: "/collections",
@@ -124,10 +125,8 @@ function nameInChange(e: Entry): string | undefined {
     }
     case "import_run":
       return SOURCES[String(diff.source)] ?? text(diff.url);
-    case "carrier_account": {
-      const carrier = pick(["packeta", "ppl"], id);
-      return carrier && t(`fulfillment.name_${carrier}`);
-    }
+    case "carrier_account":
+      return carrierName(id);
     case "theme_revision":
       return typeof diff.number === "number"
         ? t("audit.version", { number: diff.number })

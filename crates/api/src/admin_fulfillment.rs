@@ -13,7 +13,7 @@ use axum::extract::rejection::{PathRejection, QueryRejection};
 use axum::extract::{Path, Query, State};
 use axum::http::{HeaderMap, StatusCode, header};
 use axum::response::{IntoResponse, Response};
-use commerce::carriers::{self, CarrierAccount, CarrierAccountInput, CarrierKind, CheckResult};
+use commerce::carriers::{self, CarrierKind};
 use commerce::checkout::CheckoutAddress;
 use commerce::documents::{self, DocumentInput, GeneratedDocument};
 use commerce::fulfillment::{self, LabelInput, ShipmentView};
@@ -38,8 +38,7 @@ use crate::auth::TenantStaff;
 
 pub fn routes() -> OpenApiRouter<AppState> {
     OpenApiRouter::new()
-        .routes(routes!(list_carriers))
-        .routes(routes!(put_carrier, delete_carrier))
+        .routes(routes!(delete_carrier))
         .routes(routes!(start_processing))
         .routes(routes!(create_label, cancel_label))
         .routes(routes!(label_url))
@@ -75,97 +74,6 @@ pub(crate) fn carriers_of(s: &AppState) -> Result<&carriers::Carriers, Error> {
 
 // ---------------------------------------------------------------------------------------
 // Carrier accounts
-
-#[derive(Serialize, ToSchema)]
-pub struct CarrierAccountList {
-    pub items: Vec<CarrierAccount>,
-}
-
-#[utoipa::path(
-    get,
-    path = "/admin/v1/carriers",
-    tag = "fulfillment",
-    security(("staff_jwt" = [])),
-    params(TenantHeader),
-    responses((status = 200, body = CarrierAccountList))
-)]
-async fn list_carriers(
-    staff: TenantStaff,
-    State(s): State<AppState>,
-) -> Result<Json<CarrierAccountList>, Error> {
-    let items = in_tx(&s, staff.tenant_id, async |tx| carriers::accounts(tx).await).await?;
-    Ok(Json(CarrierAccountList { items }))
-}
-
-/// Stores a carrier's API credentials (sealed; never returned). Admin with a fresh login.
-/// Packeta: `api_password`; PPL: `client_id` + `client_secret`. A carrier that is off is checked
-/// with the stored account and switched on when it passes.
-#[utoipa::path(
-    put,
-    path = "/admin/v1/carriers/{carrier}",
-    tag = "fulfillment",
-    security(("staff_jwt" = [])),
-    params(TenantHeader, ("carrier" = CarrierKind, Path)),
-    request_body = CarrierAccountInput,
-    responses(
-        (status = 200, body = CarrierAccount),
-        (status = 401, body = platform::Problem, content_type = "application/problem+json"),
-        (status = 403, body = platform::Problem, content_type = "application/problem+json"),
-        (status = 409, description = "carrier_account_unreachable (saved, but off)", body = platform::Problem, content_type = "application/problem+json"),
-        (status = 422, body = platform::Problem, content_type = "application/problem+json"),
-    )
-)]
-async fn put_carrier(
-    staff: TenantStaff,
-    State(s): State<AppState>,
-    path: Result<Path<CarrierKind>, PathRejection>,
-    body: Bytes,
-) -> Result<Json<CarrierAccount>, Error> {
-    staff.require(Role::Admin)?;
-    staff.require_fresh_auth()?;
-    let Path(carrier) = path.map_err(|_| Error::NotFound)?;
-    let input: CarrierAccountInput = parse_json(&body)?;
-    let c = carriers_of(&s)?;
-    let actor = &staff.user.user_id;
-    let on = in_tx(&s, staff.tenant_id, async |tx| {
-        carriers::configure(tx, c, actor, carrier, input.into_values()).await?;
-        Ok(carriers::enabled(tx).await?.contains(&carrier))
-    })
-    .await?;
-    if !on {
-        match carriers::check(&s.db, c, staff.tenant_id, carrier).await? {
-            CheckResult::Passed => {}
-            CheckResult::Refused => {
-                return Err(Error::Validation {
-                    code: "carrier_account_refused",
-                    detail: "The account is saved, but the carrier is switched off: it does not \
-                             accept these credentials."
-                        .into(),
-                });
-            }
-            CheckResult::Unreachable => {
-                return Err(Error::Conflict {
-                    code: "carrier_account_unreachable",
-                    detail: "The account is saved, but the carrier is switched off: it could not \
-                             be reached for a check. Save again later."
-                        .into(),
-                });
-            }
-        }
-    }
-    in_tx(&s, staff.tenant_id, async |tx| {
-        if !on {
-            carriers::set_enabled(tx, actor, carrier, true).await?;
-        }
-        carriers::accounts(tx)
-            .await?
-            .into_iter()
-            .find(|a| a.carrier == carrier)
-            .ok_or(Error::NotFound)
-    })
-    .await
-    .map(Json)
-}
 
 #[utoipa::path(
     delete,
