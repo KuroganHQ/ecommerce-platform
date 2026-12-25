@@ -12,9 +12,10 @@ use utoipa::ToSchema;
 use uuid::Uuid;
 
 use crate::audit;
-use crate::carriers::{self, CarrierKind};
+use crate::carriers::CarrierKind;
 use crate::catalog::{I18n, check_i18n};
 use crate::markets::invalid;
+use crate::modules::accounts;
 use crate::tax;
 
 /// Upper bound for a fee (10^8 minor units).
@@ -296,14 +297,15 @@ pub async fn offered(
     market_id: Uuid,
     country: Option<&str>,
 ) -> Result<Vec<ShippingMethod>, Error> {
-    let on = carriers::enabled(tx).await?;
+    let on = accounts::enabled(tx).await?;
     Ok(list(tx, Some(market_id))
         .await?
         .into_iter()
         .filter(|m| {
             m.active
-                && CarrierKind::of(m.carrier)
-                    .is_none_or(|c| on.contains(&c) && country.is_none_or(|to| c.delivers_to(to)))
+                && CarrierKind::of(m.carrier).is_none_or(|c| {
+                    on.contains(&c.into()) && country.is_none_or(|to| c.delivers_to(to))
+                })
         })
         .collect())
 }

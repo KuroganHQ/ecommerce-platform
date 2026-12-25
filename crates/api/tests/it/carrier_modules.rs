@@ -14,9 +14,9 @@ use crate::manual_orders;
 const GOOD: &str = "0123456789abcdef0123456789abcdef";
 const WRONG: &str = "ffffffffffffffffffffffffffffffff";
 
-struct Ctx {
-    s: api::AppState,
-    shop: Shop,
+pub(crate) struct Ctx {
+    pub(crate) s: api::AppState,
+    pub(crate) shop: Shop,
     owner: String,
     _jwks: Jwks,
 }
@@ -80,12 +80,12 @@ fn account(password: &str) -> Value {
     json!({"api_password": password, "sender_label": "Demo"})
 }
 
-fn code(answer: &(StatusCode, Value)) -> (u16, &str) {
+pub(crate) fn code(answer: &(StatusCode, Value)) -> (u16, &str) {
     let (status, body) = answer;
     (status.as_u16(), body["code"].as_str().unwrap_or_default())
 }
 
-async fn setup(db: PgPool) -> Ctx {
+pub(crate) async fn setup(db: PgPool) -> Ctx {
     let jwks = jwks_server(json!([jwk("a", X_A)])).await;
     let runtime = testkit::runtime_pool(&db, 4).await;
     let shop = testkit::storefront::shop(&runtime, "modules").await;
@@ -99,14 +99,14 @@ async fn setup(db: PgPool) -> Ctx {
         _jwks: jwks,
     };
     for carrier in ["packeta", "ppl"] {
-        let path = format!("/admin/v1/carriers/{carrier}");
+        let path = format!("/admin/v1/modules/{carrier}/account");
         assert_eq!(c.admin(Call::delete(&path)).await.0, StatusCode::NO_CONTENT);
     }
     c
 }
 
 impl Ctx {
-    async fn admin(&self, call: Call<'_>) -> (StatusCode, Value) {
+    pub(crate) async fn admin(&self, call: Call<'_>) -> (StatusCode, Value) {
         let (status, body, _) = call
             .token(&self.owner)
             .tenant(self.shop.tenant)
@@ -115,27 +115,39 @@ impl Ctx {
         (status, body)
     }
 
-    async fn module(&self, key: &str) -> Value {
+    pub(crate) async fn module(&self, key: &str) -> Value {
         let (status, body) = self.admin(Call::get("/admin/v1/modules")).await;
         assert_eq!(status, StatusCode::OK, "{body}");
         let items = body["items"].as_array().unwrap();
         items.iter().find(|m| m["key"] == key).unwrap().clone()
     }
 
-    async fn save(&self, carrier: &str, settings: Value) -> (StatusCode, Value) {
+    /// A save from a form that was opened when the account had this version.
+    pub(crate) async fn save_from(
+        &self,
+        carrier: &str,
+        settings: Value,
+        version: &Value,
+    ) -> (StatusCode, Value) {
+        let path = format!("/admin/v1/modules/{carrier}/account");
+        let body = json!({"settings": settings, "account_version": version});
+        self.admin(Call::put(&path, body)).await
+    }
+
+    pub(crate) async fn save(&self, carrier: &str, settings: Value) -> (StatusCode, Value) {
         let path = format!("/admin/v1/modules/{carrier}/account");
         self.admin(Call::put(&path, json!({ "settings": settings })))
             .await
     }
 
-    async fn check(&self, carrier: &str) -> Value {
+    pub(crate) async fn check(&self, carrier: &str) -> Value {
         let path = format!("/admin/v1/modules/{carrier}/check");
         let (status, body) = self.admin(Call::post(&path, json!({}))).await;
         assert_eq!(status, StatusCode::OK, "{body}");
         body["check"].clone()
     }
 
-    async fn switch(&self, carrier: &str, on: bool) -> (StatusCode, Value) {
+    pub(crate) async fn switch(&self, carrier: &str, on: bool) -> (StatusCode, Value) {
         let path = format!("/admin/v1/modules/{carrier}/enabled");
         self.admin(Call::put(&path, json!({ "enabled": on }))).await
     }
@@ -354,6 +366,40 @@ async fn only_an_admin_with_a_fresh_login_changes_carriers_of_their_own_shop(db:
         assert_eq!(m["check"], Value::Null);
         assert_eq!(m["enabled"], m["group"] == "delivery", "as before");
     }
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn payu_stands_among_the_payment_methods_with_its_fields_by_currency(db: PgPool) {
+    let c = setup(db).await;
+    let (_, list) = c.admin(Call::get("/admin/v1/modules")).await;
+    let items = list["items"].as_array().unwrap();
+    let payu = items.iter().find(|m| m["key"] == "payu");
+    let payu = payu.expect("PayU is a module");
+    assert_eq!(payu["group"], "payment");
+    assert_eq!(payu["countries"], json!(["SK", "CZ", "PL"]));
+    assert_eq!(payu["currencies"], json!(["EUR", "CZK", "PLN"]));
+    let fields: Vec<_> = payu["fields"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|f| {
+            let text = |name: &str| f[name].as_str().unwrap();
+            (text("group"), text("key"), f["secret"] == json!(true))
+        })
+        .collect();
+    assert_eq!(
+        fields[..3],
+        [
+            ("EUR", "eur_pos_id", false),
+            ("EUR", "eur_client_secret", true),
+            ("EUR", "eur_second_key", true),
+        ]
+    );
+    assert_eq!((fields.len(), fields[8].0), (9, "PLN"));
+    assert_eq!(
+        (&payu["set_up"], &payu["enabled"]),
+        (&json!(false), &json!(false))
+    );
 }
 
 #[sqlx::test(migrations = "../../migrations")]
@@ -612,10 +658,10 @@ async fn disconnecting_while_somebody_switches_on_leaves_the_carrier_off(db: PgP
     c.check("packeta").await;
     let mut switching = c.session().await;
     let packeta = commerce::carriers::CarrierKind::Packeta;
-    commerce::carriers::set_enabled(&mut switching, "a", packeta, true)
+    commerce::modules::accounts::set_enabled(&mut switching, "a", packeta, true)
         .await
         .unwrap();
-    let disconnect = c.admin(Call::delete("/admin/v1/carriers/packeta"));
+    let disconnect = c.admin(Call::delete("/admin/v1/modules/packeta/account"));
     let (status, _) = c.during(switching, disconnect).await;
     assert_eq!(status, StatusCode::NO_CONTENT);
     let packeta = c.module("packeta").await;
@@ -633,16 +679,23 @@ async fn a_save_without_secrets_never_brings_replaced_or_removed_ones_back(db: P
     let renamed = || json!({"api_password": "", "sender_label": "Renamed"});
     c.save("packeta", account(WRONG)).await;
     let mut replacing = c.session().await;
-    commerce::carriers::configure(&mut replacing, carriers, "a", packeta, values(GOOD))
-        .await
-        .unwrap();
+    commerce::modules::accounts::configure(
+        &mut replacing,
+        carriers,
+        "a",
+        packeta,
+        None,
+        values(GOOD),
+    )
+    .await
+    .unwrap();
     let (status, saved) = c.during(replacing, c.save("packeta", renamed())).await;
     assert_eq!(status, StatusCode::OK, "{saved}");
     assert_eq!(saved["settings"], json!({"sender_label": "Renamed"}));
     assert_eq!(c.check("packeta").await["result"], "passed");
 
     let mut removing = c.session().await;
-    commerce::carriers::remove(&mut removing, "a", packeta)
+    commerce::modules::accounts::remove(&mut removing, "a", packeta)
         .await
         .unwrap();
     let answer = c.during(removing, c.save("packeta", renamed())).await;

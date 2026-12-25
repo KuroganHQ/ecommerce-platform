@@ -1,13 +1,18 @@
+pub mod accounts;
+
 use std::collections::BTreeMap;
 
+use chrono::{DateTime, Utc};
 use platform::Error;
 use platform::db::TenantTx;
 use serde::Serialize;
 use utoipa::ToSchema;
 
-use crate::carriers::{self, AccountCheck, CarrierKind, Carriers, Field};
+use accounts::AccountCheck;
+
+use crate::carriers::{CarrierKind, Carriers, Field, Module};
 use crate::money::Currency;
-use crate::payments::{self, MethodKind, Payments};
+use crate::payments::{self, MethodKind, Payments, payu};
 use crate::tax::EU_COUNTRIES;
 
 const PAYMENT_CURRENCIES: &[Currency] = &[
@@ -25,6 +30,47 @@ const PAYMENTS: [MethodKind; 3] = [
     MethodKind::BankTransfer,
     MethodKind::Cod,
 ];
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum ModuleKind {
+    Carrier(CarrierKind),
+    Payu,
+}
+
+impl From<CarrierKind> for ModuleKind {
+    fn from(carrier: CarrierKind) -> Self {
+        Self::Carrier(carrier)
+    }
+}
+
+impl ModuleKind {
+    pub fn all() -> impl Iterator<Item = Self> {
+        let carriers = CarrierKind::ALL.into_iter().map(Self::Carrier);
+        carriers.chain([Self::Payu])
+    }
+
+    pub fn module(self) -> &'static Module {
+        match self {
+            Self::Carrier(carrier) => carrier.module(),
+            Self::Payu => &payu::MODULE,
+        }
+    }
+
+    fn group(self) -> ModuleGroup {
+        match self {
+            Self::Carrier(_) => ModuleGroup::Delivery,
+            Self::Payu => ModuleGroup::Payment,
+        }
+    }
+
+    pub fn as_str(self) -> &'static str {
+        self.module().key
+    }
+
+    pub fn parse(key: &str) -> Option<Self> {
+        Self::all().find(|kind| kind.as_str() == key)
+    }
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
@@ -55,6 +101,8 @@ pub struct ModuleState {
     /// Whether the shop has it switched on. Cash on delivery can be on while no offered shipping
     /// method allows it.
     pub enabled: bool,
+    /// The version of the stored account, for the next save. A check does not change it.
+    pub account_version: Option<DateTime<Utc>>,
     /// The stored values of the fields that are not secret.
     pub settings: BTreeMap<String, String>,
 }
@@ -65,16 +113,16 @@ pub async fn list(
     carriers: Option<&Carriers>,
 ) -> Result<Vec<ModuleState>, Error> {
     let mut out = payment_modules(tx, payments).await?;
-    let mut states = carriers::states(tx, carriers).await?;
-    let on = carriers::enabled(tx).await?;
-    for carrier in CarrierKind::ALL {
-        let module = carrier.module();
-        let state = states.remove(&carrier);
+    let mut states = accounts::states(tx, carriers).await?;
+    let on = accounts::enabled(tx).await?;
+    for kind in ModuleKind::all() {
+        let module = kind.module();
+        let state = states.remove(&kind);
         let set_up = state.is_some();
-        let (check, settings) = state.unwrap_or_default();
+        let (account_version, check, settings) = state.unwrap_or_default();
         out.push(ModuleState {
             key: module.key,
-            group: ModuleGroup::Delivery,
+            group: kind.group(),
             services: module.services.iter().map(|s| s.as_str()).collect(),
             countries: module.countries,
             currencies: module.currencies,
@@ -83,7 +131,8 @@ pub async fn list(
             test_mode: module.test_mode,
             set_up,
             check,
-            enabled: on.contains(&carrier),
+            enabled: on.contains(&kind),
+            account_version,
             settings,
         });
     }
@@ -113,21 +162,22 @@ async fn payment_modules(
             set_up: of(kind).any(|m| m.available),
             check: None,
             enabled: of(kind).any(|m| m.available && m.enabled),
+            account_version: None,
             settings: BTreeMap::new(),
         })
         .collect())
 }
 
-pub async fn carrier(
+pub async fn one(
     tx: &mut TenantTx,
     payments: &Payments,
     carriers: Option<&Carriers>,
-    carrier: CarrierKind,
+    kind: ModuleKind,
 ) -> Result<ModuleState, Error> {
     list(tx, payments, carriers)
         .await?
         .into_iter()
-        .find(|m| m.key == carrier.as_str())
+        .find(|m| m.key == kind.as_str())
         .ok_or(Error::NotFound)
 }
 
@@ -149,14 +199,18 @@ mod tests {
                 "{name}.{key}: no text in apps/admin/src/i18n"
             );
         };
-        for carrier in CarrierKind::ALL {
-            let module = carrier.module();
+        for kind in ModuleKind::all() {
+            let module = kind.module();
             for part in ["name", "about"] {
                 expect("modules", &format!("{}_{part}", module.key));
             }
             for field in module.fields {
-                expect("modules", &format!("{}_{}_label", module.key, field.key));
-                expect("modules", &format!("{}_{}_help", module.key, field.key));
+                let group = field.group.map(|c| c.code().to_lowercase() + "_");
+                let part = field
+                    .key
+                    .trim_start_matches(group.as_deref().unwrap_or_default());
+                expect("modules", &format!("{}_{part}_label", module.key));
+                expect("modules", &format!("{}_{part}_help", module.key));
             }
             for service in module.services {
                 expect("carriers", service.as_str());

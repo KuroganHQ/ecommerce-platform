@@ -25,12 +25,17 @@ export const useStripe = () =>
 const text = (key: string) => t(key as TextKey);
 
 export const carrierName = (key: string) => text(`modules.${key}_name`);
+export const hasAccount = (m: Module) => m.fields.length > 0;
 export const nameOf = (m: Module) =>
-  m.group === "payment" ? text(`paymentKinds.${m.key}`) : carrierName(m.key);
+  hasAccount(m) ? carrierName(m.key) : text(`paymentKinds.${m.key}`);
 export const aboutOf = (m: Module) =>
-  text(m.group === "payment" ? `payments.about_${m.key}` : `modules.${m.key}_about`);
-export const labelOf = (m: Module, f: Field) => text(`modules.${m.key}_${f.key}_label`);
-export const helpOf = (m: Module, f: Field) => text(`modules.${m.key}_${f.key}_help`);
+  text(hasAccount(m) ? `modules.${m.key}_about` : `payments.about_${m.key}`);
+const partOf = (f: Field) => (f.group ? f.key.slice(f.group.length + 1) : f.key);
+export const labelOf = (m: Module, f: Field) => text(`modules.${m.key}_${partOf(f)}_label`);
+export const helpOf = (m: Module, f: Field) => text(`modules.${m.key}_${partOf(f)}_help`);
+
+export const say = (m: Module, key: string, params?: Record<string, string>) =>
+  t((m.group === "payment" ? `modules.pay_${key}` : `modules.${key}`) as TextKey, params);
 
 export function badges(m: Module): { tone: Tone; label: string }[] {
   const on = { tone: "success", label: t("modules.on") } as const;
@@ -60,11 +65,48 @@ export function otherSteps(m: Module): Action[] {
   return possible.filter((action) => action !== nextStep(m));
 }
 
-export const keepsStored = (m: Module, f: Field) => f.secret && m.set_up;
+type Values = Record<string, string>;
+const valueIn = (values: Values, f: Field) => (values[f.key] ?? "").trim();
+const together = (m: Module, f: Field) => m.fields.filter((other) => other.group === f.group);
 
-export function fieldProblem(m: Module, f: Field, typed: string): string | undefined {
-  const count = [...typed.trim()].length;
-  if (!count) return f.required && !keepsStored(m, f) ? t("modules.missing") : undefined;
+export function fieldGroups(m: Module): { name: Field["group"]; fields: Field[] }[] {
+  const names = [...new Set(m.fields.map((f) => f.group ?? null))];
+  return names.map((name) => ({
+    name,
+    fields: m.fields.filter((f) => (f.group ?? null) === name),
+  }));
+}
+
+export function keepsStored(m: Module, f: Field, typed: Values): boolean {
+  if (!f.secret || !m.set_up) return false;
+  if (!f.group) return true;
+  return together(m, f).every(
+    (other) =>
+      other.secret ||
+      (Boolean(m.settings[other.key]) && valueIn(typed, other) === m.settings[other.key]),
+  );
+}
+
+const removed = (m: Module, f: Field, typed: Values) =>
+  Boolean(f.group) &&
+  together(m, f).some((other) => m.settings[other.key] && !valueIn(typed, other));
+
+export function changedValues(m: Module, typed: Values): Values {
+  const changed = (f: Field) => valueIn(typed, f) !== (m.settings[f.key] ?? "");
+  const sent = m.fields.filter((f) => !f.group || together(m, f).some(changed));
+  return Object.fromEntries(sent.map((f) => [f.key, typed[f.key] ?? ""]));
+}
+
+export function fieldProblem(m: Module, f: Field, typed: Values): string | undefined {
+  const count = [...valueIn(typed, f)].length;
+  const filled = (fields: Field[]) =>
+    fields.some((other) => valueIn(typed, other) && !removed(m, other, typed));
+  if (f.group && f === m.fields[0] && !filled(m.fields)) return t("modules.oneCurrency");
+  if (removed(m, f, typed)) return undefined;
+  if (!count) {
+    if (keepsStored(m, f, typed)) return undefined;
+    return f.required || (f.group && filled(together(m, f))) ? t("modules.missing") : undefined;
+  }
   if (count >= f.min_length && count <= f.max_length) return undefined;
   return f.min_length === f.max_length
     ? t("modules.exactly", { length: f.min_length, count })

@@ -414,7 +414,7 @@ async fn a_check_tells_a_refused_login_from_a_silent_gls(db: PgPool) {
         let mut account = account();
         account[field] = json!(value);
         if field == "password" {
-            c.ok(Call::delete("/admin/v1/carriers/gls")).await;
+            c.ok(Call::delete("/admin/v1/modules/gls/account")).await;
         }
         let body = json!({ "settings": account });
         let answer = c
@@ -685,7 +685,7 @@ async fn a_parcel_that_stays_at_gls_is_always_told(db: PgPool) {
 async fn a_label_cancelled_without_the_account_tells_of_its_parcel(db: PgPool) {
     let (c, _, path) = Ctx::ready(db).await;
     c.label(&path).await;
-    c.ok(Call::delete("/admin/v1/carriers/gls")).await;
+    c.ok(Call::delete("/admin/v1/modules/gls/account")).await;
     let cancelled = c.admin(Call::delete(&path)).await;
     assert_eq!(code(&cancelled), (409, "parcel_left_at_carrier"));
 }

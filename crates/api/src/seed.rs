@@ -1406,7 +1406,8 @@ impl Seeder<'_> {
     /// WP12: demo Packeta and PPL accounts (the local mocks accept these credentials). Needs
     /// `SECRETS_KEY`; without it the shop simply has no carrier accounts.
     async fn carrier_accounts(&self, tenant_id: Uuid) -> anyhow::Result<()> {
-        use commerce::carriers::{self, CarrierKind, Carriers};
+        use commerce::carriers::{CarrierKind, Carriers};
+        use commerce::modules::accounts;
         let Some(key) = platform::config::OpsConfig::from_env()?.secrets_key else {
             tracing::warn!("SECRETS_KEY not set: the demo shop gets no carrier accounts");
             return Ok(());
@@ -1420,7 +1421,7 @@ impl Seeder<'_> {
             Some(std::sync::Arc::new(platform::crypto::SecretBox::new(&key))),
         )?;
         let mut tx = self.tx(tenant_id).await?;
-        let existing = carriers::states(&mut tx, None).await?;
+        let existing = accounts::states(&mut tx, None).await?;
         for (kind, account) in [
             (
                 CarrierKind::Packeta,
@@ -1434,13 +1435,13 @@ impl Seeder<'_> {
                 ],
             ),
         ] {
-            if !existing.contains_key(&kind) {
+            if !existing.contains_key(&kind.into()) {
                 let values = account
                     .into_iter()
                     .chain([("sender_label", "Demo obchod")])
                     .map(|(key, value)| (key.to_owned(), value.to_owned()))
                     .collect();
-                carriers::configure(&mut tx, &c, ACTOR, kind, values).await?;
+                accounts::configure(&mut tx, &c, ACTOR, kind, None, values).await?;
             }
         }
         tx.commit().await?;

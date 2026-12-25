@@ -769,22 +769,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/admin/v1/carriers/{carrier}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post?: never;
-        delete: operations["delete_carrier"];
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/admin/v1/categories": {
         parameters: {
             query?: never;
@@ -2223,7 +2207,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/admin/v1/modules/{carrier}/account": {
+    "/admin/v1/modules/{key}/account": {
         parameters: {
             query?: never;
             header?: never;
@@ -2232,18 +2216,20 @@ export interface paths {
         };
         get?: never;
         /**
-         * Stores a carrier's account. Secrets are sealed and never returned; an empty one keeps the
-         *     stored value. The new account has to be checked again.
+         * Stores a module's account. Secrets are sealed and never returned; an empty one keeps the
+         *     stored value. Fields of one `group` go together: a group that is not sent stays as it is, and
+         *     one sent with its stored field emptied is removed. The new account has to be checked again.
          */
         put: operations["put_module_account"];
         post?: never;
-        delete?: never;
+        /** Deletes a module's account and switches it off. */
+        delete: operations["disconnect_module"];
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/admin/v1/modules/{carrier}/check": {
+    "/admin/v1/modules/{key}/check": {
         parameters: {
             query?: never;
             header?: never;
@@ -2252,7 +2238,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Asks the carrier whether it accepts the stored account and stores the answer with its time. */
+        /**
+         * Asks the carrier or payment provider whether it accepts the stored account and stores the
+         *     answer with its time.
+         */
         post: operations["check_module"];
         delete?: never;
         options?: never;
@@ -2260,7 +2249,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/admin/v1/modules/{carrier}/enabled": {
+    "/admin/v1/modules/{key}/enabled": {
         parameters: {
             query?: never;
             header?: never;
@@ -2269,7 +2258,7 @@ export interface paths {
         };
         get?: never;
         /**
-         * Switches a carrier on or off for new orders. On needs a passed check of the present account;
+         * Switches a module on or off for new orders. On needs a passed check of the present account;
          *     orders placed before keep their label and tracking either way.
          */
         put: operations["switch_module"];
@@ -6088,6 +6077,8 @@ export interface components {
         AccountCheck: {
             /** Format: date-time */
             at: string;
+            /** @description The part of the account that was refused: the currency of a point of sale. */
+            part?: string | null;
             result: components["schemas"]["CheckResult"];
         };
         AccountCode: {
@@ -8641,6 +8632,7 @@ export interface components {
         };
         /** @description One account field of a module. Its name and help are translations by `key`. */
         Field: {
+            group?: components["schemas"]["Currency"] | null;
             key: string;
             kind: components["schemas"]["FieldKind"];
             max_length: number;
@@ -9956,6 +9948,12 @@ export interface components {
         };
         /** @description Values by field key, as the module's `fields` describe them. */
         ModuleAccountInput: {
+            /**
+             * Format: date-time
+             * @description The `account_version` the person saw. `409 carrier_account_changed` when the module has
+             *     another account by now, or none.
+             */
+            account_version?: string | null;
             settings: {
                 [key: string]: string;
             };
@@ -9967,6 +9965,11 @@ export interface components {
         };
         /** @description Names and help texts are translations by `key`. */
         ModuleState: {
+            /**
+             * Format: date-time
+             * @description The version of the stored account, for the next save. A check does not change it.
+             */
+            account_version?: string | null;
             /** @description Whether the connection can be checked. */
             can_check: boolean;
             check?: components["schemas"]["AccountCheck"] | null;
@@ -15109,44 +15112,6 @@ export interface operations {
             };
         };
     };
-    delete_carrier: {
-        parameters: {
-            query?: never;
-            header: {
-                /** @description The tenant to act in; the caller must be a member. */
-                "X-Tenant-Id": string;
-            };
-            path: {
-                carrier: components["schemas"]["CarrierKind"];
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-        };
-    };
     category_tree: {
         parameters: {
             query?: never;
@@ -18904,7 +18869,8 @@ export interface operations {
                 "X-Tenant-Id": string;
             };
             path: {
-                carrier: components["schemas"]["CarrierKind"];
+                /** @description The `key` of a module with fields */
+                key: string;
             };
             cookie?: never;
         };
@@ -18938,8 +18904,72 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description carrier_account_changed */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
             /** @description invalid_carrier_account */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    disconnect_module: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The tenant to act in; the caller must be a member. */
+                "X-Tenant-Id": string;
+            };
+            path: {
+                /** @description The `key` of a module with fields */
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -18957,7 +18987,8 @@ export interface operations {
                 "X-Tenant-Id": string;
             };
             path: {
-                carrier: components["schemas"]["CarrierKind"];
+                /** @description The `key` of a module with fields */
+                key: string;
             };
             cookie?: never;
         };
@@ -18987,6 +19018,14 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
             /** @description carrier_not_configured, carrier_account_changed */
             409: {
                 headers: {
@@ -19006,7 +19045,8 @@ export interface operations {
                 "X-Tenant-Id": string;
             };
             path: {
-                carrier: components["schemas"]["CarrierKind"];
+                /** @description The `key` of a module with fields */
+                key: string;
             };
             cookie?: never;
         };
@@ -19033,6 +19073,14 @@ export interface operations {
                 };
             };
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

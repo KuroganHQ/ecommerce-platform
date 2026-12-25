@@ -34,9 +34,13 @@ pub(crate) struct Ctx {
 }
 
 pub(crate) async fn setup(db: PgPool) -> Ctx {
+    setup_shop(db, "pay").await
+}
+
+pub(crate) async fn setup_shop(db: PgPool, slug: &str) -> Ctx {
     let jwks = jwks_server(json!([jwk("a", X_A)])).await;
     let runtime = testkit::runtime_pool(&db, 4).await;
-    let shop = testkit::storefront::shop(&runtime, "pay").await;
+    let shop = testkit::storefront::shop(&runtime, slug).await;
     let s = state(runtime.clone(), &jwks, Duration::from_secs(30));
     let mut tx = platform::db::tenant_tx(&runtime, shop.tenant)
         .await

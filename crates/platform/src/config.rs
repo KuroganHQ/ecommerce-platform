@@ -652,6 +652,8 @@ pub struct PaymentsConfig {
     pub stripe: Option<StripeConfig>,
     /// `FIO_API_URL`: the Fio banka API (`https://fioapi.fio.cz`, the local mock in compose).
     pub fio_api_url: Url,
+    /// `PAYU_API_URL`: PayU Europe (`https://secure.payu.com`, the local mock in compose).
+    pub payu_api_url: Url,
 }
 
 impl PaymentsConfig {
@@ -664,11 +666,12 @@ impl PaymentsConfig {
             name,
             reason: reason.into(),
         };
-        let fio_api_url = match get(lookup, "FIO_API_URL") {
-            Some(_) => url(lookup, "FIO_API_URL")?,
-            None => Url::parse("https://fioapi.fio.cz/")
-                .map_err(|e| invalid("FIO_API_URL", &e.to_string()))?,
+        let or = |name, default: &str| match get(lookup, name) {
+            Some(_) => url(lookup, name),
+            None => Url::parse(default).map_err(|e| invalid(name, &e.to_string())),
         };
+        let fio_api_url = or("FIO_API_URL", "https://fioapi.fio.cz/")?;
+        let payu_api_url = or("PAYU_API_URL", "https://secure.payu.com/")?;
         let webhook_secret = get(lookup, "STRIPE_WEBHOOK_SECRET");
         if webhook_secret.as_ref().is_some_and(|s| s.len() < 16) {
             return Err(invalid(
@@ -725,6 +728,7 @@ impl PaymentsConfig {
         Ok(Self {
             stripe,
             fio_api_url,
+            payu_api_url,
         })
     }
 }
@@ -807,6 +811,7 @@ mod tests {
         let none = payments(&[], AppEnv::Dev).unwrap();
         assert!(none.stripe.is_none());
         assert_eq!(none.fio_api_url.as_str(), "https://fioapi.fio.cz/");
+        assert_eq!(none.payu_api_url.as_str(), "https://secure.payu.com/");
 
         let sim = payments(
             &[

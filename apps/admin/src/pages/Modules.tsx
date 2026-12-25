@@ -19,8 +19,11 @@ import {
   type Action,
   aboutOf,
   badges,
+  changedValues,
   type Field,
+  fieldGroups,
   fieldProblem,
+  hasAccount,
   helpOf,
   keepsStored,
   labelOf,
@@ -28,6 +31,7 @@ import {
   nameOf,
   nextStep,
   otherSteps,
+  say,
   useModules,
   useStripe,
 } from "../lib/modules.ts";
@@ -81,7 +85,7 @@ function Groups(props: { editable: boolean }) {
           description={t("modules.carriersDesc")}
         >
           <Rows group="delivery">
-            {(m) => <CarrierRow module={m()} editable={props.editable} />}
+            {(m) => <AccountRow module={m()} editable={props.editable} />}
           </Rows>
         </Card>
         <Card
@@ -92,15 +96,22 @@ function Groups(props: { editable: boolean }) {
         >
           <Rows group="payment">
             {(m) => (
-              <Row module={m()}>
-                <Show when={m().key === "stripe"}>
-                  <StripeOffers connected={m().set_up} />
-                </Show>
-                <A class={`w-fit text-sm ${linkClass}`} href="/settings/payments">
-                  {t("modules.paymentSettings")}
-                  <span class="sr-only">: {nameOf(m())}</span>
-                </A>
-              </Row>
+              <Show
+                when={hasAccount(m())}
+                fallback={
+                  <Row module={m()}>
+                    <Show when={m().key === "stripe"}>
+                      <StripeOffers connected={m().set_up} />
+                    </Show>
+                    <A class={`w-fit text-sm ${linkClass}`} href="/settings/payments">
+                      {t("modules.paymentSettings")}
+                      <span class="sr-only">: {nameOf(m())}</span>
+                    </A>
+                  </Row>
+                }
+              >
+                <AccountRow module={m()} editable={props.editable} />
+              </Show>
             )}
           </Rows>
         </Card>
@@ -182,12 +193,12 @@ function StripeOffers(props: { connected: boolean }) {
   );
 }
 
-function CarrierRow(props: { module: Module; editable: boolean }) {
+function AccountRow(props: { module: Module; editable: boolean }) {
   const qc = useQueryClient();
   const queryKey = tenantKey("modules");
   const params = {
     header: tenantHeader(),
-    path: { carrier: props.module.key as Schemas["CarrierKind"] },
+    path: { key: props.module.key },
   };
   const location = useLocation();
   const [open, setOpen] = createSignal(false);
@@ -208,22 +219,19 @@ function CarrierRow(props: { module: Module; editable: boolean }) {
     void qc.invalidateQueries({ queryKey });
   };
   const check = async () =>
-    show(await unwrap(api.POST("/admin/v1/modules/{carrier}/check", { params })));
+    show(await unwrap(api.POST("/admin/v1/modules/{key}/check", { params })));
   const turn = async (enabled: boolean) =>
-    show(
-      await unwrap(api.PUT("/admin/v1/modules/{carrier}/enabled", { params, body: { enabled } })),
-    );
-  const save = async (settings: Record<string, string>) => {
-    await show(
-      await unwrap(api.PUT("/admin/v1/modules/{carrier}/account", { params, body: { settings } })),
-    );
+    show(await unwrap(api.PUT("/admin/v1/modules/{key}/enabled", { params, body: { enabled } })));
+  const save = async (body: Schemas["ModuleAccountInput"]) => {
+    await show(await unwrap(api.PUT("/admin/v1/modules/{key}/account", { params, body })));
     setOpen(false);
     await check();
   };
   const disconnect = async () => {
-    await unwrap(api.DELETE("/admin/v1/carriers/{carrier}", { params }));
+    await unwrap(api.DELETE("/admin/v1/modules/{key}/account", { params }));
     setOpen(false);
-    await show({ ...props.module, set_up: false, check: null, enabled: false, settings: {} });
+    const none = { set_up: false, account_version: null, check: null, settings: {} };
+    await show({ ...props.module, ...none, enabled: false });
   };
   const work = createMutation(() => ({
     mutationFn: async (step: { run: () => Promise<unknown>; action: Action }) => step.run(),
@@ -281,7 +289,7 @@ function CarrierRow(props: { module: Module; editable: boolean }) {
       }
     >
       <State module={props.module} checking={busy("change") || busy("check")} />
-      <Show when={props.module.enabled}>
+      <Show when={props.module.enabled && props.module.group === "delivery"}>
         <A class={`w-fit text-sm ${linkClass}`} href="/settings/shipping">
           {t("modules.toMethods")}
         </A>
@@ -299,7 +307,7 @@ function CarrierRow(props: { module: Module; editable: boolean }) {
           module={props.module}
           pending={work.isPending}
           refused={refusedField(work.error)}
-          onSave={(settings) => work.mutate({ action: "change", run: () => save(settings) })}
+          onSave={(account) => work.mutate({ action: "change", run: () => save(account) })}
           onCancel={() => {
             setOpen(false);
             work.reset();
@@ -310,10 +318,10 @@ function CarrierRow(props: { module: Module; editable: boolean }) {
       <ConfirmDialog
         open={asking() !== undefined}
         onOpenChange={(on) => !on && setAsking(undefined)}
-        title={t(asking() === "disconnect" ? "modules.disconnectTitle" : "modules.offTitle", {
+        title={say(props.module, asking() === "disconnect" ? "disconnectTitle" : "offTitle", {
           carrier: name(),
         })}
-        description={t(asking() === "disconnect" ? "modules.disconnectDesc" : "modules.offDesc", {
+        description={say(props.module, asking() === "disconnect" ? "disconnectDesc" : "offDesc", {
           carrier: name(),
         })}
         confirmLabel={t(asking() === "disconnect" ? "modules.disconnect" : "modules.switchOff")}
@@ -344,11 +352,13 @@ function State(props: { module: Module; checking: boolean }) {
   const params = () => ({
     carrier: nameOf(props.module),
     date: props.module.check ? formatDateTime(props.module.check.at) : "",
+    part: props.module.check?.part ?? "",
   });
+  const tell = (key: string) => say(props.module, key, params());
   const then = (problem: string) => {
-    if (!on()) return t("modules.then_blocked");
-    if (problem === "refused") return t("modules.then_failing", params());
-    return problem === "missing" ? "" : t("modules.then_still");
+    if (!on()) return tell("then_blocked");
+    if (problem === "refused") return tell("then_failing");
+    return problem === "missing" ? "" : tell("then_still");
   };
   const problem = () => {
     const r = result();
@@ -360,8 +370,7 @@ function State(props: { module: Module; checking: boolean }) {
         <Switch>
           <Match when={props.checking}>{t("modules.checking", params())}</Match>
           <Match when={result() === "passed"}>
-            {t("modules.result_passed", params())}{" "}
-            {t(on() ? "modules.then_on" : "modules.then_ready")}
+            {tell("result_passed")} {tell(on() ? "then_on" : "then_ready")}
           </Match>
         </Switch>
       </p>
@@ -371,9 +380,9 @@ function State(props: { module: Module; checking: boolean }) {
             class="my-1"
             tone={r === "refused" || r === "missing" ? "error" : "warning"}
             live={r === "unreachable"}
-            title={t(`modules.result_${r}`, params())}
+            title={tell(`result_${r}`)}
           >
-            {t(`modules.advice_${r}`, params())} {then(r)}
+            {tell(`advice_${r}`)} {then(r)}
           </Alert>
         )}
       </Show>
@@ -385,10 +394,12 @@ function AccountForm(props: {
   module: Module;
   pending: boolean;
   refused: string | undefined;
-  onSave: (settings: Record<string, string>) => void;
+  onSave: (account: Schemas["ModuleAccountInput"]) => void;
   onCancel: () => void;
 }) {
-  const { fields, settings } = props.module;
+  const module = { ...props.module, settings: { ...props.module.settings } };
+  const { fields, settings } = module;
+  const groups = fieldGroups(module);
   const inputs: Record<string, HTMLInputElement | HTMLSelectElement> = {};
   const [typed, setTyped] = createSignal<Record<string, string>>({ ...settings });
   const [sent, setSent] = createSignal<Record<string, string>>();
@@ -397,12 +408,55 @@ function AccountForm(props: {
     const before = sent();
     if (!before) return undefined;
     if (props.refused === f.key && before[f.key] === value(f)) return t("modules.refusedValue");
-    return fieldProblem(props.module, f, value(f));
+    return fieldProblem(module, f, typed());
   };
   const help = (f: Field) =>
-    keepsStored(props.module, f)
-      ? `${helpOf(props.module, f)} ${t("modules.kept")}`
-      : helpOf(props.module, f);
+    keepsStored(module, f, typed())
+      ? `${helpOf(module, f)} ${t("modules.kept")}`
+      : helpOf(module, f);
+  const Input = (input: { field: Field }) => {
+    const f = input.field;
+    const ref = (el: HTMLInputElement | HTMLSelectElement) => {
+      inputs[f.key] = el;
+    };
+    const set = (v: string) => setTyped({ ...typed(), [f.key]: v });
+    return (
+      <Show
+        when={f.kind !== "country" && f.kind}
+        fallback={
+          <SelectField
+            ref={ref}
+            label={labelOf(module, f)}
+            description={help(f)}
+            required={f.required}
+            disabled={props.pending}
+            value={value(f)}
+            options={[
+              { value: "", label: t("modules.chooseCountry") },
+              ...module.countries.map((c) => ({ value: c, label: countryName(c) })),
+            ]}
+            onChange={set}
+            error={problem(f)}
+          />
+        }
+      >
+        {(type) => (
+          <TextField
+            ref={ref}
+            label={labelOf(module, f)}
+            description={help(f)}
+            type={type()}
+            autocomplete={type() === "password" ? "new-password" : "off"}
+            required={f.required && !keepsStored(module, f, typed())}
+            readOnly={props.pending}
+            value={value(f)}
+            onChange={set}
+            error={problem(f)}
+          />
+        )}
+      </Show>
+    );
+  };
   onMount(() => inputs[fields[0]?.key ?? ""]?.focus());
   return (
     <form
@@ -413,50 +467,24 @@ function AccountForm(props: {
         if (props.pending) return;
         const now = Object.fromEntries(fields.map((f) => [f.key, value(f)]));
         setSent(now);
-        const wrong = fields.find((f) => fieldProblem(props.module, f, value(f)));
+        const wrong = fields.find((f) => fieldProblem(module, f, now));
         if (wrong) inputs[wrong.key]?.focus();
-        else props.onSave(now);
+        else {
+          const { account_version } = module;
+          props.onSave({ account_version, settings: changedValues(module, now) });
+        }
       }}
     >
-      <For each={fields}>
-        {(f) => (
+      <For each={groups}>
+        {(group) => (
           <Show
-            when={f.kind !== "country" && f.kind}
-            fallback={
-              <SelectField
-                ref={(el) => {
-                  inputs[f.key] = el;
-                }}
-                label={labelOf(props.module, f)}
-                description={help(f)}
-                required={f.required}
-                disabled={props.pending}
-                value={value(f)}
-                options={[
-                  { value: "", label: t("modules.chooseCountry") },
-                  ...props.module.countries.map((c) => ({ value: c, label: countryName(c) })),
-                ]}
-                onChange={(v) => setTyped({ ...typed(), [f.key]: v })}
-                error={problem(f)}
-              />
-            }
+            when={group.name}
+            fallback={<For each={group.fields}>{(f) => <Input field={f} />}</For>}
           >
-            {(type) => (
-              <TextField
-                ref={(el) => {
-                  inputs[f.key] = el;
-                }}
-                label={labelOf(props.module, f)}
-                description={help(f)}
-                type={type()}
-                autocomplete={type() === "password" ? "new-password" : "off"}
-                required={f.required && !keepsStored(props.module, f)}
-                readOnly={props.pending}
-                value={value(f)}
-                onChange={(v) => setTyped({ ...typed(), [f.key]: v })}
-                error={problem(f)}
-              />
-            )}
+            <fieldset class="flex min-w-0 flex-col gap-4 rounded-md border border-border px-4 pt-2 pb-4">
+              <legend class="px-1 text-base font-semibold text-heading">{group.name}</legend>
+              <For each={group.fields}>{(f) => <Input field={f} />}</For>
+            </fieldset>
           </Show>
         )}
       </For>

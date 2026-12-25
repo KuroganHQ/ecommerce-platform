@@ -5,6 +5,7 @@ type Answer = { status: number; json?: unknown };
 type Result = "passed" | "refused" | "unreachable";
 type Field = {
   key: string;
+  group?: string;
   kind: "text" | "password" | "country";
   secret: boolean;
   required: boolean;
@@ -21,8 +22,9 @@ type Module = {
   can_check: boolean;
   test_mode: boolean;
   set_up: boolean;
-  check: { result: Result; at: string } | null;
+  check: { result: Result; at: string; part?: string | null } | null;
   enabled: boolean;
+  account_version?: string;
   settings: Record<string, string>;
 };
 
@@ -31,6 +33,7 @@ const EU = "AT BE BG HR CY CZ DK EE FI FR DE GR HU IE IT LV LT LU MT NL PL PT RO
 );
 const GOOD = "0123456789abcdef0123456789abcdef";
 const WRONG = "ffffffffffffffffffffffffffffffff";
+const OTHER = "fedcba9876543210fedcba9876543210";
 const problem = (status: number, code: string, more = {}): Answer => ({
   status,
   json: { type: "about:blank", title: code, status, code, detail: `server: ${code}`, ...more },
@@ -75,6 +78,23 @@ const payment = (key: string, set_up: boolean, enabled: boolean): Module => ({
   fields: [],
   can_check: false,
 });
+const payuFields = ["EUR", "CZK", "PLN"].flatMap((group) => {
+  const field = (part: string, more: Partial<Field>): Field => ({
+    key: `${group.toLowerCase()}_${part}`,
+    group,
+    kind: "password",
+    secret: true,
+    required: false,
+    min_length: 32,
+    max_length: 32,
+    ...more,
+  });
+  return [
+    field("pos_id", { kind: "text", secret: false, min_length: 1, max_length: 20 }),
+    field("client_secret", {}),
+    field("second_key", {}),
+  ];
+});
 const newShop = () => ({
   packeta: carrier("packeta", {
     services: ["packeta_pickup", "packeta_home"],
@@ -104,6 +124,13 @@ const newShop = () => ({
   stripe: payment("stripe", true, true),
   bank_transfer: payment("bank_transfer", true, false),
   cod: payment("cod", false, false),
+  payu: carrier("payu", {
+    group: "payment",
+    services: [],
+    countries: ["SK", "CZ", "PL"],
+    currencies: ["EUR", "CZK", "PLN"],
+    fields: payuFields,
+  }),
 });
 type Shop = ReturnType<typeof newShop>;
 
@@ -142,15 +169,26 @@ async function open(
     }),
   );
   const change = (shopId: string, module: Module, call: string, body: unknown): Answer => {
-    if (call === "DELETE") {
-      Object.assign(module, { set_up: false, check: null, enabled: false, settings: {} });
+    if (call === "DELETE account") {
+      const account = { account_version: undefined, check: null, settings: {} };
+      Object.assign(module, { set_up: false, enabled: false, ...account });
       return { status: 204 };
     }
     if (call === "PUT account") {
-      const { settings } = body as { settings: Record<string, string> };
+      const { settings, account_version } = body as Pick<Module, "settings" | "account_version">;
+      if (account_version && account_version !== module.account_version)
+        return problem(409, "carrier_account_changed");
       const kept = `${shopId} ${module.key}`;
       for (const f of module.fields) {
+        const pos = f.group && `${f.group.toLowerCase()}_pos_id`;
+        if (pos && settings[pos] === undefined) continue;
+        if (pos && !settings[pos]) settings[f.key] = state.stored[`${kept} ${f.key}`] = "";
         const value = settings[f.key] || (f.secret ? state.stored[`${kept} ${f.key}`] : "") || "";
+        if (!value && !f.required) {
+          delete module.settings[f.key];
+          delete state.stored[`${kept} ${f.key}`];
+          continue;
+        }
         if (value.length < f.min_length || value.length > f.max_length)
           return problem(422, "invalid_carrier_account", { field: f.key });
         if (f.key === "api_password" && !/^[0-9a-f]+$/i.test(value))
@@ -161,11 +199,12 @@ async function open(
       Object.assign(module, { set_up: true, check: null });
     }
     if (call === "POST check") {
-      const wrong = Object.entries(state.stored).some(
+      const wrong = Object.entries(state.stored).find(
         ([k, v]) => k.startsWith(`${shopId} ${module.key} `) && v === WRONG,
       );
+      const part = module.fields.find((f) => wrong?.[0].endsWith(` ${f.key}`))?.group;
       const result = state.answers || (wrong ? "refused" : "passed");
-      module.check = { result, at: "2026-12-25T09:30:00Z" };
+      module.check = { result, at: "2026-12-25T09:30:00Z", part };
     }
     if (call === "PUT enabled") {
       const { enabled } = body as { enabled: boolean };
@@ -222,7 +261,7 @@ async function open(
         ],
       });
     const [, kind] = /^\/markets\/m1\/payment-methods(?:\/(.+))?$/.exec(path) ?? [];
-    const methods = Object.values(shop ?? {}).filter((m) => m.group === "payment");
+    const methods = Object.values(shop ?? {}).filter((m) => m.group === "payment" && !m.can_check);
     const paid = methods.find((m) => m.key === kind);
     if (paid) paid.enabled = request.postDataJSON().enabled;
     if (path.startsWith("/markets/m1/payment-methods"))
@@ -513,7 +552,11 @@ test("switching off and disconnecting ask once and say what happens", async ({ p
   await dialog.getByRole("button", { name: "Disconnect" }).click();
   await expect(row(page, "Packeta").getByText("Not set up", { exact: true })).toBeVisible();
   await expect(button(page, "Set up", "Packeta")).toBeFocused();
-  expect(calls(server)).toEqual(["PUT enabled packeta", "PUT enabled packeta", "DELETE packeta"]);
+  expect(calls(server)).toEqual([
+    "PUT enabled packeta",
+    "PUT enabled packeta",
+    "DELETE account packeta",
+  ]);
 });
 
 test("payment methods show what they cover and their state, and lead to their settings", async ({
@@ -521,7 +564,7 @@ test("payment methods show what they cover and their state, and lead to their se
 }) => {
   await open(page);
   const payments = page.getByRole("region", { name: "Payment methods" });
-  await expect(payments.getByRole("listitem")).toHaveCount(3);
+  await expect(payments.getByRole("listitem")).toHaveCount(4);
   await expect(row(page, "Online payment (Stripe)")).toContainText("On");
   await expect(row(page, "Bank transfer")).toContainText("Off");
   await expect(row(page, "Cash on delivery")).toContainText("Not set up");
@@ -529,7 +572,7 @@ test("payment methods show what they cover and their state, and lead to their se
     "Countries: the whole EU. Currencies: CZK, EUR, PLN.",
   );
   await expect(row(page, "Packeta")).toContainText("Countries: Czechia, Slovakia.");
-  await expect(payments.getByRole("button")).toHaveCount(0);
+  await expect(payments.getByRole("button")).toHaveAccessibleName("Set up: PayU");
   await expect(
     payments.getByRole("link", { name: /Payment settings.*Bank transfer/ }),
   ).toHaveAttribute("href", "/settings/payments");
@@ -859,3 +902,169 @@ test("the shipping methods claim nothing before the state of the carriers is kno
   await expect(method("packeta_pickup")).toContainText("Packeta is switched off");
   await expect(page.getByRole("alert")).toHaveCount(0);
 });
+
+const inCurrency = (page: Page, currency: string, label: string) =>
+  row(page, "PayU")
+    .getByRole("group", { name: currency })
+    .getByRole("textbox", { name: label, exact: true })
+    .or(
+      row(page, "PayU").getByRole("group", { name: currency }).getByLabel(label, { exact: true }),
+    );
+
+test("a shop sets up PayU by keyboard, currency by currency, and learns what is not proven", async ({
+  page,
+}) => {
+  const state = await open(page);
+  const payu = row(page, "PayU");
+  await expect(payu).toContainText("Customers cannot choose PayU yet");
+  await expect(payu).toContainText("not tried with a real PayU account");
+  await button(page, "Set up", "PayU").focus();
+  await page.keyboard.press("Enter");
+  await expect(inCurrency(page, "EUR", "POS ID")).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(inCurrency(page, "EUR", "POS ID")).toHaveAccessibleDescription(/at least one/);
+  await page.keyboard.type("145227");
+  await page.keyboard.press("Enter");
+  await expect(inCurrency(page, "EUR", "Client secret")).toBeFocused();
+  await page.keyboard.type(GOOD);
+  await page.keyboard.press("Tab");
+  await page.keyboard.type(GOOD);
+  await page.keyboard.press("Enter");
+  await expect(payu.getByRole("status")).toContainText("PayU accepts these keys");
+  await expect(payu).toContainText("The second key and the currency");
+  await expect(button(page, "Switch on", "PayU")).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(payu.getByRole("status")).toContainText("customers cannot choose it yet");
+  await expect(payu.getByRole("link")).toHaveCount(0);
+  expect(state.shop.payu.settings).toEqual({ eur_pos_id: "145227" });
+  expect(state.shop.stripe).toEqual(newShop().stripe);
+});
+
+test("PayU's refusal names the currency, and only its keys are typed again", async ({ page }) => {
+  const state = await open(page);
+  const payu = row(page, "PayU");
+  await button(page, "Set up", "PayU").click();
+  for (const [currency, id, key] of [
+    ["EUR", "1", GOOD],
+    ["CZK", "2", WRONG],
+  ] as const) {
+    await inCurrency(page, currency, "POS ID").fill(id);
+    await inCurrency(page, currency, "Client secret").fill(key);
+    await inCurrency(page, currency, "Second key").fill(GOOD);
+  }
+  await payu.getByRole("button", { name: "Save and check" }).click();
+  await expect(payu).toContainText("PayU refused the point of sale for CZK");
+  await expect(button(page, "Switch on", "PayU")).toHaveCount(0);
+
+  await button(page, "Change the account", "PayU").click();
+  await expect(inCurrency(page, "EUR", "Second key")).toHaveAccessibleDescription(/not shown/);
+  await expect(inCurrency(page, "PLN", "Second key")).not.toHaveAccessibleDescription(/not shown/);
+  await inCurrency(page, "EUR", "POS ID").fill("9");
+  await payu.getByRole("button", { name: "Save and check" }).click();
+  await expect(inCurrency(page, "EUR", "Client secret")).toHaveAccessibleDescription(/Fill in/);
+  await inCurrency(page, "EUR", "POS ID").fill("1");
+  await inCurrency(page, "CZK", "Client secret").fill(GOOD);
+  await payu.getByRole("button", { name: "Save and check" }).click();
+  await expect(payu.getByRole("status")).toContainText("PayU accepts these keys");
+  expect(state.stored["a payu czk_second_key"]).toBe(GOOD);
+});
+
+const withPayu = (state: Awaited<ReturnType<typeof open>>, ids: Record<string, string>) => {
+  Object.assign(state.shop.payu.settings, ids);
+  for (const id of Object.keys(ids))
+    for (const key of ["client_secret", "second_key"])
+      state.stored[`a payu ${id.replace("pos_id", key)}`] = GOOD;
+};
+
+test("an account is set up anew right after it was disconnected", async ({ page }) => {
+  const server = await open(page, {
+    before: ({ packeta }) => Object.assign(running(packeta), { account_version: "1" }),
+  });
+  await expect(button(page, "Disconnect", "Packeta")).toBeVisible();
+  const read = held();
+  server.holds.GET = read.until;
+  await button(page, "Disconnect", "Packeta").click();
+  await page.getByRole("button", { name: "Disconnect", exact: true }).click();
+  await expect(button(page, "Set up", "Packeta")).toBeFocused();
+  await page.keyboard.press("Enter");
+  read.release();
+  await row(page, "Packeta").getByLabel("API password").fill(GOOD);
+  await row(page, "Packeta").getByLabel("Sender").fill("My shop");
+  await row(page, "Packeta").getByRole("button", { name: "Save and check" }).click();
+  await expect(row(page, "Packeta").getByRole("status")).toContainText("accepts this account");
+});
+
+test("an old PayU form is refused and leaves what a colleague stored", async ({ page }) => {
+  const state = await open(page, {
+    before: (shop) => Object.assign(shop.payu, { set_up: true, account_version: "1" }),
+  });
+  withPayu(state, { eur_pos_id: "1", czk_pos_id: "2" });
+  await page.reload();
+  await button(page, "Change the account", "PayU").click();
+  withPayu(state, { czk_pos_id: "3" });
+  state.shop.payu.account_version = "2";
+  await inCurrency(page, "CZK", "POS ID").fill("");
+  const save = row(page, "PayU").getByRole("button", { name: "Save and check" });
+  for (let again = 0; again < 2; again++) {
+    await save.click();
+    await expect(row(page, "PayU").getByRole("alert")).toContainText(
+      "Somebody changed this account meanwhile",
+    );
+  }
+  expect(state.shop.payu.settings).toEqual({ eur_pos_id: "1", czk_pos_id: "3" });
+  await row(page, "PayU").getByRole("button", { name: "Cancel" }).click();
+  await button(page, "Change the account", "PayU").click();
+  await expect(inCurrency(page, "CZK", "POS ID")).toHaveValue("3");
+  await inCurrency(page, "EUR", "Client secret").fill(OTHER);
+  await save.click();
+  await expect(row(page, "PayU").getByRole("status")).toContainText("PayU accepts these keys");
+  expect(state.calls.findLast((c) => c.call.startsWith("PUT"))?.body).toEqual({
+    settings: { eur_pos_id: "1", eur_client_secret: OTHER, eur_second_key: "" },
+    account_version: "2",
+  });
+});
+
+test("emptying a stored POS ID removes its currency, whatever is typed in its keys", async ({
+  page,
+}) => {
+  const state = await open(page, {
+    before: (shop) => Object.assign(shop.payu, { set_up: true }),
+  });
+  withPayu(state, { eur_pos_id: "1", czk_pos_id: "2" });
+  await page.reload();
+  const save = row(page, "PayU").getByRole("button", { name: "Save and check" });
+  await button(page, "Change the account", "PayU").click();
+  await inCurrency(page, "PLN", "Client secret").fill(GOOD);
+  await save.click();
+  await expect(inCurrency(page, "PLN", "POS ID")).toHaveAccessibleDescription(/Fill in/);
+  await inCurrency(page, "PLN", "Client secret").fill("");
+  await inCurrency(page, "CZK", "Client secret").fill("half");
+  await inCurrency(page, "CZK", "POS ID").fill("");
+  await inCurrency(page, "EUR", "POS ID").fill("");
+  await save.click();
+  await expect(inCurrency(page, "EUR", "POS ID")).toHaveAccessibleDescription(/at least one/);
+  await inCurrency(page, "EUR", "POS ID").fill("1");
+  await save.click();
+  await expect(row(page, "PayU").getByRole("status")).toContainText("PayU accepts these keys");
+  expect(state.shop.payu.settings).toEqual({ eur_pos_id: "1" });
+});
+
+for (const [lang, setUp, unavailable] of [
+  ["cs", "Nastavit", "zatím nemohou vybrat"],
+  ["sk", "Nastaviť", "zatiaľ nemôžu vybrať"],
+  ["en", "Set up", "cannot choose PayU yet"],
+] as const)
+  test(`PayU's form fits a phone and passes axe in ${lang}`, async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await open(page, { lang });
+    await expect(row(page, "PayU")).toContainText(unavailable);
+    await button(page, setUp, "PayU").click();
+    for (const name of ["EUR", "CZK", "PLN"])
+      await expect(row(page, "PayU").getByRole("group", { name, exact: true })).toBeVisible();
+    await expect(page.getByRole("main")).not.toContainText(/undefined|modules\.|{{/);
+    const wide = await page.evaluate(
+      () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+    );
+    expect(wide).toBeLessThanOrEqual(0);
+    await expectAccessible(page, `PayU on a phone, ${lang}`);
+  });

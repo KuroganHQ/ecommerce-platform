@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE carrier_accounts SET check_result = $3, check_part = $4, checked_at = now()\n         WHERE carrier = $1 AND credentials = $2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Bytea",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "b5f9c919a6c784fea37e0d517ac9dc04900c1773c2a6588338d9eec5b8afd185"
+}

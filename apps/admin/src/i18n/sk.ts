@@ -2188,7 +2188,7 @@ export const sk: Dictionary = {
     carrier_rejected: "Dopravca odmietol zásielku. Skontrolujte adresu a hmotnosť.",
     carrier_unavailable: "Dopravca nie je dostupný. Skúste to neskôr.",
     carrier_not_checked: "Najprv overte spojenie s dopravcom.",
-    carrier_account_changed: "Účet sa počas overovania zmenil. Overte ho znova.",
+    carrier_account_changed: "Účet medzitým niekto zmenil. Otvorte ho znova.",
     address_locked: "Adresa je uzamknutá, pretože existuje štítok.",
     country_change_not_allowed: "Krajinu doručenia nemožno zmeniť.",
     invalid_refund: "Skontrolujte vybrané množstvá a poplatky.",
@@ -3022,6 +3022,12 @@ export const sk: Dictionary = {
       created: "Vytvorený článok",
       updated: "Upravený článok",
       deleted: "Zmazaný článok",
+    },
+    didProvider: {
+      updated: "Upravené prepojenie s platobnou bránou",
+      removed: "Zrušené prepojenie s platobnou bránou",
+      switched_on: "Zapnutá platobná brána",
+      switched_off: "Vypnutá platobná brána",
     },
     did: {
       order: {
@@ -5309,11 +5315,12 @@ export const sk: Dictionary = {
   modules: {
     title: "Dopravcovia a platby",
     description: "Čo môže obchod ponúknuť v pokladni a či to beží.",
-    adminOnly: "Nastaviť, zapnúť a vypnúť dopravcu môže len vlastník alebo administrátor.",
+    adminOnly: "Nastaviť, zapnúť a vypnúť dopravcu a PayU môže len vlastník alebo administrátor.",
     carriers: "Dopravcovia",
     carriersDesc: "Nastavte svoj účet u dopravcu, overte ho a dopravcu zapnite.",
     payments: "Platobné metódy",
-    paymentsDesc: "Nastavíte ich a zapnete v nastavení platieb.",
+    paymentsDesc:
+      "Stripe, bankový prevod a dobierku nastavíte v nastavení platieb, PayU priamo tu.",
     paymentSettings: "Nastavenie platieb",
     stripeOffers: "Čo ponúka váš účet Stripe",
     offer_offered: "Ponúka sa",
@@ -5418,5 +5425,41 @@ export const sk: Dictionary = {
     gls_sender_label_label: "Odosielateľ",
     gls_sender_label_help:
       "Názov na štítku. Ako adresu odosielateľa použijeme adresu vašej firmy zo stránky Právne údaje a spustenie, aj keď balíky odovzdávate inde.",
+    oneCurrency: "Vyplňte aspoň jednu menu.",
+    payu_name: "PayU",
+    payu_about:
+      "Bankové tlačidlá ako TatraPay a SporoPay, karta a BLIK. Platí sa na stránke PayU. Zákazníci si PayU zatiaľ nemôžu vybrať: účet tu zatiaľ môžete nastaviť a overiť. So skutočným účtom PayU to ešte nebolo vyskúšané.",
+    payu_pos_id_label: "POS ID",
+    payu_pos_id_help:
+      "Len číslice. Prihláste sa do PayU, otvorte svoj obchod a jeho platobné miesto (POS) pre túto menu. PayU ho volá aj client_id. Ak v tejto mene nepredávate, nechajte všetky tri polia prázdne. Keď vymažete uložené POS ID, mena sa odoberie aj s kľúčmi.",
+    payu_client_secret_label: "Tajný kľúč klienta (client_secret)",
+    payu_client_secret_help:
+      "32 znakov. Na rovnakom mieste v časti Protokol OAuth ako client_secret.",
+    payu_second_key_label: "Druhý kľúč",
+    payu_second_key_help:
+      "32 znakov. Na rovnakom mieste ako Druhý kľúč (MD5). Overenie nezistí, či je správny, preto ho skopírujte pozorne.",
+    pay_result_passed:
+      "{{carrier}} tieto kľúče prijíma (overené {{date}}). Druhý kľúč a menu platobných miest sa takto overiť nedá.",
+    pay_result_none: "{{carrier}}: účet zatiaľ nikto neoveril",
+    pay_result_refused: "{{carrier}}: platobné miesto pre {{part}} bolo odmietnuté ({{date}})",
+    pay_result_unreachable: "{{carrier}} neodpovedá ({{date}})",
+    pay_result_missing: "{{carrier}}: zapnuté, ale nenastavené",
+    pay_advice_none: "Overte pripojenie a uvidíte, či funguje.",
+    pay_advice_refused:
+      "Zvoľte Zmeniť účet, skopírujte z PayU znova POS ID a tajný kľúč klienta pre {{part}} a uložte.",
+    pay_advice_unreachable:
+      "Váš účet môže byť v poriadku, len {{carrier}} neodpovedalo. Overte pripojenie znova o pár minút.",
+    pay_advice_missing: "Nastavte účet, alebo {{carrier}} vypnite.",
+    pay_then_on: "{{carrier}} je zapnuté, ale zákazníci si ho zatiaľ nemôžu vybrať.",
+    pay_then_ready: "Teraz ho môžete zapnúť. Zákazníci si ho zatiaľ nemôžu vybrať.",
+    pay_then_still: "Zostáva zapnuté. Zákazníci si ho zatiaľ nemôžu vybrať.",
+    pay_then_blocked: "Zapnúť ho pôjde, až keď overenie prejde.",
+    pay_then_failing: "Zostáva zapnuté. Zákazníci si ho zatiaľ nemôžu vybrať.",
+    pay_offTitle: "Vypnúť {{carrier}}?",
+    pay_offDesc:
+      "Účet zostane uložený. Zákazníci si {{carrier}} zatiaľ nemôžu vybrať, takže sa pre nich nič nezmení.",
+    pay_disconnectTitle: "Odpojiť {{carrier}}?",
+    pay_disconnectDesc:
+      "Uložený účet sa vymaže aj s kľúčmi a {{carrier}} sa zároveň vypne. Ak ho budete chcieť znova používať, zadáte kľúče znova.",
   },
 };

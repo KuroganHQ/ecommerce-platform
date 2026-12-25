@@ -2190,7 +2190,7 @@ export const en = {
     carrier_rejected: "The carrier rejected the shipment. Check its address and weight.",
     carrier_unavailable: "The carrier is unavailable. Try again later.",
     carrier_not_checked: "Check the connection to the carrier first.",
-    carrier_account_changed: "The account changed during the check. Check it again.",
+    carrier_account_changed: "Somebody changed this account meanwhile. Open it again.",
     address_locked: "The address is locked because a label exists.",
     country_change_not_allowed: "The shipping country cannot be changed.",
     invalid_refund: "Check the selected quantities and charges.",
@@ -3031,6 +3031,12 @@ export const en = {
       created: "Created article",
       updated: "Changed article",
       deleted: "Deleted article",
+    },
+    didProvider: {
+      updated: "Changed the connection to payment provider",
+      removed: "Removed the connection to payment provider",
+      switched_on: "Switched on payment provider",
+      switched_off: "Switched off payment provider",
     },
     did: {
       order: {
@@ -5318,11 +5324,12 @@ export const en = {
   modules: {
     title: "Carriers and payments",
     description: "What the shop can offer at checkout, and whether each part is running.",
-    adminOnly: "Only owners and admins can set up carriers and switch them on or off.",
+    adminOnly: "Only owners and admins can set up carriers and PayU and switch them on or off.",
     carriers: "Carriers",
     carriersDesc: "Set up your account with the carrier, check it and switch the carrier on.",
     payments: "Payment methods",
-    paymentsDesc: "You set these up and switch them on in the payment settings.",
+    paymentsDesc:
+      "Stripe, bank transfer and cash on delivery are set up in the payment settings, PayU right here.",
     paymentSettings: "Payment settings",
     stripeOffers: "What your Stripe account offers",
     offer_offered: "Offered",
@@ -5429,6 +5436,42 @@ export const en = {
     gls_sender_label_label: "Sender",
     gls_sender_label_help:
       "The name on the label. The sender address is the address of your company from the page Legal & go-live, even if you hand parcels over somewhere else.",
+    oneCurrency: "Fill in at least one currency.",
+    payu_name: "PayU",
+    payu_about:
+      "Bank buttons such as TatraPay and SporoPay, card and BLIK, paid on PayU's page. Customers cannot choose PayU yet: for now you can set up your account here and check it. It was not tried with a real PayU account yet.",
+    payu_pos_id_label: "POS ID",
+    payu_pos_id_help:
+      "Digits only. Sign in to PayU, open your shop and its point of sale for this currency. PayU also calls it client_id. If you do not sell in this currency, leave all three fields empty. Emptying a saved POS ID removes the currency with its keys.",
+    payu_client_secret_label: "Client secret",
+    payu_client_secret_help:
+      "32 characters. In the same place, under OAuth protocol as client_secret.",
+    payu_second_key_label: "Second key",
+    payu_second_key_help:
+      "32 characters. In the same place, as Second key (MD5). The check cannot find out whether it is right, so copy it with care.",
+    pay_result_passed:
+      "{{carrier}} accepts these keys (checked {{date}}). The second key and the currency of each point of sale cannot be checked this way.",
+    pay_result_none: "Nobody has checked this account with {{carrier}} yet.",
+    pay_result_refused: "{{carrier}} refused the point of sale for {{part}} ({{date}})",
+    pay_result_unreachable: "{{carrier}} could not be reached ({{date}})",
+    pay_result_missing: "{{carrier}} is on, but not set up",
+    pay_advice_none: "Check the connection to see whether it works.",
+    pay_advice_refused:
+      "Choose Change the account, copy the POS ID and the client secret for {{part}} again from PayU, and save.",
+    pay_advice_unreachable:
+      "Your account may be all right: {{carrier}} did not answer. Check the connection again in a few minutes.",
+    pay_advice_missing: "Set up the account or switch {{carrier}} off.",
+    pay_then_on: "{{carrier}} is on, but customers cannot choose it yet.",
+    pay_then_ready: "You can switch it on now. Customers cannot choose it yet.",
+    pay_then_still: "It stays switched on. Customers cannot choose it yet.",
+    pay_then_blocked: "You can switch it on once the check passes.",
+    pay_then_failing: "It stays switched on. Customers cannot choose it yet.",
+    pay_offTitle: "Switch off {{carrier}}?",
+    pay_offDesc:
+      "The account stays saved. Customers cannot choose {{carrier}} yet, so nothing changes for them.",
+    pay_disconnectTitle: "Disconnect {{carrier}}?",
+    pay_disconnectDesc:
+      "This deletes the saved account with its keys and also switches {{carrier}} off. To use it again, you have to enter the keys again.",
   },
 };
 

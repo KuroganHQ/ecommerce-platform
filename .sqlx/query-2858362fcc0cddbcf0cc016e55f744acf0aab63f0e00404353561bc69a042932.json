@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT carrier, credentials, sender_label, check_result, checked_at\n         FROM carrier_accounts",
+  "query": "SELECT carrier, credentials, sender_label, check_result, check_part, checked_at, updated_at\n         FROM carrier_accounts",
   "describe": {
     "columns": [
       {
@@ -49,12 +49,34 @@
       },
       {
         "ordinal": 4,
+        "name": "check_part",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "carrier_accounts",
+            "name": "check_part"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
         "name": "checked_at",
         "type_info": "Timestamptz",
         "origin": {
           "Table": {
             "table": "carrier_accounts",
             "name": "checked_at"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "updated_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "carrier_accounts",
+            "name": "updated_at"
           }
         }
       }
@@ -67,8 +89,10 @@
       false,
       false,
       true,
-      true
+      true,
+      true,
+      false
     ]
   },
-  "hash": "23b18f164938cc19149e6f349ff2af860bfbe0f85ae08fa52b86f2362d00018a"
+  "hash": "2858362fcc0cddbcf0cc016e55f744acf0aab63f0e00404353561bc69a042932"
 }

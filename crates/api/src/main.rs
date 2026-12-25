@@ -117,6 +117,9 @@ fn checkout_settings(
         payments: commerce::payments::Payments {
             fake,
             stripe,
+            payu: Some(commerce::payments::payu::PayU::new(
+                p.payu_api_url.as_str(),
+            )?),
             secrets,
         },
         packeta,
