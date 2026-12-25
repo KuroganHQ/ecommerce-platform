@@ -110,7 +110,7 @@ impl Ctx {
         state.fetch_one(&mut *self.tx().await).await.unwrap()
     }
 
-    async fn paypal_is_asked_if_due(&self, attempt: Uuid) -> Result<(), platform::Error> {
+    pub(crate) async fn paypal_is_asked_if_due(&self, attempt: Uuid) -> Result<(), platform::Error> {
         let (db, cfg) = (&self.pay.runtime, &self.pay.s.checkout.payments);
         questions::ask_now(db, cfg, self.pay.shop.tenant, attempt).await
     }
@@ -161,7 +161,7 @@ impl Ctx {
         (status, body)
     }
 
-    async fn minutes_to_the_next_question(&self, attempt: Uuid) -> Option<i64> {
+    pub(crate) async fn minutes_to_the_next_question(&self, attempt: Uuid) -> Option<i64> {
         let sql = "SELECT round(extract(epoch FROM ask_at - now()) / 60)::bigint
                    FROM payment_attempts WHERE id = $1";
         let next = sqlx::query_scalar(sql).bind(attempt);

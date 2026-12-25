@@ -85,6 +85,37 @@ async fn a_refund_made_in_paypal_is_recorded_once(db: PgPool) {
 }
 
 #[sqlx::test(migrations = "../../migrations")]
+async fn a_refund_made_in_paypal_is_asked_about_until_paypal_answers(db: PgPool) {
+    let c = PAYPAL.shop(&db, "paypal").await;
+    let (id, paid, order) = c.sold().await;
+    let attempt = paid["id"].as_str().unwrap().parse().unwrap();
+    c.sql(
+        "UPDATE payment_attempts SET asked_at = NULL, asked_since = now() - interval '9 days'
+         WHERE id = $1",
+        attempt,
+    )
+    .await;
+    c.paypal.has_refunded(&order, None, 1_000, "COMPLETED");
+    *c.paypal.token.lock().unwrap() += 1;
+    *c.paypal.refuses_keys.lock().unwrap() = true;
+    c.hears_of_a_refund_of(&format!("C{order}")).await;
+    assert!(c.paypal_is_asked_if_due(attempt).await.is_err());
+    assert_eq!(c.made_by(id).await, []);
+    assert_eq!(c.minutes_to_the_next_question(attempt).await, Some(5));
+
+    *c.paypal.refuses_keys.lock().unwrap() = false;
+    c.sql(
+        "UPDATE payment_attempts SET ask_at = now() WHERE id = $1",
+        attempt,
+    )
+    .await;
+    c.paypal_is_asked_if_due(attempt).await.unwrap();
+    let there = (1_000, "succeeded".into(), "made in PayPal".into());
+    assert_eq!(c.made_by(id).await, [there]);
+    assert_eq!(c.minutes_to_the_next_question(attempt).await, None);
+}
+
+#[sqlx::test(migrations = "../../migrations")]
 async fn a_message_about_a_refund_counts_only_for_a_capture_of_the_shop(db: PgPool) {
     let c = PAYPAL.shop(&db, "paypal").await;
     let (_, paid, order) = c.sold().await;
