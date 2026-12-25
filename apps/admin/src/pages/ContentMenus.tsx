@@ -25,6 +25,7 @@ import { SaveBar } from "../components/SaveBar.tsx";
 import { contentLocales, languageInText, locale, productName, t } from "../i18n/index.ts";
 import { api, type Schemas, tenantHeader, unwrap } from "../lib/api.ts";
 import { useOpenRecord } from "../lib/assistant.ts";
+import { type Beside, useBeside } from "../lib/beside.ts";
 import { categoryName, flatten } from "../lib/category-tree.ts";
 import { firstContent, menuName, refusal, useContentPages } from "../lib/content-api.ts";
 import {
@@ -36,6 +37,7 @@ import {
   validContentHref,
 } from "../lib/content-form.ts";
 import { tenantKey } from "../lib/me.ts";
+import { entryAt, inLanguage, type Languages, type MenuPlace } from "../lib/preview-place.ts";
 import { CONTENT_LOCALES, compactI18n } from "../lib/product-form.ts";
 import { categoryOptions, useCategoryTree } from "../lib/queries.ts";
 
@@ -65,6 +67,15 @@ const clean = (e: MenuEntry): MenuEntry => ({
 });
 
 export default function ContentMenus() {
+  return (
+    <>
+      <PageHeader title={t("content.menus")} description={t("content.menusLead")} />
+      <MenuEditor />
+    </>
+  );
+}
+
+export function MenuEditor(props: { beside?: Beside<MenuPlace & Languages> }) {
   const qc = useQueryClient();
   const menus = createQuery(() => ({
     queryKey: tenantKey("menus"),
@@ -149,9 +160,31 @@ export default function ContentMenus() {
       }));
       if (drafts()[r.key] === r.sent) forget(r.key);
       showToast({ title: t("common.saved"), closeLabel: t("common.close") });
+      props.beside?.onSaved();
     },
     onError: (e: unknown) => setError(refusal(e)),
   }));
+
+  useBeside(() => props.beside, {
+    ready: () => menus.isSuccess,
+    unsaved: () => Object.keys(drafts()).length > 0,
+    goTo: async (clicked) => {
+      setHandle(clicked.menu);
+      if (dirty()) return;
+      const { isSuccess } = await menus.refetch();
+      const still = props.beside?.place === clicked && handle() === clicked.menu;
+      if (!isSuccess || !still || dirty() || editing()) return;
+      const names = new Map((stored()?.targets ?? []).map((target) => [target.id, target.name]));
+      const shownName = ({ label_i18n, link }: MenuEntry) =>
+        inLanguage(label_i18n ?? {}, clicked) ??
+        (link.type === "url" ? undefined : inLanguage(names.get(link.id) ?? {}, clicked));
+      const path = entryAt(items(), clicked, shownName);
+      const [i, j] = path ?? [];
+      const top = i === undefined ? undefined : items()[i];
+      const entry = j === undefined ? top : top?.children?.[j];
+      if (path && entry) setEditing({ path, entry, isNew: false });
+    },
+  });
 
   const place = (path: Path, entry: MenuEntry) => {
     const [i, j] = path;
@@ -448,7 +481,6 @@ export default function ContentMenus() {
 
   return (
     <>
-      <PageHeader title={t("content.menus")} description={t("content.menusLead")} />
       <Show when={menus.data} fallback={<QueryState query={menus}>{() => null}</QueryState>}>
         <Tabs
           label={t("content.menus")}

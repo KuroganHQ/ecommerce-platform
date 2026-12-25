@@ -7,6 +7,7 @@ import { PageHeader, QueryState } from "../components/Page.tsx";
 import { SaveBar } from "../components/SaveBar.tsx";
 import { t } from "../i18n/index.ts";
 import { api, type Schemas, tenantHeader, tenantId, unwrap } from "../lib/api.ts";
+import { type Beside, useBeside } from "../lib/beside.ts";
 import { brandQuery } from "../lib/brand.ts";
 import { mediaUrl } from "../lib/config.ts";
 import { refusal } from "../lib/content-api.ts";
@@ -39,6 +40,15 @@ function useHeaderColors() {
 }
 
 export default function Brand() {
+  return (
+    <>
+      <PageHeader title={t("brand.title")} description={t("brand.lead")} />
+      <BrandEditor />
+    </>
+  );
+}
+
+export function BrandEditor(props: { beside?: Beside<unknown> }) {
   const qc = useQueryClient();
   const { can, me } = useMembership();
   const brand = createQuery(brandQuery);
@@ -47,6 +57,7 @@ export default function Brand() {
   const [edits, setEdits] = createSignal<Change>({});
   const [error, setError] = createSignal<string>();
   let logoField: HTMLFieldSetElement | undefined;
+  let nameField: HTMLDivElement | undefined;
 
   const save = createMutation(() => ({
     mutationFn: async (sent: Change) => {
@@ -77,6 +88,7 @@ export default function Brand() {
       if (tenantId() === header["X-Tenant-Id"])
         showToast({ title: t("brand.saved"), closeLabel: t("common.close") });
     },
+    onSuccess: () => props.beside?.onSaved(),
     onError: (e: unknown) => setError(refusal(e)),
     onSettled: () => me.refetch(),
   }));
@@ -91,6 +103,15 @@ export default function Brand() {
       ...(logo() !== savedLogo() && { logo: logo() }),
     }));
     const changed = () => Object.keys(change()).length > 0;
+    useBeside(() => props.beside, {
+      ready: () => assets.isSuccess,
+      unsaved: changed,
+      goTo: () =>
+        (saved().logo_in_shop
+          ? logoField?.querySelector("select")
+          : nameField?.querySelector("input")
+        )?.focus(),
+    });
     const picture = () => assets.data?.items.find((a) => a.id === logo());
     const preparing = () =>
       change().logo !== undefined && !!logo() && picture()?.status !== "ready";
@@ -109,14 +130,16 @@ export default function Brand() {
         >
           <Card>
             <div class="flex flex-col gap-6">
-              <TextField
-                label={t("brand.name")}
-                description={t("brand.nameHint")}
-                value={name()}
-                onChange={(v) => setEdits((old) => ({ ...old, name: v }))}
-                maxLength={200}
-                disabled={!can("admin")}
-              />
+              <div ref={nameField}>
+                <TextField
+                  label={t("brand.name")}
+                  description={t("brand.nameHint")}
+                  value={name()}
+                  onChange={(v) => setEdits((old) => ({ ...old, name: v }))}
+                  maxLength={200}
+                  disabled={!can("admin")}
+                />
+              </div>
               <Show when={emailOnly()}>
                 <Alert
                   tone="info"
@@ -200,7 +223,6 @@ export default function Brand() {
 
   return (
     <>
-      <PageHeader title={t("brand.title")} description={t("brand.lead")} />
       <Show when={!can("admin")}>
         <Alert tone="info" class="mb-4 max-w-2xl">
           {t("emails.adminOnly")}

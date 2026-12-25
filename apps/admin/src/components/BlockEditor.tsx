@@ -182,7 +182,11 @@ function BlockFields(props: { block: Block; onChange: (block: Block) => void }) 
     </Switch>
   );
 }
-export function BlockEditor(props: { blocks: Block[]; onChange: (blocks: Block[]) => void }) {
+export function BlockEditor(props: {
+  blocks: Block[];
+  onChange: (blocks: Block[]) => void;
+  onArrange: (blocks: Block[]) => void;
+}) {
   return (
     <section class="flex flex-col gap-3" aria-label={t("content.pageBody")}>
       <h2 class="text-base font-semibold text-heading">{t("content.pageBody")}</h2>
@@ -191,7 +195,10 @@ export function BlockEditor(props: { blocks: Block[]; onChange: (blocks: Block[]
       </Show>
       <Index each={props.blocks}>
         {(block, i) => (
-          <fieldset class="relative min-w-0 overflow-hidden rounded-lg border border-border bg-background">
+          <fieldset
+            data-block={i}
+            class="relative min-w-0 overflow-hidden rounded-lg border border-border bg-background"
+          >
             <legend class="float-left flex h-10 w-full items-center border-b border-border bg-subtle pr-28 pl-4 text-sm font-semibold text-heading">
               {i + 1}. {t(`content.${block().type}`)}
             </legend>
@@ -203,7 +210,7 @@ export function BlockEditor(props: { blocks: Block[]; onChange: (blocks: Block[]
                 icon="chevron-up"
                 disabled={i === 0}
                 aria-label={`${t("common.moveUp")}: ${i + 1}`}
-                onClick={() => props.onChange(moveItem(props.blocks, i, -1))}
+                onClick={() => props.onArrange(moveItem(props.blocks, i, -1))}
               />
               <Button
                 category="tertiary"
@@ -212,7 +219,7 @@ export function BlockEditor(props: { blocks: Block[]; onChange: (blocks: Block[]
                 icon="chevron-down"
                 disabled={i === props.blocks.length - 1}
                 aria-label={`${t("common.moveDown")}: ${i + 1}`}
-                onClick={() => props.onChange(moveItem(props.blocks, i, 1))}
+                onClick={() => props.onArrange(moveItem(props.blocks, i, 1))}
               />
               <Button
                 category="tertiary"
@@ -220,7 +227,7 @@ export function BlockEditor(props: { blocks: Block[]; onChange: (blocks: Block[]
                 iconOnly
                 icon="remove"
                 aria-label={`${t("common.remove")}: ${i + 1}`}
-                onClick={() => props.onChange(removeItem(props.blocks, i))}
+                onClick={() => props.onArrange(removeItem(props.blocks, i))}
               />
             </div>
             <div class="clear-both flex flex-col gap-4 p-4">
@@ -248,7 +255,7 @@ export function BlockEditor(props: { blocks: Block[]; onChange: (blocks: Block[]
           triggerLabel={t("content.addBlock")}
           items={BLOCK_TYPES.map((type) => ({
             label: t(`content.${type}`),
-            onSelect: () => props.onChange([...props.blocks, blankBlock(type)]),
+            onSelect: () => props.onArrange([...props.blocks, blankBlock(type)]),
           }))}
         />
       </div>

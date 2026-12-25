@@ -1,7 +1,8 @@
 import { SegmentedControl } from "@platform/ui";
-import { createEffect, createSignal, onCleanup, onMount, Show } from "solid-js";
+import { createEffect, createSignal, on, onCleanup, onMount, Show, untrack } from "solid-js";
 import { t } from "../../i18n/index.ts";
 import { api, tenantHeader, unwrap } from "../../lib/api.ts";
+import type { Moved } from "../../lib/beside.ts";
 import { tenantKey } from "../../lib/me.ts";
 import { type PreviewPlace, type PreviewText, readPlace } from "../../lib/preview-place.ts";
 import type { TokenGroups } from "../../lib/themes.ts";
@@ -44,7 +45,9 @@ interface Shown {
   url: string | undefined;
   tokens?: TokenGroups;
   editing?: boolean;
-  texts?: { locale: string; marketLocale: string; texts: PreviewText[] };
+  texts?: PreviewText[];
+  marketLocale?: string;
+  reload?: Partial<Moved>;
   onPlace?: (place: PreviewPlace, locale: string) => void;
 }
 
@@ -52,12 +55,10 @@ function useMessages(frame: () => HTMLIFrameElement | undefined, props: Shown) {
   const [page, setPage] = createSignal<string | undefined>(undefined, { equals: false });
   const sent = new Set<string>();
   const typed = () => {
-    const place = (text: PreviewText) => `${text.id}.${text.part}`;
-    const texts = (props.texts?.texts ?? []).filter(
-      (text) => text.changed || sent.has(place(text)),
-    );
+    const place = (text: PreviewText) => `${text.locale}.${text.id}.${text.part}`;
+    const texts = (props.texts ?? []).filter((text) => text.changed || sent.has(place(text)));
     for (const text of texts) sent.add(place(text));
-    return texts.map(({ id, part, text }) => ({ id, part, text }));
+    return texts.map(({ id, part, text, locale }) => ({ id, part, text, locale }));
   };
   const pageAsks = ({ origin, source, data }: MessageEvent) => {
     if (!props.url || source !== frame()?.contentWindow) return;
@@ -81,9 +82,21 @@ function useMessages(frame: () => HTMLIFrameElement | undefined, props: Shown) {
     });
   tell(() => props.tokens && { type: "look-preview", tokens: props.tokens });
   tell(() => (props.editing === undefined ? undefined : { type: "edit-mode", on: props.editing }));
+  createEffect(
+    on(
+      () => props.reload,
+      (reload) => {
+        const to = untrack(page);
+        if (to) frame()?.contentWindow?.postMessage({ type: "edit-reload", ...reload }, to);
+      },
+      { defer: true },
+    ),
+  );
   tell(() => {
     const texts = page() ? typed() : [];
-    return texts.length ? { type: "edit-text", ...props.texts, texts } : undefined;
+    return texts.length
+      ? { type: "edit-text", texts, marketLocale: props.marketLocale }
+      : undefined;
   });
 }
 
