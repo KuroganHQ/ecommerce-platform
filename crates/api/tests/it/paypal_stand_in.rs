@@ -35,6 +35,7 @@ pub(crate) struct PaypalStub {
     pub(crate) reads: Arc<Mutex<usize>>,
     pub(crate) expected_reads: Arc<Mutex<Vec<String>>>,
     pub(crate) token: Arc<Mutex<usize>>,
+    pub(crate) refuses_keys: Arc<Mutex<bool>>,
     pub(crate) tokens_given: Arc<Mutex<usize>>,
     pub(crate) trouble: Arc<Mutex<Option<Trouble>>>,
     pub(crate) refuses_starts: Arc<Mutex<bool>>,
@@ -52,6 +53,7 @@ impl Default for PaypalStub {
             reads: Arc::default(),
             expected_reads: Arc::default(),
             token: Arc::default(),
+            refuses_keys: Arc::default(),
             tokens_given: Arc::default(),
             trouble: Arc::default(),
             refuses_starts: Arc::default(),
@@ -143,10 +145,14 @@ impl PaypalStub {
 
 const NO_TOKEN: Answer = (StatusCode::UNAUTHORIZED, Json(Value::Null));
 
-async fn token(State(s): State<PaypalStub>) -> Json<Value> {
+async fn token(State(s): State<PaypalStub>) -> Answer {
+    if *s.refuses_keys.lock().unwrap() {
+        return NO_TOKEN;
+    }
     *s.tokens_given.lock().unwrap() += 1;
     let token = format!("t{}", s.token.lock().unwrap());
-    Json(json!({"access_token": token, "token_type": "Bearer", "expires_in": 32400}))
+    let given = json!({"access_token": token, "token_type": "Bearer", "expires_in": 32400});
+    (StatusCode::OK, Json(given))
 }
 
 async fn create(

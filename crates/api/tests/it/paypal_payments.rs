@@ -316,7 +316,7 @@ async fn a_capture_of_an_order_paypal_has_forgotten_is_given_up_after_8_days(db:
     c.paypal_is_asked(attempt).await.unwrap();
     assert_eq!(c.minutes_to_the_next_question(attempt).await, Some(5));
     c.sql(
-        "UPDATE payment_attempts SET created_at = now() - interval '9 days' WHERE id = $1",
+        "UPDATE payment_attempts SET asked_since = now() - interval '9 days' WHERE id = $1",
         attempt,
     )
     .await;
@@ -618,7 +618,7 @@ async fn paypal_is_asked_after_2_10_and_30_minutes(db: PgPool) {
     for (age, next) in [(2, Some(8)), (10, Some(20)), (30, None)] {
         let mut tx = c.tx().await;
         sqlx::query(
-            "UPDATE payment_attempts SET created_at = now() - make_interval(mins => $2)
+            "UPDATE payment_attempts SET asked_since = now() - make_interval(mins => $2)
              WHERE id = $1",
         )
         .bind(attempt)
@@ -636,6 +636,108 @@ async fn paypal_is_asked_after_2_10_and_30_minutes(db: PgPool) {
     let (db, cfg) = (&c.pay.runtime, &c.pay.s.checkout.payments);
     assert_eq!(questions::ask_due(db, cfg, 10).await.unwrap(), 1);
     assert_eq!(c.paypal.asked()[0], before + 1);
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_link_opened_days_later_is_asked_about_like_a_new_one(db: PgPool) {
+    let c = shop(&db, "days").await;
+    *c.paypal.refuses_starts.lock().unwrap() = true;
+    let placed = c.place("paypal").await;
+    *c.paypal.refuses_starts.lock().unwrap() = false;
+    let attempt = last_attempt(&c.order(placed.id).await);
+    let days_ago = "UPDATE payment_attempts SET created_at = now() - interval '2 days'
+                    WHERE id = $1";
+    c.sql(days_ago, attempt).await;
+    let opens = async || {
+        let (status, body) = c.open_form(&placed, attempt).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(c.minutes_to_the_next_question(attempt).await, Some(2));
+        c.paypal_is_asked(attempt).await.unwrap();
+        assert_eq!(c.minutes_to_the_next_question(attempt).await, Some(10));
+    };
+    opens().await;
+    c.sql(
+        "UPDATE payment_attempts SET asked_since = now() - interval '7 hours', ask_at = NULL
+         WHERE id = $1",
+        attempt,
+    )
+    .await;
+    c.paypal.orders.lock().unwrap().clear();
+    c.paypal.requests.lock().unwrap().clear();
+    opens().await;
+
+    let order = c.order(placed.id).await;
+    let id = payment(&order)["provider_ref"].as_str().unwrap();
+    c.sql(
+        "UPDATE payment_attempts SET asked_since = now() - interval '1 day' WHERE id = $1",
+        attempt,
+    )
+    .await;
+    c.paypal.customer_agrees(id);
+    c.paypal.captures_will(Capture::Waits);
+    c.paypal_is_asked(attempt).await.unwrap();
+    assert_eq!(c.minutes_to_the_next_question(attempt).await, Some(5));
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn repeated_captures_keep_the_plan_of_the_first(db: PgPool) {
+    let c = shop(&db, "plan").await;
+    let (_, attempt, id) = started(&c).await;
+    c.paypal.customer_agrees(&id);
+    c.paypal.captures_will(Capture::IsLost);
+    assert!(c.paypal_is_asked(attempt).await.is_err());
+    c.sql(
+        "UPDATE payment_attempts SET asked_since = now() - interval '2 hours' WHERE id = $1",
+        attempt,
+    )
+    .await;
+    c.paypal.captures_will(Capture::Waits);
+    c.paypal_is_asked(attempt).await.unwrap();
+    assert_eq!(c.paypal.asked()[1], 2);
+    assert_eq!(c.minutes_to_the_next_question(attempt).await, Some(60));
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_refused_key_holds_the_account_for_8_days_at_most(db: PgPool) {
+    let c = shop(&db, "keys").await;
+    let (placed, attempt, id) = started(&c).await;
+    c.paypal.customer_agrees(&id);
+    c.paypal.captures_will(Capture::IsLost);
+    assert!(c.paypal_is_asked(attempt).await.is_err());
+    assert_eq!(c.cancel(placed.id).await.0, StatusCode::OK);
+    *c.paypal.token.lock().unwrap() += 1;
+    *c.paypal.refuses_keys.lock().unwrap() = true;
+    let removes = async || c.pay.admin(Call::delete(ACCOUNT), &c.pay.owner).await;
+    for (days, next) in [("7 days", true), ("8 days 1 hour", false)] {
+        let mut tx = c.tx().await;
+        sqlx::query(
+            "UPDATE payment_attempts SET asked_since = now() - $2::text::interval WHERE id = $1",
+        )
+        .bind(attempt)
+        .bind(days)
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+        tx.commit().await.unwrap();
+        assert!(c.paypal_is_asked(attempt).await.is_err());
+        let asked_again = c.minutes_to_the_next_question(attempt).await.is_some();
+        assert_eq!(asked_again, next, "{days}");
+        assert_eq!(removes().await.0 == StatusCode::CONFLICT, next, "{days}");
+    }
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn an_account_that_is_gone_can_be_entered_again_while_a_payment_is_open(db: PgPool) {
+    let c = shop(&db, "gone-account").await;
+    let (_, attempt, _) = started(&c).await;
+    c.sql(
+        "DELETE FROM carrier_accounts WHERE carrier = 'paypal' AND $1 IS NOT NULL",
+        attempt,
+    )
+    .await;
+    let same = json!({"settings": {"client_id": "shop", "client_secret": "good"}});
+    let (status, body) = c.pay.admin(Call::put(ACCOUNT, same), &c.pay.owner).await;
+    assert!(status.is_success(), "{status} {body}");
 }
 
 #[sqlx::test(migrations = "../../migrations")]
