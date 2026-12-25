@@ -49,6 +49,18 @@ const stripe = { method: "stripe", attempt: { id: "old", status: "pending" } };
 const waiting = { ...stripe, status: "unpaid" } as OrderPayment;
 const paid = { ...stripe, status: "paid" } as OrderPayment;
 
+test("the page of a waiting change loads again once its time to pay is over", async () => {
+  const change = { id: "c" } as NonNullable<OrderPayment["change"]>;
+  const open = { ...payment("old", "pending", "paid"), change };
+  const over = { ...open, checking_until: "2026-12-25T09:30:00Z" };
+  const p = page([open, over], open);
+  await vi.advanceTimersByTimeAsync(20_000);
+  expect(p.reload).toHaveBeenCalledOnce();
+  const loaded = page([over, over], over);
+  await vi.advanceTimersByTimeAsync(4_000);
+  expect(loaded.reload).not.toHaveBeenCalled();
+});
+
 test("the page asks on until it can name what the customer used", async () => {
   const p = page([waiting, paid, { ...paid, paid_with: "blik" }], waiting);
   await vi.advanceTimersByTimeAsync(20_000);
