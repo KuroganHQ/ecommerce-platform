@@ -823,6 +823,7 @@ export const en = {
       "Card and bank payments on PayU's page. Which banks and methods it offers depends on your contract with PayU.",
     about_besteron:
       "Payment with the buttons of Slovak and Czech banks or by card, on Besteron's page.",
+    about_gopay: "Payment by card, wallet, QR code or from a bank account, on GoPay's page.",
     about_tatrapay:
       "Payment from a bank account on the page of Tatra banka, also from other Slovak banks.",
     about_paypal: "Payment with a PayPal account or by card on PayPal's page.",
@@ -947,6 +948,9 @@ export const en = {
     unavailable_besteron_off: "It needs Besteron switched on among carriers and payments first.",
     unavailable_besteron_currency:
       "None of the methods ticked for Besteron takes the currency of this market.",
+    unavailable_gopay_off: "It needs GoPay switched on among carriers and payments first.",
+    unavailable_gopay_currency:
+      "GoPay takes Czech korunas and euros here, and this market has another currency.",
     unavailable_tatrapay_off: "It needs TatraPay switched on among carriers and payments first.",
     unavailable_tatrapay_currency:
       "TatraPay takes euros only, and this market has another currency.",
@@ -1114,6 +1118,7 @@ export const en = {
     stripe: "Online payment (Stripe)",
     payu: "PayU",
     besteron: "Besteron",
+    gopay: "GoPay",
     tatrapay: "TatraPay",
     paypal: "PayPal",
     bank_transfer: "Bank transfer",
@@ -2295,6 +2300,8 @@ export const en = {
       "A payment or refund through this PayU account may still be on its way. You can change or remove the account or currency when PayU has the result, {{until}} at the latest.",
     besteron_open_payments:
       "A payment through this Besteron account may still be on its way. You can change or remove the account when Besteron has the result, in 8 days at the latest.",
+    gopay_open_payments:
+      "A payment through this GoPay account may still be on its way. You can change or remove the account when GoPay has the result, in 8 days at the latest.",
     tatrapay_open_payments:
       "A payment through this TatraPay account may still be on its way. You can change or remove the account when Tatra banka has the result, in 8 days at the latest.",
     paypal_open_payments:
@@ -5324,6 +5331,7 @@ export const en = {
       stripe: "The customer gets a payment link and has 7 days to pay.",
       payu: "The customer gets a payment link and has 7 days to pay.",
       besteron: "The customer gets a payment link and has 7 days to pay.",
+      gopay: "The customer gets a payment link and has 7 days to pay.",
       tatrapay: "The customer gets a payment link and has 7 days to pay.",
       paypal: "The customer gets a payment link and has 7 days to pay.",
       bank_transfer: "The customer gets a QR code and has 7 days to pay.",
@@ -5361,6 +5369,7 @@ export const en = {
       stripe: "We emailed {{email}} the order with a payment link.",
       payu: "We emailed {{email}} the order with a payment link.",
       besteron: "We emailed {{email}} the order with a payment link.",
+      gopay: "We emailed {{email}} the order with a payment link.",
       tatrapay: "We emailed {{email}} the order with a payment link.",
       paypal: "We emailed {{email}} the order with a payment link.",
       bank_transfer: "We emailed {{email}} the order with a QR code for the payment.",
@@ -5680,6 +5689,10 @@ export const en = {
     gopay_name: "GoPay",
     gopay_about:
       "Payment by card, wallet, QR code or from a bank account, on GoPay's page. Customers see there exactly the payment methods you have enabled at GoPay. You need a contract with GoPay. Customers cannot choose GoPay yet: for now you can set up your account here and check it. It was built from GoPay's documents and no payment was ever made with it.",
+    gopay_open_about:
+      "Payment by card, wallet, QR code or from a bank account, on GoPay's page. Customers see there exactly the payment methods you have enabled at GoPay. You need a contract with GoPay. It was built from GoPay's documents and was never tried with a real account: before you rely on it, make one real payment and return it.",
+    gopay_open_notes:
+      "An order nobody paid keeps its goods until GoPay ends the payment, usually within an hour. If a customer had a QR code shown, the order waits a day after its deadline, because a bank transfer can still come. Money that comes after the order was cancelled is a late payment and you return it. When you import bank statements, money from GoPay stays among the unmatched payments.",
     gopay_goid_label: "GoID",
     gopay_goid_help:
       "Digits only. The number of your e-shop at GoPay. You got it from GoPay together with the two values below.",

@@ -10,7 +10,7 @@ const awaitsPayment = (p: OrderPayment) =>
 
 const slowly = (p: OrderPayment) =>
   Boolean(p.at_bank) ||
-  (["tatrapay", "besteron"].includes(p.method) && p.attempt?.status === "pending");
+  (["tatrapay", "besteron", "gopay"].includes(p.method) && p.attempt?.status === "pending");
 
 const asksForMore = (p: OrderPayment) => p.change && !p.checking_until && p.change.id;
 

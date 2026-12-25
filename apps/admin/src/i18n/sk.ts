@@ -826,6 +826,7 @@ export const sk: Dictionary = {
       "Platby kartou a cez banku na stránke PayU. Ktoré banky a spôsoby platby PayU ponúkne, závisí od vašej zmluvy s PayU.",
     about_besteron:
       "Platba tlačidlom slovenskej alebo českej banky či kartou, na stránke Besteronu.",
+    about_gopay: "Platba kartou, peňaženkou, QR kódom alebo z bankového účtu, na stránke GoPay.",
     about_tatrapay:
       "Platba z bankového účtu na stránke Tatra banky, aj z ďalších slovenských bánk.",
     about_paypal: "Platba účtom PayPal alebo kartou na stránke PayPalu.",
@@ -946,6 +947,8 @@ export const sk: Dictionary = {
     unavailable_besteron_off: "Najprv treba zapnúť Besteron medzi dopravcami a platbami.",
     unavailable_besteron_currency:
       "Žiadna z metód zaškrtnutých pri Besterone neprijíma menu tohto trhu.",
+    unavailable_gopay_off: "Najprv treba zapnúť GoPay medzi dopravcami a platbami.",
+    unavailable_gopay_currency: "GoPay tu prijíma české koruny a eurá, tento trh má inú menu.",
     unavailable_tatrapay_off: "Najprv treba zapnúť TatraPay medzi dopravcami a platbami.",
     unavailable_tatrapay_currency: "TatraPay prijíma len eurá a tento trh má inú menu.",
     unavailable_paypal_off: "Najprv treba zapnúť PayPal medzi dopravcami a platbami.",
@@ -1114,6 +1117,7 @@ export const sk: Dictionary = {
     stripe: "Online platba (Stripe)",
     payu: "PayU",
     besteron: "Besteron",
+    gopay: "GoPay",
     tatrapay: "TatraPay",
     paypal: "PayPal",
     bank_transfer: "Bankový prevod",
@@ -2291,6 +2295,8 @@ export const sk: Dictionary = {
       "Platba alebo vrátenie peňazí cez tento účet PayU môže byť ešte na ceste. Účet alebo menu budete môcť zmeniť, keď PayU oznámi výsledok, najneskôr {{until}}.",
     besteron_open_payments:
       "Platba cez tento účet Besteron môže byť ešte na ceste. Účet budete môcť zmeniť alebo odpojiť, keď Besteron oznámi výsledok, najneskôr o 8 dní.",
+    gopay_open_payments:
+      "Platba cez tento účet GoPay môže byť ešte na ceste. Účet budete môcť zmeniť alebo odpojiť, keď GoPay oznámi výsledok, najneskôr o 8 dní.",
     tatrapay_open_payments:
       "Platba cez tento účet TatraPay môže byť ešte na ceste. Účet budete môcť zmeniť alebo odpojiť, keď Tatra banka oznámi výsledok, najneskôr o 8 dní.",
     paypal_open_payments:
@@ -5312,6 +5318,7 @@ export const sk: Dictionary = {
       stripe: "Zákazník dostane odkaz na platbu a na zaplatenie má 7 dní.",
       payu: "Zákazník dostane platobný odkaz a na zaplatenie má 7 dní.",
       besteron: "Zákazník dostane platobný odkaz a na zaplatenie má 7 dní.",
+      gopay: "Zákazník dostane platobný odkaz a na zaplatenie má 7 dní.",
       tatrapay: "Zákazník dostane platobný odkaz a na zaplatenie má 7 dní.",
       paypal: "Zákazník dostane platobný odkaz a na zaplatenie má 7 dní.",
       bank_transfer: "Zákazník dostane QR kód a na zaplatenie má 7 dní.",
@@ -5349,6 +5356,7 @@ export const sk: Dictionary = {
       stripe: "Na {{email}} sme poslali objednávku s odkazom na platbu.",
       payu: "Na {{email}} sme poslali objednávku s odkazom na platbu.",
       besteron: "Na {{email}} sme poslali objednávku s odkazom na platbu.",
+      gopay: "Na {{email}} sme poslali objednávku s odkazom na platbu.",
       tatrapay: "Na {{email}} sme poslali objednávku s odkazom na platbu.",
       paypal: "Na {{email}} sme poslali objednávku s odkazom na platbu.",
       bank_transfer: "Na {{email}} sme poslali objednávku s QR kódom na platbu.",
@@ -5666,6 +5674,10 @@ export const sk: Dictionary = {
     gopay_name: "GoPay",
     gopay_about:
       "Platba kartou, peňaženkou, QR kódom alebo z bankového účtu na stránke GoPay. Zákazníci tam uvidia presne tie platobné metódy, ktoré máte v GoPay povolené. Potrebujete zmluvu s GoPay. Zákazníci si GoPay zatiaľ nemôžu vybrať: účet tu zatiaľ môžete nastaviť a overiť. Napojenie vzniklo podľa dokumentácie GoPay a žiadna platba cez neho ešte neprebehla.",
+    gopay_open_about:
+      "Platba kartou, peňaženkou, QR kódom alebo z bankového účtu na stránke GoPay. Zákazníci tam uvidia presne tie platobné metódy, ktoré máte v GoPay povolené. Potrebujete zmluvu s GoPay. Napojenie vzniklo podľa dokumentácie GoPay a na skutočnom účte ho nikto neskúsil: skôr než sa naň spoľahnete, urobte jednu skutočnú platbu a vráťte ju.",
+    gopay_open_notes:
+      "Objednávka, ktorú nikto nezaplatil, drží tovar, kým GoPay platbu neukončí, zvyčajne do hodiny. Ak si zákazník nechal zobraziť QR kód, čaká objednávka ešte deň po termíne, lebo prevod môže ešte len prísť. Peniaze, ktoré prídu až po zrušení objednávky, uvidíte ako neskorú platbu a vrátite ich. Pri importe bankových výpisov zostanú peniaze z GoPay medzi nespárovanými platbami.",
     gopay_goid_label: "GoID",
     gopay_goid_help:
       "Iba číslice. Číslo vášho e-shopu v GoPay. Dostali ste ho od GoPay spolu s dvomi hodnotami nižšie.",
