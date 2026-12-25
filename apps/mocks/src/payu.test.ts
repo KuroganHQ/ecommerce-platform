@@ -132,7 +132,7 @@ test("a refund waits until it is finished or cancelled on its page", async () =>
     return refund ?? status.codeLiteral;
   };
   const presses = (body: string) =>
-    app.request(`/payu/refunds/${orderId}`, { method: "POST", body });
+    app.request(`/payu/pay/${orderId}/refunds`, { method: "POST", body });
   expect(await refund("a", "100")).toBe("TRANS_NOT_ENDED");
   await app.request(`/payu/pay/${orderId}`, { method: "POST", body: "does=pay" });
 

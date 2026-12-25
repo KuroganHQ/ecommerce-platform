@@ -830,6 +830,48 @@ test("a label, a refund and a cancellation refused by the shop say why in plain 
   await expect(asked.getByRole("alert")).toContainText("The customer is just paying.");
 });
 
+for (const [lang, more, refund, noBalance, rejected] of [
+  [
+    "cs",
+    "Další akce",
+    "Vrátit platbu",
+    "není dost peněz na toto vrácení",
+    "Poskytovatel platby odmítl vrácení peněz.",
+  ],
+  [
+    "sk",
+    "Ďalšie akcie",
+    "Vrátiť platbu",
+    "nie je dosť peňazí na toto vrátenie",
+    "Poskytovateľ platby odmietol vrátenie peňazí.",
+  ],
+  [
+    "en",
+    "More actions",
+    "Refund",
+    "does not hold enough money for this refund",
+    "The payment provider rejected the refund.",
+  ],
+] as const)
+  test(`staff read why the provider refused a refund in ${lang}`, async ({ page }) => {
+    const server = await open(page, { at: "/orders", lang });
+    server.order.more = { actions: { refund: true } };
+    await follow(page, "/orders/o1");
+    const asked = page.getByRole("dialog");
+    for (const [code, text] of [
+      ["refund_no_balance", noBalance],
+      ["refund_rejected", rejected],
+    ] as const) {
+      server.refuseAction = problem(409, code);
+      await page.getByRole("button", { name: more }).click();
+      await page.getByRole("menuitem", { name: refund }).click();
+      await asked.getByLabel(/^Shirt/).fill("1");
+      await expect(asked.getByRole("alert")).toContainText(text);
+      await page.keyboard.press("Escape");
+      await expect(asked).toHaveCount(0);
+    }
+  });
+
 const received = (page: Page) =>
   page.locator("dt", { hasText: "Received" }).locator("xpath=following-sibling::dd[1]");
 

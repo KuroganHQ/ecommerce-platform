@@ -149,7 +149,7 @@ export function payuRoutes(app: Hono) {
     return c.json({ orderId, refund: shown, status: { statusCode: "SUCCESS" } });
   });
 
-  app.get("/payu/refunds/:id", (c) => {
+  app.get("/payu/pay/:id/refunds", (c) => {
     const order = orders.get(c.req.param("id"));
     if (!order) return c.notFound();
     const orderId = String(order.orderId);
@@ -165,7 +165,7 @@ export function payuRoutes(app: Hono) {
 <form method="post"><ul>${rows.join("")}</ul><button name="balance" value="1">${balance}</button></form></html>`,
     );
   });
-  app.post("/payu/refunds/:id", async (c) => {
+  app.post("/payu/pay/:id/refunds", async (c) => {
     const order = orders.get(c.req.param("id"));
     if (!order) return c.notFound();
     const orderId = String(order.orderId);
@@ -178,7 +178,7 @@ export function payuRoutes(app: Hono) {
       const { orderId: _, ...shown } = refund;
       if (!form.has("quiet")) await notify(order, { orderId, refund: shown });
     }
-    return c.redirect(`${PAGE}/refunds/${orderId}`, 303);
+    return c.redirect(`${PAGE}/pay/${orderId}/refunds`, 303);
   });
 
   app.get("/payu/pay/:id", (c) => {
