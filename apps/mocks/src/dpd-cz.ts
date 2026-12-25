@@ -54,6 +54,7 @@ function wrongFields(shipment: Record<string, unknown>, at: number) {
   if (record(shipment.sender).it4emId !== ADDRESS) refuse("sender", "Unknown customer address");
   text("receiver -> info -> name1", info.name1, 35);
   text("receiver -> info -> name2", info.name2, 35, false);
+  text("receiver -> info -> contact -> phone", contact.phone, 31, false);
   text("receiver -> address -> street", address.street, 35);
   text("receiver -> address -> additionalInfo", address.additionalInfo, 35, false);
   text("receiver -> address -> city", address.city, 35);

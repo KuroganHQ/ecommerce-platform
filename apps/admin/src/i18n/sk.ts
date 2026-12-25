@@ -2213,7 +2213,7 @@ export const sk: Dictionary = {
     dpd_name_refused:
       "DPD meno príjemcu neprijme. Musí sa zmestiť na dva riadky po 31 znakov. Skráťte ho v objednávke a vytvorte štítok znova.",
     dpd_street_refused:
-      "DPD ulicu neprijme. Číslo domu musí byť hneď za názvom ulice, názov ulice aj doplnok za číslom môžu mať každý najviac 31 znakov. Opravte ulicu v objednávke a vytvorte štítok znova.",
+      "DPD ulicu neprijme. Pred prvú čiarku napíšte ulicu s číslom domu, za ňu všetko ostatné. Každá časť môže mať najviac 31 znakov. Opravte ulicu v objednávke a vytvorte štítok znova.",
     dpd_city_refused:
       "DPD mesto neprijme. Smie mať najviac 31 znakov. Opravte ho v objednávke a vytvorte štítok znova.",
     dpd_postcode_refused:

@@ -2215,7 +2215,7 @@ export const en = {
     dpd_name_refused:
       "DPD does not take the name of the recipient. It has to fit on two lines of 31 characters. Shorten it in the order and create the label again.",
     dpd_street_refused:
-      "DPD does not take the street. The house number has to follow the street name, the street name and what comes after the number can have at most 31 characters each. Correct the street in the order and create the label again.",
+      "DPD does not take the street. Write the street with the house number before the first comma and everything else after it. Each part can have at most 31 characters. Correct the street in the order and create the label again.",
     dpd_city_refused:
       "DPD does not take the town. It can have at most 31 characters. Correct it in the order and create the label again.",
     dpd_postcode_refused:

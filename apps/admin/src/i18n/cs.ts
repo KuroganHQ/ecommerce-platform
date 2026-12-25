@@ -2201,7 +2201,7 @@ export const cs: Dictionary = {
     dpd_name_refused:
       "DPD jméno příjemce nepřijme. Musí se vejít na dva řádky po 31 znacích. Zkraťte ho v objednávce a vytvořte štítek znovu.",
     dpd_street_refused:
-      "DPD ulici nepřijme. Číslo domu musí být hned za názvem ulice, název ulice i doplněk za číslem můžou mít každý nejvýš 31 znaků. Opravte ulici v objednávce a vytvořte štítek znovu.",
+      "DPD ulici nepřijme. Před první čárku napište ulici s číslem domu, za ni všechno ostatní. Každá část může mít nejvýš 31 znaků. Opravte ulici v objednávce a vytvořte štítek znovu.",
     dpd_city_refused:
       "DPD město nepřijme. Smí mít nejvýš 31 znaků. Opravte ho v objednávce a vytvořte štítek znovu.",
     dpd_postcode_refused:

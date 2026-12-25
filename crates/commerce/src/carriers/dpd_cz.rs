@@ -237,29 +237,21 @@ fn two_lines(words: &[&str]) -> Option<(String, Option<String>)> {
     fits(&rest).then(|| (first, Some(rest).filter(|rest| !rest.is_empty())))
 }
 
-/// Street, house number and the rest. A line DPD prints whole goes as it is; which word of a
-/// longer one is the house number is never guessed from its place at the end.
-fn street_lines(line: &str) -> Option<(String, Option<String>, Option<String>)> {
-    let words: Vec<_> = line.split_whitespace().collect();
-    let line = words.join(" ");
+/// The street and what stands after its first comma. A line DPD prints whole goes as it is.
+fn street_lines(line: &str) -> Option<(String, Option<String>)> {
+    let tidy = |line: &str| line.split_whitespace().collect::<Vec<_>>().join(" ");
+    let line = tidy(line);
     if fits(&line) {
-        return Some((line, None, None));
+        return Some((line, None));
     }
-    let is_number = |w: &&str| w.starts_with(|c: char| c.is_ascii_digit()) && !w.ends_with('.');
-    let at = 1 + words.iter().skip(1).position(is_number)?;
-    let (street, rest) = (words[..at].join(" "), words[at + 1..].join(" "));
-    (fits(&street) && fits(words[at]) && fits(&rest)).then(|| {
-        let number = words[at].trim_end_matches(',').to_owned();
-        (
-            street,
-            Some(number),
-            Some(rest).filter(|rest| !rest.is_empty()),
-        )
-    })
+    let (street, detail) = line.split_once(',')?;
+    let (street, detail) = (tidy(street), tidy(detail));
+    (!street.is_empty() && fits(&street) && fits(&detail))
+        .then(|| (street, Some(detail).filter(|detail| !detail.is_empty())))
 }
 
 fn address(req: &ShipmentRequest) -> Result<Value, Error> {
-    let (street, number, detail) = street_lines(&req.street).ok_or_else(street_refused)?;
+    let (street, detail) = street_lines(&req.street).ok_or_else(street_refused)?;
     let city = req.city.trim();
     if !fits(city) {
         return Err(city_refused());
@@ -274,10 +266,8 @@ fn address(req: &ShipmentRequest) -> Result<Value, Error> {
         "postalCode": postcode,
         "country": { "isoAlpha2": req.country },
     });
-    for (key, value) in [("houseNumber", number), ("additionalInfo", detail)] {
-        if let Some(value) = value {
-            address[key] = json!(value);
-        }
+    if let Some(detail) = detail {
+        address["additionalInfo"] = json!(detail);
     }
     Ok(address)
 }
@@ -348,7 +338,8 @@ pub(crate) async fn announce(
     if let Some(name2) = name2 {
         info["name2"] = json!(name2);
     }
-    if let Some(phone) = req.phone.as_deref().filter(|p| !p.trim().is_empty()) {
+    let phone = req.phone.as_deref().map(str::trim);
+    if let Some(phone) = phone.filter(|p| !p.is_empty() && fits(p)) {
         info["contact"]["phone"] = json!(phone);
     }
     let mut services = json!({ "notification": true });
@@ -510,33 +501,30 @@ mod tests {
     }
 
     #[test]
-    fn a_long_street_is_split_only_at_a_number_that_is_surely_one() {
-        let some = |s: &str, n: &str, d: Option<&str>| {
-            Some((s.to_owned(), Some(n.to_owned()), d.map(str::to_owned)))
+    fn a_long_street_is_split_only_at_its_first_comma() {
+        let sent = |street: &str, detail: Option<&str>| {
+            Some((street.to_owned(), detail.map(str::to_owned)))
         };
-        for (line, sent) in [
+        for (line, expected) in [
+            ("Dlouhá 12, byt 4", sent("Dlouhá 12, byt 4", None)),
             (
-                "Dlouhá 12, byt 4",
-                Some(("Dlouhá 12, byt 4".into(), None, None)),
+                "Námestie 1 mája 16, vchod B, byt 4",
+                sent("Námestie 1 mája 16", Some("vchod B, byt 4")),
             ),
             (
-                "náměstí Prezidenta Masaryka 123/45",
-                some("náměstí Prezidenta Masaryka", "123/45", None),
+                " Náměstí  28. října 1234/56a ,  byt 4, 2. patro",
+                sent("Náměstí 28. října 1234/56a", Some("byt 4, 2. patro")),
             ),
             (
-                "Náměstí 28. října 1234/56a, byt 4",
-                some("Náměstí 28. října", "1234/56a", Some("byt 4")),
+                "náměstí Prezidenta Masaryka 1/2,",
+                sent("náměstí Prezidenta Masaryka 1/2", None),
             ),
-            (
-                "17. listopadu 1790/5, vchod C, 3. patro",
-                some("17. listopadu", "1790/5", Some("vchod C, 3. patro")),
-            ),
+            ("náměstí Prezidenta Masaryka 123/45", None),
             ("Náměstí Československých legionářů 12, byt 4", None),
             ("Dlhá 12, zadný vchod cez dvorček, byt 1234", None),
-            ("Náměstí Prezidenta Masaryka Prvního", None),
-            ("28 pluku", Some(("28 pluku".into(), None, None))),
+            (", zadný vchod cez dvorček, byt 12", None),
         ] {
-            assert_eq!(street_lines(line), sent, "{line}");
+            assert_eq!(street_lines(line), expected, "{line}");
         }
     }
 
