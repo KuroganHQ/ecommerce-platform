@@ -612,7 +612,7 @@ async fn disconnecting_while_somebody_switches_on_leaves_the_carrier_off(db: PgP
     c.check("packeta").await;
     let mut switching = c.session().await;
     let packeta = commerce::carriers::CarrierKind::Packeta;
-    commerce::carriers::set_enabled(&mut switching, "a", packeta, true)
+    commerce::modules::accounts::set_enabled(&mut switching, "a", packeta, true)
         .await
         .unwrap();
     let disconnect = c.admin(Call::delete("/admin/v1/carriers/packeta"));
@@ -633,7 +633,7 @@ async fn a_save_without_secrets_never_brings_replaced_or_removed_ones_back(db: P
     let renamed = || json!({"api_password": "", "sender_label": "Renamed"});
     c.save("packeta", account(WRONG)).await;
     let mut replacing = c.session().await;
-    commerce::carriers::configure(&mut replacing, carriers, "a", packeta, values(GOOD))
+    commerce::modules::accounts::configure(&mut replacing, carriers, "a", packeta, values(GOOD))
         .await
         .unwrap();
     let (status, saved) = c.during(replacing, c.save("packeta", renamed())).await;
@@ -642,7 +642,7 @@ async fn a_save_without_secrets_never_brings_replaced_or_removed_ones_back(db: P
     assert_eq!(c.check("packeta").await["result"], "passed");
 
     let mut removing = c.session().await;
-    commerce::carriers::remove(&mut removing, "a", packeta)
+    commerce::modules::accounts::remove(&mut removing, "a", packeta)
         .await
         .unwrap();
     let answer = c.during(removing, c.save("packeta", renamed())).await;

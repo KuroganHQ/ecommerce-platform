@@ -1,3 +1,5 @@
+pub mod accounts;
+
 use std::collections::BTreeMap;
 
 use platform::Error;
@@ -5,7 +7,9 @@ use platform::db::TenantTx;
 use serde::Serialize;
 use utoipa::ToSchema;
 
-use crate::carriers::{self, AccountCheck, CarrierKind, Carriers, Field};
+use accounts::AccountCheck;
+
+use crate::carriers::{CarrierKind, Carriers, Field};
 use crate::money::Currency;
 use crate::payments::{self, MethodKind, Payments};
 use crate::tax::EU_COUNTRIES;
@@ -65,8 +69,8 @@ pub async fn list(
     carriers: Option<&Carriers>,
 ) -> Result<Vec<ModuleState>, Error> {
     let mut out = payment_modules(tx, payments).await?;
-    let mut states = carriers::states(tx, carriers).await?;
-    let on = carriers::enabled(tx).await?;
+    let mut states = accounts::states(tx, carriers).await?;
+    let on = accounts::enabled(tx).await?;
     for carrier in CarrierKind::ALL {
         let module = carrier.module();
         let state = states.remove(&carrier);

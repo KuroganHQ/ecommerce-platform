@@ -18,6 +18,7 @@ use commerce::checkout::CheckoutAddress;
 use commerce::documents::{self, DocumentInput, GeneratedDocument};
 use commerce::fulfillment::{self, LabelInput, ShipmentView};
 use commerce::invoicing;
+use commerce::modules::accounts;
 use commerce::order_edits::{self, Answer, ItemChanges, OrderEditInput, OrderEditPreview};
 use commerce::refunds::{self, CancelInput, CancelOutcome, RefundInput, RefundOutcome, RefundPlan};
 use commerce::tenancy::Role;
@@ -97,7 +98,7 @@ async fn delete_carrier(
     let Path(carrier) = path.map_err(|_| Error::NotFound)?;
     let actor = &staff.user.user_id;
     in_tx(&s, staff.tenant_id, async |tx| {
-        carriers::remove(tx, actor, carrier).await
+        accounts::remove(tx, actor, carrier).await
     })
     .await?;
     Ok(StatusCode::NO_CONTENT)

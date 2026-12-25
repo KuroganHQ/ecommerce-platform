@@ -4,8 +4,8 @@ use axum::Json;
 use axum::body::Bytes;
 use axum::extract::rejection::PathRejection;
 use axum::extract::{Path, State};
-use commerce::carriers::{self, CarrierKind};
-use commerce::modules::{self, ModuleState};
+use commerce::carriers::CarrierKind;
+use commerce::modules::{self, ModuleState, accounts};
 use commerce::tenancy::Role;
 use platform::Error;
 use serde::{Deserialize, Serialize};
@@ -113,7 +113,7 @@ async fn put_module_account(
     let c = carriers_of(&s)?;
     let actor = &staff.user.user_id;
     in_tx(&s, staff.tenant_id, async |tx| {
-        carriers::configure(tx, c, actor, carrier, input.settings).await
+        accounts::configure(tx, c, actor, carrier, input.settings).await
     })
     .await?;
     state_of(&s, &staff, carrier).await
@@ -139,7 +139,7 @@ async fn check_module(
     path: Result<Path<CarrierKind>, PathRejection>,
 ) -> Result<Json<ModuleState>, Error> {
     let carrier = carrier_for(&staff, path)?;
-    carriers::check(&s.db, carriers_of(&s)?, staff.tenant_id, carrier).await?;
+    accounts::check(&s.db, carriers_of(&s)?, staff.tenant_id, carrier).await?;
     state_of(&s, &staff, carrier).await
 }
 
@@ -169,7 +169,7 @@ async fn switch_module(
     let input: ModuleSwitch = parse_json(&body)?;
     let actor = &staff.user.user_id;
     in_tx(&s, staff.tenant_id, async |tx| {
-        carriers::set_enabled(tx, actor, carrier, input.enabled).await
+        accounts::set_enabled(tx, actor, carrier, input.enabled).await
     })
     .await?;
     state_of(&s, &staff, carrier).await
