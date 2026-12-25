@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "INSERT INTO platform.provider_events (provider, event_id, type, account, livemode, payload)\n         VALUES ('stripe', $1, $2, $3, $4, $5)\n         ON CONFLICT (provider, event_id) DO NOTHING\n         RETURNING id",
+  "query": "INSERT INTO platform.provider_events (provider, event_id, type, account, livemode, payload)\n         VALUES ($1, $2, $3, $4, $5, $6)\n         ON CONFLICT (provider, event_id) DO NOTHING\n         RETURNING id",
   "describe": {
     "columns": [
       {
@@ -20,6 +20,7 @@
         "Text",
         "Text",
         "Text",
+        "Text",
         "Bool",
         "Jsonb"
       ]
@@ -28,5 +29,5 @@
       false
     ]
   },
-  "hash": "6ce216d4fa591ee5e4b89763720bb20a0a06d24bbc13b948d1582f588b3e751f"
+  "hash": "6d2a3a5e80b22187a40442bc1ede22ddc69337a18fd3ef1cebeb43d106149193"
 }

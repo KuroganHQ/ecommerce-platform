@@ -1612,16 +1612,19 @@ pub async fn receipt(
     token: &str,
 ) -> Result<CheckoutReceipt, Error> {
     let c = checkout_access::converted(tx, ctx, token).await?;
+    let online = MethodKind::ALL.into_iter().filter(|m| m.is_online());
+    let online: Vec<String> = online.map(|m| m.as_str().to_owned()).collect();
     sqlx::query_as!(
         CheckoutReceipt,
         r#"SELECT o.id AS order_id, o.number::text AS "number!", c.email AS "email!",
-                  (o.payment_method IN ('stripe', 'fake')
+                  (o.payment_method = ANY($2)
                    AND o.payment_status IN ('unpaid', 'failed', 'expired')) AS "payment_due!",
                   EXISTS (SELECT 1 FROM checkout_placements p
                           WHERE p.cart_id = c.id AND p.as_guest) AS "placed_as_guest!"
            FROM orders o JOIN carts c ON c.id = o.cart_id
            WHERE o.cart_id = $1 AND c.email IS NOT NULL"#,
-        c.id
+        c.id,
+        &online
     )
     .fetch_optional(&mut **tx)
     .await?

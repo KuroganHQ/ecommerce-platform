@@ -32,7 +32,10 @@ use crate::money::{Currency, Locale, Money, MoneyView};
 use crate::notifications::Template;
 use crate::order_edits;
 use crate::orders::{self, status::OrderCommand};
-use crate::payments::{self, Payments, Refund, RefundDetails, RefundStatus, Refundable};
+use crate::payments::provider::ProviderKind;
+use crate::payments::{
+    self, MethodKind, Payments, Refund, RefundDetails, RefundStatus, Refundable,
+};
 use crate::pricing::cart::ChargeKind;
 use crate::storefront::PublicUrls;
 
@@ -377,7 +380,7 @@ struct FailedPart {
 
 struct FailedParts {
     unpaid: Vec<FailedPart>,
-    returned_at_stripe: Vec<FailedPart>,
+    returned_at_provider: Vec<FailedPart>,
 }
 
 async fn failed_parts(tx: &mut TenantTx, order_id: Uuid) -> Result<FailedParts, Error> {
@@ -393,25 +396,26 @@ async fn failed_parts(tx: &mut TenantTx, order_id: Uuid) -> Result<FailedParts, 
     )
     .fetch_all(&mut **tx)
     .await?;
-    let mut made_at_stripe = sqlx::query!(
+    let mut made_at_provider = sqlx::query!(
         "SELECT attempt_id, amount_minor, created_at FROM refunds
-         WHERE order_id = $1 AND status = 'succeeded' AND created_by = 'stripe'
+         WHERE order_id = $1 AND status = 'succeeded' AND created_by = ANY($2)
          ORDER BY created_at, id",
-        order_id
+        order_id,
+        &ProviderKind::ALL.map(|p| p.as_str().to_owned())
     )
     .fetch_all(&mut **tx)
     .await?;
-    let (returned_at_stripe, unpaid) = failed.into_iter().partition(|part| {
-        let same = made_at_stripe.iter().position(|r| {
+    let (returned_at_provider, unpaid) = failed.into_iter().partition(|part| {
+        let same = made_at_provider.iter().position(|r| {
             r.attempt_id == part.attempt_id
                 && r.amount_minor == part.amount_minor
                 && r.created_at > part.created_at
         });
-        same.map(|i| made_at_stripe.remove(i)).is_some()
+        same.map(|i| made_at_provider.remove(i)).is_some()
     });
     Ok(FailedParts {
         unpaid,
-        returned_at_stripe,
+        returned_at_provider,
     })
 }
 
@@ -533,8 +537,7 @@ pub(crate) async fn prepare(
     })
 }
 
-/// Pays a prepared refund out (Stripe outside any transaction; bank/COD were recorded as done)
-/// and finalizes it. A rejected payout is an error and leaves no credit note.
+/// A rejected payout is an error and leaves no credit note.
 pub(crate) async fn complete(
     db: &sqlx::PgPool,
     payments_cfg: &Payments,
@@ -725,11 +728,7 @@ async fn complete_once_paid_out(
         actor,
     )
     .await?;
-    let method = match (r.method.as_str(), &r.iban) {
-        ("stripe", _) => "card",
-        (_, Some(_)) => "bank",
-        _ => "other",
-    };
+    let method = MethodKind::parse(&r.method)?.refunded_to(r.iban.as_deref());
     orders::mail::send(
         tx,
         urls,
@@ -782,7 +781,7 @@ pub async fn check(
     Ok(out)
 }
 
-/// Retries a refund: a `pending` Stripe refund is resubmitted with the same idempotency key and
+/// Retries a refund: a `pending` refund is resubmitted with the same idempotency key and
 /// then finalized; a refund whose payout `failed` after its credit note was issued is paid out
 /// again against that credit note (no second accounting correction), and so is the refund of a
 /// change of the items, which no other refund can make up for. Every payout of such a
@@ -825,10 +824,16 @@ pub async fn retry(
     }
     let root = r.retry_of.unwrap_or(refund_id);
     let failed = failed_parts(&mut tx, order_id).await?;
-    if failed.returned_at_stripe.iter().any(|part| part.id == root) {
+    if failed
+        .returned_at_provider
+        .iter()
+        .any(|part| part.id == root)
+    {
+        let method = payments::attempt(&mut tx, r.attempt_id).await?.method;
+        let at = method.provider().map_or("provider's", ProviderKind::name);
         return Err(Error::Conflict {
             code: "not_retryable",
-            detail: "this money was already returned in the Stripe dashboard".into(),
+            detail: format!("this money was already returned in the {at} dashboard"),
         });
     }
     let recorded = payments::record_refund(
@@ -878,9 +883,9 @@ pub async fn retry(
     Ok(out)
 }
 
-/// The durable backstop of a refund ([`FINALIZE_JOB`]): a Stripe refund left `pending` by a
+/// The durable backstop of a refund ([`FINALIZE_JOB`]): a refund left `pending` by a
 /// crash before its submission is submitted (or reconciled) first, then the refund is
-/// finalized. Without a Stripe client the job retries rather than finalize an unpaid refund.
+/// finalized. Without the provider's key the job retries rather than finalize an unpaid refund.
 pub async fn resume(
     db: &sqlx::PgPool,
     payments_cfg: &Payments,
@@ -901,11 +906,13 @@ pub async fn resume(
     if r.finalized_at.is_some() {
         return Ok(());
     }
-    if r.status == "pending" && r.method == "stripe" {
-        if payments_cfg.stripe.is_none() {
-            return Err(Error::Unavailable(
-                "Stripe is not configured: the pending refund waits".into(),
-            ));
+    let method = MethodKind::parse(&r.method)?;
+    if let Some(provider) = method.provider().filter(|_| r.status == "pending") {
+        if !payments_cfg.available(method) {
+            let name = provider.name();
+            return Err(Error::Unavailable(format!(
+                "{name} is not configured: the pending refund waits"
+            )));
         }
         // Submitted (or reconciled): an unknown outcome stays pending for the webhooks, a
         // rejection is `failed`; both are finalized below. Anything else retries the job.

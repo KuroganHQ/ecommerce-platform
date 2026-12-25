@@ -19,7 +19,7 @@ use crate::payments::signed;
 const CONFLICT: StatusCode = StatusCode::CONFLICT;
 
 impl Ctx {
-    async fn ask_for_more(&self, id: Uuid, changes: &Value) -> Value {
+    pub(crate) async fn ask_for_more(&self, id: Uuid, changes: &Value) -> Value {
         let (status, shown) = self.preview(id, changes).await;
         assert_eq!(status, StatusCode::OK, "{shown}");
         let key = Uuid::now_v7().to_string();
@@ -45,7 +45,7 @@ impl Ctx {
         format!("/storefront/v1/orders/{token}")
     }
 
-    async fn open_from_email(&self, attempt: Uuid) -> (StatusCode, Value) {
+    pub(crate) async fn open_from_email(&self, attempt: Uuid) -> (StatusCode, Value) {
         let init = format!(
             "{}/payment-attempts/{attempt}/init",
             self.emailed_page().await
@@ -54,7 +54,7 @@ impl Ctx {
         (status, body)
     }
 
-    async fn pay_difference(&self, id: Uuid) -> Value {
+    pub(crate) async fn pay_difference(&self, id: Uuid) -> Value {
         let attempt = last_attempt(&self.order(id).await);
         let (status, body) = self.open_from_email(attempt).await;
         assert_eq!(status, StatusCode::OK, "{body}");
@@ -107,13 +107,13 @@ impl Ctx {
         self.sql(past, id).await;
     }
 
-    async fn drop_change(&self, id: Uuid, edit: &Value) -> (StatusCode, Value) {
+    pub(crate) async fn drop_change(&self, id: Uuid, edit: &Value) -> (StatusCode, Value) {
         let url = format!("/admin/v1/orders/{id}/edits/{}", edit.as_str().unwrap());
         let call = Call::delete(&url);
         self.pay.admin(call, &self.pay.employee).await
     }
 
-    async fn job(&self, refund: Uuid) -> Result<(), platform::Error> {
+    pub(crate) async fn job(&self, refund: Uuid) -> Result<(), platform::Error> {
         let (db, tenant) = (&self.pay.runtime, self.pay.shop.tenant);
         let (payments, urls) = (&self.pay.s.checkout.payments, &self.pay.s.public_urls);
         commerce::refunds::resume(db, payments, urls, tenant, refund).await
@@ -132,14 +132,14 @@ impl Ctx {
         self.pay.process_events().await;
     }
 
-    async fn told_about_refunds(&self) -> Vec<String> {
+    pub(crate) async fn told_about_refunds(&self) -> Vec<String> {
         sqlx::query_scalar("SELECT body_text FROM email_messages WHERE template = 'order_refunded'")
             .fetch_all(&mut *self.tx().await)
             .await
             .unwrap()
     }
 
-    async fn paid_back(&self, id: Uuid) -> Vec<i64> {
+    pub(crate) async fn paid_back(&self, id: Uuid) -> Vec<i64> {
         sqlx::query_scalar(
             "SELECT coalesce((SELECT sum(r.amount_minor) FROM refunds r
                  WHERE r.attempt_id = a.id AND r.status = 'succeeded'), 0)::bigint
@@ -152,12 +152,12 @@ impl Ctx {
         .unwrap()
     }
 
-    async fn refund(&self, id: Uuid, body: Value) -> (StatusCode, Value) {
+    pub(crate) async fn refund(&self, id: Uuid, body: Value) -> (StatusCode, Value) {
         self.as_owner(&format!("/admin/v1/orders/{id}/refunds"), body)
             .await
     }
 
-    async fn cancel(&self, id: Uuid) -> (StatusCode, Value) {
+    pub(crate) async fn cancel(&self, id: Uuid) -> (StatusCode, Value) {
         self.as_owner(&format!("/admin/v1/orders/{id}/cancel"), json!({}))
             .await
     }
@@ -191,7 +191,7 @@ impl Ctx {
     }
 }
 
-fn change_of(order: &Value) -> &Value {
+pub(crate) fn change_of(order: &Value) -> &Value {
     &order["order"]["payment"]["change"]
 }
 
@@ -846,7 +846,7 @@ impl Ctx {
         (id, order)
     }
 
-    async fn refund_ids(&self, id: Uuid) -> Vec<Uuid> {
+    pub(crate) async fn refund_ids(&self, id: Uuid) -> Vec<Uuid> {
         let order = self.order(id).await;
         let refunds = order["refunds"].as_array().unwrap().iter();
         refunds

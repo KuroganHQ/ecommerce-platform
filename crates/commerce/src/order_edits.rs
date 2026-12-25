@@ -23,7 +23,7 @@ use crate::orders::{
     self, OrderRow,
     status::{PaymentCommand, PaymentStatus},
 };
-use crate::payments::{self, Attempt, MethodKind, Payments, RefundDetails, bank, stripe};
+use crate::payments::{self, Attempt, MethodKind, OpenPayment, Payments, RefundDetails, bank};
 use crate::pricing::cart::{
     CartInput, ChargeKind, Fees, PricedCart, PricedCharge, PricedLine, ShippingFee, add_up,
     price_cart, price_fees,
@@ -963,9 +963,9 @@ pub async fn apply(
         input,
     };
     let mut step = price_and_write(db, tenant_id, &request, &[]).await?;
-    if let Step::CancelFirst { account, intents } = &step {
-        cancel_intents(cfg, account, intents).await?;
-        step = price_and_write(db, tenant_id, &request, intents).await?;
+    if let Step::CancelFirst(open) = &step {
+        payments::cancel_payments(db, cfg, tenant_id, open).await?;
+        step = price_and_write(db, tenant_id, &request, open).await?;
     }
     match step {
         Step::Answered(answer) => Ok(answer),
@@ -977,19 +977,8 @@ pub async fn apply(
             }
             Ok(answer)
         }
-        Step::CancelFirst { .. } => Err(payments::in_progress()),
+        Step::CancelFirst(_) => Err(payments::in_progress()),
     }
-}
-
-async fn cancel_intents(cfg: &Payments, account: &str, intents: &[String]) -> Result<(), Error> {
-    let stripe = cfg
-        .stripe
-        .as_ref()
-        .ok_or_else(|| Error::Unavailable("stripe is not configured".into()))?;
-    for intent in intents {
-        stripe.ensure_intent_cancelled(account, intent).await?;
-    }
-    Ok(())
 }
 
 struct Request<'a> {
@@ -1003,21 +992,15 @@ struct Request<'a> {
 
 enum Step {
     Answered(Answer),
-    PayOut {
-        answer: Answer,
-        refunds: Vec<Uuid>,
-    },
-    CancelFirst {
-        account: String,
-        intents: Vec<String>,
-    },
+    PayOut { answer: Answer, refunds: Vec<Uuid> },
+    CancelFirst(Vec<OpenPayment>),
 }
 
 async fn price_and_write(
     db: &PgPool,
     tenant_id: Uuid,
     r: &Request<'_>,
-    cancelled: &[String],
+    cancelled: &[OpenPayment],
 ) -> Result<Step, Error> {
     let bad = |e: serde_json::Error| Error::Internal(e.to_string());
     let op = format!("POST /admin/v1/orders/{}/edits", r.order_id);
@@ -1044,18 +1027,14 @@ async fn price_and_write(
         ));
     }
     let replaces_payment = p.settlement.is_none() && p.new_total() != p.order.total_minor;
-    let intents = if replaces_payment {
-        payable_intents(&mut tx, r.order_id, None).await?
+    let open = if replaces_payment {
+        payments::open_payments(&mut tx, r.order_id, None).await?
     } else {
         Vec::new()
     };
-    if intents.iter().any(|i| !cancelled.contains(i)) {
-        let account = stripe::account(&mut tx).await?.ok_or(Error::NotFound)?;
+    if open.iter().any(|p| !cancelled.contains(p)) {
         tx.rollback().await?;
-        return Ok(Step::CancelFirst {
-            account: account.account_id,
-            intents,
-        });
+        return Ok(Step::CancelFirst(open));
     }
     let shown = p.preview();
     let refunds = write(&mut tx, &mut p, &ctx, &shown, r.actor, iban).await?;
@@ -1068,22 +1047,6 @@ async fn price_and_write(
     } else {
         Step::PayOut { answer, refunds }
     })
-}
-
-async fn payable_intents(
-    tx: &mut TenantTx,
-    order_id: Uuid,
-    edit_id: Option<Uuid>,
-) -> Result<Vec<String>, Error> {
-    Ok(sqlx::query_scalar!(
-        r#"SELECT provider_ref AS "provider_ref!" FROM payment_attempts
-           WHERE order_id = $1 AND edit_id IS NOT DISTINCT FROM $2 AND method = 'stripe'
-             AND status IN ('pending', 'failed') AND provider_ref IS NOT NULL ORDER BY id"#,
-        order_id,
-        edit_id
-    )
-    .fetch_all(&mut **tx)
-    .await?)
 }
 
 async fn write(
@@ -1412,8 +1375,8 @@ pub(crate) async fn drop_waiting(
         let Some(w) = change.filter(|w| only.is_none_or(|id| id == w.id)) else {
             return Ok(());
         };
-        let intents = payable_intents(&mut tx, order_id, Some(w.id)).await?;
-        if intents.iter().all(|i| cancelled.contains(i)) {
+        let open = payments::open_payments(&mut tx, order_id, Some(w.id)).await?;
+        if open.iter().all(|p| cancelled.contains(p)) {
             let data = close(&mut tx, w, "cancelled").await?;
             record(&mut tx, order_id, "order.change_dropped", &data, actor).await?;
             tx.commit().await?;
@@ -1422,10 +1385,9 @@ pub(crate) async fn drop_waiting(
         if !cancelled.is_empty() {
             return Err(payments::in_progress());
         }
-        let account = stripe::account(&mut tx).await?.ok_or(Error::NotFound)?;
         tx.rollback().await?;
-        cancel_intents(cfg, &account.account_id, &intents).await?;
-        cancelled = intents;
+        payments::cancel_payments(db, cfg, tenant_id, &open).await?;
+        cancelled = open;
     }
 }
 
@@ -1512,11 +1474,7 @@ async fn tell_customer(
     let refund = shown.refund.as_ref().map(|back| {
         let amount = Money::new(back.amount_minor, o.currency).format(Locale::from_tag(&o.locale));
         json!({ "amount": amount, "iban": iban.as_deref().unwrap_or_default(),
-                "method": match (method, &iban) {
-                    (MethodKind::Stripe, _) => "card",
-                    (_, Some(_)) => "bank",
-                    _ => "other",
-                } })
+                "method": method.refunded_to(iban.as_deref()) })
     });
     let pays_online = unpaid && method.is_online();
     let token = if pays_online {

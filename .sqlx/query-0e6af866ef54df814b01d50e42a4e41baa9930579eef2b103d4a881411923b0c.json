@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT id, order_id, currency FROM payment_attempts\n         WHERE method = 'stripe' AND provider_ref = $1 AND status = 'succeeded'\n         ORDER BY created_at DESC LIMIT 1",
+  "query": "SELECT id, order_id, currency FROM payment_attempts\n         WHERE method = ANY($2) AND provider_ref = $1 AND status = 'succeeded'\n         ORDER BY created_at DESC LIMIT 1",
   "describe": {
     "columns": [
       {
@@ -39,7 +39,8 @@
     ],
     "parameters": {
       "Left": [
-        "Text"
+        "Text",
+        "TextArray"
       ]
     },
     "nullable": [
@@ -48,5 +49,5 @@
       false
     ]
   },
-  "hash": "105a19ee067a2e42653cc7fce645cc255e5bfa95dc27e5744e0d2e6cdcc8bd30"
+  "hash": "0e6af866ef54df814b01d50e42a4e41baa9930579eef2b103d4a881411923b0c"
 }
