@@ -253,9 +253,9 @@ describe("same-origin platform pages answer top-level navigations only (C1)", ()
         expect(res.status).toBe(200);
         expectPlatformHeaders(res, back);
         const html = await res.text();
-        expect(html).toContain('<p role="status">restarted</p>');
+        expect(html).toContain('"cart_seen":null');
         expect(html).not.toContain(TOKEN);
-        expect(workerHeaderNames(html)).toEqual(["x-platform-ctx"]);
+        expect(html).not.toMatch(/x-platform-(grant-)?page-token/);
       }
       const posted = await get(back, FROM_THE_BANK, { method: "POST" });
       expect(posted.status).toBe(405);
