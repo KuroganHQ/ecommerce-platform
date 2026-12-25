@@ -26071,7 +26071,7 @@
             }
           },
           "409": {
-            "description": "attempt_not_pending | payment_window_closed",
+            "description": "attempt_not_pending | payment_window_closed | payment_at_bank",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -28286,6 +28286,7 @@
         "description": "The last connection check of the stored account.",
         "required": [
           "result",
+          "banks",
           "at"
         ],
         "properties": {
@@ -28293,12 +28294,19 @@
             "type": "string",
             "format": "date-time"
           },
+          "banks": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The banks customers can pay from under the contract (TatraPay)."
+          },
           "part": {
             "type": [
               "string",
               "null"
             ],
-            "description": "The part of the account that was refused: the currency of a point of sale."
+            "description": "The part of the account that was refused: the currency of a point of sale, or\n`BANK_TRANSFER` when the contract has no bank transfers."
           },
           "result": {
             "$ref": "#/components/schemas/CheckResult"
@@ -30418,6 +30426,26 @@
           }
         }
       },
+      "AtBank": {
+        "type": "object",
+        "required": [
+          "accepted"
+        ],
+        "properties": {
+          "accepted": {
+            "type": "boolean",
+            "description": "The bank accepted the payment and the money is on its way."
+          },
+          "again_from": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "From when a customer who left without paying may start a new payment; absent once accepted."
+          }
+        }
+      },
       "Attempt": {
         "type": "object",
         "required": [
@@ -30433,6 +30461,22 @@
           "amount_minor": {
             "type": "integer",
             "format": "int64"
+          },
+          "authorized_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When the bank first said that the money is on its way (TatraPay)."
+          },
+          "chosen_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When the bank first said that the customer had chosen how to pay (TatraPay)."
           },
           "cod_status": {
             "oneOf": [
@@ -40990,6 +41034,7 @@
         "enum": [
           "stripe",
           "payu",
+          "tatrapay",
           "bank_transfer",
           "cod",
           "fake"
@@ -41147,6 +41192,13 @@
           "open_to_customers": {
             "type": "boolean",
             "description": "Whether customers can use it once it is on. False while this installation takes no\npayments with it."
+          },
+          "return_url": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The address the merchant registers at the provider: customers come back to it (TatraPay)."
           },
           "services": {
             "type": "array",
@@ -43777,6 +43829,17 @@
           "pays_by_link"
         ],
         "properties": {
+          "at_bank": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/AtBank",
+                "description": "Set while the latest payment is at the customer's bank: its link no longer works."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "attempt": {
             "oneOf": [
               {
