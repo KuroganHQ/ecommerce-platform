@@ -1554,10 +1554,16 @@ async fn settle_with_provider(
     };
     // A refund the provider already knows (a lost response) is reconciled instead of being sent
     // again: Stripe's idempotency keys expire after 24 hours, our id on the refund does not.
-    let known = connection.find_refund(&repay).await?;
+    let known = connection.find_refund(db, tenant_id, &repay).await?;
+    let mut tx = platform::db::tenant_tx(db, tenant_id).await?;
+    let r = refund_row(&mut tx, refund_id).await?;
+    tx.commit().await?;
+    if known.is_none() && r.provider_ref.is_some() {
+        return Ok(r);
+    }
     // The API call runs outside any transaction; the refund id makes a repeat idempotent.
     let result = match known {
-        Some(found) => Ok(Sent::Accepted(found)),
+        Some(found) => Ok(found),
         None if !send_unknown => return Ok(r),
         None if !part_may_go(db, tenant_id, refund_id).await? => {
             let mut tx = platform::db::tenant_tx(db, tenant_id).await?;

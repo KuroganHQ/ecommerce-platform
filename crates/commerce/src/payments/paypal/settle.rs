@@ -95,10 +95,14 @@ pub(super) async fn start_over(db: &sqlx::PgPool, start: &Start) -> Result<(), E
     Ok(())
 }
 
-pub(crate) async fn plan_next_question(tx: &mut TenantTx, attempt_id: Uuid) -> Result<(), Error> {
+pub(crate) async fn plan_next_question(
+    tx: &mut TenantTx,
+    attempt_id: Uuid,
+    answered: bool,
+) -> Result<(), Error> {
     sqlx::query!(
         "UPDATE payment_attempts SET ask_at = CASE
-             WHEN final_at IS NOT NULL THEN NULL
+             WHEN final_at IS NOT NULL AND $2 THEN NULL
              WHEN capture_asked_at IS NOT NULL THEN CASE
                  WHEN asked_since > now() - interval '1 hour' THEN now() + interval '5 minutes'
                  WHEN asked_since > now() - interval '1 day' THEN now() + interval '1 hour'
@@ -110,7 +114,8 @@ pub(crate) async fn plan_next_question(tx: &mut TenantTx, attempt_id: Uuid) -> R
                  THEN asked_since + interval '30 minutes'
          END
          WHERE id = $1",
-        attempt_id
+        attempt_id,
+        answered
     )
     .execute(&mut **tx)
     .await?;
@@ -131,7 +136,7 @@ pub(crate) async fn settle(
     let mut tx = platform::db::tenant_tx(db, tenant).await?;
     apply_order(&mut tx, &payment, &order).await?;
     apply_refunds(&mut tx, &payment, &order).await?;
-    plan_next_question(&mut tx, attempt_id).await?;
+    plan_next_question(&mut tx, attempt_id, true).await?;
     tx.commit().await?;
     Ok(seen(&order))
 }
@@ -284,7 +289,11 @@ async fn apply_order(tx: &mut TenantTx, payment: &str, order: &Value) -> Result<
 }
 
 /// PayPal lists every refund of the order, also those made in PayPal itself.
-async fn apply_refunds(tx: &mut TenantTx, payment: &str, order: &Value) -> Result<(), Error> {
+pub(super) async fn apply_refunds(
+    tx: &mut TenantTx,
+    payment: &str,
+    order: &Value,
+) -> Result<(), Error> {
     if seen(order) != Seen::Paid {
         return Ok(());
     }
@@ -304,7 +313,15 @@ async fn apply_refunds(tx: &mut TenantTx, payment: &str, order: &Value) -> Resul
             status: refund_status(refund),
             made_at: made_at.and_then(|at| at.parse().ok()),
         };
-        refund_reported(tx, ProviderKind::Paypal, report).await?;
+        let applied = refund_reported(tx, ProviderKind::Paypal, report).await?;
+        if let Processed::Rejected(why) = applied {
+            tracing::error!(
+                payment,
+                reference,
+                why,
+                "PayPal lists a refund we did not ask for"
+            );
+        }
     }
     Ok(())
 }
@@ -351,7 +368,8 @@ pub async fn hint(
     let mut tx = platform::db::tenant_tx(db, tenant).await?;
     let due = sqlx::query!(
         r#"UPDATE payment_attempts SET ask_at =
-               greatest(now(), coalesce(asked_at, '-infinity') + interval '10 seconds')
+                   greatest(now(), coalesce(asked_at, '-infinity') + interval '10 seconds'),
+               asked_since = CASE WHEN final_at IS NULL THEN asked_since ELSE now() END
            WHERE method = 'paypal'
              AND ((provider_ref = $1 AND final_at IS NULL) OR capture_id = $3)
              AND (ask_at IS NULL OR ask_at >

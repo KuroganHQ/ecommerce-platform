@@ -247,12 +247,18 @@ impl Connection {
         }
     }
 
-    pub async fn find_refund(&self, r: &Repay) -> Result<Option<Payout>, Error> {
-        match self {
-            Self::Stripe(c) => c.find_refund(&r.payment, r.refund_id).await,
-            Self::Payu(c) => c.find_refund(&r.payment, &r.currency, r.refund_id).await,
-            Self::Tatrapay(_) => Ok(None),
-            Self::Paypal(c) => c.find_refund(&r.payment, r.refund_id).await,
-        }
+    pub async fn find_refund(
+        &self,
+        db: &sqlx::PgPool,
+        tenant: Uuid,
+        r: &Repay,
+    ) -> Result<Option<Sent>, Error> {
+        let found = match self {
+            Self::Stripe(c) => c.find_refund(&r.payment, r.refund_id).await?,
+            Self::Payu(c) => c.find_refund(&r.payment, &r.currency, r.refund_id).await?,
+            Self::Tatrapay(_) => None,
+            Self::Paypal(c) => return c.find_refund(db, tenant, r).await,
+        };
+        Ok(found.map(Sent::Accepted))
     }
 }

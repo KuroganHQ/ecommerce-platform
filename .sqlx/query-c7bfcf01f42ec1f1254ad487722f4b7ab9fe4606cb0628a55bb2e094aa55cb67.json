@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE payment_attempts SET ask_at = CASE\n             WHEN final_at IS NOT NULL AND $2 THEN NULL\n             WHEN capture_asked_at IS NOT NULL THEN CASE\n                 WHEN asked_since > now() - interval '1 hour' THEN now() + interval '5 minutes'\n                 WHEN asked_since > now() - interval '1 day' THEN now() + interval '1 hour'\n                 WHEN asked_since > now() - interval '8 days' THEN now() + interval '288 minutes'\n             END\n             WHEN asked_since > now() - interval '10 minutes'\n                 THEN asked_since + interval '10 minutes'\n             WHEN asked_since > now() - interval '30 minutes'\n                 THEN asked_since + interval '30 minutes'\n         END\n         WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Bool"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "c7bfcf01f42ec1f1254ad487722f4b7ab9fe4606cb0628a55bb2e094aa55cb67"
+}

@@ -13,7 +13,7 @@ use crate::carriers::decimal;
 use crate::modules::{ModuleKind, accounts};
 use crate::payments::provider::{Payout, Repay, Sent, Start};
 use crate::payments::start::{self, Made, Turn};
-use crate::payments::{NextAction, Payments, RefundStatus};
+use crate::payments::{NextAction, Payments, RefundStatus, refund_row};
 
 const ORDERS: &str = "/v2/checkout/orders";
 const MAX_DESCRIPTION: usize = 127;
@@ -128,22 +128,29 @@ impl Connection {
         Err(unavailable(&format!("no capture, HTTP {status}, {issue}")))
     }
 
+    /// Brings in every refund PayPal lists, as a message does. Of an order it no longer shows
+    /// nobody knows: such a refund is sent only while PayPal keeps its number.
     pub async fn find_refund(
         &self,
-        payment: &str,
-        refund_id: Uuid,
-    ) -> Result<Option<Payout>, Error> {
-        let order = self.read(payment).await?.unwrap_or_default();
-        let ours = |r: &&Value| settle::number_of(r) == Some(refund_id);
-        settle::refunds(&order).find(ours).map(payout).transpose()
+        db: &sqlx::PgPool,
+        tenant: Uuid,
+        r: &Repay,
+    ) -> Result<Option<Sent>, Error> {
+        let Some(order) = self.read(&r.payment).await? else {
+            return Ok((!is_protected(r.recorded_at)).then_some(Sent::LookThere));
+        };
+        let mut tx = platform::db::tenant_tx(db, tenant).await?;
+        settle::apply_refunds(&mut tx, &r.payment, &order).await?;
+        let row = refund_row(&mut tx, r.refund_id).await?;
+        tx.commit().await?;
+        let mut numbers = settle::refunds(&order).filter_map(settle::number_of);
+        if row.provider_ref.is_none() && numbers.any(|n| n == r.refund_id) {
+            return Err(unavailable("a refund of another amount under our number"));
+        }
+        Ok(None)
     }
 
-    /// A refund PayPal does not list is sent, once for each of our numbers. Of an order it no
-    /// longer shows nobody knows: such a refund is sent only while PayPal keeps its number.
     pub async fn refund(&self, r: &Repay) -> Result<Sent, Error> {
-        if !is_protected(r.recorded_at) && self.read(&r.payment).await?.is_none() {
-            return Ok(Sent::LookThere);
-        }
         let capture = r.capture.as_deref().filter(|id| settle::is_id(id));
         let capture = capture.ok_or_else(|| Error::Internal("no PayPal capture ID".into()))?;
         let path = format!("/v2/payments/captures/{capture}/refund");

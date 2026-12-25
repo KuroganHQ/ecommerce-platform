@@ -252,8 +252,9 @@ pub(crate) async fn refund_reported(
         return Ok(Processed::Rejected("currency mismatch".into()));
     }
     let mut order = orders::lock(tx, a.order_id).await?;
-    let existing = sqlx::query_scalar!(
-        "SELECT id FROM refunds WHERE attempt_id = $3 AND (id = $1 OR provider_ref = $2)",
+    let existing = sqlx::query!(
+        "SELECT id, amount_minor FROM refunds
+         WHERE attempt_id = $3 AND (id = $1 OR provider_ref = $2)",
         re.refund_id,
         re.reference,
         a.id
@@ -261,7 +262,11 @@ pub(crate) async fn refund_reported(
     .fetch_optional(&mut **tx)
     .await?;
     let detail = match existing {
-        Some(id) => {
+        Some(asked) if asked.amount_minor != re.amount_minor => {
+            return Ok(Processed::Rejected("another amount than asked".into()));
+        }
+        Some(asked) => {
+            let id = asked.id;
             // Events arrive in any order: a terminal state never goes back to pending, and the
             // only terminal change is succeeded → failed.
             sqlx::query!(
