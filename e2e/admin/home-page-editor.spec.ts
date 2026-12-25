@@ -819,7 +819,7 @@ test("the page works on a phone, and an older theme offers only the banner", asy
   await expect(rows(page)).toHaveCount(5);
   await expect(list(page).getByText(NOT_SHOWN)).toHaveCount(4);
   await expect(button(page, "Add section")).toHaveCount(0);
-  await expect(page.getByText("Your theme shows only the main banner")).toBeVisible();
+  await expect(page.getByText("Your theme does not use sections")).toBeVisible();
   await expect(page.getByRole("link", { name: "Open the theme page" })).toHaveAttribute(
     "href",
     "/themes",
@@ -846,7 +846,7 @@ test("a section the theme does not show stays in its place and can be changed", 
   await expect(products).toContainText(NOT_SHOWN);
   await expect(list(page).getByText(NOT_SHOWN)).toHaveCount(2);
   await expect(list(page), "one reason is enough").not.toContainText("there are no posts");
-  await expect(page.getByText("Your theme shows only the main banner")).toHaveCount(0);
+  await expect(page.getByText("Your theme does not use sections")).toHaveCount(0);
 
   await button(page, "Move down: Categories: Large cards").press("Enter");
   await expect(rows(page).nth(1)).toHaveText("Products Chosen by the shop");
@@ -907,12 +907,15 @@ test("missing translations are listed beside Publish and lead to the field", asy
   await expect(heading).toBeFocused();
   await page.keyboard.type("Dielňa", { delay: 30 });
   await expect(heading).toHaveValue("Dielňa");
+  await expect(button(page, "Text and picture: Dielňa: Slovak"), "out of the way").toBeHidden();
+  await summary.press("Enter");
   await button(page, "Text and picture: Dielňa: Slovak").press("Enter");
   const text = story.getByRole("textbox", { name: "Text", exact: true });
   await expect(text, "then the next field without a text").toBeFocused();
   await page.keyboard.type("Šijeme doma.", { delay: 30 });
   await expect(summary).toHaveText("Missing translations: 3");
   await expect(saved(page)).toHaveText(SAVED);
+  await summary.press("Enter");
   await button(page, "Main banner: Demo: English").focus();
   await Promise.all([
     page.waitForResponse((r) => r.url().endsWith("/admin/v1/home")),
@@ -939,10 +942,11 @@ test("the history says which sections a version had", async ({ page }) => {
   const s = shop("Demo");
   const { hero, sections } = standard("Zima");
   const [tiles, products] = sections;
+  const named = { ...tiles, heading: { cs: "Nabídka", en: "Offer" } };
   const by = { author_email: "jana@lnen.example", published_at: WHEN };
   s.versions = [
     { id: nextId(), number: 3, hero, sections: [], ...by },
-    { id: nextId(), number: 2, hero, sections: [{ ...products, hidden: true }, tiles], ...by },
+    { id: nextId(), number: 2, hero, sections: [{ ...products, hidden: true }, named], ...by },
   ];
   await open(page, [s]);
   await expect(page.getByText(/Missing translations/)).toHaveCount(0);
@@ -952,7 +956,7 @@ test("the history says which sections a version had", async ({ page }) => {
   await expect(items.first()).toContainText("jana@lnen.example");
   await expect(items.first()).toContainText("Only the main banner");
   await expect(items.nth(1)).toContainText(
-    "Products: Chosen by the shop (hidden) · Categories: Large cards",
+    "Products: Chosen by the shop (hidden) · Categories: Nabídka",
   );
   await page.setViewportSize({ width: 390, height: 844 });
   expect(await tooWide(page)).toEqual([]);
@@ -966,7 +970,7 @@ test("whoever puts a theme version live hears which sections it drops", async ({
     { id: "for-you", type: "for_you" },
   ];
   const sentence =
-    "Shoppers will no longer see these sections of your home page: Blog: Čtení, Picked for you.";
+    "This version does not show these sections of your home page: Blog: Čtení, Picked for you.";
   const dialog = page.getByRole("dialog");
   await open(page, [s]);
   await page.goto("/themes");
@@ -985,5 +989,5 @@ test("whoever puts a theme version live hears which sections it drops", async ({
   await page.goto("/themes");
   await button(page, "Publish").first().click();
   await expect(dialog.getByRole("button", { name: "Publish" })).toBeEnabled();
-  await expect(dialog).not.toContainText("Shoppers will no longer see");
+  await expect(dialog).not.toContainText("does not show these sections");
 });

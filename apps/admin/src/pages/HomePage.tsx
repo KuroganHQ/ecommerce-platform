@@ -523,7 +523,9 @@ function Editor(props: { start: Home }) {
                       {formatDateTime(v().published_at)}
                       <Show when={v().author_email}>{(email) => <> · {email()}</>}</Show>
                     </p>
-                    <p class="text-muted-foreground wrap-anywhere">{sectionsOf(v())}</p>
+                    <p class="text-muted-foreground wrap-anywhere">
+                      {sectionsOf(v(), languages())}
+                    </p>
                   </div>
                   <Show when={i() > 0}>
                     <ActionButton
@@ -772,34 +774,38 @@ function Editor(props: { start: Home }) {
               </div>
             </Show>
           </Card>
-          <Show when={missing().length > 0}>
-            <div class="rounded-lg border border-border px-4 py-2">
-              <Collapse summary={t("homePage.missing", { count: missing().length })}>
-                <p class="text-sm">{t("homePage.missingHint")}</p>
-                <ul class="flex flex-col items-start gap-1 py-2">
-                  <For each={missingKeys()}>
-                    {(key) => (
-                      <Show when={missing().find((m) => m.key === key)}>
-                        {(m) => (
-                          <li>
-                            <button
-                              type="button"
-                              class={`min-h-control-sm text-left text-sm wrap-anywhere ${linkClass}`}
-                              onClick={() => goTo(m())}
-                            >
-                              {m().label}
-                            </button>
-                          </li>
-                        )}
-                      </Show>
-                    )}
-                  </For>
-                </ul>
-              </Collapse>
-            </div>
-          </Show>
           <div id="home-save" class="contents">
             <SaveBar>
+              <Show when={missing().length > 0}>
+                <Collapse
+                  class="w-full"
+                  summary={t("homePage.missing", { count: missing().length })}
+                >
+                  <p class="text-sm">{t("homePage.missingHint")}</p>
+                  <ul class="mt-1 flex max-h-40 flex-col items-start gap-1 overflow-y-auto p-1">
+                    <For each={missingKeys()}>
+                      {(key) => (
+                        <Show when={missing().find((m) => m.key === key)}>
+                          {(m) => (
+                            <li>
+                              <button
+                                type="button"
+                                class={`min-h-control-sm text-left text-sm wrap-anywhere ${linkClass}`}
+                                onClick={(e) => {
+                                  e.currentTarget.closest("details")?.removeAttribute("open");
+                                  goTo(m());
+                                }}
+                              >
+                                {m().label}
+                              </button>
+                            </li>
+                          )}
+                        </Show>
+                      )}
+                    </For>
+                  </ul>
+                </Collapse>
+              </Show>
               <ActionButton
                 submit
                 pending={publish.isPending}

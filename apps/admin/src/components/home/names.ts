@@ -23,16 +23,21 @@ export function detailOf(s: SectionForm, languages: readonly string[]): string {
 export const nameOf = (s: SectionForm, languages: readonly string[]) =>
   [typeName(s.type), detailOf(s, languages)].filter(Boolean).join(": ");
 
-const storedName = (s: Schemas["HomeSection"]) => nameOf(sectionForm(s), contentLocales());
-
-export function sectionsOf(version: Schemas["HomeVersion"]): string {
-  if (version.sections.length === 0) return t("homePage.onlyHero");
-  return version.sections
-    .map((s) => (s.hidden ? t("homePage.wasHidden", { name: storedName(s) }) : storedName(s)))
+export function sectionsOf(
+  { sections }: Schemas["HomeVersion"],
+  languages: readonly string[],
+): string {
+  if (sections.length === 0) return t("homePage.onlyHero");
+  return sections
+    .map((s) => {
+      const name = nameOf(sectionForm(s), languages);
+      return s.hidden ? t("homePage.wasHidden", { name }) : name;
+    })
     .join(" · ");
 }
 
 export function lostSections(theme: Schemas["RevisionDetail"] | undefined): string {
   if (!theme?.lost_sections.length) return "";
-  return t("homePage.themeDrops", { sections: theme.lost_sections.map(storedName).join(", ") });
+  const names = theme.lost_sections.map((s) => nameOf(sectionForm(s), contentLocales()));
+  return t("homePage.themeDrops", { sections: names.join(", ") });
 }
