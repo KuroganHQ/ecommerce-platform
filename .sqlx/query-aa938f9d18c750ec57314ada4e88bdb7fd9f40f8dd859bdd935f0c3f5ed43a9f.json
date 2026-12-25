@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT hook_id FROM carrier_accounts WHERE carrier = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "hook_id",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "carrier_accounts",
+            "name": "hook_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": [
+      true
+    ]
+  },
+  "hash": "aa938f9d18c750ec57314ada4e88bdb7fd9f40f8dd859bdd935f0c3f5ed43a9f"
+}

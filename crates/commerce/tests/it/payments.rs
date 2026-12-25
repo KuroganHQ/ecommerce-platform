@@ -64,6 +64,7 @@ fn settings() -> Settings {
             fake: None,
             payu: None,
             tatrapay: None,
+            paypal: None,
             stripe: Some(stripe_client()),
             secrets: Some(Arc::new(SecretBox::new(&KEY))),
         },

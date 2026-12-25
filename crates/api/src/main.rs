@@ -125,6 +125,10 @@ fn checkout_settings(
                 p.payu_api_url.as_str(),
                 p.payu_notify_url.as_ref().map(|url| url.as_str()),
             )?),
+            paypal: Some(commerce::payments::paypal::PayPal::new(
+                p.paypal_api_url.as_str(),
+                p.paypal_notify_url.as_ref().map(|url| url.as_str()),
+            )?),
             secrets,
         },
         packeta,

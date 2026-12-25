@@ -681,6 +681,11 @@ pub struct PaymentsConfig {
     /// `TATRAPAY_RETURN_URL`: the public address of `/webhooks/tatrapay/return`, which each
     /// merchant registers at the bank. Unset: nobody can pay with TatraPay.
     pub tatrapay_return_url: Option<Url>,
+    /// `PAYPAL_API_URL`: PayPal's REST API (`https://api-m.paypal.com`, the local mock in compose).
+    pub paypal_api_url: Url,
+    /// `PAYPAL_NOTIFY_URL`: the public address of `/webhooks/paypal`. Unset: nobody can pay with
+    /// PayPal.
+    pub paypal_notify_url: Option<Url>,
 }
 
 impl PaymentsConfig {
@@ -703,6 +708,7 @@ impl PaymentsConfig {
             "TATRAPAY_API_URL",
             "https://api.tatrabanka.sk/tatrapayplus/production",
         )?;
+        let paypal_api_url = or("PAYPAL_API_URL", "https://api-m.paypal.com/")?;
         let public = |name| match get(lookup, name) {
             None => Ok(None),
             Some(_) => match url(lookup, name)? {
@@ -712,6 +718,7 @@ impl PaymentsConfig {
         };
         let payu_notify_url = public("PAYU_NOTIFY_URL")?;
         let tatrapay_return_url = public("TATRAPAY_RETURN_URL")?;
+        let paypal_notify_url = public("PAYPAL_NOTIFY_URL")?;
         let webhook_secret = get(lookup, "STRIPE_WEBHOOK_SECRET");
         if webhook_secret.as_ref().is_some_and(|s| s.len() < 16) {
             return Err(invalid(
@@ -772,6 +779,8 @@ impl PaymentsConfig {
             payu_notify_url,
             tatrapay_api_url,
             tatrapay_return_url,
+            paypal_api_url,
+            paypal_notify_url,
         })
     }
 }
@@ -860,12 +869,18 @@ mod tests {
             none.tatrapay_api_url.as_str(),
             "https://api.tatrabanka.sk/tatrapayplus/production"
         );
+        assert_eq!(none.paypal_api_url.as_str(), "https://api-m.paypal.com/");
+        assert_eq!(none.paypal_notify_url, None, "nobody can pay with PayPal");
         for (address, env, starts) in [
             ("https://api.shop.example/webhooks/payu", AppEnv::Prod, true),
             ("http://api.shop.example/webhooks/payu", AppEnv::Prod, false),
             ("http://api:8000/webhooks/payu", AppEnv::Dev, true),
         ] {
-            for name in ["PAYU_NOTIFY_URL", "TATRAPAY_RETURN_URL"] {
+            for name in [
+                "PAYU_NOTIFY_URL",
+                "TATRAPAY_RETURN_URL",
+                "PAYPAL_NOTIFY_URL",
+            ] {
                 let config = payments(&[(name, address)], env);
                 assert_eq!(config.is_ok(), starts, "{name} {address}");
             }

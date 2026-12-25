@@ -19,6 +19,7 @@ pub mod cod;
 pub(crate) mod deadline;
 pub mod events;
 mod lzma;
+pub mod paypal;
 pub mod payu;
 pub mod provider;
 pub mod qr;
@@ -150,6 +151,7 @@ pub struct Payments {
     pub stripe: Option<stripe::Stripe>,
     pub payu: Option<payu::PayU>,
     pub tatrapay: Option<tatrapay::TatraPay>,
+    pub paypal: Option<paypal::PayPal>,
     /// `SECRETS_KEY`: encrypts stored provider credentials (Fio API tokens).
     pub secrets: Option<Arc<SecretBox>>,
 }
@@ -161,6 +163,7 @@ impl std::fmt::Debug for Payments {
             .field("stripe", &self.stripe)
             .field("payu", &self.payu)
             .field("tatrapay", &self.tatrapay)
+            .field("paypal", &self.paypal)
             .field("secrets", &self.secrets.is_some())
             .finish()
     }

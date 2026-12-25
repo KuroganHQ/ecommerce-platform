@@ -360,6 +360,8 @@ services:
       GLS_POINTS_URL: ${GLS_POINTS_URL:-http://mocks:4010/gls-points/COUNTRY.json}
       DPD_CZ_POINTS_URL: ${DPD_CZ_POINTS_URL:-http://mocks:4010/dpd-cz-points}
       INPOST_POINTS_URL: ${INPOST_POINTS_URL:-http://mocks:4010/inpost-points}
+      PAYPAL_API_URL: ${PAYPAL_API_URL:-http://mocks:4010/paypal}
+      PAYPAL_NOTIFY_URL: ${PAYPAL_NOTIFY_URL-http://api:8000/webhooks/paypal}
       VIES_API_URL: ${VIES_API_URL:-http://mocks:4010/vies/rest-api}
       # Dev only (WP20): ad-platform connection tests go to the vendor mocks, reached through
       # the SSRF-safe client's dev allowlist. Both are ignored unless APP_ENV=dev.
@@ -421,6 +423,8 @@ services:
       TATRAPAY_API_URL: ${TATRAPAY_API_URL:-http://mocks:4010/tatrapay}
       TATRAPAY_RETURN_URL: ${TATRAPAY_RETURN_URL-http://api.localhost:${HTTP_PORT:-8080}/webhooks/tatrapay/return}
       PAYU_NOTIFY_URL: ${PAYU_NOTIFY_URL-http://api:8000/webhooks/payu}
+      PAYPAL_API_URL: ${PAYPAL_API_URL:-http://mocks:4010/paypal}
+      PAYPAL_NOTIFY_URL: ${PAYPAL_NOTIFY_URL-http://api:8000/webhooks/paypal}
       # WP12: Stripe for refunds a crash left unsubmitted (same settings as the api).
       STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY:-}
       STRIPE_PUBLISHABLE_KEY: ${STRIPE_PUBLISHABLE_KEY:-}

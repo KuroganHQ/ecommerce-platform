@@ -196,6 +196,10 @@ fn fulfillment(
                 payments.payu_api_url.as_str(),
                 payments.payu_notify_url.as_ref().map(|url| url.as_str()),
             )?),
+            paypal: Some(commerce::payments::paypal::PayPal::new(
+                payments.paypal_api_url.as_str(),
+                payments.paypal_notify_url.as_ref().map(|url| url.as_str()),
+            )?),
             secrets: secrets.clone(),
         },
         rates: commerce::invoicing::Rates {
