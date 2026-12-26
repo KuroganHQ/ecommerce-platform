@@ -192,7 +192,10 @@ async fn the_tokens_of_typical_requests(db: PgPool) {
         let template: &'static str = Box::leak(said.to_string().into());
         let fake = Fake::new([("theme_wish", template)]).unwrap();
         let ai = Ai::fake_with_client(Some(Client::Fake(Arc::new(fake))));
-        let input = NewWish { wish: wish.into() };
+        let input = NewWish {
+            wish: wish.into(),
+            waiting: None,
+        };
         wish::answer(&runtime, &storage, &ai, shop.tenant, "owner", &input)
             .await
             .unwrap();

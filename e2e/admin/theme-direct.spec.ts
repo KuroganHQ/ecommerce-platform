@@ -1,10 +1,13 @@
 import { expect, type Page, test } from "@playwright/test";
+import { lookPreviewScript } from "../../apps/edge/src/look-preview.ts";
 import { expectAccessible, tooWide } from "./support.ts";
 
 const TENANT = "0193d1f0-0000-7000-8000-000000000001";
 const LIVE = "0193d1f0-0000-7000-8000-000000000011";
-const LOOKS = ["0193d1f0-0000-7000-8000-0000000000c1", "0193d1f0-0000-7000-8000-0000000000c2"];
+const OTHER = "0193d1f0-0000-7000-8000-000000000002";
+const LOOK = "0193d1f0-0000-7000-8000-0000000000c2";
 const HOMES = ["0193d1f0-0000-7000-8000-0000000000d1", "0193d1f0-0000-7000-8000-0000000000d2"];
+const NOW = { theme: LIVE, look: null as string | null, home: HOMES[0] };
 const TOKENS = {
   colors: { buy: "#2448c9", "buy-hover": "#1c3aa8", background: "#ffffff", foreground: "#111317" },
   fonts: { sans: "Figtree, sans-serif" },
@@ -22,12 +25,15 @@ interface Shop {
   home?: Json;
   sent: string[];
   bodies: Record<string, Json>;
-  looks: number;
-  homes: number;
+  headers: Record<string, string | undefined>;
+  refuse: Record<string, string>;
+  sorting?: Promise<void>;
+  storefront?: string;
 }
 
 const buy = (value: string, more: Json = {}) => ({
   answer: "changes",
+  made_for: NOW,
   tokens: { colors: { buy: value } },
   texts: [],
   ...more,
@@ -36,8 +42,8 @@ const shopWith = (answer: Json, more: Partial<Shop> = {}): Shop => ({
   answer,
   sent: [],
   bodies: {},
-  looks: 1,
-  homes: 1,
+  headers: {},
+  refuse: {},
   ...more,
 });
 
@@ -50,12 +56,6 @@ async function open(page: Page, shop: Shop, locale = "en"): Promise<void> {
   const now = Math.floor(Date.now() / 1000);
   const claims = { sub: "owner", email: "owner@lnen.example", exp: now + 3600, iat: now };
   const part = (v: object) => Buffer.from(JSON.stringify(v)).toString("base64url");
-  const versions = (ids: string[], count: number) => ({
-    items: ids
-      .slice(0, count)
-      .map((id, i) => ({ id, number: i + 1, tokens: TOKENS, hero: {}, sections: [], live: false }))
-      .reverse(),
-  });
   await page.addInitScript((l) => localStorage.setItem("admin.locale", l), locale);
   await page.route("**/api/auth/token", (route) =>
     route.fulfill({ json: { token: `${part({ alg: "EdDSA" })}.${part(claims)}.x` } }),
@@ -68,16 +68,27 @@ async function open(page: Page, shop: Shop, locale = "en"): Promise<void> {
     if (!["GET", "OPTIONS"].includes(request.method())) {
       shop.sent.push(call);
       shop.bodies[call] = request.postDataJSON() ?? {};
+      shop.headers[call] = request.headers()["x-tenant-id"];
     }
-    if (call === "POST /themes/look") shop.looks = 2;
-    if (call === "POST /home/publish") shop.homes = 2;
+    if (call === "POST /themes/ai-wishes") await shop.sorting;
+    const code = shop.refuse[call];
+    if (code)
+      return route.fulfill({
+        headers: cors,
+        status: 409,
+        contentType: "application/problem+json",
+        json: { type: "about:blank", title: "Refused", status: 409, code },
+      });
     const link = { url: `${protocol}//preview-1--demo.localhost:${port}/?preview_token=t` };
     const answers: Record<string, unknown> = {
       "GET /me": {
         user_id: "owner",
         email: claims.email,
         is_superadmin: false,
-        memberships: [{ tenant_id: TENANT, name: "Demo", slug: "demo", role: "owner" }],
+        memberships: [
+          { tenant_id: TENANT, name: "Demo", slug: "demo", role: "owner" },
+          { tenant_id: OTHER, name: "Second", slug: "second", role: "owner" },
+        ],
       },
       "GET /themes/revisions": {
         items: [
@@ -109,8 +120,7 @@ async function open(page: Page, shop: Shop, locale = "en"): Promise<void> {
         theme_test: null,
         ...shop.look,
       },
-      "GET /themes/look/versions": versions(LOOKS, shop.looks),
-      "GET /home/versions": versions(HOMES, shop.homes),
+      "POST /themes/direct-changes": { theme: LIVE, look: LOOK, home: HOMES[1] },
       "GET /home": {
         revision: { live: HOMES[0], draft: null },
         hero: {},
@@ -128,26 +138,31 @@ async function open(page: Page, shop: Shop, locale = "en"): Promise<void> {
         },
         ...shop.home,
       },
-      "PUT /home/draft": { id: HOMES[1] },
     };
     const answer = call.endsWith("/preview") ? link : answers[call];
     if (!answer && request.method() !== "GET") return route.fulfill({ headers: cors, status: 204 });
     return route.fulfill({ headers: cors, json: answer ?? { items: [] } });
   });
-  await page.route(/\/\/preview-\d+--/, (route) =>
-    route.fulfill({
+  await page.route(/\/\/preview-\d+--/, (route) => {
+    if (new URL(route.request().url()).pathname === "/_p/look-preview.js")
+      return route.fulfill({
+        contentType: "text/javascript",
+        body: lookPreviewScript(new URL(page.url()).origin),
+      });
+    return route.fulfill({
       contentType: "text/html",
-      body: `<!doctype html><html lang="sk"><title>Shop</title><main><section><h1>Nové kúsky</h1></section></main>
+      body:
+        shop.storefront ??
+        `<!doctype html><html lang="sk"><title>Shop</title><main><section><h1>Nové kúsky</h1></section></main>
         <script>
-          const got = [];
           addEventListener("message", (e) => {
             if (e.data.type === "look-preview") document.body.dataset.buy = e.data.tokens.colors.buy;
             if (e.data.type === "edit-text") document.querySelector("h1").textContent = e.data.texts[0].text;
           });
           parent.postMessage({ type: "look-preview-ready" }, "*");
         </script></html>`,
-    }),
-  );
+    });
+  });
   await page.goto("/themes");
 }
 
@@ -156,6 +171,7 @@ const ask = async (page: Page, wish: string) => {
   await ai.getByRole("textbox", { name: "What should change?" }).fill(wish);
   await ai.getByRole("button", { name: "Prepare the change" }).click();
 };
+const paid = (shop: Shop) => shop.sent.filter((call) => /ai-(wishes|runs)$/.test(call));
 const direct = (page: Page) => page.getByRole("region", { name: "This can be done right away" });
 
 test("a colour and a text are shown first, go to the shop with one click and come back", async ({
@@ -181,27 +197,120 @@ test("a colour and a text are shown first, go to the shop with one click and com
   await expect(answer.getByText("It is in your shop.")).toBeVisible();
   expect(shop.sent.filter((c) => !c.endsWith("/preview"))).toEqual([
     "POST /themes/ai-wishes",
-    "PUT /home/draft",
-    "POST /home/publish",
-    "POST /themes/look",
+    "POST /themes/direct-changes",
   ]);
-  expect(shop.bodies["POST /themes/look"]).toEqual({
-    revision_id: LIVE,
-    version: null,
-    tokens: { ...TOKENS, colors: { ...TOKENS.colors, buy: "#17703e" } },
-  });
-  expect(shop.bodies["PUT /home/draft"]).toMatchObject({
-    hero: { title: { cs: "Nové kousky", sk: "Leto je tu" } },
-    revision: { live: HOMES[0], draft: null },
-  });
+  const { answer: _, ...sorted } = shop.answer;
+  expect(shop.bodies["POST /themes/direct-changes"]).toEqual(sorted);
   await expect(changes.getByRole("listitem").nth(0)).toHaveText(/#2448c9.*#17703e/);
 
+  const undo = "POST /themes/direct-changes/undo";
+  shop.refuse = { [undo]: "shop_changed" };
+  await answer.getByRole("button", { name: "Take it back" }).click();
+  await expect(answer.getByRole("alert")).toHaveText(/Choose an earlier version in the history/);
+  shop.refuse = {};
   await answer.getByRole("button", { name: "Take it back" }).click();
   await expect(answer.getByText("Taken back.")).toBeVisible();
-  expect(shop.sent.slice(-2)).toEqual([
-    `POST /themes/look/versions/${LOOKS[0]}/restore`,
-    `POST /home/versions/${HOMES[0]}/restore`,
-  ]);
+  expect(shop.bodies[undo]).toEqual({ theme: LIVE, look: LOOK, home: HOMES[1] });
+});
+
+for (const goes of ["to another shop", "to another page"] as const) {
+  test(`a wish whose maker went ${goes} starts nothing`, async ({ page }) => {
+    let sorted = () => {};
+    const shop = shopWith(
+      { answer: "needs_edit" },
+      { sorting: new Promise<void>((resolve) => (sorted = resolve)) },
+    );
+    await open(page, shop);
+    await ask(page, "Something nicer");
+    await expect.poll(() => paid(shop)).toEqual(["POST /themes/ai-wishes"]);
+    if (goes === "to another shop") {
+      await page.getByRole("button", { name: /^Shop: / }).click();
+      await page.getByRole("menuitem", { name: "Second" }).click();
+    } else await page.getByRole("link", { name: "Home", exact: true }).click();
+    await expect(page.getByRole("heading", { level: 1, name: "Home" })).toBeAttached();
+    const answered = page.waitForResponse(/ai-wishes/);
+    sorted();
+    await answered;
+    await page.waitForTimeout(300);
+    expect(paid(shop), "the full edit never starts").toEqual(["POST /themes/ai-wishes"]);
+    expect(shop.headers["POST /themes/ai-wishes"]).toBe(TENANT);
+  });
+}
+
+test("a shop that changed since is said before the click and after it, with one next step", async ({
+  page,
+}) => {
+  const publish = "POST /themes/direct-changes";
+  const shop = shopWith(buy("#17703e"), { refuse: { [publish]: "shop_changed" } });
+  await open(page, shop);
+  await ask(page, "Green buy button");
+  const card = direct(page);
+  const put = card.getByRole("button", { name: "Put it in the shop" });
+  await expect(put).toBeVisible();
+  shop.look = { version: LOOK };
+  await put.click();
+  await expect(card.getByRole("alert")).toHaveText(/^Somebody changed the shop/);
+  await expect(put).toHaveCount(0);
+
+  shop.refuse = {};
+  shop.answer = buy("#17703e", { made_for: { ...NOW, look: LOOK } });
+  await card.getByRole("button", { name: "Prepare it again" }).click();
+  await put.click();
+  await expect(card.getByText("It is in your shop.")).toBeVisible();
+  expect(shop.bodies["POST /themes/ai-wishes"]).toEqual({ wish: "Green buy button" });
+  expect(shop.bodies[publish]).toMatchObject({ made_for: { look: LOOK } });
+
+  shop.look = {};
+  await page.reload();
+  await ask(page, "Green buy button");
+  await expect(card.getByRole("alert")).toHaveText(/^Somebody changed the shop/);
+});
+
+test("a text is published also when the home page did not load", async ({ page }) => {
+  const texts = [{ section: "hero", part: "heading", locale: "sk", text: "Leto je tu" }];
+  const shop = shopWith(buy("#17703e", { texts }), { refuse: { "GET /home": "no_live_theme" } });
+  await open(page, shop);
+  await ask(page, "x");
+  await direct(page).getByRole("button", { name: "Put it in the shop" }).click();
+  await expect(direct(page).getByText("It is in your shop.")).toBeVisible();
+  expect(shop.bodies["POST /themes/direct-changes"]).toMatchObject({ texts });
+});
+
+const PARAGRAPHS = ["Šijeme v Žiline.", "Druhý odsek.", "Tretí odsek."];
+test("the preview shows a section text as it goes live, long and in paragraphs", async ({
+  page,
+}) => {
+  const story = {
+    id: "s-1",
+    type: "text_picture",
+    heading: { sk: "O nás" },
+    text: { sk: PARAGRAPHS.join("\n") },
+  };
+  const said = (text: string) => ({
+    answer: "changes",
+    made_for: NOW,
+    tokens: {},
+    texts: [{ section: "s-1", part: "text", locale: "sk", text }],
+  });
+  const long = `${"Šijeme z ľanu. ".repeat(39).trim()}!`;
+  expect(long.length).toBeGreaterThan(500);
+  const shop = shopWith(said(long), {
+    home: { sections: [story] },
+    storefront: `<!doctype html><html lang="sk"><title>Shop</title>
+      <main><section><h1>Nové kúsky</h1><p>Demo</p></section>
+      <section id="s-1"><div><h2>O nás</h2>${PARAGRAPHS.map((p) => `<p class="lead">${p}</p>`).join("")}
+      <a href="/pages/o-nas">Viac</a></div></section></main>
+      <script src="/_p/look-preview.js"></script></html>`,
+  });
+  await open(page, shop);
+  await ask(page, "x");
+  const shown = direct(page).locator("iframe").contentFrame().locator("#s-1 p.lead");
+  await expect(shown).toHaveText([long]);
+  shop.answer = said("Prvý.\n\nDruhý.\nTretí.\nŠtvrtý.");
+  await ask(page, "y");
+  await expect(shown).toHaveText(["Prvý.", "Druhý.", "Tretí.", "Štvrtý."]);
+  await expect(direct(page).locator("iframe").contentFrame().getByText("Demo")).toBeVisible();
+  expect(shop.bodies["POST /home/preview"]).toEqual({ locale: "sk", live: true });
 });
 
 test("the next wish joins the one that waits, and the full edit can be asked for instead", async ({
@@ -211,9 +320,14 @@ test("the next wish joins the one that waits, and the full edit can be asked for
   await open(page, shop);
   await ask(page, "Green buy button");
   await expect(direct(page).getByRole("listitem")).toHaveCount(1);
-  shop.answer = { answer: "changes", tokens: { radius: { md: "0" } }, texts: [] };
+  const both = { colors: { buy: "#17703e" }, radius: { md: "0" } };
+  shop.answer = buy("", { tokens: both });
   await ask(page, "and square corners");
   await expect(direct(page).getByRole("listitem")).toHaveCount(2);
+  expect(shop.bodies["POST /themes/ai-wishes"]).toEqual({
+    wish: "and square corners",
+    waiting: { made_for: NOW, tokens: { colors: { buy: "#17703e" } }, texts: [] },
+  });
   await direct(page)
     .getByRole("button", { name: /^Let AI edit the theme/ })
     .click();
@@ -221,6 +335,17 @@ test("the next wish joins the one that waits, and the full edit can be asked for
   expect(shop.bodies["POST /themes/ai-runs"]).toEqual({
     prompt: "Green buy button\nand square corners",
   });
+});
+
+test("a wish that takes the waiting one back leaves nothing to publish", async ({ page }) => {
+  const shop = shopWith(buy("#17703e"));
+  await open(page, shop);
+  await ask(page, "Green buy button");
+  await expect(direct(page)).toBeVisible();
+  shop.answer = { answer: "as_today" };
+  await ask(page, "blue again");
+  await expect(page.getByText("Your shop looks like that today")).toBeVisible();
+  await expect(direct(page)).toHaveCount(0);
 });
 
 test("an unclear wish goes to the full edit and nothing to change is said", async ({ page }) => {
@@ -242,7 +367,7 @@ test("an unclear wish goes to the full edit and nothing to change is said", asyn
 for (const [name, answer, more, says, link] of [
   [
     "hard to read",
-    { answer: "changes", tokens: { colors: { background: "#222222" } }, texts: [] },
+    buy("", { tokens: { colors: { background: "#222222" } } }),
     {},
     /“Text” would be hard to read on “Page background”/,
     undefined,
@@ -253,17 +378,6 @@ for (const [name, answer, more, says, link] of [
     { look: { theme_test: { id: LIVE, name: "Colours", look_test: true } } },
     /after the test Colours ends/,
     "Open the test",
-  ],
-  [
-    "next to an unpublished home page",
-    {
-      answer: "changes",
-      tokens: {},
-      texts: [{ section: "hero", part: "heading", locale: "sk", text: "Leto" }],
-    },
-    { home: { draft: { id: HOMES[1], live_changed: false, hero: {}, sections: [] } } },
-    /changes that are not published yet/,
-    "Open the home page",
   ],
 ] as const) {
   test(`a change ${name} says why it waits and offers the next step`, async ({ page }) => {

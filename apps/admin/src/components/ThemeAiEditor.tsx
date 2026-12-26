@@ -25,23 +25,15 @@ import {
   Index,
   type JSX,
   on,
-  onCleanup,
   type Setter,
   Show,
 } from "solid-js";
 import { errorMessage, formatDateTime, locale, t } from "../i18n/index.ts";
 import { formatNumber } from "../lib/analytics.ts";
-import {
-  ApiError,
-  api,
-  type Schemas,
-  submission,
-  tenantHeader,
-  tenantId,
-  unwrap,
-} from "../lib/api.ts";
+import { ApiError, api, type Schemas, submission, tenantHeader, unwrap } from "../lib/api.ts";
 import { designRequest, setDesignRequest } from "../lib/assistant.ts";
 import { tenantKey } from "../lib/me.ts";
+import { usePresence } from "../lib/presence.ts";
 import { useThemeAiRuns } from "../lib/queries.ts";
 import {
   atPath,
@@ -97,17 +89,6 @@ const unsettled = (r: Run) =>
   r.status === "succeeded" ||
   ((r.status === "failed" || r.status === "unchanged") &&
     Date.now() - Date.parse(r.updated_at) < DAY_MS);
-
-function usePresence() {
-  let open = true;
-  onCleanup(() => {
-    open = false;
-  });
-  return () => {
-    const shop = tenantId();
-    return () => open && shop === tenantId();
-  };
-}
 
 const lineClass = {
   file: "font-semibold text-heading",
@@ -199,9 +180,11 @@ export function RequestForm(props: {
   const presence = usePresence();
   const start = createMutation(() => ({
     mutationFn: async () => {
+      const here = presence();
       const prompt = props.draft.prompt.trim();
       const sent = pictures();
       if (!sent.length && (await props.answer?.(prompt))) return undefined;
+      if (!here()) return undefined;
       return startRun({ prompt, pictures: sent.length ? sent : undefined, ...props.origin });
     },
     onMutate: () => {
@@ -412,7 +395,7 @@ export function ThemeAiEditor(props: {
   const preparation = submission();
   const navigate = useNavigate();
   const direct = useDirectChange();
-  const [already, setAlready] = createSignal(false);
+  const [nothing, setNothing] = createSignal<"noChange" | "asToday">();
   const initialPrompt = props.initialPrompt ?? "";
   const [draft, setDraft] = createSignal(emptyDraft(initialPrompt));
   const [next, setNext] = createSignal(emptyDraft());
@@ -484,10 +467,16 @@ export function ThemeAiEditor(props: {
     setSelected(r.id);
   };
   const answer = async (prompt: string) => {
-    setAlready(false);
+    setNothing(undefined);
     const said = await direct.ask(prompt);
-    setAlready(said === "no_change");
+    if (said === "no_change") setNothing("noChange");
+    if (said === "as_today") setNothing("asToday");
     return said !== "needs_edit";
+  };
+  const again = () => {
+    setDraft(emptyDraft(direct.wish()));
+    direct.drop();
+    form?.requestSubmit();
   };
   const full = createMutation(() => ({
     mutationFn: () => startRun({ prompt: direct.wish() }),
@@ -586,9 +575,7 @@ export function ThemeAiEditor(props: {
             }}
           />
         </Show>
-        <Show when={already()}>
-          <Alert live>{t("themes.direct.noChange")}</Alert>
-        </Show>
+        <Show when={nothing()}>{(why) => <Alert live>{t(`themes.direct.${why()}`)}</Alert>}</Show>
         <Show when={direct.change()}>
           {(change) => (
             <section
@@ -604,6 +591,7 @@ export function ThemeAiEditor(props: {
                   change={change()}
                   starting={full.isPending}
                   onFull={busy() ? undefined : full.mutate}
+                  onAgain={again}
                 />
               </div>
               <PreviewFrame title={t("homePage.preview")} {...direct.preview()} />

@@ -19,6 +19,7 @@ use commerce::tenancy::Role;
 use commerce::themes::ai_edit::{
     self, NewRun, RevisionDiff, RunDetail, RunSummary, Uploaded, pictures,
 };
+use commerce::themes::direct::{self, DirectChange, PublishedChange};
 use commerce::themes::wish::{self, NewWish, WishAnswer};
 use commerce::themes::{
     self, Download, PresetGallery, PreviewLink, RevisionDetail, RevisionSummary, ThemeKeys,
@@ -49,6 +50,8 @@ pub fn routes() -> OpenApiRouter<AppState> {
         .routes(routes!(revision_diff))
         .routes(routes!(list_runs, start_run))
         .routes(routes!(ask_for_change))
+        .routes(routes!(publish_direct_change))
+        .routes(routes!(undo_direct_change))
         .routes(routes!(upload_picture))
         .routes(routes!(get_run))
         .routes(routes!(cancel_run))
@@ -433,7 +436,7 @@ async fn start_run(
 
 /// Whether a wish is a colour, a font, corners or a given text of the home page, which need no AI
 /// edit of the theme (Admin). A small model sorts it, which counts towards the monthly allowance.
-/// It changes nothing: publish the answer with `POST /themes/look` and `PUT /home/draft`.
+/// It changes nothing: publish the answer with `POST /themes/direct-changes`.
 #[utoipa::path(
     post,
     path = "/admin/v1/themes/ai-wishes",
@@ -445,6 +448,7 @@ async fn start_run(
         (status = 200, body = WishAnswer),
         (status = 402, description = "ai_quota_exceeded", body = platform::Problem, content_type = "application/problem+json"),
         (status = 403, body = platform::Problem, content_type = "application/problem+json"),
+        (status = 409, description = "shop_changed", body = platform::Problem, content_type = "application/problem+json"),
         (status = 422, description = "invalid_body | invalid_prompt", body = platform::Problem, content_type = "application/problem+json"),
         (status = 503, body = platform::Problem, content_type = "application/problem+json"),
     )
@@ -460,6 +464,71 @@ async fn ask_for_change(
     Ok(Json(
         wish::answer(&s.db, &s.storage, &s.ai, staff.tenant_id, actor, &input).await?,
     ))
+}
+
+/// Makes the values and texts live together or not at all, then purges the shop's pages (Admin).
+/// A shop that changed after the change was made refuses it. An unpublished home page stays as
+/// it is.
+#[utoipa::path(
+    post,
+    path = "/admin/v1/themes/direct-changes",
+    tag = "themes",
+    security(("staff_jwt" = [])),
+    params(TenantHeader),
+    request_body = DirectChange,
+    responses(
+        (status = 200, body = PublishedChange),
+        (status = 403, body = platform::Problem, content_type = "application/problem+json"),
+        (status = 409, description = "shop_changed, theme_test_running, hero_test_running, home_test_running, no_look", body = platform::Problem, content_type = "application/problem+json"),
+        (status = 422, description = "invalid_body, invalid_look, unreadable_look, invalid_home, nothing_to_publish", body = platform::Problem, content_type = "application/problem+json"),
+    )
+)]
+async fn publish_direct_change(
+    staff: TenantStaff,
+    State(s): State<AppState>,
+    body: Bytes,
+) -> Result<Json<PublishedChange>, Error> {
+    staff.require(Role::Admin)?;
+    let input: DirectChange = parse_json(&body)?;
+    let actor = &staff.user.user_id;
+    let made = in_tx(&s, staff.tenant_id, async |tx| {
+        direct::publish(tx, actor, &input).await
+    })
+    .await?;
+    s.edge.tenant(staff.tenant_id).await;
+    Ok(Json(made))
+}
+
+/// Takes one published change back, exactly to what was live before it, then purges the shop's
+/// pages (Admin). Refused when another theme, look or home page is live by now.
+#[utoipa::path(
+    post,
+    path = "/admin/v1/themes/direct-changes/undo",
+    tag = "themes",
+    security(("staff_jwt" = [])),
+    params(TenantHeader),
+    request_body = PublishedChange,
+    responses(
+        (status = 204),
+        (status = 403, body = platform::Problem, content_type = "application/problem+json"),
+        (status = 409, description = "shop_changed, theme_test_running, hero_test_running, home_test_running, no_look", body = platform::Problem, content_type = "application/problem+json"),
+        (status = 422, description = "invalid_body", body = platform::Problem, content_type = "application/problem+json"),
+    )
+)]
+async fn undo_direct_change(
+    staff: TenantStaff,
+    State(s): State<AppState>,
+    body: Bytes,
+) -> Result<StatusCode, Error> {
+    staff.require(Role::Admin)?;
+    let made: PublishedChange = parse_json(&body)?;
+    let actor = &staff.user.user_id;
+    in_tx(&s, staff.tenant_id, async |tx| {
+        direct::undo(tx, actor, &made).await
+    })
+    .await?;
+    s.edge.tenant(staff.tenant_id).await;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 /// Uploads a reference picture for an AI theme edit (JPEG, PNG, WebP or GIF, at most 20 MB); a

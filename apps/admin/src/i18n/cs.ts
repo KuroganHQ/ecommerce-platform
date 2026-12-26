@@ -1787,6 +1787,7 @@ export const cs: Dictionary = {
       live: "Je to v obchodě. Zákazníci to uvidí během několika sekund.",
       undone: "Vráceno zpět. Obchod vypadá jako předtím.",
       noChange: "Obchod už tak vypadá, není co měnit.",
+      asToday: "Takhle obchod vypadá dnes, takže už nic nečeká.",
       changes: "Co se změní",
       now: "Teď:",
       new: "Nově:",
@@ -1798,9 +1799,9 @@ export const cs: Dictionary = {
       undo: "Vrátit zpět",
       hardToRead:
         "„{{ text }}“ by se na „{{ on }}“ špatně četlo. AI může upravit vzhled a přizpůsobit i barvy okolo.",
-      draftWaits:
-        "Úvodní stránka má změny, které ještě nejsou zveřejněné, a šly by do obchodu s tímto textem. Nejdřív je zveřejněte nebo zahoďte.",
-      openHome: "Otevřít úvodní stránku",
+      outdated:
+        "Od přípravy této změny někdo obchod upravil, proto ji takhle do obchodu dát nejde. Připravte ji znovu podle dnešního obchodu.",
+      again: "Připravit znovu",
       overtaken:
         "Obchod mezitím někdo změnil, tady to už vrátit nejde. Vyberte starší verzi v historii.",
     },
@@ -2431,6 +2432,7 @@ export const cs: Dictionary = {
     not_built: "Tato revize nemá sestavení pro náhled.",
     no_domain: "Obchod nemá ověřenou doménu pro náhled.",
     invalid_archive: "Archiv byl odmítnut:",
+    shop_changed: "Obchod se mezitím změnil.",
     look_changed: "Podoba obchodu se mezitím změnila.",
     theme_test_running: "Běží A/B test barev nebo celého vzhledu. Nejdřív ho ukončete.",
     nothing_to_test: "Nic se neliší od toho, co zákazníci vidí teď. Nejdřív něco změňte.",

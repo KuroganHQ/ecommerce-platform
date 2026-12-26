@@ -1,23 +1,23 @@
 import { Alert, Button, Icon, linkClass } from "@platform/ui";
 import { A } from "@solidjs/router";
 import { createMutation, createQuery, useQueryClient } from "@tanstack/solid-query";
-import { createMemo, createSignal, For, type JSX, onCleanup, Show } from "solid-js";
+import { createMemo, createSignal, For, type JSX, Show } from "solid-js";
 import { contentLocales, languageInText, languageName, t } from "../../i18n/index.ts";
-import { api, type Schemas, tenantHeader, tenantId, unwrap } from "../../lib/api.ts";
+import { ApiError, api, type Schemas, tenantHeader, unwrap } from "../../lib/api.ts";
 import { refusal } from "../../lib/content-api.ts";
 import {
   alsoShownIn,
   type DirectChange,
-  directChange,
   type HomeText,
+  lookOf,
+  madeForNow,
   shownTexts,
   textNow,
-  together,
-  withTexts,
 } from "../../lib/direct-change.ts";
-import { type Home, heroInput, sectionForm, sectionInput } from "../../lib/home-page.ts";
+import { type Home, sectionForm } from "../../lib/home-page.ts";
 import { hardToRead, withChanges } from "../../lib/look.ts";
 import { tenantKey } from "../../lib/me.ts";
+import { usePresence } from "../../lib/presence.ts";
 import { useLook } from "../../lib/queries.ts";
 import { fontName, type TokenGroups, tokenGroups } from "../../lib/themes.ts";
 import { nameOf } from "../home/names.ts";
@@ -25,49 +25,19 @@ import { Swatches, valueName } from "./LookFields.tsx";
 import { previewLinkQuery } from "./Preview.tsx";
 
 export type Answer = Schemas["AiThemeWishAnswer"]["answer"];
-interface Published {
-  look?: { now: string; before: string };
-  home?: { now: string; before: string };
-}
 
 const PARTS = { heading: "homePage.title", text: "homePage.text", button: "homePage.cta" } as const;
 
-const versionsOf = {
-  look: async () =>
-    (
-      await unwrap(
-        api.GET("/admin/v1/themes/look/versions", { params: { header: tenantHeader() } }),
-      )
-    ).items,
-  home: async () =>
-    (await unwrap(api.GET("/admin/v1/home/versions", { params: { header: tenantHeader() } })))
-      .items,
-};
-const restore = {
-  look: (id: string) =>
-    unwrap(
-      api.POST("/admin/v1/themes/look/versions/{id}/restore", {
-        params: { header: tenantHeader(), path: { id } },
-      }),
-    ),
-  home: (id: string) =>
-    unwrap(
-      api.POST("/admin/v1/home/versions/{id}/restore", {
-        params: { header: tenantHeader(), path: { id } },
-      }),
-    ),
-};
-
-async function twoNewest(kind: keyof typeof versionsOf) {
-  const [now, before] = await versionsOf[kind]();
-  return now && before ? { now: now.id, before: before.id } : undefined;
-}
+const shopChanged = (e: unknown) => e instanceof ApiError && e.code === "shop_changed";
 
 interface Obstacle {
   text: string;
+  again?: boolean;
   href?: string;
   label?: string;
 }
+
+const outdated = (): Obstacle => ({ text: t("themes.direct.outdated"), again: true });
 
 function obstacle(
   change: DirectChange | undefined,
@@ -75,8 +45,10 @@ function obstacle(
   home: Home | undefined,
 ): Obstacle | undefined {
   if (!change || !look) return undefined;
+  if (home && !madeForNow(change, look, home)) return outdated();
   const live = tokenGroups(look.tokens);
-  const changesLook = Object.keys(change.look).length > 0;
+  const values = lookOf(change);
+  const changesLook = Object.keys(values).length > 0;
   if (changesLook && look.theme_test)
     return {
       text: t("look.locked", { name: look.theme_test.name }),
@@ -91,13 +63,7 @@ function obstacle(
       href: `/experiments/${test.id}`,
       label: t("homePage.openTest"),
     };
-  if (change.texts.length > 0 && home?.draft)
-    return {
-      text: t("themes.direct.draftWaits"),
-      href: "/home-page",
-      label: t("themes.direct.openHome"),
-    };
-  const [pair] = hardToRead(withChanges(live, change.look), live, look.contrast);
+  const [pair] = hardToRead(withChanges(live, values), live, look.contrast);
   if (pair)
     return {
       text: t("themes.direct.hardToRead", {
@@ -118,116 +84,90 @@ export function useDirectChange() {
   const [change, setChange] = createSignal<DirectChange>();
   const [wishes, setWishes] = createSignal<string[]>([]);
   const [stage, setStage] = createSignal<"proposed" | "live" | "undone">("proposed");
-  const [published, setPublished] = createSignal<Published>({});
+  const [made, setMade] = createSignal<Schemas["PublishedChange"]>();
   const [reload, setReload] = createSignal<Record<never, never>>();
   const [error, setError] = createSignal<unknown>();
-  let here = true;
-  onCleanup(() => {
-    here = false;
-  });
+  const presence = usePresence();
   const refresh = () => {
     const stale = ["look", "look-versions", "home", "home-versions", "theme-revision"];
     return Promise.all(stale.map((key) => qc.invalidateQueries({ queryKey: tenantKey(key) })));
   };
 
+  const waiting = () => (stage() === "proposed" ? change() : undefined);
+  const drop = () => {
+    setChange(undefined);
+    setStage("proposed");
+    setMade(undefined);
+    setError(undefined);
+  };
+
   const ask = async (wish: string): Promise<Answer> => {
-    const shop = tenantId();
+    const here = presence();
+    const goesOnFrom = waiting();
     const said = await unwrap(
       api.POST("/admin/v1/themes/ai-wishes", {
         params: { header: tenantHeader() },
-        body: { wish },
+        body: { wish, waiting: goesOnFrom },
       }),
-    );
-    if (said.answer !== "changes" || !here || shop !== tenantId()) return said.answer;
-    const waiting = stage() === "proposed" ? change() : undefined;
-    const next = directChange(said);
-    setChange(waiting ? together(waiting, next) : next);
-    setWishes((before) => (waiting ? [...before, wish] : [wish]));
-    setStage("proposed");
-    setError(undefined);
-    await refresh();
+    ).catch((e: unknown) => {
+      if (shopChanged(e)) setError(() => e);
+      throw e;
+    });
+    if (said.answer !== "needs_edit") await refresh();
+    if (!here()) return said.answer;
+    if (said.answer === "changes") {
+      const { answer: _, ...next } = said;
+      setWishes((before) => (goesOnFrom ? [...before, wish] : [wish]));
+      setMade(undefined);
+      setError(undefined);
+      setChange(next);
+      setStage("proposed");
+      if (goesOnFrom) setReload({});
+    }
+    if (said.answer === "as_today") drop();
     return said.answer;
   };
 
+  const settled = async () => {
+    await refresh();
+    setReload({});
+  };
   const publish = createMutation(() => ({
-    mutationFn: async () => {
-      const [now, liveLook, liveHome] = [change(), look.data, home.data];
-      if (!now || !liveLook) return;
-      const header = tenantHeader();
-      const done: Published = {};
-      if (now.texts.length && liveHome) {
-        const page = withTexts(liveHome, now.texts);
-        const { id } = await unwrap(
-          api.PUT("/admin/v1/home/draft", {
-            params: { header },
-            body: {
-              hero: heroInput(page.hero),
-              sections: page.sections.map(sectionInput),
-              winner_since: liveHome.winner_since,
-              revision: liveHome.revision,
-            },
-          }),
-        );
-        try {
-          await unwrap(
-            api.POST("/admin/v1/home/publish", { params: { header }, body: { draft: id } }),
-          );
-        } catch (e) {
-          await unwrap(api.DELETE("/admin/v1/home/draft", { params: { header } }));
-          throw e;
-        }
-        done.home = await twoNewest("home");
-        setPublished((p) => ({ ...p, ...done }));
-        setChange({ ...now, texts: [] });
-      }
-      if (Object.keys(now.look).length) {
-        const { revision_id, version, tokens } = liveLook;
-        await unwrap(
-          api.POST("/admin/v1/themes/look", {
-            params: { header },
-            body: { revision_id, version, tokens: withChanges(tokenGroups(tokens), now.look) },
-          }),
-        );
-        done.look = await twoNewest("look");
-      }
-      setPublished((p) => ({ ...p, ...done }));
-      setChange(now);
+    mutationFn: (body: DirectChange) =>
+      unwrap(
+        api.POST("/admin/v1/themes/direct-changes", { params: { header: tenantHeader() }, body }),
+      ),
+    onMutate: () => setError(undefined),
+    onSuccess: (now: Schemas["PublishedChange"]) => {
+      setMade(now);
       setStage("live");
     },
-    onMutate: () => setError(undefined),
     onError: (e: unknown) => setError(() => e),
-    onSettled: async () => {
-      await refresh();
-      setReload({});
-    },
+    onSettled: settled,
   }));
-
   const undo = createMutation(() => ({
-    mutationFn: async () => {
-      for (const kind of ["look", "home"] as const) {
-        const versions = published()[kind];
-        if (!versions) continue;
-        if ((await versionsOf[kind]())[0]?.id !== versions.now) throw new Error("overtaken");
-        await restore[kind](versions.before);
-        setPublished((p) => ({ ...p, [kind]: undefined }));
-      }
+    mutationFn: (body: Schemas["PublishedChange"]) =>
+      unwrap(
+        api.POST("/admin/v1/themes/direct-changes/undo", {
+          params: { header: tenantHeader() },
+          body,
+        }),
+      ),
+    onMutate: () => setError(undefined),
+    onSuccess: () => {
+      setMade(undefined);
       setStage("undone");
     },
-    onMutate: () => setError(undefined),
     onError: (e: unknown) => setError(() => e),
-    onSettled: async () => {
-      await refresh();
-      setReload({});
-    },
+    onSettled: settled,
   }));
 
   const saved = createMemo(() => tokenGroups(look.data?.tokens));
-  const proposed = () => (stage() === "proposed" ? change() : undefined);
   const before = createMemo<{ look: TokenGroups; home?: Home }>(
     (seen) => (stage() === "proposed" ? { look: saved(), home: home.data } : seen),
     { look: saved() },
   );
-  const language = () => proposed()?.texts[0]?.locale;
+  const language = () => waiting()?.texts[0]?.locale;
   const link = createQuery(() => {
     const locale = language();
     if (!locale) return previewLinkQuery(look.data?.revision_id);
@@ -238,7 +178,7 @@ export function useDirectChange() {
         const { url } = await unwrap(
           api.POST("/admin/v1/home/preview", {
             params: { header: tenantHeader() },
-            body: { locale },
+            body: { locale, live: true },
           }),
         );
         return { id: undefined, url };
@@ -258,23 +198,29 @@ export function useDirectChange() {
     publishing: () => publish.isPending,
     undoing: () => undo.isPending,
     ask,
-    publish: () => publish.mutate(),
-    undo: () => undo.mutate(),
-    canUndo: () => Boolean(published().look || published().home),
-    drop: () => {
-      setChange(undefined);
-      setStage("proposed");
-      setPublished({});
-      setError(undefined);
+    publish: () => {
+      const body = waiting();
+      if (body) publish.mutate(body);
     },
-    obstacle: createMemo(() => obstacle(proposed(), look.data, home.data)),
-    preview: () => ({
-      url: link.data?.url,
-      tokens: withChanges(saved(), proposed()?.look ?? {}),
-      texts: shownTexts(proposed()?.texts ?? []),
-      marketLocale: language(),
-      reload: reload(),
-    }),
+    undo: () => {
+      const body = made();
+      if (body) undo.mutate(body);
+    },
+    canUndo: () => Boolean(made()),
+    drop,
+    obstacle: createMemo(() =>
+      waiting() && shopChanged(error()) ? outdated() : obstacle(waiting(), look.data, home.data),
+    ),
+    preview: () => {
+      const now = waiting();
+      return {
+        url: link.data?.url,
+        tokens: withChanges(saved(), now ? lookOf(now) : {}),
+        texts: shownTexts(now?.texts ?? []),
+        marketLocale: language(),
+        reload: reload(),
+      };
+    },
   };
 }
 
@@ -332,7 +278,7 @@ function Changes(props: { direct: Direct; change: DirectChange }) {
   };
   return (
     <ul class="divide-y divide-border" aria-label={t("themes.direct.changes")}>
-      <For each={Object.entries(props.change.look)}>
+      <For each={Object.entries(lookOf(props.change))}>
         {([key, value]) => (
           <Row
             name={valueName(key)}
@@ -367,15 +313,14 @@ export function DirectAnswer(props: {
   direct: Direct;
   change: DirectChange;
   onFull?: () => void;
+  onAgain: () => void;
   starting: boolean;
 }) {
   const d = props.direct;
   const failure = () => {
     const e = d.error();
-    if (!e) return undefined;
-    return e instanceof Error && e.message === "overtaken"
-      ? t("themes.direct.overtaken")
-      : refusal(e);
+    if (!e || (shopChanged(e) && d.stage() === "proposed")) return undefined;
+    return shopChanged(e) ? t("themes.direct.overtaken") : refusal(e);
   };
   const full = (main: boolean) => (
     <Show when={props.onFull}>
@@ -439,7 +384,16 @@ export function DirectAnswer(props: {
                 </Show>
               </Alert>
               <div class="flex flex-wrap gap-2">
-                {full(!o().href)}
+                <Show
+                  when={!o().again}
+                  fallback={
+                    <Button variant="confirm" disabled={props.starting} onClick={props.onAgain}>
+                      {t("themes.direct.again")}
+                    </Button>
+                  }
+                >
+                  {full(!o().href)}
+                </Show>
                 <Button category="tertiary" disabled={props.starting} onClick={d.drop}>
                   {t("themes.ai.discard")}
                 </Button>

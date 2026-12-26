@@ -1,8 +1,9 @@
+use std::ops::Range;
 use std::sync::LazyLock;
 use std::time::Duration;
 
 use platform::Error;
-use platform::db::{TenantTx, tenant_tx};
+use platform::db::{TenantTx, tenant_snapshot};
 use platform::storage::Storage;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
@@ -11,10 +12,11 @@ use utoipa::ToSchema;
 use uuid::Uuid;
 
 use super::ai_edit::valid_prompt;
+use super::direct::{DirectChange, ShopVersion, shop_changed};
 use super::look::{self, Live};
 use crate::ai::{self, Ai, Call, CallError};
 use crate::home::{self, HomeSection, HomeText, Shown, TextPart};
-use crate::storefront::pages::standard_hero;
+use crate::storefront::pages::{HeroCopy, standard_hero};
 
 pub const FEATURE: &str = "theme_wish";
 const SYSTEM: &str = include_str!("wish.md");
@@ -64,22 +66,21 @@ static SCHEMA: LazyLock<Value> = LazyLock::new(|| {
 pub struct NewWish {
     /// What the merchant wants changed (1–4000 characters). It is not stored.
     pub wish: String,
+    /// The change that still waits for the merchant; the wish goes on from it.
+    pub waiting: Option<DirectChange>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, ToSchema)]
 #[serde(tag = "answer", rename_all = "snake_case")]
 #[schema(as = AiThemeWishAnswer)]
 pub enum WishAnswer {
-    /// The look and home page forms can do it. Nothing is changed yet.
-    Changes {
-        /// Only the values that change, in the groups `colors`, `fonts` and `radius`. They can
-        /// still make a pair of colours too hard to read, which publishing refuses.
-        #[schema(value_type = std::collections::HashMap<String, std::collections::HashMap<String, String>>)]
-        tokens: Value,
-        texts: Vec<HomeText>,
-    },
-    /// The shop looks like that already.
+    /// Publish it with `POST /themes/direct-changes`; it holds what was waiting too. Nothing is
+    /// changed yet. A pair of colours can still be too hard to read, which publishing refuses.
+    Changes(DirectChange),
+    /// It looks like that already, in what waits or else in the shop.
     NoChange {},
+    /// The wish takes back all that was waiting: the shop looks like that today.
+    AsToday {},
     /// Only an AI edit of the theme can do it, or the wish is not clear enough.
     NeedsEdit {},
 }
@@ -118,14 +119,21 @@ struct Said {
 }
 
 struct Shop {
+    version: ShopVersion,
     live: Live,
     sections: Vec<HomeSection>,
+    standard: HeroCopy,
     languages: Vec<String>,
+    waiting: DirectChange,
 }
 
 impl Shop {
-    async fn load(tx: &mut TenantTx) -> Result<Self, Error> {
+    async fn load(tx: &mut TenantTx, waiting: Option<&DirectChange>) -> Result<Self, Error> {
         let live = look::live_look(tx).await?;
+        let version = ShopVersion::of(tx, &live).await?;
+        if waiting.is_some_and(|w| w.made_for != version) {
+            return Err(shop_changed());
+        }
         let main =
             sqlx::query_scalar!("SELECT default_locale FROM markets ORDER BY created_at LIMIT 1")
                 .fetch_optional(&mut **tx)
@@ -139,36 +147,50 @@ impl Shop {
             .chain(below)
             .filter(|s| !s.hidden && shown.iter().any(|name| name == s.kind.name()))
             .collect();
+        let waiting = waiting.cloned().unwrap_or(DirectChange {
+            made_for: version,
+            tokens: json!({}),
+            texts: Vec::new(),
+        });
         Ok(Self {
+            version,
+            standard: standard_hero(tx, &languages.iter().cloned().collect()).await?,
             live,
             sections,
             languages,
+            waiting,
         })
     }
 
-    async fn describe(&self, tx: &mut TenantTx, wish: &str) -> Result<Value, Error> {
-        let standard = standard_hero(tx, &self.languages.iter().cloned().collect()).await?;
+    fn section_with(&self, id: &str, texts: &[HomeText]) -> Option<HomeSection> {
+        let section = self.sections.iter().find(|s| s.id == id)?.clone();
+        texts
+            .iter()
+            .filter(|text| text.section == id)
+            .try_fold(section, |s, text| s.with_text(text, &self.standard))
+    }
+
+    fn describe(&self, wish: &str) -> Value {
         let places: Vec<Value> = self
             .sections
             .iter()
-            .flat_map(|s| s.text_places().into_iter().map(move |place| (s, place)))
-            .map(|(section, (part, own))| {
-                let built_in = match part {
-                    _ if section.id != "hero" => None,
-                    TextPart::Heading => standard.title.clone(),
-                    TextPart::Text => standard.subtitle.clone(),
-                    TextPart::Button => standard.cta.clone(),
-                };
-                json!({
-                    "section": section.id,
-                    "type": section.kind.name(),
-                    "part": part,
-                    "now": if own.is_empty() { built_in.unwrap_or_default() } else { own },
-                })
+            .filter_map(|s| self.section_with(&s.id, &self.waiting.texts))
+            .flat_map(|section| {
+                let places = section.text_places(&self.standard).into_iter();
+                places
+                    .map(|(part, now)| {
+                        json!({
+                            "section": section.id,
+                            "type": section.kind.name(),
+                            "part": part,
+                            "now": now,
+                        })
+                    })
+                    .collect::<Vec<_>>()
             })
             .collect();
-        let look = self.live.look();
-        Ok(json!({
+        let look = self.live.with(&self.waiting.tokens);
+        json!({
             "wish": wish,
             "colors": look["colors"],
             "fonts": look["fonts"],
@@ -176,10 +198,10 @@ impl Shop {
             "corners": look["radius"],
             "places": places,
             "languages": self.languages,
-        }))
+        })
     }
 
-    fn take(&self, wish: &str, said: Said) -> Option<(Value, Vec<HomeText>)> {
+    fn take(&self, wish: &str, said: Said) -> Option<DirectChange> {
         let mut wanted = Map::new();
         for (group, values) in [
             ("colors", said.colors),
@@ -192,38 +214,74 @@ impl Shop {
                     return None;
                 }
             }
-            wanted.insert(group.into(), Value::Object(new));
+            let mut all = self.waiting.tokens[group]
+                .as_object()
+                .cloned()
+                .unwrap_or_default();
+            all.extend(new);
+            wanted.insert(group.into(), Value::Object(all));
         }
-        let tokens = self.live.changed(&Value::Object(wanted)).ok()?;
 
-        let mut sections = self.sections.clone();
-        let mut texts = Vec::new();
+        let mut texts = self.waiting.texts.clone();
         for said in said.texts {
             let new = HomeText {
                 section: said.section,
                 part: said.part,
                 locale: said.language,
-                text: said.text.trim().to_owned(),
+                text: as_written(wish, said.text.trim())?.to_owned(),
             };
-            let section = sections.iter_mut().find(|s| s.id == new.section)?;
-            if !self.languages.contains(&new.locale)
-                || !squashed(wish).contains(&squashed(&new.text))
-            {
+            if !self.languages.contains(&new.locale) {
                 return None;
             }
-            let changed = section.with_text(&new)?;
-            if changed != *section {
-                *section = changed;
-                texts.push(new);
+            let section = new.section.clone();
+            match texts.iter_mut().find(|text| text.same_place(&new)) {
+                Some(text) => *text = new,
+                None => texts.push(new),
             }
+            self.section_with(&section, &texts)?;
         }
-        Some((tokens, texts))
+        texts.retain(|text| {
+            let live = self.section_with(&text.section, &[]);
+            self.section_with(&text.section, std::slice::from_ref(text)) != live
+        });
+        Some(DirectChange {
+            made_for: self.version,
+            tokens: self.live.changed(&Value::Object(wanted)).ok()?,
+            texts,
+        })
     }
 }
 
-fn squashed(text: &str) -> String {
-    let words: Vec<&str> = text.split_whitespace().collect();
-    words.join(" ").to_lowercase()
+impl DirectChange {
+    fn is_empty(&self) -> bool {
+        self.tokens == json!({}) && self.texts.is_empty()
+    }
+}
+
+type Letter = (char, Range<usize>);
+
+fn letters(text: &str) -> Vec<Letter> {
+    let mut letters: Vec<Letter> = Vec::new();
+    for (at, c) in text.char_indices() {
+        let end = at + c.len_utf8();
+        match letters.last_mut() {
+            Some((' ', gap)) if c.is_whitespace() => gap.end = end,
+            _ if c.is_whitespace() => letters.push((' ', at..end)),
+            _ => letters.extend(c.to_lowercase().map(|c| (c, at..end))),
+        }
+    }
+    letters
+}
+
+fn as_written<'a>(wish: &'a str, said: &str) -> Option<&'a str> {
+    if let Some(at) = wish.find(said) {
+        return wish.get(at..at + said.len()).filter(|s| !s.is_empty());
+    }
+    let (all, asked) = (letters(wish), letters(said));
+    let found = all
+        .windows(asked.len())
+        .find(|part| part.iter().zip(&asked).all(|(a, b)| a.0 == b.0))?;
+    wish.get(found.first()?.1.start..found.last()?.1.end)
 }
 
 async fn shows(storage: &Storage, live: &Live, tokens: &Value) -> bool {
@@ -256,16 +314,16 @@ pub async fn answer(
     input: &NewWish,
 ) -> Result<WishAnswer, Error> {
     let wish = valid_prompt(&input.wish)?;
-    let mut tx = tenant_tx(db, tenant).await?;
+    let mut tx = tenant_snapshot(db, tenant).await?;
     ai::ensure_quota(&mut tx, ai).await?;
-    let shop = match Shop::load(&mut tx).await {
+    let shop = match Shop::load(&mut tx, input.waiting.as_ref()).await {
         Err(Error::Conflict {
             code: "no_look", ..
         }) => return Ok(WishAnswer::NeedsEdit {}),
         shop => shop?,
     };
-    let data = shop.describe(&mut tx, wish).await?;
     tx.commit().await?;
+    let data = shop.describe(wish);
 
     let call = Call {
         feature: FEATURE,
@@ -293,9 +351,10 @@ pub async fn answer(
         }
     };
     Ok(match taken {
-        Some((tokens, texts)) if tokens == json!({}) && texts.is_empty() => WishAnswer::NoChange {},
-        Some((tokens, texts)) if shows(storage, &shop.live, &tokens).await => {
-            WishAnswer::Changes { tokens, texts }
+        Some(change) if change == shop.waiting => WishAnswer::NoChange {},
+        Some(change) if change.is_empty() => WishAnswer::AsToday {},
+        Some(change) if shows(storage, &shop.live, &change.tokens).await => {
+            WishAnswer::Changes(change)
         }
         _ => WishAnswer::NeedsEdit {},
     })
