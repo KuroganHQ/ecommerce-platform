@@ -714,10 +714,11 @@ pub async fn publish(tx: &mut TenantTx, actor: &str, id: Uuid) -> Result<Revisio
 // ---------------------------------------------------------------------------------------
 // Previews (A21)
 
-/// `preview-<n>--<shop host>` → (revision number, shop host).
+/// `preview-<n>--<shop host>` or `preview-<n>-home--<shop host>` → (revision number, shop host).
 pub fn parse_preview_host(host: &str) -> Option<(i32, &str)> {
     let rest = host.strip_prefix("preview-")?;
     let (n, shop) = rest.split_once("--")?;
+    let n = n.strip_suffix("-home").unwrap_or(n);
     if n.is_empty() || n.len() > 9 || !n.bytes().all(|b| b.is_ascii_digit()) || shop.is_empty() {
         return None;
     }
@@ -727,6 +728,10 @@ pub fn parse_preview_host(host: &str) -> Option<(i32, &str)> {
 /// The preview host of revision `number` on `shop_host`.
 pub fn preview_host(number: i32, shop_host: &str) -> String {
     format!("preview-{number}--{shop_host}")
+}
+
+fn home_preview_host(number: i32, shop_host: &str) -> String {
+    format!("preview-{number}-home--{shop_host}")
 }
 
 /// The tenant's primary shop host (the primary domain of its first market).
@@ -822,7 +827,7 @@ pub async fn home_draft_link(
     .ok_or_else(no_domain)?;
     let expires = now.timestamp() + PREVIEW_TTL_SECS;
     let token = keys.home_token(tx.tenant_id(), live.id, expires, Shown::DraftOrLive);
-    let base = urls.base(&preview_host(live.number, &shop.hostname));
+    let base = urls.base(&home_preview_host(live.number, &shop.hostname));
     let path = locale_path(&shop.default_locale, locale, "/");
     Ok(PreviewLink {
         url: format!("{base}{path}?preview_token={token}"),
@@ -1374,11 +1379,17 @@ mod tests {
             parse_preview_host("preview-7--demo.localhost"),
             Some((7, "demo.localhost"))
         );
+        assert_eq!(
+            parse_preview_host(&home_preview_host(7, "demo.localhost")),
+            Some((7, "demo.localhost"))
+        );
         assert_eq!(preview_host(12, "shop.cz"), "preview-12--shop.cz");
         for bad in [
             "preview---demo.localhost",
             "preview-x--demo",
             "preview-7-demo",
+            "preview-7-shop--demo",
+            "preview--home--demo",
             "demo.localhost",
             "preview-7--",
             "preview-1234567890--a",
