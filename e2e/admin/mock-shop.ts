@@ -75,7 +75,7 @@ export const emptyHome = {
   home_test: null,
 };
 
-const market = {
+export const market = {
   id: id("c", 8),
   code: "cz",
   name: "Czechia",
@@ -95,6 +95,7 @@ export interface Shop {
   estimate: Json;
   runs: Json[];
   versions: Json[];
+  markets: Json[];
   experiments: Json[];
   details: Record<string, Json>;
   home: Json;
@@ -117,6 +118,7 @@ export async function admin(page: Page, more: Partial<Shop> = {}, locale = "en")
     estimate: { buyers: 229, days: 56, weeks: 8, fits: true, cookie_page_ready: true },
     runs: [],
     versions: [live],
+    markets: [market],
     experiments: [],
     details: {},
     home: emptyHome,
@@ -185,7 +187,7 @@ export async function admin(page: Page, more: Partial<Shop> = {}, locale = "en")
         ...shop.details[wanted ?? ""],
       };
     if (path.endsWith("/home")) return shop.home;
-    if (path.endsWith("/markets")) return list([market]);
+    if (path.endsWith("/markets")) return list(shop.markets);
     return undefined;
   };
   const api = async (route: Route) => {
@@ -196,11 +198,16 @@ export async function admin(page: Page, more: Partial<Shop> = {}, locale = "en")
     const link = pathname.match(/\/revisions\/([^/]+)\/preview$/)?.[1];
     if (link) {
       const number = shop.versions.find((v) => v.id === link)?.number;
-      const url = `${protocol}//preview-${number}--demo.localhost:${port}/?preview_token=t`;
+      const url = `${protocol}//preview-${number}--demo.localhost:${port}/?preview_token=live`;
       return route.fulfill({ headers: cors, json: { url, expires_at: at(60) } });
     }
     if (pathname.endsWith("/home/preview")) {
-      const url = `${protocol}//preview-100--demo.localhost:${port}/?preview_token=t`;
+      const { locale: wanted } = request.postDataJSON();
+      const speaks = shop.markets.filter((m) => (m.locales as string[]).includes(wanted));
+      const shown = speaks.find((m) => m.default_locale === wanted) ?? speaks[0];
+      const number = shop.versions.find((v) => v.active)?.number;
+      const path = shown?.default_locale === wanted ? "/" : `/${wanted}/`;
+      const url = `${protocol}//preview-${number}--${shown?.code}.localhost:${port}${path}?preview_token=draft`;
       return route.fulfill({ headers: cors, json: { url, expires_at: at(60) } });
     }
     if (request.method() === "POST")
@@ -235,11 +242,12 @@ export async function admin(page: Page, more: Partial<Shop> = {}, locale = "en")
     return route.fulfill({
       contentType: "text/html",
       body: `<!doctype html><html lang="en"><title>Shop</title><main>
-        <h1>Version ${url.host.match(/^preview-(\d+)--/)?.[1]}</h1><p>${url.pathname}</p></main>
+        <h1>Version ${url.searchParams.get("preview_token") === "draft" ? 100 : url.host.match(/^preview-(\d+)--/)?.[1]}</h1><p>${url.pathname}</p></main>
         <script>
           addEventListener("message", ({ data }) => {
-            for (const { part, text } of data.texts ?? [])
-              if (part === "heading") document.querySelector("h1").textContent = text;
+            const spoken = (/^\\/([a-z]{2})(?=\\/|$)/.exec(location.pathname) ?? [])[1];
+            for (const { part, text, locale } of data.texts ?? [])
+              if (part === "heading" && (spoken || data.marketLocale) === locale) document.querySelector("h1").textContent = text;
             for (const [key, value] of Object.entries(data.tokens?.colors ?? {}))
               document.documentElement.style.setProperty("--color-" + key, value);
           });

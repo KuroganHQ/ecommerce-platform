@@ -5154,6 +5154,7 @@ export const sk: Dictionary = {
         "Farby, písma a zaoblenie vyberte na ich stránke a stlačte tam „Vyskúšať zmeny v A/B teste“. Vrátite sa sem s pripraveným testom.",
       lookLink: "Otvoriť Farby, písma a zaoblenie",
       texts: "Text verzie B",
+      noMarket: "Žiadny trh s týmto jazykom nemá overenú doménu, preto tu nie je náhľad.",
       before: "Pred spustením",
       needsTitle: "Test zatiaľ nemožno spustiť",
       needs: {

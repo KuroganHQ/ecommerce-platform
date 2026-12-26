@@ -1,6 +1,6 @@
 import { expect, type Page, test } from "@playwright/test";
 import { tabTo } from "../keyboard.ts";
-import { admin, at, id, type Json, live, type Shop, version } from "./mock-shop.ts";
+import { admin, at, id, type Json, live, market, type Shop, version } from "./mock-shop.ts";
 import { expectAccessible, tooWide } from "./support.ts";
 
 const MADE = id("c", 1);
@@ -96,6 +96,81 @@ test("a new text shows in version B while it is typed", async ({ page }) => {
   await expect(page.getByText("Test prepared")).toBeVisible();
   await expect(main(page).getByText("a different text in the main banner")).toBeVisible();
   await expect(button(page, "Start the test")).toBeEnabled();
+  expect(sent(shop)).toEqual([
+    ["/admin/v1/experiments", { name: "home-text", change: { kind: "hero", hero } }],
+  ]);
+});
+
+test("the pictures follow the language of the open tab", async ({ page }) => {
+  const sk = { ...market, id: id("c", 6), code: "sk", is_default: false, default_locale: "sk" };
+  await admin(page, {
+    markets: [
+      { ...market, locales: ["cs", "en"] },
+      { ...sk, locales: ["sk"] },
+    ],
+  });
+  await page.goto("/experiments/new?with=hero");
+  const type = async (language: string, text: string) => {
+    await page.getByRole("tab", { name: language }).click();
+    await page.getByLabel("Headline", { exact: true }).fill(text);
+    await expect(heading(page, "B, new version")).toHaveText(text);
+    await expect(heading(page, "A, current version")).toHaveText("Version 1");
+  };
+  await type("Czech", "Léto");
+  await type("Slovak", "Leto");
+  await type("English", "Summer");
+  await page.getByRole("tab", { name: "Czech" }).click();
+  await expect(heading(page, "B, new version")).toHaveText("Léto");
+
+  await page.route("**/home/preview", (route) =>
+    route.fulfill({
+      headers: { "access-control-allow-origin": "*", "access-control-allow-headers": "*" },
+      status: route.request().method() === "OPTIONS" ? 204 : 409,
+      contentType: "application/problem+json",
+      body: JSON.stringify({ status: 409, code: "no_domain" }),
+    }),
+  );
+  await page.reload();
+  await page.getByRole("tab", { name: "Slovak" }).click();
+  await expect(
+    main(page).getByText(
+      "No market with this language has a verified domain, so there is no preview here.",
+    ),
+  ).toHaveCount(2);
+  await expectAccessible(page, "a text without a preview");
+});
+
+test("what a draft changes is said beside the pictures", async ({ page }) => {
+  const below = { id: id("c", 3), type: "blog", heading: { cs: "Z blogu" } };
+  const shop = await admin(page);
+  shop.home = { ...shop.home, draft: { ...draft, sections: [below] } };
+  await page.goto("/experiments/new");
+  const changes = main(page).getByRole("table", { name: "Home page" });
+  await expect(changes.getByRole("row")).toHaveText([
+    /Section\s*Compared with the live page/,
+    /Léto\s*changed/,
+    /Z blogu\s*added/,
+  ]);
+  await expectAccessible(page, "a new test with its changes");
+});
+
+test("another test can be prepared while AI is switched off", async ({ page }) => {
+  const hero = { title: { cs: "Zima" } };
+  const past = experiment(
+    { kind: "hero", hero: { title: { cs: "Léto" } } },
+    { id: id("c", 2), status: "stopped", stop_reason: "manual", stopped_at: at(-20) },
+  );
+  const shop = await shopWith(
+    page,
+    { kind: "hero", hero },
+    { provider: "disabled", experiments: [past] },
+  );
+  await page.goto(`/experiments/${id("c", 2)}`);
+  await main(page).getByRole("link", { name: "Prepare another test" }).click();
+  await expect(page).toHaveURL(/\/experiments\/new$/);
+  await page.getByLabel("Headline", { exact: true }).fill(hero.title.cs);
+  await button(page, "Prepare for later").click();
+  await expect(page).toHaveURL(new RegExp(`/experiments/${MADE}$`));
   expect(sent(shop)).toEqual([
     ["/admin/v1/experiments", { name: "home-text", change: { kind: "hero", hero } }],
   ]);

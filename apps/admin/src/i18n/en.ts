@@ -5169,6 +5169,7 @@ export const en = {
         "Choose the colours, fonts and corners on their own page and press “Test these changes” there. You come back here with the test prepared.",
       lookLink: "Open Colours, fonts and corners",
       texts: "Text of version B",
+      noMarket: "No market with this language has a verified domain, so there is no preview here.",
       before: "Before the start",
       needsTitle: "The test cannot start yet",
       needs: {

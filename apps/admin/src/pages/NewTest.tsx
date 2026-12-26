@@ -20,6 +20,7 @@ import { HERO_LABEL, localeName } from "../components/experiment/Details.tsx";
 import { post, refreshTests } from "../components/experiment/Result.tsx";
 import { BeforeStart, Sentence, testsQuery } from "../components/experiment/Setup.tsx";
 import { homeQuery, VersionPair } from "../components/experiment/Versions.tsx";
+import { HomeChange } from "../components/home/HomeChange.tsx";
 import { PageHeader, QueryState } from "../components/Page.tsx";
 import {
   emptyDraft,
@@ -156,6 +157,7 @@ function SetUp() {
                         change: { kind: "home", draft: draft()?.id ?? "" },
                       })}
                     >
+                      <HomeChange tested={pageOf(draft())} promoted={false} />
                       <Show when={draft()?.live_changed}>
                         <Alert tone="warning" title={t("homePage.oldDraftTitle")}>
                           {t("homePage.oldDraft")}
@@ -207,6 +209,7 @@ function NewVersions(props: {
   plan: Planned;
   request: () => Schemas["NewExperiment"];
   onTexts?: () => void;
+  language?: string;
   children?: JSX.Element;
 }) {
   const qc = useQueryClient();
@@ -244,7 +247,7 @@ function NewVersions(props: {
         {(change) => (
           <Card title={t("experiments.compare.both")}>
             <div class="flex flex-col gap-4">
-              <VersionPair change={change()} />
+              <VersionPair change={change()} language={props.language} />
               {props.children}
             </div>
           </Card>
@@ -270,6 +273,7 @@ function TextTest(props: { home: Schemas["HomeEditor"] | undefined }) {
   const locales = () => [...new Set((markets.data?.items ?? []).flatMap((m) => m.locales))];
   const [texts, setTexts] = createSignal<Record<string, HeroFields>>({});
   const [language, setLanguage] = createSignal("");
+  const opened = () => language() || locales()[0];
   const [checked, setChecked] = createSignal(false);
   const input = () => heroCopy(texts(), locales());
   const typed = (l: string, f: keyof HeroFields) => texts()[l]?.[f] ?? "";
@@ -312,7 +316,7 @@ function TextTest(props: { home: Schemas["HomeEditor"] | undefined }) {
           >
             <Tabs
               label={t("experiments.form.languages")}
-              value={language() || locales()[0] || ""}
+              value={opened() ?? ""}
               onChange={setLanguage}
               items={locales().map((l) => ({
                 value: l,
@@ -351,6 +355,7 @@ function TextTest(props: { home: Schemas["HomeEditor"] | undefined }) {
           return { name: "home-text", change: { kind: "hero", hero } };
         }}
         onTexts={toTexts}
+        language={opened()}
       />
     </>
   );
