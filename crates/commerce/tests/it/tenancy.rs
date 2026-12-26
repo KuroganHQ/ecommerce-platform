@@ -903,6 +903,7 @@ async fn account_domain_cannot_host_storefront(db: PgPool) {
 
 #[sqlx::test(migrations = false)]
 async fn migration_backfills_populated_domains_isolated(db: PgPool) {
+    testkit::unmigrated(&db).await;
     let migrator = sqlx::migrate!("../../migrations");
     let before = migrator
         .iter()
