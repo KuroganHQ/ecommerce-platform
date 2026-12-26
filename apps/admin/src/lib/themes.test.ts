@@ -7,6 +7,7 @@ import {
   colorSections,
   diffLines,
   hexOf,
+  isPagePath,
   newestOther,
   otherDesigns,
   outdatedPreset,
@@ -423,4 +424,11 @@ test("a step without a version of its own shows the one it started from", () => 
   expect(from(4)).toEqual({ version: ai(2), number: 2 });
   expect(from(2), "the first step had no version either").toBeUndefined();
   expect(from(1)).toBeUndefined();
+});
+
+test("the page a preview says it shows is a path of the shop and nothing else", () => {
+  for (const path of ["/", "/c/tricka", "/sk/p/tricko-basic", "/pages/o-n%C3%A1s"])
+    expect(isPagePath(path), path).toBe(true);
+  for (const path of ["//evil.example", "https://evil.example", "/a b", "/x?y=1", "", 1, null])
+    expect(isPagePath(path), String(path)).toBe(false);
 });

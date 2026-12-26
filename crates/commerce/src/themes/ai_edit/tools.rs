@@ -8,6 +8,7 @@ use std::collections::BTreeMap;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
+use super::page_data;
 use crate::themes::archive::{self, MAX_ENTRIES, MAX_EXPANDED_BYTES, TOKENS_FILE};
 use crate::themes::presets;
 
@@ -15,6 +16,8 @@ use crate::themes::presets;
 pub const MAX_FILE_BYTES: usize = 256 * 1024;
 /// Entries one `list_files` answer carries.
 const MAX_LISTED: usize = 1_000;
+
+const PAGES: [&str; 3] = ["home", "category", "product"];
 
 /// The tool definitions sent on every turn (stable order and text: part of the cached prefix).
 pub fn definitions() -> Value {
@@ -36,7 +39,7 @@ pub fn definitions() -> Value {
         },
         {
             "name": "read_file",
-            "description": "Returns the full text of one theme file. Binary files (fonts, images) cannot be read.",
+            "description": "Returns the full text of one theme file. Binary files (fonts, images) cannot be read. A file you have already and that did not change is not sent again.",
             "strict": true,
             "input_schema": {
                 "type": "object",
@@ -98,12 +101,38 @@ pub fn definitions() -> Value {
         },
         {
             "name": "run_checks",
-            "description": "Builds the current files in the platform sandbox and runs every gate except Lighthouse: contract lint, astro check, build, JS size, page-model calls, axe, the purchase smoke test and your functional checks in checks/*.spec.ts on a preview of the shop. Takes about a minute and uses up one check run. Returns passed or failed with the reasons, and pictures of the home, category and product page on a phone and a computer. Requires at least one functional check you wrote for this change.",
+            "description": "Starts with quick_check and stops there when it finds a problem, which uses up no check run. Then builds the current files in the platform sandbox and runs every gate except Lighthouse: build, JS size, page-model calls, axe, the purchase smoke test and your functional checks in checks/*.spec.ts on a preview of the shop. This takes about a minute and uses up one check run. Returns passed or failed with the reasons, and pictures of `page` on a phone and a computer; see_pages has those of the other pages. Requires at least one functional check you wrote for this change.",
             "strict": true,
             "input_schema": {
                 "type": "object",
-                "properties": {},
-                "required": [],
+                "properties": { "page": {
+                    "type": "string",
+                    "enum": PAGES,
+                    "description": "The page the change shows on; for a change of every page the one it changes most"
+                } },
+                "required": ["page"],
+                "additionalProperties": false
+            }
+        },
+        {
+            "name": "see_pages",
+            "description": "Returns the pictures of the last checked version for the given pages, each on a phone and a computer. Free. Use it when the change can show on a page whose pictures you do not have.",
+            "strict": true,
+            "input_schema": {
+                "type": "object",
+                "properties": { "pages": { "type": "array", "items": { "type": "string", "enum": PAGES } } },
+                "required": ["pages"],
+                "additionalProperties": false
+            }
+        },
+        {
+            "name": "page_data",
+            "description": "Says what methods of `storefront(Astro.request)` return, with the fields of every type. Free. Use it before a page or component reads a field that the theme does not read there yet.",
+            "strict": true,
+            "input_schema": {
+                "type": "object",
+                "properties": { "methods": { "type": "array", "items": { "type": "string", "enum": page_data::methods() } } },
+                "required": ["methods"],
                 "additionalProperties": false
             }
         }
@@ -184,8 +213,54 @@ struct ReplaceInput {
     new_text: String,
 }
 
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct CheckInput {
+    page: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct PagesInput {
+    pages: Vec<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct MethodsInput {
+    methods: Vec<String>,
+}
+
 fn parse<T: serde::de::DeserializeOwned>(input: &Value) -> Result<T, Outcome> {
     serde_json::from_value(input.clone()).map_err(|e| Outcome::err(format!("invalid input: {e}")))
+}
+
+fn known(asked: &[String], known: &[&str]) -> Result<(), Outcome> {
+    if !asked.is_empty() && asked.iter().all(|a| known.contains(&a.as_str())) {
+        return Ok(());
+    }
+    Err(Outcome::err(format!(
+        "invalid input: choose from {}",
+        known.join(", ")
+    )))
+}
+
+pub(super) fn page_to_check(input: &Value) -> Result<Vec<String>, Outcome> {
+    let pages = vec![parse::<CheckInput>(input)?.page];
+    known(&pages, &PAGES)?;
+    Ok(pages)
+}
+
+pub(super) fn pages_to_see(input: &Value) -> Result<Vec<String>, Outcome> {
+    let pages = parse::<PagesInput>(input)?.pages;
+    known(&pages, &PAGES)?;
+    Ok(pages)
+}
+
+pub(super) fn page_data(input: &Value) -> Result<Outcome, Outcome> {
+    let methods = parse::<MethodsInput>(input)?.methods;
+    known(&methods, &page_data::methods())?;
+    Ok(Outcome::ok(page_data::describe(&methods).to_string()))
 }
 
 /// Runs a file tool on `files`. The checks are not file tools (the loop runs them).
