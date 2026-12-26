@@ -251,7 +251,9 @@ beside the photo. Champagne is the money button alone, other buttons are ivory.
   grid Trh took 1952 to 2102 ms, without them 1803. Štart and Škôlka went from 2103 to 1803 the same way: a
   page over about 30.5 kB (gzip) needs one more round trip. The homes `shelves` and `poster` leave them out of
   their small cards, and so does `panels` with the `quiet` card (Rosa). Drevo's
-  larger cards keep them: its page is light enough.
+  small cards keep them: each hidden photo has its own long addresses, which gzip cannot shorten. The 160 px
+  version of a card's photo is no longer listed (only the `facts` card is that small), which made every home
+  page about 2 kB lighter and took Drevo with its swipe from 1952 to 1804 ms.
 - **Measure Základ after a change for another theme.** Every class of a card is in the page once per card. Three
   values of `style` written as classes made Základ 1 kB heavier and took it from 1803 to 2103 ms. As two
   classes in `global.css` (`card-box`, `card-body`) they cost nothing.
@@ -271,9 +273,9 @@ beside the photo. Champagne is the money button alone, other buttons are ivory.
 | Základ, before and after this change | 1802 ms |
 | Ateliér | 1653 ms |
 | Dielňa | 1803 ms (1354 to 1804 over 8 runs) |
-| Rosa | 1802 ms |
+| Rosa | 1807 ms (over 5 runs) |
 | Trh | 1803 ms (1353 to 1877 over 5 runs) |
-| Drevo | 1802 ms (1503 to 1806 over 5 runs) |
+| Drevo | 1804 ms (1505 to 1807 over 7 runs) |
 | Štart | 1803 ms |
 | Škôlka | 1802 ms |
 | Volt | 1802 ms (1354 to 1806 over 9 runs) |
