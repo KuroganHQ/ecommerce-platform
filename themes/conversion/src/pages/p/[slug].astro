@@ -12,7 +12,7 @@ import BuyBox from "../../islands/BuyBox";
 import RecentlyViewed from "../../islands/RecentlyViewed";
 import Base from "../../layouts/Base.astro";
 import { i18n } from "../../lib/i18n";
-import { GALLERY_SIZES } from "../../lib/images";
+import { firstPhotoSizes } from "../../lib/images";
 import { storefront } from "../../lib/storefront";
 
 const sf = storefront(Astro.request);
@@ -56,7 +56,7 @@ const BUY_KEYS = [
 ];
 ---
 
-<Base shop={shop} seo={page.seo} template="product" productId={p.id} bottomBar lcp={firstImage && { image: firstImage, sizes: GALLERY_SIZES }}>
+<Base shop={shop} seo={page.seo} template="product" productId={p.id} bottomBar lcp={firstImage && { image: firstImage, sizes: firstPhotoSizes(p.images.length) }}>
   <div class="container-shop pb-16">
     <Breadcrumbs items={page.breadcrumbs} label={t("nav.breadcrumbs")} />
     <ProductTop product={p} shop={shop}>
@@ -90,7 +90,7 @@ const BUY_KEYS = [
 
     <!-- Sticky on phones right under the header (56px bar + 44px category row + 2 hairlines,
          sharing its bottom one), so nothing in it is ever covered. -->
-    <nav aria-label={t("product.sections")} class="sticky top-[101px] z-20 -mx-4 mt-12 border-y border-border bg-card/95 px-4 backdrop-blur-sm md:static md:mx-0 md:mt-16 md:px-0">
+    <nav aria-label={t("product.sections")} class="sticky top-[var(--header-on-phones,101px)] z-20 -mx-4 mt-12 border-y border-border bg-card/95 px-4 backdrop-blur-sm md:static md:bg-transparent md:mx-0 md:mt-16 md:px-0">
       <ul class="flex gap-7 overflow-x-auto text-[15px] font-semibold [scrollbar-width:none]">
         <li><a href="#pd-description" class="flex min-h-12 items-center border-b-2 border-transparent hover:border-foreground">{t("product.description")}</a></li>
         {p.parameters.length > 0 && <li><a href="#pd-parameters" class="flex min-h-12 items-center border-b-2 border-transparent hover:border-foreground">{t("product.parameters")}</a></li>}

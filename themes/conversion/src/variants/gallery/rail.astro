@@ -1,0 +1,55 @@
+---
+import Icon from "../../components/Icon.astro";
+import Gallery from "../../islands/Gallery";
+import type { ProductTopProps } from "../../lib/gallery";
+import { i18n } from "../../lib/i18n";
+import { firstPhotoSizes } from "../../lib/images";
+
+type Props = ProductTopProps;
+const { product: p, shop } = Astro.props;
+const { t, pick } = i18n(shop);
+const facts = p.parameters.slice(0, 7);
+---
+
+<div class="grid gap-5 [grid-template-areas:'intro'_'photos'_'buy'] md:grid-cols-2 md:grid-rows-[auto_1fr] md:gap-x-8 md:[grid-template-areas:'photos_intro'_'photos_buy'] xl:grid-cols-[minmax(0,1fr)_19rem_21rem] xl:grid-rows-[auto_1fr] xl:[grid-template-areas:'photos_intro_buy'_'photos_facts_buy']">
+  <div class="[grid-area:intro]">
+    <slot name="intro" />
+  </div>
+  <div class="photo-rail min-w-0 [grid-area:photos]">
+    {
+      p.images.length > 0 ? (
+        <Gallery client:idle images={p.images} sizes={firstPhotoSizes(p.images.length)} labels={pick(["product.gallery", "product.image", "product.prev_image", "product.next_image"])} />
+      ) : (
+        <p aria-hidden="true" class="grid aspect-square place-items-center rounded-lg bg-muted text-3xl font-bold text-subtle">{shop.name}</p>
+      )
+    }
+  </div>
+  <div class="[grid-area:buy]">
+    <div class="grid gap-3 xl:sticky xl:top-24 xl:has-[#watch[open]]:static">
+      <div class="surface grid gap-4 p-4 md:p-5">
+        <slot name="buy" />
+      </div>
+      <slot name="more" />
+    </div>
+  </div>
+  {
+    facts.length > 0 && (
+      <div class="hidden [grid-area:facts] xl:block">
+        <dl class="divide-y divide-border border-y border-border text-[0.9375rem]">
+          {facts.map((x) => (
+            <div class="grid grid-cols-[minmax(0,2fr)_minmax(0,3fr)] gap-3 py-2">
+              <dt class="text-muted-foreground">{x.name}</dt>
+              <dd class="font-semibold">{x.value}</dd>
+            </div>
+          ))}
+        </dl>
+        {p.parameters.length > facts.length && (
+          <a href="#pd-parameters" class="inline-flex min-h-11 items-center gap-1 text-[0.9375rem] font-semibold text-identity-ink underline underline-offset-4">
+            {t("product.parameters")}
+            <Icon name="chevronDown" class="size-4" />
+          </a>
+        )}
+      </div>
+    )
+  }
+</div>

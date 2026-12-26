@@ -1,16 +1,18 @@
 import active from "../theme/active.json";
 
 export interface Variants {
-  header: "bar";
-  card: "price";
-  gallery: "strip";
-  home: "panels";
-  listing: "sidebar";
+  header: "bar" | "centered" | "search";
+  card: "price" | "quiet" | "facts";
+  gallery: "strip" | "stack" | "rail";
+  home: "panels" | "editorial" | "shelves";
+  listing: "sidebar" | "wide" | "dense";
 }
 
 export const variants = active.variants as Variants;
 
+const HEADER_ON_PHONES = { bar: undefined, centered: "65px", search: "60px" }[variants.header];
+
 export const style =
-  Object.entries(active.style)
-    .map(([name, value]) => `--${name}:${value}`)
+  Object.entries({ ...active.style, "header-on-phones": HEADER_ON_PHONES })
+    .flatMap(([name, value]) => (value ? `--${name}:${value}` : []))
     .join(";") || undefined;

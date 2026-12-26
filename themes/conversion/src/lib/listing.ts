@@ -7,6 +7,17 @@ export interface ListingProps {
   action: string;
 }
 
+/** Classes of the filters from 48rem on; below it they are a sheet in every listing. */
+export interface FacetLook {
+  sheet: string;
+  title: string;
+  list: string;
+  facet: string;
+  values: string;
+  /** Every filter is open and cannot be closed. */
+  open?: boolean;
+}
+
 /** The chosen filter values and the address of the listing without them. */
 export function filtersOf(page: ListingPage, action: string) {
   return {

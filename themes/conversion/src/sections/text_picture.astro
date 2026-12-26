@@ -1,26 +1,10 @@
 ---
-import { imageAttrs } from "@platform/storefront-sdk/format";
-import { TEXT_PICTURE_SIZES } from "../lib/images";
-import type { SectionProps } from "../lib/sections";
+import { variants } from "../lib/theme";
+import Editorial from "../variants/home/editorial/text_picture.astro";
+import Panels from "../variants/home/panels/text_picture.astro";
+import Shelves from "../variants/home/shelves/text_picture.astro";
 
-const { section, holdsLargestImage } = Astro.props as SectionProps<"text_picture">;
-const { title, paragraphs, image, image_side: side, button } = section;
-const headingId = `${section.id}-title`;
+const TextPicture = { panels: Panels, editorial: Editorial, shelves: Shelves }[variants.home];
 ---
 
-<section id={section.id} aria-labelledby={headingId} class="container-shop mt-12 mb-16 md:mt-20 md:mb-24">
-  <div class:list={["grid overflow-hidden rounded-xl bg-muted", image && "md:grid-cols-2"]}>
-    {
-      image && (
-        <div class:list={["aspect-[4/3]", side === "right" && "md:order-2"]}>
-          <img {...imageAttrs(image, { sizes: TEXT_PICTURE_SIZES, width: 640, priority: holdsLargestImage })} class="size-full object-cover" />
-        </div>
-      )
-    }
-    <div class="grid content-center justify-items-start gap-4 px-5 py-8 md:px-10 md:py-12">
-      <h2 id={headingId} class="text-2xl md:text-[2rem]">{title}</h2>
-      {paragraphs.map((p) => <p class="max-w-prose leading-relaxed text-muted-foreground">{p}</p>)}
-      {button && <a href={button.href} class="btn btn-primary">{button.label}</a>}
-    </div>
-  </div>
-</section>
+<TextPicture {...Astro.props} />
