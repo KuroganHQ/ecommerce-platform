@@ -327,7 +327,7 @@ async fn product_document_round_trip(db: PgPool) {
         assert!(types.iter().any(|x| x == t), "{t} in {types:?}");
     }
     let mut tx = tenant_tx(&runtime, tenant).await.unwrap();
-    let audit = commerce::audit::list(&mut tx, &commerce::audit::AuditFilter::default())
+    let audit = commerce::audit::list(&mut tx, &Default::default(), None, None, false)
         .await
         .unwrap();
     assert!(

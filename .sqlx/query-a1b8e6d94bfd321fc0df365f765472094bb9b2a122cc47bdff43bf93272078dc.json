@@ -1,0 +1,310 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT t.id, t.bank_account_id, t.bank_tx_id, t.booked_on, t.amount_minor, t.currency,\n                t.variable_symbol, t.counterparty, t.counterparty_name, t.message, t.source,\n                t.status, t.reason, t.note, t.resolved_by, t.resolved_at, t.created_at,\n                t.attempt_id, a.order_id AS \"order_id?\", o.number AS \"number?\",\n                o.status AS \"order_status?\", a.amount_minor AS \"expected_minor?\",\n                a.currency AS \"order_currency?\",\n                (t.status = 'matched' AND a.status = 'succeeded'\n                 AND o.exception IS NOT NULL AND o.exception_resolved_at IS NULL)\n                    AS \"extra?\" FROM bank_transactions t\n             LEFT JOIN payment_attempts a ON a.id = t.attempt_id\n             LEFT JOIN orders o ON o.id = a.order_id\n             WHERE (cardinality($1::text[]) = 0 OR t.status = ANY($1))\n               AND (cardinality($2::text[]) = 0\n                    OR CASE t.source WHEN 'fio_api' THEN 'connection' ELSE 'statement' END = ANY($2))\n               AND ($3::uuid IS NULL OR t.bank_account_id = $3)\n               AND ($4::text IS NULL OR lower(t.counterparty_name) LIKE $4\n                    OR lower(t.counterparty) LIKE $4 OR t.variable_symbol LIKE $5\n                    OR o.number::text LIKE $5)\n               AND ($6::date IS NULL OR t.booked_on >= $6)\n               AND ($7::date IS NULL OR t.booked_on <= $7)\n               AND ($8::text IS NULL OR t.currency = $8)\n               AND ($9::bigint IS NULL OR t.amount_minor >= $9)\n               AND ($10::bigint IS NULL OR t.amount_minor <= $10) AND ($11::uuid IS NULL OR t.id < $11) ORDER BY t.id DESC LIMIT $12",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "bank_transactions",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "bank_account_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "bank_transactions",
+            "name": "bank_account_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "bank_tx_id",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "bank_transactions",
+            "name": "bank_tx_id"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "booked_on",
+        "type_info": "Date",
+        "origin": {
+          "Table": {
+            "table": "bank_transactions",
+            "name": "booked_on"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "amount_minor",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "bank_transactions",
+            "name": "amount_minor"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "currency",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "bank_transactions",
+            "name": "currency"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "variable_symbol",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "bank_transactions",
+            "name": "variable_symbol"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "counterparty",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "bank_transactions",
+            "name": "counterparty"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "counterparty_name",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "bank_transactions",
+            "name": "counterparty_name"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "message",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "bank_transactions",
+            "name": "message"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "source",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "bank_transactions",
+            "name": "source"
+          }
+        }
+      },
+      {
+        "ordinal": 11,
+        "name": "status",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "bank_transactions",
+            "name": "status"
+          }
+        }
+      },
+      {
+        "ordinal": 12,
+        "name": "reason",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "bank_transactions",
+            "name": "reason"
+          }
+        }
+      },
+      {
+        "ordinal": 13,
+        "name": "note",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "bank_transactions",
+            "name": "note"
+          }
+        }
+      },
+      {
+        "ordinal": 14,
+        "name": "resolved_by",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "bank_transactions",
+            "name": "resolved_by"
+          }
+        }
+      },
+      {
+        "ordinal": 15,
+        "name": "resolved_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "bank_transactions",
+            "name": "resolved_at"
+          }
+        }
+      },
+      {
+        "ordinal": 16,
+        "name": "created_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "bank_transactions",
+            "name": "created_at"
+          }
+        }
+      },
+      {
+        "ordinal": 17,
+        "name": "attempt_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "bank_transactions",
+            "name": "attempt_id"
+          }
+        }
+      },
+      {
+        "ordinal": 18,
+        "name": "order_id?",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "payment_attempts",
+            "name": "order_id"
+          }
+        }
+      },
+      {
+        "ordinal": 19,
+        "name": "number?",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "orders",
+            "name": "number"
+          }
+        }
+      },
+      {
+        "ordinal": 20,
+        "name": "order_status?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "orders",
+            "name": "status"
+          }
+        }
+      },
+      {
+        "ordinal": 21,
+        "name": "expected_minor?",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "payment_attempts",
+            "name": "amount_minor"
+          }
+        }
+      },
+      {
+        "ordinal": 22,
+        "name": "order_currency?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "payment_attempts",
+            "name": "currency"
+          }
+        }
+      },
+      {
+        "ordinal": 23,
+        "name": "extra?",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "TextArray",
+        "TextArray",
+        "Uuid",
+        "Text",
+        "Text",
+        "Date",
+        "Date",
+        "Text",
+        "Int8",
+        "Int8",
+        "Uuid",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      true,
+      true,
+      true,
+      false,
+      false,
+      true,
+      true,
+      true,
+      true,
+      false,
+      true,
+      false,
+      false,
+      false,
+      false,
+      false,
+      null
+    ]
+  },
+  "hash": "a1b8e6d94bfd321fc0df365f765472094bb9b2a122cc47bdff43bf93272078dc"
+}

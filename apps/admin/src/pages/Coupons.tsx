@@ -1,21 +1,23 @@
 import {
   Alert,
   Button,
-  Card,
   Checkbox,
   Collapse,
   ConfirmDialog,
   Dialog,
   EmptyState,
+  type FilterField,
   SelectField,
   showToast,
   TextField,
 } from "@platform/ui";
-import { createInfiniteQuery, createMutation, useQueryClient } from "@tanstack/solid-query";
+import { createMutation, useQueryClient } from "@tanstack/solid-query";
 import { createSignal, createUniqueId, For, Show } from "solid-js";
 import { DateTimeField } from "../components/DateTimeField.tsx";
 import { DiscountStatus } from "../components/DiscountStatus.tsx";
-import { PageHeader, QueryState, Th, tableClass, tdClass } from "../components/Page.tsx";
+import { createFilteredList, FilteredList } from "../components/FilteredList.tsx";
+import { optionsField } from "../components/filter-fields.tsx";
+import { PageHeader, Th, tableClass, tdClass } from "../components/Page.tsx";
 import { RowButton, RowMenu } from "../components/Row.tsx";
 import { errorMessage, locale, plural, t } from "../i18n/index.ts";
 import { api, type Schemas, submission, tenantHeader, unwrap } from "../lib/api.ts";
@@ -30,7 +32,7 @@ import {
   parsePercent,
   toLocalInput,
 } from "../lib/money.ts";
-
+import { COUPON_KINDS, COUPON_STATES, couponFilter } from "../lib/promotion-filter.ts";
 import { useMarkets } from "../lib/queries.ts";
 
 type Coupon = Schemas["Coupon"];
@@ -140,18 +142,35 @@ export default function Coupons() {
   const [limitsOpen, setLimitsOpen] = createSignal(false);
   const set = (patch: Partial<Form>) => setForm({ ...form(), ...patch });
 
-  const coupons = createInfiniteQuery(() => ({
-    queryKey: tenantKey("coupons"),
-    queryFn: ({ pageParam }) =>
+  const list = createFilteredList({
+    name: "coupons",
+    read: couponFilter,
+    load: (filter, cursor) =>
       unwrap(
         api.GET("/admin/v1/coupons", {
-          params: { header: tenantHeader(), query: { cursor: pageParam, limit: 50 } },
+          params: { header: tenantHeader(), query: { ...filter, limit: 50, cursor } },
         }),
       ),
-    initialPageParam: undefined as string | undefined,
-    getNextPageParam: (last) => last.next_cursor ?? undefined,
-  }));
-  const rows = () => coupons.data?.pages.flatMap((p) => p.items) ?? [];
+  });
+  const { filter, change } = list;
+  const fields: readonly FilterField[] = [
+    optionsField(
+      { id: "state", label: "sales.state" },
+      () => COUPON_STATES.map((value) => ({ value, label: t(`sales.state_${value}`) })),
+      () => filter().state,
+      (state) => change({ state }),
+    ),
+    optionsField(
+      { id: "kind", label: "sales.kind" },
+      () =>
+        COUPON_KINDS.map((value) => ({
+          value,
+          label: t(value === "free_shipping" ? "coupons.freeShipping" : `sales.${value}`),
+        })),
+      () => filter().kind,
+      (kind) => change({ kind }),
+    ),
+  ];
   const refresh = () => qc.invalidateQueries({ queryKey: tenantKey("coupons") });
 
   const discountText = (c: Coupon) => {
@@ -294,95 +313,90 @@ export default function Coupons() {
         description={t("coupons.desc")}
         actions={newButton()}
       />
-      <QueryState query={coupons}>
-        {() => (
-          <Show
-            when={rows().length > 0}
-            fallback={
-              <EmptyState
-                icon="tag"
-                title={t("coupons.emptyTitle")}
-                description={t("coupons.emptyDesc")}
-                action={newButton()}
-              />
-            }
-          >
-            <Card
-              padding="none"
-              footer={
-                coupons.hasNextPage ? (
-                  <Button
-                    loading={coupons.isFetchingNextPage}
-                    onClick={() => void coupons.fetchNextPage()}
-                  >
-                    {t("common.loadMore")}
-                  </Button>
-                ) : undefined
-              }
-            >
-              <table class={tableClass}>
-                <thead>
-                  <tr>
-                    <Th>{t("coupons.code")}</Th>
-                    <Th class="hidden @2xl:table-cell">{t("sales.state")}</Th>
-                    <Th class="text-right">{t("coupons.discount")}</Th>
-                    <Th srOnly>{t("common.actions")}</Th>
-                  </tr>
-                </thead>
-                <tbody>
-                  <For each={rows()}>
-                    {(c) => (
-                      <tr class="relative hover:bg-subtle">
-                        <td class={tdClass}>
-                          <span class="flex items-center gap-1 font-mono">
-                            <RowButton onClick={() => open(c)}>{c.code}</RowButton>
-                            <CopyButton text={c.code} />
-                          </span>
-                          <p class="figures text-xs text-muted-foreground">
-                            {usedText(c)}
-                            <Show when={c.published}>
-                              {" · "}
-                              {t("coupons.advertised")}
-                            </Show>
-                          </p>
-                          <div class="mt-1 @2xl:hidden">
-                            <DiscountStatus of={c} />
-                          </div>
-                        </td>
-                        <td class={`${tdClass} hidden @2xl:table-cell`}>
-                          <DiscountStatus of={c} />
-                        </td>
-                        <td class={`${tdClass} figures text-right whitespace-nowrap`}>
-                          <span class="font-semibold text-heading">{discountText(c)}</span>
-                          <Show when={minimumText(c)}>
-                            {(text) => <p class="text-xs text-muted-foreground">{text()}</p>}
-                          </Show>
-                          <Show when={validIn(c)}>
-                            {(text) => <p class="text-xs text-muted-foreground">{text()}</p>}
-                          </Show>
-                        </td>
-                        <td class={`${tdClass} w-10 text-right @max-2xl:pl-0`}>
-                          <RowMenu
-                            name={c.code}
-                            items={[
-                              { label: t("common.edit"), onSelect: () => open(c) },
-                              {
-                                label: t("common.delete"),
-                                danger: true,
-                                onSelect: () => setDeleting(c),
-                              },
-                            ]}
-                          />
-                        </td>
-                      </tr>
-                    )}
-                  </For>
-                </tbody>
-              </table>
-            </Card>
-          </Show>
-        )}
-      </QueryState>
+      <FilteredList
+        list={list}
+        search={t("coupons.search")}
+        fields={fields}
+        total={list.first()?.total}
+        count={(n) => plural("coupons.count", n)}
+        file="coupons.csv"
+        save={() =>
+          api.POST("/admin/v1/coupons/export", {
+            params: { header: tenantHeader() },
+            body: { locale: locale(), filter: filter() },
+            parseAs: "blob",
+          })
+        }
+        empty={
+          <EmptyState
+            icon="tag"
+            title={t("coupons.emptyTitle")}
+            description={t("coupons.emptyDesc")}
+            action={newButton()}
+          />
+        }
+        noMatch={{ title: t("coupons.noMatches") }}
+      >
+        <table class={tableClass}>
+          <thead>
+            <tr>
+              <Th>{t("coupons.code")}</Th>
+              <Th class="hidden @2xl:table-cell">{t("sales.state")}</Th>
+              <Th class="text-right">{t("coupons.discount")}</Th>
+              <Th srOnly>{t("common.actions")}</Th>
+            </tr>
+          </thead>
+          <tbody>
+            <For each={list.rows()}>
+              {(c) => (
+                <tr class="relative hover:bg-subtle">
+                  <td class={tdClass}>
+                    <span class="flex items-center gap-1 font-mono">
+                      <RowButton onClick={() => open(c)}>{c.code}</RowButton>
+                      <CopyButton text={c.code} />
+                    </span>
+                    <p class="figures text-xs text-muted-foreground">
+                      {usedText(c)}
+                      <Show when={c.published}>
+                        {" · "}
+                        {t("coupons.advertised")}
+                      </Show>
+                    </p>
+                    <div class="mt-1 @2xl:hidden">
+                      <DiscountStatus of={c} />
+                    </div>
+                  </td>
+                  <td class={`${tdClass} hidden @2xl:table-cell`}>
+                    <DiscountStatus of={c} />
+                  </td>
+                  <td class={`${tdClass} figures text-right whitespace-nowrap`}>
+                    <span class="font-semibold text-heading">{discountText(c)}</span>
+                    <Show when={minimumText(c)}>
+                      {(text) => <p class="text-xs text-muted-foreground">{text()}</p>}
+                    </Show>
+                    <Show when={validIn(c)}>
+                      {(text) => <p class="text-xs text-muted-foreground">{text()}</p>}
+                    </Show>
+                  </td>
+                  <td class={`${tdClass} w-10 text-right @max-2xl:pl-0`}>
+                    <RowMenu
+                      name={c.code}
+                      items={[
+                        { label: t("common.edit"), onSelect: () => open(c) },
+                        {
+                          label: t("common.delete"),
+                          danger: true,
+                          onSelect: () => setDeleting(c),
+                        },
+                      ]}
+                    />
+                  </td>
+                </tr>
+              )}
+            </For>
+          </tbody>
+        </table>
+      </FilteredList>
 
       <Dialog
         open={editing() !== null}

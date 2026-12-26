@@ -174,7 +174,13 @@ async fn the_order_and_its_mails_name_the_method_the_customer_used(db: PgPool) {
         assert_eq!(order["order"]["payment"]["status"], "paid");
         let (said, paid) = (c.paid_with(&placed).await, "later_word");
         assert_eq!(said, if word.is_null() { json!(paid) } else { word });
-        assert!(!order.to_string().contains("4242"), "the word only");
+        let text = order.to_string();
+        let runs = text.split(|c: char| c != '-' && !c.is_ascii_hexdigit());
+        let mut without_random_ids = runs.filter(|run| run.len() < 32);
+        assert!(
+            !without_random_ids.any(|run| run.contains("4242")),
+            "the word only"
+        );
         let (db, tenant) = (&c.pay.runtime, c.pay.shop.tenant);
         staff_mail::new_order(db, "http://admin.test", tenant, placed.id, PAID_EVENT)
             .await

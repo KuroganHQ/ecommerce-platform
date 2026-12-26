@@ -18,10 +18,9 @@ use uuid::Uuid;
 
 use crate::AppState;
 use crate::admin::{
-    IdParam, IdempotencyHeader, TenantHeader, create_idempotent, in_tx, parse_json, path_id,
-    query_params,
+    IdParam, IdempotencyHeader, Paging, TenantHeader, create_idempotent, in_tx, parse_json,
+    path_id, query_params,
 };
-use crate::admin_promotions::PageQuery;
 use crate::auth::TenantStaff;
 
 pub fn routes() -> OpenApiRouter<AppState> {
@@ -41,13 +40,13 @@ pub fn routes() -> OpenApiRouter<AppState> {
     path = "/admin/v1/redirects",
     tag = "storefront-admin",
     security(("staff_jwt" = [])),
-    params(TenantHeader, PageQuery),
+    params(TenantHeader, Paging),
     responses((status = 200, body = RedirectPage))
 )]
 async fn list_redirects(
     staff: TenantStaff,
     State(s): State<AppState>,
-    query: Result<Query<PageQuery>, QueryRejection>,
+    query: Result<Query<Paging>, QueryRejection>,
 ) -> Result<Json<RedirectPage>, Error> {
     let q = query_params(query)?;
     Ok(Json(

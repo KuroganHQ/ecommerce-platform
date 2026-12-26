@@ -24,10 +24,10 @@ cd "$(git rev-parse --show-toplevel)"
 caller="$PWD"
 repo="$(gh repo view --json nameWithOwner -q .nameWithOwner)"
 # The caller's environment must not steer compose, make or the e2e helpers at the dev stack
-# (COMPOSE_ENV_FILES=.env, TEST_DATABASE_URL, HTTP_PORT, ...). Everything comes from the
+# (COMPOSE_ENV_FILES=.env, OWNER_DATABASE_URL, HTTP_PORT, ...). Everything comes from the
 # throwaway worktree's .env below.
 while read -r v; do unset "$v"; done < <(compgen -e | grep -E \
-  '^(COMPOSE_|(TEST_|OWNER_)?DATABASE_URL$|APP_|PG_|MEILI_|MINIO_|MAILPIT_|STRIPE_|S3_|HTTPS?_PORT$|HOST_BIND$|E2E_|PLAYWRIGHT_|CI$)')
+  '^(COMPOSE_|(OWNER_)?DATABASE_URL$|APP_|PG_|MEILI_|MINIO_|MAILPIT_|STRIPE_|S3_|HTTPS?_PORT$|HOST_BIND$|E2E_|PLAYWRIGHT_|CI$)')
 
 # --- PR preconditions --------------------------------------------------------------------
 for _ in 1 2 3 4 5; do  # GitHub computes `mergeable` lazily; UNKNOWN settles in seconds.

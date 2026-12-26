@@ -882,6 +882,23 @@ export const en = {
       "It could not be checked whether customers of this market can still pay in another way. Switch it off only if you are sure.",
   },
   pay: {
+    count: {
+      one: "{{count}} transaction",
+      few: "{{count}} transactions",
+      other: "{{count}} transactions",
+    },
+    booked: "Booked on",
+    source: "Source",
+    problemKind: "Kind of problem",
+    problemDay: "Date of the transfer or order",
+    problemCount: {
+      one: "{{count}} problem",
+      few: "{{count}} problems",
+      other: "{{count}} problems",
+    },
+    newestOnly:
+      "You see the newest 100 transfers and the newest 100 orders. Filter by date to find older ones; the export has them all.",
+    noProblemMatches: "No problem matches the filter",
     exceptionsTitle: "Payment exceptions",
     exceptionsDesc: "Payments that need your decision.",
     bankTitle: "Bank transactions",
@@ -898,7 +915,6 @@ export const en = {
     counterparty: "Payer",
     order: "Order",
     status: "Status",
-    allStatuses: "All statuses",
     assign: "Assign to order",
     dismiss: "Set aside",
     orderNumber: "Order number",
@@ -1021,7 +1037,6 @@ export const en = {
         "{{amount}} came for a change of the items that had already ended, and was refunded.",
       duplicate_payment: "The customer paid twice. The extra {{amount}} was refunded.",
     },
-    search: "Search payer, account, order number or variable symbol",
     review: "Review",
     from: "Account {{account}}",
     searchHint: "Payer, account or order number",
@@ -1101,6 +1116,23 @@ export const en = {
     amount_over: "More than the order total",
     manual: "Matched by hand",
   },
+  txSources: {
+    connection: "Directly from the bank",
+    statement: "Uploaded statement",
+  },
+  paymentProblems: {
+    unmatched: "Transfer without an order",
+    partial: "Partial payment",
+    overpaid: "Overpayment",
+    late_payment: "Paid too late",
+    duplicate_payment: "Paid twice",
+  },
+  returnStates: {
+    awaited: "Waiting for the goods",
+    to_refund: "Waiting for the refund",
+    nothing_to_refund: "Nothing to refund",
+    refunded: "Refunded",
+  },
   statementFormats: {
     camt053: "XML (camt.053)",
     fio_csv: "Fio CSV",
@@ -1157,7 +1189,17 @@ export const en = {
     noneDesc:
       "People appear here once they sign in to your shop. Orders of guests are under Orders.",
     noMatch: "Nobody found",
-    noMatchDesc: "Try another name or email. A guest is found under Orders.",
+    noMatchFilters: "Try another name or remove a filter. A guest is found under Orders.",
+    filter: {
+      signedUp: "Customer since",
+      bought: "Purchases",
+      boughtYes: "Have ordered",
+      boughtNo: "Have never ordered",
+      lastOrderHint: "Looking for people who have not bought for a long time? Fill in only “To”.",
+      ordersCount: "Number of orders",
+      newsletterYes: "Get the newsletter",
+      newsletterNo: "Do not get it",
+    },
     allTheirs: {
       one: "Show {{count}} order",
       few: "Show all {{count}} orders",
@@ -1178,6 +1220,19 @@ export const en = {
     privacy: "Export or erase personal data",
     open: "Open customer",
     lastOn: "last {{date}}",
+  },
+  lists: {
+    all: "All",
+    views: "Views of the list",
+    filters: "Filter the list",
+    clear: "Clear filters",
+    export: {
+      one: "Export {{count}} row",
+      few: "Export {{count}} rows",
+      other: "Export {{count}} rows",
+    },
+    rows: { one: "{{count}} row", few: "{{count}} rows", other: "{{count}} rows" },
+    wholeNumber: "Enter a whole number.",
   },
   savedViews: {
     save: "Save view",
@@ -1540,6 +1595,15 @@ export const en = {
     late_change_payment: "Paid after the change had ended",
   },
   withdrawals: {
+    countAll: {
+      one: "{{count}} withdrawal",
+      few: "{{count}} withdrawals",
+      other: "{{count}} withdrawals",
+    },
+    noMatches: "No withdrawal matches the filter",
+    due: "Refund by",
+    overdue: "Overdue",
+    overdueOnly: "Only those whose money should be back by now",
     desc: "Record returned goods and refund paid orders in time.",
     views: {
       open: "To settle",
@@ -2365,6 +2429,8 @@ export const en = {
     too_many_views: "You already have 20 saved views. Delete one first.",
     too_many_orders:
       "That is more than 50,000 orders. Filter them, for example by order date, and export them in parts.",
+    too_many_subscribers:
+      "That is more than 100,000 subscribers. Filter the list and export it in parts.",
     too_many_rows: "That is more than 50,000 rows. Filter the list and export it in parts.",
     export_busy: "An export is already being prepared.",
     erasure_blocked: "Some orders are still in progress.",
@@ -3382,17 +3448,16 @@ export const en = {
     noLimit: "The shop has no limit, so the email names only sold-out products.",
   },
   audit: {
+    count: { one: "{{count}} change", few: "{{count}} changes", other: "{{count}} changes" },
+    day: "Date of the change",
     title: "Activity log",
     description: "Who changed what in the shop, newest first.",
     what: "What happened",
     actor: "Who",
     time: "When",
     details: "Details",
-    everyone: "Everyone",
-    allAreas: "All areas",
     data: "Imports and exports",
     area: "Area",
-    clearFilters: "Clear filters",
     technical: "Technical data",
     actionName: "Name of the action",
     recordId: "Record",
@@ -3442,6 +3507,7 @@ export const en = {
         created: "Entered a refund for order",
       },
       withdrawal: {
+        exported: "Downloaded a table of withdrawals",
         goods_received: "Confirmed the returned goods arrived for order",
       },
       cod_report: {
@@ -3451,6 +3517,7 @@ export const en = {
         imported: "Imported a bank statement",
       },
       bank_transaction: {
+        exported: "Downloaded a table of bank transactions",
         assigned: "Assigned a bank payment to an order",
         resolved: "Settled a bank payment by hand",
       },
@@ -3493,6 +3560,7 @@ export const en = {
         update: "Changed segment",
         delete: "Deleted a segment",
       },
+      customer: { exported: "Downloaded a table of customers" },
       subscriber: {
         unsubscribe: "Unsubscribed a person from the newsletter",
         export: "Downloaded the list of subscribers",
@@ -3514,16 +3582,19 @@ export const en = {
         run_cancelled: "Stopped automated emails for one person",
       },
       review: {
+        exported: "Downloaded a table of reviews",
         moderated: "Changed the state of a review of",
         replied: "Replied to a review of",
         reply_removed: "Removed the reply to a review of",
       },
       coupon: {
+        exported: "Downloaded a table of coupons",
         created: "Created coupon",
         updated: "Changed coupon",
         deleted: "Deleted coupon",
       },
       sale: {
+        exported: "Downloaded a table of sales",
         created: "Created sale",
         updated: "Changed sale",
         deleted: "Deleted sale",
@@ -3696,12 +3767,14 @@ export const en = {
         published: "Published colours, fonts and corners",
         restored: "Put back earlier colours, fonts and corners",
       },
+      payment_exception: { exported: "Downloaded a table of payment exceptions" },
+      archived_order: { exported: "Downloaded a table of archived orders" },
+      email: { exported: "Downloaded a table of emails" },
+      activity: { exported: "Downloaded the activity log" },
     },
     formerUntil: "A former team member (last entry {{at}})",
     scheduledFor: "scheduled for {{at}}",
     search: "Order number, product, email, code…",
-    from: "From",
-    to: "To",
     noMatchesDesc:
       "The search looks at the names, numbers and values that were changed, not at the sentences.",
   },
@@ -3861,6 +3934,10 @@ export const en = {
       "−{{percent}} % from the lowest price of the 30 days before the reduction, {{price}}",
   },
   sales: {
+    search: "Search by name",
+    count: { one: "{{count}} sale", few: "{{count}} sales", other: "{{count}} sales" },
+    noMatches: "No sale matches the filter",
+    kind: "Kind of discount",
     title: "Sale prices",
     new: "New sale",
     editTitle: "Edit sale",
@@ -3909,6 +3986,9 @@ export const en = {
     lowestWins: "On products in both, shoppers pay the lowest price.",
   },
   coupons: {
+    search: "Search by code",
+    count: { one: "{{count}} coupon", few: "{{count}} coupons", other: "{{count}} coupons" },
+    noMatches: "No coupon matches the filter",
     title: "Coupons",
     new: "New coupon",
     editTitle: "Edit coupon",
@@ -4445,7 +4525,6 @@ export const en = {
   marketing: {
     subscribers: "Subscribers",
     subscribersDesc: "People who signed up for your newsletter.",
-    export: "Export CSV",
     searchEmail: "Search by email",
     status: "Status",
     language: "Language",
@@ -4596,9 +4675,6 @@ export const en = {
     cancelTitle: "Cancel sending?",
     cancelDesc: "Recipients not mailed yet will not get it. This cannot be undone.",
     cancelled: "Sending cancelled",
-    allStatuses: "All statuses",
-    allLanguages: "All languages",
-    allMarkets: "All markets",
     count: {
       one: "{{count}} subscriber",
       few: "{{count}} subscribers",
@@ -4610,6 +4686,8 @@ export const en = {
     consent: "Consent",
     consentOn: "Confirmed {{date}}",
     requestedOn: "Signed up {{date}}",
+    sourceLabel: "How they signed up",
+    confirmedFilter: "Consent confirmed",
     source_form: "In the shop",
     source_resubscribe: "Signed up again",
     source_import: "Import",
@@ -4638,16 +4716,6 @@ export const en = {
       other: "Clicked a link in a campaign in the last {{count}} days",
     },
     checkAudience: "Check audience",
-    exportTitle: "Export subscribers",
-    exportWho: {
-      one: "The file will have {{count}} subscriber: everyone who matches the search and filters you have set, in any state, the unsubscribed too.",
-      few: "The file will have {{count}} subscribers: everyone who matches the search and filters you have set, in any state, the unsubscribed too.",
-      other:
-        "The file will have {{count}} subscribers: everyone who matches the search and filters you have set, in any state, the unsubscribed too.",
-    },
-    exportWhat:
-      "For each: email, state, language, market, and when, how and to which text they gave consent.",
-    exportDownload: "Download CSV",
     consentRecord: "Consent record",
     signedUpAt: "Signed up",
     confirmedAt: "Confirmed",
@@ -4683,12 +4751,15 @@ export const en = {
     previewShopLocale: "Products and the footer are in another language: {{language}}.",
   },
   emails: {
+    count: { one: "{{count}} email", few: "{{count}} emails", other: "{{count}} emails" },
+    kind: "Kind of email",
+    purpose: "Purpose",
+    createdFilter: "Created on",
     description:
       "Every email of the shop, also those that wait or could not be sent, and addresses it never mails.",
     log: "Email history",
     searchTo: "Recipient's address",
     status: "Status",
-    stream: "Kind",
     stream_transactional: "Orders and accounts",
     stream_marketing: "Newsletters and offers",
     status_pending: "Waiting",
@@ -4750,8 +4821,6 @@ export const en = {
     templateSelect: "Email",
     email: "Email",
     toPerson: "To {{email}}",
-    allStates: "All statuses",
-    allKinds: "All kinds",
     noMatches: "No email matches the filters",
     blockedSince: "Blocked since",
     block: "Block",
@@ -4764,6 +4833,8 @@ export const en = {
     template_invoice: "Invoice",
     template_order: "Link to an order",
     template_order_cancelled: "Order cancelled",
+    template_order_change_due: "Difference to pay",
+    template_order_changed: "Order changed",
     template_order_delivered: "Order delivered",
     template_order_refunded: "Money returned",
     template_order_shipped: "Order shipped",
@@ -4791,6 +4862,14 @@ export const en = {
     failedLater: "failed {{at}}",
   },
   reviews: {
+    search: "Product, customer or a word from the review",
+    count: { one: "{{count}} review", few: "{{count}} reviews", other: "{{count}} reviews" },
+    noMatches: "No review matches the filter",
+    stars: "Stars",
+    written: "Date of the review",
+    answered: "Your reply",
+    answeredYes: "You replied",
+    answeredNo: "No reply",
     title: "Reviews",
     description:
       "What buyers wrote about your products. A review appears in the shop only when you publish it, and your public reply appears with it.",
@@ -4813,7 +4892,6 @@ export const en = {
     replySaved: "Reply saved",
     policy:
       "Only what is unlawful, offensive, off-topic or spam. Publish negative reviews too: your shop's page about reviews promises it. All reviews come from buyers, through a link that works once, so every one is a verified purchase.",
-    view: "Show",
     views: {
       pending: "To approve",
       published: "Published",

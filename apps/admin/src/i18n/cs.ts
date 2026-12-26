@@ -874,6 +874,23 @@ export const cs: Dictionary = {
       "Nepodařilo se ověřit, jestli zákazníci na tomto trhu mohou zaplatit i jinak. Vypněte ji, jen když si jste jistí.",
   },
   pay: {
+    count: {
+      one: "{{count}} transakce",
+      few: "{{count}} transakce",
+      other: "{{count}} transakcí",
+    },
+    booked: "Datum připsání",
+    source: "Původ",
+    problemKind: "Druh problému",
+    problemDay: "Datum převodu nebo objednávky",
+    problemCount: {
+      one: "{{count}} problém",
+      few: "{{count}} problémy",
+      other: "{{count}} problémů",
+    },
+    newestOnly:
+      "Vidíte 100 nejnovějších převodů a 100 nejnovějších objednávek. Starší najdete filtrem podle data, v exportu jsou všechny.",
+    noProblemMatches: "Filtru neodpovídá žádný problém",
     exceptionsTitle: "Platební výjimky",
     exceptionsDesc: "Platby, u kterých se musíte rozhodnout.",
     bankTitle: "Bankovní transakce",
@@ -888,7 +905,6 @@ export const cs: Dictionary = {
     counterparty: "Plátce",
     order: "Objednávka",
     status: "Stav",
-    allStatuses: "Všechny stavy",
     assign: "Přiřadit k objednávce",
     dismiss: "Odložit",
     orderNumber: "Číslo objednávky",
@@ -1009,7 +1025,6 @@ export const cs: Dictionary = {
         "{{amount}} přišlo za změnu položek, která už skončila, a zákazníkovi už bylo vráceno.",
       duplicate_payment: "Zákazník zaplatil dvakrát. Přebytek {{amount}} už byl vrácen.",
     },
-    search: "Hledat plátce, účet, číslo objednávky nebo variabilní symbol",
     review: "Zkontrolovat",
     from: "Účet {{account}}",
     searchHint: "Plátce, účet nebo číslo objednávky",
@@ -1088,6 +1103,23 @@ export const cs: Dictionary = {
     amount_over: "Více než částka objednávky",
     manual: "Ručně spárováno",
   },
+  txSources: {
+    connection: "Přímo z banky",
+    statement: "Nahraný výpis",
+  },
+  paymentProblems: {
+    unmatched: "Převod bez objednávky",
+    partial: "Částečná platba",
+    overpaid: "Přeplatek",
+    late_payment: "Zaplaceno pozdě",
+    duplicate_payment: "Zaplaceno dvakrát",
+  },
+  returnStates: {
+    awaited: "Čeká se na zboží",
+    to_refund: "Čeká na vrácení peněz",
+    nothing_to_refund: "Není co vracet",
+    refunded: "Peníze vráceny",
+  },
   statementFormats: {
     camt053: "XML (camt.053)",
     fio_csv: "Fio CSV",
@@ -1144,7 +1176,17 @@ export const cs: Dictionary = {
     noneDesc:
       "Lidé se tu objeví, jakmile se v obchodě přihlásí. Objednávky hostů najdete v Objednávkách.",
     noMatch: "Nikoho jsme nenašli",
-    noMatchDesc: "Zkuste jiné jméno nebo e-mail. Hosta najdete v Objednávkách.",
+    noMatchFilters: "Zkuste jiné jméno nebo odeberte filtr. Hosta najdete v Objednávkách.",
+    filter: {
+      signedUp: "Zákazníkem od",
+      bought: "Nákupy",
+      boughtYes: "Už objednali",
+      boughtNo: "Ještě neobjednali",
+      lastOrderHint: "Hledáte ty, kdo dlouho nenakoupili? Vyplňte jen „Do“.",
+      ordersCount: "Počet objednávek",
+      newsletterYes: "Odebírají",
+      newsletterNo: "Neodebírají",
+    },
     allTheirs: {
       one: "Zobrazit {{count}} objednávku",
       few: "Zobrazit všechny {{count}} objednávky",
@@ -1165,6 +1207,19 @@ export const cs: Dictionary = {
     privacy: "Exportovat nebo vymazat osobní údaje",
     open: "Otevřít zákazníka",
     lastOn: "poslední {{date}}",
+  },
+  lists: {
+    all: "Vše",
+    views: "Pohledy na seznam",
+    filters: "Filtrovat seznam",
+    clear: "Zrušit filtry",
+    export: {
+      one: "Exportovat {{count}} řádek",
+      few: "Exportovat {{count}} řádky",
+      other: "Exportovat {{count}} řádků",
+    },
+    rows: { one: "{{count}} řádek", few: "{{count}} řádky", other: "{{count}} řádků" },
+    wholeNumber: "Zadejte celé číslo.",
   },
   savedViews: {
     save: "Uložit pohled",
@@ -1526,6 +1581,15 @@ export const cs: Dictionary = {
     late_change_payment: "Zaplaceno, až když změna skončila",
   },
   withdrawals: {
+    countAll: {
+      one: "{{count}} odstoupení",
+      few: "{{count}} odstoupení",
+      other: "{{count}} odstoupení",
+    },
+    noMatches: "Filtru neodpovídá žádné odstoupení",
+    due: "Peníze vrátit do",
+    overdue: "Po termínu",
+    overdueOnly: "Jen ta, u kterých měly být peníze už vráceny",
     desc: "Evidujte vrácené zboží a u zaplacených objednávek vraťte peníze včas.",
     views: {
       open: "K vyřízení",
@@ -2347,6 +2411,8 @@ export const cs: Dictionary = {
     too_many_views: "Máte už 20 uložených pohledů. Nejdřív některý odstraňte.",
     too_many_orders:
       "To je více než 50 000 objednávek. Vyfiltrujte je, třeba podle data objednávky, a exportujte je po částech.",
+    too_many_subscribers:
+      "To je více než 100 000 odběratelů. Vyfiltrujte seznam a exportujte ho po částech.",
     too_many_rows: "To je více než 50 000 řádků. Vyfiltrujte seznam a exportujte ho po částech.",
     export_busy: "Export se už připravuje.",
     erasure_blocked: "Některé objednávky ještě nejsou vyřízené.",
@@ -3354,17 +3420,16 @@ export const cs: Dictionary = {
     noLimit: "Obchod nemá nastavený limit, v e-mailu je proto jen vyprodané zboží.",
   },
   audit: {
+    count: { one: "{{count}} změna", few: "{{count}} změny", other: "{{count}} změn" },
+    day: "Datum změny",
     title: "Historie změn",
     description: "Kdo co v obchodu změnil, od nejnovějšího.",
     what: "Co se stalo",
     actor: "Kdo",
     time: "Kdy",
     details: "Podrobnosti",
-    everyone: "Kdokoli",
-    allAreas: "Všechny oblasti",
     data: "Importy a exporty",
     area: "Oblast",
-    clearFilters: "Zrušit filtry",
     technical: "Technické údaje",
     actionName: "Název akce",
     recordId: "Záznam",
@@ -3404,6 +3469,7 @@ export const cs: Dictionary = {
         created: "Zadáno vrácení peněz za objednávku",
       },
       withdrawal: {
+        exported: "Stažena tabulka odstoupení",
         goods_received: "Potvrzeno přijetí vráceného zboží z objednávky",
       },
       cod_report: {
@@ -3413,6 +3479,7 @@ export const cs: Dictionary = {
         imported: "Importován bankovní výpis",
       },
       bank_transaction: {
+        exported: "Stažena tabulka bankovních transakcí",
         assigned: "Přiřazena bankovní platba k objednávce",
         resolved: "Ručně vyřízena bankovní platba",
       },
@@ -3455,6 +3522,7 @@ export const cs: Dictionary = {
         update: "Upraven segment",
         delete: "Smazán segment",
       },
+      customer: { exported: "Stažena tabulka zákazníků" },
       subscriber: {
         unsubscribe: "Odhlášen odběratel newsletteru",
         export: "Stažen seznam odběratelů",
@@ -3476,16 +3544,19 @@ export const cs: Dictionary = {
         run_cancelled: "Zastaveny automatické e-maily pro jednu osobu",
       },
       review: {
+        exported: "Stažena tabulka recenzí",
         moderated: "Změněn stav recenze produktu",
         replied: "Odpovězeno na recenzi produktu",
         reply_removed: "Odstraněna odpověď na recenzi produktu",
       },
       coupon: {
+        exported: "Stažena tabulka kupónů",
         created: "Vytvořen kupón",
         updated: "Upraven kupón",
         deleted: "Smazán kupón",
       },
       sale: {
+        exported: "Stažena tabulka akcí",
         created: "Vytvořena akce",
         updated: "Upravena akce",
         deleted: "Smazána akce",
@@ -3658,6 +3729,10 @@ export const cs: Dictionary = {
         published: "Zveřejněny barvy, písma a zaoblení",
         restored: "Vráceny starší barvy, písma a zaoblení",
       },
+      payment_exception: { exported: "Stažena tabulka platebních výjimek" },
+      archived_order: { exported: "Stažena tabulka archivovaných objednávek" },
+      email: { exported: "Stažena tabulka e-mailů" },
+      activity: { exported: "Stažena historie změn" },
     },
     didProvider: {
       updated: "Upraveno propojení s platební bránou",
@@ -3668,8 +3743,6 @@ export const cs: Dictionary = {
     formerUntil: "Bývalý člen týmu (poslední záznam {{at}})",
     scheduledFor: "naplánováno na {{at}}",
     search: "Číslo objednávky, produkt, e-mail, kód…",
-    from: "Od",
-    to: "Do",
     noMatchesDesc: "Hledá se v názvech, číslech a hodnotách, které se měnily, ne ve větách.",
   },
   taxProfile: {
@@ -3826,6 +3899,10 @@ export const cs: Dictionary = {
     percentOf: "−{{percent}} % z nejnižší ceny za 30 dní před slevou, {{price}}",
   },
   sales: {
+    search: "Hledat podle názvu",
+    count: { one: "{{count}} akce", few: "{{count}} akce", other: "{{count}} akcí" },
+    noMatches: "Filtru neodpovídá žádná akce",
+    kind: "Druh slevy",
     title: "Akční ceny",
     new: "Nová akce",
     editTitle: "Úprava akce",
@@ -3874,6 +3951,9 @@ export const cs: Dictionary = {
     lowestWins: "U společných produktů platí zákazníci nejnižší cenu.",
   },
   coupons: {
+    search: "Hledat podle kódu",
+    count: { one: "{{count}} kupón", few: "{{count}} kupóny", other: "{{count}} kupónů" },
+    noMatches: "Filtru neodpovídá žádný kupón",
     title: "Kupóny",
     new: "Nový kupón",
     editTitle: "Úprava kupónu",
@@ -4413,7 +4493,6 @@ export const cs: Dictionary = {
   marketing: {
     subscribers: "Odběratelé",
     subscribersDesc: "Lidé, kteří se přihlásili k vašemu newsletteru.",
-    export: "Exportovat CSV",
     searchEmail: "Hledat podle e-mailu",
     status: "Stav",
     language: "Jazyk",
@@ -4563,9 +4642,6 @@ export const cs: Dictionary = {
     cancelTitle: "Zrušit odesílání?",
     cancelDesc: "Příjemci, kterým e-mail ještě nešel, ho nedostanou. Nelze vrátit zpět.",
     cancelled: "Odesílání zrušeno",
-    allStatuses: "Všechny stavy",
-    allLanguages: "Všechny jazyky",
-    allMarkets: "Všechny trhy",
     count: {
       one: "{{count}} odběratel",
       few: "{{count}} odběratelé",
@@ -4577,6 +4653,8 @@ export const cs: Dictionary = {
     consent: "Souhlas",
     consentOn: "Potvrzeno {{date}}",
     requestedOn: "Přihlášení {{date}}",
+    sourceLabel: "Způsob přihlášení",
+    confirmedFilter: "Souhlas potvrzen",
     source_form: "V obchodě",
     source_resubscribe: "Opětovné přihlášení",
     source_import: "Import",
@@ -4605,15 +4683,6 @@ export const cs: Dictionary = {
       other: "Klikl na odkaz v kampani za posledních {{count}} dní",
     },
     checkAudience: "Zjistit počet lidí",
-    exportTitle: "Export odběratelů",
-    exportWho: {
-      one: "V souboru bude {{count}} odběratel: každý, kdo odpovídá nastavenému hledání a filtrům, v jakémkoli stavu, tedy i odhlášení.",
-      few: "V souboru budou {{count}} odběratelé: všichni, kdo odpovídají nastavenému hledání a filtrům, v jakémkoli stavu, tedy i odhlášení.",
-      other:
-        "V souboru bude {{count}} odběratelů: všichni, kdo odpovídají nastavenému hledání a filtrům, v jakémkoli stavu, tedy i odhlášení.",
-    },
-    exportWhat: "U každého: e-mail, stav, jazyk, trh a kdy, jak a s jakým textem dal souhlas.",
-    exportDownload: "Stáhnout CSV",
     consentRecord: "Záznam o souhlasu",
     signedUpAt: "Přihlášení",
     confirmedAt: "Potvrzení",
@@ -4649,12 +4718,15 @@ export const cs: Dictionary = {
     previewShopLocale: "Produkty a patička jsou v jiném jazyce: {{language}}.",
   },
   emails: {
+    count: { one: "{{count}} e-mail", few: "{{count}} e-maily", other: "{{count}} e-mailů" },
+    kind: "Druh e-mailu",
+    purpose: "Účel",
+    createdFilter: "Datum vytvoření",
     description:
       "Všechny e-maily obchodu, i ty, které čekají nebo se neodeslaly, a adresy, na které nikdy nepíše.",
     log: "Historie e-mailů",
     searchTo: "Adresa příjemce",
     status: "Stav",
-    stream: "Druh",
     stream_transactional: "Objednávky a účty",
     stream_marketing: "Newslettery a nabídky",
     status_pending: "Čeká",
@@ -4716,8 +4788,6 @@ export const cs: Dictionary = {
     templateSelect: "E-mail",
     email: "E-mail",
     toPerson: "Komu: {{email}}",
-    allStates: "Všechny stavy",
-    allKinds: "Všechny druhy",
     noMatches: "Filtrům neodpovídá žádný e-mail",
     blockedSince: "Blokováno od",
     block: "Zablokovat",
@@ -4730,6 +4800,8 @@ export const cs: Dictionary = {
     template_invoice: "Faktura",
     template_order: "Odkaz na objednávku",
     template_order_cancelled: "Zrušení objednávky",
+    template_order_change_due: "Doplatek k objednávce",
+    template_order_changed: "Změna objednávky",
     template_order_delivered: "Doručení objednávky",
     template_order_refunded: "Vrácení peněz",
     template_order_shipped: "Odeslání objednávky",
@@ -4757,6 +4829,14 @@ export const cs: Dictionary = {
     failedLater: "selhalo {{at}}",
   },
   reviews: {
+    search: "Produkt, zákazník nebo slovo z recenze",
+    count: { one: "{{count}} recenze", few: "{{count}} recenze", other: "{{count}} recenzí" },
+    noMatches: "Filtru neodpovídá žádná recenze",
+    stars: "Počet hvězdiček",
+    written: "Datum recenze",
+    answered: "Odpověď obchodu",
+    answeredYes: "Odpověděli jste",
+    answeredNo: "Bez odpovědi",
     title: "Recenze",
     description:
       "Co kupující napsali o vašich produktech. Recenze se v obchodě objeví, až ji zveřejníte, a s ní i vaše veřejná odpověď.",
@@ -4779,7 +4859,6 @@ export const cs: Dictionary = {
     replySaved: "Odpověď uložena",
     policy:
       "Jen to, co je protiprávní, urážlivé, nesouvisí s produktem nebo je spam. Zveřejňujte i negativní recenze: slibuje to stránka o recenzích ve vašem obchodě. Recenze píší jen kupující přes odkaz na jedno použití, takže jde vždy o ověřený nákup.",
-    view: "Zobrazit",
     views: {
       pending: "Ke schválení",
       published: "Zveřejněné",

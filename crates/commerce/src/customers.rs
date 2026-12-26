@@ -11,12 +11,14 @@
 //!   one needs the current password or a magic-link sign-in within the last 10 minutes (A5).
 //! - Redirects after sign-in: relative paths on the checkout origin only.
 
+pub mod export;
+
 use std::collections::HashMap;
 use std::sync::LazyLock;
 
 use argon2::Argon2;
 use argon2::password_hash::{PasswordHasher, PasswordVerifier, phc::PasswordHash};
-use chrono::{DateTime, Duration, Utc};
+use chrono::{DateTime, Duration, NaiveDate, Utc};
 use platform::Error;
 use platform::db::TenantTx;
 use platform::mail::Stream;
@@ -28,6 +30,7 @@ use uuid::Uuid;
 
 use crate::capability;
 use crate::consent::{self, ConsentPurpose, Subject};
+use crate::list_filter::{check_amounts, check_text, check_values, days, names, page, page_size};
 use crate::marketing::subscribers;
 use crate::markets::invalid;
 use crate::money::{Currency, Locale, Money, MoneyView};
@@ -846,15 +849,49 @@ pub async fn delete_address(tx: &mut TenantTx, customer_id: Uuid, id: Uuid) -> R
 // ---------------------------------------------------------------------------------------
 // Admin list (read-only)
 
-#[derive(Debug, Clone, Default, Deserialize, IntoParams)]
+/// Which customer accounts to list or export. Different fields combine with AND, the values of one
+/// field with OR.
+#[derive(Debug, Clone, Default, Deserialize, IntoParams, ToSchema)]
 #[into_params(parameter_in = Query)]
 pub struct CustomerFilter {
-    /// Part of the email address or name (case-insensitive).
+    /// Part of the email address or name (case-insensitive), at most 100 characters.
     pub q: Option<String>,
-    /// `next_cursor` of the previous page.
-    pub cursor: Option<Uuid>,
-    /// Page size, 1-100 (default 50).
-    pub limit: Option<i64>,
+    /// The first day the account was created on, in Czech/Slovak time.
+    pub signed_up_from: Option<NaiveDate>,
+    /// The last day the account was created on (included), in Czech/Slovak time.
+    pub signed_up_to: Option<NaiveDate>,
+    /// Any of these. In the query, repeat the key for each value.
+    #[serde(default)]
+    #[param(max_items = 50)]
+    #[schema(max_items = 50)]
+    pub locale: Vec<Locale>,
+    /// Whether they placed any order with the account.
+    pub bought: Option<bool>,
+    /// The first day their last order was placed on, in Czech/Slovak time.
+    pub last_order_from: Option<NaiveDate>,
+    /// The last day their last order was placed on (included), in Czech/Slovak time.
+    pub last_order_to: Option<NaiveDate>,
+    /// The smallest number of orders.
+    pub orders_min: Option<i64>,
+    /// The largest number of orders (included).
+    pub orders_max: Option<i64>,
+    pub currency: Option<Currency>,
+    /// The smallest amount spent, in minor units of `currency`, which it requires. Leaves out who
+    /// never paid in that currency.
+    pub spent_min: Option<i64>,
+    /// The largest amount spent (included), in minor units of `currency`, which it requires. Leaves
+    /// out who never paid in that currency.
+    pub spent_max: Option<i64>,
+    /// Whether their address gets the newsletter now.
+    pub newsletter: Option<bool>,
+}
+
+impl CustomerFilter {
+    fn check(&self) -> Result<(), Error> {
+        check_text(self.q.as_deref())?;
+        check_values(&[self.locale.len()])?;
+        check_amounts(self.currency, self.spent_min, self.spent_max)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
@@ -901,30 +938,58 @@ pub struct CustomerDetail {
 }
 
 macro_rules! matching_customers {
-    ($select:literal, $tail:literal, $($arg:expr),+) => {
+    ($select:literal, $filter:expr, $only:expr, $tail:literal $(, $arg:expr)*) => {{
+        let filter: &CustomerFilter = $filter;
+        let only: Option<&[Uuid]> = $only;
+        let (signed_up_from, signed_up_before) = days(filter.signed_up_from, filter.signed_up_to);
+        let (last_from, last_before) = days(filter.last_order_from, filter.last_order_to);
         sqlx::query!(
             $select
-                + " FROM customers c
-           LEFT JOIN LATERAL (
-               SELECT o.placed_at, a.name, coalesce(o.phone, a.phone) AS phone
-               FROM orders o
-               LEFT JOIN LATERAL (SELECT a.name, a.phone FROM order_addresses a
-                                  WHERE a.order_id = o.id ORDER BY a.kind LIMIT 1) a ON true
-               WHERE o.customer_id = c.id
-               ORDER BY o.placed_at DESC, o.id DESC LIMIT 1
-           ) last ON true
-           WHERE ($1::text IS NULL OR c.email LIKE $1
-                  OR lower(coalesce(nullif(c.name, ''), last.name)) LIKE $1) "
+                + " WHERE ($1::text IS NULL OR c.email LIKE $1 OR lower(coalesce(nullif(c.name, ''), (
+                       SELECT (SELECT a.name FROM order_addresses a
+                               WHERE a.order_id = o.id ORDER BY a.kind LIMIT 1)
+                       FROM orders o WHERE o.customer_id = c.id
+                       ORDER BY o.placed_at DESC, o.id DESC LIMIT 1))) LIKE $1)
+             AND ($2::uuid[] IS NULL OR c.id = ANY($2))
+             AND ($3::timestamptz IS NULL OR c.created_at >= $3)
+             AND ($4::timestamptz IS NULL OR c.created_at < $4)
+             AND (cardinality($5::text[]) = 0 OR left(c.locale, 2) = ANY($5))
+             AND ($6::boolean IS NULL
+                  OR EXISTS (SELECT FROM orders o WHERE o.customer_id = c.id) = $6)
+             AND (($7::timestamptz IS NULL AND $8::timestamptz IS NULL) OR c.id IN (
+                  SELECT o.customer_id FROM orders o WHERE o.customer_id IS NOT NULL
+                  GROUP BY o.customer_id
+                  HAVING ($7 IS NULL OR max(o.placed_at) >= $7)
+                     AND ($8 IS NULL OR max(o.placed_at) < $8)))
+             AND ($9::bigint IS NULL OR $9 <= 0 OR c.id IN (
+                  SELECT o.customer_id FROM orders o WHERE o.customer_id IS NOT NULL
+                  GROUP BY o.customer_id HAVING count(*) >= $9))
+             AND ($10::bigint IS NULL OR c.id NOT IN (
+                  SELECT o.customer_id FROM orders o WHERE o.customer_id IS NOT NULL
+                  GROUP BY o.customer_id HAVING count(*) > $10))
+             AND ($11::boolean IS NULL OR (c.email IN (
+                  SELECT s.email FROM subscribers s WHERE s.status = 'subscribed')) = $11) "
                 + $tail,
-            $($arg),+
+            subscribers::like_pattern(filter.q.as_deref()),
+            only,
+            signed_up_from,
+            signed_up_before,
+            names(&filter.locale, Locale::language) as Vec<&str>,
+            filter.bought,
+            last_from,
+            last_before,
+            filter.orders_min,
+            filter.orders_max,
+            filter.newsletter
+            $(, $arg)*
         )
-    };
+    }};
 }
 
 async fn summaries(
     tx: &mut TenantTx,
-    id: Option<Uuid>,
-    pattern: Option<&str>,
+    filter: &CustomerFilter,
+    only: Option<&[Uuid]>,
     cursor: Option<Uuid>,
     limit: i64,
 ) -> Result<Vec<CustomerSummary>, Error> {
@@ -935,18 +1000,29 @@ async fn summaries(
                 c.password_hash IS NOT NULL AS \"has_password!\",
                 c.email_verified_at IS NOT NULL AS \"email_verified!\",
                 (SELECT count(*) FROM orders o WHERE o.customer_id = c.id) AS \"orders!\",
-                last.placed_at AS \"last_order_at?\"",
-        "AND ($2::uuid IS NULL OR c.id = $2) AND ($3::uuid IS NULL OR c.id < $3)
-         ORDER BY c.id DESC LIMIT $4",
-        pattern,
-        id,
+                last.placed_at AS \"last_order_at?\"
+         FROM customers c
+         LEFT JOIN LATERAL (
+             SELECT o.placed_at, a.name, coalesce(o.phone, a.phone) AS phone
+             FROM orders o
+             LEFT JOIN LATERAL (SELECT a.name, a.phone FROM order_addresses a
+                                WHERE a.order_id = o.id ORDER BY a.kind LIMIT 1) a ON true
+             WHERE o.customer_id = c.id
+             ORDER BY o.placed_at DESC, o.id DESC LIMIT 1
+         ) last ON true",
+        filter,
+        only,
+        "AND ($12::uuid IS NULL OR c.id < $12) ORDER BY c.id DESC LIMIT $13",
         cursor,
         limit
     )
     .fetch_all(&mut **tx)
     .await?;
     let ids: Vec<Uuid> = rows.iter().map(|r| r.id).collect();
-    let mut spent = spent(tx, &ids).await?;
+    let mut spent: HashMap<Uuid, Vec<Money>> = HashMap::new();
+    for (customer, money) in amounts(tx, Some(&ids), &CustomerFilter::default()).await? {
+        spent.entry(customer).or_default().push(money);
+    }
     Ok(rows
         .into_iter()
         .map(|r| {
@@ -973,68 +1049,95 @@ async fn summaries(
         .collect())
 }
 
-async fn spent(tx: &mut TenantTx, ids: &[Uuid]) -> Result<HashMap<Uuid, Vec<Money>>, Error> {
+async fn amounts(
+    tx: &mut TenantTx,
+    customers: Option<&[Uuid]>,
+    filter: &CustomerFilter,
+) -> Result<Vec<(Uuid, Money)>, Error> {
     let rows = sqlx::query!(
         r#"WITH paid AS (
                SELECT o.customer_id, a.order_id, a.id, a.currency, a.amount_minor
                FROM orders o JOIN payment_attempts a ON a.order_id = o.id AND a.status = 'succeeded'
-               WHERE o.customer_id = ANY($1)),
+               WHERE o.customer_id IS NOT NULL AND ($1::uuid[] IS NULL OR o.customer_id = ANY($1))
+                 AND ($2::text IS NULL OR a.currency = $2)),
            transferred AS (
                SELECT t.attempt_id, sum(t.amount_minor) AS minor FROM bank_transactions t
                WHERE t.status = 'matched' AND t.attempt_id IN (SELECT id FROM paid)
-               GROUP BY t.attempt_id)
+               GROUP BY t.attempt_id),
+           returned AS (
+               SELECT r.attempt_id, sum(r.amount_minor) AS minor FROM refunds r
+               WHERE r.status = 'succeeded' AND r.order_id IN (SELECT order_id FROM paid)
+               GROUP BY r.attempt_id)
            SELECT p.customer_id AS "customer_id!", p.currency,
-                  sum(coalesce(t.minor, p.amount_minor)
-                      - coalesce(
-                      (SELECT sum(r.amount_minor) FROM refunds r
-                       WHERE r.order_id = p.order_id AND r.attempt_id = p.id
-                         AND r.status = 'succeeded'), 0))::bigint AS "minor!"
-           FROM paid p LEFT JOIN transferred t ON t.attempt_id = p.id
+                  sum(coalesce(t.minor, p.amount_minor) - coalesce(r.minor, 0))::bigint AS "minor!"
+           FROM paid p
+           LEFT JOIN transferred t ON t.attempt_id = p.id
+           LEFT JOIN returned r ON r.attempt_id = p.id
            GROUP BY p.customer_id, p.currency
+           HAVING ($3::bigint IS NULL
+                   OR sum(coalesce(t.minor, p.amount_minor) - coalesce(r.minor, 0)) >= $3)
+              AND ($4::bigint IS NULL
+                   OR sum(coalesce(t.minor, p.amount_minor) - coalesce(r.minor, 0)) <= $4)
            ORDER BY p.customer_id, 3 DESC, p.currency"#,
-        ids
+        customers,
+        filter.currency.map(Currency::code),
+        filter.spent_min,
+        filter.spent_max
     )
     .fetch_all(&mut **tx)
     .await?;
-    let mut out: HashMap<Uuid, Vec<Money>> = HashMap::new();
-    for r in rows {
-        let currency = Currency::parse(&r.currency)
-            .ok_or_else(|| Error::Internal(format!("stored currency {}", r.currency)))?;
-        out.entry(r.customer_id)
-            .or_default()
-            .push(Money::new(r.minor, currency));
-    }
-    Ok(out)
+    rows.into_iter()
+        .map(|r| {
+            let currency = Currency::parse(&r.currency)
+                .ok_or_else(|| Error::Internal(format!("stored currency {}", r.currency)))?;
+            Ok((r.customer_id, Money::new(r.minor, currency)))
+        })
+        .collect()
 }
 
-/// Customer accounts of the tenant, newest first, searchable by email or name.
-pub async fn list(tx: &mut TenantTx, f: &CustomerFilter) -> Result<CustomerPage, Error> {
-    let limit = f.limit.unwrap_or(50);
-    if !(1..=100).contains(&limit) {
-        return Err(invalid("invalid_limit", "limit must be between 1 and 100"));
+async fn spenders(tx: &mut TenantTx, filter: &CustomerFilter) -> Result<Option<Vec<Uuid>>, Error> {
+    filter.check()?;
+    if filter.currency.is_none() {
+        return Ok(None);
     }
-    let pattern = subscribers::like_pattern(f.q.as_deref());
-    let mut items = summaries(tx, None, pattern.as_deref(), f.cursor, limit + 1).await?;
-    let total = matching_customers!("SELECT count(*) AS \"count!\"", "", pattern)
-        .fetch_one(&mut **tx)
-        .await?
-        .count;
-    let limit = usize::try_from(limit).unwrap_or(50);
-    let more = items.len() > limit;
-    items.truncate(limit);
+    let found = amounts(tx, None, filter).await?;
+    Ok(Some(found.into_iter().map(|(id, _)| id).collect()))
+}
+
+async fn count(
+    tx: &mut TenantTx,
+    filter: &CustomerFilter,
+    only: Option<&[Uuid]>,
+) -> Result<i64, Error> {
+    let counted = matching_customers!(
+        "SELECT count(*) AS \"count!\" FROM customers c",
+        filter,
+        only,
+        ""
+    );
+    Ok(counted.fetch_one(&mut **tx).await?.count)
+}
+
+/// Customer accounts of the tenant, newest first.
+pub async fn list(
+    tx: &mut TenantTx,
+    filter: &CustomerFilter,
+    cursor: Option<Uuid>,
+    limit: Option<i64>,
+) -> Result<CustomerPage, Error> {
+    let limit = page_size(limit)?;
+    let only = spenders(tx, filter).await?;
+    let rows = summaries(tx, filter, only.as_deref(), cursor, limit + 1).await?;
+    let (items, next_cursor) = page(rows, limit, |c| c.id);
     Ok(CustomerPage {
-        next_cursor: if more {
-            items.last().map(|c| c.id)
-        } else {
-            None
-        },
         items,
-        total,
+        next_cursor,
+        total: count(tx, filter, only.as_deref()).await?,
     })
 }
 
 pub async fn detail(tx: &mut TenantTx, id: Uuid) -> Result<CustomerDetail, Error> {
-    let summary = summaries(tx, Some(id), None, None, 1)
+    let summary = summaries(tx, &CustomerFilter::default(), Some(&[id]), None, 1)
         .await?
         .pop()
         .ok_or(Error::NotFound)?;

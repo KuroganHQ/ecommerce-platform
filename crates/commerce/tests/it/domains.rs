@@ -460,6 +460,7 @@ async fn names_no_shop_can_use_are_refused(owner: PgPool) {
 
 #[sqlx::test(migrations = false)]
 async fn the_migration_frees_names_nobody_proved(db: PgPool) {
+    testkit::unmigrated(&db).await;
     let migrator = sqlx::migrate!("../../migrations");
     migrator.run_to(20261029002300, &db).await.unwrap();
     let runtime = testkit::runtime_pool(&db, 2).await;
