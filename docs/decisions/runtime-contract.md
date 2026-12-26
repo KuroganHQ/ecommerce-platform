@@ -195,6 +195,7 @@ cart capability is injected from the `__Host-cart` cookie by the edge, never exp
 | `<shop>/_astro/*`, public files | artifact assets (§2) |
 | `<shop>` anything else (GET/HEAD only, else 405) | theme worker |
 | `checkout.<shop>/start?h=` | handoff exchange |
+| `checkout.<shop>/_p/checkout/{contact,addresses,shipping,payment,coupon}` (PUT) | checkout writes; a same-origin shop takes only `shipping`, `payment` and `coupon` as JSON (C4, C6). `coupon` applies the customer's discount code or, with `null`, removes it (SHOP-261); entered codes are limited to 10 a minute per shop and client IP, together with `/_p/cart/coupons`, and an unpublished code that does not apply is refused like an unknown one |
 | `checkout.<shop>/_p/tokens.css` | the shop's look as CSS: the saved one, else the theme's tokens (A6, SHOP-175); `no-cache` with an ETag. During a look test (§16) the visitor's own, `private` |
 | `<account origin>` (`<label>.<ACCOUNT_DOMAIN>`) | customer accounts: pages, `/_p/account/*` → `/storefront/v1/customer/*`, A2 `/identify` and `/placement` (§13) |
 | `checkout.<shop>` assets / everything else | checkout artifact / checkout worker (always `no-store`) |

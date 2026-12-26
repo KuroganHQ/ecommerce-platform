@@ -27,7 +27,7 @@ use commerce::payments::{MethodKind, PaymentMethodInput};
 use commerce::pricing::{self, NewPriceList, PriceChangeReason, PriceItem, PriceUpsert};
 use commerce::promotions::coupons::{self, CouponInput};
 use commerce::promotions::sales::{self, SaleDiscount, SaleInput, SaleTargets};
-use commerce::shipping::{self, Carrier, ShippingMethodInput, WeightTier};
+use commerce::shipping::{self, Carrier, DeliveryDays, ShippingMethodInput, WeightTier};
 use commerce::storefront::listing::fold;
 use commerce::tax::{self, DistanceSalesMode, TaxProfileInput};
 use commerce::{search, tenancy, themes};
@@ -1299,14 +1299,16 @@ impl Seeder<'_> {
         };
         #[rustfmt::skip]
         let methods = [
-            (cz, Carrier::PacketaPickup, names("Zásilkovna – výdejní místo", "Packeta – výdajné miesto", "Packeta pickup point"), 7900, Some(150_000), vec![], 2900, 0),
-            (cz, Carrier::PacketaHome, names("Zásilkovna – na adresu", "Packeta – na adresu", "Packeta home delivery"), 11_900, Some(250_000), vec![], 2900, 1),
-            (cz, Carrier::Ppl, names("PPL – kurýr", "PPL – kuriér", "PPL courier"), 12_900, None, vec![tier(5_000, 12_900), tier(30_000, 18_900)], 3900, 2),
-            (cz, Carrier::PersonalPickup, names("Osobní odběr – Praha", "Osobný odber – Praha", "Personal pickup – Prague"), 0, None, vec![], 0, 3),
-            (sk, Carrier::PacketaPickup, names("Zásilkovna – výdejní místo", "Packeta – výdajné miesto", "Packeta pickup point"), 290, Some(6_000), vec![], 150, 0),
-            (sk, Carrier::PacketaHome, names("Zásilkovna – na adresu", "Packeta – na adresu", "Packeta home delivery"), 490, Some(9_000), vec![], 150, 1),
+            (cz, Carrier::PacketaPickup, names("Zásilkovna – výdejní místo", "Packeta – výdajné miesto", "Packeta pickup point"), 7900, Some(150_000), vec![], 2900, 0, (2, 3)),
+            (cz, Carrier::PacketaHome, names("Zásilkovna – na adresu", "Packeta – na adresu", "Packeta home delivery"), 11_900, Some(250_000), vec![], 2900, 1, (1, 2)),
+            (cz, Carrier::Ppl, names("PPL – kurýr", "PPL – kuriér", "PPL courier"), 12_900, None, vec![tier(5_000, 12_900), tier(30_000, 18_900)], 3900, 2, (1, 2)),
+            (cz, Carrier::PersonalPickup, names("Osobní odběr – Praha", "Osobný odber – Praha", "Personal pickup – Prague"), 0, None, vec![], 0, 3, (1, 1)),
+            (sk, Carrier::PacketaPickup, names("Zásilkovna – výdejní místo", "Packeta – výdajné miesto", "Packeta pickup point"), 290, Some(6_000), vec![], 150, 0, (2, 4)),
+            (sk, Carrier::PacketaHome, names("Zásilkovna – na adresu", "Packeta – na adresu", "Packeta home delivery"), 490, Some(9_000), vec![], 150, 1, (2, 3)),
         ];
-        for (market, carrier, name_i18n, price, free, tiers, cod_fee, position) in methods {
+        for (market, carrier, name_i18n, price, free, tiers, cod_fee, position, (from, to)) in
+            methods
+        {
             if shipping::list(&mut tx, Some(market))
                 .await?
                 .iter()
@@ -1329,6 +1331,7 @@ impl Seeder<'_> {
                     cod_fee_minor: cod_fee,
                     active: true,
                     position,
+                    delivery_days: Some(DeliveryDays { from, to }),
                     counter_recording_confirmed: false,
                 },
             )

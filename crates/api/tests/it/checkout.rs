@@ -6,7 +6,10 @@ use std::time::Duration;
 
 use axum::http::StatusCode;
 use chrono::Utc;
+use commerce::money::Currency;
 use commerce::payments::{FakeEvent, FakeGateway, MethodKind, Outcome, PaymentMethodInput};
+use commerce::pricing::cart::CouponDiscount;
+use commerce::promotions::coupons::{self, CouponInput};
 use commerce::shipping::{Carrier, ShippingMethodInput};
 use serde_json::{Value, json};
 use sqlx::PgPool;
@@ -48,6 +51,7 @@ async fn setup(db: PgPool) -> Ctx {
             cod_fee_minor: 3900,
             active: true,
             position: 0,
+            delivery_days: None,
             counter_recording_confirmed: false,
         },
     )
@@ -2069,4 +2073,197 @@ async fn the_shop_takes_no_cash_where_gls_collects_other_money(db: PgPool) {
     let (status, refused, _) = c.checkout(&cart, call).await;
     assert_eq!(status, StatusCode::CONFLICT, "{refused}");
     assert_eq!(refused["code"], "cod_not_allowed");
+}
+
+const COUPON: &str = "/storefront/v1/checkout/coupon";
+
+impl Ctx {
+    async fn coupon(&self, code: &str, published: bool, change: impl FnOnce(&mut CouponInput)) {
+        let mut input = CouponInput {
+            code: code.into(),
+            discount: CouponDiscount::Percent { basis_points: 1000 },
+            currency: None,
+            min_subtotal_minor: None,
+            starts_at: None,
+            ends_at: None,
+            usage_limit: None,
+            per_customer_limit: None,
+            published,
+        };
+        change(&mut input);
+        let mut tx = platform::db::tenant_tx(&self.runtime, self.shop.tenant)
+            .await
+            .unwrap();
+        coupons::create(&mut tx, "t", &input).await.unwrap();
+        tx.commit().await.unwrap();
+    }
+
+    async fn enter_code(&self, cart: &str, code: Option<&str>) -> (u16, Value) {
+        let call = Call::put(COUPON, json!({ "code": code }));
+        let (status, body, _) = self.checkout(cart, call).await;
+        (status.as_u16(), body)
+    }
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_discount_code_is_entered_and_removed_in_checkout(db: PgPool) {
+    let c = setup(db).await;
+    c.coupon("VITEJTE10", true, |_| {}).await;
+    let cart = c.checkout_cart().await;
+    let before = c.fill(&cart).await;
+
+    let (status, with) = c.enter_code(&cart, Some(" vitejte10 ")).await;
+    assert_eq!(status, 200, "{with}");
+    assert_eq!(with["cart"]["coupon"]["code"], "VITEJTE10");
+    assert_eq!(with["totals"]["discount"]["amount_minor"], 1290);
+    assert_eq!(
+        with["totals"]["total"]["amount_minor"],
+        12_900 - 1290 + 7900
+    );
+    for kept in ["email", "billing_address", "pickup_point", "payment_method"] {
+        assert_eq!(with[kept], before[kept], "{kept}");
+    }
+
+    let (status, without) = c.enter_code(&cart, None).await;
+    assert_eq!(status, 200, "{without}");
+    assert_eq!(without["cart"]["coupon"], Value::Null);
+    assert_eq!(without["totals"], before["totals"]);
+    assert_eq!(c.enter_code(&cart, None).await.0, 200, "nothing to remove");
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_refused_code_says_why_only_when_the_shop_advertises_it(db: PgPool) {
+    let mut c = setup(db).await;
+    c.s.coupon_codes = std::sync::Arc::new(api::rate_limit::StorefrontLimiter::new(1000, 1000));
+    let now = Utc::now();
+    let day = chrono::Duration::days(1);
+    for (prefix, published) in [("PUBLIC", true), ("SECRET", false)] {
+        let code = |kind: &str| format!("{prefix}-{kind}");
+        c.coupon(&code("OLD"), published, |i| i.ends_at = Some(now - day))
+            .await;
+        c.coupon(&code("SOON"), published, |i| i.starts_at = Some(now + day))
+            .await;
+        c.coupon(&code("USED"), published, |i| i.usage_limit = Some(1))
+            .await;
+        c.coupon(&code("MIN"), published, |i| {
+            i.currency = Some(Currency::Czk);
+            i.min_subtotal_minor = Some(12_901);
+        })
+        .await;
+        c.coupon(&code("EUR"), published, |i| {
+            i.currency = Some(Currency::Eur);
+        })
+        .await;
+    }
+    let mut tx = platform::db::tenant_tx(&c.runtime, c.shop.tenant)
+        .await
+        .unwrap();
+    sqlx::query("UPDATE coupons SET used_count = 1 WHERE usage_limit = 1")
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+
+    let cart = c.checkout_cart().await;
+    let refused = async |code: &str| {
+        let (status, body) = c.enter_code(&cart, Some(code)).await;
+        assert_eq!(status, 422, "{code}: {body}");
+        (body["code"].clone(), body["detail"].clone())
+    };
+    for (kind, reason) in [
+        ("OLD", "coupon_expired"),
+        ("SOON", "coupon_not_started"),
+        ("USED", "coupon_exhausted"),
+        ("MIN", "coupon_min_subtotal"),
+        ("EUR", "coupon_currency_mismatch"),
+    ] {
+        assert_eq!(refused(&format!("PUBLIC-{kind}")).await.0, reason);
+        assert_eq!(
+            refused(&format!("SECRET-{kind}")).await,
+            refused("NO-SUCH-CODE").await,
+            "{kind}"
+        );
+    }
+    let (_, view, _) = c
+        .checkout(&cart, Call::get("/storefront/v1/checkout"))
+        .await;
+    assert_eq!(view["cart"]["coupon"], Value::Null);
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn discount_codes_cannot_be_guessed_in_bulk(db: PgPool) {
+    let c = setup(db).await;
+    let cart = c.checkout_cart().await;
+    let mut statuses = Vec::new();
+    for n in 0..30 {
+        statuses.push(c.enter_code(&cart, Some(&format!("GUESS{n}"))).await.0);
+    }
+    assert_eq!(statuses[..5], [422; 5], "a person may mistype");
+    assert_eq!(statuses[29], 429, "{statuses:?}");
+    let (_, limited) = c.enter_code(&cart, Some("GUESS")).await;
+    assert_eq!(limited["code"], "rate_limited");
+    assert_eq!(c.enter_code(&cart, None).await.0, 200, "removing is free");
+
+    let (_, _, res) = c.call(Call::post("/storefront/v1/cart", json!({}))).await;
+    let shop_cart = res.headers()["x-cart-token"].to_str().unwrap().to_owned();
+    let guess = Call::post("/storefront/v1/cart/coupons", json!({"code": "GUESS"}));
+    let (status, _, _) = c.checkout(&shop_cart, guess).await;
+    assert_eq!(status, StatusCode::TOO_MANY_REQUESTS, "one count for both");
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_delivery_date_is_shown_only_when_the_shop_entered_days(db: PgPool) {
+    let c = setup(db).await;
+    let cart = c.checkout_cart().await;
+    let delivery = async || {
+        let call = Call::get("/storefront/v1/checkout");
+        let (_, view, _) = c.checkout(&cart, call).await;
+        view["shipping_methods"][0]["delivery"].clone()
+    };
+    assert_eq!(delivery().await, Value::Null, "nothing entered");
+
+    let path = format!("{METHODS}/{}", c.pickup);
+    let save = async |days: Value| {
+        let body = json!({"market_id": c.shop.cz, "carrier": "packeta_pickup",
+            "name_i18n": {"cs": "Zásilkovna"}, "price_minor": 7900, "delivery_days": days});
+        c.owner(Call::put(&path, body)).await
+    };
+    let (status, saved) = save(json!({"from": 2, "to": 4})).await;
+    assert_eq!(status, StatusCode::OK, "{saved}");
+    assert_eq!(saved["delivery_days"], json!({"from": 2, "to": 4}));
+    let promised = delivery().await;
+    let date =
+        |key: &str| -> chrono::NaiveDate { promised[key].as_str().unwrap().parse().unwrap() };
+    let today = commerce::invoicing::prague::date(Utc::now());
+    assert!(date("from") >= today + chrono::Duration::days(2));
+    assert!(date("to") >= date("from") + chrono::Duration::days(2));
+
+    let stock = async |sql: &'static str| {
+        let mut tx = platform::db::tenant_tx(&c.runtime, c.shop.tenant)
+            .await
+            .unwrap();
+        let change = sqlx::query(sql).bind(c.shop.variants[0]);
+        change.execute(&mut *tx).await.unwrap();
+        tx.commit().await.unwrap();
+    };
+    stock("UPDATE inventory_levels SET on_hand = 0, allow_backorder = true WHERE variant_id = $1")
+        .await;
+    assert_eq!(delivery().await, Value::Null, "waits for the supplier");
+    stock("UPDATE inventory_levels SET track = false WHERE variant_id = $1").await;
+    assert_eq!(delivery().await, promised);
+
+    stock("UPDATE variants SET weight_g = 5000 WHERE id = $1").await;
+    let light = json!({"market_id": c.shop.cz, "carrier": "packeta_pickup",
+        "name_i18n": {"cs": "Zásilkovna"}, "price_minor": 7900,
+        "weight_tiers": [{"up_to_g": 1000, "price_minor": 7900}],
+        "delivery_days": {"from": 2, "to": 4}});
+    let (status, _) = c.owner(Call::put(&path, light)).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(delivery().await, Value::Null, "too heavy for this method");
+
+    let (status, refused) = save(json!({"from": 4, "to": 2})).await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{refused}");
+    let (_, cleared) = save(Value::Null).await;
+    assert_eq!(cleared["delivery_days"], Value::Null);
+    assert_eq!(delivery().await, Value::Null);
 }

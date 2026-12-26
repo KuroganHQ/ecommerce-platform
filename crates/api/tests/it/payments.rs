@@ -60,6 +60,7 @@ pub(crate) async fn setup_shop(db: PgPool, slug: &str) -> Ctx {
             cod_fee_minor: 3900,
             active: true,
             position: 0,
+            delivery_days: None,
             counter_recording_confirmed: false,
         },
     )

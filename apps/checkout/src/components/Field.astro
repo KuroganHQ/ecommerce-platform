@@ -1,5 +1,5 @@
 ---
-import { controlClass, hintClass, labelClass } from "../ui.tsx";
+import { controlClass, errorClass, hintClass, labelClass } from "../ui.tsx";
 
 export interface Props {
   name: string;
@@ -11,8 +11,10 @@ export interface Props {
   ariaRequired?: boolean;
   maxlength?: number;
   pattern?: string;
+  inputmode?: "numeric" | undefined;
   hint?: string;
   problemId?: string | undefined;
+  error?: string | undefined;
   options?: readonly { value: string; label: string }[];
   class?: string;
 }
@@ -26,21 +28,24 @@ const {
   ariaRequired = false,
   maxlength,
   pattern,
+  inputmode,
   hint,
   problemId,
+  error,
   options,
   class: className = "",
 } = Astro.props;
 const id = `co-${name}`;
 const hintId = hint ? `${id}-hint` : undefined;
-const describedBy = [problemId, hintId].filter(Boolean).join(" ") || undefined;
+const errorId = error ? `${id}-error` : undefined;
+const describedBy = [problemId, errorId, hintId].filter(Boolean).join(" ") || undefined;
 const control = {
   id,
   name,
   autocomplete,
   required,
   "aria-required": ariaRequired ? ("true" as const) : undefined,
-  "aria-invalid": problemId ? ("true" as const) : undefined,
+  "aria-invalid": problemId || error ? ("true" as const) : undefined,
   "aria-describedby": describedBy,
   autofocus: Boolean(problemId),
 };
@@ -67,8 +72,16 @@ const control = {
         value={value}
         maxlength={maxlength}
         pattern={pattern}
+        inputmode={inputmode}
         class={controlClass}
       />
+    )
+  }
+  {
+    error && (
+      <p id={errorId} class={errorClass}>
+        {error}
+      </p>
     )
   }
   {

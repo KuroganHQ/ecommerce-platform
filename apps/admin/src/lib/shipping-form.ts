@@ -12,6 +12,8 @@ export interface ShippingForm {
   codFee: string;
   active: boolean;
   position: string;
+  deliveryFrom: string;
+  deliveryTo: string;
   recorded: boolean;
 }
 
@@ -47,6 +49,8 @@ export function shippingForm(method?: Schemas["ShippingMethod"]): ShippingForm {
     codFee: minorToInput(method?.cod_fee_minor ?? 0),
     active: method?.active ?? true,
     position: String(method?.position ?? 0),
+    deliveryFrom: String(method?.delivery_days?.from ?? ""),
+    deliveryTo: String(method?.delivery_days?.to ?? ""),
     recorded: false,
   };
 }
@@ -63,6 +67,14 @@ export function cleanTranslations(values: Record<string, string>): Record<string
   );
 }
 
+function deliveryDays(from: string, to: string): Schemas["DeliveryDays"] | null | undefined {
+  const texts = [from.trim(), to.trim()];
+  if (texts.every((text) => text === "")) return null;
+  if (!texts.every((text) => /^\d{1,2}$/.test(text))) return undefined;
+  const days = { from: Number(from), to: Number(to) };
+  return days.from <= days.to && days.to <= 60 ? days : undefined;
+}
+
 export function shippingInput(
   form: ShippingForm,
   marketId: string,
@@ -72,11 +84,13 @@ export function shippingInput(
   const codFee = form.cod ? parseMoney(form.codFee) : 0;
   const position = Number(form.position);
   const names = cleanTranslations(form.names);
+  const delivery = deliveryDays(form.deliveryFrom, form.deliveryTo);
   if (
     !marketId ||
     !Object.keys(names).length ||
     price === null ||
     codFee === null ||
+    delivery === undefined ||
     (form.freeOver.trim() !== "" && freeOver === null) ||
     !/^-?\d+$/.test(form.position) ||
     !Number.isInteger(position) ||
@@ -106,6 +120,7 @@ export function shippingInput(
     cod_fee_minor: codFee,
     active: form.active,
     position,
+    delivery_days: delivery,
     ...(form.recorded && { counter_recording_confirmed: true }),
   };
 }

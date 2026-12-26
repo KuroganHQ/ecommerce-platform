@@ -12,8 +12,8 @@ use axum::response::{IntoResponse, Response};
 use chrono::Utc;
 use commerce::cart;
 use commerce::checkout::{
-    self, AddressesInput, CheckoutReceipt, CheckoutView, ContactInput, Details, PaymentInput,
-    PlaceOrderInput, Placer, PointCheck, ShippingInput, VatCheck,
+    self, AddressesInput, CheckoutReceipt, CheckoutView, ContactInput, CouponChange, Details,
+    PaymentInput, PlaceOrderInput, Placer, PointCheck, ShippingInput, VatCheck,
 };
 use commerce::checkout_access;
 use commerce::checkout_identity::{self, Placing};
@@ -33,6 +33,7 @@ use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
 use uuid::Uuid;
 
+use super::cart::too_many_codes;
 use super::customer::{
     CLIENT_UA_HEADER, CONSENT_SUBJECT_HEADER, SESSION_HEADER, client_ip, header_str, ip_hash,
     no_store,
@@ -54,6 +55,7 @@ pub fn routes() -> OpenApiRouter<AppState> {
         .routes(routes!(get_pickup_points))
         .routes(routes!(put_shipping))
         .routes(routes!(put_payment))
+        .routes(routes!(put_coupon))
         .routes(routes!(place_order))
         .routes(routes!(placement_callback))
         .routes(routes!(fake_pay_page, fake_pay))
@@ -599,6 +601,44 @@ async fn put_payment(
     write_checkout(&s, &shopper, &token, VatCheck::Options, async |tx, ctx| {
         let c = checkout_access::open(tx, ctx, &token).await?;
         checkout::set_payment(tx, ctx, &s.checkout, &c, &input).await?;
+        Ok(c)
+    })
+    .await
+}
+
+/// Enters a discount code (one per cart; replaces an earlier one) or removes it. The refusal of
+/// an unpublished coupon is always `coupon_not_found`.
+#[utoipa::path(
+    put,
+    path = "/storefront/v1/checkout/coupon",
+    tag = "storefront",
+    params(StorefrontHeaders, CartHeader),
+    request_body = CouponChange,
+    responses(
+        (status = 200, body = CheckoutView),
+        (status = 422, description = "coupon_not_found | coupon_expired | coupon_not_started | coupon_exhausted | coupon_min_subtotal | coupon_currency_mismatch", body = platform::Problem, content_type = "application/problem+json"),
+        (status = 429, description = "rate_limited", body = platform::Problem, content_type = "application/problem+json"),
+    )
+)]
+async fn put_coupon(
+    shopper: Shopper,
+    State(s): State<AppState>,
+    headers: HeaderMap,
+    body: Bytes,
+) -> Result<Response, Error> {
+    let change: CouponChange = parse_json(&body)?;
+    let token = cart_token(&headers)?;
+    if change.code.is_some()
+        && let Some(limited) = too_many_codes(&s, &shopper, &headers)
+    {
+        return Ok(limited);
+    }
+    write_checkout(&s, &shopper, &token, VatCheck::Options, async |tx, ctx| {
+        let c = checkout_access::open(tx, ctx, &token).await?;
+        match &change.code {
+            Some(code) => cart::apply_coupon(tx, ctx, &c, code).await?,
+            None => cart::clear_coupon(tx, &c).await?,
+        }
         Ok(c)
     })
     .await

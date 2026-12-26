@@ -67,7 +67,7 @@ export const controlClass =
   "aria-[invalid=true]:border-error-600 data-[invalid]:border-error-600";
 
 export const labelClass = "text-xs font-medium text-muted-foreground";
-const errorClass = "text-xs font-medium text-error-700";
+export const errorClass = "text-xs font-medium text-error-700";
 export const hintClass = "text-xs text-faint-foreground";
 export const sectionClass = "rounded-lg border border-border bg-card p-4 sm:p-5";
 export const headingClass = "font-display text-lg font-bold";
@@ -76,6 +76,7 @@ export interface TextFieldProps {
   label: string;
   value: string;
   onChange: (value: string) => void;
+  onEnter?: () => void;
   description?: string;
   error?: string | false | undefined;
   type?: "text" | "email" | "password" | "number" | "url" | "search" | "tel";
@@ -130,6 +131,11 @@ export function TextField(props: TextFieldProps) {
           <KTextField.Input
             id={`${id}-input`}
             ref={props.ref}
+            onKeyDown={(e: KeyboardEvent) => {
+              if (e.key !== "Enter" || !props.onEnter) return;
+              e.preventDefault();
+              props.onEnter();
+            }}
             type={props.type ?? "text"}
             placeholder={props.placeholder}
             autocomplete={props.autocomplete}
@@ -238,7 +244,7 @@ export function Checkbox(props: {
     >
       <KCheckbox.Input class="peer" />
       <KCheckbox.Control
-        class="mt-0.5 grid size-4 shrink-0 place-items-center rounded-sm border border-input bg-card text-white
+        class="mt-0.5 grid size-4 shrink-0 place-items-center rounded-[min(var(--radius-sm,0.25rem),0.25rem)] border border-input bg-card text-white
           data-[checked]:border-accent-600 data-[checked]:bg-accent-600 peer-focus-visible:outline-2 peer-focus-visible:outline-ring
           data-[disabled]:opacity-55"
       >

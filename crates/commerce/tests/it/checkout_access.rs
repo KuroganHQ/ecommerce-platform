@@ -512,6 +512,7 @@ async fn protected_write_queued_before_rotation_fails(db: PgPool) {
         cod_fee_minor: 0,
         active: true,
         position: 0,
+        delivery_days: None,
         counter_recording_confirmed: false,
     };
     let method = shipping::create(&mut tx, "test", &home).await.unwrap().id;
