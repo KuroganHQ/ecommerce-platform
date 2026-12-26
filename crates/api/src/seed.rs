@@ -484,7 +484,7 @@ impl Seeder<'_> {
                                 currency: Currency,
                                 market: Uuid|
                -> anyhow::Result<Uuid> {
-            if let Some(l) = lists.iter().find(|l| l.code == code) {
+            if let Some(l) = lists.iter().find(|l| l.market_ids.contains(&market)) {
                 return Ok(l.id);
             }
             Ok(pricing::create_price_list(

@@ -12,7 +12,7 @@ use uuid::Uuid;
 
 use crate::checkout_access::ShopOrigin;
 use crate::domain_checks::{self, DnsCheck, DomainRecord};
-use crate::{audit, capability, id, storefront, themes, unique_violation};
+use crate::{audit, capability, id, pricing, storefront, themes, unique_violation};
 
 /// Staff roles, weakest first (spec §5.3). `staff` has no settings, payment config, staff
 /// management or exports.
@@ -113,7 +113,7 @@ pub struct CreatedTenant {
     pub hostname: String,
 }
 
-/// Creates a tenant with its default CZ market, the `<slug>.localhost` domain and the owner's
+/// Creates a tenant with its default CZ market and its price list, the `<slug>.localhost` domain and the owner's
 /// staff membership, in one transaction. Superadmin only (CLI).
 pub async fn create_tenant(db: &PgPool, t: &NewTenant<'_>) -> Result<CreatedTenant, Error> {
     validate_slug(t.slug)?;
@@ -191,6 +191,7 @@ pub async fn create_tenant(db: &PgPool, t: &NewTenant<'_>) -> Result<CreatedTena
     .execute(&mut *tx)
     .await?;
     themes::assign_default(&mut tx, audit::PLATFORM_ACTOR).await?;
+    pricing::start_price_list(&mut tx, audit::PLATFORM_ACTOR, market_id, "CZK", "cs").await?;
     audit::record(
         &mut tx,
         audit::PLATFORM_ACTOR,

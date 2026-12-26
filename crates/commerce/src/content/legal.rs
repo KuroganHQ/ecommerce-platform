@@ -19,6 +19,7 @@ use uuid::Uuid;
 use super::{Block, LegalType, PageInput, PageKind, PageStatus, PageTranslation};
 use crate::catalog::check_text;
 use crate::markets::invalid;
+use crate::storefront::MarketCtx;
 use crate::{audit, consent};
 
 /// Shown next to every template (admin install dialog, legal page editor, API docs).
@@ -683,15 +684,11 @@ pub async fn go_live(tx: &mut TenantTx, now: DateTime<Utc>) -> Result<GoLiveRepo
     )
     .fetch_one(&mut **tx)
     .await?;
-    let gpsr_missing = sqlx::query_scalar!(
-        r#"SELECT coalesce((SELECT t.name FROM product_translations t WHERE t.product_id = p.id
-                            ORDER BY t.locale LIMIT 1), p.id::text) AS "name!"
-           FROM products p
-           WHERE p.status = 'active' AND jsonb_typeof(p.gpsr -> 'manufacturer') IS DISTINCT FROM 'object'
-           ORDER BY p.id LIMIT 50"#
-    )
-    .fetch_all(&mut **tx)
-    .await?;
+    let gpsr_missing = without_manufacturer(tx, 50)
+        .await?
+        .into_iter()
+        .map(|(_, name)| name)
+        .collect();
     checks.push(check(CheckCode::Gpsr, gpsr_missing, gpsr_count));
 
     Ok(GoLiveReport {
@@ -699,6 +696,52 @@ pub async fn go_live(tx: &mut TenantTx, now: DateTime<Utc>) -> Result<GoLiveRepo
         checks,
         notice: NOTICE.into(),
     })
+}
+
+pub(crate) async fn without_manufacturer(
+    tx: &mut TenantTx,
+    limit: i64,
+) -> Result<Vec<(Uuid, String)>, Error> {
+    Ok(sqlx::query!(
+        r#"SELECT p.id, coalesce((SELECT t.name FROM product_translations t WHERE t.product_id = p.id
+                                  ORDER BY t.locale LIMIT 1), p.id::text) AS "name!"
+           FROM products p
+           WHERE p.status = 'active' AND jsonb_typeof(p.gpsr -> 'manufacturer') IS DISTINCT FROM 'object'
+           ORDER BY p.id LIMIT $1"#,
+        limit
+    )
+    .fetch_all(&mut **tx)
+    .await?
+    .into_iter()
+    .map(|p| (p.id, p.name))
+    .collect())
+}
+
+pub(crate) fn missing_in(missing: &[String], market: &MarketCtx) -> Vec<String> {
+    let concerns = |page: &&String| {
+        let mut parts = page.split([':', ' ']).skip(1);
+        let locale = parts.next().unwrap_or_default();
+        let unfinished = parts.next().is_some();
+        locale == market.default_locale
+            || (unfinished && market.locales.iter().any(|l| l == locale))
+    };
+    missing.iter().filter(concerns).cloned().collect()
+}
+
+pub(crate) async fn nothing_left_to_install(
+    tx: &mut TenantTx,
+    missing: &[String],
+) -> Result<bool, Error> {
+    Ok(sqlx::query_scalar!(
+        r#"SELECT NOT EXISTS (
+               SELECT FROM unnest($1::text[]) AS m (page)
+               WHERE NOT EXISTS (
+                   SELECT FROM pages p WHERE p.legal_type = split_part(m.page, ':', 1))
+           ) AS "all!""#,
+        missing
+    )
+    .fetch_one(&mut **tx)
+    .await?)
 }
 
 #[cfg(test)]
