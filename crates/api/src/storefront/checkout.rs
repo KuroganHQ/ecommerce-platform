@@ -26,7 +26,7 @@ use commerce::pickup_points::{Found, Lookup};
 use commerce::shipping::{Pickup, PointList};
 use commerce::storefront::Context;
 use platform::Error;
-use platform::db::TenantTx;
+use platform::db::{TenantTx, tenant_tx};
 use serde::{Deserialize, Serialize};
 use utoipa::{IntoParams, ToSchema};
 use utoipa_axum::router::OpenApiRouter;
@@ -40,7 +40,7 @@ use super::customer::{
 };
 use super::{CART_HEADER, CartHeader, Shopper, StorefrontHeaders, with_ctx};
 use crate::AppState;
-use crate::admin::{IdempotencyHeader, REPLAYED, idempotency_key, in_tx, parse_json, query_params};
+use crate::admin::{IdempotencyHeader, REPLAYED, idempotency_key, parse_json, query_params};
 
 pub fn routes() -> OpenApiRouter<AppState> {
     OpenApiRouter::new()
@@ -493,13 +493,12 @@ pub(crate) async fn check_point(
     let Some(point) = &shipping.pickup_point else {
         return Ok(None);
     };
-    let method = in_tx(s, tenant_id, async |tx| {
-        match commerce::shipping::get(tx, shipping.method_id).await {
-            Err(Error::NotFound) => Ok(None),
-            method => method.map(Some),
-        }
-    })
-    .await?;
+    let mut tx = tenant_tx(&s.db, tenant_id).await?;
+    let method = match commerce::shipping::get(&mut tx, shipping.method_id).await {
+        Err(Error::NotFound) => None,
+        method => Some(method?),
+    };
+    tx.commit().await?;
     match method.map_or(Pickup::None, |m| m.carrier.pickup()) {
         Pickup::None => Ok(None),
         Pickup::PacketaWidget => Ok(verify_pickup_point(s, tenant_id, &point.id)
@@ -534,10 +533,9 @@ async fn check_listed_point(s: &AppState, shopper: &Shopper, token: &str) -> Res
     };
     match find_listed(s, shopper.tenant_id, list, &chosen).await {
         Lookup::Known(now) if now.place != chosen => {
-            in_tx(s, shopper.tenant_id, async |tx| {
-                checkout::refresh_point_keeping_version(tx, cart, &now.place).await
-            })
-            .await
+            let mut tx = tenant_tx(&s.db, shopper.tenant_id).await?;
+            checkout::refresh_point_keeping_version(&mut tx, cart, &now.place).await?;
+            Ok(tx.commit().await?)
         }
         Lookup::Known(_) | Lookup::Unchecked => Ok(()),
         Lookup::Gone => Err(Error::Conflict {
@@ -558,10 +556,9 @@ async fn verify_pickup_point(
     let Some(carriers) = &s.carriers else {
         return Ok(None);
     };
-    let tenant_key = in_tx(s, tenant_id, async |tx| {
-        commerce::carriers::packeta_public_key(tx).await
-    })
-    .await?;
+    let mut tx = tenant_tx(&s.db, tenant_id).await?;
+    let tenant_key = commerce::carriers::packeta_public_key(&mut tx).await?;
+    tx.commit().await?;
     let Some(key) = tenant_key.or_else(|| s.checkout.packeta.as_ref().map(|p| p.api_key.clone()))
     else {
         return Ok(None);

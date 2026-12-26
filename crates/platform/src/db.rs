@@ -42,6 +42,32 @@ pub async fn tenant_snapshot(pool: &PgPool, tenant_id: Uuid) -> Result<TenantTx,
     scoped(tx, tenant_id).await
 }
 
+pub async fn staff_tx(pool: &PgPool, tenant_id: Uuid) -> Result<TenantTx, sqlx::Error> {
+    planned_per_call(pool.begin().await?, tenant_id).await
+}
+
+pub async fn staff_snapshot(pool: &PgPool, tenant_id: Uuid) -> Result<TenantTx, sqlx::Error> {
+    let tx = pool
+        .begin_with("BEGIN ISOLATION LEVEL REPEATABLE READ")
+        .await?;
+    planned_per_call(tx, tenant_id).await
+}
+
+async fn planned_per_call(
+    mut tx: Transaction<'static, Postgres>,
+    tenant_id: Uuid,
+) -> Result<TenantTx, sqlx::Error> {
+    sqlx::query!(
+        "SELECT set_config('app.tenant_id', $1, true) AS tenant,
+                set_config('plan_cache_mode', 'force_custom_plan', true) AS plans,
+                set_config('jit', 'off', true) AS jit",
+        tenant_id.to_string()
+    )
+    .fetch_one(&mut *tx)
+    .await?;
+    Ok(TenantTx { tx, tenant_id })
+}
+
 async fn scoped(
     mut tx: Transaction<'static, Postgres>,
     tenant_id: Uuid,

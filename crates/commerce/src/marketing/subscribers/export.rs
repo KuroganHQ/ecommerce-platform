@@ -2,7 +2,7 @@ use std::collections::HashMap;
 
 use chrono::{DateTime, Utc};
 use platform::Error;
-use platform::db::tenant_snapshot;
+use platform::db::staff_snapshot;
 use serde::Deserialize;
 use sqlx::PgPool;
 use utoipa::ToSchema;
@@ -133,7 +133,7 @@ pub async fn export(
 ) -> Result<Vec<u8>, Error> {
     let filter = &request.filter;
     filter.check()?;
-    let mut tx = tenant_snapshot(db, tenant_id).await?;
+    let mut tx = staff_snapshot(db, tenant_id).await?;
     let matching = total(filter, &by_status(&mut tx, filter).await?);
     check_rows(matching, MAX_ROWS, "too_many_subscribers")?;
     let markets: HashMap<Uuid, String> = sqlx::query!("SELECT id, name FROM markets")
