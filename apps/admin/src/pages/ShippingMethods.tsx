@@ -312,7 +312,7 @@ function Methods(props: { market: Market; onEdit: (m: Method) => void }) {
                             <tr>
                               <td class={tdClass} colSpan={can("admin") ? 5 : 4}>
                                 <Alert
-                                  tone="warning"
+                                  tone="turn"
                                   title={t("shipping.recordingTitle")}
                                   actions={
                                     <Show when={can("admin")}>
@@ -488,7 +488,7 @@ function MethodDialog(props: { market: Market; target: Target; onClose: () => vo
           />
           <Show when={register()}>
             {(register) => (
-              <Alert tone="warning" title={t("shipping.recordingTitle")} live>
+              <Alert tone="turn" title={t("shipping.recordingTitle")} live>
                 <p>{t(`shipping.recording_${register()}`)}</p>
                 <Checkbox
                   class="mt-3"

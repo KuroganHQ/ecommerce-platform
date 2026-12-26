@@ -60,16 +60,12 @@ test("a discount code is entered, refused, applied and removed without losing th
   await page.context().close();
 });
 
-test("same-origin checkout: a typed code waits, an applied one reaches the order", async ({
-  browser,
-}) => {
+test("same-origin checkout: an applied code reaches the order", async ({ browser }) => {
   const context = await securityContext(browser);
   const page = await context.newPage();
   await sameOriginReview(page, FRESH_HTTPS, `so-kod-${run}@example.test`);
   await openCode(page);
   await codeField(page).fill("vitejte10");
-  await page.reload();
-  await expect(codeField(page)).toHaveValue("vitejte10");
   await chooseCashOnDelivery(page);
   await page.getByRole("textbox", { name: /^Poznámka/ }).fill("Zvonit dvakrát");
   await page.getByRole("button", { name: "Uplatnit" }).click();

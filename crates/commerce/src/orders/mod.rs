@@ -998,6 +998,8 @@ pub struct AdminOrderSummary {
     pub item_count: i64,
     /// A withdrawal of it is not settled yet.
     pub open_return: bool,
+    /// The goods of such a withdrawal, or a proof of dispatch, are here: the merchant refunds now.
+    pub return_to_refund: bool,
     /// The soonest refund deadline of its open withdrawals money is still owed for.
     pub return_due_at: Option<DateTime<Utc>>,
     /// Only while nobody settled the exception.
@@ -1022,7 +1024,7 @@ pub async fn admin_list(
     let page = list(tx, filter, cursor, limit).await?;
     let ids: Vec<Uuid> = page.items.iter().map(|o| o.id).collect();
     let mut money = crate::refunds::exception_money(tx, &ids).await?;
-    let returns = crate::withdrawals::open_deadlines(tx, Some(&ids)).await?;
+    let returns = crate::withdrawals::open_returns(tx, Some(&ids)).await?;
     let mut facts: HashMap<Uuid, _> = sqlx::query!(
         "SELECT o.id,
                 (SELECT a.name FROM order_addresses a WHERE a.order_id = o.id
@@ -1042,12 +1044,13 @@ pub async fn admin_list(
         .into_iter()
         .map(|order| {
             let (customer_name, item_count) = facts.remove(&order.id).unwrap_or_default();
-            let of_order = || returns.iter().filter(|(id, _)| *id == order.id);
+            let of_order = || returns.iter().filter(|r| r.order_id == order.id);
             AdminOrderSummary {
                 customer_name,
                 item_count,
                 open_return: of_order().next().is_some(),
-                return_due_at: of_order().filter_map(|(_, due)| *due).min(),
+                return_to_refund: of_order().any(|r| r.to_refund),
+                return_due_at: of_order().filter_map(|r| r.refund_due_at).min(),
                 exception_money: money.remove(&order.id),
                 order,
             }

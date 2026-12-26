@@ -1498,6 +1498,7 @@ export const cs: Dictionary = {
     rounding: "Zaokrouhlení",
   },
   app: {
+    waiting: "Čeká na vás: {{count}}",
     name: "Administrace obchodu",
     skip: "Přejít na obsah",
     menu: "Menu",
@@ -1767,6 +1768,9 @@ export const cs: Dictionary = {
     newestOther: "Nejnovější verze, která není v obchodě",
   },
   nav: {
+    quick: "Rychlá navigace",
+    more: "Více",
+    design: "Vzhled",
     themes: "Vzhled obchodu",
     experiments: "Experimenty",
     collections: "Kolekce",
@@ -1833,6 +1837,7 @@ export const cs: Dictionary = {
     brand: "Název a logo",
   },
   search: {
+    open: "Najít objednávku, produkt, zákazníka",
     title: "Hledat",
     results: "Výsledky",
     pages: "Stránky",
@@ -2580,8 +2585,19 @@ export const cs: Dictionary = {
     step1: "Krok 1 ze 2: nastavte si heslo",
   },
   home: {
-    lead: "Co na vás dnes čeká.",
-    todo: "K vyřízení",
+    greet: "Dobrý den",
+    greetOrders: {
+      one: "Dobrý den, k odeslání čeká {{count}} objednávka",
+      few: "Dobrý den, k odeslání čekají {{count}} objednávky",
+      other: "Dobrý den, k odeslání čeká {{count}} objednávek",
+    },
+    greetOther: {
+      one: "Dobrý den, čeká na vás {{count}} věc",
+      few: "Dobrý den, čekají na vás {{count}} věci",
+      other: "Dobrý den, čeká na vás {{count}} věcí",
+    },
+    greetNothing: "Dobrý den, nic na vás nečeká",
+    todo: "Čeká na vás",
     nothing: "Nic na vás nečeká.",
     ordersToShip: {
       one: "{{count}} objednávka k odeslání",
@@ -2589,9 +2605,9 @@ export const cs: Dictionary = {
       other: "{{count}} objednávek k odeslání",
     },
     paymentExceptions: {
-      one: "{{count}} platební výjimka",
-      few: "{{count}} platební výjimky",
-      other: "{{count}} platebních výjimek",
+      one: "{{count}} platba k vyřešení",
+      few: "{{count}} platby k vyřešení",
+      other: "{{count}} plateb k vyřešení",
     },
     withdrawals: {
       one: "{{count}} otevřené odstoupení",
@@ -2607,6 +2623,16 @@ export const cs: Dictionary = {
     refundDue: "Nejbližší termín vrácení peněz: {{date}}",
     revenueIn: "Tržby ({{currency}})",
     fullReport: "Celý přehled",
+    ship: "Zabalit a odeslat",
+    checkPayments: "Zkontrolovat",
+    handleReturns: "Vyřídit vrácení",
+    approveReviews: "Přečíst a schválit",
+    more: "o {{change}} více než předtím",
+    less: "o {{change}} méně než předtím",
+    same: "Stejně jako předtím",
+    bestSellers: "Nejprodávanější",
+    ordersIn: "Objednávky v {{currency}}",
+    pieces: "{{count}} ks",
   },
   dashboard: {
     title: "Přehledy",

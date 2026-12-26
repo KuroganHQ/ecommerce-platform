@@ -2,7 +2,7 @@ import { type ComponentProps, createSignal, splitProps } from "solid-js";
 import { buttonClass } from "./button.tsx";
 
 /**
- * A native `<input type="file">` over a Pajamas button and the chosen file's name, because the
+ * A native `<input type="file">` over a button and the chosen file's name, because the
  * browser writes its own button in the language of the browser, not of the page.
  */
 export function FileInput(
@@ -33,7 +33,7 @@ export function FileInput(
         aria-hidden="true"
         class={buttonClass(
           {},
-          "peer-hover:bg-subtle peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-ring peer-disabled:bg-subtle peer-disabled:text-faint-foreground",
+          "peer-hover:border-input peer-focus-visible:outline-3 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-ring peer-disabled:bg-subtle peer-disabled:text-faint-foreground",
         )}
       >
         {own.chooseLabel}

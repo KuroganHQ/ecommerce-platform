@@ -58,7 +58,7 @@ test.afterEach(async () => {
   await page.unrouteAll();
 });
 
-const todo = (p = page) => p.getByRole("region", { name: "To do" });
+const todo = (p = page) => p.getByRole("region", { name: "Waiting for you" });
 const numbers = (p = page) => p.getByRole("region", { name: "Last 30 days" });
 const row = (text: RegExp) => todo().getByRole("link", { name: text });
 
@@ -96,7 +96,7 @@ async function listed(): Promise<number> {
 
 for (const { text, url } of [
   { text: /orders? to ship/, url: "/orders?to_ship=true" },
-  { text: /payment exceptions?/, url: "/payments/exceptions" },
+  { text: /payments? to sort out/, url: "/payments/exceptions" },
   { text: /open withdrawals?/, url: "/withdrawals" },
   { text: /reviews? to approve/, url: "/marketing/reviews" },
 ])
@@ -151,7 +151,7 @@ test("the order list shows and clears the filter Home opened", async () => {
 
 test("the last 30 days show each currency on its own and lead to the report", async () => {
   await page.goto("/");
-  await expect(numbers().getByText("Revenue (CZK)")).toBeVisible();
+  await expect(numbers().getByText("Revenue (CZK)", { exact: true })).toBeVisible();
   await expect(numbers().getByText("Orders", { exact: true })).toBeVisible();
   await expectAccessible(page, "home");
   await numbers().getByRole("link", { name: "Full report" }).click();
@@ -167,6 +167,40 @@ test("Home asks again when it is opened again", async () => {
   await answer({ orders_to_ship: 2 })(page);
   await openPage(page, "Home");
   await expect(row(/^2 orders to ship/)).toBeVisible();
+});
+
+test("the menu counts the same work, and shows no count it does not know", async () => {
+  const entry = (name: string) => mainMenu(page).getByRole("link", { name, exact: true });
+  await answer({})(page);
+  await page.goto("/");
+  await expect(entry("Orders")).toHaveAccessibleDescription("Waiting for you: 9");
+  await expect(entry("Marketing")).toHaveAccessibleDescription("Waiting for you: 2");
+  await expect(entry("Products")).toHaveAccessibleDescription("");
+  await expect(page.getByText("Hello, 7 orders are waiting to ship")).toBeVisible();
+  await page.unroute(TODO);
+  await page.route(TODO, (route) => route.fulfill({ status: 500, json: {} }));
+  await page.goto("/");
+  await expect(todo().getByRole("alert")).toBeVisible();
+  await expect(entry("Orders")).toHaveAccessibleDescription("");
+});
+
+test("the menu stops counting a review once it is published", async () => {
+  const marketing = mainMenu(page).getByRole("link", { name: "Marketing", exact: true });
+  let reviews = 1;
+  await page.route(TODO, (route) => route.fulfill({ json: { ...waiting, reviews } }));
+  await page.route("**/admin/v1/reviews/*/status", async (route) => {
+    if (route.request().method() !== "PUT") return route.fallback();
+    reviews = 0;
+    await route.fulfill({ json: { status: "published" } });
+  });
+  await page.goto("/marketing/reviews");
+  await expect(marketing).toHaveAccessibleDescription("Waiting for you: 1");
+  await page
+    .getByRole("main")
+    .getByRole("button", { name: /^Publish/ })
+    .first()
+    .click();
+  await expect(marketing).toHaveAccessibleDescription("");
 });
 
 test("a refund past its deadline says how many days", async () => {
@@ -190,7 +224,7 @@ test("only what waits is listed, and nothing waiting says so", async () => {
 
 test("one failing source does not hide the other", async () => {
   for (const [failing, broken, fine] of [
-    [TODO, todo(), numbers().getByText("Revenue (CZK)")],
+    [TODO, todo(), numbers().getByText("Revenue (CZK)", { exact: true })],
     [REPORT, numbers(), row(/open withdrawals?/)],
   ] as const) {
     await page.route(failing, (route) => route.fulfill({ status: 500, json: {} }));
@@ -234,14 +268,14 @@ test("on a phone Home fits the screen and works by keyboard", async () => {
   await answer({})(page);
   await page.goto("/");
   await expect(todo().getByRole("link")).toHaveCount(4);
-  await expect(numbers().getByText("Revenue (CZK)")).toBeVisible();
+  await expect(numbers().getByText("Revenue (CZK)", { exact: true })).toBeVisible();
   const overflow = () =>
     page.evaluate(
       () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
     );
   expect(await overflow()).toBe(0);
   await expectAccessible(page, "home on a phone");
-  await row(/payment exception/).focus();
+  await row(/payment to sort out/).focus();
   await page.keyboard.press("Enter");
   await expect(page).toHaveURL("/payments/exceptions");
   await page.setViewportSize({ width: 1280, height: 860 });

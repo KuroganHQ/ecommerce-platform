@@ -587,8 +587,8 @@ export default function CampaignEditor() {
         <Alert tone="error">{error()}</Alert>
       </Show>
       <div
-        class="z-10 flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-border bg-background py-3"
-        classList={{ "sticky bottom-0": unsaved() }}
+        class="z-10 flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-border bg-ground py-3"
+        classList={{ "sticky bottom-(--bottom-bar)": unsaved() }}
       >
         <Button
           type="submit"

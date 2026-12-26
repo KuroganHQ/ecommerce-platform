@@ -53,7 +53,7 @@ export type ShippingKey =
 
 const shippingTones: Record<ShippingKey, Tone> = {
   waiting: "neutral",
-  to_ship: "warning",
+  to_ship: "turn",
   nothing: "neutral",
   preparing: "info",
   label_created: "info",
@@ -145,14 +145,18 @@ export function daysLeft(iso: string, now = new Date()): number {
 
 export const daysLate = (iso: string, now = new Date()) => Math.max(0, -daysLeft(iso, now));
 
+export const returnTone = (facts: { overdue: boolean; to_refund: boolean }): Tone =>
+  facts.overdue ? "error" : facts.to_refund ? "turn" : "neutral";
+
 export function openReturn(
-  order: Pick<Schemas["AdminOrderSummary"], "open_return" | "return_due_at">,
+  order: Pick<Schemas["AdminOrderSummary"], "open_return" | "return_to_refund" | "return_due_at">,
   now = new Date(),
-): { key: "open" } | { key: "late"; days: number } | undefined {
+): { key: "open"; tone: Tone } | { key: "late"; days: number; tone: Tone } | undefined {
   if (!order.open_return) return undefined;
-  return order.return_due_at && new Date(order.return_due_at) < now
-    ? { key: "late", days: daysLate(order.return_due_at, now) }
-    : { key: "open" };
+  const { return_due_at: due, return_to_refund: to_refund } = order;
+  const overdue = Boolean(due && new Date(due) < now);
+  const tone = returnTone({ overdue, to_refund });
+  return due && overdue ? { key: "late", days: daysLate(due, now), tone } : { key: "open", tone };
 }
 
 export function archivedLines(lines: unknown): { name: string; quantity: number }[] {

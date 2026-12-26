@@ -3,27 +3,14 @@
 
 @source "../../../packages/ui/src";
 
-/* GitLab Sans (Inter-based) and GitLab Mono, variable fonts from @gitlab/fonts (OFL-1.1). */
-@font-face {
-  font-family: "GitLab Sans";
-  font-weight: 100 900;
-  font-style: normal;
-  font-display: swap;
-  src: url("../node_modules/@gitlab/fonts/gitlab-sans/GitLabSans.woff2") format("woff2");
+:root {
+  --bottom-bar: 0px;
 }
-@font-face {
-  font-family: "GitLab Sans";
-  font-weight: 100 900;
-  font-style: italic;
-  font-display: swap;
-  src: url("../node_modules/@gitlab/fonts/gitlab-sans/GitLabSans-Italic.woff2") format("woff2");
-}
-@font-face {
-  font-family: "GitLab Mono";
-  font-weight: 100 900;
-  font-style: normal;
-  font-display: swap;
-  src: url("../node_modules/@gitlab/fonts/gitlab-mono/GitLabMono.woff2") format("woff2");
+@media (width < 48rem) {
+  :root {
+    --bottom-bar: 3.875rem;
+    scroll-padding-bottom: var(--bottom-bar);
+  }
 }
 
 /* Rich text inside the product/category editors and previews. */
@@ -34,7 +21,7 @@
     margin: 0.75rem 0 0.25rem;
   }
   .prose-admin :where(h3) {
-    font-size: 0.875rem;
+    font-size: 0.9375rem;
     font-weight: 600;
     margin: 0.5rem 0 0.25rem;
   }

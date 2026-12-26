@@ -142,7 +142,7 @@ export default function ContentLegal() {
                 </p>
               }
               actions={
-                <Badge tone={data.ready ? "success" : "warning"}>
+                <Badge tone={data.ready ? "success" : "turn"}>
                   {t(data.ready ? "content.ready" : "content.notReady")}
                 </Badge>
               }
@@ -150,12 +150,12 @@ export default function ContentLegal() {
               <ul class="divide-y divide-border">
                 <For each={data.checks}>
                   {(check) => (
-                    <li class="px-4 py-3">
+                    <li class="px-4 sm:px-5 py-3">
                       <div class="flex flex-wrap items-center gap-2">
                         <h3 class="text-sm font-semibold text-heading">
                           {t(`content.${check.code}`)}
                         </h3>
-                        <Badge tone={check.ok ? "success" : "warning"}>
+                        <Badge tone={check.ok ? "success" : "turn"}>
                           {t(check.ok ? "content.ok" : "content.missing")}
                         </Badge>
                         <Show when={check.code === "legal_pages"}>

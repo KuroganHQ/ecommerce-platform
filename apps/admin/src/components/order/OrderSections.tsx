@@ -129,7 +129,7 @@ export function Items(props: Data) {
         <Totals order={order()} />
         <Show when={order().vat_decision}>{(decision) => <VatReason decision={decision()} />}</Show>
       </div>
-      <Collapse class="border-t border-border px-4 py-1.5" summary={t("orders.vatRecap")}>
+      <Collapse class="border-t border-border px-4 sm:px-5 py-1.5" summary={t("orders.vatRecap")}>
         <VatRecap order={order()} />
       </Collapse>
     </Card>
@@ -143,7 +143,7 @@ function Totals(props: { order: Schemas["OrderView"] }) {
         key === "subtotal" || key === "shipping_total" || props.order[key].amount_minor !== 0,
     );
   return (
-    <dl class="ml-auto grid w-full max-w-sm grid-cols-[minmax(0,1fr)_auto] gap-x-6 gap-y-1.5 px-4 py-3 text-sm [&_dd]:text-right [&_dt]:text-muted-foreground">
+    <dl class="ml-auto grid w-full max-w-sm grid-cols-[minmax(0,1fr)_auto] gap-x-6 gap-y-1.5 px-4 sm:px-5 py-3 text-sm [&_dd]:text-right [&_dt]:text-muted-foreground">
       <For each={parts()}>
         {(key) => (
           <>
@@ -169,7 +169,7 @@ function VatReason(props: { decision: Schemas["VatDecision"] }) {
   return (
     <Show when={vatReasonKey(props.decision.reason)}>
       {(key) => (
-        <p class="ml-auto max-w-sm px-4 pb-3 text-sm text-muted-foreground">
+        <p class="ml-auto max-w-sm px-4 sm:px-5 pb-3 text-sm text-muted-foreground">
           {t(key())}
           <Show when={props.decision.vies}>
             {(vies) => <> {t("orders.viesCheck", { date: formatDateTime(vies().checked_at) })}</>}
@@ -220,7 +220,8 @@ function VatRecap(props: { order: Schemas["OrderView"] }) {
   );
 }
 
-const rowClass = "flex flex-wrap items-start justify-between gap-x-4 gap-y-2 px-4 py-3 text-sm";
+const rowClass =
+  "flex flex-wrap items-start justify-between gap-x-4 gap-y-2 px-4 sm:px-5 py-3 text-sm";
 
 export function Shipments(props: Data) {
   return (
@@ -238,7 +239,7 @@ export function Shipments(props: Data) {
                     when={shipment.status === "creating" && labelTask(shipment)}
                     fallback={<FulfillmentState value={shipment.status} />}
                   >
-                    <Badge tone="warning">{t("fulfillment.labelMissing")}</Badge>
+                    <Badge tone="turn">{t("fulfillment.labelMissing")}</Badge>
                   </Show>
                 </p>
                 <Show when={shipment.tracking_number}>
@@ -715,7 +716,7 @@ export function Delivery(props: Data) {
 
 const cashTones: Record<Schemas["CodStatus"], Tone> = {
   pending: "neutral",
-  delivered: "warning",
+  delivered: "turn",
   collected: "info",
   remitted: "success",
 };
@@ -910,7 +911,7 @@ export function Documents(props: Data) {
           )}
         </For>
       </ul>
-      <p class="border-t border-border px-4 py-2 text-xs text-muted-foreground">
+      <p class="border-t border-border px-4 sm:px-5 py-2 text-xs text-muted-foreground">
         {t("fulfillment.accountantHint")}
       </p>
     </Card>

@@ -1036,6 +1036,82 @@ async fn a_returned_parcel_after_a_withdrawal_restocks_only_what_is_not_back(db:
 }
 
 #[sqlx::test(migrations = "../../migrations")]
+async fn a_return_waits_for_the_merchant_once_the_goods_or_a_proof_are_here(db: PgPool) {
+    let runtime = testkit::runtime_pool(&db, 4).await;
+    let s = setup(&runtime, "return-turn").await;
+    let t = s.shop.tenant;
+    let (order, attempt) = place(&runtime, &s, MethodKind::BankTransfer).await;
+    pay(&runtime, t, attempt).await;
+    invoicing::issue(&runtime, &rates(), t, order, Utc::now())
+        .await
+        .unwrap();
+    ship_and_deliver(&runtime, &s, order).await;
+    let declare = async |line: usize| {
+        run(&runtime, t, async |tx| {
+            let c = ctx(tx, s.shop.cz).await;
+            let form = withdrawals::form(tx, order).await?;
+            let input = DeclareInput {
+                lines: vec![RefundLine {
+                    order_line_id: form.lines[line].order_line_id,
+                    quantity: 1,
+                }],
+                iban: Some("CZ6508000000192000145399".into()),
+                note: None,
+                confirm: true,
+            };
+            withdrawals::declare(tx, &c, order, &input, "account").await
+        })
+        .await
+        .unwrap()
+        .id
+    };
+    let waits = async |id: Uuid| {
+        run(&runtime, t, async |tx| {
+            let withdrawal = serde_json::to_value(withdrawals::get(tx, id).await?).unwrap();
+            let filter = orders::OrderFilter::default();
+            let (listed, _) = orders::admin_list(tx, &filter, None, 50).await?;
+            let row = listed.into_iter().find(|o| o.order.id == order).unwrap();
+            let row = serde_json::to_value(row).unwrap();
+            Ok((
+                withdrawal["to_refund"].clone(),
+                row["return_to_refund"].clone(),
+            ))
+        })
+        .await
+        .unwrap()
+    };
+
+    let proven = declare(0).await;
+    assert_eq!(waits(proven).await, (false.into(), false.into()));
+    run(&runtime, t, async |tx| {
+        withdrawals::record_proof(tx, ACTOR, proven).await
+    })
+    .await
+    .unwrap();
+    assert_eq!(waits(proven).await, (true.into(), true.into()));
+    let refund = async |id: Uuid| {
+        let urls = PublicUrls::default();
+        withdrawals::refund(&runtime, &settings().payments, &urls, t, ACTOR, id)
+            .await
+            .unwrap();
+    };
+    refund(proven).await;
+    assert_eq!(waits(proven).await, (false.into(), false.into()));
+
+    let received = declare(1).await;
+    assert_eq!(waits(received).await, (false.into(), false.into()));
+    run(&runtime, t, async |tx| {
+        withdrawals::receive(tx, ACTOR, received).await
+    })
+    .await
+    .unwrap();
+    assert_eq!(waits(received).await, (true.into(), true.into()));
+
+    refund(received).await;
+    assert_eq!(waits(received).await, (false.into(), false.into()));
+}
+
+#[sqlx::test(migrations = "../../migrations")]
 async fn the_withdrawal_list_names_the_amount_each_refund_will_return(db: PgPool) {
     let runtime = testkit::runtime_pool(&db, 4).await;
     let s = setup(&runtime, "withdrawal-amounts").await;

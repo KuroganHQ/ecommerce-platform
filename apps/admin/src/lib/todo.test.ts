@@ -5,7 +5,7 @@ import { en } from "../i18n/en.ts";
 import { pluralForm } from "../i18n/plural.ts";
 import { sk } from "../i18n/sk.ts";
 import { type Access, canOpen } from "./nav.ts";
-import { todoRows } from "./todo.ts";
+import { greeting, todoRows, waitingCounts } from "./todo.ts";
 
 const staff: Access = { role: "staff", superadmin: false };
 const waiting = {
@@ -46,6 +46,40 @@ describe("what waits for staff", () => {
 
   it("leaves out pages the person may not open", () => {
     expect(todoRows(waiting, { role: undefined, superadmin: false })).toEqual([]);
+  });
+});
+
+describe("the counts in the menu", () => {
+  const rows = todoRows(waiting, staff);
+
+  it("a page counts its own waiting work, a section everything inside it", () => {
+    const counts = waitingCounts(rows);
+    expect(counts.page("/orders")).toBe(3);
+    expect(counts.page("/withdrawals")).toBe(2);
+    expect(counts.section("orders")).toBe(6);
+    expect(counts.section("marketing")).toBe(5);
+  });
+
+  it("nothing waiting is no count", () => {
+    const counts = waitingCounts(rows);
+    expect(counts.page("/products")).toBe(0);
+    expect(counts.section("products")).toBe(0);
+    expect(waitingCounts([]).section("orders")).toBe(0);
+  });
+});
+
+describe("the greeting", () => {
+  it("names the orders to ship first", () => {
+    expect(greeting(todoRows(waiting, staff))).toEqual({ text: "home.greetOrders", count: 3 });
+  });
+
+  it("else says how many things wait", () => {
+    const noOrders = todoRows({ ...waiting, orders_to_ship: 0 }, staff);
+    expect(greeting(noOrders)).toEqual({ text: "home.greetOther", count: 8 });
+  });
+
+  it("has no count when nothing waits", () => {
+    expect(greeting([])).toBeUndefined();
   });
 });
 

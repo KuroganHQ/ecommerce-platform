@@ -57,10 +57,11 @@ export function AssistantToggle() {
     <Button
       id={TOGGLE_ID}
       icon="flow-ai"
+      class="@max-4xl:w-control @max-4xl:px-0"
       aria-expanded={panelOpen()}
       onClick={() => (panelOpen() ? closeAssistant() : openAssistant())}
     >
-      <span class="max-sm:sr-only">{t("assistant.title")}</span>
+      <span class="@max-4xl:sr-only">{t("assistant.title")}</span>
     </Button>
   );
 }
@@ -82,7 +83,7 @@ export function AssistantPanel() {
             })
           }
           aria-labelledby="assistant-h"
-          class="sticky top-0 h-dvh w-95 shrink-0 py-2 pr-2"
+          class="sticky top-0 h-dvh w-95 shrink-0 py-4 pr-4"
         >
           <div class="flex h-full flex-col overflow-hidden rounded-lg border border-border bg-background">
             <Panel

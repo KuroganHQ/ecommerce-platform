@@ -28,19 +28,20 @@ interface Hit {
 
 const isMac = /Mac|iPhone|iPad/.test(navigator.platform);
 
-export function SearchButton(props: { onClick: () => void }) {
+export function SearchButton(props: { ref: (el: HTMLButtonElement) => void; onClick: () => void }) {
   return (
     <button
+      ref={props.ref}
       type="button"
       aria-keyshortcuts="Control+K Meta+K"
-      class="flex h-control w-full items-center gap-2 rounded-md border border-border-strong bg-background px-2 text-sm text-muted-foreground hover:bg-subtle"
+      class="flex h-control w-full items-center gap-2.5 rounded-md border border-border-strong bg-background px-3 text-sm text-muted-foreground hover:border-input"
       onClick={() => props.onClick()}
     >
       <Icon name="search" />
-      {t("search.title")}
+      <span class="truncate">{t("search.open")}</span>
       <span
         aria-hidden="true"
-        class="ml-auto rounded-sm border border-border px-1.5 font-sans text-xs"
+        class="ml-auto rounded-sm bg-neutral-50 px-1.5 py-0.5 text-xs whitespace-nowrap @max-2xl:hidden"
       >
         {isMac ? "⌘ K" : "Ctrl K"}
       </span>
@@ -151,7 +152,7 @@ function SearchPanel(props: { onClose: () => void; onPick: () => void }) {
 
   return (
     <>
-      <div class="-mx-4 flex items-center gap-2 border-b border-border px-4 pb-2">
+      <div class="-mx-5 -mt-2 flex items-center gap-2.5 border-b border-border px-5 py-2 sm:-mx-6 sm:px-6">
         <Icon name="search" class="text-muted-foreground" />
         <input
           type="text"
@@ -203,7 +204,7 @@ function SearchPanel(props: { onClose: () => void; onPick: () => void }) {
                       role="option"
                       tabindex="-1"
                       aria-selected={hit.href === active()}
-                      class="flex min-h-9 items-center gap-4 rounded-md px-2 text-sm text-foreground aria-selected:bg-muted"
+                      class="flex min-h-control items-center gap-4 rounded-md px-2 text-sm text-foreground aria-selected:bg-selected"
                       onMouseMove={() => setPicked(hit.href)}
                       onMouseDown={(e) => e.preventDefault()}
                       onClick={() => props.onPick()}
@@ -226,7 +227,7 @@ function SearchPanel(props: { onClose: () => void; onPick: () => void }) {
                 role="option"
                 tabindex="-1"
                 aria-selected={active() === ASK}
-                class="flex min-h-9 items-center gap-2 rounded-md px-2 text-left text-sm text-foreground aria-selected:bg-muted"
+                class="flex min-h-control items-center gap-2 rounded-md px-2 text-left text-sm text-foreground aria-selected:bg-selected"
                 onMouseMove={() => setPicked(ASK)}
                 onMouseDown={(e) => e.preventDefault()}
                 onClick={() => {
