@@ -25,6 +25,7 @@ export const TILE_SIZES = inVariant("home", {
   panels:
     "(min-width: 80rem) 11.5rem, (min-width: 48rem) calc(16.6vw - 1.75rem), calc(33.3vw - 1.2rem)",
   editorial: "(min-width: 96rem) 22.6rem, (min-width: 48rem) calc(25vw - 1.4rem), calc(50vw - 1px)",
+  shelves: "4rem",
 });
 
 /** Home hero photo: full card width on phones, 6/12 of the card from 48rem, 5/12 from 64rem. */
@@ -32,11 +33,13 @@ export const HERO_SIZES = inVariant("home", {
   panels:
     "(min-width: 80rem) 32rem, (min-width: 64rem) calc(41.7vw - 1.25rem), (min-width: 48rem) calc(50vw - 1.5rem), calc(100vw - 2rem)",
   editorial: "(min-width: 48rem) 50vw, calc(100vw - 1px)",
+  shelves: "(min-width: 80rem) 28rem, (min-width: 48rem) 36vw, 38vw",
 });
 
 export const TEXT_PICTURE_SIZES = inVariant("home", {
   panels: "(min-width: 80rem) 38.5rem, (min-width: 48rem) calc(50vw - 1.5rem), calc(100vw - 2rem)",
   editorial: "(min-width: 48rem) 50vw, calc(100vw - 1px)",
+  shelves: "(min-width: 80rem) 38.5rem, (min-width: 48rem) calc(50vw - 1.5rem), calc(100vw - 2rem)",
 });
 
 /** Home lead-category card photo: 2/5 of the card (half the container from 48rem). */
@@ -44,6 +47,7 @@ export const PROMO_SIZES = inVariant("home", {
   panels: "(min-width: 80rem) 13rem, (min-width: 48rem) calc(20vw - 3rem), calc(40vw - 2.5rem)",
   editorial:
     "(min-width: 96rem) 45.75rem, (min-width: 48rem) calc(50vw - 2.25rem), calc(100vw - 1px)",
+  shelves: "6rem",
 });
 
 /** Home side-category card photos (the two next to the lead card): 6rem, 8rem from 48rem. */
@@ -56,6 +60,8 @@ export const CAROUSEL_SIZES = inVariant("home", {
     "(min-width: 80rem) 18.125rem, (min-width: 48rem) calc(25vw - 1.875rem), min(68vw, 18rem)",
   editorial:
     "(min-width: 96rem) 30.4rem, (min-width: 48rem) calc(33.3vw - 1.7rem), min(66vw, 20rem)",
+  shelves:
+    "(min-width: 80rem) 13.6rem, (min-width: 64rem) calc(20vw - 2.2rem), (min-width: 48rem) calc(25vw - 2rem), calc(44vw - 1rem)",
 });
 
 /** Home category spotlight: the lead product spans 2 of 4 columns (all 2 on phones). */
@@ -64,6 +70,8 @@ export const SPOTLIGHT_SIZES = inVariant("home", {
     "(min-width: 80rem) 37.75rem, (min-width: 48rem) calc(50vw - 2.25rem), calc(100vw - 2rem)",
   editorial:
     "(min-width: 96rem) 61rem, (min-width: 48rem) calc(66.7vw - 2.9rem), calc(100vw - 1px)",
+  shelves:
+    "(min-width: 80rem) 13.6rem, (min-width: 64rem) calc(20vw - 2.2rem), (min-width: 48rem) calc(33vw - 2.2rem), calc(50vw - 2.3rem)",
 });
 
 /** Home category spotlight, the other cards: 4 columns from 48rem, 2 on phones. */
@@ -72,6 +80,8 @@ export const SPOTLIGHT_CARD_SIZES = inVariant("home", {
     "(min-width: 80rem) 18.125rem, (min-width: 48rem) calc(25vw - 1.875rem), calc(50vw - 1.375rem)",
   editorial:
     "(min-width: 96rem) 30.4rem, (min-width: 48rem) calc(33.3vw - 1.7rem), calc(50vw - 1px)",
+  shelves:
+    "(min-width: 80rem) 13.6rem, (min-width: 64rem) calc(20vw - 2.2rem), (min-width: 48rem) calc(33vw - 2.2rem), calc(50vw - 2.3rem)",
 });
 
 /** Home blog teasers: 3 columns from 48rem. */
@@ -89,6 +99,7 @@ export const firstPhotoSizes = (count: number) =>
   inVariant("gallery", {
     strip: GALLERY_SIZES,
     stack: count % 2 === 1 ? STACK_SIZES : STACK_HALF_SIZES,
+    rail: GALLERY_SIZES,
   });
 
 /**
@@ -121,4 +132,6 @@ export const LISTING_SIZES = inVariant("listing", {
   sidebar:
     "(min-width: 80rem) 18rem, (min-width: 64rem) calc((100vw - 23.5rem) / 3), (min-width: 48rem) calc((100vw - 21rem) / 2), calc(50vw - 1.5rem)",
   wide: "(min-width: 96rem) 30.4rem, (min-width: 48rem) calc(33.3vw - 1.7rem), calc(50vw - 1px)",
+  dense:
+    "(min-width: 80rem) 13.5rem, (min-width: 64rem) calc(33vw - 7.9rem), (min-width: 48rem) calc(50vw - 11rem), (min-width: 40rem) calc(50vw - 2.4rem), 8rem",
 });

@@ -14,6 +14,8 @@ export interface FacetLook {
   list: string;
   facet: string;
   values: string;
+  /** Every filter is open and cannot be closed. */
+  open?: boolean;
 }
 
 /** The chosen filter values and the address of the listing without them. */

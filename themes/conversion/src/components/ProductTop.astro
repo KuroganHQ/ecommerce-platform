@@ -1,11 +1,12 @@
 ---
 import type { ProductTopProps } from "../lib/gallery";
 import { variants } from "../lib/theme";
+import Rail from "../variants/gallery/rail.astro";
 import Stack from "../variants/gallery/stack.astro";
 import Strip from "../variants/gallery/strip.astro";
 
 type Props = ProductTopProps;
-const ProductTop = { strip: Strip, stack: Stack }[variants.gallery];
+const ProductTop = { strip: Strip, stack: Stack, rail: Rail }[variants.gallery];
 ---
 
 <ProductTop {...Astro.props}>

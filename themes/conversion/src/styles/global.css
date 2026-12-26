@@ -517,6 +517,45 @@
   }
 }
 
+@utility photo-rail {
+  & section {
+    border: 1px solid var(--color-border);
+    background: var(--color-card);
+  }
+  & section > img {
+    aspect-ratio: 1;
+    object-fit: contain;
+  }
+  & astro-island > div > ul {
+    display: flex;
+    gap: 0.5rem;
+  }
+  & ul button {
+    width: 3.5rem;
+    border: 1px solid var(--color-border);
+    background: var(--color-card);
+  }
+  & ul button > * {
+    aspect-ratio: 1;
+    object-fit: contain;
+  }
+  @media (width >= 48rem) {
+    & astro-island > div {
+      flex-direction: row-reverse;
+    }
+    & astro-island > div > div {
+      flex: 1;
+      min-width: 0;
+    }
+    & astro-island > div > ul {
+      flex-direction: column;
+      flex-shrink: 0;
+      max-height: 34rem;
+      overflow: hidden auto;
+    }
+  }
+}
+
 /* Cart count bump when an item lands (the family's signature confirmation). */
 @keyframes bump {
   40% {

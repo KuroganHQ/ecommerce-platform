@@ -1,0 +1,52 @@
+---
+import type { ShopModel } from "@platform/storefront-sdk/types";
+import CartButton from "../../components/CartButton.astro";
+import Icon from "../../components/Icon.astro";
+import Logo from "../../components/Logo.astro";
+import NavDrawer from "../../components/NavDrawer.astro";
+import TrustStrip from "../../components/TrustStrip.astro";
+import SearchBox from "../../islands/SearchBox";
+import { i18n } from "../../lib/i18n";
+
+interface Props {
+  shop: ShopModel;
+  q?: string;
+}
+const { shop, q } = Astro.props;
+const { t, pick } = i18n(shop);
+const path = Astro.url.pathname;
+const current = (h: string) => path === h || path.startsWith(`${h}/`);
+---
+
+<header class="sticky -top-14 z-30 bg-card md:top-0 md:border-b md:border-border">
+  <div class="container-shop flex flex-wrap items-center gap-x-1 md:h-[4.5rem] md:flex-nowrap md:gap-x-5">
+    <button type="button" popovertarget="nav-drawer" class="-ml-2 grid size-11 shrink-0 place-items-center rounded-md hover:bg-muted">
+      <Icon name="menu" class="size-6" />
+      <span class="sr-only">{t("nav.menu")}</span>
+    </button>
+    <div class="flex h-14 min-w-0 items-center">
+      <Logo shop={shop} class="max-w-[48vw] truncate text-2xl md:max-w-none md:text-[1.75rem]" />
+    </div>
+    <div class="-mx-4 order-last w-[calc(100%+2rem)] bg-panel px-4 py-2 md:order-none md:mx-0 md:w-auto md:flex-1 md:bg-transparent md:p-0 [&_button[type=submit]]:rounded-l-none [&_button[type=submit]]:rounded-r-md [&_button[type=submit]]:text-identity-ink md:[&_button[type=submit]]:bg-identity md:[&_button[type=submit]]:text-card [&_input]:bg-card [&_input]:pr-14 [&_input]:pl-4">
+      <SearchBox client:idle q={q} base={shop.base_path} labels={pick(["search.label", "search.placeholder", "search.all_results", "nav.categories", "search.products"])} />
+    </div>
+    <div class="ml-auto flex shrink-0 items-center gap-1 md:ml-0">
+      <a href={`${shop.account_url}/account`} class="grid size-11 place-items-center rounded-md hover:bg-muted lg:flex lg:w-auto lg:gap-2 lg:px-3 lg:text-sm lg:font-semibold">
+        <Icon name="user" class="size-6 lg:size-5" />
+        <span class="sr-only lg:not-sr-only">{t("nav.account")}</span>
+      </a>
+      <CartButton shop={shop} />
+    </div>
+  </div>
+</header>
+<nav aria-label={t("nav.main")} class="hidden bg-panel text-card [--focus-ring:var(--color-card)] md:block">
+  <div class="container-shop">
+    <ul class="-ml-4 flex overflow-x-auto [scrollbar-width:none]">
+      {shop.menus.main.map((item) => <li class="shrink-0"><a href={item.href} aria-current={current(item.href) ? "page" : undefined} class="flex h-11 items-center px-4 font-semibold -outline-offset-2 hover:bg-panel-raised aria-[current=page]:bg-panel-raised">{item.label}</a></li>)}
+    </ul>
+  </div>
+</nav>
+
+<TrustStrip shop={shop} />
+
+<NavDrawer shop={shop} />

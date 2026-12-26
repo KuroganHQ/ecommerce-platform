@@ -1,0 +1,41 @@
+---
+import { imageAttrs } from "@platform/storefront-sdk/format";
+import Icon from "../../../components/Icon.astro";
+import SectionHeading from "../../../components/SectionHeading.astro";
+import { i18n } from "../../../lib/i18n";
+import { PROMO_SIZES, TILE_SIZES } from "../../../lib/images";
+import type { SectionProps } from "../../../lib/sections";
+
+const { section, shop, holdsLargestImage } = Astro.props as SectionProps<"categories">;
+const { layout, title, tiles, product_count: count } = section;
+const { t, tn } = i18n(shop);
+const headingId = `${section.id}-title`;
+const label = title ? { "aria-labelledby": headingId } : { "aria-label": t("home.categories") };
+const large = layout === "large";
+const List = large ? "div" : "nav";
+---
+
+{
+  tiles.length > 0 && (
+    <section id={section.id} {...label} class="container-shop mt-8 md:mt-12">
+      {title && <SectionHeading id={headingId} title={title} />}
+      <List aria-label={large ? undefined : t("home.categories")}>
+        <ul class:list={["grid gap-2 md:gap-3", large ? "md:grid-cols-2" : "grid-cols-2 md:grid-cols-3 lg:grid-cols-4"]}>
+          {tiles.map((c, i) => (
+            <li class="flex">
+              <a href={c.href} class="group flex w-full items-center gap-3 rounded-lg border border-border bg-card p-2 hover:border-input">
+                {c.image && <img {...imageAttrs(c.image, { sizes: large ? PROMO_SIZES : TILE_SIZES, width: 96, priority: large && holdsLargestImage && i === 0 })} class:list={["shrink-0 rounded-md bg-muted object-cover", large ? "size-24" : "size-14 md:size-16"]} />}
+                <span class="grid min-w-0 flex-1 gap-0.5">
+                  <span class:list={["font-bold leading-tight group-hover:underline", large ? "text-xl md:text-2xl" : "text-base md:text-lg"]}>{c.label}</span>
+                  {large && i === 0 && count ? <span class="text-sm text-muted-foreground">{tn("listing.count", count)}</span> : null}
+                  {large && <span class="text-[0.9375rem] font-semibold text-identity-ink">{t("home.view_all")}</span>}
+                </span>
+                {large && <Icon name="chevronRight" class="mr-2 size-5 text-subtle" />}
+              </a>
+            </li>
+          ))}
+        </ul>
+      </List>
+    </section>
+  )
+}
