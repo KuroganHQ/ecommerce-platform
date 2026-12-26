@@ -1,0 +1,65 @@
+import type { CheckoutView } from "@platform/storefront-sdk/types";
+import { renderToString } from "solid-js/web";
+import { expect, test } from "vitest";
+import sk from "../../../../crates/commerce/src/storefront/messages/sk.json";
+import CheckoutForm from "./CheckoutForm";
+
+const eur = (amount_minor: number) => ({
+  amount_minor,
+  currency: "EUR" as const,
+  formatted: `${(amount_minor / 100).toFixed(2).replace(".", ",")} €`,
+});
+
+const VIEW = {
+  cart: { version: 3, currency: "EUR", coupon: null, item_count: 2, lines: [] },
+  ship_to_countries: ["SK"],
+  shipping_methods: [],
+  payment_methods: [],
+  vat_decision: { treatment: "standard", reason: "consumer", vies: null },
+  totals: {
+    subtotal: eur(1040),
+    discount: eur(0),
+    shipping: eur(290),
+    payment_fee: eur(0),
+    vat: [],
+    vat_total: eur(0),
+    total: eur(1330),
+  },
+  legal: { terms_url: "/t", withdrawal_url: "/w", privacy_url: "/p", text_version: "1" },
+  missing: [],
+} as unknown as CheckoutView;
+
+const shown = (change: object = {}) =>
+  renderToString(() =>
+    CheckoutForm({
+      m: sk,
+      locale: "sk",
+      shopUrl: "/",
+      mode: "isolated",
+      initial: { ...VIEW, ...change },
+    }),
+  );
+
+const discount = (html: string) =>
+  html.match(/<details[^>]*>(?:(?!<\/details>).)*Mám zľavový kód.*?<\/details>/s)?.[0] ?? "";
+
+test("the discount code stays folded until there is one", () => {
+  const html = discount(shown());
+  expect(html).toContain("Uplatniť");
+  expect(html).not.toMatch(/^<details[^>]* open/);
+});
+
+test("an applied code is open and can be removed", () => {
+  const coupon = { code: "VITAJTE10", applied: true, reason: null };
+  const html = discount(shown({ cart: { ...VIEW.cart, coupon } }));
+  expect(html).toMatch(/^<details[^>]* open/);
+  expect(html).toContain("VITAJTE10");
+  expect(html).toContain('aria-label="Odstrániť kód VITAJTE10"');
+});
+
+test("a code that stopped working says why", () => {
+  const coupon = { code: "LETO", applied: false, reason: "coupon_expired" };
+  expect(discount(shown({ cart: { ...VIEW.cart, coupon } }))).toContain(
+    "Platnosť tohto kódu sa už skončila.",
+  );
+});

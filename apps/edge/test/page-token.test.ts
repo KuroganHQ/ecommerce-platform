@@ -209,7 +209,7 @@ describe("the same-origin checkout API takes the page token of the request's own
     expect(read?.headers["x-shop-origin"]).toBe(FRESH);
     expect(read?.headers["x-customer-session"]).toBeUndefined();
 
-    for (const op of ["shipping", "payment"]) {
+    for (const op of ["shipping", "payment", "coupon"]) {
       const body = JSON.stringify({ op });
       const put = await call(
         gw,

@@ -19656,7 +19656,7 @@
         "tags": [
           "storefront"
         ],
-        "summary": "Applies a coupon (one per cart; replaces an earlier one). `422` with the coupon's reason\n(`coupon_not_found`, `coupon_min_subtotal`, ...) when it does not apply.",
+        "summary": "Applies a coupon (one per cart; replaces an earlier one). `422` with the coupon's reason\n(`coupon_not_found`, `coupon_min_subtotal`, ...) when it does not apply; the reason of an\nunpublished coupon is always `coupon_not_found`.",
         "operationId": "apply_coupon",
         "parameters": [
           {
@@ -19721,6 +19721,16 @@
             }
           },
           "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "rate_limited",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -20374,6 +20384,98 @@
           },
           "422": {
             "description": "invalid_email | invalid_phone",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/storefront/v1/checkout/coupon": {
+      "put": {
+        "tags": [
+          "storefront"
+        ],
+        "summary": "Enters a discount code (one per cart; replaces an earlier one) or removes it. The refusal of\nan unpublished coupon is always `coupon_not_found`.",
+        "operationId": "put_coupon",
+        "parameters": [
+          {
+            "name": "X-Storefront-Token",
+            "in": "header",
+            "description": "The tenant's public storefront token.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Market",
+            "in": "header",
+            "description": "Market id resolved from the shop host by the edge.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "X-Locale",
+            "in": "header",
+            "description": "Locale hint (one of the market's locales).",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "X-Cart-Token",
+            "in": "header",
+            "description": "Cart capability from the `cart` cookie (shop) or `__Host-cart` (checkout origin).",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CouponChange"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CheckoutView"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "coupon_not_found | coupon_expired | coupon_not_started | coupon_exhausted | coupon_min_subtotal | coupon_currency_mismatch",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "rate_limited",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -32268,7 +32370,7 @@
               "string",
               "null"
             ],
-            "description": "Why not (`coupon_min_subtotal`, `coupon_not_active`, ...)."
+            "description": "Why not (`coupon_min_subtotal`, `coupon_expired`, ...)."
           }
         }
       },
@@ -34158,6 +34260,19 @@
             "format": "int32"
           }
         }
+      },
+      "CouponChange": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The code the customer typed; `null` removes the applied one."
+          }
+        },
+        "additionalProperties": false
       },
       "CouponCode": {
         "type": "object",

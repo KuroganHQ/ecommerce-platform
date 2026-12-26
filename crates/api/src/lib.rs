@@ -107,6 +107,8 @@ pub struct AppState {
     pub ads: Option<commerce::adtracking::AdTracking>,
     /// Storefront API rate limits (§8.1).
     pub rate_limit: Arc<rate_limit::StorefrontLimiter>,
+    /// Discount codes entered in the cart or checkout, on top of `rate_limit`.
+    pub coupon_codes: Arc<rate_limit::StorefrontLimiter>,
     /// The SES/SNS bounce endpoint; `None` (no `MAIL_EVENTS_SECRET`) = it answers 404.
     pub mail_events: Option<MailEvents>,
     /// WP23: preview tokens + per-tenant `ASTRO_KEY` (`THEME_SECRET`); `None` = theme builder
