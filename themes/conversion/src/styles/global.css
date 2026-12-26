@@ -118,7 +118,7 @@
   h1,
   h2 {
     font-family: var(--font-display);
-    font-weight: 700;
+    font-weight: var(--heading-weight, 700);
     letter-spacing: var(--heading-tracking, -0.015em);
     line-height: 1.12;
     text-wrap: balance;
@@ -175,6 +175,7 @@
   font-weight: var(--price-weight, 700);
   font-variant-numeric: tabular-nums;
   letter-spacing: -0.01em;
+  overflow-wrap: normal;
 }
 
 /* Uppercase micro-label (section eyebrows). 12px is the floor and only here, always bold. */

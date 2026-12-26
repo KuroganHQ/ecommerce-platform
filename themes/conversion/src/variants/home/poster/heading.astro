@@ -1,0 +1,14 @@
+---
+import type { HeadingProps } from "../../../lib/sections";
+
+type Props = HeadingProps;
+const { id, title, subtitle, link } = Astro.props;
+---
+
+<div class="mb-5 flex flex-wrap items-end justify-between gap-x-8 gap-y-1 border-t border-border pt-5 md:mb-8 md:pt-6">
+  <div>
+    <h2 id={id} class="text-[1.875rem] md:text-[2.75rem]">{title}</h2>
+    {subtitle && <p class="mt-1 text-muted-foreground">{subtitle}</p>}
+  </div>
+  {link && <a href={link.href} class="inline-flex min-h-11 items-center font-semibold underline underline-offset-8 hover:decoration-2">{link.label}</a>}
+</div>

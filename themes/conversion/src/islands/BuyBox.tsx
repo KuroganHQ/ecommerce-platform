@@ -265,7 +265,9 @@ export default function BuyBox(props: Props) {
       >
         {/* Price and choice only: a struck reference here would need its Omnibus line too. */}
         <div class="min-w-0 flex-1 leading-tight">
-          <p class="price text-xl">{variant()?.price.formatted ?? first?.price.formatted}</p>
+          <p class="price text-[min(1.25rem,5.6vw)] leading-7">
+            {variant()?.price.formatted ?? first?.price.formatted}
+          </p>
           <p class="truncate text-[13px] text-muted-foreground">
             {[
               props.options.map(valueName).filter(Boolean).join(" / "),

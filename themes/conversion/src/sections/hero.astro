@@ -2,9 +2,12 @@
 import { variants } from "../lib/theme";
 import Editorial from "../variants/home/editorial/hero.astro";
 import Panels from "../variants/home/panels/hero.astro";
+import Poster from "../variants/home/poster/hero.astro";
 import Shelves from "../variants/home/shelves/hero.astro";
 
-const Hero = { panels: Panels, editorial: Editorial, shelves: Shelves }[variants.home];
+const Hero = { panels: Panels, editorial: Editorial, shelves: Shelves, poster: Poster }[
+  variants.home
+];
 ---
 
 <Hero {...Astro.props} />

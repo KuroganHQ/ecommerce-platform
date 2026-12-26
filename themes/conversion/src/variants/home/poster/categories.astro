@@ -1,0 +1,42 @@
+---
+import { imageAttrs } from "@platform/storefront-sdk/format";
+import Icon from "../../../components/Icon.astro";
+import SectionHeading from "../../../components/SectionHeading.astro";
+import { i18n } from "../../../lib/i18n";
+import { PROMO_LAST_SIZES, PROMO_SIZES, TILE_SIZES } from "../../../lib/images";
+import type { SectionProps } from "../../../lib/sections";
+
+const { section, shop, holdsLargestImage } = Astro.props as SectionProps<"categories">;
+const { layout, title, tiles, product_count: count } = section;
+const { t, tn } = i18n(shop);
+const headingId = `${section.id}-title`;
+const label = title ? { "aria-labelledby": headingId } : { "aria-label": t("home.categories") };
+const large = layout === "large";
+const List = large ? "div" : "nav";
+---
+
+{
+  tiles.length > 0 && (
+    <section id={section.id} {...label} class="mx-auto mt-10 w-full max-w-[96rem] px-4 md:mt-20 md:px-8">
+      {title && <SectionHeading id={headingId} title={title} />}
+      <List aria-label={large ? undefined : t("home.categories")}>
+        <ul class:list={["grid gap-3 md:gap-4", large ? [tiles.length > 1 && "md:grid-cols-2", tiles.length > 2 && "lg:grid-cols-3"] : "grid-cols-2 md:grid-cols-3"]}>
+          {tiles.map((c, i) => (
+            <li class:list={[large && "md:max-lg:last:odd:col-span-2 md:max-lg:last:odd:[&>a]:aspect-video"]}>
+              <a href={c.href} class:list={["group relative block overflow-hidden rounded-lg bg-muted", large ? "aspect-[4/3] md:aspect-[4/5]" : "aspect-[4/3]"]}>
+                {c.image && <img {...imageAttrs(c.image, { sizes: !large ? TILE_SIZES : i === 2 ? PROMO_LAST_SIZES : PROMO_SIZES, width: 480, priority: large && holdsLargestImage && i === 0 })} class="size-full object-cover transition-transform duration-700 group-hover:scale-[1.03]" />}
+                <span class:list={["absolute bottom-0 left-0 flex max-w-full items-center gap-3 rounded-tr-lg bg-card", large ? "px-5 py-4" : "px-3 py-2.5 md:px-4"]}>
+                  <span class="grid min-w-0">
+                    <span class:list={["font-display leading-tight group-hover:underline", large ? "text-2xl md:text-[1.75rem]" : "text-base md:text-xl"]}>{c.label}</span>
+                    {large && i === 0 && count ? <span class="mt-0.5 text-[0.9375rem] text-muted-foreground">{tn("listing.count", count)}</span> : null}
+                  </span>
+                  <Icon name="arrowRight" class={large ? "size-5" : "size-4 max-md:hidden"} />
+                </span>
+              </a>
+            </li>
+          ))}
+        </ul>
+      </List>
+    </section>
+  )
+}

@@ -4,9 +4,10 @@ import { variants } from "../lib/theme";
 import Facts from "../variants/card/facts.astro";
 import Price from "../variants/card/price.astro";
 import Quiet from "../variants/card/quiet.astro";
+import Tag from "../variants/card/tag.astro";
 
 type Props = ComponentProps<typeof Price>;
-const ProductCard = { price: Price, quiet: Quiet, facts: Facts }[variants.card];
+const ProductCard = { price: Price, quiet: Quiet, facts: Facts, tag: Tag }[variants.card];
 ---
 
 <ProductCard {...Astro.props} />

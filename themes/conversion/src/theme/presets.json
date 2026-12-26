@@ -184,5 +184,212 @@
         "xl": "8px"
       }
     }
+  },
+  {
+    "key": "rosa",
+    "name": {
+      "cs": "Rosa",
+      "sk": "Rosa",
+      "en": "Rosa"
+    },
+    "audience": {
+      "cs": "Pro kosmetiku, drogerii a zdraví, kde rozhoduje jemnost a důvěra.",
+      "sk": "Pre kozmetiku, drogériu a zdravie, kde rozhoduje jemnosť a dôvera.",
+      "en": "For cosmetics, drugstores and health, where gentleness and trust decide."
+    },
+    "variants": {
+      "header": "centered",
+      "card": "quiet",
+      "gallery": "strip",
+      "home": "panels",
+      "listing": "sidebar"
+    },
+    "style": {
+      "button-font": "var(--font-sans)",
+      "price-font": "var(--font-sans)",
+      "price-weight": "600",
+      "heading-tracking": "-0.005em",
+      "hero-photo-inset": "2rem",
+      "hero-photo-radius": "16rem 16rem 2rem 2rem",
+      "heading-columns": "100%",
+      "heading-align": "center",
+      "hero-align": "center",
+      "card-ratio": "0.88",
+      "card-align": "center",
+      "badge-radius": "9999px",
+      "tile-radius": "9999px"
+    },
+    "tokens": {
+      "colors": {
+        "background": "#fff8f7",
+        "foreground": "#3a1a26",
+        "card": "#ffffff",
+        "muted": "#fbe6e4",
+        "border": "#f1d5d3",
+        "input": "#9a7880",
+        "muted-foreground": "#6b4752",
+        "subtle": "#735059",
+        "identity": "#5b1f36",
+        "identity-ink": "#8a2148",
+        "identity-wash": "#fdefee",
+        "panel": "#4c1a2d",
+        "panel-foreground": "#f9e9ea",
+        "panel-raised": "#672a40",
+        "panel-deep": "#37111f",
+        "buy": "#b02358",
+        "buy-hover": "#8f1a46",
+        "stock-in": "#22694a",
+        "stock-low": "#84501a",
+        "sale": "#b3261e",
+        "sale-wash": "#fdebe8",
+        "rating": "#a8611b",
+        "review-wash": "#ffffff",
+        "guarantee-wash": "#fdefee"
+      },
+      "fonts": {
+        "display": "Fraunces, \"Fraunces Fallback\", \"Times New Roman\", serif",
+        "sans": "system-ui, sans-serif"
+      },
+      "radius": {
+        "sm": "14px",
+        "md": "18px",
+        "lg": "26px",
+        "xl": "40px"
+      }
+    }
+  },
+  {
+    "key": "trh",
+    "name": {
+      "cs": "Trh",
+      "sk": "Trh",
+      "en": "Market"
+    },
+    "audience": {
+      "cs": "Pro potraviny, nápoje a farmářské obchody, s cenou za kilogram nebo litr hned u ceny.",
+      "sk": "Pre potraviny, nápoje a farmárske obchody, s cenou za kilogram alebo liter hneď pri cene.",
+      "en": "For food, drinks and farm shops, with the price per kilogram or litre right by the price."
+    },
+    "variants": {
+      "header": "search",
+      "card": "tag",
+      "gallery": "strip",
+      "home": "shelves",
+      "listing": "sidebar"
+    },
+    "style": {
+      "button-radius": "12px",
+      "heading-tracking": "-0.02em",
+      "hero-ground": "var(--color-identity-wash)",
+      "hero-text": "var(--color-muted-foreground)",
+      "hero-ink": "var(--color-identity-ink)",
+      "hero-on-ink": "var(--color-card)",
+      "hero-height": "19rem",
+      "tile-radius": "9999px"
+    },
+    "tokens": {
+      "colors": {
+        "background": "#fffdf4",
+        "foreground": "#1c2a17",
+        "card": "#ffffff",
+        "muted": "#f3f3e2",
+        "border": "#dfe3cc",
+        "input": "#7c8670",
+        "muted-foreground": "#4c5a43",
+        "subtle": "#57644e",
+        "identity": "#1f5b2c",
+        "identity-ink": "#1f5b2c",
+        "identity-wash": "#e6f2d8",
+        "panel": "#1c4f28",
+        "panel-foreground": "#edf5e4",
+        "panel-raised": "#26562f",
+        "panel-deep": "#133a1c",
+        "buy": "#2c7a2f",
+        "buy-hover": "#216324",
+        "stock-in": "#1f6b31",
+        "stock-low": "#875009",
+        "sale": "#b72a14",
+        "sale-wash": "#feeadb",
+        "rating": "#a86a00",
+        "review-wash": "#ffffff",
+        "guarantee-wash": "#e6f2d8"
+      },
+      "fonts": {
+        "display": "\"Bricolage Grotesque\", \"Bricolage Grotesque Fallback\", Arial, sans-serif",
+        "sans": "\"Bricolage Grotesque\", \"Bricolage Grotesque Fallback\", Arial, sans-serif"
+      },
+      "radius": {
+        "sm": "8px",
+        "md": "12px",
+        "lg": "16px",
+        "xl": "22px"
+      }
+    }
+  },
+  {
+    "key": "drevo",
+    "name": {
+      "cs": "Dřevo",
+      "sk": "Drevo",
+      "en": "Timber"
+    },
+    "audience": {
+      "cs": "Pro nábytek, bydlení a řemeslo, kde kus potřebuje velkou fotku a klid okolo.",
+      "sk": "Pre nábytok, bývanie a remeslo, kde kus potrebuje veľkú fotku a pokoj okolo.",
+      "en": "For furniture, homeware and craft, where a piece needs a large photo and calm around it."
+    },
+    "variants": {
+      "header": "centered",
+      "card": "quiet",
+      "gallery": "stack",
+      "home": "poster",
+      "listing": "wide"
+    },
+    "style": {
+      "button-radius": "2px",
+      "heading-weight": "500",
+      "heading-tracking": "-0.03em",
+      "price-weight": "500",
+      "card-ratio": "1.2",
+      "badge-radius": "2px"
+    },
+    "tokens": {
+      "colors": {
+        "background": "#f6f1e8",
+        "foreground": "#2b211a",
+        "card": "#fffdf9",
+        "muted": "#eae1d3",
+        "border": "#d9cdba",
+        "input": "#857663",
+        "muted-foreground": "#5e5045",
+        "subtle": "#655649",
+        "identity": "#3a2a1f",
+        "identity-ink": "#5c3d22",
+        "identity-wash": "#eee5d6",
+        "panel": "#3a2a1f",
+        "panel-foreground": "#f4ebdf",
+        "panel-raised": "#523d2f",
+        "panel-deep": "#291d15",
+        "buy": "#8c4a1d",
+        "buy-hover": "#713a14",
+        "stock-in": "#3b6432",
+        "stock-low": "#83500f",
+        "sale": "#a62b1c",
+        "sale-wash": "#f8e6dc",
+        "rating": "#96650f",
+        "review-wash": "#fffdf9",
+        "guarantee-wash": "#eee5d6"
+      },
+      "fonts": {
+        "display": "\"Hanken Grotesk\", \"Hanken Grotesk Fallback\", Arial, sans-serif",
+        "sans": "\"Hanken Grotesk\", \"Hanken Grotesk Fallback\", Arial, sans-serif"
+      },
+      "radius": {
+        "sm": "2px",
+        "md": "2px",
+        "lg": "2px",
+        "xl": "2px"
+      }
+    }
   }
 ]

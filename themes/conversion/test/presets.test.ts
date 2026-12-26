@@ -39,6 +39,7 @@ const cards = [
     price: money("1 192 Kč"),
     reference_price: money("1 341 Kč"),
     discount_percent: 11,
+    unit_price: { price: money("2 980 Kč"), unit: "kg" },
   }),
   card("Čepice", { stock: "out_of_stock", images: [] }),
 ];
@@ -73,6 +74,7 @@ pages["/shop"] = {
   legal_pages: [],
   messages: {
     "price.lowest_30_days_short": "Nejnižší cena za 30 dní: {price}",
+    "price.unit": "{price} / {unit}",
     "price.lowest_30_days": "Nejnižší cena za 30 dní před slevou: {price}",
     "product.out_of_stock": "Vyprodáno",
     "listing.empty": "V této kategorii zatím nic není.",
@@ -191,6 +193,11 @@ const order = (html: string, texts: string[]) => {
   expect(at).toEqual([...at].sort((a, b) => a - b));
 };
 
+test("no two presets lay the shop out the same", () => {
+  const layouts = presets.map((p) => Object.values(p.variants).join(" "));
+  expect(new Set(layouts).size).toBe(layouts.length);
+});
+
 describe.each(presets)("preset $key", (preset) => {
   beforeEach(() => {
     vi.resetModules();
@@ -224,6 +231,11 @@ describe.each(presets)("preset $key", (preset) => {
       expect(html).toContain(text);
     expect(html.match(/<img[^>]*fetchpriority="high"/g)).toHaveLength(1);
     expect(html).toContain('<section id="row"');
+  });
+
+  test("goods sold by weight show the price of a kilogram on the card", async () => {
+    const html = await main(await import("../src/pages/c/[...slug].astro"), "trika");
+    expect(html).toContain("2 980 Kč / kg");
   });
 
   test("a reduced card shows the lowest price of 30 days, a sold out one says so", async () => {

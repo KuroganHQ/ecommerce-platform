@@ -1,0 +1,40 @@
+---
+import CardPhotos from "../../components/CardPhotos.astro";
+import CardSwatches from "../../components/CardSwatches.astro";
+import StockLine from "../../components/StockLine.astro";
+import { type CardProps, reduction } from "../../lib/card";
+import { i18n, productHref } from "../../lib/i18n";
+
+type Props = CardProps;
+const { product: p, shop } = Astro.props;
+const { t } = i18n(shop);
+const { reduced, before } = reduction(p);
+---
+
+<article class="group relative flex w-full flex-col rounded-lg border border-border bg-card p-2 outline-identity hover:border-input has-[h3_a:focus-visible]:outline-2">
+  <div class="relative">
+    <CardPhotos {...Astro.props} photoRail={false} class="aspect-square bg-card! rounded-md! [&_img]:object-contain [&_ul]:top-1 [&_ul]:left-1 [&_li.bg-card]:bg-muted" />
+    {!p.images?.length && <span aria-hidden="true" class="absolute inset-0 grid place-items-center rounded-md bg-muted px-2 text-center text-lg font-bold text-subtle">{shop.name}</span>}
+  </div>
+  <div class="flex flex-1 flex-col gap-2 pt-2">
+    <div class:list={["rounded-md px-2.5 py-1.5", reduced ? "bg-sale-wash" : "bg-identity-wash"]}>
+      <p class="flex flex-wrap items-baseline justify-between gap-x-2">
+        {reduced && <span class="sr-only">{t("price.current")}:</span>}
+        <span class:list={["price text-xl leading-tight whitespace-nowrap", reduced && "text-sale"]}>{p.price_varies ? t("product.price_from", { price: p.price.formatted }) : p.price.formatted}</span>
+        {reduced && <s class="price text-sm font-medium whitespace-nowrap text-muted-foreground"><span class="sr-only">{t("price.original")}: </span>{before}</s>}
+      </p>
+      {p.unit_price && <p class="text-[0.8125rem] font-semibold tabular-nums">{t("price.unit", { price: p.unit_price.price.formatted, unit: p.unit_price.unit })}</p>}
+      {reduced && <p class="mt-0.5 text-[0.8125rem] leading-snug text-muted-foreground">{t("price.lowest_30_days_short", { price: before })}</p>}
+    </div>
+    <div class="flex flex-1 flex-col gap-1 px-1 pb-1">
+      <h3 class="text-[0.9375rem] leading-snug font-medium text-pretty">
+        <a href={productHref(shop, p.slug)} class="outline-none after:absolute after:inset-0 group-hover:underline">{p.name}</a>
+      </h3>
+      {p.brand && p.brand !== shop.name && <p class="text-[0.8125rem] text-muted-foreground">{p.brand}</p>}
+      <div class="mt-auto flex flex-wrap items-center justify-between gap-x-2 gap-y-1 pt-1">
+        <StockLine state={p.stock} label={t(`product.${p.stock}`)} />
+        <CardSwatches product={p} shop={shop} />
+      </div>
+    </div>
+  </div>
+</article>

@@ -55,11 +55,11 @@ const [lead, ...side] = tiles;
     <section id={section.id} {...label} class="container-shop mt-12 md:mt-20">
       {title && <SectionHeading id={headingId} title={title} />}
       <nav aria-label={t("home.categories")}>
-        <ul class="grid grid-cols-3 gap-3 md:grid-cols-6 md:gap-6">
+        <ul class="flex flex-wrap [justify-content:var(--heading-align,start)] gap-3 md:gap-6">
           {tiles.map((c) => (
-            <li>
-              <a href={c.href} class="group grid gap-3 font-semibold">
-                <span class="block aspect-square overflow-hidden rounded-lg bg-muted">
+            <li class="w-[calc((100%-1.5rem)/3)] md:w-[calc((100%-7.5rem)/6)]">
+              <a href={c.href} class="group grid gap-3 font-semibold [text-align:var(--heading-align,start)]">
+                <span class="block aspect-square overflow-hidden rounded-[var(--tile-radius,var(--radius-lg))] bg-muted">
                   {c.image && <img {...imageAttrs(c.image, { sizes: TILE_SIZES, width: 200 })} class="size-full object-cover transition-transform duration-500 group-hover:scale-[1.05]" />}
                 </span>
                 <span class="text-[0.9375rem] group-hover:underline md:text-base">{c.label}</span>
