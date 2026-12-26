@@ -45,8 +45,8 @@ export function PublishDialog(props: {
       return unwrap(api.POST("/admin/v1/themes/revisions/{id}/publish", at(id)));
     },
     onSuccess: async (r: Version) => {
-      props.onClose();
       await refresh();
+      props.onClose();
       props.onPublished?.(r);
       showToast({
         title: t("themes.published", { number: r.number }),
@@ -76,7 +76,7 @@ export function PublishDialog(props: {
   return (
     <ConfirmDialog
       open={Boolean(props.version)}
-      onOpenChange={(open) => !open && props.onClose()}
+      onOpenChange={(open) => !open && !publish.isPending && props.onClose()}
       title={title()}
       description={
         outdated()

@@ -365,6 +365,84 @@ test("a wish after a published edit starts from the live shop without its insigh
   await expect(chat(page).getByRole("article"), "what was said stays").toHaveCount(2);
 });
 
+test("a wish right after publishing waits until the shop is known again", async ({ page }) => {
+  const shop = await openChat(page, {
+    runs: [run(1, { insight_id: id("c", 3) })],
+    versions: [version(12), live()],
+  });
+  await chat(page).getByRole("button", { name: "Put it in the shop" }).click();
+  const question = page.getByRole("dialog");
+  let answer = () => {};
+  shop.slow = { versions: new Promise<void>((resolve) => (answer = resolve)) };
+  await question.getByRole("button", { name: "Put it in the shop" }).click();
+  await expect.poll(() => shop.sent).toHaveLength(2);
+  await page.waitForTimeout(300);
+  await page.keyboard.press("Escape");
+  const wish = async () => {
+    await chat(page).getByRole("textbox", { name: "Your wish" }).fill("Larger photos");
+    await chat(page).getByRole("button", { name: "Send" }).click();
+  };
+  const later = async () => {
+    await page.waitForTimeout(1000);
+    answer();
+  };
+  await Promise.all([wish(), later()]);
+  await expect.poll(() => shop.bodies["POST /themes/ai-runs"]).toEqual({ prompt: "Larger photos" });
+});
+
+test("a retry with a new picture goes on from its own wish, not from the newest", async ({
+  page,
+}) => {
+  const start = "POST /themes/ai-runs";
+  const pictures = [{ id: id("c", 9), name: "shop.png" }];
+  const shop = await openChat(page, {
+    runs: [run(2), failed(1, "ai_unavailable: 529", { pictures })],
+    versions: [version(13), version(12, { status: "failed" }), live()],
+    refuse: { [start]: { status: 422, code: "ai_picture_missing" } },
+  });
+  await chat(page)
+    .getByRole("article", { name: "Wish 1" })
+    .getByRole("button", { name: "Try again" })
+    .click();
+  await expect(chat(page).getByRole("alert").last()).toHaveText(/no longer stored/);
+  shop.refuse = {};
+  await chat(page).getByRole("button", { name: "Remove shop.png" }).click();
+  const picture = { name: "new.png", mimeType: "image/png", buffer: Buffer.from("x") };
+  await chat(page).getByLabel("Pictures (up to 3)").setInputFiles(picture);
+  await expect(chat(page).getByText("Goes on from wish 1")).toBeVisible();
+  shop.bodies = {};
+  await chat(page).getByRole("button", { name: "Send" }).click();
+  await expect
+    .poll(() => shop.bodies[start])
+    .toMatchObject({
+      prompt: "Wish 1",
+      continues_run_id: id("b", 1),
+      pictures: [{ name: "new.png" }],
+    });
+});
+
+test("a discard that ends late does not leave the conversation opened since", async ({ page }) => {
+  let done = () => {};
+  const old = run(9, { chain_id: id("b", 9), continues_run_id: null, revision_id: id("a", 14) });
+  await openChat(page, {
+    runs: [run(1), { ...old, created_at: at(-900) }],
+    versions: [version(14), version(12), live()],
+    slow: { discard: new Promise<void>((resolve) => (done = resolve)) },
+  });
+  await chat(page).getByRole("button", { name: "Discard" }).click();
+  await chat(page).getByRole("button", { name: "Earlier" }).click();
+  await chat(page)
+    .getByRole("button", { name: /^Wish 9/ })
+    .click();
+  await expect(shown(page).getByRole("heading")).toHaveText("Verzia 14");
+  const answered = page.waitForResponse(/\/discard$/);
+  done();
+  await answered;
+  await page.waitForTimeout(300);
+  await expect(chat(page).getByRole("article", { name: "Wish 9" })).toBeVisible();
+  await expect(shown(page).getByRole("heading")).toHaveText("Verzia 14");
+});
+
 test("a new conversation leads to the edit that still runs", async ({ page }) => {
   await openChat(page, { runs: [working()] });
   await chat(page).getByRole("button", { name: "New conversation" }).click();

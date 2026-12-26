@@ -12,6 +12,7 @@ export function Composer(props: {
   main: boolean;
   sending: boolean;
   waits: boolean;
+  from: number | undefined;
   error: unknown;
   onSend: () => void;
   ref: (el: HTMLFormElement) => void;
@@ -53,6 +54,13 @@ export function Composer(props: {
             </A>
           </Show>
         </Alert>
+      </Show>
+      <Show when={props.from}>
+        {(number) => (
+          <p class="text-xs text-muted-foreground">
+            {t("themes.chat.fromWish", { number: number() })}
+          </p>
+        )}
       </Show>
       <TextField
         label={t("themes.chat.wish")}

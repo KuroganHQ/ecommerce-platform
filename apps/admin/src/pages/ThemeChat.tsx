@@ -32,7 +32,6 @@ import { errorMessage, formatDateTime, t } from "../i18n/index.ts";
 import { api, type Schemas, tenantHeader, unwrap } from "../lib/api.ts";
 import { designRequest, setDesignRequest } from "../lib/assistant.ts";
 import { tenantKey, useMembership } from "../lib/me.ts";
-import { usePresence } from "../lib/presence.ts";
 import { useThemeAiRuns, useThemeVersions } from "../lib/queries.ts";
 import { conversation, type Problem } from "../lib/theme-chat.ts";
 import {
@@ -83,7 +82,7 @@ function Workspace(props: { versions: readonly Version[]; canEdit: boolean }) {
   const location = useLocation<{ aiPrompt?: unknown; insightId?: unknown }>();
   const direct = useDirectChange();
   const runs = useThemeAiRuns();
-  const presence = usePresence();
+  const { presence } = direct;
 
   const asked = location.state;
   const [insight, setInsight] = createSignal(
@@ -184,7 +183,18 @@ function Workspace(props: { versions: readonly Version[]; canEdit: boolean }) {
   };
 
   const goesOnFrom = () => (inShop() ? undefined : tip());
-  const started = async (run: Run, from: Run | undefined, here: () => boolean) => {
+  const earlierWish = () => {
+    const from = goesOnFrom();
+    if (!from || thread().at(-1)?.run.id === from.id) return undefined;
+    return steps().find((s) => s.run.id === from.id)?.number;
+  };
+  const started = async (
+    run: Run,
+    from: Run | undefined,
+    here: () => boolean,
+    waiting: "dropped" | "joined" = "joined",
+  ) => {
+    if (here()) direct.drop(waiting);
     await refresh();
     if (!here()) return;
     setInsight(undefined);
@@ -192,12 +202,19 @@ function Workspace(props: { versions: readonly Version[]; canEdit: boolean }) {
     setSaid((all) => [...all, (from ?? tip())?.chain_id, run.chain_id]);
     setPicked(run.id);
   };
+  let sorting: Draft | undefined;
+  const sort = (wish: Draft) => {
+    sorting = wish;
+    return direct.ask(wish.prompt).finally(() => {
+      if (sorting === wish) sorting = undefined;
+    });
+  };
   const send = createMutation(() => ({
     mutationFn: async ({ again, ...wish }: Draft & { again?: Run }) => {
       const here = presence();
       const from = again ?? goesOnFrom();
       const simple = !wish.pictures.length && !insight() && !from;
-      if (simple && (await direct.ask(wish.prompt)) !== "needs_edit") return;
+      if (simple && (await sort(wish)) !== "needs_edit") return;
       if (!here()) return;
       const waiting = again ? undefined : direct.proposed();
       const run = await startRun({
@@ -206,31 +223,40 @@ function Workspace(props: { versions: readonly Version[]; canEdit: boolean }) {
         continues_run_id: from?.id,
         insight_id: from ? undefined : insight(),
       });
-      direct.drop(again ? "dropped" : "joined");
-      await started(run, from, here);
+      await started(run, from, here, again ? "dropped" : "joined");
     },
     onMutate: ({ again }: Draft & { again?: Run }) => {
       setError(undefined);
       if (!again) setDraft(emptyDraft());
       return { here: presence() };
     },
-    onError: (e: unknown, { again: _, ...wish }: Draft & { again?: Run }, context) => {
+    onError: (e: unknown, { again, ...wish }: Draft & { again?: Run }, context) => {
       if (!context?.here()) return;
       setError(() => e);
-      setDraft((now) => (now.prompt ? now : wish));
+      if (!draft().prompt) {
+        setDraft(wish);
+        if (again) setPicked(again.id);
+      }
       void refresh();
     },
   }));
+  const sending = () => send.isPending && send.context?.here() !== false;
+  const begin = () => {
+    setError(undefined);
+    return { here: presence() };
+  };
+  const fail = (e: unknown, _: unknown, context: ReturnType<typeof begin> | undefined) => {
+    if (context?.here()) setError(() => e);
+  };
   const full = createMutation(() => ({
     mutationFn: async (prompt: string) => {
       const here = presence();
       const from = goesOnFrom();
       const run = await startRun({ prompt, continues_run_id: from?.id });
-      direct.drop("joined");
       await started(run, from, here);
     },
-    onMutate: () => setError(undefined),
-    onError: (e: unknown) => setError(() => e),
+    onMutate: begin,
+    onError: fail,
   }));
   const instead = () => {
     const waiting = direct.proposed();
@@ -246,15 +272,15 @@ function Workspace(props: { versions: readonly Version[]; canEdit: boolean }) {
           : api.POST("/admin/v1/themes/ai-runs/{id}/discard", at),
       );
     },
-    onMutate: () => setError(undefined),
-    onSuccess: async (run: Run, { action }) => {
+    onMutate: begin,
+    onSuccess: async (run: Run, { action }, { here }) => {
       if (action === "discard") {
-        setPicked(run.continues_run_id ?? null);
+        if (here()) setPicked(run.continues_run_id ?? null);
         showToast({ title: t("themes.chat.discarded"), closeLabel: t("common.close") });
       }
       await refresh();
     },
-    onError: (e: unknown) => setError(() => e),
+    onError: fail,
   }));
   const test = createMutation(() => ({
     mutationFn: async (run: Run) => {
@@ -272,10 +298,7 @@ function Workspace(props: { versions: readonly Version[]; canEdit: boolean }) {
         }),
       );
     },
-    onMutate: () => {
-      setError(undefined);
-      return { here: presence() };
-    },
+    onMutate: begin,
     onSuccess: async (made: Schemas["Experiment"], _: Run, { here }) => {
       await Promise.all(
         ["insights", "experiments"].map((key) =>
@@ -284,8 +307,8 @@ function Workspace(props: { versions: readonly Version[]; canEdit: boolean }) {
       );
       if (here()) navigate(`/experiments/${made.id}`);
     },
-    onError: async (e: unknown) => {
-      setError(() => e);
+    onError: async (e: unknown, run: Run, context) => {
+      fail(e, run, context);
       await refresh();
     },
   }));
@@ -302,6 +325,9 @@ function Workspace(props: { versions: readonly Version[]; canEdit: boolean }) {
     }
   };
   const openConversation = (run: Run | undefined) => {
+    const unanswered = sorting;
+    if (unanswered && !draft().prompt) setDraft(unanswered);
+    sorting = undefined;
     setPicked(run?.id ?? null);
     setSaid([]);
     setListing(false);
@@ -340,10 +366,10 @@ function Workspace(props: { versions: readonly Version[]; canEdit: boolean }) {
       : undefined;
   };
   const busy = () =>
-    send.isPending || full.isPending || act.isPending || test.isPending || direct.busy();
+    sending() || full.isPending || act.isPending || test.isPending || direct.busy();
 
   const status = () => {
-    if (send.isPending) return t("themes.chat.sorting");
+    if (sending()) return t("themes.chat.sorting");
     if (active()) {
       const run = detail.data?.run;
       const phase = run && runPhase(run, detail.data?.steps ?? [], props.versions);
@@ -623,13 +649,11 @@ function Workspace(props: { versions: readonly Version[]; canEdit: boolean }) {
               </div>
             }
           >
-            <Log
-              follow={`${entries().join()} ${send.isPending} ${decision()?.kind} ${tip()?.status}`}
-            >
+            <Log follow={`${entries().join()} ${sending()} ${decision()?.kind} ${tip()?.status}`}>
               <Show when={!runs.data}>
                 <QueryState query={runs}>{() => null}</QueryState>
               </Show>
-              <Show when={runs.data && entries().length === 0 && !send.isPending}>
+              <Show when={runs.data && entries().length === 0 && !sending()}>
                 <Hello
                   demo={runs.data?.provider === "fake"}
                   canAsk={props.canEdit}
@@ -641,7 +665,7 @@ function Workspace(props: { versions: readonly Version[]; canEdit: boolean }) {
               </Show>
               <ol class="flex flex-col gap-6 empty:hidden">
                 <For each={entries()}>{(key) => <li>{entry(key)}</li>}</For>
-                <Show when={send.isPending && send.variables}>
+                <Show when={sending() && send.variables}>
                   {(wish) => (
                     <li>
                       <Pending text={wish().prompt} />
@@ -685,8 +709,9 @@ function Workspace(props: { versions: readonly Version[]; canEdit: boolean }) {
                     draft={draft()}
                     setDraft={setDraft}
                     main={!decision()}
-                    sending={send.isPending}
+                    sending={sending()}
                     waits={Boolean(working()) || full.isPending || direct.busy()}
+                    from={earlierWish()}
                     error={error()}
                     onSend={() => send.mutate({ ...draft(), prompt: draft().prompt.trim() })}
                   />
