@@ -57,6 +57,7 @@ mod payu_refunds;
 mod payu_stand_in;
 mod portability;
 mod pricing;
+mod product_filters;
 mod recommendations;
 mod review_summaries;
 mod reviews;

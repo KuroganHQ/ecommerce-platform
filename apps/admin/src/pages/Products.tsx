@@ -7,24 +7,26 @@ import {
   Checkbox,
   EmptyState,
   SearchBox,
-  SelectField,
   showToast,
   type Tone,
 } from "@platform/ui";
 import { A, useSearchParams } from "@solidjs/router";
 import { createInfiniteQuery, createMutation, useQueryClient } from "@tanstack/solid-query";
-import { createEffect, createSignal, For, on, onCleanup, Show } from "solid-js";
+import { createEffect, createMemo, createSignal, For, Show } from "solid-js";
 import { PageHeader, QueryState, Th, tableClass, tdClass } from "../components/Page.tsx";
 import { ProductThumb } from "../components/ProductThumb.tsx";
-import { contentLocales, errorMessage, locale, plural, productName, t } from "../i18n/index.ts";
+import { ProductExportMenu } from "../components/product/ProductExportMenu.tsx";
+import { ProductFilters } from "../components/product/ProductFilters.tsx";
+import { errorMessage, locale, plural, productName, t } from "../i18n/index.ts";
 import { ApiError, api, type Schemas, tenantHeader, unwrap } from "../lib/api.ts";
-import { tenantKey } from "../lib/me.ts";
+import { tenantKey, useMembership } from "../lib/me.ts";
 import { formatMoney } from "../lib/money.ts";
-import { categoryOptions, useCategoryTree, useMarkets } from "../lib/queries.ts";
+import { productFilter, productParams } from "../lib/product-filter.ts";
+import { useMarkets } from "../lib/queries.ts";
+import { useSearchText } from "../lib/search-text.ts";
 
 type Status = Schemas["ProductStatus"];
 type Product = Schemas["ProductSummary"];
-export const STATUSES: Status[] = ["draft", "active", "archived"];
 
 export const statusTone: Record<Status, Tone> = {
   draft: "neutral",
@@ -33,8 +35,6 @@ export const statusTone: Record<Status, Tone> = {
 };
 
 const API_MAX_IDS = 100;
-
-const str = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) ?? "";
 
 function price(p: Product): string {
   if (p.price_from == null || !p.currency) return t("prices.notSold");
@@ -83,46 +83,28 @@ const secondLine = (p: Product) =>
 export default function Products() {
   const qc = useQueryClient();
   const [params, setParams] = useSearchParams();
-  const [search, setSearch] = createSignal(str(params.q));
+  const { text, setText } = useSearchText();
+  const { can } = useMembership();
   const [selected, setSelected] = createSignal<ReadonlySet<string>>(new Set());
   const [refused, setRefused] = createSignal<{ name: string; reason: string }[]>([]);
-  const categories = useCategoryTree();
   const markets = useMarkets();
+  const filter = createMemo(() => productFilter(params));
   const pricedMarket = () => {
     const all = markets.data?.items ?? [];
-    return new Set(all.map((m) => m.currency)).size > 1
-      ? all.find((m) => m.is_default)?.name
+    const shown = filter().market_id;
+    return shown || new Set(all.map((m) => m.currency)).size > 1
+      ? all.find((m) => (shown ? m.id === shown : m.is_default))?.name
       : undefined;
   };
 
-  // Debounce the search box into the URL (the URL drives the query).
-  createEffect(
-    on(
-      search,
-      (value) => {
-        const timer = setTimeout(() => setParams({ q: value.trim() || undefined }), 300);
-        onCleanup(() => clearTimeout(timer));
-      },
-      { defer: true },
-    ),
-  );
-
-  const filters = () => ({
-    q: str(params.q) || undefined,
-    status: (STATUSES as string[]).includes(str(params.status))
-      ? (str(params.status) as Status)
-      : undefined,
-    category_id: str(params.category) || undefined,
-  });
-
   const products = createInfiniteQuery(() => ({
-    queryKey: tenantKey("products", filters()),
+    queryKey: tenantKey("products", filter()),
     queryFn: ({ pageParam }) =>
       unwrap(
         api.GET("/admin/v1/products", {
           params: {
             header: tenantHeader(),
-            query: { ...filters(), limit: 50, cursor: pageParam },
+            query: { ...filter(), limit: 50, cursor: pageParam },
           },
         }),
       ),
@@ -130,8 +112,19 @@ export default function Products() {
     getNextPageParam: (last) => last.next_cursor ?? undefined,
   }));
 
-  const hasFilters = () => Boolean(params.q || params.status || params.category);
   const rows = () => products.data?.pages.flatMap((p) => p.items) ?? [];
+  const total = () => products.data?.pages[0]?.total;
+  const filtered = () => Object.keys(filter()).length > 0;
+  createEffect(() => {
+    tenantKey("products");
+    filter();
+    setSelected(new Set<string>());
+  });
+  const clear = () => {
+    setText("");
+    const off = Object.keys(filter()).map((key) => [key, undefined]);
+    setParams(productParams(Object.fromEntries(off)));
+  };
   const selectedRows = () => rows().filter((p) => selected().has(p.id));
   const select = (ids: string[], on: boolean) => {
     const next = new Set(selectedRows().map((p) => p.id));
@@ -204,49 +197,16 @@ export default function Products() {
           </A>
         }
       />
-      {/* Filter bar: search grows, selects keep their size. */}
       <div class="mb-4 flex flex-wrap items-center gap-2">
         <SearchBox
-          class="min-w-60 flex-1 basis-full @2xl:basis-0"
+          class="min-w-60 flex-1"
           label={t("products.search")}
           placeholder={t("products.search")}
           clearLabel={t("common.clearSearch")}
-          value={search()}
-          onChange={setSearch}
+          value={text()}
+          onChange={setText}
         />
-        <SelectField
-          class="min-w-0 flex-1 @2xl:w-40 @2xl:flex-none"
-          hideLabel
-          label={t("products.status")}
-          value={str(params.status)}
-          options={[
-            { value: "", label: t("products.allStatuses") },
-            ...STATUSES.map((s) => ({ value: s, label: t(`status.${s}`) })),
-          ]}
-          onChange={(v) => setParams({ status: v || undefined })}
-        />
-        <SelectField
-          class="min-w-0 flex-1 @2xl:w-52 @2xl:flex-none"
-          hideLabel
-          label={t("products.category")}
-          value={str(params.category)}
-          options={[
-            { value: "", label: t("products.allCategories") },
-            ...categoryOptions(categories.data?.items ?? [], contentLocales()),
-          ]}
-          onChange={(v) => setParams({ category: v || undefined })}
-        />
-        <Show when={hasFilters()}>
-          <Button
-            category="tertiary"
-            onClick={() => {
-              setSearch("");
-              setParams({ q: undefined, status: undefined, category: undefined });
-            }}
-          >
-            {t("products.clearFilters")}
-          </Button>
-        </Show>
+        <ProductFilters filter={filter()} onChange={(change) => setParams(productParams(change))} />
       </div>
       <Show when={refused().length > 0}>
         <Alert
@@ -274,7 +234,7 @@ export default function Products() {
             when={rows().length > 0}
             fallback={
               <Show
-                when={hasFilters()}
+                when={filtered()}
                 fallback={
                   <EmptyState
                     icon="package"
@@ -288,31 +248,30 @@ export default function Products() {
                   />
                 }
               >
-                <EmptyState icon="search" title={t("products.noMatches")} />
+                <EmptyState
+                  icon="search"
+                  title={t("products.noMatches")}
+                  action={<Button onClick={clear}>{t("products.clearFilters")}</Button>}
+                />
               </Show>
             }
           >
             <Card
               padding="none"
               footer={
-                <Show
-                  when={products.hasNextPage}
-                  fallback={
-                    <p class="text-sm text-muted-foreground">
-                      {plural("products.count", rows().length)}
+                products.hasNextPage ? (
+                  <>
+                    <p class="mr-2 text-sm text-muted-foreground">
+                      {t("products.shown", { n: String(rows().length) })}
                     </p>
-                  }
-                >
-                  <p class="mr-2 text-sm text-muted-foreground">
-                    {t("products.shown", { n: String(rows().length) })}
-                  </p>
-                  <Button
-                    loading={products.isFetchingNextPage}
-                    onClick={() => void products.fetchNextPage()}
-                  >
-                    {t("common.loadMore")}
-                  </Button>
-                </Show>
+                    <Button
+                      loading={products.isFetchingNextPage}
+                      onClick={() => void products.fetchNextPage()}
+                    >
+                      {t("common.loadMore")}
+                    </Button>
+                  </>
+                ) : undefined
               }
             >
               <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-b border-border bg-subtle px-4 sm:px-5 py-2.5">
@@ -330,13 +289,25 @@ export default function Products() {
                     )
                   }
                 />
-                <Show when={pricedMarket()}>
-                  {(market) => (
-                    <p class="text-sm text-muted-foreground">
-                      {t("products.pricesIn", { market: market() })}
-                    </p>
-                  )}
-                </Show>
+                <div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted-foreground">
+                  <Show when={pricedMarket()}>
+                    {(market) => <p>{t("products.pricesIn", { market: market() })}</p>}
+                  </Show>
+                  <Show when={total()}>
+                    {(count) => (
+                      <>
+                        <p role="status">{plural("products.count", count())}</p>
+                        <Show when={can("admin")}>
+                          <ProductExportMenu
+                            filter={filter()}
+                            total={count()}
+                            selected={selectedRows().map((p) => p.id)}
+                          />
+                        </Show>
+                      </>
+                    )}
+                  </Show>
+                </div>
               </div>
               <div class="overflow-x-auto">
                 <table class={tableClass}>

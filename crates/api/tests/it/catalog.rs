@@ -656,7 +656,7 @@ async fn lists_show_picture_price_and_stock(db: PgPool) {
         assert_eq!(found(&page, "sku"), want, "{query}");
     }
     let (status, _) = c.call(Call::get("/admin/v1/inventory?state=gone")).await;
-    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
 }
 
 #[sqlx::test(migrations = "../../migrations")]

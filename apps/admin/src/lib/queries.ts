@@ -74,6 +74,14 @@ export function useMarkets() {
   }));
 }
 
+export function useBrands() {
+  return createQuery(() => ({
+    queryKey: tenantKey("products", "brands"),
+    queryFn: () =>
+      unwrap(api.GET("/admin/v1/products/brands", { params: { header: tenantHeader() } })),
+  }));
+}
+
 export function useTodo(options: { refetchOnMount?: "always" } = {}) {
   return createQuery(() => ({
     ...options,

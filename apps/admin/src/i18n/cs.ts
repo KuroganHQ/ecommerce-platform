@@ -2113,6 +2113,8 @@ export const cs: Dictionary = {
     count_unchanged: "Řádky beze změny",
     count_new_pictures: "Nové obrázky",
     products: {
+      purpose:
+        "Tento soubor je pro hromadné změny: upravte ho a importujte zpět. Tabulku vyfiltrovaných produktů ke čtení stáhnete tlačítkem Exportovat na stránce",
       format: "Vaše tabulka",
       semicolon: "Česká nebo slovenská (středníky, desetinná čárka)",
       comma: "Anglická (čárky, desetinná tečka)",
@@ -2207,6 +2209,7 @@ export const cs: Dictionary = {
   errors: {
     too_many_orders:
       "To je více než 50 000 objednávek. Vyfiltrujte je, třeba podle data objednávky, a exportujte je po částech.",
+    too_many_rows: "To je více než 50 000 řádků. Vyfiltrujte seznam a exportujte ho po částech.",
     export_busy: "Export se už připravuje.",
     erasure_blocked: "Některé objednávky ještě nejsou vyřízené.",
     confirmation_mismatch: "Adresy se neshodují.",
@@ -2782,15 +2785,35 @@ export const cs: Dictionary = {
     new: "Nový produkt",
     search: "Hledat podle názvu nebo SKU",
     status: "Stav",
-    allStatuses: "Všechny stavy",
     category: "Kategorie",
-    allCategories: "Všechny kategorie",
     colName: "Název",
     colStatus: "Stav",
     emptyTitle: "Zatím žádné produkty",
     emptyDesc: "Vytvořte první produkt a začněte prodávat.",
     noMatches: "Filtrům neodpovídá žádný produkt.",
     clearFilters: "Zrušit filtry",
+    filter: {
+      title: "Filtrovat produkty",
+      stock: "Zásoba",
+      brand: "Značka",
+      noBrands: "Žádný produkt zatím nemá značku.",
+      price: "Cena",
+      picture: "Obrázek",
+      missing: "chybí",
+      missingOnly: "Jen produkty bez obrázku",
+    },
+    export: "Exportovat",
+    exportToRead: {
+      one: "Tabulka ke čtení: {{count}} produkt",
+      few: "Tabulka ke čtení: {{count}} produkty",
+      other: "Tabulka ke čtení: {{count}} produktů",
+    },
+    exportChosen: {
+      one: "Tabulka ke čtení: {{count}} vybraný produkt",
+      few: "Tabulka ke čtení: {{count}} vybrané produkty",
+      other: "Tabulka ke čtení: {{count}} vybraných produktů",
+    },
+    exportToImport: "Soubor k úpravám a zpětnému importu: všechny produkty",
     untitled: "(bez názvu)",
     colPrice: "Cena",
     colStock: "Sklad celkem",
@@ -3234,6 +3257,7 @@ export const cs: Dictionary = {
         created: "Vytvořen produkt",
         updated: "Upraven produkt",
         deleted: "Smazán produkt",
+        exported: "Stažena tabulka produktů",
       },
       category: {
         created: "Vytvořena kategorie",
@@ -3254,6 +3278,7 @@ export const cs: Dictionary = {
       inventory: {
         adjusted: "Změněn počet kusů skladem:",
         settings_updated: "Změněno sledování skladu:",
+        exported: "Stažena tabulka skladu",
       },
       asset: {
         created: "Zahájeno nahrávání obrázku",
@@ -3746,10 +3771,24 @@ export const cs: Dictionary = {
     showAll: "Zobrazit všechny produkty",
     openInventory: "Historie a nastavení skladu",
     product: "Produkt",
-    show: "Zobrazit",
-    stateAll: "Vše",
-    stateOut: "Vyprodáno",
-    stateLow: "Dochází",
+    filterTitle: "Filtrovat sklad",
+    levels: { out: "Vyprodáno", low: "Dochází", enough: "Dost kusů" },
+    levelHints: {
+      out: "Vyprodáno",
+      low: "Dochází: k dispozici 5 a méně, včetně vyprodaných",
+      enough: "Dost kusů: více než 5, nebo se sklad nesleduje",
+    },
+    export: {
+      one: "Exportovat {{count}} variantu",
+      few: "Exportovat {{count}} varianty",
+      other: "Exportovat {{count}} variant",
+    },
+    exportSelected: {
+      one: "Exportovat {{count}} vybranou variantu",
+      few: "Exportovat {{count}} vybrané varianty",
+      other: "Exportovat {{count}} vybraných variant",
+    },
+    selection: "Vybrané varianty",
     soldOut: "Vyprodáno",
     untracked: "Nesleduje se",
     reservedShort: "rezervováno {{n}}",
@@ -3781,7 +3820,6 @@ export const cs: Dictionary = {
     afterSavingUntracked: "Skladem po uložení {{stock}}",
     tooLow:
       "Neuloženo. Skladem je teď {{stock}} a {{reserved}} z toho je rezervováno pro objednávky, níž to tedy nejde.",
-    filterHint: "Dochází: k dispozici 5 a méně, včetně vyprodaných.",
     savedNow: "Uloženo. Skladem {{stock}}, k dispozici {{available}}",
     savedNowUntracked: "Uloženo. Skladem {{stock}}",
   },

@@ -215,6 +215,10 @@ function detail(e: Entry): string | undefined {
       return typeof diff.rows === "number" ? plural("audit.people", diff.rows) : undefined;
     case "order.exported":
       return typeof diff.rows === "number" ? plural("orders.count", diff.rows) : undefined;
+    case "product.exported":
+      return typeof diff.rows === "number" ? plural("products.count", diff.rows) : undefined;
+    case "inventory.exported":
+      return typeof diff.rows === "number" ? plural("products.variants", diff.rows) : undefined;
     default:
       return undefined;
   }

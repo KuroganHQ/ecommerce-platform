@@ -2129,6 +2129,8 @@ export const en = {
     count_unchanged: "Rows without a change",
     count_new_pictures: "New pictures",
     products: {
+      purpose:
+        "This file is for bulk changes: edit it and import it back. For a table of filtered products to read, use Export on the page",
       format: "Your spreadsheet",
       semicolon: "Czech or Slovak (semicolons, decimal comma)",
       comma: "English (commas, decimal point)",
@@ -2224,6 +2226,7 @@ export const en = {
   errors: {
     too_many_orders:
       "That is more than 50,000 orders. Filter them, for example by order date, and export them in parts.",
+    too_many_rows: "That is more than 50,000 rows. Filter the list and export it in parts.",
     export_busy: "An export is already being prepared.",
     erasure_blocked: "Some orders are still in progress.",
     confirmation_mismatch: "The two addresses do not match.",
@@ -2804,15 +2807,35 @@ export const en = {
     new: "New product",
     search: "Search by name or SKU",
     status: "Status",
-    allStatuses: "All statuses",
     category: "Category",
-    allCategories: "All categories",
     colName: "Name",
     colStatus: "Status",
     emptyTitle: "No products yet",
     emptyDesc: "Create your first product to start selling.",
     noMatches: "No products match these filters.",
     clearFilters: "Clear filters",
+    filter: {
+      title: "Filter products",
+      stock: "Stock level",
+      brand: "Brand",
+      noBrands: "No product has a brand yet.",
+      price: "Price",
+      picture: "Picture",
+      missing: "missing",
+      missingOnly: "Only products without a picture",
+    },
+    export: "Export",
+    exportToRead: {
+      one: "Table to read: {{count}} product",
+      few: "Table to read: {{count}} products",
+      other: "Table to read: {{count}} products",
+    },
+    exportChosen: {
+      one: "Table to read: {{count}} selected product",
+      few: "Table to read: {{count}} selected products",
+      other: "Table to read: {{count}} selected products",
+    },
+    exportToImport: "File to edit and import back: all products",
     untitled: "(untitled)",
     colPrice: "Price",
     colStock: "Total stock",
@@ -3271,6 +3294,7 @@ export const en = {
         created: "Created product",
         updated: "Changed product",
         deleted: "Deleted product",
+        exported: "Downloaded a table of products",
       },
       category: {
         created: "Created category",
@@ -3291,6 +3315,7 @@ export const en = {
       inventory: {
         adjusted: "Changed the stock of",
         settings_updated: "Changed the stock settings of",
+        exported: "Downloaded a table of stock",
       },
       asset: {
         created: "Started uploading image",
@@ -3780,10 +3805,24 @@ export const en = {
     showAll: "Show all products",
     openInventory: "Stock history and settings",
     product: "Product",
-    show: "Show",
-    stateAll: "All",
-    stateOut: "Out of stock",
-    stateLow: "Low",
+    filterTitle: "Filter stock",
+    levels: { out: "Out of stock", low: "Running low", enough: "Enough" },
+    levelHints: {
+      out: "Out of stock",
+      low: "Running low: 5 or fewer available, out of stock included",
+      enough: "Enough: more than 5, or stock not tracked",
+    },
+    export: {
+      one: "Export {{count}} variant",
+      few: "Export {{count}} variants",
+      other: "Export {{count}} variants",
+    },
+    exportSelected: {
+      one: "Export {{count}} selected variant",
+      few: "Export {{count}} selected variants",
+      other: "Export {{count}} selected variants",
+    },
+    selection: "Selected variants",
     soldOut: "Out of stock",
     untracked: "Not tracked",
     reservedShort: "{{n}} reserved",
@@ -3814,7 +3853,6 @@ export const en = {
     afterSavingUntracked: "In stock after saving {{stock}}",
     tooLow:
       "Not saved. There are {{stock}} in stock now and {{reserved}} of them reserved for orders, so it cannot go that low.",
-    filterHint: "Low: 5 or fewer available, out of stock included.",
     savedNow: "Saved. In stock {{stock}}, available {{available}}",
     savedNowUntracked: "Saved. In stock {{stock}}",
   },

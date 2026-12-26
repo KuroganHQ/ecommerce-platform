@@ -3,6 +3,7 @@ import {
   Button,
   buttonClass,
   Card,
+  Checkbox,
   Dialog,
   EmptyState,
   Icon,
@@ -10,22 +11,24 @@ import {
   linkClass,
   Menu,
   SearchBox,
-  SegmentedControl,
   showToast,
 } from "@platform/ui";
 import { A, useNavigate, useSearchParams } from "@solidjs/router";
 import { createInfiniteQuery, createMutation, useQueryClient } from "@tanstack/solid-query";
-import { createEffect, createSignal, For, on, onCleanup, Show } from "solid-js";
+import { createEffect, createMemo, createSignal, For, Show } from "solid-js";
 import { PageHeader, QueryState, Th, tableClass, tdClass } from "../components/Page.tsx";
 import { ProductThumb } from "../components/ProductThumb.tsx";
+import { StockExport } from "../components/product/StockExport.tsx";
+import { StockFilters } from "../components/product/StockFilters.tsx";
 import { createStockEdit, StockChangeRow, StockInput } from "../components/StockEdit.tsx";
-import { errorMessage, formatDateTime, productName, t } from "../i18n/index.ts";
+import { errorMessage, formatDateTime, plural, productName, t } from "../i18n/index.ts";
 import { api, type Schemas, tenantHeader, unwrap } from "../lib/api.ts";
-import { tenantKey } from "../lib/me.ts";
+import { tenantKey, useMembership } from "../lib/me.ts";
+import { levelFilter } from "../lib/product-filter.ts";
+import { useSearchText } from "../lib/search-text.ts";
 import { claims } from "../lib/session.ts";
 
 type Row = Schemas["LevelRow"];
-type State = "out" | "low";
 
 const variantName = (r: Row) => r.variant.map(productName).join(" / ");
 const rowName = (r: Row) => [productName(r.name), variantName(r)].filter(Boolean).join(", ");
@@ -106,34 +109,20 @@ export default function Inventory() {
   const qc = useQueryClient();
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
-  const productId = () => (typeof params.product === "string" ? params.product : undefined);
-  const q = () => (typeof params.q === "string" ? params.q : "");
-  const state = (): State | undefined =>
-    params.state === "out" || params.state === "low" ? params.state : undefined;
-  const [search, setSearch] = createSignal(q());
+  const filter = createMemo(() => levelFilter(params));
+  const { can } = useMembership();
+  const { text, setText } = useSearchText();
   const [viewing, setViewing] = createSignal<Row | null>(null);
+  const [selected, setSelected] = createSignal<ReadonlySet<string>>(new Set());
   const stock = createStockEdit();
-
-  createEffect(
-    on(
-      search,
-      (value) => {
-        const timer = setTimeout(() => setParams({ q: value.trim() || undefined }), 300);
-        onCleanup(() => clearTimeout(timer));
-      },
-      { defer: true },
-    ),
-  );
-
-  const filters = () => ({ product_id: productId(), q: q() || undefined, state: state() });
   const levels = createInfiniteQuery(() => ({
-    queryKey: tenantKey("inventory", filters()),
+    queryKey: tenantKey("inventory", filter()),
     queryFn: ({ pageParam }) =>
       unwrap(
         api.GET("/admin/v1/inventory", {
           params: {
             header: tenantHeader(),
-            query: { ...filters(), cursor: pageParam, limit: 50 },
+            query: { ...filter(), cursor: pageParam, limit: 50 },
           },
         }),
       ),
@@ -141,7 +130,30 @@ export default function Inventory() {
     getNextPageParam: (last) => last.next_cursor ?? undefined,
   }));
   const rows = () => levels.data?.pages.flatMap((p) => p.items) ?? [];
-  const hasFilters = () => Boolean(productId() || q() || state());
+  const total = () => levels.data?.pages[0]?.total;
+  const filtered = () => Object.keys(filter()).length > 0;
+  const onlyLow = () =>
+    Object.keys(filter()).join() === "state" && !filter().state?.includes("enough");
+  createEffect(() => {
+    tenantKey("inventory");
+    filter();
+    setSelected(new Set<string>());
+  });
+  const picked = () => rows().filter((r) => selected().has(r.variant_id));
+  const select = (ids: string[], on: boolean) => {
+    const next = new Set(picked().map((r) => r.variant_id));
+    for (const id of ids) on ? next.add(id) : next.delete(id);
+    setSelected(next);
+  };
+  const clear = () => {
+    setText("");
+    setParams({
+      q: undefined,
+      state: undefined,
+      allow_backorder: undefined,
+      product: undefined,
+    });
+  };
 
   const settings = createMutation(() => ({
     mutationFn: (v: { row: Row; track: boolean; allow_backorder: boolean }) =>
@@ -179,29 +191,17 @@ export default function Inventory() {
       <PageHeader title={t("inventory.title")} />
       <div class="mb-2 flex flex-wrap items-center gap-2">
         <SearchBox
-          class="min-w-60 flex-1 basis-full @2xl:basis-0"
+          class="min-w-60 flex-1"
           label={t("products.search")}
           placeholder={t("products.search")}
           clearLabel={t("common.clearSearch")}
-          value={search()}
-          onChange={setSearch}
+          value={text()}
+          onChange={setText}
         />
-        <SegmentedControl
-          label={t("inventory.show")}
-          hideLabel
-          value={state() ?? "all"}
-          options={[
-            { value: "all", label: t("inventory.stateAll") },
-            { value: "out", label: t("inventory.stateOut") },
-            { value: "low", label: t("inventory.stateLow") },
-          ]}
-          onChange={(v) => setParams({ state: v === "all" ? undefined : v })}
-        />
+        <StockFilters filter={filter()} onChange={setParams} />
       </div>
-      <p class="mb-4 text-sm text-muted-foreground">
-        {t("inventory.typeHint")} {t("inventory.filterHint")}
-      </p>
-      <Show when={productId()}>
+      <p class="mb-4 text-sm text-muted-foreground">{t("inventory.typeHint")}</p>
+      <Show when={filter().product_id}>
         <p class="mb-4 text-sm text-muted-foreground">
           {t("inventory.filtered", { name: rows()[0] ? productName(rows()[0]?.name ?? {}) : "…" })}{" "}
           <button type="button" class={linkClass} onClick={() => setParams({ product: undefined })}>
@@ -215,7 +215,7 @@ export default function Inventory() {
             when={rows().length > 0}
             fallback={
               <Show
-                when={hasFilters()}
+                when={filtered()}
                 fallback={
                   <EmptyState
                     icon="package"
@@ -231,11 +231,8 @@ export default function Inventory() {
               >
                 <EmptyState
                   icon="search"
-                  title={
-                    state() && !q() && !productId()
-                      ? t("inventory.nothingLow")
-                      : t("products.noMatches")
-                  }
+                  title={onlyLow() ? t("inventory.nothingLow") : t("products.noMatches")}
+                  action={<Button onClick={clear}>{t("products.clearFilters")}</Button>}
                 />
               </Show>
             }
@@ -253,10 +250,46 @@ export default function Inventory() {
                 ) : undefined
               }
             >
+              <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-b border-border bg-subtle px-4 py-2.5 sm:px-5">
+                <Checkbox
+                  class="@max-2xl:hidden"
+                  label={
+                    levels.hasNextPage
+                      ? t("products.selectShown", { n: String(rows().length) })
+                      : t("products.selectAll", { n: String(rows().length) })
+                  }
+                  checked={picked().length === rows().length}
+                  onChange={(on) =>
+                    select(
+                      rows().map((r) => r.variant_id),
+                      on,
+                    )
+                  }
+                />
+                <Show when={total()}>
+                  {(count) => (
+                    <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
+                      <p role="status" class="text-sm text-muted-foreground">
+                        {plural("products.variants", count())}
+                      </p>
+                      <Show when={can("admin")}>
+                        <StockExport
+                          filter={filter()}
+                          total={count()}
+                          selected={picked().map((r) => r.variant_id)}
+                        />
+                      </Show>
+                    </div>
+                  )}
+                </Show>
+              </div>
               <div class="overflow-x-auto">
                 <table class={tableClass}>
                   <thead>
                     <tr>
+                      <Th class="hidden w-10 pr-0 @2xl:table-cell" srOnly>
+                        {t("inventory.selection")}
+                      </Th>
                       <Th>{t("inventory.product")}</Th>
                       <Th class="hidden text-right @2xl:table-cell">{t("inventory.reserved")}</Th>
                       <Th class="hidden text-right @2xl:table-cell">{t("inventory.available")}</Th>
@@ -269,7 +302,18 @@ export default function Inventory() {
                       {(r) => (
                         <>
                           <tr class="hover:bg-subtle">
-                            <th scope="row" class={`${tdClass} text-left font-normal`}>
+                            <td class={`${tdClass} hidden w-10 pr-0 @2xl:table-cell`}>
+                              <Checkbox
+                                label={
+                                  <span class="sr-only">
+                                    {t("products.select", { name: rowName(r) })}
+                                  </span>
+                                }
+                                checked={selected().has(r.variant_id)}
+                                onChange={(on) => select([r.variant_id], on)}
+                              />
+                            </td>
+                            <th scope="row" class={`${tdClass} text-left font-normal @2xl:pl-2`}>
                               <div class="flex items-center gap-3">
                                 <ProductThumb image={r.image} />
                                 <div class="min-w-0">
@@ -373,7 +417,7 @@ export default function Inventory() {
                               />
                             </td>
                           </tr>
-                          <StockChangeRow stock={stock} level={r} name={rowName(r)} columns={5} />
+                          <StockChangeRow stock={stock} level={r} name={rowName(r)} columns={6} />
                         </>
                       )}
                     </For>

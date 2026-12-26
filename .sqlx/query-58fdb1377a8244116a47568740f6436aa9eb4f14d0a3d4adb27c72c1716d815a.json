@@ -1,0 +1,35 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT count(*) AS \"count!\" FROM products p\n         WHERE (cardinality($1::text[]) = 0 OR p.status = ANY($1))\n           AND (cardinality($2::uuid[]) = 0\n                OR p.id IN (SELECT c.product_id FROM product_categories c WHERE c.category_id = ANY($2)))\n           AND (cardinality($3::text[]) = 0 OR p.brand = ANY($3))\n           AND ($4::text IS NULL OR p.id IN (SELECT platform.search_product_ids($4)))\n           AND (NOT $5 OR NOT EXISTS (SELECT FROM product_media pm WHERE pm.product_id = p.id))\n           AND ($6::bool IS NULL OR $7::int IS NOT NULL AND NOT $8\n                OR p.id IN (SELECT v.product_id FROM variants v\n                                LEFT JOIN inventory_levels l ON l.variant_id = v.id\n                            WHERE coalesce(l.allow_backorder, false) = $6))\n           AND ($7::int IS NULL AND NOT $8\n                OR p.id IN (SELECT v.product_id FROM variants v\n                                LEFT JOIN inventory_levels l ON l.variant_id = v.id\n                            WHERE coalesce(l.track, true) AND coalesce(l.on_hand - l.reserved, 0) <= $7\n                              AND ($6 IS NULL OR coalesce(l.allow_backorder, false) = $6))\n                OR $8 AND p.id NOT IN (SELECT v.product_id FROM variants v\n                                           LEFT JOIN inventory_levels l ON l.variant_id = v.id\n                                       WHERE coalesce(l.track, true)\n                                         AND coalesce(l.on_hand - l.reserved, 0) <= $9\n                                         AND ($6 IS NULL OR coalesce(l.allow_backorder, false) = $6)))\n           AND ($11::bigint IS NULL AND $12::bigint IS NULL\n                OR p.id IN (SELECT v.product_id FROM markets m\n                                JOIN price_intervals i ON i.price_list_id = m.price_list_id\n                                JOIN variants v ON v.id = i.variant_id\n                            WHERE m.id = $10 AND i.valid_from <= now()\n                              AND (i.valid_to IS NULL OR i.valid_to > now())\n                            GROUP BY v.product_id\n                            HAVING ($11 IS NULL OR min(i.amount_minor) >= $11)\n                               AND ($12 IS NULL OR min(i.amount_minor) <= $12)))\n           AND ($13::uuid[] IS NULL OR p.id = ANY($13)) ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "count!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "TextArray",
+        "UuidArray",
+        "TextArray",
+        "Text",
+        "Bool",
+        "Bool",
+        "Int4",
+        "Bool",
+        "Int4",
+        "Uuid",
+        "Int8",
+        "Int8",
+        "UuidArray"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "58fdb1377a8244116a47568740f6436aa9eb4f14d0a3d4adb27c72c1716d815a"
+}

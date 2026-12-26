@@ -7872,13 +7872,22 @@
           {
             "name": "state",
             "in": "query",
+            "description": "Any of these. In the query, repeat the key for each value.",
             "required": false,
             "schema": {
-              "type": "string",
-              "enum": [
-                "out",
-                "low"
-              ]
+              "type": "array",
+              "items": {
+                "$ref": "#/components/schemas/StockFilter"
+              }
+            }
+          },
+          {
+            "name": "allow_backorder",
+            "in": "query",
+            "description": "Only variants that may (`true`) or may not (`false`) be sold when nothing is available.",
+            "required": false,
+            "schema": {
+              "type": "boolean"
             }
           },
           {
@@ -7913,6 +7922,71 @@
             }
           },
           "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "staff_jwt": []
+          }
+        ]
+      }
+    },
+    "/admin/v1/inventory/export": {
+      "post": {
+        "tags": [
+          "inventory"
+        ],
+        "summary": "Every variant the filter matches, or the given ones, as a CSV file (UTF-8), one row per variant,\nin the words of the admin in `locale`. `Content-Disposition` names the file. Owner or admin;\naudited. More than 50 000 rows are refused with `422 too_many_rows`.",
+        "operationId": "export_levels",
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "The tenant to act in; the caller must be a member.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LevelExport"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "text/csv": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -13258,6 +13332,114 @@
             }
           },
           {
+            "name": "status",
+            "in": "query",
+            "description": "Any of these. In the query, repeat the key for each value.",
+            "required": false,
+            "schema": {
+              "type": "array",
+              "items": {
+                "$ref": "#/components/schemas/ProductStatus"
+              }
+            }
+          },
+          {
+            "name": "category_id",
+            "in": "query",
+            "description": "Only products in one of these categories (not in their subcategories). In the query, repeat\nthe key for each value.",
+            "required": false,
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "maxItems": 50
+            }
+          },
+          {
+            "name": "brand",
+            "in": "query",
+            "description": "Any of these, exactly as written on the product. In the query, repeat the key for each value.",
+            "required": false,
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "maxItems": 50
+            }
+          },
+          {
+            "name": "stock",
+            "in": "query",
+            "description": "`out` and `low`: a variant of the product is sold out or runs low; `enough`: none runs low.\nIn the query, repeat the key for each value.",
+            "required": false,
+            "schema": {
+              "type": "array",
+              "items": {
+                "$ref": "#/components/schemas/StockFilter"
+              }
+            }
+          },
+          {
+            "name": "allow_backorder",
+            "in": "query",
+            "description": "Only products with a variant that may (`true`) or may not (`false`) be sold when nothing is\navailable. `stock` then looks at those variants only.",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "missing_picture",
+            "in": "query",
+            "description": "Only products without a picture.",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "market_id",
+            "in": "query",
+            "description": "The market whose prices the list shows and filters by; the default market when absent.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "price_min",
+            "in": "query",
+            "description": "The smallest `price_from`, in minor units of the currency of `market_id`, which it requires.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "price_max",
+            "in": "query",
+            "description": "The largest `price_from` (included), in minor units of the currency of `market_id`, which it\nrequires.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "description": "Case-insensitive substring of a name (any locale) or a SKU.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
             "name": "cursor",
             "in": "query",
             "description": "`next_cursor` from the previous page.",
@@ -13275,33 +13457,6 @@
             "schema": {
               "type": "integer",
               "format": "int64"
-            }
-          },
-          {
-            "name": "status",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "$ref": "#/components/schemas/ProductStatus"
-            }
-          },
-          {
-            "name": "category_id",
-            "in": "query",
-            "description": "Only products in this category (not its subcategories).",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          },
-          {
-            "name": "q",
-            "in": "query",
-            "description": "Case-insensitive substring of a product name (any locale) or a SKU.",
-            "required": false,
-            "schema": {
-              "type": "string"
             }
           }
         ],
@@ -13453,6 +13608,43 @@
         ]
       }
     },
+    "/admin/v1/products/brands": {
+      "get": {
+        "tags": [
+          "catalog"
+        ],
+        "summary": "Every brand of the shop's products: the values of the `brand` filter of the product list.",
+        "operationId": "list_brands",
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "The tenant to act in; the caller must be a member.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BrandList"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "staff_jwt": []
+          }
+        ]
+      }
+    },
     "/admin/v1/products/export": {
       "get": {
         "tags": [
@@ -13497,6 +13689,69 @@
             }
           },
           "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "staff_jwt": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "catalog"
+        ],
+        "summary": "Every product the filter matches, or the given ones, as a CSV file (UTF-8) to read, one row per\nproduct, in the words of the admin in `locale`. `Content-Disposition` names the file. A product\nimport does not take it back: that file is `GET /admin/v1/products/export`. Owner or admin;\naudited. More than 50 000 rows are refused with `422 too_many_rows`.",
+        "operationId": "export_listed_products",
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "The tenant to act in; the caller must be a member.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProductExport"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "text/csv": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -31002,6 +31257,7 @@
               "product.created",
               "product.updated",
               "product.deleted",
+              "product.exported",
               "category.created",
               "category.updated",
               "category.moved",
@@ -31014,6 +31270,7 @@
               "parameter.deleted",
               "inventory.adjusted",
               "inventory.settings_updated",
+              "inventory.exported",
               "asset.created",
               "asset.completed",
               "asset.imported",
@@ -32067,6 +32324,20 @@
           },
           "name": {
             "type": "string"
+          }
+        }
+      },
+      "BrandList": {
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           }
         }
       },
@@ -36710,6 +36981,40 @@
           "failed"
         ]
       },
+      "ExportedLevels": {
+        "oneOf": [
+          {
+            "type": "object",
+            "description": "Every variant the list shows with the same filter.",
+            "required": [
+              "filter"
+            ],
+            "properties": {
+              "filter": {
+                "$ref": "#/components/schemas/LevelFilter",
+                "description": "Every variant the list shows with the same filter."
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "These variants only.",
+            "required": [
+              "ids"
+            ],
+            "properties": {
+              "ids": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "description": "These variants only."
+              }
+            }
+          }
+        ]
+      },
       "ExportedOrders": {
         "oneOf": [
           {
@@ -36739,6 +37044,40 @@
                   "format": "uuid"
                 },
                 "description": "These orders only."
+              }
+            }
+          }
+        ]
+      },
+      "ExportedProducts": {
+        "oneOf": [
+          {
+            "type": "object",
+            "description": "Every product the list shows with the same filter.",
+            "required": [
+              "filter"
+            ],
+            "properties": {
+              "filter": {
+                "$ref": "#/components/schemas/ProductFilter",
+                "description": "Every product the list shows with the same filter."
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "These products only.",
+            "required": [
+              "ids"
+            ],
+            "properties": {
+              "ids": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "description": "These products only."
               }
             }
           }
@@ -40025,6 +40364,57 @@
           }
         }
       },
+      "LevelExport": {
+        "type": "object",
+        "required": [
+          "locale",
+          "levels"
+        ],
+        "properties": {
+          "levels": {
+            "$ref": "#/components/schemas/ExportedLevels"
+          },
+          "locale": {
+            "$ref": "#/components/schemas/Locale",
+            "description": "The language of the headers, the names, the stock levels and the file name."
+          }
+        }
+      },
+      "LevelFilter": {
+        "type": "object",
+        "description": "Which variants to list or export. Different fields combine with AND, the values of one field\nwith OR.",
+        "properties": {
+          "allow_backorder": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Only variants that may (`true`) or may not (`false`) be sold when nothing is available."
+          },
+          "product_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "Only this product's variants."
+          },
+          "q": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Case-insensitive substring of the product's name (any locale) or the variant's SKU."
+          },
+          "state": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StockFilter"
+            },
+            "description": "Any of these. In the query, repeat the key for each value."
+          }
+        }
+      },
       "LevelPage": {
         "type": "object",
         "required": [
@@ -40043,6 +40433,14 @@
               "null"
             ],
             "format": "uuid"
+          },
+          "total": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "All matching variants; only on the first page."
           }
         }
       },
@@ -45417,6 +45815,101 @@
           }
         }
       },
+      "ProductExport": {
+        "type": "object",
+        "required": [
+          "locale",
+          "products"
+        ],
+        "properties": {
+          "locale": {
+            "$ref": "#/components/schemas/Locale",
+            "description": "The language of the headers, the names, the states and the file name."
+          },
+          "products": {
+            "$ref": "#/components/schemas/ExportedProducts"
+          }
+        }
+      },
+      "ProductFilter": {
+        "type": "object",
+        "description": "Which products to list or export. Different fields combine with AND, the values of one field\nwith OR.",
+        "properties": {
+          "allow_backorder": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Only products with a variant that may (`true`) or may not (`false`) be sold when nothing is\navailable. `stock` then looks at those variants only."
+          },
+          "brand": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Any of these, exactly as written on the product. In the query, repeat the key for each value.",
+            "maxItems": 50
+          },
+          "category_id": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Only products in one of these categories (not in their subcategories). In the query, repeat\nthe key for each value.",
+            "maxItems": 50
+          },
+          "market_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The market whose prices the list shows and filters by; the default market when absent."
+          },
+          "missing_picture": {
+            "type": "boolean",
+            "description": "Only products without a picture."
+          },
+          "price_max": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "The largest `price_from` (included), in minor units of the currency of `market_id`, which it\nrequires."
+          },
+          "price_min": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "The smallest `price_from`, in minor units of the currency of `market_id`, which it requires."
+          },
+          "q": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Case-insensitive substring of a name (any locale) or a SKU."
+          },
+          "status": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProductStatus"
+            },
+            "description": "Any of these. In the query, repeat the key for each value."
+          },
+          "stock": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StockFilter"
+            },
+            "description": "`out` and `low`: a variant of the product is sold out or runs low; `enough`: none runs low.\nIn the query, repeat the key for each value."
+          }
+        }
+      },
       "ProductInput": {
         "type": "object",
         "description": "A product document, as written by `POST /products` and `PUT /products/{id}`.",
@@ -45591,6 +46084,14 @@
             ],
             "format": "uuid",
             "description": "Pass as `cursor` for the next page; absent on the last page."
+          },
+          "total": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "All matching products; only on the first page."
           }
         }
       },
@@ -45810,6 +46311,8 @@
           "variant_count",
           "price_varies",
           "priced_count",
+          "low_variants",
+          "sold_out_variants",
           "created_at",
           "updated_at"
         ],
@@ -45848,6 +46351,11 @@
             ],
             "description": "Public-bucket key of a small rendition of the first picture."
           },
+          "low_variants": {
+            "type": "integer",
+            "format": "int64",
+            "description": "How many variants run low (`low` in the stock filter), those sold out included."
+          },
           "name": {
             "$ref": "#/components/schemas/BTreeMap",
             "description": "Locale -> name."
@@ -45876,6 +46384,11 @@
             ],
             "format": "int64",
             "description": "While a sale lowers `price_from`: the regular price of that variant."
+          },
+          "sold_out_variants": {
+            "type": "integer",
+            "format": "int64",
+            "description": "How many variants are sold out (`out` in the stock filter)."
           },
           "status": {
             "$ref": "#/components/schemas/ProductStatus"
@@ -49416,6 +49929,14 @@
           }
         },
         "additionalProperties": false
+      },
+      "StockFilter": {
+        "type": "string",
+        "enum": [
+          "out",
+          "low",
+          "enough"
+        ]
       },
       "StockState": {
         "type": "string",
