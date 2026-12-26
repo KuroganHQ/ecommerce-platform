@@ -2400,6 +2400,11 @@ async fn a_check_shows_the_agent_its_pictures_once_and_the_run_keeps_references(
         sent(&others) == taken(2, &product),
         "the pictures of the home page are there already"
     );
+    let order = format!("in this order: {}.", product.join(", "));
+    let told = text_of(&others);
+    assert!(told.contains(&order), "one name per picture: {told}");
+    let known = format!("You already have {}.", home.join(", "));
+    assert!(told.contains(&known), "{told}");
     let (known, _) = blocks(&messages[8]);
     assert!(sent(&known).is_empty() && text_of(&known).contains(&product.join(", ")));
 

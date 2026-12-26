@@ -1113,27 +1113,30 @@ impl Agent<'_> {
     }
 
     fn tool_result(&mut self, id: &Value, out: tools::Outcome) -> Value {
-        let new: Vec<Value> = out
+        let (new, known): (Vec<&String>, Vec<&String>) = out
             .picture_keys
             .iter()
-            .filter(|key| self.shown.insert((*key).clone()))
-            .map(|key| platform::ai::picture_ref(key))
-            .collect();
+            .partition(|key| self.shown.insert((*key).clone()));
         let is_error = out.is_error && new.is_empty();
         let content = if out.picture_keys.is_empty() {
             json!(out.content)
         } else {
-            let names: Vec<&str> = out
-                .picture_keys
-                .iter()
-                .filter_map(|key| key.rsplit('/').next()?.strip_suffix(".png"))
-                .collect();
-            let names = names.join(", ");
-            let told = if new.is_empty() {
-                format!("You already have the pictures of this version: {names}.")
-            } else {
-                format!("Pictures of this version, in this order: {names}.")
+            let names = |keys: &[&String]| {
+                let names = keys
+                    .iter()
+                    .filter_map(|key| key.rsplit('/').next()?.strip_suffix(".png"));
+                names.collect::<Vec<_>>().join(", ")
             };
+            let mut told = Vec::new();
+            if !known.is_empty() {
+                told.push(format!("You already have {}.", names(&known)));
+            }
+            if !new.is_empty() {
+                told.push(format!(
+                    "Pictures of this version, in this order: {}.",
+                    names(&new)
+                ));
+            }
             let result = if out.is_error {
                 format!("{CHECK_FAILED}\n{}", out.content)
             } else {
@@ -1141,9 +1144,9 @@ impl Agent<'_> {
             };
             let mut blocks = vec![
                 json!({ "type": "text", "text": result }),
-                json!({ "type": "text", "text": told }),
+                json!({ "type": "text", "text": told.join(" ") }),
             ];
-            blocks.extend(new);
+            blocks.extend(new.into_iter().map(|key| platform::ai::picture_ref(key)));
             json!(blocks)
         };
         json!({
