@@ -15,7 +15,7 @@ import {
   SelectField,
   type Tone,
 } from "@platform/ui";
-import { A, useNavigate, useParams } from "@solidjs/router";
+import { A, useNavigate, useParams, useSearchParams } from "@solidjs/router";
 import { createMutation, createQuery, useQueryClient } from "@tanstack/solid-query";
 import { createSignal, createUniqueId, For, onCleanup, Show } from "solid-js";
 import { PageHeader, QueryState, Th, tableClass, tdClass } from "../components/Page.tsx";
@@ -426,7 +426,10 @@ function NewImport() {
   const navigate = useNavigate(),
     markets = useMarkets(),
     qc = useQueryClient();
-  const [kind, setKind] = createSignal<ImportKind>("customers"),
+  const [search] = useSearchParams();
+  const [kind, setKind] = createSignal<ImportKind>(
+      KINDS.find((k) => k === search.kind) ?? "customers",
+    ),
     [market, setMarket] = createSignal(""),
     [file, setFile] = createSignal<File>(),
     [headers, setHeaders] = createSignal<string[]>([]),
