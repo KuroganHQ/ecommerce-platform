@@ -60,7 +60,7 @@ async fn create_tenant_sets_up_market_domain_owner_audit_and_event(db: PgPool) {
     assert_eq!(mine[0].slug, "demo");
 
     let mut tx = tenant_tx(&runtime, created.tenant_id).await.unwrap();
-    let page = audit::list(&mut tx, &audit::AuditFilter::default())
+    let page = audit::list(&mut tx, &Default::default(), None, None, false)
         .await
         .unwrap();
     assert_eq!(page.items[0].action, "tenant.created");
@@ -188,7 +188,10 @@ async fn markets_are_created_with_audit_and_outbox_and_stay_in_their_tenant(db: 
             .collect::<Vec<_>>(),
         vec![("sk", true), ("cz", false)]
     );
-    let entry = &audit::list(&mut tx, &page(None, 1)).await.unwrap().items[0];
+    let entry = &audit::list(&mut tx, &Default::default(), None, Some(1), false)
+        .await
+        .unwrap()
+        .items[0];
     assert_eq!(
         (entry.action.as_str(), entry.actor.as_str()),
         ("market.created", "user-owner")
@@ -209,21 +212,13 @@ async fn markets_are_created_with_audit_and_outbox_and_stay_in_their_tenant(db: 
         .collect();
     assert_eq!(codes, vec!["cz"]);
     assert_eq!(
-        audit::list(&mut tx, &audit::AuditFilter::default())
+        audit::list(&mut tx, &Default::default(), None, None, false)
             .await
             .unwrap()
             .items
             .len(),
         1
     );
-}
-
-fn page(cursor: Option<uuid::Uuid>, limit: i64) -> audit::AuditFilter {
-    audit::AuditFilter {
-        cursor,
-        limit: Some(limit),
-        ..Default::default()
-    }
 }
 
 #[sqlx::test(migrations = "../../migrations")]
@@ -245,17 +240,25 @@ async fn audit_log_pages_with_a_cursor(db: PgPool) {
         .await
         .unwrap();
     }
-    let first = audit::list(&mut tx, &page(None, 3)).await.unwrap();
-    let actions: Vec<_> = first.items.iter().map(|e| e.action.clone()).collect();
-    assert_eq!(actions, vec!["thing.3", "thing.2", "thing.1"]);
-    let second = audit::list(&mut tx, &page(first.next_cursor, 3))
+    let first = audit::list(&mut tx, &Default::default(), None, Some(3), false)
         .await
         .unwrap();
+    let actions: Vec<_> = first.items.iter().map(|e| e.action.clone()).collect();
+    assert_eq!(actions, vec!["thing.3", "thing.2", "thing.1"]);
+    let second = audit::list(
+        &mut tx,
+        &Default::default(),
+        first.next_cursor,
+        Some(3),
+        false,
+    )
+    .await
+    .unwrap();
     let actions: Vec<_> = second.items.iter().map(|e| e.action.clone()).collect();
     assert_eq!(actions, vec!["thing.0", "tenant.created"]);
     assert!(second.next_cursor.is_none());
     assert_eq!(
-        audit::list(&mut tx, &page(None, 101))
+        audit::list(&mut tx, &Default::default(), None, Some(101), false)
             .await
             .unwrap_err()
             .code(),

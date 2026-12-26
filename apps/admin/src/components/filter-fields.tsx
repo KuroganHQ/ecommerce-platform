@@ -76,21 +76,19 @@ export const languageField = (
     onChange,
   );
 
-export function choiceField(
+export function pickField<T extends string>(
   name: Named,
-  words: { yes: TextKey; no: TextKey },
-  value: () => boolean | undefined,
-  onChange: (value: boolean | undefined) => void,
+  options: () => readonly { value: T; label: string }[],
+  value: () => T | undefined,
+  onChange: (value: T | undefined) => void,
 ): FilterField {
-  const word = (v: boolean) => t(v ? words.yes : words.no);
   return {
     id: name.id,
     get label() {
       return t(name.label);
     },
     get value() {
-      const v = value();
-      return v === undefined ? undefined : word(v);
+      return options().find((option) => option.value === value())?.label;
     },
     onClear: () => onChange(undefined),
     content: () => {
@@ -98,13 +96,13 @@ export function choiceField(
       return (
         <fieldset class="flex flex-col gap-2">
           <legend class="sr-only">{t(name.label)}</legend>
-          <For each={[true, false]}>
+          <For each={options()}>
             {(option) => (
               <Radio
                 name={group}
-                label={word(option)}
-                checked={value() === option}
-                onChange={() => onChange(option)}
+                label={option.label}
+                checked={value() === option.value}
+                onChange={() => onChange(option.value)}
               />
             )}
           </For>
@@ -113,6 +111,27 @@ export function choiceField(
       );
     },
   };
+}
+
+export function choiceField(
+  name: Named,
+  words: { yes: TextKey; no: TextKey },
+  value: () => boolean | undefined,
+  onChange: (value: boolean | undefined) => void,
+): FilterField {
+  const chosen = () => {
+    const v = value();
+    return v === undefined ? undefined : v ? "yes" : "no";
+  };
+  return pickField<"yes" | "no">(
+    name,
+    () => [
+      { value: "yes", label: t(words.yes) },
+      { value: "no", label: t(words.no) },
+    ],
+    chosen,
+    (picked) => onChange(picked && picked === "yes"),
+  );
 }
 
 export function flagField(

@@ -1,3 +1,4 @@
+import { readFile } from "node:fs/promises";
 import { expect, type Page, test } from "@playwright/test";
 import { expectAccessible, rowAction, run, signInOwner, sql } from "./support.ts";
 
@@ -339,6 +340,30 @@ test("a sale names what it applies to and when it ends", async () => {
   await rowAction(page, name, "Delete");
   await page.getByRole("dialog").getByRole("button", { name: "Delete", exact: true }).click();
   await expect(row(name)).toHaveCount(0);
+});
+
+test("coupons are found by code and by what they do now, and leave as a table", async () => {
+  const [old, running] = [`STARY${run}`, `BEZI${run}`].map((code) => code.toUpperCase());
+  sql(`INSERT INTO coupons (tenant_id, code, kind, value, ends_at, published) VALUES
+         (${demo}, '${old}', 'percent', 1000, now() - interval '1 day', false),
+         (${demo}, '${running}', 'free_shipping', NULL, NULL, false)`);
+  await page.goto("/coupons");
+  await page.getByRole("searchbox", { name: "Search by code" }).fill(run);
+  await expect(row(old ?? "")).toBeVisible();
+  await expect(row(running ?? "")).toBeVisible();
+  await page.getByRole("button", { name: "Add filter" }).click();
+  const panel = page.getByRole("dialog", { name: "Filter the list" });
+  await panel.getByRole("tab", { name: "Status" }).click();
+  await panel.getByText("Ended", { exact: true }).click();
+  await panel.getByRole("button", { name: "Done" }).click();
+  await expect(row(running ?? "")).toHaveCount(0);
+  await expect(page).toHaveURL(/state=ended/);
+  await expectAccessible(page, "filtered coupons");
+  const download = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Export 1 row" }).click();
+  const csv = await readFile(await (await download).path(), "utf8");
+  expect(csv).toContain(`${old};Ended;Percentage;10;`);
+  sql(`DELETE FROM coupons WHERE code IN ('${old}', '${running}')`);
 });
 
 test("a coupon says how often it was used and when it ends", async () => {

@@ -108,7 +108,7 @@ async fn the_log_filters_by_person_and_by_area(db: PgPool) {
     );
 
     let (status, body) = log.get("anna", "area=nonsense").await;
-    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
     assert_eq!(body["code"], "invalid_query");
     let (status, body) = log.get("clerk", "actor=petr").await;
     assert_eq!(status, StatusCode::FORBIDDEN);

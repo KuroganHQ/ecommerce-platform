@@ -114,6 +114,11 @@ pub(crate) fn day(at: DateTime<Utc>) -> String {
     prague::date(at).format("%d.%m.%Y").to_string()
 }
 
+pub(crate) fn moment(at: Option<DateTime<Utc>>) -> String {
+    at.map(|at| prague::local(at).format("%d.%m.%Y %H:%M").to_string())
+        .unwrap_or_default()
+}
+
 pub(crate) fn optional(value: Option<&str>) -> String {
     guard(value.unwrap_or_default())
 }

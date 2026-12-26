@@ -537,6 +537,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/v1/audit-log/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Every change the filter matches as a CSV file (UTF-8), in the words of the admin in
+         *     `locale`. `Content-Disposition` names the file.
+         *     Owner or admin, signed in within the last 15 minutes (A9); audited. More than 50 000 rows are refused with
+         *     `422 too_many_rows`.
+         */
+        post: operations["export_audit_log"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/admin/v1/bank-accounts": {
         parameters: {
             query?: never;
@@ -1005,6 +1027,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/v1/coupons/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Every coupon the filter matches as a CSV file (UTF-8), in the words of the admin in
+         *     `locale`. `Content-Disposition` names the file.
+         *     Owner or admin; audited. More than 50 000 rows are refused with
+         *     `422 too_many_rows`.
+         */
+        post: operations["export_coupons"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/admin/v1/coupons/{id}": {
         parameters: {
             query?: never;
@@ -1403,6 +1447,28 @@ export interface paths {
         get: operations["list_messages"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/emails/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Every email the filter matches, without its body, as a CSV file (UTF-8), in the words of the admin in
+         *     `locale`. `Content-Disposition` names the file.
+         *     Owner or admin, signed in within the last 15 minutes (A9); audited. More than 50 000 rows are refused with
+         *     `422 too_many_rows`.
+         */
+        post: operations["export_messages"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3386,6 +3452,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/v1/reviews/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Every review the filter matches as a CSV file (UTF-8), in the words of the admin in
+         *     `locale`. `Content-Disposition` names the file.
+         *     Owner or admin, signed in within the last 15 minutes (A9); audited. More than 50 000 rows are refused with
+         *     `422 too_many_rows`.
+         */
+        post: operations["export_reviews"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/admin/v1/reviews/{id}/reply": {
         parameters: {
             query?: never;
@@ -3435,6 +3523,28 @@ export interface paths {
          *     variants get the scheduled start and end. Honors `Idempotency-Key`.
          */
         post: operations["create_sale"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/sales/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Every sale the filter matches as a CSV file (UTF-8), in the words of the admin in
+         *     `locale`. `Content-Disposition` names the file.
+         *     Owner or admin; audited. More than 50 000 rows are refused with
+         *     `422 too_many_rows`.
+         */
+        post: operations["export_sales"];
         delete?: never;
         options?: never;
         head?: never;
@@ -6437,6 +6547,12 @@ export interface components {
             /** @description The checkout's opaque `state`: 16-128 characters of `A-Z a-z 0-9 _ -`. */
             state: string;
         };
+        ActivityExport: {
+            /** @description The rows are those of the log with the same filter. */
+            filter: components["schemas"]["AuditFilter"];
+            /** @description The language of the headers, the values and the file name. */
+            locale: components["schemas"]["Locale"];
+        };
         AdConnectionTest: {
             /** @description What was checked or what failed (no secrets). */
             message: string;
@@ -7228,9 +7344,14 @@ export interface components {
              */
             version: number;
         };
+        /**
+         * @description The part of the admin an action belongs to.
+         * @enum {string}
+         */
+        AuditArea: "orders" | "products" | "customers" | "marketing" | "discounts" | "store" | "analytics" | "settings" | "team" | "data" | "assistant";
         AuditEntry: {
             /** @enum {string} */
-            action: "order.address_changed" | "order.cancelled" | "order.change_dropped" | "order.change_expired" | "order.change_waiting" | "order.cod_collected" | "order.cod_delivered" | "order.cod_remitted" | "order.created" | "order.exception_resolved" | "order.exported" | "order.items_changed" | "refund.created" | "withdrawal.goods_received" | "withdrawal.exported" | "cod_report.imported" | "bank_statement.imported" | "bank_transaction.assigned" | "bank_transaction.resolved" | "bank_transaction.exported" | "payment_exception.exported" | "archived_order.exported" | "product.created" | "product.updated" | "product.deleted" | "product.exported" | "category.created" | "category.updated" | "category.moved" | "category.deleted" | "collection.created" | "collection.updated" | "collection.deleted" | "parameter.created" | "parameter.updated" | "parameter.deleted" | "inventory.adjusted" | "inventory.settings_updated" | "inventory.exported" | "asset.created" | "asset.completed" | "asset.imported" | "asset.retried" | "asset.deleted" | "customer.exported" | "segment.create" | "segment.update" | "segment.delete" | "subscriber.unsubscribe" | "subscriber.export" | "privacy.accessed" | "privacy.erased" | "campaign.create" | "campaign.update" | "campaign.delete" | "campaign.schedule" | "campaign.cancel" | "campaign.test_send" | "flows.configured" | "flows.run_cancelled" | "review.moderated" | "review.replied" | "review.reply_removed" | "coupon.created" | "coupon.updated" | "coupon.deleted" | "sale.created" | "sale.updated" | "sale.deleted" | "price_list.created" | "price_list.updated" | "variant_prices.upserted" | "variant_price.deleted" | "theme.published" | "theme.rolled_back" | "theme.revision_created" | "look.published" | "look.restored" | "theme.ai_run_started" | "theme.ai_run_accepted" | "theme.ai_run_cancelled" | "theme.ai_run_discarded" | "page.created" | "page.updated" | "page.deleted" | "menu.saved" | "menu.deleted" | "home.published" | "home.restored" | "redirect.created" | "redirect.updated" | "redirect.deleted" | "search.synonyms_updated" | "search.rebuild_requested" | "recommendations.settings_updated" | "experiment.created" | "experiment.started" | "experiment.stopped" | "experiment.promoted" | "insight.dismissed" | "insight.reopened" | "tenant.created" | "market.created" | "market.updated" | "domain.added" | "domain.verified" | "domain.made_main" | "domain.removed" | "checkout_origin.history_recorded" | "checkout_origin.mode_switched" | "storefront_token.rotated" | "legal_entity.updated" | "tax_profile.updated" | "payment_method.configured" | "bank_account.configured" | "stripe_account.created" | "stripe_account.updated" | "shipping_method.created" | "shipping_method.updated" | "shipping_method.deleted" | "shipping_method.counter_recording_confirmed" | "carrier_account.updated" | "carrier_account.removed" | "carrier_account.switched_on" | "carrier_account.switched_off" | "brand.name_updated" | "email_branding.update" | "email_text.update" | "email_suppression.add" | "email_suppression.remove" | "ad_platform.updated" | "webhook.created" | "webhook.updated" | "webhook.deleted" | "webhook.secret_rotated" | "webhook.redelivered" | "staff.invited" | "staff.role_changed" | "staff.removed" | "staff.emails_changed" | "staff.low_stock_limit_changed" | "import.created" | "import.analyze" | "import.apply" | "import.brand_applied" | "data_import.created" | "data_import.analyze" | "data_import.apply" | "data_export.created" | "data_export.downloaded" | "ai.proposal.accepted" | "ai.bulk_plan.confirmed" | "ai.bulk_plan.applied" | "ai.settings_updated" | "ai.glossary.updated" | "ai.quota.set";
+            action: "order.address_changed" | "order.cancelled" | "order.change_dropped" | "order.change_expired" | "order.change_waiting" | "order.cod_collected" | "order.cod_delivered" | "order.cod_remitted" | "order.created" | "order.exception_resolved" | "order.exported" | "order.items_changed" | "refund.created" | "withdrawal.goods_received" | "withdrawal.exported" | "cod_report.imported" | "bank_statement.imported" | "bank_transaction.assigned" | "bank_transaction.resolved" | "bank_transaction.exported" | "payment_exception.exported" | "archived_order.exported" | "product.created" | "product.updated" | "product.deleted" | "product.exported" | "category.created" | "category.updated" | "category.moved" | "category.deleted" | "collection.created" | "collection.updated" | "collection.deleted" | "parameter.created" | "parameter.updated" | "parameter.deleted" | "inventory.adjusted" | "inventory.settings_updated" | "inventory.exported" | "asset.created" | "asset.completed" | "asset.imported" | "asset.retried" | "asset.deleted" | "customer.exported" | "segment.create" | "segment.update" | "segment.delete" | "subscriber.unsubscribe" | "subscriber.export" | "privacy.accessed" | "privacy.erased" | "campaign.create" | "campaign.update" | "campaign.delete" | "campaign.schedule" | "campaign.cancel" | "campaign.test_send" | "flows.configured" | "flows.run_cancelled" | "review.moderated" | "review.exported" | "review.replied" | "review.reply_removed" | "coupon.created" | "coupon.exported" | "coupon.updated" | "coupon.deleted" | "sale.created" | "sale.exported" | "sale.updated" | "sale.deleted" | "price_list.created" | "price_list.updated" | "variant_prices.upserted" | "variant_price.deleted" | "theme.published" | "theme.rolled_back" | "theme.revision_created" | "look.published" | "look.restored" | "theme.ai_run_started" | "theme.ai_run_accepted" | "theme.ai_run_cancelled" | "theme.ai_run_discarded" | "page.created" | "page.updated" | "page.deleted" | "menu.saved" | "menu.deleted" | "home.published" | "home.restored" | "redirect.created" | "redirect.updated" | "redirect.deleted" | "search.synonyms_updated" | "search.rebuild_requested" | "recommendations.settings_updated" | "experiment.created" | "experiment.started" | "experiment.stopped" | "experiment.promoted" | "insight.dismissed" | "insight.reopened" | "tenant.created" | "market.created" | "market.updated" | "domain.added" | "domain.verified" | "domain.made_main" | "domain.removed" | "checkout_origin.history_recorded" | "checkout_origin.mode_switched" | "storefront_token.rotated" | "legal_entity.updated" | "tax_profile.updated" | "payment_method.configured" | "bank_account.configured" | "stripe_account.created" | "stripe_account.updated" | "shipping_method.created" | "shipping_method.updated" | "shipping_method.deleted" | "shipping_method.counter_recording_confirmed" | "carrier_account.updated" | "carrier_account.removed" | "carrier_account.switched_on" | "carrier_account.switched_off" | "brand.name_updated" | "email_branding.update" | "email_text.update" | "email_suppression.add" | "email_suppression.remove" | "ad_platform.updated" | "webhook.created" | "webhook.updated" | "webhook.deleted" | "webhook.secret_rotated" | "webhook.redelivered" | "staff.invited" | "staff.role_changed" | "staff.removed" | "staff.emails_changed" | "staff.low_stock_limit_changed" | "import.created" | "import.analyze" | "import.apply" | "import.brand_applied" | "data_import.created" | "data_import.analyze" | "data_import.apply" | "data_export.created" | "activity.exported" | "email.exported" | "data_export.downloaded" | "ai.proposal.accepted" | "ai.bulk_plan.confirmed" | "ai.bulk_plan.applied" | "ai.settings_updated" | "ai.glossary.updated" | "ai.quota.set";
             /** @description Better Auth user id, or `platform` for superadmin operations. */
             actor: string;
             /** @description Absent for the platform, automatic changes and people who left the team. */
@@ -7244,6 +7365,31 @@ export interface components {
             id: string;
             record?: components["schemas"]["AuditRecord"] | null;
         };
+        /**
+         * @description Which entries to list or export. Different fields combine with AND, the values of one field with
+         *     OR.
+         */
+        AuditFilter: {
+            /** @description Only changes by any of these. In the query, repeat the key for each value. */
+            actor?: string[];
+            /** @description Any of these. In the query, repeat the key for each value. */
+            area?: components["schemas"]["AuditArea"][];
+            /**
+             * Format: date-time
+             * @description Only changes at this moment or later.
+             */
+            from?: string | null;
+            /**
+             * @description Text in the change or in the name of its record: an order number, a product name, a SKU
+             *     (a whole one finds only its variant), a page title, an email address, a code.
+             */
+            q?: string | null;
+            /**
+             * Format: date-time
+             * @description Only changes before this moment.
+             */
+            to?: string | null;
+        };
         AuditPage: {
             items: components["schemas"]["AuditEntry"][];
             /**
@@ -7253,6 +7399,11 @@ export interface components {
             next_cursor?: string | null;
             /** @description Everyone with entries in the log, whatever the other filters (`with_people` only). */
             people?: components["schemas"]["AuditPerson"][] | null;
+            /**
+             * Format: int64
+             * @description All matching entries; only on the first page.
+             */
+            total?: number | null;
         };
         AuditPerson: {
             actor: string;
@@ -8293,6 +8444,24 @@ export interface components {
             /** @enum {string} */
             type: "free_shipping";
         };
+        CouponExport: {
+            /** @description The rows are those of the list with the same filter. */
+            filter: components["schemas"]["CouponFilter"];
+            /** @description The language of the headers, the values and the file name. */
+            locale: components["schemas"]["Locale"];
+        };
+        /**
+         * @description Which coupons to list or export. Different fields combine with AND, the values of one field
+         *     with OR.
+         */
+        CouponFilter: {
+            /** @description Any of these. In the query, repeat the key for each value. */
+            kind?: components["schemas"]["DiscountKind"][];
+            /** @description Part of the code (case-insensitive), at most 100 characters. */
+            q?: string | null;
+            /** @description Any of these. In the query, repeat the key for each value. */
+            state?: components["schemas"]["DiscountState"][];
+        };
         CouponInput: {
             /**
              * @description 3-32 characters `A-Z 0-9 _ -`; lowercase input is uppercased.
@@ -8321,6 +8490,11 @@ export interface components {
              * @description Pass as `cursor` for the next (older) page; absent on the last page.
              */
             next_cursor?: string | null;
+            /**
+             * Format: int64
+             * @description Matching coupons in total (all pages).
+             */
+            total: number;
         };
         CreatedDataImport: {
             import: components["schemas"]["DataImport"];
@@ -8722,6 +8896,13 @@ export interface components {
             /** Format: int64 */
             searches: number;
         };
+        /** @enum {string} */
+        DiscountKind: "percent" | "fixed" | "free_shipping";
+        /**
+         * @description Where a discount is in its life right now.
+         * @enum {string}
+         */
+        DiscountState: "scheduled" | "running" | "ended" | "used_up";
         /** @enum {string} */
         DistanceSalesMode: "origin_threshold" | "destination";
         DocumentInput: {
@@ -10491,11 +10672,51 @@ export interface components {
             sensitive: boolean;
             text?: string | null;
         };
+        MessageExport: {
+            /** @description The rows are those of the list with the same filter. */
+            filter: components["schemas"]["MessageFilter"];
+            /** @description The language of the headers, the values and the file name. */
+            locale: components["schemas"]["Locale"];
+        };
+        /**
+         * @description Which emails to list or export. Different fields combine with AND, the values of one field with
+         *     OR.
+         */
+        MessageFilter: {
+            /**
+             * Format: date
+             * @description The first day the email was created on, in Czech/Slovak time.
+             */
+            created_from?: string | null;
+            /**
+             * Format: date
+             * @description The last day the email was created on (included), in Czech/Slovak time.
+             */
+            created_to?: string | null;
+            /** @description Any of these. In the query, repeat the key for each value. */
+            status?: components["schemas"]["MessageStatus"][];
+            /** @description `transactional` or `marketing`. */
+            stream?: string | null;
+            /**
+             * @description Any of these kinds of email, such as `order_confirmation`. In the query, repeat the key for
+             *     each value.
+             */
+            template?: string[];
+            /** @description Part of the recipient address, at most 100 characters. */
+            to?: string | null;
+        };
         MessagePage: {
             items: components["schemas"]["MessageSummary"][];
             /** Format: uuid */
             next_cursor?: string | null;
+            /**
+             * Format: int64
+             * @description All matching emails; only on the first page.
+             */
+            total?: number | null;
         };
+        /** @enum {string} */
+        MessageStatus: "pending" | "sending" | "accepted" | "uncertain" | "failed";
         MessageSummary: {
             /** Format: date-time */
             accepted_at?: string | null;
@@ -12563,6 +12784,41 @@ export interface components {
             title: string;
             verified: boolean;
         };
+        ReviewExport: {
+            /** @description The rows are those of the list with the same filter. */
+            filter: components["schemas"]["ReviewFilter"];
+            /** @description The language of the headers, the values and the file name. */
+            locale: components["schemas"]["Locale"];
+        };
+        /**
+         * @description Which reviews to list or export. Different fields combine with AND, the values of one field
+         *     with OR.
+         */
+        ReviewFilter: {
+            /** Format: uuid */
+            product_id?: string | null;
+            /**
+             * @description Part of the product's or the customer's name, the title or the text (case-insensitive), at
+             *     most 100 characters.
+             */
+            q?: string | null;
+            /** @description Any of these numbers of stars. In the query, repeat the key for each value. */
+            rating?: number[];
+            /** @description Whether the shop replied. */
+            replied?: boolean | null;
+            /** @description Any of these (the queue is `pending`). In the query, repeat the key for each value. */
+            status?: components["schemas"]["ReviewStatus"][];
+            /**
+             * Format: date
+             * @description The first day the review was written on, in Czech/Slovak time.
+             */
+            written_from?: string | null;
+            /**
+             * Format: date
+             * @description The last day the review was written on (included), in Czech/Slovak time.
+             */
+            written_to?: string | null;
+        };
         ReviewInput: {
             /** @description 1-4000 characters of plain text. */
             body: string;
@@ -12593,6 +12849,11 @@ export interface components {
              * @description Pass as `cursor` for the next (older) page; absent on the last page.
              */
             next_cursor?: string | null;
+            /**
+             * Format: int64
+             * @description Matching reviews in total (all pages).
+             */
+            total: number;
         };
         ReviewReplyInput: {
             /** @description The public reply (plain text, ≤ 2000 characters); `null` or blank removes it. */
@@ -12769,6 +13030,24 @@ export interface components {
             /** @enum {string} */
             type: "fixed";
         };
+        SaleExport: {
+            /** @description The rows are those of the list with the same filter. */
+            filter: components["schemas"]["SaleFilter"];
+            /** @description The language of the headers, the values and the file name. */
+            locale: components["schemas"]["Locale"];
+        };
+        /**
+         * @description Which sales to list or export. Different fields combine with AND, the values of one field with
+         *     OR.
+         */
+        SaleFilter: {
+            /** @description Any of these. In the query, repeat the key for each value. */
+            kind?: components["schemas"]["DiscountKind"][];
+            /** @description Part of the name (case-insensitive), at most 100 characters. */
+            q?: string | null;
+            /** @description Any of these. In the query, repeat the key for each value. */
+            state?: components["schemas"]["DiscountState"][];
+        };
         SaleInput: {
             discount: components["schemas"]["SaleDiscount"];
             /** Format: date-time */
@@ -12800,6 +13079,11 @@ export interface components {
             product_names: {
                 [key: string]: components["schemas"]["BTreeMap"];
             };
+            /**
+             * Format: int64
+             * @description Matching sales in total (all pages).
+             */
+            total: number;
         };
         SaleTargets: {
             /** @description Every product. */
@@ -15454,9 +15738,10 @@ export interface operations {
     audit_log: {
         parameters: {
             query?: {
-                /** @description Only changes by this `actor`. */
-                actor?: string;
-                area?: "orders" | "products" | "customers" | "marketing" | "discounts" | "store" | "analytics" | "settings" | "team" | "data" | "assistant";
+                /** @description Only changes by any of these. In the query, repeat the key for each value. */
+                actor?: string[];
+                /** @description Any of these. In the query, repeat the key for each value. */
+                area?: components["schemas"]["AuditArea"][];
                 /**
                  * @description Text in the change or in the name of its record: an order number, a product name, a SKU
                  *     (a whole one finds only its variant), a page title, an email address, a code.
@@ -15499,6 +15784,57 @@ export interface operations {
                 };
             };
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    export_audit_log: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The tenant to act in; the caller must be a member. */
+                "X-Tenant-Id": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ActivityExport"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": string;
+                };
+            };
+            /** @description reauth_required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -16853,6 +17189,12 @@ export interface operations {
     list_coupons: {
         parameters: {
             query?: {
+                /** @description Part of the code (case-insensitive), at most 100 characters. */
+                q?: string;
+                /** @description Any of these. In the query, repeat the key for each value. */
+                kind?: components["schemas"]["DiscountKind"][];
+                /** @description Any of these. In the query, repeat the key for each value. */
+                state?: components["schemas"]["DiscountState"][];
                 /** @description `next_cursor` from the previous page. */
                 cursor?: string;
                 /** @description Page size, 1-100 (default 50). */
@@ -16873,6 +17215,14 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CouponPage"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
                 };
             };
         };
@@ -16905,6 +17255,48 @@ export interface operations {
             };
             /** @description `code_taken` */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    export_coupons: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The tenant to act in; the caller must be a member. */
+                "X-Tenant-Id": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CouponExport"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": string;
+                };
+            };
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -18018,14 +18410,24 @@ export interface operations {
     list_messages: {
         parameters: {
             query?: {
-                /** @description `pending`, `sending`, `accepted`, `uncertain` or `failed`. */
-                status?: string;
+                /** @description Any of these. In the query, repeat the key for each value. */
+                status?: components["schemas"]["MessageStatus"][];
                 /** @description `transactional` or `marketing`. */
                 stream?: string;
-                /** @description Part of the recipient address. */
+                /**
+                 * @description Any of these kinds of email, such as `order_confirmation`. In the query, repeat the key for
+                 *     each value.
+                 */
+                template?: string[];
+                /** @description Part of the recipient address, at most 100 characters. */
                 to?: string;
+                /** @description The first day the email was created on, in Czech/Slovak time. */
+                created_from?: string;
+                /** @description The last day the email was created on (included), in Czech/Slovak time. */
+                created_to?: string;
+                /** @description `next_cursor` from the previous page. */
                 cursor?: string;
-                /** @description 1-100 (default 50). */
+                /** @description Page size, 1-100 (default 50). */
                 limit?: number;
             };
             header: {
@@ -18046,6 +18448,65 @@ export interface operations {
                 };
             };
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    export_messages: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The tenant to act in; the caller must be a member. */
+                "X-Tenant-Id": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MessageExport"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": string;
+                };
+            };
+            /** @description reauth_required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -23419,9 +23880,22 @@ export interface operations {
     list_reviews: {
         parameters: {
             query?: {
-                /** @description Only reviews in this state (the queue is `pending`). */
-                status?: components["schemas"]["ReviewStatus"];
+                /**
+                 * @description Part of the product's or the customer's name, the title or the text (case-insensitive), at
+                 *     most 100 characters.
+                 */
+                q?: string;
+                /** @description Any of these (the queue is `pending`). In the query, repeat the key for each value. */
+                status?: components["schemas"]["ReviewStatus"][];
                 product_id?: string;
+                /** @description Any of these numbers of stars. In the query, repeat the key for each value. */
+                rating?: number[];
+                /** @description Whether the shop replied. */
+                replied?: boolean;
+                /** @description The first day the review was written on, in Czech/Slovak time. */
+                written_from?: string;
+                /** @description The last day the review was written on (included), in Czech/Slovak time. */
+                written_to?: string;
                 /** @description `next_cursor` from the previous page. */
                 cursor?: string;
                 /** @description Page size, 1-100 (default 50). */
@@ -23442,6 +23916,65 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ReviewPage"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    export_reviews: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The tenant to act in; the caller must be a member. */
+                "X-Tenant-Id": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReviewExport"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": string;
+                };
+            };
+            /** @description reauth_required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
                 };
             };
         };
@@ -23538,6 +24071,12 @@ export interface operations {
     list_sales: {
         parameters: {
             query?: {
+                /** @description Part of the name (case-insensitive), at most 100 characters. */
+                q?: string;
+                /** @description Any of these. In the query, repeat the key for each value. */
+                kind?: components["schemas"]["DiscountKind"][];
+                /** @description Any of these. In the query, repeat the key for each value. */
+                state?: components["schemas"]["DiscountState"][];
                 /** @description `next_cursor` from the previous page. */
                 cursor?: string;
                 /** @description Page size, 1-100 (default 50). */
@@ -23558,6 +24097,14 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SalePage"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
                 };
             };
         };
@@ -23586,6 +24133,48 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Sale"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    export_sales: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The tenant to act in; the caller must be a member. */
+                "X-Tenant-Id": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SaleExport"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": string;
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
                 };
             };
             422: {

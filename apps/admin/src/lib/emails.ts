@@ -1,6 +1,6 @@
 import { t } from "../i18n/index.ts";
 
-const TEMPLATES = [
+export const TEMPLATES = [
   "abandoned_cart",
   "campaign",
   "campaign_test",

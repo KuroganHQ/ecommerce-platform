@@ -1,25 +1,35 @@
 import {
   Alert,
   Button,
-  Card,
   Checkbox,
   ConfirmDialog,
   Dialog,
   EmptyState,
+  type FilterField,
   labelClass,
   linkClass,
   SelectField,
   showToast,
   TextField,
 } from "@platform/ui";
-import { createInfiniteQuery, createMutation, useQueryClient } from "@tanstack/solid-query";
+import { createMutation, useQueryClient } from "@tanstack/solid-query";
 import { createSignal, createUniqueId, For, Show } from "solid-js";
 import { DateTimeField } from "../components/DateTimeField.tsx";
 import { DiscountStatus } from "../components/DiscountStatus.tsx";
-import { PageHeader, QueryState, Th, tableClass, tdClass } from "../components/Page.tsx";
+import { createFilteredList, FilteredList } from "../components/FilteredList.tsx";
+import { optionsField } from "../components/filter-fields.tsx";
+import { PageHeader, Th, tableClass, tdClass } from "../components/Page.tsx";
 import { ProductPicker } from "../components/ProductPicker.tsx";
 import { RowButton, RowMenu } from "../components/Row.tsx";
-import { contentLocales, errorMessage, formatDate, locale, productName, t } from "../i18n/index.ts";
+import {
+  contentLocales,
+  errorMessage,
+  formatDate,
+  locale,
+  plural,
+  productName,
+  t,
+} from "../i18n/index.ts";
 import { api, type Schemas, submission, tenantHeader, unwrap } from "../lib/api.ts";
 import { categoryName, flatten } from "../lib/category-tree.ts";
 import { discountState } from "../lib/discounts.ts";
@@ -34,6 +44,7 @@ import {
   parsePercent,
   toLocalInput,
 } from "../lib/money.ts";
+import { SALE_KINDS, SALE_STATES, saleFilter } from "../lib/promotion-filter.ts";
 import { categoryOptions, useCategoryTree } from "../lib/queries.ts";
 
 type Sale = Schemas["Sale"];
@@ -113,21 +124,34 @@ export default function Sales() {
   const [error, setError] = createSignal<string>();
   const set = (patch: Partial<Form>) => setForm({ ...form(), ...patch });
 
-  const sales = createInfiniteQuery(() => ({
-    queryKey: tenantKey("sales"),
-    queryFn: ({ pageParam }) =>
+  const list = createFilteredList({
+    name: "sales",
+    read: saleFilter,
+    load: (filter, cursor) =>
       unwrap(
         api.GET("/admin/v1/sales", {
-          params: { header: tenantHeader(), query: { cursor: pageParam, limit: 50 } },
+          params: { header: tenantHeader(), query: { ...filter, limit: 50, cursor } },
         }),
       ),
-    initialPageParam: undefined as string | undefined,
-    getNextPageParam: (last) => last.next_cursor ?? undefined,
-  }));
-  const rows = () => sales.data?.pages.flatMap((p) => p.items) ?? [];
+  });
+  const { filter, change, rows } = list;
+  const fields: readonly FilterField[] = [
+    optionsField(
+      { id: "state", label: "sales.state" },
+      () => SALE_STATES.map((value) => ({ value, label: t(`sales.state_${value}`) })),
+      () => filter().state,
+      (state) => change({ state }),
+    ),
+    optionsField(
+      { id: "kind", label: "sales.kind" },
+      () => SALE_KINDS.map((value) => ({ value, label: t(`sales.${value}`) })),
+      () => filter().kind,
+      (kind) => change({ kind }),
+    ),
+  ];
   const refresh = () => qc.invalidateQueries({ queryKey: tenantKey("sales") });
 
-  const overlaps = () => sales.data?.pages[0]?.overlaps ?? {};
+  const overlaps = () => list.first()?.overlaps ?? {};
   const overlap = (s: Sale) => (
     <For each={overlaps()[s.id]}>
       {(other) => {
@@ -160,7 +184,10 @@ export default function Sales() {
       : `−${formatMoney(s.discount.amount_minor, s.discount.currency, locale())}`;
   const targetNames = (s: Sale): string[] => {
     if (s.targets.all) return [t("sales.targetAll")];
-    const products = Object.assign({}, ...(sales.data?.pages.map((p) => p.product_names) ?? []));
+    const products = Object.assign(
+      {},
+      ...(list.query.data?.pages.map((p) => p.product_names) ?? []),
+    );
     const names = [
       ...flatten(categories.data?.items ?? [])
         .filter((r) => s.targets.category_ids?.includes(r.node.id))
@@ -263,87 +290,82 @@ export default function Sales() {
   return (
     <>
       <PageHeader title={t("sales.title")} description={t("sales.desc")} actions={newButton()} />
-      <QueryState query={sales}>
-        {() => (
-          <Show
-            when={rows().length > 0}
-            fallback={
-              <EmptyState
-                icon="tag"
-                title={t("sales.emptyTitle")}
-                description={t("sales.emptyDesc")}
-                action={newButton()}
-              />
-            }
-          >
-            <Card
-              padding="none"
-              footer={
-                sales.hasNextPage ? (
-                  <Button
-                    loading={sales.isFetchingNextPage}
-                    onClick={() => void sales.fetchNextPage()}
+      <FilteredList
+        list={list}
+        search={t("sales.search")}
+        fields={fields}
+        total={list.first()?.total}
+        count={(n) => plural("sales.count", n)}
+        file="sales.csv"
+        save={() =>
+          api.POST("/admin/v1/sales/export", {
+            params: { header: tenantHeader() },
+            body: { locale: locale(), filter: filter() },
+            parseAs: "blob",
+          })
+        }
+        empty={
+          <EmptyState
+            icon="tag"
+            title={t("sales.emptyTitle")}
+            description={t("sales.emptyDesc")}
+            action={newButton()}
+          />
+        }
+        noMatch={{ title: t("sales.noMatches") }}
+      >
+        <table class={tableClass}>
+          <thead>
+            <tr>
+              <Th>{t("sales.name")}</Th>
+              <Th class="hidden @2xl:table-cell">{t("sales.targets")}</Th>
+              <Th class="hidden @2xl:table-cell">{t("sales.state")}</Th>
+              <Th class="text-right">{t("sales.discount")}</Th>
+              <Th srOnly>{t("common.actions")}</Th>
+            </tr>
+          </thead>
+          <tbody>
+            <For each={rows()}>
+              {(s) => (
+                <tr class="relative hover:bg-subtle">
+                  <td class={tdClass}>
+                    <RowButton onClick={() => open(s)}>{s.name}</RowButton>
+                    <div class="mt-0.5 grid gap-1 @2xl:hidden">
+                      <Targets names={targetNames(s)} />
+                      <DiscountStatus of={s} />
+                    </div>
+                    {overlap(s)}
+                  </td>
+                  <td class={`${tdClass} wrap-anywhere hidden @2xl:table-cell`}>
+                    <Targets names={targetNames(s)} />
+                  </td>
+                  <td class={`${tdClass} hidden @2xl:table-cell`}>
+                    <DiscountStatus of={s} />
+                  </td>
+                  <td
+                    class={`${tdClass} figures whitespace-nowrap text-right font-semibold text-heading`}
                   >
-                    {t("common.loadMore")}
-                  </Button>
-                ) : undefined
-              }
-            >
-              <table class={tableClass}>
-                <thead>
-                  <tr>
-                    <Th>{t("sales.name")}</Th>
-                    <Th class="hidden @2xl:table-cell">{t("sales.targets")}</Th>
-                    <Th class="hidden @2xl:table-cell">{t("sales.state")}</Th>
-                    <Th class="text-right">{t("sales.discount")}</Th>
-                    <Th srOnly>{t("common.actions")}</Th>
-                  </tr>
-                </thead>
-                <tbody>
-                  <For each={rows()}>
-                    {(s) => (
-                      <tr class="relative hover:bg-subtle">
-                        <td class={tdClass}>
-                          <RowButton onClick={() => open(s)}>{s.name}</RowButton>
-                          <div class="mt-0.5 grid gap-1 @2xl:hidden">
-                            <Targets names={targetNames(s)} />
-                            <DiscountStatus of={s} />
-                          </div>
-                          {overlap(s)}
-                        </td>
-                        <td class={`${tdClass} wrap-anywhere hidden @2xl:table-cell`}>
-                          <Targets names={targetNames(s)} />
-                        </td>
-                        <td class={`${tdClass} hidden @2xl:table-cell`}>
-                          <DiscountStatus of={s} />
-                        </td>
-                        <td
-                          class={`${tdClass} figures whitespace-nowrap text-right font-semibold text-heading`}
-                        >
-                          {discountText(s)}
-                        </td>
-                        <td class={`${tdClass} w-10 text-right @max-2xl:pl-0`}>
-                          <RowMenu
-                            name={s.name}
-                            items={[
-                              { label: t("common.edit"), onSelect: () => open(s) },
-                              {
-                                label: t("common.delete"),
-                                danger: true,
-                                onSelect: () => setDeleting(s),
-                              },
-                            ]}
-                          />
-                        </td>
-                      </tr>
-                    )}
-                  </For>
-                </tbody>
-              </table>
-            </Card>
-          </Show>
-        )}
-      </QueryState>
+                    {discountText(s)}
+                  </td>
+                  <td class={`${tdClass} w-10 text-right @max-2xl:pl-0`}>
+                    <RowMenu
+                      name={s.name}
+                      items={[
+                        { label: t("common.edit"), onSelect: () => open(s) },
+                        {
+                          label: t("common.delete"),
+                          danger: true,
+                          onSelect: () => setDeleting(s),
+                        },
+                      ]}
+                    />
+                  </td>
+                </tr>
+              )}
+            </For>
+          </tbody>
+        </table>
+      </FilteredList>
 
       <Dialog
         open={editing() !== null}

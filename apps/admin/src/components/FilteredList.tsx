@@ -53,7 +53,7 @@ type List<F extends object, P extends Page> = ReturnType<typeof createFilteredLi
 export function FilteredList<F extends object, P extends Page>(props: {
   list: List<F, P>;
   search?: string;
-  views?: readonly { value: string; label: TextKey; query: string }[];
+  views?: readonly { value: string; label: TextKey; query: string; href?: string }[];
   fields: readonly FilterField[];
   total: number | null | undefined;
   count: (total: number) => string;
@@ -80,17 +80,18 @@ export function FilteredList<F extends object, P extends Page>(props: {
       (v) => v.id === list.params.view && viewQuery(list.read(viewParams(v.query))) === address(),
     ),
   );
-  const fixed = props.views ?? [{ value: "all", label: "lists.all" as const, query: "" }];
+  const fixed: NonNullable<typeof props.views> = props.views ?? [
+    { value: "all", label: "lists.all", query: "" },
+  ];
   const shown = createMemo(() => {
     const set = address().split("&");
-    return fixed.findLast((v) => !v.query || set.includes(v.query)) ?? fixed[0];
+    return fixed.find((v) => v.query && set.includes(v.query)) ?? fixed.find((v) => !v.query);
   });
   const narrowed = () => address() !== (shown()?.query ?? "");
   const show = (value: string) => {
     const view = views().find((v) => v.id === value);
-    const query = view
-      ? `view=${view.id}&${view.query}`
-      : fixed.find((v) => v.value === value)?.query;
+    const own = fixed.find((v) => v.value === value);
+    const query = view ? `view=${view.id}&${view.query}` : (own?.href ?? own?.query);
     navigate(query ? `${location.pathname}?${query}` : location.pathname);
   };
   const bar = () => (

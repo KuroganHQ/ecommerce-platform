@@ -217,6 +217,11 @@ function detail(e: Entry): string | undefined {
     case "payment_exception.exported":
     case "withdrawal.exported":
     case "archived_order.exported":
+    case "coupon.exported":
+    case "sale.exported":
+    case "review.exported":
+    case "email.exported":
+    case "activity.exported":
       return typeof diff.rows === "number" ? plural("lists.rows", diff.rows) : undefined;
     case "customer.exported":
       return typeof diff.rows === "number" ? plural("customers.count", diff.rows) : undefined;
