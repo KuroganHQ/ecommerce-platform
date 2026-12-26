@@ -517,45 +517,105 @@ fn keys(object: &Value) -> Vec<&str> {
     keys
 }
 
+async fn session(c: &Ctx, email: &str) -> String {
+    let (status, _, _) = c
+        .call(Call::post(
+            "/storefront/v1/customer/magic-link",
+            json!({"email": email}),
+        ))
+        .await;
+    assert_eq!(status, StatusCode::ACCEPTED);
+    let mut tx = platform::db::tenant_tx(&c.runtime, c.shop.tenant)
+        .await
+        .unwrap();
+    let text: String = sqlx::query_scalar(
+        "SELECT body_text FROM email_messages WHERE template = 'magic_link' AND to_email = $1
+         ORDER BY created_at DESC LIMIT 1",
+    )
+    .bind(email)
+    .fetch_one(&mut *tx)
+    .await
+    .unwrap();
+    let start = text.find("token=").unwrap() + "token=".len();
+    let (_, _, res) = c
+        .call(Call::post(
+            "/storefront/v1/customer/magic-link/consume",
+            json!({"token": &text[start..start + 64]}),
+        ))
+        .await;
+    res.headers()["x-session-token"]
+        .to_str()
+        .unwrap()
+        .to_owned()
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_shoppers_order_list_reads_only_their_orders(db: PgPool) {
+    let mut c = setup(db.clone()).await;
+    let jana = session(&c, "jana@example.test").await;
+    let mut tx = platform::db::tenant_tx(&c.runtime, c.shop.tenant)
+        .await
+        .unwrap();
+    sqlx::raw_sql(sqlx::AssertSqlSafe(format!(
+        "INSERT INTO customers (tenant_id, email, locale)
+         SELECT '{tenant}', 'zakaznik' || n || '@example.test', 'cs' FROM generate_series(1, 1000) n;
+         CREATE TEMP TABLE bought ON COMMIT DROP AS
+         SELECT platform.uuid_v7() AS id, row_number() OVER () AS number, id AS customer_id, email
+         FROM customers, generate_series(1, 3);
+         INSERT INTO carts (id, tenant_id, market_id, locale, currency, status)
+         SELECT id, '{tenant}', '{cz}', 'cs', 'CZK', 'converted' FROM bought;
+         INSERT INTO orders (id, tenant_id, number, market_id, cart_id, customer_id, email, locale,
+             currency, status, payment_status, fulfillment_status, ship_to_country, vat_payer,
+             subtotal_minor, discount_minor, shipping_minor, payment_fee_minor, tax_minor,
+             rounding_minor, total_minor, vat_recap, shipping_method_snapshot, payment_method)
+         SELECT id, '{tenant}', number, '{cz}', id, customer_id, email, 'cs', 'CZK', 'delivered',
+             'paid', 'delivered', 'CZ', true, 100, 0, 0, 0, 0, 0, 100, '[]', '{{}}', 'fake'
+         FROM bought",
+        tenant = c.shop.tenant,
+        cz = c.shop.cz,
+    )))
+    .execute(&mut *tx)
+    .await
+    .unwrap();
+    tx.commit().await.unwrap();
+    sqlx::query("ANALYZE orders").execute(&db).await.unwrap();
+    let one = testkit::runtime_pool(&db, 1).await;
+    sqlx::query("SET plan_cache_mode = force_generic_plan")
+        .execute(&one)
+        .await
+        .unwrap();
+    c.s.db = one.clone();
+    let orders_read = async || {
+        sqlx::query("SELECT pg_stat_force_next_flush()")
+            .execute(&one)
+            .await
+            .unwrap();
+        sqlx::query_scalar::<_, i64>(
+            "SELECT seq_tup_read + coalesce(idx_tup_fetch, 0) FROM pg_stat_user_tables
+             WHERE relname = 'orders'",
+        )
+        .fetch_one(&db)
+        .await
+        .unwrap()
+    };
+    let before = orders_read().await;
+    let (status, list, _) = c
+        .call(Call::get("/storefront/v1/customer/orders").header("x-customer-session", jana))
+        .await;
+    assert_eq!(status, StatusCode::OK, "{list}");
+    let items = list["items"].as_array().unwrap();
+    assert!(items.iter().all(|o| o["email"] == "jana@example.test"));
+    assert_eq!(items.len(), 3);
+    assert!(items[0]["id"].as_str() > items[1]["id"].as_str());
+    assert!(items[1]["id"].as_str() > items[2]["id"].as_str());
+    assert_eq!(orders_read().await - before, 3);
+}
+
 #[sqlx::test(migrations = "../../migrations")]
 async fn signed_in_customers_see_their_orders_only(db: PgPool) {
     let c = setup(db).await;
-    let session = |email: &'static str| {
-        let c = &c;
-        async move {
-            let (status, _, _) = c
-                .call(Call::post(
-                    "/storefront/v1/customer/magic-link",
-                    json!({"email": email}),
-                ))
-                .await;
-            assert_eq!(status, StatusCode::ACCEPTED);
-            let mut tx = platform::db::tenant_tx(&c.runtime, c.shop.tenant)
-                .await
-                .unwrap();
-            let text: String = sqlx::query_scalar(
-                "SELECT body_text FROM email_messages WHERE template = 'magic_link' AND to_email = $1
-                 ORDER BY created_at DESC LIMIT 1",
-            )
-            .bind(email)
-            .fetch_one(&mut *tx)
-            .await
-            .unwrap();
-            let start = text.find("token=").unwrap() + "token=".len();
-            let (_, _, res) = c
-                .call(Call::post(
-                    "/storefront/v1/customer/magic-link/consume",
-                    json!({"token": &text[start..start + 64]}),
-                ))
-                .await;
-            res.headers()["x-session-token"]
-                .to_str()
-                .unwrap()
-                .to_owned()
-        }
-    };
-    let jana = session("jana@example.test").await;
-    let petr = session("petr@example.test").await;
+    let jana = session(&c, "jana@example.test").await;
+    let petr = session(&c, "petr@example.test").await;
     let cart = c.checkout_cart().await;
     let view = c.fill(&cart).await;
     let (status, placed, _) = c

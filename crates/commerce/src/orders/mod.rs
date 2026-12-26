@@ -1012,6 +1012,40 @@ pub async fn count(
     Ok((r.count, r.oldest))
 }
 
+macro_rules! page_of {
+    ($rows:expr, $limit:expr) => {{
+        let more = $rows.len() > usize::try_from($limit).unwrap_or(100);
+        let items = $rows
+            .into_iter()
+            .take(usize::try_from($limit).unwrap_or(100))
+            .map(|r| {
+                let currency = Currency::parse(&r.currency)
+                    .ok_or_else(|| Error::Internal(format!("stored currency {}", r.currency)))?;
+                Ok(OrderSummary {
+                    id: r.id,
+                    number: r.number.to_string(),
+                    placed_at: r.placed_at,
+                    email: r.email,
+                    status: stored(&r.status)?,
+                    payment_status: stored(&r.payment_status)?,
+                    fulfillment_status: stored(&r.fulfillment_status)?,
+                    exception: r.exception,
+                    payment_method: MethodKind::parse(&r.payment_method)?,
+                    total: money(r.total_minor, currency, Locale::from_tag(&r.locale)),
+                })
+            })
+            .collect::<Result<Vec<_>, Error>>()?;
+        Ok(OrderPage {
+            next_cursor: if more {
+                items.last().map(|o| o.id)
+            } else {
+                None
+            },
+            items,
+        })
+    }};
+}
+
 /// Orders newest first; keyset-paginated by id (UUIDv7, so id order is placement order).
 pub async fn list(
     tx: &mut TenantTx,
@@ -1031,35 +1065,21 @@ pub async fn list(
     )
     .fetch_all(&mut **tx)
     .await?;
-    let more = rows.len() > usize::try_from(limit).unwrap_or(100);
-    let items = rows
-        .into_iter()
-        .take(usize::try_from(limit).unwrap_or(100))
-        .map(|r| {
-            let currency = Currency::parse(&r.currency)
-                .ok_or_else(|| Error::Internal(format!("stored currency {}", r.currency)))?;
-            Ok(OrderSummary {
-                id: r.id,
-                number: r.number.to_string(),
-                placed_at: r.placed_at,
-                email: r.email,
-                status: stored(&r.status)?,
-                payment_status: stored(&r.payment_status)?,
-                fulfillment_status: stored(&r.fulfillment_status)?,
-                exception: r.exception,
-                payment_method: MethodKind::parse(&r.payment_method)?,
-                total: money(r.total_minor, currency, Locale::from_tag(&r.locale)),
-            })
-        })
-        .collect::<Result<Vec<_>, Error>>()?;
-    Ok(OrderPage {
-        next_cursor: if more {
-            items.last().map(|o| o.id)
-        } else {
-            None
-        },
-        items,
-    })
+    page_of!(rows, limit)
+}
+
+pub async fn of_customer(tx: &mut TenantTx, customer_id: Uuid) -> Result<OrderPage, Error> {
+    const LIMIT: i64 = 50;
+    let rows = sqlx::query!(
+        "SELECT id, number, placed_at, email, status, payment_status, fulfillment_status,
+                exception, payment_method, total_minor, currency, locale
+         FROM orders WHERE customer_id = $1 ORDER BY id DESC LIMIT $2",
+        customer_id,
+        LIMIT + 1
+    )
+    .fetch_all(&mut **tx)
+    .await?;
+    page_of!(rows, LIMIT)
 }
 
 async fn matching_ids(
