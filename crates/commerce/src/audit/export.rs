@@ -1,19 +1,26 @@
 use platform::Error;
 use platform::db::tenant_snapshot;
 use serde::Deserialize;
+use serde_json::Value as Json;
 use sqlx::PgPool;
 use utoipa::ToSchema;
 use uuid::Uuid;
 
-use super::words::{ARTICLES, DEEDS, PROVIDERS};
+use super::words::{
+    AD_PLATFORMS, ARTICLES, CONNECTIONS, DEEDS, DELETED, FLOWS, IMPORT_SOURCES, IMPORTS, PROVIDERS,
+    VERSION,
+};
 use super::{ACTIONS, AuditArea, AuditEntry, AuditFilter, count, entries, matching};
 use crate::audit;
 use crate::content::PageKind;
 use crate::list_export::Cell::{Value, Word};
 use crate::list_export::{
-    BATCH, Column, EMPTY, Sheet, Words, check_size, dated, moment, optional, words,
+    BATCH, Column, EMPTY, Sheet, Words, check_size, dated, language, moment, optional, words,
 };
 use crate::money::Locale;
+use crate::notifications::admin::export::kind as email_kind;
+use crate::orders::export::payment_method;
+use crate::payments::MethodKind;
 
 #[derive(Debug, Clone, Deserialize, ToSchema)]
 pub struct ActivityExport {
@@ -26,6 +33,20 @@ pub struct ActivityExport {
 const FILE: Words = words("historie-zmen", "historia-zmien", "activity-log");
 const OTHER: Words = words("Provedena změna", "Vykonaná zmena", "Made a change");
 const PROVIDER_IDS: [&str; 5] = ["payu", "tatrapay", "paypal", "besteron", "gopay"];
+const RECORDS: [&str; 12] = [
+    "order",
+    "product",
+    "price_list",
+    "campaign",
+    "experiment",
+    "page",
+    "category",
+    "review",
+    "segment",
+    "staff_member",
+    "variant",
+    "webhook_subscription",
+];
 
 fn area(value: AuditArea) -> Words {
     match value {
@@ -72,17 +93,85 @@ fn deed(entry: &AuditEntry) -> Words {
     known.map_or(OTHER, |(_, words)| *words)
 }
 
-fn subject(entry: &AuditEntry) -> Option<&str> {
-    if let Some(record) = &entry.record {
-        return Some(&record.label);
-    }
+fn filled<'a>(of: &'a Json, key: &str) -> Option<&'a str> {
+    of.get(key)?.as_str().filter(|text| !text.is_empty())
+}
+
+fn translated(named: &Json, locale: Locale) -> Option<&str> {
+    let object = |key| named.get(key).filter(|v| v.is_object());
+    let names = object("name_i18n").or_else(|| object("title_i18n"));
+    let translations = named.get("translations").and_then(Json::as_array);
+    [locale.language(), "cs", "sk", "en"].iter().find_map(|l| {
+        names.and_then(|names| filled(names, l)).or_else(|| {
+            let own = translations?
+                .iter()
+                .find(|t| filled(t, "locale") == Some(*l))?;
+            filled(own, "name").or_else(|| filled(own, "title"))
+        })
+    })
+}
+
+fn name_in_change(entry: &AuditEntry, locale: Locale) -> Option<String> {
     let diff = &entry.diff;
-    let change = diff.get("after").filter(|v| v.is_object());
-    let change = change.or_else(|| diff.get("before").filter(|v| v.is_object()));
-    let named = change.unwrap_or(diff);
-    ["name", "code", "from_path", "url", "filename", "email"]
-        .iter()
-        .find_map(|key| named.get(*key)?.as_str())
+    let id = entry.entity_id.as_deref();
+    let word = |names: &[(&str, Words)], key: Option<&str>| {
+        let known = names.iter().find(|(name, _)| Some(*name) == key);
+        known.map(|(_, words)| words.text(locale).to_owned())
+    };
+    match entry.entity.as_str() {
+        "payment_method" => {
+            let kind = MethodKind::parse(filled(diff, "kind")?).ok()?;
+            return Some(payment_method(kind).text(locale).to_owned());
+        }
+        "ad_platform" => return word(AD_PLATFORMS, id),
+        "flow" => return word(FLOWS, id),
+        "carrier_account" => return word(CONNECTIONS, id),
+        "data_import" => return word(IMPORTS, filled(diff, "kind")),
+        "import_run" => {
+            let source = word(IMPORT_SOURCES, filled(diff, "source"));
+            return source.or_else(|| filled(diff, "url").map(str::to_owned));
+        }
+        "email_template_text" => {
+            let (name, tag) = id?.split_once(':')?;
+            let spoken = language(tag, locale);
+            let spoken = match locale {
+                Locale::En => spoken,
+                Locale::Cs | Locale::Sk => spoken.to_lowercase(),
+            };
+            return Some(format!("{} ({spoken})", email_kind(name).text(locale)));
+        }
+        "theme_revision" => {
+            let number = diff.get("number")?.as_i64()?;
+            return Some(
+                VERSION
+                    .text(locale)
+                    .replace("{{number}}", &number.to_string()),
+            );
+        }
+        "domain" | "checkout_origin" | "email_suppression" => return id.map(str::to_owned),
+        _ => {}
+    }
+    let change = |side| diff.get(side).filter(|v: &&Json| v.is_object());
+    let named = change("after").or_else(|| change("before")).unwrap_or(diff);
+    let plain = || {
+        ["name", "code", "from_path", "url", "filename", "email"]
+            .iter()
+            .find_map(|key| filled(named, key))
+    };
+    translated(named, locale).or_else(plain).map(str::to_owned)
+}
+
+fn subject(entry: &AuditEntry, locale: Locale) -> Option<String> {
+    let record = entry.record.as_ref().map(|r| r.label.clone());
+    record
+        .or_else(|| name_in_change(entry, locale))
+        .or_else(|| {
+            let gone = [".delete", ".deleted", ".remove", ".removed"]
+                .iter()
+                .any(|end| entry.action.ends_with(end));
+            let missing = entry.entity_id.is_some() && !gone && RECORDS.contains(&&*entry.entity);
+            missing.then(|| DELETED.text(locale).to_owned())
+        })
 }
 
 fn person(entry: &AuditEntry) -> Words {
@@ -108,6 +197,7 @@ fn person(entry: &AuditEntry) -> Words {
 struct Line {
     entry: AuditEntry,
     person: String,
+    subject: Option<String>,
 }
 
 const COLUMNS: &[Column<Line>] = &[
@@ -133,7 +223,7 @@ const COLUMNS: &[Column<Line>] = &[
     ),
     (
         words("Čeho se to týká", "Čoho sa to týka", "What it is about"),
-        Value(|l| optional(subject(&l.entry))),
+        Value(|l| optional(l.subject.as_deref())),
     ),
 ];
 
@@ -160,6 +250,7 @@ pub async fn export(
             let automatic = || person(&entry).text(request.locale).to_owned();
             sheet.push(&Line {
                 person: entry.actor_email.clone().unwrap_or_else(automatic),
+                subject: subject(&entry, request.locale),
                 entry,
             })?;
         }
@@ -183,7 +274,8 @@ pub async fn export(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::list_export::tests::admin_texts;
+    use crate::list_export::tests::{admin_says, admin_texts};
+    use serde_json::json;
 
     fn block<'a>(texts: &'a str, name: &str, indent: &str) -> &'a str {
         let start = texts.find(&format!("\n{indent}{name}: {{")).expect(name);
@@ -213,6 +305,177 @@ mod tests {
                 let quoted = format!("\"{}\"", words.text(locale));
                 assert!(log.contains(&quoted), "{locale:?} {action}: {quoted}");
             }
+        }
+    }
+
+    fn about(action: &str, entity: &str, id: Option<&str>, diff: Json) -> String {
+        let entry = AuditEntry {
+            id: Uuid::nil(),
+            actor: "boss".to_owned(),
+            actor_email: None,
+            action: action.to_owned(),
+            entity: entity.to_owned(),
+            entity_id: id.map(str::to_owned),
+            record: None,
+            diff,
+            at: chrono::DateTime::UNIX_EPOCH,
+        };
+        subject(&entry, Locale::Sk).unwrap_or_default()
+    }
+
+    #[test]
+    fn the_file_names_what_the_page_names() {
+        let names = json!({ "cs": "Kurýr", "sk": "Kuriér" });
+        let titles = json!([{ "locale": "cs", "title": "O nás" }, { "locale": "sk", "title": "" }]);
+        for (action, entity, id, diff, expected) in [
+            (
+                "shipping_method.created",
+                "shipping_method",
+                None,
+                json!({ "name_i18n": names }),
+                "Kuriér",
+            ),
+            (
+                "shipping_method.updated",
+                "shipping_method",
+                None,
+                json!({ "after": { "name_i18n": { "en": "Courier" } } }),
+                "Courier",
+            ),
+            (
+                "page.deleted",
+                "page",
+                None,
+                json!({ "before": { "translations": titles } }),
+                "O nás",
+            ),
+            (
+                "domain.added",
+                "domain",
+                Some("obchod.example"),
+                json!({}),
+                "obchod.example",
+            ),
+            (
+                "checkout_origin.mode_switched",
+                "checkout_origin",
+                Some("pokladna.example"),
+                json!({ "to": "isolated" }),
+                "pokladna.example",
+            ),
+            (
+                "email_suppression.add",
+                "email_suppression",
+                Some("jana@example.test"),
+                json!({}),
+                "jana@example.test",
+            ),
+            (
+                "payment_method.configured",
+                "payment_method",
+                Some("m:cod"),
+                json!({ "kind": "cod" }),
+                "Dobierka",
+            ),
+            (
+                "ad_platform.updated",
+                "ad_platform",
+                Some("sklik"),
+                json!({}),
+                "Sklik (Seznam)",
+            ),
+            (
+                "flows.configured",
+                "flow",
+                Some("abandoned_cart"),
+                json!({}),
+                "Opustený košík",
+            ),
+            (
+                "carrier_account.updated",
+                "carrier_account",
+                Some("dpd_cz"),
+                json!({}),
+                "DPD",
+            ),
+            (
+                "data_import.created",
+                "data_import",
+                None,
+                json!({ "kind": "orders", "filename": "a.csv" }),
+                "Staré objednávky",
+            ),
+            (
+                "import.created",
+                "import_run",
+                None,
+                json!({ "source": "google", "url": "https://a.example" }),
+                "Google Merchant",
+            ),
+            (
+                "import.created",
+                "import_run",
+                None,
+                json!({ "source": "store", "url": "https://a.example" }),
+                "https://a.example",
+            ),
+            (
+                "email_text.update",
+                "email_template_text",
+                Some("order_confirmation:cs"),
+                json!({}),
+                "Potvrdenie objednávky (čeština)",
+            ),
+            (
+                "theme.published",
+                "theme_revision",
+                Some("x"),
+                json!({ "number": 7 }),
+                "verzia 7",
+            ),
+            (
+                "campaign.cancel",
+                "campaign",
+                Some("x"),
+                json!({}),
+                "(medzitým zmazané)",
+            ),
+            ("campaign.delete", "campaign", Some("x"), json!({}), ""),
+            (
+                "coupon.created",
+                "coupon",
+                None,
+                json!({ "after": { "code": "JARO" } }),
+                "JARO",
+            ),
+        ] {
+            assert_eq!(about(action, entity, id, diff), expected, "{action}");
+        }
+    }
+
+    #[test]
+    fn the_names_are_the_words_of_the_admin() {
+        let named = |section, indent: &str, suffix: &str, names: &[(&str, Words)]| {
+            let keys = names.iter();
+            keys.map(|(key, words)| (section, format!("{indent}{key}{suffix}"), *words))
+                .collect::<Vec<_>>()
+        };
+        admin_says(
+            &[
+                named("adTracking", "  ", "", AD_PLATFORMS),
+                named("flows", "kind_", "", FLOWS),
+                named("modules", "", "_name", CONNECTIONS),
+                named("data", "kind_", "", IMPORTS),
+                vec![
+                    ("audit", "deleted".to_owned(), DELETED),
+                    ("audit", "version".to_owned(), VERSION),
+                ],
+            ]
+            .concat(),
+        );
+        let admin = include_str!("../../../../apps/admin/src/lib/audit.ts");
+        for (key, words) in IMPORT_SOURCES {
+            assert!(admin.contains(&format!("{key}: \"{}\"", words.text(Locale::En))));
         }
     }
 }

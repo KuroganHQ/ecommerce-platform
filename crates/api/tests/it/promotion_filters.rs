@@ -231,7 +231,9 @@ async fn the_activity_log_leaves_as_sentences(db: PgPool) {
         r#"INSERT INTO audit_log (id, tenant_id, actor, action, entity, entity_id, diff, at) VALUES
            ('0197a8b2-0000-7000-8000-000000000001', {t}, 'boss', 'coupon.created', 'coupon', NULL, '{"after": {"code": "=JARO10"}}', '2026-06-30T21:59:59Z'),
            ('0197a8b2-0000-7000-8000-000000000002', {t}, 'system', 'page.created', 'page', NULL, '{"after": {"kind": "blog_post", "name": "Novinky"}}', '2026-07-01T10:00:00Z'),
-           ('0197a8b2-0000-7000-8000-000000000003', {t}, 'gone', 'coupon.deleted', 'coupon', NULL, '{"before": {"code": "LETO"}}', '2026-07-02T10:00:00Z')"#,
+           ('0197a8b2-0000-7000-8000-000000000003', {t}, 'gone', 'coupon.deleted', 'coupon', NULL, '{"before": {"code": "LETO"}}', '2026-07-02T10:00:00Z'),
+           ('0197a8b2-0000-7000-8000-000000000004', {t}, 'boss', 'shipping_method.created', 'shipping_method', platform.uuid_v7()::text, '{"name_i18n": {"cs": "Kurýr", "sk": "Kuriér"}}', '2026-07-03T10:00:00Z'),
+           ('0197a8b2-0000-7000-8000-000000000005', {t}, 'boss', 'domain.added', 'domain', 'obchod.example', '{}', '2026-07-04T10:00:00Z')"#,
     )
     .await;
     let boss = sign(&claims("boss"));
@@ -263,6 +265,10 @@ async fn the_activity_log_leaves_as_sentences(db: PgPool) {
             "30.06.2026 23:59;boss@example.test;Slevy;Vytvořen kupón;'=JARO10",
         ]
     );
+    let set = json!({ "area": ["settings"], "from": "2026-07-01T00:00:00Z", "to": "2026-08-01T00:00:00Z" });
+    let file = c.file("audit-log", "sk", set).await;
+    assert!(file[1].ends_with(";obchod.example"), "{}", file[1]);
+    assert!(file[2].ends_with(";Kuriér"), "{}", file[2]);
     let body = json!({ "locale": "cs", "filter": { "actor": ["gone"] } });
     let mut stale = claims("boss");
     stale["auth_time"] = json!(now() - 3600);

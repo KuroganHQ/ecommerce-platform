@@ -636,33 +636,25 @@ pub(super) const DEEDS: &[(&str, Words)] = &[
     (
         "experiment.created",
         words(
-            "Vytvořen experiment",
-            "Vytvorený experiment",
-            "Created experiment",
+            "Připraven A/B test",
+            "Pripravený A/B test",
+            "Prepared A/B test",
         ),
     ),
     (
         "experiment.started",
-        words(
-            "Spuštěn experiment",
-            "Spustený experiment",
-            "Started experiment",
-        ),
+        words("Spuštěn A/B test", "Spustený A/B test", "Started A/B test"),
     ),
     (
         "experiment.stopped",
-        words(
-            "Ukončen experiment",
-            "Ukončený experiment",
-            "Stopped experiment",
-        ),
+        words("Ukončen A/B test", "Ukončený A/B test", "Ended A/B test"),
     ),
     (
         "experiment.promoted",
         words(
-            "Převzata testovaná verze z experimentu",
-            "Prevzatá testovaná verzia z experimentu",
-            "Took over the tested version from experiment",
+            "Převzata nová verze z A/B testu",
+            "Prevzatá nová verzia z A/B testu",
+            "Took over the new version from A/B test",
         ),
     ),
     (
@@ -1202,5 +1194,103 @@ pub(super) const PROVIDERS: &[(&str, Words)] = &[
             "Vypnutá platobná brána",
             "Switched off payment provider",
         ),
+    ),
+];
+
+pub(super) const DELETED: Words =
+    words("(mezitím smazáno)", "(medzitým zmazané)", "(deleted since)");
+pub(super) const VERSION: Words = words(
+    "verze {{number}}",
+    "verzia {{number}}",
+    "version {{number}}",
+);
+
+pub(super) const AD_PLATFORMS: &[(&str, Words)] = &[
+    (
+        "meta",
+        words(
+            "Meta (Facebook, Instagram)",
+            "Meta (Facebook, Instagram)",
+            "Meta (Facebook, Instagram)",
+        ),
+    ),
+    (
+        "ga4",
+        words(
+            "Google Analytics 4",
+            "Google Analytics 4",
+            "Google Analytics 4",
+        ),
+    ),
+    (
+        "google_ads",
+        words("Google Ads", "Google Ads", "Google Ads"),
+    ),
+    (
+        "sklik",
+        words("Sklik (Seznam)", "Sklik (Seznam)", "Sklik (Seznam)"),
+    ),
+];
+
+pub(super) const FLOWS: &[(&str, Words)] = &[
+    (
+        "abandoned_cart",
+        words("Opuštěný košík", "Opustený košík", "Abandoned cart"),
+    ),
+    (
+        "watchdog",
+        words(
+            "Hlídání skladu a ceny",
+            "Stráženie skladu a ceny",
+            "Stock and price alerts",
+        ),
+    ),
+    (
+        "review_invite",
+        words(
+            "Žádost o recenzi",
+            "Žiadosť o recenziu",
+            "Review invitation",
+        ),
+    ),
+];
+
+pub(super) const CONNECTIONS: &[(&str, Words)] = &[
+    (
+        "packeta",
+        words("Zásilkovna (Packeta)", "Packeta", "Packeta"),
+    ),
+    ("ppl", words("PPL", "PPL", "PPL")),
+    ("gls", words("GLS", "GLS", "GLS")),
+    ("inpost", words("InPost", "InPost", "InPost")),
+    ("dpd_cz", words("DPD", "DPD", "DPD")),
+    ("payu", words("PayU", "PayU", "PayU")),
+    ("tatrapay", words("TatraPay", "TatraPay", "TatraPay")),
+    ("paypal", words("PayPal", "PayPal", "PayPal")),
+    ("besteron", words("Besteron", "Besteron", "Besteron")),
+    ("gopay", words("GoPay", "GoPay", "GoPay")),
+];
+
+pub(super) const IMPORTS: &[(&str, Words)] = &[
+    ("customers", words("Zákazníci", "Zákazníci", "Customers")),
+    (
+        "orders",
+        words("Staré objednávky", "Staré objednávky", "Old orders"),
+    ),
+    (
+        "subscribers",
+        words(
+            "Odběratelé newsletteru",
+            "Odberatelia newslettera",
+            "Newsletter subscribers",
+        ),
+    ),
+];
+
+pub(super) const IMPORT_SOURCES: &[(&str, Words)] = &[
+    ("heureka", words("Heureka", "Heureka", "Heureka")),
+    (
+        "google",
+        words("Google Merchant", "Google Merchant", "Google Merchant"),
     ),
 ];

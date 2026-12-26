@@ -4773,6 +4773,8 @@ export const cs: Dictionary = {
     template_invoice: "Faktura",
     template_order: "Odkaz na objednávku",
     template_order_cancelled: "Zrušení objednávky",
+    template_order_change_due: "Doplatek k objednávce",
+    template_order_changed: "Změna objednávky",
     template_order_delivered: "Doručení objednávky",
     template_order_refunded: "Vrácení peněz",
     template_order_shipped: "Odeslání objednávky",

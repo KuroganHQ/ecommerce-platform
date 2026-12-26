@@ -4806,6 +4806,8 @@ export const en = {
     template_invoice: "Invoice",
     template_order: "Link to an order",
     template_order_cancelled: "Order cancelled",
+    template_order_change_due: "Difference to pay",
+    template_order_changed: "Order changed",
     template_order_delivered: "Order delivered",
     template_order_refunded: "Money returned",
     template_order_shipped: "Order shipped",

@@ -4795,6 +4795,8 @@ export const sk: Dictionary = {
     template_invoice: "Faktúra",
     template_order: "Odkaz na objednávku",
     template_order_cancelled: "Zrušenie objednávky",
+    template_order_change_due: "Doplatok k objednávke",
+    template_order_changed: "Zmena objednávky",
     template_order_delivered: "Doručenie objednávky",
     template_order_refunded: "Vrátenie peňazí",
     template_order_shipped: "Odoslanie objednávky",

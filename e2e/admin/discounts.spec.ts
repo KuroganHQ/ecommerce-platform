@@ -363,6 +363,12 @@ test("coupons are found by code and by what they do now, and leave as a table", 
   await page.getByRole("button", { name: "Export 1 row" }).click();
   const csv = await readFile(await (await download).path(), "utf8");
   expect(csv).toContain(`${old};Ended;Percentage;10;`);
+
+  await page.goto("/coupons");
+  await page.getByRole("searchbox", { name: "Search by code" }).fill(`nothing-${run}`);
+  await expect(page.getByText("No coupon matches the filter")).toBeVisible();
+  await page.getByRole("button", { name: "Clear filters" }).click();
+  await expect(page).toHaveURL("/coupons");
   sql(`DELETE FROM coupons WHERE code IN ('${old}', '${running}')`);
 });
 

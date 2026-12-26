@@ -118,6 +118,18 @@ const KINDS: &[(&str, Words)] = &[
         ),
     ),
     (
+        "order_change_due",
+        words(
+            "Doplatek k objednávce",
+            "Doplatok k objednávke",
+            "Difference to pay",
+        ),
+    ),
+    (
+        "order_changed",
+        words("Změna objednávky", "Zmena objednávky", "Order changed"),
+    ),
+    (
         "order_delivered",
         words(
             "Doručení objednávky",
@@ -180,7 +192,7 @@ const KINDS: &[(&str, Words)] = &[
 ];
 const OTHER: Words = words("Jiný e-mail", "Iný e-mail", "Other email");
 
-fn kind(template: &str) -> Words {
+pub(crate) fn kind(template: &str) -> Words {
     let known = KINDS.iter().find(|(name, _)| *name == template);
     known.map_or(OTHER, |(_, words)| *words)
 }
@@ -290,5 +302,18 @@ mod tests {
         let kinds = KINDS.iter();
         expected.extend(kinds.map(|(name, words)| ("emails", format!("template_{name}"), *words)));
         admin_says(&expected);
+    }
+
+    #[test]
+    fn every_email_the_server_sends_has_a_word() {
+        let catalog: serde_json::Map<String, serde_json::Value> =
+            serde_json::from_str(include_str!("../messages/cs.json")).unwrap();
+        let sent = catalog
+            .keys()
+            .filter_map(|key| key.strip_suffix(".subject"));
+        let unnamed: Vec<_> = sent
+            .filter(|name| KINDS.iter().all(|(k, _)| k != name))
+            .collect();
+        assert_eq!(unnamed, [""; 0]);
     }
 }

@@ -53,7 +53,7 @@ type List<F extends object, P extends Page> = ReturnType<typeof createFilteredLi
 export function FilteredList<F extends object, P extends Page>(props: {
   list: List<F, P>;
   search?: string;
-  views?: readonly { value: string; label: TextKey; query: string; href?: string }[];
+  views?: readonly { value: string; label: TextKey; query: string }[];
   fields: readonly FilterField[];
   total: number | null | undefined;
   count: (total: number) => string;
@@ -91,7 +91,7 @@ export function FilteredList<F extends object, P extends Page>(props: {
   const show = (value: string) => {
     const view = views().find((v) => v.id === value);
     const own = fixed.find((v) => v.value === value);
-    const query = view ? `view=${view.id}&${view.query}` : (own?.href ?? own?.query);
+    const query = view ? `view=${view.id}&${view.query}` : own?.query;
     navigate(query ? `${location.pathname}?${query}` : location.pathname);
   };
   const bar = () => (
