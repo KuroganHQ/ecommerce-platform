@@ -2660,6 +2660,11 @@ export const sk: Dictionary = {
       few: "{{count}} otvorené odstúpenia",
       other: "{{count}} otvorených odstúpení",
     },
+    productsToRestock: {
+      one: "{{count}} produkt dochádza",
+      few: "{{count}} produkty dochádzajú",
+      other: "{{count}} produktov dochádza",
+    },
     reviews: {
       one: "{{count}} recenzia na schválenie",
       few: "{{count}} recenzie na schválenie",
@@ -2672,6 +2677,7 @@ export const sk: Dictionary = {
     ship: "Zabaliť a odoslať",
     checkPayments: "Skontrolovať",
     handleReturns: "Vybaviť vrátenie",
+    restock: "Čo doplniť",
     approveReviews: "Prečítať a schváliť",
     more: "o {{change}} viac ako predtým",
     less: "o {{change}} menej ako predtým",
@@ -2868,6 +2874,16 @@ export const sk: Dictionary = {
       one: "v {{count}} variante",
       few: "v {{count}} variantoch",
       other: "v {{count}} variantoch",
+    },
+    soldOutVariants: {
+      one: "{{count}} variant vypredaný",
+      few: "{{count}} varianty vypredané",
+      other: "{{count}} variantov vypredaných",
+    },
+    lowVariants: {
+      one: "{{count}} variant dochádza",
+      few: "{{count}} varianty dochádzajú",
+      other: "{{count}} variantov dochádza",
     },
     priceEach: "{{price}} každý",
     regularPrice: "bežná cena {{price}}",

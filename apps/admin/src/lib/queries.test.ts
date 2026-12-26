@@ -59,6 +59,30 @@ it.each<[string, () => Promise<unknown>]>([
         body: { action: "dismiss" },
       }),
   ],
+  [
+    "stock is counted",
+    () =>
+      api.POST("/admin/v1/inventory/{variant_id}/adjustments", {
+        params: { header: tenantHeader(), path: { variant_id: "1" } },
+        body: { on_hand: 3 },
+      }),
+  ],
+  [
+    "stock is no longer tracked",
+    () =>
+      api.PUT("/admin/v1/inventory/{variant_id}", {
+        params: { header: tenantHeader(), path: { variant_id: "1" } },
+        body: { track: false, allow_backorder: false },
+      }),
+  ],
+  [
+    "products are archived",
+    () =>
+      api.POST("/admin/v1/products/status", {
+        params: { header: tenantHeader() },
+        body: { ids: ["1"], status: "archived" },
+      }),
+  ],
 ])("what waits is counted again after %s", async (_, call) => {
   expect(await outdated(call)).toBe(true);
 });
@@ -72,6 +96,13 @@ it("reading, a preview, a refused write and other work leave the counts alone", 
   expect(await outdated(review)).toBe(false);
   expect(await outdated(preview)).toBe(false);
   expect(await outdated(archive)).toBe(false);
+  const file = () =>
+    api.POST("/admin/v1/inventory/export", {
+      params: { header: tenantHeader() },
+      body: { locale: "en", levels: { filter: {} } },
+      parseAs: "blob",
+    });
+  expect(await outdated(file)).toBe(false);
   status = 409;
   expect(await outdated(ship)).toBe(false);
 });

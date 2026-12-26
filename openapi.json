@@ -18485,7 +18485,7 @@
         "tags": [
           "todo"
         ],
-        "summary": "How many orders, payments, withdrawals and reviews wait for staff. Each count uses the\ncondition of the list its field names; the payment exceptions show at most 100 bank\ntransactions and 100 orders and the withdrawals at most 200, the counts have no limit.",
+        "summary": "How many orders, payments, withdrawals, products to restock and reviews wait for staff. Each count uses the\ncondition of the list its field names; the payment exceptions show at most 100 bank\ntransactions and 100 orders and the withdrawals at most 200, the counts have no limit.",
         "operationId": "get_todo",
         "parameters": [
           {
@@ -50814,6 +50814,7 @@
           "orders_to_ship",
           "payment_exceptions",
           "withdrawals",
+          "products_to_restock",
           "reviews",
           "new_shop"
         ],
@@ -50855,6 +50856,11 @@
             "type": "integer",
             "format": "int64",
             "description": "Bank transactions waiting for a person plus orders with money somebody still has to send\nback. The list `GET /admin/v1/payment-exceptions` also has those only waiting for the card\nprocessor or to be closed."
+          },
+          "products_to_restock": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Active products with a variant that runs low or is sold out and may not be sold when nothing\nis available. The list: `GET /admin/v1/products?status=active&stock=low&allow_backorder=false`."
           },
           "reviews": {
             "type": "integer",
@@ -50902,6 +50908,13 @@
         "properties": {
           "currency": {
             "type": "string"
+          },
+          "image": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Public-bucket key of a small rendition of the product's first picture."
           },
           "name": {
             "type": "string"

@@ -17,6 +17,7 @@ import { PageHeader, QueryState, Th, tableClass, tdClass } from "../components/P
 import { ProductThumb } from "../components/ProductThumb.tsx";
 import { ProductExportMenu } from "../components/product/ProductExportMenu.tsx";
 import { ProductFilters } from "../components/product/ProductFilters.tsx";
+import { ProductStock } from "../components/product/ProductStock.tsx";
 import { errorMessage, locale, plural, productName, t } from "../i18n/index.ts";
 import { ApiError, api, type Schemas, tenantHeader, unwrap } from "../lib/api.ts";
 import { tenantKey, useMembership } from "../lib/me.ts";
@@ -49,33 +50,6 @@ const regularPrice = (p: Product) =>
   p.regular_from != null &&
   p.currency &&
   t("products.regularPrice", { price: formatMoney(p.regular_from, p.currency, locale()) });
-
-function Stock(props: { product: Product }) {
-  const stock = () => props.product.stock;
-  return (
-    <A
-      href={`/inventory?product=${props.product.id}`}
-      class="figures hover:text-accent-700 hover:underline"
-      classList={{ "text-muted-foreground": stock() == null }}
-    >
-      <Show when={stock() != null} fallback={t("inventory.untracked")}>
-        <Show
-          when={(stock() ?? 0) > 0}
-          fallback={<Badge tone="warning">{t("inventory.soldOut")}</Badge>}
-        >
-          {stock()}
-          <Show when={props.product.variant_count > 1}>
-            <span class="hidden @2xl:inline">
-              {" "}
-              {plural("products.inVariants", props.product.variant_count)}
-            </span>
-          </Show>
-        </Show>
-      </Show>
-      <span class="sr-only">: {productName(props.product.name)}</span>
-    </A>
-  );
-}
 
 const secondLine = (p: Product) =>
   p.variant_count === 1 ? p.default_sku : plural("products.variants", p.variant_count);
@@ -388,7 +362,7 @@ export default function Products() {
                             </Show>
                           </td>
                           <td class={`${tdClass} figures text-right`}>
-                            <Stock product={p} />
+                            <ProductStock product={p} />
                           </td>
                         </tr>
                       )}

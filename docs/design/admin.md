@@ -169,6 +169,11 @@ Yellow counts come from `GET /admin/v1/todo` through `useTodo` (one cache with H
 missing or failed there is no count. A new kind of waiting work is one row in `todoRows`; add the paths that
 change it to `waitingWork` (`lib/queries.ts`), which counts again after every successful write to them.
 
+"Running low" has one definition on the server, `StockFilter` (`crates/commerce/src/inventory.rs`): stock is
+tracked and 5 or fewer are available, sold out included. The filters of Products and Inventory, both exports,
+the stock column (`ProductStock`) and the count use it. The count leaves out drafts, archived products and
+what may be sold when empty, because nobody has to act on them.
+
 The top bar has the search (`components/AdminSearch.tsx`, Ctrl+K or Cmd+K: pages from the registry, and
 orders, products and customers through their `q`), a link to the shop, the assistant button, language and
 account menus. On a phone a bottom bar has Home, Orders, Products, Design and More, which opens the whole

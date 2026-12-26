@@ -91,7 +91,7 @@ export function useTodo(options: { refetchOnMount?: "always" } = {}) {
 }
 
 const waitingWork =
-  /^\/admin\/v1\/(orders|refunds|withdrawals|reviews|bank-accounts|bank-transactions)\b(?!.*\/preview$)/;
+  /^\/admin\/v1\/(orders|refunds|withdrawals|reviews|bank-accounts|bank-transactions|products|inventory)\b(?!.*\/(preview|export)$)/;
 
 api.use({
   onResponse({ request, response, schemaPath }) {

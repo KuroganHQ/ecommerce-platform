@@ -68,6 +68,7 @@ const waiting = {
   payment_exceptions: 1,
   withdrawals: 1,
   next_refund_due_at: "2026-12-28T09:00:00Z",
+  products_to_restock: 5,
   reviews: 2,
   oldest_review_at: "2026-12-19T09:00:00Z",
   new_shop: false,
@@ -211,10 +212,16 @@ test("a refund past its deadline says how many days", async () => {
 });
 
 test("only what waits is listed, and nothing waiting says so", async () => {
-  await answer({ payment_exceptions: 0, reviews: 0 })(page);
+  await answer({ payment_exceptions: 0, products_to_restock: 0, reviews: 0 })(page);
   await page.goto("/");
   await expect(todo().getByRole("link")).toHaveText([/^7 orders to ship/, /^1 open withdrawal/]);
-  await answer({ orders_to_ship: 0, payment_exceptions: 0, withdrawals: 0, reviews: 0 })(page);
+  await answer({
+    orders_to_ship: 0,
+    payment_exceptions: 0,
+    withdrawals: 0,
+    products_to_restock: 0,
+    reviews: 0,
+  })(page);
   await page.goto("/");
   await expect(todo().getByText("Nothing is waiting for you.")).toBeVisible();
   await expect(todo().getByRole("link")).toHaveCount(0);
@@ -267,7 +274,7 @@ test("on a phone Home fits the screen and works by keyboard", async () => {
   await page.setViewportSize({ width: 390, height: 844 });
   await answer({})(page);
   await page.goto("/");
-  await expect(todo().getByRole("link")).toHaveCount(4);
+  await expect(todo().getByRole("link")).toHaveCount(5);
   await expect(numbers().getByText("Revenue (CZK)", { exact: true })).toBeVisible();
   const overflow = () =>
     page.evaluate(
@@ -317,6 +324,6 @@ test("a new shop starts with its next steps; staff see only their pages", async 
   await expect(steps(staff).filter({ hasText: "Invite your team" })).toHaveCount(0);
   await answer({})(staff);
   await staff.reload();
-  await expect(todo(staff).getByRole("link")).toHaveCount(4);
+  await expect(todo(staff).getByRole("link")).toHaveCount(5);
   await staff.context().close();
 });
