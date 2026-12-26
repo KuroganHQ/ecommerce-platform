@@ -18,9 +18,11 @@ use crate::storefront::{self, PublicUrls};
 use crate::themes;
 
 pub(crate) mod sections;
+mod texts;
 
 pub use sections::HomeSection;
 use sections::HomeSectionKind;
+pub use texts::{HomeText, TextPart};
 
 pub const CHANGED_EVENT: &str = "home.changed";
 const CODE: &str = "invalid_home";

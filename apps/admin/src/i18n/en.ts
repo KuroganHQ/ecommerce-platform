@@ -269,6 +269,8 @@ export const en = {
     feature_alt_text: "Picture descriptions",
     feature_insight_hypothesis: "Causes of insights",
     feature_assistant_chat: "Assistant",
+    feature_theme_edit: "Theme changes with AI",
+    feature_theme_wish: "Simple theme wishes",
     glossary: "Glossary",
     glossaryDesc:
       "Words that translations keep as they are, such as brand names, or always translate the same way.",
@@ -1732,6 +1734,29 @@ export const en = {
       leftLook:
         "These colours of yours would be hard to read in it, so it uses its own: {{ values }}.",
     },
+    direct: {
+      title: "This can be done right away",
+      proposed: "Nothing in your shop has changed yet. Look at the preview and decide.",
+      live: "It is in your shop. Customers see it within seconds.",
+      undone: "Taken back. Your shop looks as it did before.",
+      noChange: "Your shop looks like that already, so there is nothing to change.",
+      changes: "What changes",
+      now: "Now:",
+      new: "New:",
+      usual: "the usual text of the shop",
+      alsoIn:
+        "This place has no text of its own in: {{ languages }}. Customers will see this one there too.",
+      publish: "Put it in the shop",
+      full: "Let AI edit the theme instead (a few minutes)",
+      undo: "Take it back",
+      hardToRead:
+        "“{{ text }}” would be hard to read on “{{ on }}”. AI can edit the theme and adjust the colours around it too.",
+      draftWaits:
+        "Your home page has changes that are not published yet, and they would go live with this text. Publish or discard them first.",
+      openHome: "Open the home page",
+      overtaken:
+        "Somebody changed the shop in the meantime, so it cannot be taken back here. Choose an earlier version in the history.",
+    },
     stepStatuses: { passed: "Passed", failed: "Did not pass", skipped: "Not needed" },
     ai: {
       title: "Change with AI",
@@ -1777,6 +1802,8 @@ export const en = {
         replace_in_file: "Replaced a part",
         quick_check: "Checked the code",
         full_check: "We checked the speed",
+        see_pages: "Looked at more pages",
+        page_data: "Looked up the shop's data",
       },
       waitForRun: "AI is still working on the last request. Wait for it to finish, or stop it.",
       earlier: "Show earlier requests ({{ count }})",

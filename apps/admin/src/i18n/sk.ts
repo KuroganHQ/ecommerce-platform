@@ -268,6 +268,8 @@ export const sk: Dictionary = {
     feature_alt_text: "Popisy obrázkov",
     feature_insight_hypothesis: "Príčiny postrehov",
     feature_assistant_chat: "Asistent",
+    feature_theme_edit: "Úpravy vzhľadu s AI",
+    feature_theme_wish: "Jednoduché želania k vzhľadu",
     glossary: "Glosár",
     glossaryDesc:
       "Slová, ktoré preklady nechávajú bez zmeny, napríklad názvy značiek, alebo ich vždy prekladajú rovnako.",
@@ -1728,6 +1730,29 @@ export const sk: Dictionary = {
         "V tejto téme sa neukážu úpravy: {{ edits }}. Vrátia sa, keď sa vrátite k predošlej téme.",
       leftLook: "Tieto vaše farby by sa v nej zle čítali, preto použije svoje: {{ values }}.",
     },
+    direct: {
+      title: "Toto ide hneď",
+      proposed: "V obchode sa zatiaľ nič nezmenilo. Pozrite si náhľad a rozhodnite sa.",
+      live: "Je to v obchode. Zákazníci to uvidia do niekoľkých sekúnd.",
+      undone: "Vrátené späť. Obchod vyzerá ako predtým.",
+      noChange: "Obchod už tak vyzerá, netreba nič meniť.",
+      changes: "Čo sa zmení",
+      now: "Teraz:",
+      new: "Nové:",
+      usual: "obvyklý text obchodu",
+      alsoIn:
+        "Toto miesto nemá vlastný text v jazyku: {{ languages }}. Zákazníci tam uvidia tiež tento.",
+      publish: "Dať do obchodu",
+      full: "Radšej nechať upraviť s AI (pár minút)",
+      undo: "Vrátiť späť",
+      hardToRead:
+        "„{{ text }}“ by sa na „{{ on }}“ zle čítalo. AI môže upraviť vzhľad a prispôsobiť aj farby okolo.",
+      draftWaits:
+        "Úvodná stránka má zmeny, ktoré ešte nie sú zverejnené, a išli by do obchodu s týmto textom. Najprv ich zverejnite alebo zahoďte.",
+      openHome: "Otvoriť úvodnú stránku",
+      overtaken:
+        "Obchod medzitým niekto zmenil, tu sa to už nedá vrátiť. Vyberte staršiu verziu v histórii.",
+    },
     stepStatuses: { passed: "Prešlo", failed: "Neprešlo", skipped: "Nebolo treba" },
     ai: {
       title: "Zmeniť pomocou AI",
@@ -1773,6 +1798,8 @@ export const sk: Dictionary = {
         replace_in_file: "Nahradila časť",
         quick_check: "Skontrolovala kód",
         full_check: "Skontrolovali sme rýchlosť",
+        see_pages: "Pozrela si ďalšie stránky",
+        page_data: "Zistila, aké dáta má obchod",
       },
       waitForRun: "AI ešte pracuje na poslednom zadaní. Počkajte, kým skončí, alebo ju zastavte.",
       earlier: "Zobraziť skoršie zadania ({{ count }})",

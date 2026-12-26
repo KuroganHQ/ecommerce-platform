@@ -19,6 +19,7 @@ use commerce::tenancy::Role;
 use commerce::themes::ai_edit::{
     self, NewRun, RevisionDiff, RunDetail, RunSummary, Uploaded, pictures,
 };
+use commerce::themes::wish::{self, NewWish, WishAnswer};
 use commerce::themes::{
     self, Download, PresetGallery, PreviewLink, RevisionDetail, RevisionSummary, ThemeKeys,
 };
@@ -47,6 +48,7 @@ pub fn routes() -> OpenApiRouter<AppState> {
         .routes(routes!(publish))
         .routes(routes!(revision_diff))
         .routes(routes!(list_runs, start_run))
+        .routes(routes!(ask_for_change))
         .routes(routes!(upload_picture))
         .routes(routes!(get_run))
         .routes(routes!(cancel_run))
@@ -427,6 +429,37 @@ async fn start_run(
     })
     .await?;
     Ok((StatusCode::ACCEPTED, Json(run)).into_response())
+}
+
+/// Whether a wish is a colour, a font, corners or a given text of the home page, which need no AI
+/// edit of the theme (Admin). A small model sorts it, which counts towards the monthly allowance.
+/// It changes nothing: publish the answer with `POST /themes/look` and `PUT /home/draft`.
+#[utoipa::path(
+    post,
+    path = "/admin/v1/themes/ai-wishes",
+    tag = "themes",
+    security(("staff_jwt" = [])),
+    params(TenantHeader),
+    request_body = NewWish,
+    responses(
+        (status = 200, body = WishAnswer),
+        (status = 402, description = "ai_quota_exceeded", body = platform::Problem, content_type = "application/problem+json"),
+        (status = 403, body = platform::Problem, content_type = "application/problem+json"),
+        (status = 422, description = "invalid_body | invalid_prompt", body = platform::Problem, content_type = "application/problem+json"),
+        (status = 503, body = platform::Problem, content_type = "application/problem+json"),
+    )
+)]
+async fn ask_for_change(
+    staff: TenantStaff,
+    State(s): State<AppState>,
+    body: Bytes,
+) -> Result<Json<WishAnswer>, Error> {
+    staff.require(Role::Admin)?;
+    let input: NewWish = parse_json(&body)?;
+    let actor = &staff.user.user_id;
+    Ok(Json(
+        wish::answer(&s.db, &s.storage, &s.ai, staff.tenant_id, actor, &input).await?,
+    ))
 }
 
 /// Uploads a reference picture for an AI theme edit (JPEG, PNG, WebP or GIF, at most 20 MB); a

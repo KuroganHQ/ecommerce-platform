@@ -4,7 +4,7 @@ Status: accepted for M3. Spec: §12.3, §16 (M3 e2e), §17 WP24, amendments A6, 
 Builds on `ai-helpers.md` (WP22 provider, quota, metering), `theme-builder-sandbox.md` (WP23
 gates) and `ai-edit-prompts.md` (WP2 feasibility study).
 Code: `crates/platform/src/ai.rs` (`Client::converse`), `crates/commerce/src/themes/ai_edit/`
-(runs, tools, loop, fake agent, system prompt), `crates/api/src/admin_themes.rs`
+(runs, tools, loop, fake agent, system prompt), `crates/commerce/src/themes/wish.rs` (wishes that need no edit), `crates/api/src/admin_themes.rs`
 (`/admin/v1/themes/ai-runs*`, `/revisions/{id}/diff`), worker `themes.ai_edit`,
 `apps/admin/src/components/ThemeAiEditor.tsx`, `e2e/admin/theme-ai.spec.ts`.
 
@@ -49,8 +49,11 @@ Everything the model sends is untrusted input.
 | `write_file {path, content}` | path rules; ≤ 256 kB, no NUL; `theme.tokens.json` must pass the token schema (A6); no file/directory clashes; the whole source stays within A6 limits (50 MB, 5000 files) |
 | `replace_in_file {path, old_text, new_text}` | `old_text` must occur exactly once (overlaps count), else an error with the number of matches; the result goes through `write_file`'s rules |
 | `delete_file {path}` | path rules |
-| `run_checks {}` | refused unless the source changed and a `checks/*.spec.ts` was added or changed in this run; an unchanged source reuses the last result; otherwise builds a revision and waits for the fast check (§3) |
+| `run_checks {page}` | refused unless the source changed and a `checks/*.spec.ts` was added or changed in this run; an unchanged source reuses the last result; otherwise starts with `quick_check` and stops at its problems without using a check run; then builds a revision and waits for the fast check (§3) |
 | `quick_check {}` | contract lint and types of the current source; no revision, no check run used |
+| `see_pages {pages}` | pictures of the last checked version for `home`, `category` or `product` |
+| `page_data {methods}` | what the named SDK page methods return (below) |
+| (checks) | neither check runs after an edit that failed in the same turn |
 
 Path rules: the archive validator's syntax (`archive::path_problem`: no absolute paths, `..`,
 `.`, empty segments, backslashes, odd characters, ≤ 240 chars) plus the scope
@@ -59,15 +62,17 @@ Path rules: the archive validator's syntax (`archive::path_problem`: no absolute
 reach. Symlinks cannot exist: the workspace is a path → bytes map and the archive writer emits
 regular files only; the builder re-validates the unpacked tree anyway (WP23).
 
-The first message carries the request, the shop's locale and real paths, the editable file list
-(what `list_files` answers) and `page_data`: the type every SDK page method returns (with `null` where a 404 gives that) and the fields of
-all types these reach. The fields are rendered from the page models' own schemas
-(`ai_edit/page_data.rs`); a test compares the methods with `packages/storefront-sdk/src/server.ts`.
+The first message carries the request, the shop's locale and real paths, and the editable file list
+(what `list_files` answers). `page_data` answers with the type each asked SDK page method returns (with
+`null` where a 404 gives that) and the fields of all types these reach. The fields are rendered from the
+page models' own schemas (`ai_edit/page_data.rs`); a test compares the methods with
+`packages/storefront-sdk/src/server.ts`.
 
-**Pictures.** The result of a `run_checks` that took screenshots carries all of them: up to six (home,
-category and product page, phone 412 × 900 and computer 1280 × 860), whether it passed or failed. The
-purchase test takes them last, also when it fails. A version that does not build has none. The full check
-takes none and sends none. Checking the last checked source again names them and adds no second copy.
+**Pictures.** The builder takes up to six (home, category and product page, phone 412 × 900 and computer
+1280 × 860). The purchase test takes them last, also when it fails. A version that does not build has none.
+The result of `run_checks` carries the two of the page the model named, whether it passed or failed, and
+`see_pages` gives the others of the last checked version. The full check takes none and sends none. A
+picture the model has is named again and never sent twice.
 
 - `messages` and the stored transcript hold a storage key per picture. The client puts the bytes in when
   it builds a request (`with_pictures` in `platform::ai`), so every later request of the run carries the
@@ -80,19 +85,19 @@ takes none and sends none. Checking the last checked source again names them and
 - A failed check with pictures is not sent as `is_error`: the API takes only text in an error result. Its
   text starts with "The check failed." instead. A failed check without pictures keeps `is_error`, and
   the step in the admin is failed either way.
-- A picture costs `⌈width / 28⌉ × ⌈height / 28⌉` tokens: 495 for a phone, 1,426 for a computer, 5,763 for
-  a check. Opus 5.6 is in the high-resolution tier (2,576 px, 4,784 tokens), so nothing is scaled down.
+- A picture costs `⌈width / 28⌉ × ⌈height / 28⌉` tokens: 495 for a phone, 1,426 for a computer, 1,921 for
+  one page and 5,763 for all three. Opus 5.6 is in the high-resolution tier (2,576 px, 4,784 tokens), so nothing is scaled down.
   [Vision docs](https://platform.claude.com/docs/en/build-with-claude/vision), read 2026-12-24.
 - They stay PNG. The first-party API takes 10 MB per picture in base64 and
   [128 MB per request](https://platform.claude.com/docs/en/api/overview#request-size-limits). The raw
   frames of 24 pictures would be 94 MB in base64, and PNG files are smaller than that. Six real ones were
   1.6 MB, so four checks are about 8 MB in base64. That also fits Amazon Bedrock (20 MB per request) and
   the other cloud platforms (30 to 32 MB), but nothing guarantees it there.
-- Four checks send up to 24 pictures, and three reference pictures make 27. Above 20, the API sets a stricter limit per picture, and the vision page
+- Four checks can send up to 24 pictures, and three reference pictures make 27. Above 20, the API sets a stricter limit per picture, and the vision page
   says to keep both sides within 3,000 px. Ours have at most 1,568 px.
 - The worker holds the PNG files of a run until it ends, and their base64 text twice more while a request
   is sent. The raw frames of 24 pictures are 71 MB, which bounds the files.
-- At most, all four checks in the first turn and all 25 turns used, pictures add 553k tokens to a run:
+- At most, all pictures of all four checks in the first turn and all 25 turns used, pictures add 553k tokens to a run:
   $0.22 at the prices of Opus 5.6 when every later turn hits the prompt cache, $2.21 if nothing were cached.
   This is the documented formula, not a measured bill.
 
@@ -125,6 +130,70 @@ own limits, and one of the steps of a chain (`chain_id`).
 
 Unknown tools and malformed inputs (`deny_unknown_fields`) become `is_error` tool results the
 model can react to. Every `tool_use` of a turn gets its result in one user message.
+
+## 2a. Wishes that need no edit
+
+`POST /themes/ai-wishes` (`themes/wish.rs`) asks a small model first (`theme_wish`, `claude-haiku-5-5`)
+whether a wish is only a plain setting of the shop. The admin sends every wish there that has no picture,
+starts from no insight and continues no edit.
+
+| Wish | Done by |
+|---|---|
+| A named colour of the look ("green buy button", "brand colour #7a1f1f", "background …") | Look |
+| A font from the list the look offers | Look |
+| Corners: square, round, a size | Look |
+| A text the merchant wrote, for a heading, text or button of the home page | Home page |
+| Several of these at once | both |
+
+Everything else is `needs_edit` and starts the full edit at once, as before: a wish that is unclear, mixed
+with something else, asks for a better text without giving it, or is about one page only. So is an answer
+that breaks a rule below, an answer that does not come within 30 seconds, and a value the live theme does
+not use (`look_usage`) or a buy colour in a theme whose button text does not follow it.
+
+- **The answer is checked, not trusted.** Colours, fonts and corners go through the check of the look form
+  (`look::allowed`), a text through the check of its section. An unknown name, a value given twice, a language
+  the shop does not have or a hidden section is refused. A text has to stand in the wish word for word, so
+  the model cannot write one.
+- **It writes nothing.** The admin shows every value before and after, with the live preview, and publishes
+  through `POST /themes/look` and `PUT /home/draft` + `POST /home/publish`, with their roles, audit and
+  A/B test locks. "Take it back" restores the version before.
+- **Hard to read** colours are shown with the reason and cannot be published. The full edit is offered.
+- A home page with an unpublished draft holds a text back, because the draft would go live with it.
+- The next wish joins one that still waits. The merchant can choose the full edit for them instead.
+- The wish is not stored and not logged. The call counts towards the monthly allowance.
+- A shop that looks like that already gets `no_change`, and no edit starts.
+
+A follow-up of an AI edit always goes to the full edit: the look and the home page belong to the live
+version, not to the one that waits.
+
+## 2b. What a request costs
+
+Measured with `crates/commerce/tests/it/theme_ai_tokens.rs`: the scripted fake provider, the shipped
+theme, the real prompts and tools, about 4 characters per token and the documented formula for pictures.
+**No real provider was called**, so the thinking tokens and the number of turns of a real run are not in it.
+Dollars assume that every turn after the first reads the turn before from the cache.
+
+| Request | Before | Now | Now, calls put together |
+|---|---|---|---|
+| "Change the buy button to green" | 42,752 tokens, 5 calls, $0.079 | **1,529 tokens, 1 small call, $0.0002** | (a full edit: 18,551, 3 calls, $0.046) |
+| "Change the headline to “…”" | 14,608 tokens, 2 calls, $0.042, and nothing changed: the agent only said where to do it | **1,533 tokens, 1 small call, $0.0002**, and it is done | |
+| "Move the reviews above the description" | 56,966 tokens, 5 calls, $0.100 | 44,312 tokens, 5 calls, $0.070 | 25,702 tokens, 3 calls, $0.066 |
+| A follow-up of it: "and a larger product name" | 69,482 tokens, 5 calls, $0.117 | 56,826 tokens, 5 calls, $0.087 | 32,042 tokens, 3 calls, $0.081 |
+
+A wish that goes on to the full edit costs 1,511 tokens ($0.0002) more for the first look.
+
+What changed:
+
+- The pictures of one page instead of three after a check.
+- `page_data` on request instead of in every turn.
+- `run_checks` starts with the quick check, so edits and check fit into one turn. The prompt asks for all
+  reads in one turn and all edits with the check in the next. The model decides, so the table has both.
+- A file the model has and that did not change is not sent again.
+
+**Cache.** Two breakpoints: after tools and system prompt, and at the end of the history. A test compares
+the requests of a run: tools, system prompt, effort and all earlier messages stay the same byte for byte,
+pictures included. Not measured: whether the provider reads the history from the cache on the turn that
+brings the first picture.
 
 ## 3. Limits (all enforced server-side, per run)
 
@@ -234,6 +303,7 @@ not touched.
 | Model writes hostile theme code (exfiltration, crypto-mining, XSS) | Same as a hostile upload (WP23 threat model): lint, sandboxed build without network, browser checks on an internal network, CSP at the edge, restricted binding (A7). Functional checks written by the model run as untrusted code in the sandbox (exit code only). |
 | Model forges a passing check | The gate result comes from the builder, not from the model; a check the model writes can only make its own change fail. |
 | Budget abuse (a tenant or an injected prompt burning tokens) | Per-run limits (§3), monthly quota, one active run per tenant, Admin role. |
+| A wish or the shop's texts steer the small model | Its answer can only name values of the two forms (§2a), and staff confirm each. |
 | Cross-tenant | `ai_theme_runs` has RLS + FORCE (tests); revisions are created in the run's tenant transaction; the worker reads the run under its tenant. |
 | Unreviewed AI code going live | Publish gate (§4) + audit (`theme.ai_run_started/accepted/discarded/cancelled`, `theme.published`). |
 
