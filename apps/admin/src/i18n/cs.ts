@@ -1164,6 +1164,16 @@ export const cs: Dictionary = {
     open: "Otevřít zákazníka",
     lastOn: "poslední {{date}}",
   },
+  savedViews: {
+    save: "Uložit pohled",
+    saveHint:
+      "Uloží se filtry, hledaný text ne. Pohled uvidíte jen vy, jako další kartu nad seznamem.",
+    name: "Název pohledu",
+    edit: "Upravit pohled",
+    rename: "Přejmenovat pohled",
+    remove: "Odstranit pohled",
+    removeHint: "Karta „{{name}}“ zmizí. Seznamu se to nedotkne.",
+  },
   journey: {
     label: "Kde je objednávka",
     column: "Kde je balík",
@@ -2287,6 +2297,8 @@ export const cs: Dictionary = {
     },
   },
   errors: {
+    view_name_taken: "Pohled s tímto názvem už máte.",
+    too_many_views: "Máte už 20 uložených pohledů. Nejdřív některý odstraňte.",
     too_many_orders:
       "To je více než 50 000 objednávek. Vyfiltrujte je, třeba podle data objednávky, a exportujte je po částech.",
     export_busy: "Export se už připravuje.",

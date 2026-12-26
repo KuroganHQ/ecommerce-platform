@@ -98,7 +98,7 @@ hex or `oklch` in pages.
 | `Menu` (`items` with `icon`, `danger`, `separatorBefore`; `header`) | Disclosure dropdown of actions (row "more" menus, account menu). |
 | `RowMenu`, `RowButton`, `rowTitleClass` (admin `components/Row.tsx`) | List rows: the "more" menu named after its row; a title that opens a dialog, or a link, and makes the whole `relative` row clickable. |
 | `Dialog` (`closeLabel` adds the X, `hideTitle`, `placement="top"`), `ConfirmDialog`, `Drawer` | Modal for focused tasks; footer = cancel then confirm/danger. Drawer = side panel / mobile nav. |
-| `Tabs` (`count`) | Sibling views of one object; the chosen one is a dark pill. |
+| `Tabs` (`count`, `panel`) | Sibling views of one object; the chosen one is a dark pill. `panel` is one content for all tabs, kept when the tab changes: use it when the tabs filter one list. |
 | `showToast` / `ToastRegion` | Short confirmation after an action (bottom-left). Errors persist. |
 | `EmptyState` (`icon`), `ErrorState`, `PermissionDenied`, `LoadingState`, `Skeleton`, `Spinner`, `ProgressBar` | Empty = title + one sentence + one action. Prefer `Skeleton` for layout-shaped loads. |
 | `Collapse` `open`, `onToggle(open)` | Optional detail (replaces raw `<details>`); `onToggle` for lazy bodies. |
@@ -120,6 +120,8 @@ sortable headers, Popover, removable Token/Label, Combobox, tier badge. Add them
 1. `PageHeader title actions={<A class={buttonClass({ variant: "confirm" })}>New</A>}`.
 2. Filter bar `div.mb-4.flex.flex-wrap.items-center.gap-2`: `SearchBox class="min-w-60 flex-1"`,
    `SelectField hideLabel` filters (first option "All ..."), tertiary "Clear filters".
+   A list with a `FilterBar` lets each person keep filters as a tab: `ViewButton`, `ViewDialogs` and `useSavedViews`
+   (`components/SavedViews.tsx`) with the name of the list (reference: `pages/Orders.tsx`).
 3. `QueryState`, then `EmptyState icon=...` (no data / no matches) or
    `Card padding="none" footer={Load more}` holding the table. Row title = `font-semibold
    text-heading` link; codes `font-mono text-xs`; numbers `figures text-right`; status `Badge`.

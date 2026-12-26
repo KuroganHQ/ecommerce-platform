@@ -1176,6 +1176,16 @@ export const sk: Dictionary = {
     open: "Otvoriť zákazníka",
     lastOn: "posledná {{date}}",
   },
+  savedViews: {
+    save: "Uložiť pohľad",
+    saveHint:
+      "Uložia sa filtre, hľadaný text nie. Pohľad uvidíte len vy, ako ďalšiu kartu nad zoznamom.",
+    name: "Názov pohľadu",
+    edit: "Upraviť pohľad",
+    rename: "Premenovať pohľad",
+    remove: "Odstrániť pohľad",
+    removeHint: "Karta „{{name}}“ zmizne. Zoznamu sa to nedotkne.",
+  },
   journey: {
     label: "Kde je objednávka",
     column: "Kde je balík",
@@ -2299,6 +2309,8 @@ export const sk: Dictionary = {
     },
   },
   errors: {
+    view_name_taken: "Pohľad s týmto názvom už máte.",
+    too_many_views: "Máte už 20 uložených pohľadov. Najprv niektorý odstráňte.",
     too_many_orders:
       "To je viac ako 50 000 objednávok. Vyfiltrujte ich, napríklad podľa dátumu objednávky, a exportujte ich po častiach.",
     export_busy: "Export sa už pripravuje.",
