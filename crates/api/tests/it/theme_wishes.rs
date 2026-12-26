@@ -121,6 +121,42 @@ async fn a_clear_wish_is_answered_with_changes_the_look_and_home_forms_take(db: 
 }
 
 #[sqlx::test(migrations = "../../migrations")]
+async fn a_text_in_quotes_comes_before_the_same_words_elsewhere(db: PgPool) {
+    let mut c = setup(&db, "wish-quoted").await;
+    for (wish, said, taken) in [
+        (
+            r#"For the Summer Sale, set the headline to "SUMMER  SALE""#,
+            "Summer Sale",
+            "SUMMER  SALE",
+        ),
+        (
+            "Pro Letní výprodej dej nadpis „LETNÍ  výprodej“",
+            "Letní výprodej",
+            "LETNÍ  výprodej",
+        ),
+        (
+            "For the summer sale: headline 'SUMMER sale'",
+            "summer sale",
+            "SUMMER sale",
+        ),
+        (
+            r#"Change "SUMMER sale" to "Summer Sale""#,
+            "Summer Sale",
+            "Summer Sale",
+        ),
+        (
+            r#"Change "Big summer sale" to Summer Sale"#,
+            "Summer Sale",
+            "Summer Sale",
+        ),
+    ] {
+        let new = json!({ "section": "hero", "part": "heading", "language": "cs", "text": said });
+        let proposal = ask(&mut c, wish, &with("texts", json!([new]))).await;
+        assert_eq!(proposal["texts"][0]["text"], json!(taken), "{wish}");
+    }
+}
+
+#[sqlx::test(migrations = "../../migrations")]
 async fn a_wish_outside_the_forms_needs_the_full_edit(db: PgPool) {
     let mut c = setup(&db, "wish-full").await;
     let mut unclear = with("colors", json!([{ "name": "buy", "value": "#1f5140" }]));
