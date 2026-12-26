@@ -1195,3 +1195,42 @@ async fn a_market_whose_price_list_has_no_price_still_changes_its_currency(db: P
         .unwrap_err();
     assert_eq!(refused.code(), "market_has_amounts");
 }
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn two_markets_made_at_once_in_a_new_currency_share_its_price_list(db: PgPool) {
+    let runtime = testkit::runtime_pool(&db, 3).await;
+    let shop = tenancy::create_tenant(&runtime, &owner("at-once"))
+        .await
+        .unwrap()
+        .tenant_id;
+    let mut tx = tenant_tx(&runtime, shop).await.unwrap();
+    let first = markets::create(&mut tx, "user-owner", &sk()).await.unwrap();
+    let second = tokio::spawn({
+        let runtime = runtime.clone();
+        async move {
+            let at = NewMarket {
+                code: "at".into(),
+                ..sk()
+            };
+            let mut tx = tenant_tx(&runtime, shop).await.unwrap();
+            let market = markets::create(&mut tx, "user-owner", &at).await;
+            tx.commit().await.unwrap();
+            market
+        }
+    });
+    wait_until_blocked(&db, &second, 1).await;
+    tx.commit().await.unwrap();
+    let second = second.await.unwrap().map_err(|e| e.code()).unwrap();
+
+    let mut tx = tenant_tx(&runtime, shop).await.unwrap();
+    let lists = price_lists(&mut tx).await;
+    let eur: Vec<_> = lists.iter().filter(|l| l.1 == "EUR").collect();
+    assert_eq!(
+        eur,
+        [&(
+            "Cenník EUR".to_owned(),
+            "EUR".to_owned(),
+            vec![second.id, first.id]
+        )]
+    );
+}

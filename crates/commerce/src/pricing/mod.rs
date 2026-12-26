@@ -222,6 +222,14 @@ pub async fn create_price_list(
     Ok(list)
 }
 
+async fn list_in(tx: &mut TenantTx, currency: &str) -> Result<Option<Uuid>, Error> {
+    let list = sqlx::query_scalar!(
+        "SELECT id FROM price_lists WHERE currency = $1 ORDER BY id LIMIT 1",
+        currency
+    );
+    Ok(list.fetch_optional(&mut **tx).await?)
+}
+
 pub(crate) async fn start_price_list(
     tx: &mut TenantTx,
     actor: &str,
@@ -233,13 +241,22 @@ pub(crate) async fn start_price_list(
         return Ok(());
     };
     let code = currency.code();
-    let priced = sqlx::query_scalar!(
-        r#"SELECT EXISTS (SELECT FROM price_lists WHERE currency = $1) AS "priced!""#,
-        code
-    )
-    .fetch_one(&mut **tx)
-    .await?;
-    if priced {
+    if list_in(tx, code).await?.is_some() {
+        return Ok(());
+    }
+    let key = format!("price_list:{}:{code}", tx.tenant_id());
+    sqlx::query!("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", key)
+        .execute(&mut **tx)
+        .await?;
+    if let Some(made_meanwhile) = list_in(tx, code).await? {
+        let PriceList {
+            name,
+            mut market_ids,
+            ..
+        } = load_list(tx, made_meanwhile).await?;
+        market_ids.push(market);
+        let shared = PriceListUpdate { name, market_ids };
+        update_price_list(tx, actor, made_meanwhile, &shared).await?;
         return Ok(());
     }
     let name = match locale.split('-').next() {
