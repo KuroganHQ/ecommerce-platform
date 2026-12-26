@@ -15,14 +15,14 @@ use testkit::storefront::Shop;
 
 use crate::common::*;
 
-const DEFAULT: &str = "d0000000000000000000000000000000";
+pub(crate) const DEFAULT: &str = "d0000000000000000000000000000000";
 const BUILT: &str = "a0000000000000000000000000000001";
 
 fn tokens(buy: &str) -> Value {
     json!({ "colors": { "buy": buy }, "fonts": { "sans": "system-ui" }, "radius": { "md": "0.5rem" } })
 }
 
-fn artifact_files(id: &str) -> Vec<(String, Vec<u8>)> {
+pub(crate) fn artifact_files(id: &str) -> Vec<(String, Vec<u8>)> {
     let manifest = json!({
         "schema": 1, "id": id, "kind": "theme",
         "runtime": { "compatibility_date": "2026-09-21", "compatibility_flags": [],

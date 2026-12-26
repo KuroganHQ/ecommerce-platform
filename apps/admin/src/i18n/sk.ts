@@ -1865,6 +1865,7 @@ export const sk: Dictionary = {
       dropped: "Zahodené. V obchode sa nič nezmenilo.",
       joined: "AI to urobí spolu s ďalším želaním.",
       noChange: "Obchod už tak vyzerá, netreba nič meniť.",
+      asToday: "Takto obchod vyzerá dnes, takže už nič nečaká.",
       changes: "Čo sa zmení",
       now: "Teraz:",
       new: "Nové:",
@@ -1876,9 +1877,9 @@ export const sk: Dictionary = {
       undo: "Vrátiť späť",
       hardToRead:
         "„{{ text }}“ by sa na „{{ on }}“ zle čítalo. AI môže upraviť vzhľad a prispôsobiť aj farby okolo.",
-      draftWaits:
-        "Úvodná stránka má zmeny, ktoré ešte nie sú zverejnené, a išli by do obchodu s týmto textom. Najprv ich zverejnite alebo zahoďte.",
-      openHome: "Otvoriť úvodnú stránku",
+      outdated:
+        "Od prípravy tejto zmeny niekto obchod upravil, preto ju takto do obchodu dať nejde. Pripravte ju znova podľa dnešného obchodu.",
+      again: "Pripraviť znova",
       overtaken:
         "Obchod medzitým niekto zmenil, tu sa to už nedá vrátiť. Vyberte staršiu verziu v histórii.",
     },
@@ -2495,6 +2496,7 @@ export const sk: Dictionary = {
     not_built: "Táto revízia nemá zostavenie na náhľad.",
     no_domain: "Obchod nemá overenú doménu na náhľad.",
     invalid_archive: "Archív bol odmietnutý:",
+    shop_changed: "Obchod sa medzitým zmenil.",
     look_changed: "Podoba obchodu sa medzitým zmenila.",
     theme_test_running: "Beží A/B test farieb alebo celého vzhľadu. Najprv ho ukončite.",
     nothing_to_test: "Nič sa nelíši od toho, čo zákazníci vidia teraz. Najprv niečo zmeňte.",

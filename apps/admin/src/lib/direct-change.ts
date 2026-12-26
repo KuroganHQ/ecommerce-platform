@@ -4,33 +4,27 @@ import type { Changes } from "./look.ts";
 import type { PreviewText } from "./preview-place.ts";
 import { tokenGroups } from "./themes.ts";
 
-export type WishAnswer = Schemas["AiThemeWishAnswer"];
 export type HomeText = Schemas["HomeText"];
-export interface DirectChange {
-  look: Changes;
-  texts: HomeText[];
-}
+export type DirectChange = Schemas["DirectChange"];
 
 const HERO_FIELD = { heading: "title", text: "subtitle", button: "cta" } as const;
 const SECTION_FIELD = { heading: "heading", text: "text", button: "label" } as const;
 
-export function directChange({ tokens, texts }: Extract<WishAnswer, { answer: "changes" }>) {
-  const look = Object.entries(tokenGroups(tokens)).flatMap(([group, values]) =>
-    Object.entries(values).map(([key, value]) => [`${group}.${key}`, value]),
+export const lookOf = ({ tokens }: DirectChange): Changes =>
+  Object.fromEntries(
+    Object.entries(tokenGroups(tokens)).flatMap(([group, values]) =>
+      Object.entries(values).map(([key, value]) => [`${group}.${key}`, value]),
+    ),
   );
-  return { look: Object.fromEntries(look) as Changes, texts };
-}
 
-const samePlace = (a: HomeText, b: HomeText) =>
-  a.section === b.section && a.part === b.part && a.locale === b.locale;
-
-export const together = (before: DirectChange, next: DirectChange): DirectChange => ({
-  look: { ...before.look, ...next.look },
-  texts: [...before.texts.filter((t) => !next.texts.some((n) => samePlace(t, n))), ...next.texts],
-});
-
-export const isEmpty = ({ look, texts }: DirectChange) =>
-  Object.keys(look).length === 0 && texts.length === 0;
+export const madeForNow = (
+  { made_for }: DirectChange,
+  look: Schemas["LookEditor"],
+  home: Home,
+): boolean =>
+  made_for.theme === look.revision_id &&
+  made_for.look === (look.version ?? null) &&
+  made_for.home === (home.revision.live ?? null);
 
 const livePage = (home: Home): PageForm => pageForm({ ...home, draft: undefined });
 
@@ -39,17 +33,6 @@ function textsAt(page: PageForm, home: Home, { section, part }: HomeText): Texts
   const field = HERO_FIELD[part];
   const own = page.hero[field];
   return Object.keys(own).length > 0 ? own : (home.standard[field] ?? {});
-}
-
-export function withTexts(home: Home, texts: readonly HomeText[]): PageForm {
-  const page = livePage(home);
-  for (const text of texts) {
-    const now = { ...textsAt(page, home, text), [text.locale]: text.text };
-    const section = page.sections.find((s) => s.id === text.section);
-    if (text.section === "hero") page.hero[HERO_FIELD[text.part]] = now;
-    else if (section) section[SECTION_FIELD[text.part]] = now;
-  }
-  return page;
 }
 
 export const textNow = (home: Home, text: HomeText): string | undefined =>

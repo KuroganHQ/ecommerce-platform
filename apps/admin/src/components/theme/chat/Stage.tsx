@@ -1,6 +1,7 @@
 import { Badge, Icon, linkClass, SegmentedControl } from "@platform/ui";
 import { createEffect, createMemo, createSignal, on, Show, untrack } from "solid-js";
 import { t } from "../../../i18n/index.ts";
+import { lookOf } from "../../../lib/direct-change.ts";
 import { atPath, type previewMark } from "../../../lib/themes.ts";
 import type { Direct } from "../DirectChange.tsx";
 import { fittingScreen, PreviewFrame, type Screen, ScreenSwitch, useWidth } from "../Preview.tsx";
@@ -47,8 +48,9 @@ export function Stage(props: {
   };
   const note = () => {
     if (today()) return t("themes.chat.today");
-    if (proposal()?.change.look["colors.buy"]) return t("themes.chat.buyHint");
-    return (!proposal() && props.changed?.note) || t("themes.previewHint");
+    const waiting = proposal();
+    if (waiting && lookOf(waiting.change)["colors.buy"]) return t("themes.chat.buyHint");
+    return (!waiting && props.changed?.note) || t("themes.previewHint");
   };
   return (
     <div ref={measure} class="flex min-h-0 flex-1 flex-col gap-3">

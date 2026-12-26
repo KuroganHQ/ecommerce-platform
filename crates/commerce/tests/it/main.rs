@@ -51,5 +51,6 @@ mod tenancy;
 mod theme_ai;
 mod theme_ai_tokens;
 mod theme_arms;
+mod theme_wish_tokens;
 mod themes;
 mod webhooks;

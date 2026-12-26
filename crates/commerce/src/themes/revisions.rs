@@ -795,10 +795,11 @@ pub(crate) async fn supported_sections(
     Ok(supported.unwrap_or_else(|| vec!["hero".into()]))
 }
 
-pub async fn home_draft_link(
+pub async fn home_link(
     tx: &mut TenantTx,
     keys: &ThemeKeys,
     urls: &PublicUrls,
+    shown: Shown,
     locale: &str,
     market: Option<Uuid>,
     now: DateTime<Utc>,
@@ -827,8 +828,12 @@ pub async fn home_draft_link(
     .await?
     .ok_or_else(no_domain)?;
     let expires = now.timestamp() + PREVIEW_TTL_SECS;
-    let token = keys.home_token(tx.tenant_id(), live.id, expires, Shown::DraftOrLive);
-    let base = urls.base(&home_preview_host(live.number, &shop.hostname));
+    let token = keys.home_token(tx.tenant_id(), live.id, expires, shown);
+    let host = match shown {
+        Shown::Live => preview_host(live.number, &shop.hostname),
+        _ => home_preview_host(live.number, &shop.hostname),
+    };
+    let base = urls.base(&host);
     let path = locale_path(&shop.default_locale, locale, "/");
     Ok(PreviewLink {
         url: format!("{base}{path}?preview_token={token}"),

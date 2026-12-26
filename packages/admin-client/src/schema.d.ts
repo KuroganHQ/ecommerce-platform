@@ -1811,7 +1811,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** A preview link (1 hour) that shows the draft in the live theme, in one market and language. */
+        /**
+         * A preview link (1 hour) that shows the draft, or the live page, in the live theme, in one
+         *     market and language.
+         */
         post: operations["preview_home"];
         delete?: never;
         options?: never;
@@ -4116,9 +4119,50 @@ export interface paths {
         /**
          * Whether a wish is a colour, a font, corners or a given text of the home page, which need no AI
          *     edit of the theme (Admin). A small model sorts it, which counts towards the monthly allowance.
-         *     It changes nothing: publish the answer with `POST /themes/look` and `PUT /home/draft`.
+         *     It changes nothing: publish the answer with `POST /themes/direct-changes`.
          */
         post: operations["ask_for_change"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/themes/direct-changes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Makes the values and texts live together or not at all, then purges the shop's pages (Admin).
+         *     A shop that changed after the change was made refuses it. An unpublished home page stays as
+         *     it is.
+         */
+        post: operations["publish_direct_change"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/themes/direct-changes/undo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Takes one published change back, exactly to what was live before it, then purges the shop's
+         *     pages (Admin). Refused when another theme, look or home page is live by now.
+         */
+        post: operations["undo_direct_change"];
         delete?: never;
         options?: never;
         head?: never;
@@ -6990,6 +7034,7 @@ export interface components {
             test_goal?: components["schemas"]["AiThemeTestGoal"] | null;
         };
         AiThemeNewWish: {
+            waiting?: components["schemas"]["DirectChange"] | null;
             /** @description What the merchant wants changed (1–4000 characters). It is not stored. */
             wish: string;
         };
@@ -7103,22 +7148,15 @@ export interface components {
          * @enum {string}
          */
         AiThemeTestGoal: "add_to_cart" | "reach_checkout" | "find_products" | "other";
-        AiThemeWishAnswer: {
+        AiThemeWishAnswer: (components["schemas"]["DirectChange"] & {
             /** @enum {string} */
             answer: "changes";
-            texts: components["schemas"]["HomeText"][];
-            /**
-             * @description Only the values that change, in the groups `colors`, `fonts` and `radius`. They can
-             *     still make a pair of colours too hard to read, which publishing refuses.
-             */
-            tokens: {
-                [key: string]: {
-                    [key: string]: string;
-                };
-            };
-        } | {
+        }) | {
             /** @enum {string} */
             answer: "no_change";
+        } | {
+            /** @enum {string} */
+            answer: "as_today";
         } | {
             /** @enum {string} */
             answer: "needs_edit";
@@ -8941,6 +8979,18 @@ export interface components {
             /** Format: int64 */
             searches: number;
         };
+        /** @description Values of the look and texts of the home page, which need no theme build. */
+        DirectChange: {
+            /** @description The shop it was made for; another one refuses it. */
+            made_for: components["schemas"]["ShopVersion"];
+            texts: components["schemas"]["HomeText"][];
+            /** @description Only the values that change, in the groups `colors`, `fonts` and `radius`. */
+            tokens: {
+                [key: string]: {
+                    [key: string]: string;
+                };
+            };
+        };
         /** @enum {string} */
         DiscountKind: "percent" | "fixed" | "free_shipping";
         /**
@@ -9752,6 +9802,8 @@ export interface components {
             seo: components["schemas"]["Seo"];
         };
         HomePreview: {
+            /** @description Show the live page also when there is a draft. */
+            live?: boolean;
             /**
              * @description A language of one of the shop's markets.
              * @example sk
@@ -12483,6 +12535,24 @@ export interface components {
              */
             draft: string;
         };
+        /** @description The versions one change made live. */
+        PublishedChange: {
+            /**
+             * Format: uuid
+             * @description Null when the home page stayed as it was.
+             */
+            home?: string | null;
+            /**
+             * Format: uuid
+             * @description Null when the look stayed as it was.
+             */
+            look?: string | null;
+            /**
+             * Format: uuid
+             * @description The theme revision that was live.
+             */
+            theme: string;
+        };
         /** @enum {string} */
         Purpose: "identify" | "placement";
         /** @description Per-purpose choices: `None` = not asked (or not part of this choice). */
@@ -13499,6 +13569,24 @@ export interface components {
             trust: components["schemas"]["Trust"];
             /** @description The public withdrawal form (`/withdraw`, A19) of the shop's checkout mode. */
             withdrawal_url: string;
+        };
+        /** @description What the shop shows at one moment. */
+        ShopVersion: {
+            /**
+             * Format: uuid
+             * @description The live home page; null before its first change.
+             */
+            home?: string | null;
+            /**
+             * Format: uuid
+             * @description The saved look that is live; null while the theme's own values are.
+             */
+            look?: string | null;
+            /**
+             * Format: uuid
+             * @description The live theme revision.
+             */
+            theme: string;
         };
         /** @description Where the prices of a Shopify file go: it names no currency. */
         ShopifyFile: {
@@ -26144,6 +26232,15 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
+            /** @description shop_changed */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
             /** @description invalid_body | invalid_prompt */
             422: {
                 headers: {
@@ -26154,6 +26251,108 @@ export interface operations {
                 };
             };
             503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    publish_direct_change: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The tenant to act in; the caller must be a member. */
+                "X-Tenant-Id": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DirectChange"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublishedChange"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description shop_changed, theme_test_running, hero_test_running, home_test_running, no_look */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description invalid_body, invalid_look, unreadable_look, invalid_home, nothing_to_publish */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    undo_direct_change: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The tenant to act in; the caller must be a member. */
+                "X-Tenant-Id": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PublishedChange"];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description shop_changed, theme_test_running, hero_test_running, home_test_running, no_look */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description invalid_body */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };

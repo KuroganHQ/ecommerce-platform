@@ -25,22 +25,14 @@ import {
   Index,
   type JSX,
   on,
-  onCleanup,
   type Setter,
   Show,
 } from "solid-js";
 import { errorMessage, formatDateTime, locale, t } from "../i18n/index.ts";
 import { formatNumber } from "../lib/analytics.ts";
-import {
-  ApiError,
-  api,
-  type Schemas,
-  submission,
-  tenantHeader,
-  tenantId,
-  unwrap,
-} from "../lib/api.ts";
+import { ApiError, api, type Schemas, submission, tenantHeader, unwrap } from "../lib/api.ts";
 import { tenantKey } from "../lib/me.ts";
+import { usePresence } from "../lib/presence.ts";
 import { useThemeAiRuns } from "../lib/queries.ts";
 import {
   atPath,
@@ -87,17 +79,6 @@ export interface Draft {
 
 const MAX_PICTURES = 3;
 export const emptyDraft = (prompt = ""): Draft => ({ prompt, pictures: [] });
-
-function usePresence() {
-  let open = true;
-  onCleanup(() => {
-    open = false;
-  });
-  return () => {
-    const shop = tenantId();
-    return () => open && shop === tenantId();
-  };
-}
 
 const lineClass = {
   file: "font-semibold text-heading",
@@ -367,7 +348,8 @@ export function RequestForm(props: {
 const stepNote = ({ run, branchedFrom }: ReturnType<typeof chainSteps<Run>>[number]) =>
   [
     branchedFrom && t("themes.ai.fromStep", { number: branchedFrom }),
-    run.pictures.length && t("themes.ai.picturesOf", { names: run.pictures.join(", ") }),
+    run.pictures.length &&
+      t("themes.ai.picturesOf", { names: run.pictures.map((p) => p.name).join(", ") }),
   ]
     .filter(Boolean)
     .join(" · ");
@@ -585,16 +567,27 @@ export function ThemeAiEditor(props: {
   );
 }
 
-export function WorkingNote(props: { run: Run }) {
+export function WorkingNote(props: { run: Run; onShow?: (run: Run) => void }) {
   return (
     <Alert tone="info">
       {t("themes.ai.waitForRun")}{" "}
-      <A
-        href={props.run.test_goal ? `/experiments/new/${props.run.chain_id}` : "/themes/edit"}
-        class={linkClass}
+      <Show
+        when={!props.run.test_goal && props.onShow}
+        fallback={
+          <A
+            href={props.run.test_goal ? `/experiments/new/${props.run.chain_id}` : "/themes/edit"}
+            class={linkClass}
+          >
+            {t("experiments.goal.seeRun")}
+          </A>
+        }
       >
-        {t("experiments.goal.seeRun")}
-      </A>
+        {(show) => (
+          <button type="button" class={linkClass} onClick={() => show()(props.run)}>
+            {t("experiments.goal.seeRun")}
+          </button>
+        )}
+      </Show>
     </Alert>
   );
 }

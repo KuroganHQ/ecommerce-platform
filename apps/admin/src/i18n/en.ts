@@ -1869,6 +1869,7 @@ export const en = {
       dropped: "Discarded. Nothing in your shop changed.",
       joined: "AI does it together with the next wish.",
       noChange: "Your shop looks like that already, so there is nothing to change.",
+      asToday: "Your shop looks like that today, so nothing waits any more.",
       changes: "What changes",
       now: "Now:",
       new: "New:",
@@ -1880,9 +1881,9 @@ export const en = {
       undo: "Take it back",
       hardToRead:
         "“{{ text }}” would be hard to read on “{{ on }}”. AI can edit the theme and adjust the colours around it too.",
-      draftWaits:
-        "Your home page has changes that are not published yet, and they would go live with this text. Publish or discard them first.",
-      openHome: "Open the home page",
+      outdated:
+        "Somebody changed the shop after this was prepared, so it cannot go in as it is. Prepare it again from today's shop.",
+      again: "Prepare it again",
       overtaken:
         "Somebody changed the shop in the meantime, so it cannot be taken back here. Choose an earlier version in the history.",
     },
@@ -2501,6 +2502,7 @@ export const en = {
     not_built: "This revision has no build to preview.",
     no_domain: "The shop has no verified domain to preview on.",
     invalid_archive: "The archive was refused:",
+    shop_changed: "The shop changed in the meantime.",
     look_changed: "The look of the shop changed in the meantime.",
     theme_test_running: "An A/B test of colours or of the whole theme is running. End it first.",
     nothing_to_test: "Nothing differs from what shoppers see now. Change something first.",
