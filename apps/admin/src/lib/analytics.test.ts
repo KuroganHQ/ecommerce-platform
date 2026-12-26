@@ -11,6 +11,7 @@ import {
   rateDigits,
   resolveRange,
   salesMeasures,
+  shopDay,
   validRange,
   visitMeasures,
   vitalRating,
@@ -29,6 +30,12 @@ describe("date ranges", () => {
     expect(lastDay("2026-10-25T00:30:00+02:00")).toBe("2026-10-25");
     expect(lastDay("2026-10-25T23:30:00+01:00")).toBe("2026-10-25");
     expect(lastDay("2026-10-26T00:30:00+01:00")).toBe("2026-10-26");
+  });
+
+  it("names the day of a moment as the clock on the wall does", () => {
+    expect(shopDay("2026-03-28T23:30:00Z")).toBe("2026-03-29");
+    expect(shopDay("2026-10-24T21:59:59Z")).toBe("2026-10-24");
+    expect(shopDay("2026-10-24T22:00:00Z")).toBe("2026-10-25");
   });
 
   it("accepts real dates in order, at most 366 days apart", () => {

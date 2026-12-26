@@ -22,11 +22,13 @@ function dayMs(s: string | undefined): number | null {
   return Number.isNaN(ms) || isoDay(ms) !== s ? null : ms;
 }
 
-const shopDay = new Intl.DateTimeFormat("sv", { timeZone: SHOP_CLOCK });
+const shopClock = new Intl.DateTimeFormat("sv", { timeZone: SHOP_CLOCK });
+
+export const shopDay = (at: string | Date) => shopClock.format(new Date(at));
 
 /** The last `days` days, today included. */
 export const presetRange = (days: number, now = new Date()): DayRange =>
-  daysUntil(shopDay.format(now), days);
+  daysUntil(shopDay(now), days);
 
 export function validRange(from: string, to: string): boolean {
   const f = dayMs(from);
