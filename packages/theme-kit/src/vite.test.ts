@@ -4,6 +4,21 @@ import path from "node:path";
 import { expect, test } from "vitest";
 import { themeTokens } from "./vite.ts";
 
+const FONTS = `/* Fonts */
+@font-face {
+  font-family: Bold;
+  src: url("../fonts/bold.woff2");
+}
+@font-face {
+  font-family: "Bold Fallback";
+  src: local("Arial");
+}
+@font-face {
+  font-family: Other;
+  src: url("../fonts/other.woff2");
+}
+`;
+
 async function theme() {
   const root = await mkdtemp(path.join(tmpdir(), "vite-"));
   const files = {
@@ -13,6 +28,11 @@ async function theme() {
     "src/variants/header/centered.astro": "",
     "src/variants/home/panels/hero.astro": "",
     "src/variants/home/shelves/hero.astro": "",
+    "theme.tokens.json": JSON.stringify({
+      colors: {},
+      fonts: { sans: 'Bold, "Bold Fallback", sans-serif' },
+      radius: {},
+    }),
   };
   for (const [file, text] of Object.entries(files)) {
     await mkdir(path.dirname(path.join(root, file)), { recursive: true });
@@ -33,6 +53,14 @@ test("the stylesheet is made from the variants of the chosen preset only", async
     '@source not "../variants/home/panels"',
   ]);
   expect(await css("src/styles/other.css", "a{}")).toBeUndefined();
+});
+
+test("a font the look does not name leaves no rule behind", async () => {
+  const { css } = await theme();
+  const out = await css("src/styles/fonts.css", FONTS);
+  expect(out).toContain("bold.woff2");
+  expect(out).toContain("Bold Fallback");
+  expect(out).not.toContain("other.woff2");
 });
 
 test("a theme from before the presets keeps its stylesheet", async () => {

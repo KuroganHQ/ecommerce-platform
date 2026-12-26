@@ -1,0 +1,43 @@
+---
+import { imageAttrs } from "@platform/storefront-sdk/format";
+import SectionHeading from "../../../components/SectionHeading.astro";
+import { i18n } from "../../../lib/i18n";
+import { PROMO_SIZES, TILE_SIZES } from "../../../lib/images";
+import type { SectionProps } from "../../../lib/sections";
+
+const { section, shop, holdsLargestImage } = Astro.props as SectionProps<"categories">;
+const { layout, title, tiles, product_count: count } = section;
+const { t, tn } = i18n(shop);
+const headingId = `${section.id}-title`;
+const label = title ? { "aria-labelledby": headingId } : { "aria-label": t("home.categories") };
+const large = layout === "large";
+const List = large ? "div" : "nav";
+---
+
+{
+  tiles.length > 0 && (
+    <section id={section.id} {...label} class="mx-auto mt-14 w-full max-w-[96rem] md:mt-24 md:px-8">
+      {title && <SectionHeading id={headingId} title={title} />}
+      <List aria-label={large ? undefined : t("home.categories")}>
+        <ul class:list={large ? ["grid gap-y-8 md:gap-x-2", tiles.length > 1 && "md:grid-cols-2", tiles.length > 2 && "lg:grid-cols-3"] : "flex flex-wrap justify-center gap-x-0.5 gap-y-6 md:gap-x-2"}>
+          {tiles.map((c, i) => (
+            <li class:list={[!large && "w-[calc(50%-0.0625rem)] md:w-[calc(25%-0.375rem)]"]}>
+              <a href={c.href} class="group grid gap-4">
+                {c.image && (
+                  <span class:list={["block overflow-hidden bg-muted", large ? "aspect-[4/5]" : "aspect-[3/4]"]}>
+                    <img {...imageAttrs(c.image, { sizes: large ? PROMO_SIZES : TILE_SIZES, width: 480, priority: large && holdsLargestImage && i === 0 })} class="size-full object-cover transition-transform duration-700 group-hover:scale-[1.02]" />
+                  </span>
+                )}
+                <span class="grid justify-items-center gap-1 px-4 text-center">
+                  <span class:list={["font-display leading-tight", large ? "text-[1.75rem] md:text-[2rem]" : "text-xl md:text-2xl"]}>{c.label}</span>
+                  {large && i === 0 && count ? <span class="text-[0.9375rem] text-muted-foreground">{tn("listing.count", count)}</span> : null}
+                  {large && <span class="inline-flex min-h-11 items-center text-[0.9375rem] underline decoration-1 underline-offset-8 group-hover:decoration-2">{t("home.view_all")}</span>}
+                </span>
+              </a>
+            </li>
+          ))}
+        </ul>
+      </List>
+    </section>
+  )
+}

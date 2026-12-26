@@ -1,12 +1,13 @@
 ---
 import type { ListingPage, ShopModel } from "@platform/storefront-sdk/types";
 import { i18n } from "../lib/i18n";
+import type { FacetLook } from "../lib/listing";
 import Icon from "./Icon.astro";
 
 /**
  * The filter panel inside the listing's GET form (components/Listing.astro). Phones get it as a
- * native popover sheet; from 48rem the same element is the grey sidebar, one collapsible
- * section per facet with checkboxes. The FacetForm island only adds behaviour (submit on
+ * native popover sheet; from 48rem the same element is a part of the listing, laid out by `look`:
+ * one collapsible section per facet with checkboxes. The FacetForm island only adds behaviour (submit on
  * change from 48rem, Escape / outside click closes an open section). Values without a match
  * are shown disabled (A23); counts are not shown in M1.
  */
@@ -16,12 +17,13 @@ interface Props {
   /** Number of selected values (sheet header badge, "clear" link). */
   selected: number;
   clearHref: string;
+  look: FacetLook;
 }
-const { page, shop, selected, clearHref } = Astro.props;
+const { page, shop, selected, clearHref, look } = Astro.props;
 const { t } = i18n(shop);
 ---
 
-<div id="filter-sheet" popover class="sheet md:static md:block md:h-auto md:w-auto md:translate-none md:overflow-visible md:rounded-lg md:bg-muted md:shadow-none">
+<div id="filter-sheet" popover class={`sheet md:static md:block md:h-auto md:w-auto md:translate-none md:overflow-visible md:shadow-none ${look.sheet}`}>
   <div class="flex h-16 items-center justify-between border-b border-border px-5 md:hidden">
     <h2 class="flex items-center gap-2 text-xl font-bold">
       {t("listing.filters")}
@@ -32,13 +34,13 @@ const { t } = i18n(shop);
       <span class="sr-only">{t("nav.close")}</span>
     </button>
   </div>
-  <h2 class="hidden px-5 pt-5 text-base font-bold md:block">{t("listing.filters")}</h2>
-  <div class="divide-y divide-border px-5 md:pb-2">
+  <h2 class={look.title}>{t("listing.filters")}</h2>
+  <div class={look.list}>
     {
       page.facets.map((f) => {
         const n = f.values.filter((v) => v.selected).length;
         return (
-          <details name="facet" class="group/facet py-1">
+          <details name="facet" class={look.facet}>
             <summary class="flex min-h-12 cursor-pointer list-none items-center justify-between gap-2 text-base font-semibold [&::-webkit-details-marker]:hidden">
               <span class="flex items-center gap-2">
                 {f.label}
@@ -46,7 +48,7 @@ const { t } = i18n(shop);
               </span>
               <Icon name="chevronDown" class="size-4 transition-transform group-open/facet:rotate-180" />
             </summary>
-            <fieldset class="pt-1 pb-3">
+            <fieldset class={look.values}>
               <legend class="sr-only">{f.label}</legend>
               <ul class="grid">
                 {f.values.map((v) => (

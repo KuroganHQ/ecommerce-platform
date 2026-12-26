@@ -17,6 +17,14 @@ export interface SectionProps<T extends HomeSection["type"]> {
   firstRow?: Of<"products">;
 }
 
+export interface HeadingProps {
+  id: string;
+  title: string;
+  subtitle?: string;
+  /** "View all" target and its label (both or neither). */
+  link?: { href: string; label: string };
+}
+
 export interface SectionFile {
   default: (props: SectionProps<HomeSection["type"]>) => unknown;
 }
