@@ -1,30 +1,33 @@
 import * as i18n from "@solid-primitives/i18n";
-import { createEffect, createMemo, createRoot } from "solid-js";
+import { batch, createEffect, createMemo, createRoot, createSignal } from "solid-js";
 import { formatNumber } from "../lib/analytics.ts";
 import { ApiError } from "../lib/authed-fetch.ts";
 import type { Message } from "../lib/experiments.ts";
 import { DraftError } from "../lib/product-form.ts";
 import { SignedOutError } from "../lib/session.ts";
-import { cs } from "./cs.ts";
-import { type Dictionary, en } from "./en.ts";
-import { LOCALES, type Locale, locale } from "./locale.ts";
+import type { Dictionary } from "./en.ts";
+import { LOCALES, type Locale, locale, setLocale as storeLocale } from "./locale.ts";
 import { pluralForm } from "./plural.ts";
-import { sk } from "./sk.ts";
 
-export { LOCALES, type Locale, locale, setLocale } from "./locale.ts";
+export { LOCALES, type Locale, locale } from "./locale.ts";
 
 type Flat = i18n.Flatten<Dictionary>;
 export type TextKey = { [K in keyof Flat]: Flat[K] extends string ? K : never }[keyof Flat];
 
 export type PluralKey = { [K in TextKey]: K extends `${infer P}.few` ? P : never }[TextKey];
 
-const dictionaries: Record<Locale, Dictionary> = { cs, sk, en };
+const download: Record<Locale, () => Promise<Dictionary>> = {
+  cs: async () => (await import("./cs.ts")).cs,
+  sk: async () => (await import("./sk.ts")).sk,
+  en: async () => (await import("./en.ts")).en,
+};
+const [dictionary, setDictionary] = createSignal(await download[locale()]());
 const { flat, dateFmt } = createRoot(() => {
   createEffect(() => {
     document.documentElement.lang = locale();
   });
   return {
-    flat: createMemo(() => i18n.flatten(dictionaries[locale()])),
+    flat: createMemo(() => i18n.flatten(dictionary())),
     dateFmt: createMemo(
       () => new Intl.DateTimeFormat(locale(), { dateStyle: "medium", timeStyle: "short" }),
     ),
@@ -33,6 +36,24 @@ const { flat, dateFmt } = createRoot(() => {
 
 /** `t("products.title")`, `t("staff.invited", { email })`. Keys are type-checked. */
 export const t = i18n.translator(flat, i18n.resolveTemplate);
+
+let wanted = locale();
+let reportFailure = () => {};
+
+export function onLocaleFailure(listener: () => void): void {
+  reportFailure = listener;
+}
+
+export async function setLocale(next: Locale): Promise<void> {
+  wanted = next;
+  const texts = await download[next]().catch(() => null);
+  if (wanted !== next) return;
+  if (!texts) return reportFailure();
+  batch(() => {
+    setDictionary(texts);
+    storeLocale(next);
+  });
+}
 
 export function plural(key: PluralKey, count: number): string {
   return t(`${key}.${pluralForm(count, locale())}`, {

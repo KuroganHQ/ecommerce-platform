@@ -1,9 +1,5 @@
 import type { IconName } from "@platform/ui";
-import { flatten } from "@solid-primitives/i18n";
-import { cs } from "../i18n/cs.ts";
-import { en } from "../i18n/en.ts";
 import type { TextKey } from "../i18n/index.ts";
-import { sk } from "../i18n/sk.ts";
 import type { ChatPage } from "./ai.ts";
 import { hasRole, type Role } from "./api.ts";
 
@@ -359,9 +355,9 @@ export function visibleSections<A extends NavArea>(
     });
 }
 
-const dictionaries = [cs, sk, en].map((d) => flatten(d));
+declare const PAGE_NAMES: Record<TextKey, readonly string[]>;
 const fold = (text: string) => text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
-const foldedNames = (key: TextKey) => dictionaries.map((d) => fold(d[key]));
+const foldedNames = (key: TextKey) => PAGE_NAMES[key].map(fold);
 
 export function findPages(
   query: string,
