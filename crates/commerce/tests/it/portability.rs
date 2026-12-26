@@ -329,6 +329,8 @@ async fn historical_orders_are_archived_without_side_effects(db: PgPool) {
             q: Some("GUEST@".into()),
             ..Default::default()
         },
+        None,
+        None,
     )
     .await
     .unwrap();

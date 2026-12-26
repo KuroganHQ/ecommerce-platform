@@ -17,8 +17,8 @@ wrong.
 - Clippy denies `unwrap()` outside tests, Biome denies `any`, and
   `every_public_table_is_tenant_scoped_with_forced_rls` (`crates/platform/tests/it/tenancy.rs`)
   fails any `public` table without `tenant_id`, forced RLS and a `tenant_isolation` policy.
-- `make test-rust` may wait for another checkout's run to finish (one sqlx test run per Postgres
-  at a time). Waiting is expected; do not kill it or point it at another database.
+- `make test-rust` starts and removes its own Postgres container; it needs no database setup and
+  never waits for another checkout.
 
 ## Code Review Rules
 

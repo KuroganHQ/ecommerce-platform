@@ -54,10 +54,14 @@ keeps the peer-IP rate limit.
 
 ### Verify (local test run, optional for now)
 
-CI (`.github/workflows/ci.yml`) runs only static checks: rustfmt, Clippy, the OpenAPI drift check,
-Biome and the TS typecheck. **A PR shows no test checks.** The full suites run on the developer
-machine through `pnpm verify`. It is kept ready but is not required or enforced at the moment:
-a PR merges once CI and its review are clean. Run it when a change needs the full suites:
+CI (`.github/workflows/ci.yml`) runs on every PR: rustfmt, Clippy, the OpenAPI drift check, Biome,
+the TS typecheck, and **the whole Rust suite** against Postgres, stripe-mock and Meilisearch
+(`make test-rust`, `make test-search`). Two ignored Rust tests stay out, named in
+`.config/nextest.toml`: one asks public hosts on the internet, one is a calibration for release
+builds. CI does **not** run vitest, the browser specs with their axe checks, theme builds, the
+image smoke test or `make perf`; those run on the developer machine through `pnpm verify`. It is
+not required or enforced at the moment: a PR merges once CI and its review are clean. Run it when
+a change touches the storefront, admin, themes, images or performance:
 
 ```bash
 pnpm verify <PR#>          # tests for the areas the PR touches

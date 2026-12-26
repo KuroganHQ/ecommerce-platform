@@ -1,0 +1,123 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT c.id, c.email, c.locale, c.created_at,\n                coalesce(nullif(c.name, ''), last.name) AS name,\n                coalesce(nullif(c.phone, ''), last.phone) AS phone,\n                c.password_hash IS NOT NULL AS \"has_password!\",\n                c.email_verified_at IS NOT NULL AS \"email_verified!\",\n                (SELECT count(*) FROM orders o WHERE o.customer_id = c.id) AS \"orders!\",\n                last.placed_at AS \"last_order_at?\"\n         FROM customers c\n         LEFT JOIN LATERAL (\n             SELECT o.placed_at, a.name, coalesce(o.phone, a.phone) AS phone\n             FROM orders o\n             LEFT JOIN LATERAL (SELECT a.name, a.phone FROM order_addresses a\n                                WHERE a.order_id = o.id ORDER BY a.kind LIMIT 1) a ON true\n             WHERE o.customer_id = c.id\n             ORDER BY o.placed_at DESC, o.id DESC LIMIT 1\n         ) last ON true WHERE ($1::text IS NULL OR c.email LIKE $1 OR lower(coalesce(nullif(c.name, ''), (\n                       SELECT (SELECT a.name FROM order_addresses a\n                               WHERE a.order_id = o.id ORDER BY a.kind LIMIT 1)\n                       FROM orders o WHERE o.customer_id = c.id\n                       ORDER BY o.placed_at DESC, o.id DESC LIMIT 1))) LIKE $1)\n             AND ($2::uuid[] IS NULL OR c.id = ANY($2))\n             AND ($3::timestamptz IS NULL OR c.created_at >= $3)\n             AND ($4::timestamptz IS NULL OR c.created_at < $4)\n             AND (cardinality($5::text[]) = 0 OR left(c.locale, 2) = ANY($5))\n             AND ($6::boolean IS NULL\n                  OR EXISTS (SELECT FROM orders o WHERE o.customer_id = c.id) = $6)\n             AND (($7::timestamptz IS NULL AND $8::timestamptz IS NULL) OR c.id IN (\n                  SELECT o.customer_id FROM orders o WHERE o.customer_id IS NOT NULL\n                  GROUP BY o.customer_id\n                  HAVING ($7 IS NULL OR max(o.placed_at) >= $7)\n                     AND ($8 IS NULL OR max(o.placed_at) < $8)))\n             AND ($9::bigint IS NULL OR $9 <= 0 OR c.id IN (\n                  SELECT o.customer_id FROM orders o WHERE o.customer_id IS NOT NULL\n                  GROUP BY o.customer_id HAVING count(*) >= $9))\n             AND ($10::bigint IS NULL OR c.id NOT IN (\n                  SELECT o.customer_id FROM orders o WHERE o.customer_id IS NOT NULL\n                  GROUP BY o.customer_id HAVING count(*) > $10))\n             AND ($11::boolean IS NULL OR (c.email IN (\n                  SELECT s.email FROM subscribers s WHERE s.status = 'subscribed')) = $11) AND ($12::uuid IS NULL OR c.id < $12) ORDER BY c.id DESC LIMIT $13",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "customers",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "email",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "customers",
+            "name": "email"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "locale",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "customers",
+            "name": "locale"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "created_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "customers",
+            "name": "created_at"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "name",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 5,
+        "name": "phone",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 6,
+        "name": "has_password!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 7,
+        "name": "email_verified!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 8,
+        "name": "orders!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 9,
+        "name": "last_order_at?",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "orders",
+            "name": "placed_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "UuidArray",
+        "Timestamptz",
+        "Timestamptz",
+        "TextArray",
+        "Bool",
+        "Timestamptz",
+        "Timestamptz",
+        "Int8",
+        "Int8",
+        "Bool",
+        "Uuid",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      null,
+      null,
+      null,
+      null,
+      null,
+      false
+    ]
+  },
+  "hash": "252c3a13628c7e291585e11f288e77af23b269a202a4f41c742d7d49eb8ee053"
+}

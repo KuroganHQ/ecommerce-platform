@@ -409,9 +409,10 @@ async fn unreachable_or_deferring_server_retries_then_fails(db: PgPool) {
         .execute(&mut *tx)
         .await
         .unwrap();
-    let page = commerce::notifications::admin::list_messages(&mut tx, &Default::default())
-        .await
-        .unwrap();
+    let page =
+        commerce::notifications::admin::list_messages(&mut tx, &Default::default(), None, None)
+            .await
+            .unwrap();
     let failed_at = |id: Uuid| {
         let m = page.items.iter().find(|m| m.id == id).unwrap();
         serde_json::to_value(m).unwrap()["failed_at"].clone()

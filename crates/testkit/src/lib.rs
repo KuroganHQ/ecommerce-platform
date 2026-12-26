@@ -19,7 +19,7 @@ use object_store::memory::InMemory;
 use platform::config::S3Config;
 use platform::storage::Storage;
 use sqlx::postgres::PgPoolOptions;
-use sqlx::{Executor, PgPool};
+use sqlx::{Connection, Executor, PgPool};
 use uuid::Uuid;
 
 /// Object storage that is always reachable and starts empty. Presigned URLs point at
@@ -134,4 +134,18 @@ fn meili_with(key_var: &str) -> commerce::search::Meili {
         key,
         std::time::Duration::from_secs(30),
     )
+}
+
+/// Recreates a `migrations = false` test's database without any migration: the server of
+/// `scripts/with-test-db.sh` hands out databases that already have them all.
+pub async fn unmigrated(db: &PgPool) {
+    let name = db.connect_options().get_database().unwrap().to_owned();
+    let url = std::env::var("DATABASE_URL").unwrap();
+    let mut server = sqlx::PgConnection::connect(&url).await.unwrap();
+    for sql in [
+        format!(r#"DROP DATABASE "{name}" WITH (FORCE)"#),
+        format!(r#"CREATE DATABASE "{name}" TEMPLATE template0"#),
+    ] {
+        server.execute(sqlx::AssertSqlSafe(sql)).await.unwrap();
+    }
 }

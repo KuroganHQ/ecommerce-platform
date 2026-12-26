@@ -1,3 +1,4 @@
+import { readFile } from "node:fs/promises";
 import { type BrowserContext, expect, type Locator, type Page, test } from "@playwright/test";
 import { tabTo } from "../keyboard";
 import { testContext } from "../rate-client";
@@ -393,10 +394,15 @@ test("the activity log tells all of it in sentences", async () => {
   await expectAccessible(page, "activity log");
   await fitsPhone();
 
-  await page.getByLabel("Who").selectOption({ label: "Platform operator" });
+  const add = page.getByRole("button", { name: "Add filter" });
+  const panel = page.getByRole("dialog", { name: "Filter the list" });
+  await add.click();
+  await panel.getByRole("tab", { name: "Who" }).click();
+  await panel.getByText("Platform operator").click();
+  await panel.getByRole("button", { name: "Done" }).click();
   await expect(log.getByRole("row", { name: "Created the shop" })).toBeVisible();
   await expect(log.getByRole("row", { name: "Created market" })).toHaveCount(0);
-  await page.getByRole("button", { name: "Clear filters" }).click();
+  await page.getByRole("button", { name: "Remove filter: Who" }).click();
   await expect(log.getByRole("row", { name: "Created market Slovensko" })).toBeVisible();
 
   const search = page.getByRole("searchbox", { name: /^Order number, product/ });
@@ -404,11 +410,23 @@ test("the activity log tells all of it in sentences", async () => {
   await expect(log.getByRole("row", { name: "Created market Slovensko" })).toHaveCount(0);
   await expect(log.getByRole("row", { name: "Created shipping method Courier" })).toBeVisible();
   await search.fill("");
-  await page.getByLabel("From", { exact: true }).fill("2099-01-01");
+  await add.click();
+  await panel.getByRole("tab", { name: "Date of the change" }).click();
+  await panel.getByLabel("From", { exact: true }).fill("2099-01-01");
+  await panel.getByRole("button", { name: "Apply" }).click();
+  await panel.getByRole("button", { name: "Done" }).click();
   await expect(page.getByText("Nothing matches the search and the filters")).toBeVisible();
   await expectAccessible(page, "activity log without a match");
   await page.getByRole("button", { name: "Clear filters" }).click();
   await expect(log.getByRole("row", { name: "Created market Slovensko" })).toBeVisible();
+
+  await page.goto("/audit-log?q=courier&area=settings");
+  await expect(log.getByRole("row", { name: "Created shipping method Courier" })).toBeVisible();
+  const download = page.waitForEvent("download");
+  await page.getByRole("button", { name: /^Export \d+ rows?$/ }).click();
+  const csv = await readFile(await (await download).path(), "utf8");
+  expect(csv).toContain("When;Who;Area;What happened;What it is about");
+  expect(csv).toMatch(/;Settings;Created shipping method;/);
 });
 
 test("a sign-in link needs only the email", async ({ browser }) => {
