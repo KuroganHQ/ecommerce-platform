@@ -741,6 +741,11 @@ impl PaymentsConfig {
             let expected = "expected an https address with SERVICE in it";
             return Err(invalid("BESTERON_API_URL", expected));
         }
+        let gopay_notify_url = public("GOPAY_NOTIFY_URL")?;
+        let on = gopay_notify_url.is_some();
+        if on && env == AppEnv::Prod && gopay_api_url.scheme() != "https" {
+            return Err(invalid("GOPAY_API_URL", "expected an https address"));
+        }
         let webhook_secret = get(lookup, "STRIPE_WEBHOOK_SECRET");
         if webhook_secret.as_ref().is_some_and(|s| s.len() < 16) {
             return Err(invalid(
@@ -806,7 +811,7 @@ impl PaymentsConfig {
             besteron_api_url,
             besteron_notify_url,
             gopay_api_url,
-            gopay_notify_url: public("GOPAY_NOTIFY_URL")?,
+            gopay_notify_url,
         })
     }
 }
@@ -905,6 +910,25 @@ mod tests {
         ] {
             let mut vars = vec![("BESTERON_API_URL", address)];
             vars.extend(notify.map(|url| ("BESTERON_NOTIFY_URL", url)));
+            let config = payments(&vars, env);
+            assert_eq!(config.is_ok(), starts, "{address} {notify:?} {env:?}");
+        }
+    }
+
+    #[test]
+    fn gopays_address_must_be_https_once_customers_can_pay() {
+        let stand_in = "http://mocks:4010/gopay";
+        let sandbox = "https://gw.sandbox.gopay.com/gp-gw/api/4.0";
+        let on = Some("https://api.shop.example/webhooks/gopay");
+        for (address, notify, env, starts) in [
+            (stand_in, None, AppEnv::Prod, true),
+            (stand_in, Some(""), AppEnv::Prod, true),
+            (stand_in, on, AppEnv::Prod, false),
+            (stand_in, on, AppEnv::Dev, true),
+            (sandbox, on, AppEnv::Prod, true),
+        ] {
+            let mut vars = vec![("GOPAY_API_URL", address)];
+            vars.extend(notify.map(|url| ("GOPAY_NOTIFY_URL", url)));
             let config = payments(&vars, env);
             assert_eq!(config.is_ok(), starts, "{address} {notify:?} {env:?}");
         }
