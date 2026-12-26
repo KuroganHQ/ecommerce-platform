@@ -1,5 +1,4 @@
 import {
-  Badge,
   Button,
   buttonClass,
   Checkbox,
@@ -9,7 +8,6 @@ import {
   SelectField,
   showToast,
   TextField,
-  type Tone,
 } from "@platform/ui";
 import { createMutation } from "@tanstack/solid-query";
 import { createMemo, createSignal, createUniqueId, Show } from "solid-js";
@@ -17,6 +15,7 @@ import { formatDateTime, t } from "../../i18n/index.ts";
 import { api, type Schemas, tenantHeader, unwrap } from "../../lib/api.ts";
 import { needsRefundIban } from "../../lib/fulfillment.ts";
 import { useMembership } from "../../lib/me.ts";
+import { journeyFacts, nextAction } from "../../lib/order-journey.ts";
 import {
   type CashStep,
   dpdLabel,
@@ -27,14 +26,12 @@ import {
   PARCEL_SIZES,
   type ParcelSize,
   paidLabel,
-  paymentState,
-  returnTone,
-  shippingState,
   waitsFor,
 } from "../../lib/orders.ts";
 import { ApiProblem } from "../CheckoutSettings.tsx";
 import { PageHeader } from "../Page.tsx";
 import { CashAction } from "./CashAction.tsx";
+import { JourneyPanel, NextStep } from "./Journey.tsx";
 import { RefundDialog, RefundResult, unconfirmed } from "./RefundDialog.tsx";
 import { customerName, LabelDownload, labelReady, useFulfillmentRefresh } from "./shared.tsx";
 import { WithdrawalActions } from "./WithdrawalList.tsx";
@@ -73,22 +70,9 @@ export function OrderHeader(props: { data: Schemas["AdminOrder"]; onRefresh: () 
     const { next } = steps();
     return next && !isCash(next) ? next : undefined;
   };
-  const facts = () => ({
-    status: order().status,
-    fulfillment_status: order().fulfillment_status,
-    payment_status: order().payment.status,
-    payment_method: order().payment.method,
-  });
   const customer = () =>
     customerName((order().billing_address ?? order().shipping_address)?.name, order().email);
-  const returnState = (): { key: "waiting" | "refund"; tone: Tone } | undefined => {
-    const open = props.data.withdrawals.filter((w) => w.status === "open");
-    const to_refund = open.some((w) => w.to_refund);
-    const tone = returnTone({ overdue: open.some((w) => w.overdue), to_refund });
-    if (to_refund) return { key: "refund", tone };
-    return open.some((w) => !w.goods_received_at) ? { key: "waiting", tone } : undefined;
-  };
-
+  const next = () => nextAction(props.data, can("admin"));
   const blocker = () => props.data.shipments.find((s) => s.blocks_new_label);
   const blocking = () => blocker()?.carrier_ref ?? undefined;
   const lock = () => lockOf(blocker()?.carrier ?? "");
@@ -205,94 +189,87 @@ export function OrderHeader(props: { data: Schemas["AdminOrder"]; onRefresh: () 
       <PageHeader
         title={t("assistant.order", { number: order().number })}
         back={{ href: "/orders", label: t("orders.title") }}
-        description={
-          <span class="flex flex-wrap items-center gap-x-3 gap-y-1.5">
-            <span class="flex flex-wrap gap-1.5">
-              <Badge tone={paymentState(facts()).tone}>
-                {t(`paymentStatuses.${paymentState(facts()).key}`)}
-              </Badge>
-              <Badge tone={shippingState(facts()).tone}>
-                {t(`shippingStates.${shippingState(facts()).key}`)}
-              </Badge>
-              <Show when={returnState()}>
-                {(state) => <Badge tone={state().tone}>{t(`returnStates.${state().key}`)}</Badge>}
-              </Show>
-            </span>
-            <Show when={waitsFor(order())}>
-              {(waits) => (
-                <span class="text-balance">
-                  {t(waits()[0], { date: formatDateTime(waits()[1]) })}
-                </span>
-              )}
-            </Show>
-            <span>
-              {customer()} · {formatDateTime(order().placed_at)}
-            </span>
-          </span>
-        }
+        description={`${customer()} · ${formatDateTime(order().placed_at)}`}
         actions={
-          <>
-            <Show keyed when={steps().returning}>
-              {(id) => (
-                <Show when={props.data.withdrawals.find((w) => w.id === id)}>
-                  {(withdrawal) => <WithdrawalActions main withdrawal={withdrawal()} />}
-                </Show>
-              )}
-            </Show>
-            <Show when={parcelStep() === "ship" && props.data.shipments.some(labelReady)}>
-              <div class="@max-xl:order-last">
-                <LabelDownload orderId={order().id} />
-              </div>
-            </Show>
-            <Show when={parcelStep()}>
-              {(step) => (
-                <Button variant="confirm" loading={run.isPending} onClick={() => start(step())}>
-                  {stepLabel(step())}
-                </Button>
-              )}
-            </Show>
-            <Show keyed when={cashStep()}>
-              {(step) => <CashAction main data={props.data} step={step} />}
-            </Show>
-            <Menu
-              triggerLabel={t("orders.moreActions")}
-              triggerClass={buttonClass()}
-              trigger={
-                <>
-                  <span class="hidden @xl:inline">{t("orders.moreActions")}</span>
-                  <Icon name="chevron-down" class="hidden @xl:block" />
-                  <Icon name="ellipsis_v" class="@xl:hidden" />
-                </>
-              }
-              items={[
-                ...steps().more.flatMap((step) =>
-                  step === "cancel"
-                    ? []
-                    : [
-                        {
-                          label: stepLabel(step),
-                          onSelect: () => start(step),
-                          disabled: run.isPending,
-                        },
-                      ],
-                ),
-                { label: t("orders.refresh"), onSelect: () => props.onRefresh() },
-                ...(steps().more.includes("cancel")
-                  ? [
+          <Menu
+            triggerLabel={t("orders.moreActions")}
+            triggerClass={buttonClass()}
+            trigger={
+              <>
+                <span class="hidden @xl:inline">{t("orders.moreActions")}</span>
+                <Icon name="chevron-down" class="hidden @xl:block" />
+                <Icon name="ellipsis_v" class="@xl:hidden" />
+              </>
+            }
+            items={[
+              ...steps().more.flatMap((step) =>
+                step === "cancel"
+                  ? []
+                  : [
                       {
-                        label: stepLabel("cancel"),
-                        onSelect: () => start("cancel"),
+                        label: stepLabel(step),
+                        onSelect: () => start(step),
                         disabled: run.isPending,
-                        danger: true,
-                        separatorBefore: true,
                       },
-                    ]
-                  : []),
-              ]}
-            />
-          </>
+                    ],
+              ),
+              { label: t("orders.refresh"), onSelect: () => props.onRefresh() },
+              ...(steps().more.includes("cancel")
+                ? [
+                    {
+                      label: stepLabel("cancel"),
+                      onSelect: () => start("cancel"),
+                      disabled: run.isPending,
+                      danger: true,
+                      separatorBefore: true,
+                    },
+                  ]
+                : []),
+            ]}
+          />
         }
       />
+      <JourneyPanel order={journeyFacts(props.data)}>
+        <Show when={waitsFor(order())}>
+          {(waits) => (
+            <p class="text-sm text-balance text-muted-foreground">
+              {t(waits()[0], { date: formatDateTime(waits()[1]) })}
+            </p>
+          )}
+        </Show>
+        <Show when={next()}>
+          {(action) => (
+            <NextStep
+              turn={action().turn}
+              title={t(`journey.next.${action().key}`)}
+              hint={t(`journey.nextHint.${action().key}`, {
+                carrier: t(`carriers.${order().shipping.carrier}`),
+              })}
+            >
+              <Show keyed when={steps().returning}>
+                {(id) => (
+                  <Show when={props.data.withdrawals.find((w) => w.id === id)}>
+                    {(withdrawal) => <WithdrawalActions main withdrawal={withdrawal()} />}
+                  </Show>
+                )}
+              </Show>
+              <Show when={parcelStep() === "ship" && props.data.shipments.some(labelReady)}>
+                <LabelDownload orderId={order().id} />
+              </Show>
+              <Show when={parcelStep()}>
+                {(step) => (
+                  <Button variant="confirm" loading={run.isPending} onClick={() => start(step())}>
+                    {stepLabel(step())}
+                  </Button>
+                )}
+              </Show>
+              <Show keyed when={cashStep()}>
+                {(step) => <CashAction main data={props.data} step={step} />}
+              </Show>
+            </NextStep>
+          )}
+        </Show>
+      </JourneyPanel>
       <div class="mb-4 grid gap-3 empty:hidden">
         <Show when={!asked()}>
           <ApiProblem error={run.error} />

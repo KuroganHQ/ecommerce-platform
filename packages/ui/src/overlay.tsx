@@ -3,7 +3,16 @@ import { DropdownMenu } from "@kobalte/core/dropdown-menu";
 import { Tabs as KTabs } from "@kobalte/core/tabs";
 import { Toast, toaster } from "@kobalte/core/toast";
 import { Tooltip as KTooltip } from "@kobalte/core/tooltip";
-import { For, type JSX, Show, splitProps } from "solid-js";
+import {
+  createMemo,
+  createSignal,
+  For,
+  type JSX,
+  onCleanup,
+  onMount,
+  Show,
+  splitProps,
+} from "solid-js";
 import { Portal } from "solid-js/web";
 import type { Tone } from "./badge.tsx";
 import { Button, type ButtonProps } from "./button.tsx";
@@ -39,6 +48,49 @@ export interface DialogProps {
   /** Localised label of the header's close (X) button; the button is omitted without it. */
   closeLabel?: string;
   returnFocus?: ReturnFocus;
+}
+
+const focusable =
+  "a[href], button:enabled, input:enabled, select:enabled, textarea:enabled, summary, [tabindex='0']";
+
+/** The body is a tab stop only while it scrolls and nothing in it takes the focus. */
+function DialogBody(props: { label: string; scrolls: boolean; children: JSX.Element }) {
+  let body!: HTMLDivElement;
+  let content!: HTMLDivElement;
+  const [stop, setStop] = createSignal(false);
+  onMount(() => {
+    const check = () =>
+      setStop(
+        body === document.activeElement ||
+          (props.scrolls &&
+            body.scrollHeight > body.clientHeight &&
+            !Array.from(content.querySelectorAll(focusable)).some((el) => el.checkVisibility())),
+      );
+    const size = new ResizeObserver(check);
+    size.observe(body);
+    size.observe(content);
+    const changes = new MutationObserver(check);
+    changes.observe(content, { subtree: true, childList: true, attributeFilter: ["disabled"] });
+    onCleanup(() => {
+      size.disconnect();
+      changes.disconnect();
+    });
+  });
+  return (
+    <div
+      ref={body}
+      {...(stop() ? { role: "group", "aria-label": props.label, tabindex: 0 } : {})}
+      classList={{ "relative min-h-0 overflow-y-auto": props.scrolls }}
+    >
+      <div
+        ref={content}
+        class="flex flex-col gap-4 px-5 py-2 empty:hidden sm:px-6"
+        classList={{ "pb-5 sm:pb-6": !props.scrolls }}
+      >
+        {props.children}
+      </div>
+    </div>
+  );
 }
 
 /** Modal: focus trap, Escape closes, labelled by its title (Kobalte Dialog). */
@@ -85,14 +137,9 @@ export function Dialog(props: DialogProps) {
                 </KDialog.CloseButton>
               </Show>
             </div>
-            <div classList={{ "relative min-h-0 overflow-y-auto": !!props.footer }}>
-              <div
-                class="flex flex-col gap-4 px-5 py-2 empty:hidden sm:px-6"
-                classList={{ "pb-5 sm:pb-6": !props.footer }}
-              >
-                {props.children}
-              </div>
-            </div>
+            <DialogBody label={props.title} scrolls={!!props.footer}>
+              {props.children}
+            </DialogBody>
             <Show when={props.footer}>
               <div class="flex flex-wrap justify-end gap-2 px-5 pt-3 pb-5 sm:px-6">
                 {props.footer}
@@ -253,7 +300,7 @@ export interface TabItem {
   label: JSX.Element;
   /** Counter after the label. */
   count?: number;
-  content: () => JSX.Element;
+  content?: () => JSX.Element;
 }
 
 /** Keyboard-navigable tabs (arrow keys) with the panel labelled by its tab. */
@@ -262,28 +309,50 @@ export function Tabs(props: {
   value?: string;
   onChange?: (value: string) => void;
   label: string;
+  /** One panel for every tab, in place of each `content`: it stays mounted when the tab changes. */
+  panel?: () => JSX.Element;
 }) {
+  const [mounted, setMounted] = createSignal<readonly string[]>([]);
+  const value = createMemo<string | undefined>(
+    (shown) => (!props.value || mounted().includes(props.value) ? props.value : shown),
+    props.value,
+  );
   return (
-    <KTabs value={props.value} onChange={props.onChange} class="flex flex-col gap-4">
+    <KTabs value={value()} onChange={props.onChange} class="flex flex-col gap-4">
       <KTabs.List aria-label={props.label} class="relative flex flex-wrap gap-1.5">
         <For each={props.items}>
-          {(item) => (
-            <KTabs.Trigger
-              value={item.value}
-              class="group inline-flex h-control shrink-0 items-center gap-1.5 rounded-full px-3.5 text-sm font-semibold text-muted-foreground
+          {(item) => {
+            onMount(() => setMounted((all) => [...all, item.value]));
+            onCleanup(() => setMounted((all) => all.filter((v) => v !== item.value)));
+            return (
+              <KTabs.Trigger
+                value={item.value}
+                class="group inline-flex h-control shrink-0 items-center gap-1.5 rounded-full px-3.5 text-sm font-semibold text-muted-foreground
                 not-data-[selected]:hover:bg-muted not-data-[selected]:hover:text-foreground data-[selected]:bg-heading data-[selected]:text-ground"
-            >
-              {item.label}
-              <Show when={item.count !== undefined}>
-                <span class="figures font-medium">{item.count}</span>
-              </Show>
-            </KTabs.Trigger>
-          )}
+              >
+                {item.label}
+                <Show when={item.count !== undefined}>
+                  <span class="figures font-medium">{item.count}</span>
+                </Show>
+              </KTabs.Trigger>
+            );
+          }}
         </For>
       </KTabs.List>
-      <For each={props.items}>
-        {(item) => <KTabs.Content value={item.value}>{item.content()}</KTabs.Content>}
-      </For>
+      <Show
+        when={props.panel}
+        fallback={
+          <For each={props.items}>
+            {(item) => <KTabs.Content value={item.value}>{item.content?.()}</KTabs.Content>}
+          </For>
+        }
+      >
+        {(panel) => (
+          <KTabs.Content forceMount value={value() ?? ""}>
+            {panel()()}
+          </KTabs.Content>
+        )}
+      </Show>
     </KTabs>
   );
 }
