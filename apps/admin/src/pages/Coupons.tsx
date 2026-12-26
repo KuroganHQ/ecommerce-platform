@@ -352,7 +352,7 @@ export default function Coupons() {
                         <td class={`${tdClass} hidden @2xl:table-cell`}>
                           <DiscountStatus of={c} />
                         </td>
-                        <td class={`${tdClass} figures text-right`}>
+                        <td class={`${tdClass} figures text-right whitespace-nowrap`}>
                           <span class="font-semibold text-heading">{discountText(c)}</span>
                           <Show when={minimumText(c)}>
                             {(text) => <p class="text-xs text-muted-foreground">{text()}</p>}

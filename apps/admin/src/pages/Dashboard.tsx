@@ -3,7 +3,6 @@ import {
   Badge,
   Button,
   Card,
-  Collapse,
   EmptyState,
   linkClass,
   SelectField,
@@ -12,6 +11,7 @@ import {
 import { A, useSearchParams } from "@solidjs/router";
 import { createQuery } from "@tanstack/solid-query";
 import { createEffect, createMemo, createSignal, For, type JSX, on, Show } from "solid-js";
+import { ColumnChart } from "../components/ColumnChart.tsx";
 import { DateInput } from "../components/DateInput.tsx";
 import { Jumps } from "../components/Jumps.tsx";
 import { NextSteps } from "../components/NextSteps.tsx";
@@ -29,7 +29,6 @@ import {
   formatVital,
   longerRange,
   type Measure,
-  niceMax,
   PRESETS,
   rateDigits,
   resolveRange,
@@ -43,7 +42,7 @@ import {
 import { api, type Schemas, tenantHeader, unwrap } from "../lib/api.ts";
 import { tenantKey, useMembership } from "../lib/me.ts";
 import { formatMoney } from "../lib/money.ts";
-import { useMarkets } from "../lib/queries.ts";
+import { useMarkets, useTodo } from "../lib/queries.ts";
 
 type Dashboard = Schemas["Dashboard"];
 
@@ -60,11 +59,6 @@ const RATING_TONE: Record<VitalRating, Tone> = {
 const num = (n: number) => formatNumber(n, locale());
 const pct = (n: number, digits?: number) => formatPercent(n, locale(), digits);
 const money = (minor: number, currency: string) => formatMoney(minor, currency, locale());
-const day = (iso: string) =>
-  new Intl.DateTimeFormat(locale(), { day: "numeric", month: "short", timeZone: "UTC" }).format(
-    new Date(`${iso}T00:00:00Z`),
-  );
-
 const dates = ({ from, to }: DayRange) =>
   new Intl.DateTimeFormat(locale(), { dateStyle: "medium", timeZone: "UTC" }).formatRange(
     new Date(`${from}T00:00:00Z`),
@@ -178,7 +172,7 @@ function Filters(props: {
     <fieldset class="mb-4 flex min-w-0 flex-wrap items-start gap-x-3 gap-y-2">
       <legend class="sr-only">{t("dashboard.filters")}</legend>
       <SelectField
-        class="w-44"
+        class="w-52"
         label={t("dashboard.period")}
         value={props.range.preset === null ? "custom" : String(props.range.preset)}
         options={[
@@ -232,10 +226,7 @@ function EmptyDashboard(props: {
   longer: ReturnType<typeof longerRange>;
   onLonger: (range: NonNullable<ReturnType<typeof longerRange>>) => void;
 }) {
-  const todo = createQuery(() => ({
-    queryKey: tenantKey("todo"),
-    queryFn: () => unwrap(api.GET("/admin/v1/todo", { params: { header: tenantHeader() } })),
-  }));
+  const todo = useTodo();
   const newShop = () => Boolean(todo.data?.new_shop);
   return (
     <div class="grid items-start gap-4" classList={{ "@4xl:grid-cols-2": newShop() }}>
@@ -265,7 +256,7 @@ function EmptyDashboard(props: {
   );
 }
 
-/** A dashboard panel: a Pajamas card that is also a named region (its title labels it). */
+/** A dashboard panel: a card that is also a named region (its title labels it). */
 function Panel(props: {
   id: string;
   title: string;
@@ -644,107 +635,6 @@ function Overview(props: { data: Dashboard }) {
   );
 }
 
-/**
- * One series of daily columns (single hue, one axis). The chart is an image with a text summary;
- * the exact values are in the table under it.
- * ponytail: one column per day; bucket by week if ranges near 366 days need to be readable.
- */
-function ColumnChart(props: {
-  title: string;
-  days: readonly DayValue[];
-  value: (d: DayValue) => number;
-  format: (n: number) => string;
-}) {
-  const values = () => props.days.map(props.value);
-  const max = () => niceMax(Math.max(0, ...values()));
-  const peak = () => {
-    const v = values();
-    const i = v.indexOf(Math.max(...v));
-    return props.days[i];
-  };
-  const summary = () => {
-    const p = peak();
-    const first = props.days[0];
-    const last = props.days[props.days.length - 1];
-    if (!p || !first || !last) return props.title;
-    return t("dashboard.chartSummary", {
-      title: props.title,
-      from: day(first.date),
-      to: day(last.date),
-      total: props.format(values().reduce((a, b) => a + b, 0)),
-      max: props.format(props.value(p)),
-      maxDate: day(p.date),
-    });
-  };
-  const tick = "figures text-[0.6875rem] leading-none text-faint-foreground";
-
-  return (
-    <figure class="flex min-w-0 flex-col gap-2">
-      <figcaption class="text-sm font-semibold text-heading">{props.title}</figcaption>
-      <div role="img" aria-label={summary()} class="grid grid-cols-[auto_1fr] gap-x-2">
-        <div class={`${tick} flex h-40 flex-col justify-between text-right`} aria-hidden="true">
-          <span>{props.format(max())}</span>
-          <span>{props.format(max() / 2)}</span>
-          <span>{props.format(0)}</span>
-        </div>
-        <div class="relative h-40 border-b border-border-strong" aria-hidden="true">
-          <div class="absolute inset-x-0 top-0 border-t border-border" />
-          <div class="absolute inset-x-0 top-1/2 border-t border-border" />
-          <div
-            class="absolute inset-0 flex items-end"
-            classList={{ "gap-0.5": props.days.length <= 60, "gap-px": props.days.length > 60 }}
-          >
-            <For each={props.days}>
-              {(d) => (
-                <div class="flex h-full min-w-0 flex-1 items-end justify-center">
-                  <div
-                    class="w-full max-w-6 rounded-t-sm bg-accent-600"
-                    style={{ height: `${(props.value(d) / max()) * 100}%` }}
-                    title={`${day(d.date)}: ${props.format(props.value(d))}`}
-                  />
-                </div>
-              )}
-            </For>
-          </div>
-        </div>
-        <div />
-        <div class={`${tick} mt-1 flex justify-between`} aria-hidden="true">
-          <span>{props.days[0] ? day(props.days[0].date) : ""}</span>
-          <span>{props.days.at(-1) ? day(props.days.at(-1)?.date ?? "") : ""}</span>
-        </div>
-      </div>
-      <Collapse summary={t("dashboard.showTable")}>
-        <section
-          aria-label={props.title}
-          // biome-ignore lint/a11y/noNoninteractiveTabindex: the scrollable region must be reachable by keyboard
-          tabIndex={0}
-          class="max-h-72 overflow-auto rounded-md border border-border"
-        >
-          <table class={tableClass}>
-            <caption class="sr-only">{props.title}</caption>
-            <thead>
-              <tr>
-                <Th>{t("dashboard.date")}</Th>
-                <Th class="text-right">{props.title}</Th>
-              </tr>
-            </thead>
-            <tbody>
-              <For each={props.days}>
-                {(d) => (
-                  <tr>
-                    <td class={`${tdClass} figures`}>{day(d.date)}</td>
-                    <td class={`${tdClass} figures text-right`}>{props.format(props.value(d))}</td>
-                  </tr>
-                )}
-              </For>
-            </tbody>
-          </table>
-        </section>
-      </Collapse>
-    </figure>
-  );
-}
-
 const bars = "grid grid-cols-[minmax(6rem,11rem)_1fr_auto] gap-x-3 gap-y-2";
 
 /** Horizontal bars with their values as text (the bars only repeat the numbers). */
@@ -761,9 +651,9 @@ function BarList(props: {
           <span class="truncate" title={item.label}>
             {item.label}
           </span>
-          <span class="h-2 rounded-full bg-subtle" aria-hidden="true">
+          <span class="h-2 rounded-full bg-neutral-50" aria-hidden="true">
             <span
-              class="block h-full rounded-full bg-accent-600"
+              class="block h-full rounded-full bg-chart-bar"
               style={{ width: `${(item.value / max()) * 100}%` }}
             />
           </span>
@@ -824,7 +714,7 @@ function VitalsList(props: { rows: readonly Schemas["VitalP75"][] }) {
     <ul class="divide-y divide-border">
       <For each={pages()}>
         {(template) => (
-          <li class="grid gap-x-4 gap-y-2 px-4 py-3 text-sm @2xl:grid-cols-4">
+          <li class="grid gap-x-4 gap-y-2 px-4 sm:px-5 py-3 text-sm @2xl:grid-cols-4">
             <h3 class="font-semibold text-heading">{templateLabel(template, t)}</h3>
             <For each={METRICS}>
               {(metric) => (

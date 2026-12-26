@@ -391,7 +391,7 @@ function Prices(props: { list: Schemas["PriceList"]; sheet: Sheet }) {
               const full = `${name}, ${variantName(v)}`;
               return (
                 <tr class="bg-subtle">
-                  <td class={`${tdClass} pl-16`}>
+                  <td class={`${tdClass} pl-8! @2xl:pl-16!`}>
                     {variantName(v)}
                     <p class="wrap-anywhere text-xs text-muted-foreground">{v.sku}</p>
                   </td>
@@ -469,7 +469,7 @@ function Prices(props: { list: Schemas["PriceList"]; sheet: Sheet }) {
             >
               <p
                 role="status"
-                class="border-b border-border bg-subtle px-3 py-2 text-sm text-muted-foreground"
+                class="border-b border-border bg-subtle px-4 sm:px-5 py-2 text-sm text-muted-foreground"
               >
                 {plural("priceLists.products", data.pages[0]?.total ?? 0)}
               </p>
@@ -519,7 +519,7 @@ function Prices(props: { list: Schemas["PriceList"]; sheet: Sheet }) {
         }))}
       />
       <Show when={products().length > 0 || changed() > 0}>
-        <div class="sticky bottom-3 z-20 mt-4 grid gap-2 rounded-lg border border-border-strong bg-card p-3 shadow-overlay">
+        <div class="sticky bottom-[calc(var(--bottom-bar)+0.75rem)] z-20 mt-4 grid gap-2 rounded-lg border border-border-strong bg-card p-3 shadow-overlay">
           <div class="flex flex-wrap items-center gap-2">
             <Show
               when={changed() > 0}

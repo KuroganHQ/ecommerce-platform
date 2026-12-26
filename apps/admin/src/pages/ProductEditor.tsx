@@ -674,7 +674,10 @@ function Editor(props: { id: string }) {
           <>
             {t(`common.locale_${l}`)}
             <Show when={draft.translations[l].name.trim()}>
-              <span class="ml-1 text-success-700" aria-hidden="true">
+              <span
+                class="ml-1 text-success-700 group-data-[selected]:text-current"
+                aria-hidden="true"
+              >
                 •
               </span>
             </Show>
@@ -1131,9 +1134,9 @@ function Editor(props: { id: string }) {
         </div>
       </div>
 
-      {/* Form footer (Pajamas): Save comes after the fields in tab order, so a keyboard user
+      {/* Form footer: Save comes after the fields in tab order, so a keyboard user
           reaches it right after editing. */}
-      <div class="sticky bottom-0 z-10 flex flex-wrap items-center gap-3 border-t border-border bg-background py-3">
+      <div class="sticky bottom-(--bottom-bar) z-10 flex flex-wrap items-center gap-3 border-t border-border bg-ground py-3">
         <Show when={outdated()}>
           <Alert
             tone="warning"

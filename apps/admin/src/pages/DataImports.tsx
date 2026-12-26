@@ -624,7 +624,7 @@ function ImportList() {
                   <tr>
                     <Th>{t("data.import")}</Th>
                     <Th class="hidden @2xl:table-cell">{t("data.status")}</Th>
-                    <Th class="text-right">{t("data.result")}</Th>
+                    <Th class="text-right @max-2xl:pl-0">{t("data.result")}</Th>
                   </tr>
                 </thead>
                 <tbody>
@@ -645,7 +645,7 @@ function ImportList() {
                         <td class={`${tdClass} hidden @2xl:table-cell`}>
                           <StatusBadge run={run} />
                         </td>
-                        <td class={`${tdClass} figures text-right`}>
+                        <td class={`${tdClass} figures text-right @max-2xl:pl-0`}>
                           {outcome(run)}
                           <Show when={badRows(run)}>
                             <A

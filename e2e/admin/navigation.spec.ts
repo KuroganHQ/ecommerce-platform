@@ -83,16 +83,25 @@ test("the overview lists every settings page by topic", async () => {
   await expect(openSections()).toHaveText(["Shop"]);
 });
 
-test("the phone drawer has the same menus", async () => {
+test("a phone has four places in a bottom bar and the whole menu behind More", async () => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/");
-  const menuButton = page.getByRole("button", { name: "Menu", exact: true });
+  const bar = page.getByRole("navigation", { name: "Quick navigation" });
+  await expect(bar.getByRole("link")).toHaveText([/Home$/, /Orders$/, /Products$/, /Design$/]);
+  await expect(bar.getByRole("link", { name: "Home", exact: true })).toHaveAttribute(
+    "aria-current",
+    "page",
+  );
+  const menuButton = bar.getByRole("button", { name: "More", exact: true });
   const drawer = page.getByRole("dialog");
   await menuButton.click();
   await link("Products").click();
   await expect(page).toHaveURL("/products");
   await expect(openSections()).toHaveText(["Products"]);
   await expectAccessible(page, "phone menu");
+  await page.keyboard.press("Escape");
+  await expect(menuButton).toBeFocused();
+  await menuButton.click();
   await link("Categories").click();
   await expect(drawer).toHaveCount(0);
   await expect(page).toHaveURL("/categories");
@@ -137,12 +146,10 @@ test("on a phone every page fits, and has the name the menu gives it", async () 
       await phone.waitForLoadState("networkidle");
       await expect(main.getByText("Loading…"), path).toHaveCount(0);
       const title = await main.getByRole("heading", { level: 1 }).innerText();
-      const inMenu = await phone
-        .getByRole("navigation", { name: "Breadcrumb" })
-        .getByRole("listitem")
-        .last()
-        .innerText();
-      if (NAMED.test(path) && title !== inMenu) renamed[path] = `${inMenu} opens ${title}`;
+      const trail = phone.getByRole("navigation", { name: "Breadcrumb" }).getByRole("listitem");
+      const inMenu = (await trail.count()) > 0 ? await trail.last().innerText() : title;
+      if (NAMED.test(path) && !title.endsWith(inMenu.replace(/^\/\s*/, "")))
+        renamed[path] = `${inMenu} opens ${title}`;
       const width = await phone.evaluate(() => document.documentElement.scrollWidth);
       const found = await tooWide(phone);
       if (width > 390) found.push(`the page itself: ${width} px`);

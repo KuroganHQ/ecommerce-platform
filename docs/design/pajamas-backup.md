@@ -1,3 +1,6 @@
+> **Backup.** This is the look the admin had until December 2026. The current guide is
+> [admin.md](admin.md), which also says how to bring this look back.
+
 # Admin design system: GitLab Pajamas on SolidJS
 
 The admin looks like current GitLab (design.gitlab.com, @gitlab/ui 137 tokens): light neutral

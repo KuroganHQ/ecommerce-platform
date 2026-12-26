@@ -38,7 +38,7 @@ export default function Withdrawals() {
             <Show when={view() === "open"}>
               <p
                 role="status"
-                class="border-b border-border bg-subtle px-4 py-2 text-sm text-muted-foreground"
+                class="border-b border-border bg-subtle px-4 sm:px-5 py-2 text-sm text-muted-foreground"
               >
                 {plural("withdrawals.count", data.items.length)}
               </p>

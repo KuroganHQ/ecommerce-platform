@@ -4,6 +4,7 @@ import {
   Breadcrumb,
   type BreadcrumbItem,
   Button,
+  buttonClass,
   Drawer,
   EmptyState,
   Icon,
@@ -17,6 +18,7 @@ import {
   createEffect,
   createMemo,
   createSignal,
+  createUniqueId,
   For,
   type JSX,
   Match,
@@ -29,8 +31,10 @@ import { LOCALES, type Locale, locale, setLocale, type TextKey, t } from "../i18
 import { queryClient, setTenantId } from "../lib/api.ts";
 import { useMembership } from "../lib/me.ts";
 import { locate, settingsOverview, visibleSections } from "../lib/nav.ts";
+import { useMarkets, useTodo } from "../lib/queries.ts";
 import { claims, signOut } from "../lib/session.ts";
 import { setTheme, theme } from "../lib/theme.ts";
+import { todoRows, waitingCounts } from "../lib/todo.ts";
 import { AdminSearch, SearchButton } from "./AdminSearch.tsx";
 import { AssistantPanel, AssistantToggle } from "./assistant/Panel.tsx";
 import { PlanWatch } from "./assistant/PlanWatch.tsx";
@@ -39,11 +43,39 @@ import { QueryState } from "./Page.tsx";
 const SIDEBAR_KEY = "admin.sidebar";
 
 const itemClass =
-  "relative flex min-h-8 items-center gap-3 rounded-md px-2 py-1 text-sm text-foreground hover:bg-muted hover:text-heading";
-// Pajamas super sidebar: selected item gets a grey wash, bold label and a blue marker bar.
-const activeClass =
-  "bg-selected font-semibold text-heading hover:bg-selected before:absolute before:top-1.5 before:bottom-1.5 " +
-  "before:left-0.5 before:w-[3px] before:rounded-full before:bg-accent-600";
+  "flex w-full items-center gap-3 rounded-md px-3 font-medium text-neutral-700 hover:bg-muted hover:text-heading";
+const activeClass = "bg-nav-current font-semibold text-heading shadow-raised hover:bg-nav-current";
+
+function useWaiting() {
+  const { access } = useMembership();
+  const location = useLocation();
+  const todo = useTodo();
+  createEffect(
+    on(
+      () => location.pathname,
+      () => todo.isStale && !todo.isFetching && void todo.refetch(),
+      { defer: true },
+    ),
+  );
+  return createMemo(() =>
+    waitingCounts(todo.data && !todo.isError ? todoRows(todo.data, access()) : []),
+  );
+}
+type Waiting = ReturnType<ReturnType<typeof useWaiting>>;
+
+function WaitingCount(props: { id: string; count: number; class: string }) {
+  return (
+    <span
+      aria-hidden="true"
+      class={`figures pointer-events-none absolute min-w-5.5 rounded-full bg-turn px-1.5 text-center text-xs font-bold text-turn-foreground ${props.class}`}
+    >
+      {props.count}
+      <span id={props.id} class="sr-only">
+        {t("app.waiting", { count: String(props.count) })}
+      </span>
+    </span>
+  );
+}
 
 function NavLink(props: {
   href: string;
@@ -51,29 +83,43 @@ function NavLink(props: {
   icon?: IconName;
   current?: boolean;
   expanded?: boolean;
+  waiting?: number;
   onClick?: () => void;
 }) {
   const location = useLocation();
+  const countId = createUniqueId();
   const current = () =>
     props.current ? (location.pathname === props.href ? "page" : "true") : undefined;
   return (
-    <a
-      href={props.href}
-      class={itemClass}
-      classList={{ [activeClass]: props.current, "pl-9": !props.icon }}
-      aria-current={current()}
-      aria-expanded={props.expanded}
-      onClick={() => props.onClick?.()}
-    >
-      <Show when={props.icon}>
-        {(icon) => <Icon name={icon()} class="text-muted-foreground" />}
+    <div class="relative flex">
+      <a
+        href={props.href}
+        class={itemClass}
+        classList={{
+          [activeClass]: props.current,
+          "font-semibold text-heading": props.expanded,
+          "min-h-10.5 max-md:min-h-control": props.icon !== undefined,
+          "min-h-9 pl-11 max-md:min-h-control": props.icon === undefined,
+          "pr-12": !!props.waiting,
+        }}
+        aria-current={current()}
+        aria-expanded={props.expanded}
+        aria-describedby={props.waiting ? countId : undefined}
+        onClick={() => props.onClick?.()}
+      >
+        <Show when={props.icon}>{(icon) => <Icon name={icon()} size={20} />}</Show>
+        <span class="truncate">{t(props.label)}</span>
+      </a>
+      <Show when={props.waiting}>
+        {(count) => (
+          <WaitingCount id={countId} count={count()} class="top-1/2 right-3 -translate-y-1/2" />
+        )}
       </Show>
-      <span class="truncate">{t(props.label)}</span>
-    </a>
+    </div>
   );
 }
 
-function SidebarNav(props: { onPick: () => void }) {
+function SidebarNav(props: { waiting: Waiting; onPick: () => void; hide?: JSX.Element }) {
   const { access } = useMembership();
   const location = useLocation();
   const here = createMemo(() => locate(location.pathname));
@@ -94,7 +140,7 @@ function SidebarNav(props: { onPick: () => void }) {
 
   return (
     <nav ref={nav} aria-label={t("nav.main")} class="flex min-h-0 flex-1 flex-col">
-      <ul class="flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto px-2 pt-1 pb-4">
+      <ul class="-mx-1 flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto px-1 pt-1 pb-4">
         <Show when={area() === "settings"}>
           <li>
             <NavLink href="/" label="nav.backToShop" icon="arrow-left" onClick={keepFocus} />
@@ -124,6 +170,7 @@ function SidebarNav(props: { onPick: () => void }) {
                   icon={section.icon}
                   current={current()}
                   expanded={below.length > 0 ? open() : undefined}
+                  waiting={props.waiting.section(section.id)}
                   onClick={() => (below.length === 0 || current()) && props.onPick()}
                 />
                 <Show when={below.length > 0 && open()}>
@@ -135,6 +182,7 @@ function SidebarNav(props: { onPick: () => void }) {
                             href={page.href}
                             label={page.label}
                             current={here().page === page}
+                            waiting={props.waiting.page(page.href)}
                             onClick={props.onPick}
                           />
                         </li>
@@ -147,16 +195,93 @@ function SidebarNav(props: { onPick: () => void }) {
           }}
         </For>
       </ul>
-      <Show when={area() === "shop"}>
-        <div class="border-t border-border p-2">
-          <NavLink
-            href={settingsOverview.href}
-            label="nav.settings"
-            icon="settings"
-            onClick={keepFocus}
-          />
-        </div>
-      </Show>
+      <div class="flex items-center gap-1 pt-2">
+        <Show when={area() === "shop"}>
+          <div class="flex-1">
+            <NavLink
+              href={settingsOverview.href}
+              label="nav.settings"
+              icon="settings"
+              onClick={keepFocus}
+            />
+          </div>
+        </Show>
+        {props.hide}
+      </div>
+    </nav>
+  );
+}
+
+const barSections: Record<string, TextKey | undefined> = {
+  home: "nav.home",
+  orders: "orders.title",
+  products: "nav.products",
+  store: "nav.design",
+};
+const barItemClass =
+  "relative flex min-h-12 min-w-0 flex-auto flex-col items-center justify-center gap-0.5 rounded-md px-0.5 text-[0.75rem] leading-4 font-semibold";
+
+function PhoneBar(props: {
+  waiting: Waiting;
+  menuOpen: boolean;
+  menuRef: (el: HTMLButtonElement) => void;
+  onMenu: () => void;
+}) {
+  const { access } = useMembership();
+  const location = useLocation();
+  const barId = createUniqueId();
+  const open = () => locate(location.pathname).section?.id;
+  const items = () => visibleSections("shop", access()).filter((s) => barSections[s.id]);
+  return (
+    <nav
+      aria-label={t("nav.quick")}
+      class="fixed inset-x-0 bottom-0 z-30 flex h-(--bottom-bar) items-center border-t border-border bg-background px-1.5 md:hidden"
+    >
+      <For each={items()}>
+        {(section) => (
+          <a
+            href={section.pages[0].href}
+            class={barItemClass}
+            classList={{
+              "text-accent-700": open() === section.id,
+              "text-muted-foreground": open() !== section.id,
+            }}
+            aria-current={
+              location.pathname === section.pages[0].href
+                ? "page"
+                : open() === section.id
+                  ? "true"
+                  : undefined
+            }
+            aria-describedby={
+              props.waiting.section(section.id) ? `${barId}-${section.id}` : undefined
+            }
+          >
+            <Icon name={section.icon} size={20} />
+            <Show when={props.waiting.section(section.id)}>
+              {(count) => (
+                <WaitingCount
+                  id={`${barId}-${section.id}`}
+                  count={count()}
+                  class="top-0 left-[calc(50%+0.25rem)]"
+                />
+              )}
+            </Show>
+            <span class="max-w-full truncate">{t(barSections[section.id] ?? section.label)}</span>
+          </a>
+        )}
+      </For>
+      <button
+        ref={props.menuRef}
+        type="button"
+        class={`${barItemClass} text-muted-foreground`}
+        aria-haspopup="dialog"
+        aria-expanded={props.menuOpen}
+        onClick={() => props.onMenu()}
+      >
+        <Icon name="hamburger" size={20} />
+        <span class="max-w-full truncate">{t("nav.more")}</span>
+      </button>
     </nav>
   );
 }
@@ -167,6 +292,7 @@ export function Shell(props: { children: JSX.Element }) {
   const location = useLocation();
   const [drawerOpen, setDrawerOpen] = createSignal(false);
   const [searchOpen, setSearchOpen] = createSignal(false);
+  let searchButton: HTMLButtonElement | undefined;
   let menuButton: HTMLButtonElement | undefined;
   const [sidebarOpen, setSidebarOpen] = createSignal(
     localStorage.getItem(SIDEBAR_KEY) !== "hidden",
@@ -220,84 +346,86 @@ export function Shell(props: { children: JSX.Element }) {
             </Match>
             <Match when={current()}>
               {(m) => {
+                const waiting = useWaiting();
+                const markets = useMarkets();
                 const shop = () => (
-                  <div class="flex min-w-0 flex-1 items-center gap-2 text-left">
-                    <Avatar name={m().name} shape="square" size={32} />
-                    <span class="flex min-w-0 flex-col">
-                      <span class="text-xs text-muted-foreground">{t("app.shop")}</span>
-                      <span class="truncate text-sm font-semibold text-heading">{m().name}</span>
+                  <>
+                    <span
+                      aria-hidden="true"
+                      class="grid size-8.5 shrink-0 place-items-center rounded-md bg-primary font-bold text-primary-foreground uppercase"
+                    >
+                      {m().name.trim().charAt(0) || "?"}
                     </span>
-                  </div>
+                    <span class="truncate text-base font-bold tracking-tight text-heading">
+                      {m().name}
+                    </span>
+                  </>
                 );
-                const sidebar = (withHide: boolean) => (
-                  <div class="flex h-full flex-col gap-2">
-                    <div class="flex h-12 shrink-0 items-center justify-between gap-2 px-3">
-                      <A
-                        href="/"
-                        class="flex min-w-0 items-center gap-2 rounded-md font-semibold text-heading"
-                        onClick={closeDrawer}
-                      >
-                        <span class="grid size-6 place-items-center rounded-md bg-primary text-primary-foreground">
-                          <Icon name="package" size={14} />
-                        </span>
-                        <span class="truncate text-sm">{t("app.name")}</span>
-                      </A>
-                      <Show when={withHide}>
-                        <TooltipButton
-                          category="tertiary"
-                          iconOnly
-                          icon="sidebar"
-                          aria-label={t("app.hideSidebar")}
-                          tooltip={t("app.hideSidebar")}
-                          onClick={() => toggleSidebar(false)}
-                        />
-                      </Show>
-                    </div>
-                    <div class="px-2">
-                      <Show
-                        when={data().memberships.length > 1}
-                        fallback={<div class="flex rounded-md px-2 py-1.5">{shop()}</div>}
-                      >
-                        <Menu
-                          triggerLabel={`${t("app.shop")}: ${m().name}`}
-                          triggerClass="flex w-full items-center gap-2 rounded-md border border-border bg-background px-2 py-1.5 hover:bg-subtle"
-                          placement="bottom-start"
-                          trigger={
-                            <>
-                              {shop()}
-                              <Icon name="chevron-down" class="text-muted-foreground" />
-                            </>
-                          }
-                          items={data().memberships.map((x) => ({
-                            label: x.name,
-                            icon: x.tenant_id === m().tenant_id ? ("check" as const) : undefined,
-                            onSelect: () => switchTenant(x.tenant_id),
-                          }))}
-                        />
-                      </Show>
-                    </div>
-                    <div class="px-2">
-                      <SearchButton onClick={() => showSearch(true)} />
-                    </div>
-                    <SidebarNav onPick={closeDrawer} />
+                const shopClass = "flex w-full min-w-0 items-center gap-2.5 rounded-md p-2";
+                const sidebar = (docked: boolean) => (
+                  <div
+                    class="flex h-full flex-col gap-3 px-3 py-3"
+                    classList={{ "[&>:first-child]:w-[calc(100%-3rem)]": !docked }}
+                  >
+                    <Show
+                      when={data().memberships.length > 1}
+                      fallback={
+                        <A href="/" class={shopClass} onClick={closeDrawer}>
+                          {shop()}
+                        </A>
+                      }
+                    >
+                      <Menu
+                        triggerLabel={`${t("app.shop")}: ${m().name}`}
+                        triggerClass={`${shopClass} hover:bg-muted`}
+                        placement="bottom-start"
+                        trigger={
+                          <>
+                            {shop()}
+                            <Icon name="chevron-down" class="ml-auto text-muted-foreground" />
+                          </>
+                        }
+                        items={data().memberships.map((x) => ({
+                          label: x.name,
+                          icon: x.tenant_id === m().tenant_id ? ("check" as const) : undefined,
+                          onSelect: () => switchTenant(x.tenant_id),
+                        }))}
+                      />
+                    </Show>
+                    <SidebarNav
+                      waiting={waiting()}
+                      onPick={closeDrawer}
+                      hide={
+                        <Show when={docked}>
+                          <TooltipButton
+                            category="tertiary"
+                            iconOnly
+                            icon="sidebar"
+                            class="ml-auto"
+                            placement="right"
+                            aria-label={t("app.hideSidebar")}
+                            tooltip={t("app.hideSidebar")}
+                            onClick={() => toggleSidebar(false)}
+                          />
+                        </Show>
+                      }
+                    />
                   </div>
                 );
                 const crumbs = (): BreadcrumbItem[] => {
                   const { area, section, page } = locate(location.pathname);
-                  const items: BreadcrumbItem[] = [{ label: m().name, href: "/" }];
-                  const link = (label: TextKey, href: string) =>
-                    items.push({
-                      label: t(label),
-                      href: location.pathname === href ? undefined : href,
-                    });
-                  if (area === "settings") link("nav.settings", settingsOverview.href);
-                  if (section && section.label !== page?.label)
+                  if (page?.href !== location.pathname) return [];
+                  const items: BreadcrumbItem[] = [];
+                  if (page === settingsOverview) return [];
+                  if (area === "settings")
+                    items.push({ label: t("nav.settings"), href: settingsOverview.href });
+                  if (section && section.label !== page.label)
                     items.push({ label: t(section.label) });
-                  if (page && page !== settingsOverview) link(page.label, page.href);
+                  items.push({ label: t(page.label) });
                   return items;
                 };
                 return (
-                  <div class="flex min-h-dvh bg-subtle">
+                  <div class="flex min-h-dvh bg-ground">
                     <a
                       href="#main"
                       class="sr-only z-50 rounded-md bg-card px-3 py-2 focus:not-sr-only focus:fixed focus:top-2 focus:left-2"
@@ -315,46 +443,55 @@ export function Shell(props: { children: JSX.Element }) {
                       title={t("app.menu")}
                       hideTitle
                       closeLabel={t("common.close")}
+                      returnFocus={() => menuButton}
                     >
                       {sidebar(false)}
                     </Drawer>
                     <AdminSearch
                       open={searchOpen()}
                       onOpenChange={showSearch}
-                      fallbackFocus={() => menuButton}
+                      fallbackFocus={() => searchButton}
                     />
-                    <div class="flex min-w-0 flex-1 flex-col">
-                      <header class="flex h-12 shrink-0 items-center gap-2 px-3 md:px-4">
-                        <Button
-                          ref={menuButton}
-                          category="tertiary"
-                          iconOnly
-                          icon="hamburger"
-                          class="md:hidden"
-                          aria-label={t("app.menu")}
-                          aria-expanded={drawerOpen()}
-                          onClick={() => setDrawerOpen(true)}
-                        />
+                    <div class="@container flex min-w-0 flex-1 flex-col pb-(--bottom-bar)">
+                      <header class="flex w-full max-w-330 shrink-0 items-center gap-2 px-4 pt-3 pb-1 md:px-8 md:pt-4">
                         <Show when={!sidebarOpen()}>
                           <TooltipButton
                             category="tertiary"
                             iconOnly
                             icon="sidebar"
-                            class="hidden md:inline-flex"
+                            class="-ml-2 hidden md:inline-flex"
                             aria-label={t("app.showSidebar")}
                             tooltip={t("app.showSidebar")}
                             onClick={() => toggleSidebar(true)}
                           />
                         </Show>
-                        <div class="min-w-0 flex-1">
-                          <Breadcrumb label={t("app.breadcrumb")} items={crumbs()} />
+                        <div class="mr-auto min-w-0 flex-1 md:max-w-115">
+                          <SearchButton
+                            ref={(el) => {
+                              searchButton = el;
+                            }}
+                            onClick={() => showSearch(true)}
+                          />
                         </div>
+                        <Show when={markets.data?.shop_url}>
+                          {(address) => (
+                            <a
+                              href={address()}
+                              target="_blank"
+                              rel="noopener"
+                              class={buttonClass({}, "@max-4xl:w-control @max-4xl:px-0")}
+                            >
+                              <Icon name="external-link" />
+                              <span class="@max-4xl:sr-only">{t("themes.viewShop")}</span>
+                            </a>
+                          )}
+                        </Show>
                         <AssistantToggle />
                         <Menu
                           triggerLabel={t("app.language")}
                           trigger={
                             <>
-                              <Icon name="earth" class="text-muted-foreground" />
+                              <Icon name="earth" class="text-muted-foreground @max-2xl:hidden" />
                               <span class="uppercase">{locale()}</span>
                             </>
                           }
@@ -368,8 +505,12 @@ export function Shell(props: { children: JSX.Element }) {
                           triggerLabel={t("app.accountMenu")}
                           trigger={
                             <>
-                              <Avatar name={claims()?.email ?? "?"} size={24} />
-                              <Icon name="chevron-down" size={14} class="text-muted-foreground" />
+                              <Avatar name={claims()?.email ?? "?"} size={32} />
+                              <Icon
+                                name="chevron-down"
+                                size={14}
+                                class="text-muted-foreground @max-2xl:hidden"
+                              />
                             </>
                           }
                           header={
@@ -403,12 +544,24 @@ export function Shell(props: { children: JSX.Element }) {
                       <main
                         id="main"
                         tabindex="-1"
-                        class="@container mx-0 mb-0 flex-1 border-border bg-background px-4 py-4 outline-none md:mr-2 md:mb-2 md:rounded-lg md:border md:px-6 md:py-5"
-                        classList={{ "md:ml-2": !sidebarOpen() }}
+                        class="@container w-full max-w-330 flex-1 px-4 pt-4 pb-10 outline-none md:px-8"
                       >
+                        <Show when={crumbs().length > 1}>
+                          <div class="mb-1.5">
+                            <Breadcrumb label={t("app.breadcrumb")} items={crumbs()} />
+                          </div>
+                        </Show>
                         {props.children}
                       </main>
                     </div>
+                    <PhoneBar
+                      waiting={waiting()}
+                      menuOpen={drawerOpen()}
+                      menuRef={(el) => {
+                        menuButton = el;
+                      }}
+                      onMenu={() => setDrawerOpen(true)}
+                    />
                     <AssistantPanel />
                     <PlanWatch />
                   </div>

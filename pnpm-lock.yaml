@@ -104,9 +104,6 @@ importers:
 
   apps/admin:
     dependencies:
-      '@gitlab/fonts':
-        specifier: 1.3.1
-        version: 1.3.1
       '@kobalte/core':
         specifier: 0.13.14
         version: 0.13.14(solid-js@1.9.15)
@@ -310,7 +307,14 @@ importers:
         specifier: workspace:*
         version: link:../config
 
-  packages/config: {}
+  packages/config:
+    dependencies:
+      '@fontsource-variable/onest':
+        specifier: 5.3.2
+        version: 5.3.2
+      '@gitlab/fonts':
+        specifier: 1.3.1
+        version: 1.3.1
 
   packages/storefront-sdk:
     dependencies:
@@ -345,12 +349,12 @@ importers:
 
   packages/ui:
     dependencies:
-      '@gitlab/svgs':
-        specifier: 3.165.0
-        version: 3.165.0
       '@kobalte/core':
         specifier: 0.13.14
         version: 0.13.14(solid-js@1.9.15)
+      lucide:
+        specifier: 1.91.0
+        version: 1.91.0
     devDependencies:
       '@platform/config':
         specifier: workspace:*
@@ -1235,6 +1239,9 @@ packages:
   '@floating-ui/utils@0.2.12':
     resolution: {integrity: sha512-HpCo8tmWzLVad5s2d19EhAz5zqrrQ6s69qd6moPMQvkOuSwDT1YgRfWSVuc4ennqrgv3OHppiOGMQ7oC13yIww==}
 
+  '@fontsource-variable/onest@5.3.2':
+    resolution: {integrity: sha512-rxvxSvCVTwzIX8tg6GCrvhlumgTmLF1ehIVlUXrw+uiX4neFgS5g8eT3zalksoXjlUzY3igg9Rr72h3hKbwc4w==}
+
   '@formatjs/ecma402-abstract@2.3.6':
     resolution: {integrity: sha512-HJnTFeRM2kVFVr5gr5kH1XP6K0JcJtE7Lzvtr3FS/so5f1kpsqqqxy5JF+FRaO6H2qmcMfAUIox7AJteieRtVw==}
 
@@ -1252,9 +1259,6 @@ packages:
 
   '@gitlab/fonts@1.3.1':
     resolution: {integrity: sha512-/7Q5Sy9Q3pmutV/1EgURm3iDZtV0HcE4nTwFpHLCrGDdxQ3pNv6SdujzeJExnfiI5Y+1FGfOvKwOlmiVuyDtzA==}
-
-  '@gitlab/svgs@3.165.0':
-    resolution: {integrity: sha512-Ui14WhdKNol1f7EP0cSNQqYKg/GwI6nPxgIbXogArXRu8aNZKzCmy2jNtNatK8NXkRipX+3i3TOtEW3vElb4Xw==}
 
   '@hono/node-server@2.1.1':
     resolution: {integrity: sha512-ELuehkj5VCBdgEw9zs+ivkKwyzzUCSQuE96YmiPvn1ECBoZCczbFXJLeEGMTYjphP6gydh4pHMqEYPVMYUVgQg==}
@@ -2916,6 +2920,9 @@ packages:
 
   lru-cache@5.1.1:
     resolution: {integrity: sha512-KpNARQA3Iwv+jTA0utUVVbrh+Jlrr1Fv0e56GGzAFOXN7dk/FviaDW8LHmK52DlcH4WP2n6gI8vN1aesBFgo9w==}
+
+  lucide@1.91.0:
+    resolution: {integrity: sha512-vcZX8qHr3ppmi33Nq7ut+YGtsaFhq2fjMldrOkgpfyt5UAU8v/oqcnCWe4z92y9epDa66DiIHwtt/bJ6OfBNxQ==}
 
   magic-string@0.30.21:
     resolution: {integrity: sha512-vd2F4YUyEXKGcLHoq+TEyCjxueSeHnFxyyjNp80yg0XV4vUhnDer/lvvlqM/arB5bXQN5K2/3oinyCRyx8T2CQ==}
@@ -4665,6 +4672,8 @@ snapshots:
 
   '@floating-ui/utils@0.2.12': {}
 
+  '@fontsource-variable/onest@5.3.2': {}
+
   '@formatjs/ecma402-abstract@2.3.6':
     dependencies:
       '@formatjs/fast-memoize': 2.2.7
@@ -4692,8 +4701,6 @@ snapshots:
       tslib: 2.8.1
 
   '@gitlab/fonts@1.3.1': {}
-
-  '@gitlab/svgs@3.165.0': {}
 
   '@hono/node-server@2.1.1(hono@4.13.8)':
     dependencies:
@@ -6308,6 +6315,8 @@ snapshots:
   lru-cache@5.1.1:
     dependencies:
       yallist: 3.1.1
+
+  lucide@1.91.0: {}
 
   magic-string@0.30.21:
     dependencies:
