@@ -67,7 +67,6 @@ export function cleanTranslations(values: Record<string, string>): Record<string
   );
 }
 
-/** `undefined` when the two fields do not make a range. */
 function deliveryDays(from: string, to: string): Schemas["DeliveryDays"] | null | undefined {
   const texts = [from.trim(), to.trim()];
   if (texts.every((text) => text === "")) return null;

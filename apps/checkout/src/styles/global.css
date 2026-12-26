@@ -53,6 +53,11 @@
     color: var(--color-foreground);
     font-family: var(--font-sans);
   }
+  @media (width < 48rem) {
+    html:has([data-summary-bar]) {
+      scroll-padding-top: 4rem;
+    }
+  }
   :focus-visible {
     outline: 2px solid var(--color-identity);
     outline-offset: 2px;

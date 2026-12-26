@@ -1,6 +1,6 @@
 ---
 import { t } from "@platform/storefront-sdk/format";
-import { type AddressValues, type Problem, regionName } from "../lib/checkout-steps";
+import { type AddressValues, numberKeypad, type Problem, regionName } from "../lib/checkout-steps";
 import { Button, headingClass, sectionClass } from "../ui.tsx";
 import Field from "./Field.astro";
 
@@ -67,6 +67,7 @@ const fields = (prefix: "billing" | "shipping") => {
       value: a[f.key] ?? "",
       autocomplete: autocomplete(f.token),
       maxlength: f.max,
+      inputmode: f.key === "postal_code" ? numberKeypad(countries) : undefined,
       required: billing && f.needed,
       ariaRequired: !billing && f.needed,
       class: f.wide ? "sm:col-span-2" : "",
@@ -123,6 +124,7 @@ const fields = (prefix: "billing" | "shipping") => {
             name="company_registration"
             label={t(m, "checkout.company_registration")}
             value={values.company.registration}
+            inputmode={numberKeypad(countries)}
             autocomplete="off"
             maxlength={30}
             ariaRequired
@@ -133,6 +135,7 @@ const fields = (prefix: "billing" | "shipping") => {
             label={t(m, "checkout.company_tax")}
             hint={t(m, "checkout.company_tax_hint")}
             value={values.company.tax}
+            inputmode="numeric"
             autocomplete="off"
             maxlength={30}
             ariaRequired

@@ -105,3 +105,6 @@
 | Conversion theme | Real social proof: units sold on the PDP (from the bestseller counts, hidden under a minimum) and a countdown tied to the sale's real end date (no per-visitor reset). No live "N people viewing" | next |
 | Conversion theme | External reviews (Google, Trustpilot, Heureka): a merchant-entered badge (rating, count, as-of date) plus a few hand-picked quotes labelled as selected and unverified, linking to the profile. Platform policy forbids storing Google API reviews; native product reviews stay the verified source | next |
 | Conversion theme | New CMS blocks for landing pages: stats (number + label) and a logo strip. No pricing table | next |
+| SHOP-261 | The product page promises delivery in 1 to 3 working days (`storefront/product.rs`) and the trust strip "within 2 business days" (`trust.delivery`), whatever the shop entered. Read both from the shipping methods' `delivery_days`, else show nothing | next |
+| SHOP-261 | Expected delivery dates skip weekends, not public holidays, and know no order cut-off hour; the admin says so for holidays. A holiday calendar per country would also serve the product page | later (only if merchants ask) |
+| SHOP-261 | A refused discount code with a minimum does not name the missing amount: the problem answer carries a code, not values | later |

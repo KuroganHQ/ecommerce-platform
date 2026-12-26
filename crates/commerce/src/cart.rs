@@ -296,7 +296,6 @@ pub(crate) async fn sellable(tx: &mut TenantTx, variant_id: Uuid) -> Result<Opti
     })
 }
 
-/// Whether the shop holds every piece in the cart, so nothing waits for a supplier.
 pub(crate) async fn all_on_hand(tx: &mut TenantTx, cart_id: Uuid) -> Result<bool, Error> {
     Ok(sqlx::query_scalar!(
         r#"SELECT NOT EXISTS (

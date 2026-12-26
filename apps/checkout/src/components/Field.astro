@@ -11,6 +11,7 @@ export interface Props {
   ariaRequired?: boolean;
   maxlength?: number;
   pattern?: string;
+  inputmode?: "numeric" | undefined;
   hint?: string;
   problemId?: string | undefined;
   options?: readonly { value: string; label: string }[];
@@ -26,6 +27,7 @@ const {
   ariaRequired = false,
   maxlength,
   pattern,
+  inputmode,
   hint,
   problemId,
   options,
@@ -67,6 +69,7 @@ const control = {
         value={value}
         maxlength={maxlength}
         pattern={pattern}
+        inputmode={inputmode}
         class={controlClass}
       />
     )
