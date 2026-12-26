@@ -9617,14 +9617,6 @@
             }
           },
           {
-            "name": "status",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "$ref": "#/components/schemas/OrderStatus"
-            }
-          },
-          {
             "name": "customer_id",
             "in": "query",
             "required": false,
@@ -9634,9 +9626,17 @@
             }
           },
           {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/OrderStatus"
+            }
+          },
+          {
             "name": "exception",
             "in": "query",
-            "description": "Only orders with an exception (money to refund, A10).",
+            "description": "Only orders with an unresolved exception (`late_payment`, `duplicate_payment`): money to\nrefund (A10).",
             "required": false,
             "schema": {
               "type": "boolean"
@@ -9667,6 +9667,79 @@
             "required": false,
             "schema": {
               "type": "string"
+            }
+          },
+          {
+            "name": "placed_from",
+            "in": "query",
+            "description": "The first day the order was placed on, in Czech/Slovak time.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "placed_to",
+            "in": "query",
+            "description": "The last day the order was placed on (included), in Czech/Slovak time.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "market_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "payment_status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/PaymentStatus"
+            }
+          },
+          {
+            "name": "payment_method",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/MethodKind"
+            }
+          },
+          {
+            "name": "currency",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/Currency"
+            }
+          },
+          {
+            "name": "total_min",
+            "in": "query",
+            "description": "The smallest total in minor units of `currency`, which it requires.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "total_max",
+            "in": "query",
+            "description": "The largest total (included) in minor units of `currency`, which it requires.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
             }
           },
           {
@@ -9789,6 +9862,81 @@
           },
           "422": {
             "description": "checkout_incomplete, or as for the preview",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "staff_jwt": []
+          }
+        ]
+      }
+    },
+    "/admin/v1/orders/export": {
+      "post": {
+        "tags": [
+          "checkout"
+        ],
+        "summary": "Every order the filter matches, or the given ones, as a CSV file (UTF-8), one row per order.\nOwner or admin, signed in within the last 15 minutes (A9); audited. More than 50 000 orders\nare refused with `422 too_many_orders`.",
+        "operationId": "export_orders",
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "The tenant to act in; the caller must be a member.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OrderExport"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "text/csv": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "reauth_required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -30695,6 +30843,7 @@
               "order.cod_remitted",
               "order.created",
               "order.exception_resolved",
+              "order.exported",
               "order.items_changed",
               "refund.created",
               "withdrawal.goods_received",
@@ -42600,6 +42749,151 @@
           "data": {},
           "kind": {
             "type": "string"
+          }
+        }
+      },
+      "OrderExport": {
+        "oneOf": [
+          {
+            "type": "object",
+            "description": "Every order the list shows with the same filter.",
+            "required": [
+              "filter"
+            ],
+            "properties": {
+              "filter": {
+                "$ref": "#/components/schemas/OrderFilter",
+                "description": "Every order the list shows with the same filter."
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "These orders only.",
+            "required": [
+              "ids"
+            ],
+            "properties": {
+              "ids": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "description": "These orders only."
+              }
+            }
+          }
+        ]
+      },
+      "OrderFilter": {
+        "type": "object",
+        "description": "Which orders to list or export.",
+        "properties": {
+          "currency": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Currency"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "customer_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "exception": {
+            "type": "boolean",
+            "description": "Only orders with an unresolved exception (`late_payment`, `duplicate_payment`): money to\nrefund (A10)."
+          },
+          "market_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "payment_method": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/MethodKind"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "payment_status": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PaymentStatus"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "placed_from": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "The first day the order was placed on, in Czech/Slovak time."
+          },
+          "placed_to": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "The last day the order was placed on (included), in Czech/Slovak time."
+          },
+          "q": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The start of an order number, or part of the customer's email or name\n(case-insensitive), at most 100 characters."
+          },
+          "status": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/OrderStatus"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "to_ship": {
+            "type": "boolean",
+            "description": "Only orders staff still have to send or hand over: status `confirmed` (paid, or cash on delivery) or\n`processing`, and not fully refunded."
+          },
+          "total_max": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "The largest total (included) in minor units of `currency`, which it requires."
+          },
+          "total_min": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "The smallest total in minor units of `currency`, which it requires."
+          },
+          "unpaid": {
+            "type": "boolean",
+            "description": "Only orders whose payment needs follow-up: `unpaid` or `failed`, and neither cancelled nor\nreturned. Cash on delivery counts from the delivery on."
           }
         }
       },

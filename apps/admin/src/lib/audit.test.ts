@@ -131,6 +131,16 @@ describe("activity log", () => {
     ).toMatchObject({ record: "petr@example.test", detail: "Staff → Admin", href: "/staff" });
     expect(
       sentence(
+        entry({ action: "order.exported", entity: "order", entity_id: null, diff: { rows: 128 } }),
+      ),
+    ).toEqual({
+      did: "Downloaded orders",
+      record: undefined,
+      href: undefined,
+      detail: "128 orders",
+    });
+    expect(
+      sentence(
         entry({
           action: "payment_method.configured",
           entity: "payment_method",

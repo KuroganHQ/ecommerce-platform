@@ -7,63 +7,38 @@ import {
   EmptyState,
   linkClass,
   SearchBox,
-  SelectField,
   Tabs,
 } from "@platform/ui";
 import { A, useSearchParams } from "@solidjs/router";
 import { createInfiniteQuery } from "@tanstack/solid-query";
-import { createEffect, createSignal, For, on, Show } from "solid-js";
+import { createEffect, createMemo, createSignal, For, Show } from "solid-js";
 import { BulkDocuments } from "../components/order/BulkDocuments.tsx";
+import { OrderExport } from "../components/order/OrderExport.tsx";
+import { OrderFilters } from "../components/order/OrderFilters.tsx";
 import { customerName, ProblemBadge, ReturnBadge, viewMoney } from "../components/order/shared.tsx";
 import { PageHeader, QueryState, Th, tableClass, tdClass } from "../components/Page.tsx";
 import { formatDateTime, plural, t } from "../i18n/index.ts";
 import { api, type Schemas, tenantHeader, unwrap } from "../lib/api.ts";
-import { tenantKey } from "../lib/me.ts";
+import { tenantKey, useMembership } from "../lib/me.ts";
+import { orderFilter, VIEWS } from "../lib/order-filter.ts";
 import { isErased, paymentState, shippingState } from "../lib/orders.ts";
 import { useSearchText } from "../lib/search-text.ts";
 
-const statuses: Schemas["OrderStatus"][] = [
-  "pending",
-  "confirmed",
-  "processing",
-  "shipped",
-  "delivered",
-  "cancelled",
-  "returned",
-];
-
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
-const views = ["all", "to_ship", "unpaid", "exception"] as const;
-type View = (typeof views)[number];
-
 export default function Orders() {
   const [selected, setSelected] = createSignal<Set<string>>(new Set());
-  const [status, setStatus] = createSignal<Schemas["OrderStatus"]>();
-  // `?customer_id=` from the customers list; anything but a UUID is ignored.
+  const { can } = useMembership();
   const [params, setParams] = useSearchParams();
-  const customer = () => {
-    const id = params.customer_id;
-    return typeof id === "string" && UUID.test(id) ? id : undefined;
-  };
-  const view = (): View => views.find((v) => v !== "all" && params[v] === "true") ?? "all";
-  const { q, text, setText } = useSearchText();
-  createEffect(on([customer, view], () => setStatus(undefined), { defer: true }));
+  const filter = createMemo(() => orderFilter(params));
+  const view = () => VIEWS.find((v) => v !== "all" && filter()[v]) ?? "all";
+  const { text, setText } = useSearchText();
   const orders = createInfiniteQuery(() => ({
-    queryKey: tenantKey("orders", status() ?? "", view(), customer() ?? "", q()),
+    queryKey: tenantKey("orders", filter()),
     queryFn: ({ pageParam }) =>
       unwrap(
         api.GET("/admin/v1/orders", {
           params: {
             header: tenantHeader(),
-            query: {
-              status: status(),
-              customer_id: customer(),
-              q: q() || undefined,
-              ...(view() === "all" ? {} : { [view()]: true }),
-              cursor: pageParam,
-              limit: 50,
-            },
+            query: { ...filter(), cursor: pageParam, limit: 50 },
           },
         }),
       ),
@@ -73,13 +48,10 @@ export default function Orders() {
   }));
   const rows = () => orders.data?.pages.flatMap((page) => page.items) ?? [];
   const total = () => orders.data?.pages[0]?.total;
-  const filtered = () => Boolean(q() || status() || customer());
+  const filtered = () => Object.keys(filter()).some((key) => key !== view());
   createEffect(() => {
     tenantKey("orders");
-    status();
-    view();
-    customer();
-    q();
+    filter();
     setSelected(new Set<string>());
   });
   const select = (id: string, checked: boolean) =>
@@ -90,15 +62,15 @@ export default function Orders() {
       return next;
     });
   const show = (value: string) => {
-    const next = views.find((v) => v === value) ?? "all";
+    const next = VIEWS.find((v) => v === value) ?? "all";
     setParams(
-      Object.fromEntries(views.map((v) => [v, v === next && v !== "all" ? "true" : undefined])),
+      Object.fromEntries(VIEWS.map((v) => [v, v === next && v !== "all" ? "true" : undefined])),
     );
   };
   const clear = () => {
     setText("");
-    setStatus(undefined);
-    setParams({ q: undefined, customer_id: undefined });
+    const others = Object.keys(filter()).filter((key) => key !== view());
+    setParams(Object.fromEntries(others.map((key) => [key, undefined])));
   };
   const list = () => (
     <>
@@ -111,17 +83,7 @@ export default function Orders() {
           value={text()}
           onChange={setText}
         />
-        <SelectField
-          class="w-56"
-          hideLabel
-          label={t("orders.status")}
-          value={status() ?? ""}
-          options={[
-            { value: "", label: t("orders.allStatuses") },
-            ...statuses.map((value) => ({ value, label: t(`orderStatuses.${value}`) })),
-          ]}
-          onChange={(value) => setStatus(statuses.find((s) => s === value))}
-        />
+        <OrderFilters filter={filter()} onChange={setParams} />
       </div>
       <QueryState query={orders}>
         {() => (
@@ -177,9 +139,14 @@ export default function Orders() {
                 />
                 <Show when={total()}>
                   {(count) => (
-                    <p role="status" class="text-sm text-muted-foreground">
-                      {plural("orders.count", count())}
-                    </p>
+                    <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
+                      <p role="status" class="text-sm text-muted-foreground">
+                        {plural("orders.count", count())}
+                      </p>
+                      <Show when={can("admin")}>
+                        <OrderExport filter={filter()} total={count()} selected={[...selected()]} />
+                      </Show>
+                    </div>
                   )}
                 </Show>
               </div>
@@ -200,7 +167,7 @@ export default function Orders() {
           </A>
         }
       />
-      <Show when={customer()}>
+      <Show when={filter().customer_id}>
         {(id) => (
           <p class="mb-4 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
             <span>{t("customers.filtered")}</span>
@@ -217,7 +184,7 @@ export default function Orders() {
         label={t("orders.views.label")}
         value={view()}
         onChange={show}
-        items={views.map((value) => ({
+        items={VIEWS.map((value) => ({
           value,
           label: t(`orders.views.${value}`),
           content: list,

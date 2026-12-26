@@ -143,8 +143,17 @@ impl CsvFormat {
             Self::Semicolon => ',',
             Self::Comma => '.',
         };
-        format!("{}{point}{:02}", minor / 100, minor % 100)
+        let sign = if minor < 0 { "-" } else { "" };
+        let minor = minor.unsigned_abs();
+        format!("{sign}{}{point}{:02}", minor / 100, minor % 100)
     }
+}
+
+pub(crate) fn csv_writer(format: CsvFormat) -> csv::Writer<Vec<u8>> {
+    csv::WriterBuilder::new()
+        .delimiter(format.delimiter())
+        .terminator(csv::Terminator::CRLF)
+        .from_writer("\u{feff}".as_bytes().to_vec())
 }
 
 /// A spreadsheet would run `v` as a formula, or read it as a number or a date and store
@@ -170,7 +179,7 @@ fn rewritten(v: &str) -> bool {
 }
 
 /// The cell for a text: a `'` keeps a spreadsheet from touching it.
-fn guard(v: &str) -> String {
+pub(crate) fn guard(v: &str) -> String {
     if rewritten(v) {
         format!("'{v}")
     } else {

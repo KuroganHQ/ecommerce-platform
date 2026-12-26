@@ -1,3 +1,4 @@
+import { readFile } from "node:fs/promises";
 import { expect, type Page, test } from "@playwright/test";
 import type { components } from "../../packages/admin-client/src/schema";
 import {
@@ -519,14 +520,66 @@ test("the reason of a cancellation stays with the order", async () => {
 test("the filters and the selection say what they cover", async () => {
   await page.goto("/orders?to_ship=true");
   await expect(rows().first()).toBeVisible();
-  const status = page.getByLabel("Status");
-  await expect(status.locator("option").first()).toHaveText("Any order status");
-  await status.selectOption("processing");
+  const add = page.getByRole("button", { name: "Add filter" });
+  await add.focus();
+  await page.keyboard.press("Enter");
+  const panel = page.getByRole("dialog", { name: "Filter orders" });
+  await expect(panel.getByRole("tab", { name: "Order date" })).toBeFocused();
+  await page.keyboard.press("ArrowDown");
+  await expect(panel.getByRole("tab", { name: "Order status" })).toBeFocused();
+  await panel.getByRole("radio", { name: "Processing" }).focus();
+  await page.keyboard.press("Space");
+  await expect(page).toHaveURL("/orders?to_ship=true&status=processing");
+  await expect(panel.getByRole("radio", { name: "Processing" })).toBeFocused();
+  await expectAccessible(page, "the filter panel");
+  await page.keyboard.press("Escape");
+  await expect(panel).toHaveCount(0);
+  await expect(add).toBeFocused();
   await expect(rows().getByText("To ship")).toHaveCount(0);
+  await page.getByRole("button", { name: "Remove filter: Order status" }).click();
+  await expect(page).toHaveURL("/orders?to_ship=true");
+  await expect(rows().getByText("To ship").first()).toBeVisible();
   await page.goto(`/orders?q=${placed.number}`);
   await page.getByRole("checkbox", { name: "Select the 1 shown" }).focus();
   await page.keyboard.press("Space");
   await expect(page.getByText("1 selected (at most 100)")).toBeVisible();
+});
+
+test("filters by day and total combine, fit a phone and come out as a spreadsheet", async () => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(`/orders?q=${placed.number}`);
+  await page.getByRole("button", { name: "Add filter" }).click();
+  const panel = page.getByRole("dialog", { name: "Filter orders" });
+  await expect(panel).toBeInViewport({ ratio: 1 });
+  await panel.getByLabel("From").fill("2020-01-31");
+  await panel.getByLabel("To", { exact: true }).fill("2020-01-01");
+  await panel.getByRole("button", { name: "Apply" }).click();
+  await expect(panel.getByRole("alert")).toBeVisible();
+  await panel.getByLabel("To", { exact: true }).fill("");
+  await panel.getByRole("button", { name: "Apply" }).click();
+  await expect(page).toHaveURL(`/orders?q=${placed.number}&placed_from=2020-01-31`);
+  await panel.getByRole("tab", { name: "Total" }).click();
+  await panel.getByLabel("Currency").selectOption("CZK");
+  await panel.getByLabel("From").fill("1,50");
+  await panel.getByLabel("From").press("Enter");
+  await expect(page).toHaveURL(/&currency=CZK&total_min=150$/);
+  expect(await tooWide(page)).toEqual([]);
+  await expectAccessible(page, "the total filter on a phone");
+  await panel.getByRole("button", { name: "Done" }).click();
+  const chips = page.getByRole("list", { name: "Filter orders" }).getByRole("listitem");
+  await expect(chips).toHaveText([/Order date: from Jan 31, 2020/, /Total: from CZK\s1.50/]);
+  await expect(rows()).toHaveCount(1);
+
+  const file = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Export 1 order" }).click();
+  const csv = await readFile(await (await file).path(), "utf8");
+  expect(csv.startsWith("\uFEFForder_number;placed_at;")).toBe(true);
+  expect(csv.trimEnd().split("\r\n")).toHaveLength(2);
+  expect(csv).toContain(`\r\n${placed.number};`);
+  await page.getByRole("checkbox", { name: `Select order ${placed.number}` }).focus();
+  await page.keyboard.press("Space");
+  await expect(page.getByRole("button", { name: "Export 1 selected order" })).toBeVisible();
+  await page.setViewportSize({ width: 1280, height: 860 });
 });
 
 test("an open order follows what happens elsewhere and keeps a note being written", async () => {
