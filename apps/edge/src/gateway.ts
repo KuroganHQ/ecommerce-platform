@@ -439,7 +439,7 @@ export function createGateway(opts: GatewayOptions) {
   const used = new Map<string, number>();
   /** Artifacts being deleted: loads wait for the deletion, then download afresh. */
   const pruning = new Map<string, Promise<void>>();
-  const revalidating = new Set<string>();
+  const inflight = new Map<string, { generation: number; page: Promise<RenderedPage> }>();
   let outboundDenied = 0;
 
   const manifest = (id: string) => {
@@ -647,6 +647,8 @@ export function createGateway(opts: GatewayOptions) {
     }
   }
 
+  type RenderedPage = { r: Awaited<ReturnType<typeof render>>; cacheable: boolean };
+
   async function enrolment(
     site: Site,
     headers: Headers,
@@ -768,7 +770,7 @@ export function createGateway(opts: GatewayOptions) {
       return new Response(req.method === "HEAD" ? null : body, { status, headers: h });
     };
 
-    const store = async () => {
+    const store = async (): Promise<RenderedPage> => {
       const gen = cache.generation;
       const rendered = await render(artifact, normalized, site, {
         scope: site.tenant_id,
@@ -804,15 +806,31 @@ export function createGateway(opts: GatewayOptions) {
       return { r, cacheable };
     };
 
+    const current = () => {
+      const flying = inflight.get(key);
+      return flying?.generation === cache.generation ? flying.page : undefined;
+    };
+    const lead = () => {
+      const page = store().finally(() => {
+        if (inflight.get(key)?.page === page) inflight.delete(key);
+      });
+      inflight.set(key, { generation: cache.generation, page });
+      return page;
+    };
+    const miss = async () => {
+      const leader = current();
+      if (!leader) return lead();
+      const shared = await leader.catch(() => null);
+      return shared?.cacheable ? shared : store();
+    };
+
     if (verdict.cache) {
       const hit = cache.get(key);
       if (hit) {
-        if (!hit.fresh && !revalidating.has(key)) {
-          revalidating.add(key);
-          store()
-            .catch((err) => log({ level: "error", msg: "revalidation failed", err: String(err) }))
-            .finally(() => revalidating.delete(key));
-        }
+        if (!hit.fresh && !current())
+          lead().catch((err) =>
+            log({ level: "error", msg: "revalidation failed", err: String(err) }),
+          );
         return respond(
           hit.entry.status,
           new Headers(hit.entry.headers),
@@ -822,7 +840,7 @@ export function createGateway(opts: GatewayOptions) {
         );
       }
     }
-    const { r, cacheable } = await store();
+    const { r, cacheable } = await (verdict.cache ? miss() : store());
     if (r.status === 404) {
       const redirect =
         (prefix ? await redirectFor(site, `${prefix}${url.pathname}`) : null) ??

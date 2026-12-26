@@ -38,6 +38,11 @@ export default {
         for (let i = 0; i < 52; i++) statuses.push((await sf("/shop")).status);
         return Response.json({ ok: statuses.filter((s) => s === 200).length, last: statuses.at(-1) });
       }
+      case "/blog/burst": {
+        if (!(await sf("/shop")).ok) throw new Error("render failed");
+        const { status = 200, headers = {} } = JSON.parse(url.searchParams.get("answer") ?? "{}");
+        return new Response(crypto.randomUUID(), { status, headers: { "content-type": "text/html", ...headers } });
+      }
       case "/pages/headers": return Response.json({ headers: [...request.headers], url: request.url });
       case "/probe": {
         return Response.json({

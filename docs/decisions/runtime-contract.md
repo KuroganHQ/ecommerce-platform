@@ -219,6 +219,13 @@ generation, and a render (or SWR refresh) that started before a purge cannot wri
 result. A revalidation that finds the page no longer cacheable deletes the old entry. It is an
 in-memory LRU of 64 MB with a 20k entry cap; key, headers and tags count against the byte budget.
 
+**Concurrent misses (SHOP-258):** the first miss for a key renders and the misses that arrive during
+that render wait for it. They get its page only if the page may be cached by the rules above. If it
+may not, or the render fails or times out, every waiter renders for itself at the same time as the
+others, so an uncacheable page can cost a waiter up to two renders of waiting. A stale refresh is
+coalesced the same way. A request that arrives after a purge never joins a render started before it,
+and a request that bypasses the cache neither leads nor waits.
+
 ## 7. Origin split and checkout handoff (A1, A4)
 
 - Shop origin cookie: `cart=<API-minted 256-bit token>; Path=/_p; HttpOnly; Secure; SameSite=Lax`.
