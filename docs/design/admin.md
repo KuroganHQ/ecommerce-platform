@@ -110,8 +110,6 @@ sortable headers, Popover, removable Token/Label, Combobox, tier badge. Add them
    `useSearchText`, then a `FilterBar` whose fields live in the address. The bar above the table has
    the total and the export (`createListExport`), which holds the filtered rows, or the
    selected ones among them (Products and Inventory send the filter together with the ids).
-   Fixed views are `Tabs` above it. When the panel can change a view's own filters, every tab gets the
-   same `content` element, or the open panel closes as the view changes.
 3. `QueryState`, then `EmptyState icon=...` (no data / no matches) or
    `Card padding="none" footer={Load more}` holding the table. Row title = `font-semibold
    text-heading` link; codes `font-mono text-xs`; numbers `figures text-right`; status `Badge`.
@@ -177,7 +175,8 @@ to orders, returns and bank transfers also move stock, so the same hook refreshe
 tracked and 5 or fewer are available, sold out included. The filters of Products and Inventory, both exports,
 the stock column (`ProductStock`) and the count use it. The count leaves out drafts, archived products and
 what may be sold when empty, because nobody has to act on them. The view "Running low" of Products is that
-list with that count; "Out of stock" is the part of it with nothing left.
+list with that count; "Out of stock" is the part of it with nothing left. The filter panel can change what a
+view sets, so all tabs of Products share one `content` element: a new one would close the open panel.
 
 The top bar has the search (`components/AdminSearch.tsx`, Ctrl+K or Cmd+K: pages from the registry, and
 orders, products and customers through their `q`), a link to the shop, the assistant button, language and
