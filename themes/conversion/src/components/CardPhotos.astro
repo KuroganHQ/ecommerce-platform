@@ -22,7 +22,8 @@ const href = productHref(shop, p.slug);
 const { images = [] } = p;
 const [main, hover] = images.map((i) => (wide ? capped(i, 1280) : cardImage(i)));
 const img = main && imageAttrs(main, { sizes, priority, eager, width: 360 });
-const slides = (photoRail && images.length > 1 ? images.slice(0, 5) : []).map((s, i) =>
+const most = photoRail === true ? 5 : Number(photoRail);
+const slides = (images.length > 1 ? images.slice(0, most) : []).map((s, i) =>
   i === 0 && img
     ? img
     : {
