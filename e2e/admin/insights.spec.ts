@@ -276,16 +276,16 @@ test("detected insights are ranked, labelled, handed to the theme editor and dis
   await expect(prompt).toBeFocused();
   await editor.getByRole("button", { name: "Send" }).click();
   await expect(prompt).toHaveValue("");
-  expect(starts, "the run carries the insight it came from").toEqual([
-    { prompt: draft, insight_id: slowId },
-  ]);
+  await expect
+    .poll(() => starts, "the run carries the insight it came from")
+    .toEqual([{ prompt: draft, insight_id: slowId }]);
 
   await prompt.fill("Make the header sticky.");
   await editor.getByRole("button", { name: "Send" }).click();
   await expect(prompt).toHaveValue("");
-  expect(starts[1], "a later manual run is not linked").toEqual({
-    prompt: "Make the header sticky.",
-  });
+  await expect
+    .poll(() => starts[1], "a later manual run is not linked")
+    .toEqual({ prompt: "Make the header sticky." });
   await admin.reload();
   await expect(prompt, "a reload does not restore the insight's draft").toHaveValue("");
   expect(sql(`SELECT count(*) FROM ai_theme_runs WHERE tenant_id = ${DEMO}`)).toBe(runsBefore);
