@@ -17,7 +17,8 @@ export function ProductExportMenu(props: {
         params: { header: tenantHeader() },
         body: {
           locale: locale(),
-          products: props.selected.length ? { ids: props.selected } : { filter: props.filter },
+          filter: props.filter,
+          ...(props.selected.length && { ids: props.selected }),
         },
         parseAs: "blob",
       }),

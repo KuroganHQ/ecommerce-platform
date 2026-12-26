@@ -349,9 +349,10 @@ test("products are filtered from the address or the panel and come out as a tabl
   await panel.getByLabel("From (CZK)").fill("1000");
   await panel.getByLabel("To (CZK)").fill("1100");
   await panel.getByRole("button", { name: "Apply" }).click();
-  await expect(page).toHaveURL(
-    /status=draft&market_id=[0-9a-f-]{36}&price_min=100000&price_max=110000$/,
-  );
+  await expect(page).toHaveURL(/[?&]status=draft(&|$)/);
+  await expect(page).toHaveURL(/[?&]market_id=[0-9a-f-]{36}(&|$)/);
+  await expect(page).toHaveURL(/[?&]price_min=100000(&|$)/);
+  await expect(page).toHaveURL(/[?&]price_max=110000(&|$)/);
   await expectAccessible(page, "product filters");
   await panel.getByRole("button", { name: "Done" }).click();
   await expect(row(bag)).toBeVisible();
@@ -365,6 +366,16 @@ test("products are filtered from the address or the panel and come out as a tabl
   expect(csv.startsWith("\uFEFFName;Code (SKU);Status;Brand;")).toBe(true);
   expect(csv.trimEnd().split("\r\n")).toHaveLength(2);
   expect(csv).toContain(`\r\n${bag};`);
+
+  await page.getByRole("checkbox", { name: `Select ${bag}`, exact: true }).press("Space");
+  const chosen = page.waitForRequest("**/admin/v1/products/export");
+  await page.getByRole("button", { name: "Export", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Table to read: 1 selected product" }).click();
+  expect((await chosen).postDataJSON()).toMatchObject({
+    filter: { status: ["draft"], market_id: expect.any(String), price_max: 110000 },
+    ids: [expect.any(String)],
+  });
+  await page.getByRole("button", { name: "Clear selection" }).click();
 
   await page.getByRole("button", { name: "Export", exact: true }).click();
   await page.getByRole("menuitem", { name: /^File to edit and import back/ }).click();

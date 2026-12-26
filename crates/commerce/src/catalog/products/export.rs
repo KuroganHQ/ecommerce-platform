@@ -21,16 +21,10 @@ use crate::portability::product_file::guard;
 pub struct ProductExport {
     /// The language of the headers, the names, the states and the file name.
     pub locale: Locale,
-    pub products: ExportedProducts,
-}
-
-#[derive(Debug, Clone, Deserialize, ToSchema)]
-#[serde(rename_all = "snake_case")]
-pub enum ExportedProducts {
-    /// Every product the list shows with the same filter.
-    Filter(Box<ProductFilter>),
-    /// These products only.
-    Ids(Vec<Uuid>),
+    /// The rows and the prices are those of the list with the same filter.
+    pub filter: ProductFilter,
+    /// Only these of them; all when absent.
+    pub ids: Option<Vec<Uuid>>,
 }
 
 struct Line {
@@ -152,11 +146,7 @@ pub async fn export(
     actor: &str,
     request: &ProductExport,
 ) -> Result<Vec<u8>, Error> {
-    let any = ProductFilter::default();
-    let (filter, only) = match &request.products {
-        ExportedProducts::Filter(filter) => (&**filter, None),
-        ExportedProducts::Ids(ids) => (&any, Some(ids.as_slice())),
-    };
+    let (filter, only) = (&request.filter, request.ids.as_deref());
     let mut tx = tenant_snapshot(db, tenant_id).await?;
     check_size(count_of(&mut tx, filter, only).await?)?;
     let mut sheet = Sheet::new(COLUMNS, request.locale)?;

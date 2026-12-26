@@ -8738,25 +8738,11 @@ export interface components {
         };
         /** @enum {string} */
         ExportStatus: "pending" | "running" | "ready" | "failed";
-        ExportedLevels: {
-            /** @description Every variant the list shows with the same filter. */
-            filter: components["schemas"]["LevelFilter"];
-        } | {
-            /** @description These variants only. */
-            ids: string[];
-        };
         ExportedOrders: {
             /** @description Every order the list shows with the same filter. */
             filter: components["schemas"]["OrderFilter"];
         } | {
             /** @description These orders only. */
-            ids: string[];
-        };
-        ExportedProducts: {
-            /** @description Every product the list shows with the same filter. */
-            filter: components["schemas"]["ProductFilter"];
-        } | {
-            /** @description These products only. */
             ids: string[];
         };
         Facet: {
@@ -9790,7 +9776,10 @@ export interface components {
             variant_id: string;
         };
         LevelExport: {
-            levels: components["schemas"]["ExportedLevels"];
+            /** @description The rows are those of the list with the same filter. */
+            filter: components["schemas"]["LevelFilter"];
+            /** @description Only these variants of them; all when absent. */
+            ids?: string[] | null;
             /** @description The language of the headers, the names, the stock levels and the file name. */
             locale: components["schemas"]["Locale"];
         };
@@ -11539,9 +11528,12 @@ export interface components {
             variants: components["schemas"]["VariantView"][];
         };
         ProductExport: {
+            /** @description The rows and the prices are those of the list with the same filter. */
+            filter: components["schemas"]["ProductFilter"];
+            /** @description Only these of them; all when absent. */
+            ids?: string[] | null;
             /** @description The language of the headers, the names, the states and the file name. */
             locale: components["schemas"]["Locale"];
-            products: components["schemas"]["ExportedProducts"];
         };
         /**
          * @description Which products to list or export. Different fields combine with AND, the values of one field
@@ -11565,7 +11557,10 @@ export interface components {
              * @description The market whose prices the list shows and filters by; the default market when absent.
              */
             market_id?: string | null;
-            /** @description Only products without a picture. */
+            /**
+             * @description Only products without a picture the list can show (`image` is absent): none is attached, or
+             *     those attached failed or are still being processed.
+             */
             missing_picture?: boolean;
             /**
              * Format: int64
@@ -21811,7 +21806,10 @@ export interface operations {
                  *     available. `stock` then looks at those variants only.
                  */
                 allow_backorder?: boolean;
-                /** @description Only products without a picture. */
+                /**
+                 * @description Only products without a picture the list can show (`image` is absent): none is attached, or
+                 *     those attached failed or are still being processed.
+                 */
                 missing_picture?: boolean;
                 /** @description The market whose prices the list shows and filters by; the default market when absent. */
                 market_id?: string;
