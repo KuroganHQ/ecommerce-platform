@@ -8,20 +8,27 @@ import {
   SearchBox,
   Tabs,
 } from "@platform/ui";
-import { A, useSearchParams } from "@solidjs/router";
+import { A, useNavigate, useSearchParams } from "@solidjs/router";
 import { createInfiniteQuery } from "@tanstack/solid-query";
-import { createEffect, createMemo, createSignal, For, Show } from "solid-js";
+import { createEffect, createMemo, createSignal, For, mapArray, Show } from "solid-js";
 import { BulkDocuments } from "../components/order/BulkDocuments.tsx";
 import { Journey } from "../components/order/Journey.tsx";
 import { OrderExport } from "../components/order/OrderExport.tsx";
 import { OrderFilters } from "../components/order/OrderFilters.tsx";
 import { customerName, Picture, viewMoney } from "../components/order/shared.tsx";
 import { PageHeader, QueryState, Th, tableClass, tdClass } from "../components/Page.tsx";
+import {
+  useSavedViews,
+  ViewButton,
+  ViewDialogs,
+  type ViewTask,
+} from "../components/SavedViews.tsx";
 import { formatDateTime, plural, t } from "../i18n/index.ts";
 import { api, type Schemas, tenantHeader, unwrap } from "../lib/api.ts";
 import { tenantKey, useMembership } from "../lib/me.ts";
 import { orderFilter, VIEWS } from "../lib/order-filter.ts";
 import { isErased } from "../lib/orders.ts";
+import { viewParams, viewQuery } from "../lib/saved-views.ts";
 import { useSearchText } from "../lib/search-text.ts";
 
 export default function Orders() {
@@ -31,6 +38,13 @@ export default function Orders() {
   const filter = createMemo(() => orderFilter(params));
   const view = () => VIEWS.find((v) => v !== "all" && filter()[v]) ?? "all";
   const { text, setText } = useSearchText();
+  const navigate = useNavigate();
+  const views = useSavedViews("orders");
+  const [task, setTask] = createSignal<ViewTask>();
+  const query = createMemo(() => viewQuery(filter()));
+  const saved = createMemo(() =>
+    views().find((v) => query() && viewQuery(orderFilter(viewParams(v.query))) === query()),
+  );
   const orders = createInfiniteQuery(() => ({
     queryKey: tenantKey("orders", filter()),
     queryFn: ({ pageParam }) =>
@@ -64,6 +78,9 @@ export default function Orders() {
   const picked = () => rows().filter((row) => selected().has(row.id));
   const show = (value: string) => {
     const next = VIEWS.find((v) => v === value) ?? "all";
+    const chosen = views().find((v) => v.id === value);
+    if (chosen) return navigate(`/orders?${chosen.query}`);
+    if (saved()) return navigate(next === "all" ? "/orders" : `/orders?${next}=true`);
     setParams(
       Object.fromEntries(VIEWS.map((v) => [v, v === next && v !== "all" ? "true" : undefined])),
     );
@@ -85,6 +102,11 @@ export default function Orders() {
           onChange={setText}
         />
         <OrderFilters filter={filter()} onChange={setParams} />
+        <ViewButton
+          open={saved()}
+          query={query() === `${view()}=true` ? "" : query()}
+          onAsk={setTask}
+        />
       </div>
       <QueryState query={orders}>
         {() => (
@@ -162,6 +184,23 @@ export default function Orders() {
       </QueryState>
     </>
   );
+  const fixedTabs = VIEWS.map((value) => ({
+    value,
+    get label() {
+      return t(`orders.views.${value}`);
+    },
+    content: list,
+  }));
+  const savedTabs = mapArray(
+    () => views().map((v) => v.id),
+    (value) => ({
+      value,
+      get label() {
+        return <span class="max-w-60 truncate">{views().find((v) => v.id === value)?.name}</span>;
+      },
+      content: list,
+    }),
+  );
   return (
     <>
       <PageHeader
@@ -187,13 +226,16 @@ export default function Orders() {
       </Show>
       <Tabs
         label={t("orders.views.label")}
-        value={view()}
+        value={saved()?.id ?? view()}
         onChange={show}
-        items={VIEWS.map((value) => ({
-          value,
-          label: t(`orders.views.${value}`),
-          content: list,
-        }))}
+        items={[...fixedTabs, ...savedTabs()]}
+      />
+      <ViewDialogs
+        list="orders"
+        open={saved()}
+        query={query()}
+        task={task()}
+        onClose={() => setTask(undefined)}
       />
       <Show keyed when={JSON.stringify(tenantKey("bulk-documents"))}>
         {(_key) => (

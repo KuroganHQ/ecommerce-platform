@@ -1173,6 +1173,16 @@ export const en = {
     open: "Open customer",
     lastOn: "last {{date}}",
   },
+  savedViews: {
+    save: "Save view",
+    saveHint:
+      "The filters are saved, the search text is not. Only you see the view, as another tab above the list.",
+    name: "Name of the view",
+    edit: "Edit view",
+    rename: "Rename view",
+    remove: "Delete view",
+    removeHint: "The tab “{{name}}” disappears. The list itself does not change.",
+  },
   journey: {
     label: "Where the order is",
     column: "Where it is",
@@ -2298,6 +2308,8 @@ export const en = {
     },
   },
   errors: {
+    view_name_taken: "You already have a view with this name.",
+    too_many_views: "You already have 20 saved views. Delete one first.",
     too_many_orders:
       "That is more than 50,000 orders. Filter them, for example by order date, and export them in parts.",
     export_busy: "An export is already being prepared.",

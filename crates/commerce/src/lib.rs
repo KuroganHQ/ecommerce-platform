@@ -55,6 +55,7 @@ pub mod recommendations;
 pub mod redirects;
 pub mod refunds;
 pub mod reviews;
+pub mod saved_views;
 pub mod search;
 pub mod shipping;
 pub mod staff;

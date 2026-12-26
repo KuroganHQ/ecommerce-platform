@@ -3,7 +3,7 @@ import { DropdownMenu } from "@kobalte/core/dropdown-menu";
 import { Tabs as KTabs } from "@kobalte/core/tabs";
 import { Toast, toaster } from "@kobalte/core/toast";
 import { Tooltip as KTooltip } from "@kobalte/core/tooltip";
-import { For, type JSX, Show, splitProps } from "solid-js";
+import { createMemo, createSignal, For, type JSX, onCleanup, onMount, Show, splitProps } from "solid-js";
 import { Portal } from "solid-js/web";
 import type { Tone } from "./badge.tsx";
 import { Button, type ButtonProps } from "./button.tsx";
@@ -263,11 +263,19 @@ export function Tabs(props: {
   onChange?: (value: string) => void;
   label: string;
 }) {
+  const [mounted, setMounted] = createSignal<readonly string[]>([]);
+  const value = createMemo<string | undefined>(
+    (shown) => (!props.value || mounted().includes(props.value) ? props.value : shown),
+    props.value,
+  );
   return (
-    <KTabs value={props.value} onChange={props.onChange} class="flex flex-col gap-4">
+    <KTabs value={value()} onChange={props.onChange} class="flex flex-col gap-4">
       <KTabs.List aria-label={props.label} class="relative flex flex-wrap gap-1.5">
         <For each={props.items}>
-          {(item) => (
+          {(item) => {
+            onMount(() => setMounted((all) => [...all, item.value]));
+            onCleanup(() => setMounted((all) => all.filter((v) => v !== item.value)));
+            return (
             <KTabs.Trigger
               value={item.value}
               class="group inline-flex h-control shrink-0 items-center gap-1.5 rounded-full px-3.5 text-sm font-semibold text-muted-foreground
@@ -278,7 +286,8 @@ export function Tabs(props: {
                 <span class="figures font-medium">{item.count}</span>
               </Show>
             </KTabs.Trigger>
-          )}
+            );
+          }}
         </For>
       </KTabs.List>
       <For each={props.items}>

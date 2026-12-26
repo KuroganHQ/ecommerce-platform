@@ -119,6 +119,8 @@ sortable headers, Popover, removable Token/Label, Combobox, tier badge. Add them
 1. `PageHeader title actions={<A class={buttonClass({ variant: "confirm" })}>New</A>}`.
 2. Filter bar `div.mb-4.flex.flex-wrap.items-center.gap-2`: `SearchBox class="min-w-60 flex-1"`,
    `SelectField hideLabel` filters (first option "All ..."), tertiary "Clear filters".
+   A list with a `FilterBar` lets each person keep filters as a tab: `ViewButton`, `ViewDialogs` and `useSavedViews`
+   (`components/SavedViews.tsx`) with the name of the list (reference: `pages/Orders.tsx`).
 3. `QueryState`, then `EmptyState icon=...` (no data / no matches) or
    `Card padding="none" footer={Load more}` holding the table. Row title = `font-semibold
    text-heading` link; codes `font-mono text-xs`; numbers `figures text-right`; status `Badge`.

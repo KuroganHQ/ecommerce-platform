@@ -31,6 +31,7 @@ pub mod admin_pricing;
 pub mod admin_promotions;
 pub mod admin_recommendations;
 pub mod admin_reviews;
+pub mod admin_saved_views;
 pub mod admin_search;
 pub mod admin_staff;
 pub mod admin_storefront;
@@ -238,6 +239,7 @@ fn documented_routes() -> (Router<AppState>, OpenApiSpec) {
         .merge(admin_modules::routes())
         .merge(admin_analytics::routes())
         .merge(admin_todo::routes())
+        .merge(admin_saved_views::routes())
         .merge(admin_webhooks::routes())
         .merge(admin_ad_tracking::routes())
         .merge(admin_platform::routes())

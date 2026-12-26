@@ -561,6 +561,44 @@ test("the filters and the selection say what they cover", async () => {
   await expect(page.getByText("1 selected (at most 100)")).toBeVisible();
 });
 
+test("filters are saved as a tab of their own, renamed and deleted", async () => {
+  const name = `Cash ${run}`;
+  const save = page.getByRole("button", { name: "Save view" });
+  await page.goto("/orders?to_ship=true");
+  await expect(rows().first()).toBeVisible();
+  await expect(save).toHaveCount(0);
+  await page.goto("/orders?to_ship=true&status=confirmed&q=nobody");
+  await save.click();
+  const dialog = page.getByRole("dialog", { name: "Save view" });
+  await expect(dialog).toContainText("the search text is not");
+  await dialog.getByLabel("Name of the view").fill(name);
+  await expectAccessible(page, "saving a view");
+  await page.keyboard.press("Enter");
+  await expect(tab(name)).toBeFocused();
+  await expect(tab(name)).toHaveAttribute("aria-selected", "true");
+
+  await tab("All").click();
+  await expect(page).toHaveURL("/orders");
+  await page.reload();
+  await tab(name).click();
+  await expect(page).toHaveURL("/orders?status=confirmed&to_ship=true");
+  await expect(rows().first()).toBeVisible();
+
+  const edit = async (item: string) => {
+    await page.getByRole("button", { name: "Edit view" }).click();
+    await page.getByRole("menuitem", { name: item }).click();
+  };
+  await edit("Rename view");
+  await page.getByLabel("Name of the view").fill(`${name} now`);
+  await page.getByRole("dialog").getByRole("button", { name: "Save" }).click();
+  await expect(tab(`${name} now`)).toBeFocused();
+  await edit("Delete view");
+  await page.getByRole("dialog").getByRole("button", { name: "Delete view" }).click();
+  await expect(tab(`${name} now`)).toHaveCount(0);
+  await expect(tab("To ship")).toBeFocused();
+  await expect(page).toHaveURL("/orders?status=confirmed&to_ship=true");
+});
+
 test("the export leaves out a selected order that is no longer in the list", async () => {
   await page.goto("/orders");
   const select = rows().first().getByRole("checkbox");
