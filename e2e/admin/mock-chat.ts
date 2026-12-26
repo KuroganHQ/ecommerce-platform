@@ -88,7 +88,9 @@ export interface Shop {
   home: Json;
   refuse: Record<string, { status: number; code: string }>;
   more: Json;
-  slow: Partial<Record<"versions" | "link" | "page" | "sorting" | "start", Promise<void>>>;
+  slow: Partial<
+    Record<"versions" | "link" | "page" | "sorting" | "start" | "discard", Promise<void>>
+  >;
   provider: string;
   role: string;
   used: number;
@@ -276,7 +278,8 @@ export async function openChat(
     if (url.endsWith("/preview")) {
       if (url === "/home/preview") shop.bodies[call] = request.postDataJSON();
       await shop.slow.link;
-      const number = shop.versions.find((v) => url.includes(v.id))?.number ?? 1;
+      const theme = url === "/home/preview" ? String(shop.look.revision_id) : url;
+      const number = shop.versions.find((v) => theme.includes(v.id))?.number ?? 1;
       const address = `${protocol}//preview-${number}--demo.localhost:${port}/?preview_token=t`;
       return route.fulfill({ headers: cors, json: { url: address, expires_at: at(9000) } });
     }
@@ -288,6 +291,7 @@ export async function openChat(
     }
     if (call === "POST /themes/ai-wishes") await shop.slow.sorting;
     if (call === "POST /themes/ai-runs") await shop.slow.start;
+    if (url.endsWith("/discard")) await shop.slow.discard;
     const no =
       request.postData() === "broken" ? { status: 422, code: "corrupt_image" } : shop.refuse[call];
     if (no)

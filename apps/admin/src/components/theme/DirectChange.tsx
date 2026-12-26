@@ -114,7 +114,7 @@ export function useDirectChange() {
     setReload({});
   };
 
-  const ask = async (wish: string): Promise<Answer> => {
+  const ask = async (wish: string): Promise<Answer | undefined> => {
     const here = presence();
     const at = new Date().toISOString();
     const waiting = proposed();
@@ -124,12 +124,16 @@ export function useDirectChange() {
         body: { wish, waiting: waiting?.change },
       }),
     ).catch((e: unknown) => {
-      if (shopChanged(e)) setError(() => e);
-      throw e;
+      if (!here()) return undefined;
+      if (!waiting || !shopChanged(e)) throw e;
+      patch(waiting.id, { wishes: [...waiting.wishes, wish] });
+      setError(() => e);
+      return undefined;
     });
+    if (!said || !here()) return undefined;
     if (said.answer === "needs_edit") return said.answer;
     await refresh();
-    if (!here()) return said.answer;
+    if (!here()) return undefined;
     setError(undefined);
     const { answer, ...sorted } = said;
     const change = "made_for" in sorted ? sorted : undefined;
@@ -152,6 +156,14 @@ export function useDirectChange() {
     return answer;
   };
 
+  const act = () => {
+    presence.moveOn();
+    setError(undefined);
+    return { here: presence() };
+  };
+  const fail = (e: unknown, _: unknown, context: ReturnType<typeof act> | undefined) => {
+    if (context?.here()) setError(() => e);
+  };
   const publish = createMutation(() => ({
     mutationFn: (group: { id: string; change: DirectChange }) =>
       unwrap(
@@ -160,9 +172,9 @@ export function useDirectChange() {
           body: group.change,
         }),
       ),
-    onMutate: () => setError(undefined),
+    onMutate: act,
     onSuccess: (made: Schemas["PublishedChange"], { id }) => patch(id, { made, stage: "live" }),
-    onError: (e: unknown) => setError(() => e),
+    onError: fail,
     onSettled: settled,
   }));
 
@@ -174,9 +186,9 @@ export function useDirectChange() {
           body: made,
         }),
       ),
-    onMutate: () => setError(undefined),
+    onMutate: act,
     onSuccess: (_: unknown, { id }) => patch(id, { stage: "undone" }),
-    onError: (e: unknown) => setError(() => e),
+    onError: fail,
     onSettled: settled,
   }));
 
@@ -185,8 +197,13 @@ export function useDirectChange() {
     const locale = language();
     if (!locale) return previewLinkQuery(look.data?.revision_id);
     return {
-      queryKey: tenantKey("home-text-preview", locale, home.data?.revision.live),
-      enabled: Boolean(home.data),
+      queryKey: tenantKey(
+        "home-text-preview",
+        locale,
+        look.data?.revision_id,
+        home.data?.revision.live,
+      ),
+      enabled: Boolean(look.data && home.data),
       queryFn: async () => {
         const { url } = await unwrap(
           api.POST("/admin/v1/home/preview", {
@@ -216,6 +233,7 @@ export function useDirectChange() {
     busy: () => publish.isPending || undo.isPending,
     publishing: () => publish.isPending,
     undoing: () => undo.isPending,
+    presence,
     ask,
     publish: () => {
       const group = proposed();
@@ -234,11 +252,13 @@ export function useDirectChange() {
     },
     take: () => {
       const group = proposed();
+      presence.moveOn();
       setGroups((all) => all.filter((g) => g.id !== group?.id));
       setError(undefined);
       return group?.wishes ?? [];
     },
     clear: () => {
+      presence.moveOn();
       setGroups([]);
       setError(undefined);
     },

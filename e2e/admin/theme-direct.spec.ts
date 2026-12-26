@@ -115,6 +115,58 @@ test("a shop that changed since is said before the click and after it, with one 
   expect(shop.bodies[PUBLISH]).toMatchObject({ made_for: { look } });
 });
 
+test("a change prepared again keeps the refused follow-up and shows the theme of now", async ({
+  page,
+}) => {
+  const texts = [{ section: "hero", part: "heading", locale: "sk", text: "Leto je tu" }];
+  const shop = await openChat(page, {
+    answer: buy("#17703e", { texts }),
+    versions: [version(12), live()],
+  });
+  const frame = page.getByRole("region", { name: "Preview" }).locator("iframe");
+  await ask(page, "Green buy button, headline „Leto je tu“");
+  await expect(shown(page).getByRole("heading")).toHaveText("Leto je tu");
+  await expect(frame).toHaveAttribute("src", /preview-1--/);
+  const theme = id("a", 12);
+  shop.refuse = { [WISH]: { status: 409, code: "shop_changed" } };
+  shop.look = { revision_id: theme };
+  await ask(page, "and square corners");
+  await expect(chat(page).getByRole("alert")).toHaveText(/^Somebody changed the shop/);
+  await expect(chat(page).getByText("and square corners"), "it is still there").toBeVisible();
+  shop.refuse = {};
+  shop.answer = buy("#17703e", { texts, made_for: { ...NOW, theme } });
+  await chat(page).getByRole("button", { name: "Prepare it again" }).click();
+  await expect(put(page)).toBeVisible();
+  expect(shop.bodies[WISH]).toEqual({
+    wish: "Green buy button, headline „Leto je tu“\nand square corners",
+  });
+  await expect(frame).toHaveAttribute("src", /preview-12--/);
+});
+
+test("a follow-up that is sorted holds the decision, and a new conversation drops its answer", async ({
+  page,
+}) => {
+  const shop = await openChat(page, { answer: buy("#17703e"), next: queued });
+  await ask(page, "Green buy button");
+  await expect(put(page)).toBeEnabled();
+  let sorted = () => {};
+  shop.slow = { sorting: new Promise<void>((resolve) => (sorted = resolve)) };
+  shop.answer = { answer: "needs_edit" };
+  await ask(page, "and larger photos");
+  await expect(put(page)).toBeDisabled();
+  await expect(chat(page).getByRole("button", { name: "Discard" })).toBeDisabled();
+  await chat(page).getByRole("button", { name: "New conversation" }).click();
+  const answered = page.waitForResponse(/ai-wishes/);
+  sorted();
+  await answered;
+  await page.waitForTimeout(300);
+  expect(shop.sent, "no full edit starts").toEqual([WISH, WISH]);
+  await expect(chat(page).getByRole("article")).toHaveCount(0);
+  await expect(chat(page).getByRole("textbox", { name: "Your wish" })).toHaveValue(
+    "and larger photos",
+  );
+});
+
 test("a text is published also when the home page did not load", async ({ page }) => {
   const texts = [{ section: "hero", part: "heading", locale: "sk", text: "Leto je tu" }];
   const refuse = { "GET /home": { status: 409, code: "no_live_theme" } };
@@ -237,6 +289,46 @@ test("an earlier conversation opens without the change that waits in this one", 
   await expect.poll(() => starts(shop)).toBe(1);
   expect(shop.bodies[RUN]).toEqual({ prompt: "Larger photos", continues_run_id: id("b", 1) });
 });
+
+for (const [name, late] of [
+  ["a change", buy("#17703e")],
+  ["an edit", { answer: "needs_edit" }],
+  ["no change", { answer: "no_change" }],
+] as const) {
+  test(`${name} for a wish of the conversation before does not land in the open one`, async ({
+    page,
+  }) => {
+    const old = run(1, { created_at: at(-9000), updated_at: at(-9000), status: "discarded" });
+    let sorted = () => {};
+    const shop = await openChat(page, {
+      answer: late,
+      slow: { sorting: new Promise<void>((resolve) => (sorted = resolve)) },
+      runs: [old],
+      versions: [version(12), live()],
+      next: queued,
+    });
+    await ask(page, "Green buy button");
+    await expect.poll(() => shop.sent).toEqual([WISH]);
+    await chat(page).getByRole("button", { name: "Earlier" }).click();
+    await chat(page)
+      .getByRole("button", { name: /^Wish 1/ })
+      .click();
+    const box = chat(page).getByRole("textbox", { name: "Your wish" });
+    await expect(box, "the wish is still there to read").toHaveValue("Green buy button");
+    await expect(chat(page).getByRole("article")).toHaveCount(1);
+    await expect(chat(page).getByText("Looking at what this needs.")).toHaveCount(0);
+    const answered = page.waitForResponse(/ai-wishes/);
+    sorted();
+    await answered;
+    await page.waitForTimeout(300);
+    await expect(chat(page).getByRole("article")).toHaveCount(1);
+    await expect(put(page)).toHaveCount(0);
+    expect(shop.sent).toEqual([WISH]);
+    await ask(page, "Larger photos");
+    await expect.poll(() => starts(shop)).toBe(1);
+    expect(shop.bodies[RUN]).toEqual({ prompt: "Larger photos", continues_run_id: id("b", 1) });
+  });
+}
 
 test("the next wish joins the one that waits, and AI can edit the theme for both instead", async ({
   page,

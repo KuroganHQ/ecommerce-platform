@@ -1,13 +1,13 @@
-import { onCleanup } from "solid-js";
+import { createSignal, onCleanup } from "solid-js";
 import { tenantId } from "./api.ts";
 
 export function usePresence() {
-  let open = true;
-  onCleanup(() => {
-    open = false;
-  });
-  return () => {
-    const shop = tenantId();
-    return () => open && shop === tenantId();
+  const [place, setPlace] = createSignal({});
+  const moveOn = () => setPlace({});
+  onCleanup(moveOn);
+  const presence = () => {
+    const [shop, from] = [tenantId(), place()];
+    return () => place() === from && tenantId() === shop;
   };
+  return Object.assign(presence, { moveOn });
 }
