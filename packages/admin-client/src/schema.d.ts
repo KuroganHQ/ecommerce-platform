@@ -3972,6 +3972,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/v1/themes/presets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The presets of the live theme, with a picture of each (presigned, 5 minutes). */
+        get: operations["list_presets"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/admin/v1/themes/revisions": {
         parameters: {
             query?: never;
@@ -4000,6 +4017,26 @@ export interface paths {
         put?: never;
         /** Forks the default theme into a tenant-owned source revision and queues its build. */
         post: operations["fork"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/themes/revisions/preset": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * A new revision of the live theme with another preset. The shop's own look, texts and code
+         *     changes stay; `left_out` of the revision names those the preset cannot show.
+         */
+        post: operations["switch_preset"];
         delete?: never;
         options?: never;
         head?: never;
@@ -9739,6 +9776,16 @@ export interface components {
              */
             weight_g?: number | null;
         };
+        /**
+         * @description What of the shop's own changes a version does not show. Both come back with the preset they
+         *     were made in.
+         */
+        LeftOut: {
+            /** @description Requests of AI edits to a part that this preset lays out differently. */
+            edits: string[];
+            /** @description Own colours that would be hard to read here, for example `colors.muted`. */
+            look: string[];
+        };
         Legal: {
             privacy_url: string;
             terms_url: string;
@@ -11371,6 +11418,21 @@ export interface components {
             email: string;
             status: components["schemas"]["Status"];
         };
+        /** @description A preset the shop can try. */
+        PresetCard: {
+            /** @description Which shops it is for, in one sentence. */
+            audience: components["schemas"]["BTreeMap"];
+            key: string;
+            /** @description By language of the admin (`cs`, `sk`, `en`). */
+            name: components["schemas"]["BTreeMap"];
+            /** @description Presigned URL, valid for 5 minutes (A21). */
+            picture: string;
+        };
+        /** @description The presets of the live theme. Empty for a theme from before the presets. */
+        PresetGallery: {
+            current?: string | null;
+            items: components["schemas"]["PresetCard"][];
+        };
         Preview: {
             /** @description Those members by the language they asked for. */
             by_locale: {
@@ -12316,6 +12378,8 @@ export interface components {
         RevisionDetail: {
             /** @description The builder's gate report: `pipeline`, `sandbox`, `steps[]`, `failures[]`. */
             checks: Record<string, never>;
+            /** @description What of the shop's own changes this version does not show, after a switch of the preset. */
+            left_out: components["schemas"]["LeftOut"];
             /**
              * @description The sections of the live home page that shoppers would no longer see with this version;
              *     empty until it is built.
@@ -12345,7 +12409,7 @@ export interface components {
             /** @description The revision the shop currently serves. */
             active: boolean;
             artifact_id?: string | null;
-            /** @description `default`, `fork`, `tokens`, `upload`, `reset` or `ai`. */
+            /** @description `default`, `fork`, `tokens`, `upload`, `reset`, `ai` or `preset`. */
             change: string;
             /** Format: date-time */
             created_at: string;
@@ -12362,6 +12426,8 @@ export interface components {
             origin: string;
             /** Format: uuid */
             parent_id?: string | null;
+            /** @description The preset a `preset` revision switched to. */
+            preset?: string | null;
             /** Format: date-time */
             published_at?: string | null;
             /** @description `draft`, `building`, `checking`, `ready`, `failed`, `published` or `superseded`. */
@@ -13149,6 +13215,10 @@ export interface components {
              */
             color: string;
             name: string;
+        };
+        SwitchPreset: {
+            /** @description `key` of a preset in the gallery. */
+            preset: string;
         };
         Synonyms: {
             /**
@@ -17613,7 +17683,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description experiment_not_started, experiment_not_promotable, not_publishable, ai_run_not_accepted, theme_test_running, no_look, home_test_running, hero_test_running */
+            /** @description experiment_not_started, experiment_not_promotable, not_publishable, ai_run_not_accepted, preset_outdated, theme_test_running, no_look, home_test_running, hero_test_running */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -17670,7 +17740,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description experiment_not_draft, experiment_running, theme_revision_not_ready, ai_run_not_accepted, no_look, home_changed */
+            /** @description experiment_not_draft, experiment_running, theme_revision_not_ready, ai_run_not_accepted, preset_outdated, no_look, home_changed */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -24872,6 +24942,28 @@ export interface operations {
             };
         };
     };
+    list_presets: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The tenant to act in; the caller must be a member. */
+                "X-Tenant-Id": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PresetGallery"];
+                };
+            };
+        };
+    };
     list_revisions: {
         parameters: {
             query?: never;
@@ -24915,6 +25007,49 @@ export interface operations {
                 };
             };
             /** @description builds_in_progress | default_source_missing */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    switch_preset: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The tenant to act in; the caller must be a member. */
+                "X-Tenant-Id": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SwitchPreset"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RevisionSummary"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description builds_in_progress | no_presets | preset_in_use */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -25167,7 +25302,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description not_publishable | ai_run_not_accepted */
+            /** @description not_publishable | ai_run_not_accepted | preset_outdated */
             409: {
                 headers: {
                     [name: string]: unknown;

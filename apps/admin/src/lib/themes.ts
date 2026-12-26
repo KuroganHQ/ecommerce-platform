@@ -140,6 +140,20 @@ export function waitingVersion(
     );
 }
 
+export const previousVersion = (items: readonly Revision[]): Revision | undefined =>
+  items
+    .filter((r) => r.status === "superseded")
+    .sort((a, b) => Date.parse(b.status_changed_at) - Date.parse(a.status_changed_at))[0];
+
+export const outdatedPreset = (
+  version: Revision | undefined,
+  live: Revision | undefined,
+  refused?: string,
+): string | undefined =>
+  version?.status === "ready" && (version.parent_id !== live?.id || version.id === refused)
+    ? (version.preset ?? undefined)
+    : undefined;
+
 export function shopOfPreview(url: string): string {
   const { protocol, host } = new URL(url);
   return `${protocol}//${host.replace(/^preview-\d+--/, "")}`;

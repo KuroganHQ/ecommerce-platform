@@ -6391,7 +6391,7 @@
             }
           },
           "409": {
-            "description": "experiment_not_started, experiment_not_promotable, not_publishable, ai_run_not_accepted, theme_test_running, no_look, home_test_running, hero_test_running",
+            "description": "experiment_not_started, experiment_not_promotable, not_publishable, ai_run_not_accepted, preset_outdated, theme_test_running, no_look, home_test_running, hero_test_running",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -6469,7 +6469,7 @@
             }
           },
           "409": {
-            "description": "experiment_not_draft, experiment_running, theme_revision_not_ready, ai_run_not_accepted, no_look, home_changed",
+            "description": "experiment_not_draft, experiment_running, theme_revision_not_ready, ai_run_not_accepted, preset_outdated, no_look, home_changed",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -18205,6 +18205,43 @@
         ]
       }
     },
+    "/admin/v1/themes/presets": {
+      "get": {
+        "tags": [
+          "themes"
+        ],
+        "summary": "The presets of the live theme, with a picture of each (presigned, 5 minutes).",
+        "operationId": "list_presets",
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "The tenant to act in; the caller must be a member.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PresetGallery"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "staff_jwt": []
+          }
+        ]
+      }
+    },
     "/admin/v1/themes/revisions": {
       "get": {
         "tags": [
@@ -18273,6 +18310,72 @@
           },
           "409": {
             "description": "builds_in_progress | default_source_missing",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "staff_jwt": []
+          }
+        ]
+      }
+    },
+    "/admin/v1/themes/revisions/preset": {
+      "post": {
+        "tags": [
+          "themes"
+        ],
+        "summary": "A new revision of the live theme with another preset. The shop's own look, texts and code\nchanges stay; `left_out` of the revision names those the preset cannot show.",
+        "operationId": "switch_preset",
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "The tenant to act in; the caller must be a member.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SwitchPreset"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RevisionSummary"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "builds_in_progress | no_presets | preset_in_use",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -18667,7 +18770,7 @@
             }
           },
           "409": {
-            "description": "not_publishable | ai_run_not_accepted",
+            "description": "not_publishable | ai_run_not_accepted | preset_outdated",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -40427,6 +40530,30 @@
         },
         "additionalProperties": false
       },
+      "LeftOut": {
+        "type": "object",
+        "description": "What of the shop's own changes a version does not show. Both come back with the preset they\nwere made in.",
+        "required": [
+          "edits",
+          "look"
+        ],
+        "properties": {
+          "edits": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Requests of AI edits to a part that this preset lays out differently."
+          },
+          "look": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Own colours that would be hard to read here, for example `colors.muted`."
+          }
+        }
+      },
       "Legal": {
         "type": "object",
         "required": [
@@ -45386,6 +45513,54 @@
           }
         }
       },
+      "PresetCard": {
+        "type": "object",
+        "description": "A preset the shop can try.",
+        "required": [
+          "key",
+          "name",
+          "audience",
+          "picture"
+        ],
+        "properties": {
+          "audience": {
+            "$ref": "#/components/schemas/BTreeMap",
+            "description": "Which shops it is for, in one sentence."
+          },
+          "key": {
+            "type": "string"
+          },
+          "name": {
+            "$ref": "#/components/schemas/BTreeMap",
+            "description": "By language of the admin (`cs`, `sk`, `en`)."
+          },
+          "picture": {
+            "type": "string",
+            "description": "Presigned URL, valid for 5 minutes (A21)."
+          }
+        }
+      },
+      "PresetGallery": {
+        "type": "object",
+        "description": "The presets of the live theme. Empty for a theme from before the presets.",
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "current": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PresetCard"
+            }
+          }
+        }
+      },
       "Preview": {
         "type": "object",
         "required": [
@@ -48262,12 +48437,17 @@
           "revision",
           "checks",
           "screenshots",
-          "lost_sections"
+          "lost_sections",
+          "left_out"
         ],
         "properties": {
           "checks": {
             "type": "object",
             "description": "The builder's gate report: `pipeline`, `sandbox`, `steps[]`, `failures[]`."
+          },
+          "left_out": {
+            "$ref": "#/components/schemas/LeftOut",
+            "description": "What of the shop's own changes this version does not show, after a switch of the preset."
           },
           "lost_sections": {
             "type": "array",
@@ -48367,7 +48547,7 @@
           },
           "change": {
             "type": "string",
-            "description": "`default`, `fork`, `tokens`, `upload`, `reset` or `ai`."
+            "description": "`default`, `fork`, `tokens`, `upload`, `reset`, `ai` or `preset`."
           },
           "created_at": {
             "type": "string",
@@ -48405,6 +48585,13 @@
               "null"
             ],
             "format": "uuid"
+          },
+          "preset": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The preset a `preset` revision switched to."
           },
           "published_at": {
             "type": [
@@ -50754,6 +50941,19 @@
             "type": "string"
           }
         }
+      },
+      "SwitchPreset": {
+        "type": "object",
+        "required": [
+          "preset"
+        ],
+        "properties": {
+          "preset": {
+            "type": "string",
+            "description": "`key` of a preset in the gallery."
+          }
+        },
+        "additionalProperties": false
       },
       "Synonyms": {
         "type": "object",

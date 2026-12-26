@@ -1713,6 +1713,24 @@ export const en = {
       upload: "Uploaded file",
       reset: "Back to the standard theme",
       ai: "Change with AI",
+      preset: "Another theme",
+    },
+    presets: {
+      title: "Choose another theme",
+      lead: "Your texts, products, pictures and menus stay, and so do the colours and fonts you set yourself.",
+      current: "Your theme",
+      try: "Try with my products",
+      tryNamed: "{{ name }}: try with my products",
+      back: "Go back to the previous theme",
+      quoted: "“{{ text }}”",
+      outdatedTitle: "Version {{ number }} is out of date",
+      outdated:
+        "The look of your shop changed after we prepared it. Publishing it would undo that change. We will prepare it again from what your shop has now.",
+      again: "Prepare again",
+      leftEdits:
+        "This theme does not show these changes: {{ edits }}. They come back when you go back to the previous theme.",
+      leftLook:
+        "These colours of yours would be hard to read in it, so it uses its own: {{ values }}.",
     },
     stepStatuses: { passed: "Passed", failed: "Did not pass", skipped: "Not needed" },
     ai: {
@@ -2330,6 +2348,10 @@ export const en = {
     base_not_validated: "Only a revision that passed the checks can be the base of this change.",
     builds_in_progress: "Three theme builds are still running. Wait until one finishes.",
     default_source_missing: "The default theme is not available yet.",
+    no_presets: "Your theme is older than this selection. Go back to the standard theme first.",
+    preset_outdated:
+      "This version was prepared from an older state of your shop, and publishing it would undo newer changes. Prepare it again on the Theme page.",
+    preset_in_use: "Your shop already uses this theme.",
     not_publishable: "Only revisions that passed every check can be published.",
     not_built: "This revision has no build to preview.",
     no_domain: "The shop has no verified domain to preview on.",

@@ -1,0 +1,34 @@
+---
+import type { ShopModel } from "@platform/storefront-sdk/types";
+import { i18n } from "../../lib/i18n";
+import type { Filters } from "../../lib/listing";
+import Icon from "../Icon.astro";
+
+interface Props {
+  filters: Filters;
+  shop: ShopModel;
+}
+const { filters, shop } = Astro.props;
+const { t } = i18n(shop);
+const { selected, clearHref } = filters;
+---
+
+{
+  selected.length > 0 && (
+    <div class="mb-6 flex flex-wrap items-center gap-2">
+      <h2 class="sr-only">{t("listing.active_filters")}</h2>
+      <ul class="contents">
+        {selected.map((v) => (
+          <li>
+            <a href={v.href} class="inline-flex min-h-11 items-center gap-1.5 rounded-full bg-foreground pr-3 pl-4 text-sm font-medium text-card hover:bg-panel-raised">
+              <span class="sr-only">{t("listing.remove_filter", { label: `${v.facet} ${v.label}` })}</span>
+              <span aria-hidden="true">{v.facet}: {v.label}</span>
+              <Icon name="close" class="size-3.5" />
+            </a>
+          </li>
+        ))}
+      </ul>
+      <a href={clearHref} class="ml-1 inline-flex min-h-11 items-center text-sm font-semibold underline underline-offset-4">{t("listing.clear")}</a>
+    </div>
+  )
+}

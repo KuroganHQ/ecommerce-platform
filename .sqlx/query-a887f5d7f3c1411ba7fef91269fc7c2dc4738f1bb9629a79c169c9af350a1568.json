@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT r.made_from_look IS DISTINCT FROM\n                      (SELECT max(number) FROM theme_looks WHERE revision_id = r.parent_id)\n                  AS \"changed!\"\n           FROM theme_revisions r WHERE r.id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "changed!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "a887f5d7f3c1411ba7fef91269fc7c2dc4738f1bb9629a79c169c9af350a1568"
+}

@@ -1,0 +1,168 @@
+# Decision record: theme presets (SHOP-260)
+
+Status: accepted. Parent: SHOP-254. Builds on `theme-builder-sandbox.md` (versions, checks, previews),
+`ai-theme-editing.md` (AI edits) and `themes/conversion/README.md` (the theme contract).
+Code: `themes/conversion/src/{theme,variants}`, `packages/theme-kit/src/presets.ts`,
+`crates/commerce/src/themes/presets.rs`, `apps/admin/src/components/theme/PresetGallery.tsx`.
+
+A merchant can switch the storefront between ready-made themes and back without losing anything.
+There is one theme codebase. A preset is a set of tokens plus one layout variant for each of five parts.
+
+## 1. What real shops do
+
+Nine Mobbin searches on 2026-12-26: fashion and electronics home, category and product pages, on web and
+phone. What carries the sale, and what we take from it:
+
+| Pattern | Seen at | Used in |
+|---|---|---|
+| One photo fills the first screen, the shop's name sits in the middle, the menu is quiet | [Gentle Monster, home](https://mobbin.com/screens/158b3b45-276f-412f-9182-bf6b6289d38f), [Nike, campaign](https://mobbin.com/screens/981d41c8-811a-406d-8947-11c16373ffd3) | header `centered`, home `editorial` |
+| Filters open above the grid, so the photos keep the full width | [Gentle Monster, filter](https://mobbin.com/screens/9fb95562-5c99-419e-970f-77369bfe3b0f), [Klook, chips](https://mobbin.com/screens/f9b2baaf-30b5-4c8b-8531-848ad258a7e0) | listing `wide` |
+| Filters stay open beside the grid, with the number of results next to the title | [Nike, best sellers](https://mobbin.com/screens/dde5a114-e063-4b49-ac3c-9f7f49bd3c09) | listing `sidebar`, `dense` |
+| Name and price only under a photo; stock is mentioned when something is wrong with it | [Gentle Monster, grid](https://mobbin.com/screens/7f09f861-aa28-4c5b-b1dc-f5ebe6021081) | card `quiet` |
+| Photos as large as the phone, one thin bar with the button and the price under them | [Zara, product](https://mobbin.com/screens/540aa042-9d7c-4bf6-b221-f4307315d546) | gallery `stack` |
+| Upright thumbnails left of the photo, the choice of variant right of it | [Nike, product](https://mobbin.com/screens/f8fc32d2-b573-4a73-bedd-a730eff52e58) | gallery `rail` |
+| Three columns: photo, facts, and a box with the price, delivery date and button. Rating under the name | [Amazon, product](https://mobbin.com/screens/fc20d04c-8ce2-4705-8e4e-2be4d26eb00b) | gallery `rail` |
+| A long table of parameters with a line under each row | [Amazon, details](https://mobbin.com/screens/f08b92de-9e6a-4be0-8434-164d51a619fa) | gallery `rail` |
+| Search takes the width of the header; on a phone it has its own row | [Amazon, home](https://mobbin.com/screens/fb53cc4c-f068-43c8-924f-e330fa566531), [Amazon, phone](https://mobbin.com/screens/e2c7635a-1ddc-484a-9ddd-4de230ba57cc) | header `search` |
+| Results as rows on a phone: small photo left, name, rating and price right | [Yami](https://mobbin.com/screens/eca68e81-d652-4659-a0f7-f79f23ae2ec6), [eBay in Klarna](https://mobbin.com/screens/29b53ce2-dd12-4a4f-96fc-cf7054af006d) | card `facts`, listing `dense` |
+| Price and button stay at the bottom of the phone, whatever the page shows | [talabat](https://mobbin.com/screens/8233702d-f7e2-4355-ab33-52c888cb3fba), [Swiggy](https://mobbin.com/screens/a60bc9d8-d2bb-4d3f-ac49-b8cc7ca2a64d) | every preset |
+
+Not taken: countdowns, "bought recently", sponsored rows, and anything that needs a fact the shop did not
+give. No name, logo, photo or text of these shops is used.
+
+## 2. How a switch works
+
+```text
+src/theme/presets.json   the list: key, name, for whom, variants, style, tokens
+src/theme/active.json    the chosen one: preset, variants, style, overrides
+theme.tokens.json        the colours, fonts and corners in use
+src/variants/<part>/     header · card · gallery · home · listing
+public/presets/<key>.webp   the picture in the admin
+
+admin ─ POST /admin/v1/themes/revisions/preset {preset} ─► the LIVE version's source
+        + the preset's variants + its tokens under the shop's own values
+        ─► a normal version (change = preset) ─► build, checks, preview ─► publish ─► rollback
+```
+
+- **The shop's source is changed, not replaced.** Everything the AI or an upload changed stays in it.
+  Texts, home sections, menus and products are not part of a theme, so a switch cannot touch them.
+- **The build reads the chosen values only.** `lib/theme.ts` imports `active.json`; the list never
+  reaches a page. The component of a part picks its variant while the page is rendered, so islands of
+  other variants are not loaded. The stylesheet is made without the files of the other variants and
+  the fonts the look does not name (`packages/theme-kit/src/vite.ts`): 11 kB (gzip) for Základ, 13 kB
+  with the classes of all three themes, and more with every theme to come.
+- **Layout belongs in the variant file.** Classes that only one layout needs in a shared component
+  would be in every theme's stylesheet, so the variant passes them in (`FacetLook`, the listing's grid).
+- **Own colours, fonts and corners** are the values that differ from the preset's. They are kept by name
+  in `overrides`, so a value that equals the next preset's by chance is still the shop's on the way back.
+  A merchant who sets a value to the preset's own chose the preset's: the older own value is gone.
+- **An own colour that would be hard to read** beside the new ones (the same pairs as the look editor
+  checks) is not used in that version. The admin names it before publishing, and it returns with the old
+  preset, unless the merchant chose another colour in its place since. `left_out` in `active.json` keeps
+  the difference between "did not fit" and "was set back".
+- **An AI edit that the new theme cannot show** touched a variant that the preset does not use, for
+  example a phone number in the `bar` header. The admin names the request before publishing. The code
+  stays. Its functional check is kept as `<name>.spec.ts.off`, because it would fail, and runs again when
+  the variant is back. Edits of shared files need nothing: their checks run as always and still have to
+  pass. The requests of one conversation are told apart by the versions between them. Without one of
+  those, every request of the conversation is named.
+- **A preset is made from the version that was live then.** When something else was published since, its
+  first publishing is refused (`preset_outdated`), also as the winner of an A/B test, and the admin offers
+  to prepare it again from the live version. A version that was live before can always come back.
+- **Going back** is one step twice over: publish the previous version again, or choose the old preset.
+- **"Go back to the standard theme"** takes the latest default source with its own preset and only the
+  values the shop chose itself.
+- A shop that publishes a preset has its own version and stops following new default themes, like after
+  any other change of its theme (A30). Going back to a default version follows them again.
+- A theme from before the presets has no `presets.json`, so its gallery is not shown and its own files
+  under `src/theme/` are left alone.
+
+Known limits:
+
+- A request that changed both a part the preset hides and one it shows has its checks parked together.
+- Two AI edits that name their check file the same, one made before a switch and one after it, share it:
+  the later file wins on the way back.
+
+The AI editor sees only the variants in use: the file list leaves out the others, the gallery's pictures
+and the two files in `src/theme/`, which it cannot write.
+
+## 3. The ten presets
+
+The first three rows exist. The others are the plan; each is a combination of the same variants.
+
+| Preset | For | Header | Card | Gallery | Home | Listing | Colours and corners | Font |
+|---|---|---|---|---|---|---|---|---|
+| Základ | any shop | bar | price | strip | panels | sidebar | white, ink, cobalt button; soft | Figtree |
+| Ateliér | fashion, accessories, home | centered | quiet | stack | editorial | wide | white, mist, bottle green; square | Atelier Display, text in the system font |
+| Dielňa | tools, electronics, parts | search | facts | rail | shelves | dense | light grey, petrol, signal yellow button; 4 px | Sofia Sans Semi Condensed |
+| Rosa | cosmetics, health | centered | quiet | strip | panels | sidebar | blush, raspberry; very round | a soft serif, text in the system font |
+| Trh | food, drinks | search | price | strip | shelves | sidebar | warm white, leaf green; round | Bricolage Grotesque |
+| Volt | electronics, gaming | search | facts | rail | panels | dense | dark ground, ice blue button; 8 px | Sora |
+| Drevo | furniture, home | centered | quiet | stack | panels | wide | birch, walnut; 2 px | Hanken Grotesk |
+| Štart | sport, outdoor | bar | price | stack | editorial | wide | white, black, flame; square | Archivo, wide |
+| Škôlka | children, toys | bar | price | strip | shelves | sidebar | sky, sun yellow; very round | Baloo 2 |
+| Klenot | jewellery, gifts | centered | quiet | rail | editorial | wide | pine, champagne; square | Cormorant Garamond |
+
+Volt and Klenot in the gallery draft are dark. The theme can be: text on dark chrome uses `card`, which a
+dark theme turns dark, so the first dark preset needs one more token for it (20 places in the footer and
+the menu sheet).
+
+### Ateliér: the photo leads
+
+For fashion, accessories and things for the home, where the photo sells.
+
+- **First screen.** The shop's name in the middle, icons beside it, one promise in a thin green line
+  above. Phone: the photo from edge to edge, the text under it. Computer: two halves, photo left.
+- **Picture and text.** The same halves as the first screen, the photo on the side the shop chose.
+- **Listing.** Photos 3:4 with a hairline between them, no sidebar. Filters open above the grid.
+- **Card.** Name, price, colours. Stock only when it is low or gone. The reduction, the old price and the
+  30-day lowest price stay.
+- **Product.** All photos under each other on a computer, a swipe strip from edge to edge on a phone. The
+  price, choice and button keep their place while the photos pass. Choosing a colour brings its photo first.
+- **Colours.** `#ffffff` ground, `#eceeea` photo mat, `#16201b` text, `#1f5140` money button, `#a92c22`
+  reduction. Corners 0.
+- **Type.** Atelier Display (Marcellus, renamed because a subset may not keep a reserved name) for
+  headings and the shop's name. Text and prices use the font of the device.
+
+### Dielňa: the facts lead
+
+For tools, parts and electronics, where people compare.
+
+- **First screen.** Search across the header, on a phone in its own row. A low banner, so categories and
+  products are on the first screen. In a section with a picture the text comes first on a phone.
+- **Listing.** Every filter open in a narrow sidebar, four products in a row. On a phone rows: photo left,
+  name, stock and price right.
+- **Card.** A bordered box, square photo, name, brand, stock, price on one line across the row.
+- **Product.** Photo with upright thumbnails, then the name with rating and the main parameters, then a
+  box with price, delivery and button. On a phone the name and rating come before the photo.
+- **Colours.** `#f1f3f4` ground, white boxes, `#0f3a4b` petrol chrome, `#ffc21a` button with a black
+  label, `#bd1f1f` reduction. Corners 3 to 8 px.
+- **Type.** Sofia Sans Semi Condensed, one variable file without its kerning table (22 kB), so long names
+  and parameters fit.
+
+## 4. Adding a preset
+
+1. A new entry in `src/theme/presets.json`: texts in cs, sk and en, five variants, `style`, tokens.
+2. A font, if it needs one: `scripts/theme-font.py` makes the woff2 and prints its CSS for
+   `styles/fonts.css`, which the checkout loads too; the file goes into `lib/fonts.ts`. The script checks
+   the open licence, the reserved name, and the Czech and Slovak letters.
+3. A picture: `scripts/theme-picture.mjs <key> <shop url>`, taken from a shop that shows the preset.
+4. A new variant only when no existing one fits: a file in `src/variants/<part>/`, its name in
+   `lib/theme.ts` and in the component of the part, its slot widths in `lib/images.ts`.
+
+**Speed of a new home layout.** A version is measured on a home page with every section at its limits
+(`theme-builder-sandbox.md` §3), where each photo weighs 59 kB. Measured there on 2026-12-26:
+
+- One web font per preset. Ateliér with a second one (Figtree for text) had an LCP of 1952 ms, without it 1804.
+- Chrome fetches lazy photos down to about 3000 px below the screen, and each one costs up to 150 ms. A
+  compact layout brings more of them close: Dielňa began at 2103 ms with five and now has four.
+
+| Home page, sections at their limits | LCP (median, limit 2000) |
+|---|---|
+| Základ, before and after this change | 1802 ms |
+| Ateliér | 1653 ms |
+| Dielňa | 1803 ms (1354 to 1804 over 8 runs) |
+
+No API, admin, database or checkout change. `theme-kit lint` refuses a preset without its variant, picture
+or text; a Rust test checks the contrast of every entry; `theme-kit preset <dir> <key>` chooses one for a
+local build and `scripts/theme-gates.sh`.

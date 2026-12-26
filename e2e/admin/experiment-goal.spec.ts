@@ -455,6 +455,68 @@ test("a version made for a test that was live before can be brought back", async
   await expect(page.getByRole("dialog", { name: "Go back to version 2?" })).toBeVisible();
 });
 
+const tried = (more: Json = {}) =>
+  version(2, { change: "preset", preset: "atelier", parent_id: live.id, ...more });
+
+test("a theme tried before the shop changed is prepared again, not published", async ({ page }) => {
+  const now = version(3, { change: "upload", status: "published", active: true });
+  const shop = await admin(page, {
+    versions: [now, tried(), version(1, { status: "superseded" })],
+  });
+  shop.answer = async (path) => {
+    if (path !== "POST /admin/v1/themes/revisions/preset") return undefined;
+    const again = tried({ id: id("a", 4), number: 4, status: "building", parent_id: now.id });
+    shop.versions = [again, ...shop.versions];
+    return { status: 201, json: again };
+  };
+  await page.goto("/themes");
+  await main(page).getByText("Show all versions (3)").click();
+  await page.getByRole("button", { name: "Actions: Version 2" }).click();
+  await page.getByRole("menuitem", { name: "Publish" }).click();
+  const dialog = page.getByRole("dialog", { name: "Version 2 is out of date" });
+  await expect(dialog).toContainText("Publishing it would undo that change.");
+  await dialog.getByRole("button", { name: "Prepare again" }).click();
+  await expect(main(page).getByText("Version 4 is being checked")).toBeVisible();
+  expect(shop.sent).toEqual([
+    { path: "/admin/v1/themes/revisions/preset", shop: DEMO, body: { preset: "atelier" } },
+  ]);
+});
+
+test("the winner of a theme test names what of the shop it does not show", async ({ page }) => {
+  const running = { ...prepared, status: "running", started_at: at(-60) };
+  const shop = await admin(page, { versions: [tried(), live], experiments: [running] });
+  const left_out = { edits: ["Phone in the header"], look: ["colors.foreground"] };
+  shop.answer = async (path) => {
+    if (path === `GET /admin/v1/themes/revisions/${id("a", 2)}`)
+      return {
+        status: 200,
+        json: {
+          revision: tried(),
+          checks: {},
+          tokens: null,
+          screenshots: [],
+          lost_sections: [],
+          left_out,
+        },
+      };
+    if (!path.endsWith("/promote")) return undefined;
+    return {
+      status: 409,
+      json: { type: "about:blank", title: "Conflict", status: 409, code: "preset_outdated" },
+    };
+  };
+  await page.goto(`/experiments/${running.id}`);
+  await button(page, "Publish version 2 for everyone").click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toContainText(
+    "This theme does not show these changes: “Phone in the header”.",
+  );
+  await expect(dialog).toContainText("These colours of yours would be hard to read in it");
+  await dialog.getByRole("button", { name: "Publish version 2 for everyone" }).click();
+  const refused = main(page).getByRole("alert").filter({ hasText: "Prepare it again" });
+  await expect(refused.getByRole("link")).toHaveAttribute("href", "/themes");
+});
+
 const leave = {
   "another shop": async (page: Page) => {
     await page.getByRole("button", { name: /^Shop: / }).click();
