@@ -43,9 +43,13 @@ const CZ_IBAN: &str = "CZ6508000000192000145399";
 const SK_IBAN: &str = "SK9611000000002918599669";
 
 fn stripe_client() -> Stripe {
+    stripe_in(StripeMode::Simulator)
+}
+
+fn stripe_in(mode: StripeMode) -> Stripe {
     Stripe::new(
         &StripeConfig {
-            mode: StripeMode::Simulator,
+            mode,
             api_url: std::env::var("STRIPE_MOCK_URL")
                 .unwrap_or_else(|_| "http://localhost:12111".into())
                 .parse()
@@ -1227,6 +1231,63 @@ async fn deliver(runtime: &PgPool, raw: &[u8]) -> Option<Processed> {
             .await
             .unwrap(),
     )
+}
+
+async fn first_steps_left(runtime: &PgPool, tenant: Uuid, mode: StripeMode) -> usize {
+    let payments = Payments {
+        stripe: Some(stripe_in(mode)),
+        ..Payments::default()
+    };
+    let domains = platform::config::DomainConfig::from_env(platform::config::AppEnv::Dev).unwrap();
+    let mut tx = tenant_tx(runtime, tenant).await.unwrap();
+    commerce::todo::todo(&mut tx, &payments, &domains, &PublicUrls::default())
+        .await
+        .unwrap()
+        .first_steps
+        .len()
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn an_order_is_real_by_the_mode_it_was_paid_in_and_not_by_the_mode_of_today(db: PgPool) {
+    let runtime = testkit::runtime_pool(&db, 4).await;
+    let s = setup(&runtime, "stripe-mode").await;
+    let t = s.shop.tenant;
+    let paid = async |pi: &str, live: bool| {
+        let a = place(&runtime, &s, M::Cz, MethodKind::Stripe).await;
+        let amount = total(&runtime, t, a.order_id).await;
+        let mut tx = tenant_tx(&runtime, t).await.unwrap();
+        sqlx::query("UPDATE payment_attempts SET provider_ref = $2 WHERE id = $1")
+            .bind(a.attempt_id)
+            .bind(pi)
+            .execute(&mut *tx)
+            .await
+            .unwrap();
+        sqlx::query("UPDATE stripe_accounts SET livemode = $1")
+            .bind(live)
+            .execute(&mut *tx)
+            .await
+            .unwrap();
+        tx.commit().await.unwrap();
+        let object = intent(pi, a.attempt_id, amount, "czk");
+        let (id, kind) = (format!("evt_{pi}"), "payment_intent.succeeded");
+        let told = deliver(&runtime, &event(&id, kind, &s.account, live, object)).await;
+        assert!(matches!(told, Some(Processed::Applied(_))), "{told:?}");
+    };
+
+    paid("pi_trial", false).await;
+    assert_ne!(first_steps_left(&runtime, t, StripeMode::Test).await, 0);
+    assert_ne!(
+        first_steps_left(&runtime, t, StripeMode::Live).await,
+        0,
+        "the switch to live makes no test order real"
+    );
+    paid("pi_money", true).await;
+    assert_eq!(first_steps_left(&runtime, t, StripeMode::Live).await, 0);
+    assert_eq!(
+        first_steps_left(&runtime, t, StripeMode::Test).await,
+        0,
+        "nor does the way back make a real one a test"
+    );
 }
 
 #[sqlx::test(migrations = "../../migrations")]

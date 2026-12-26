@@ -9364,6 +9364,8 @@ export interface components {
              * @description The product the gap is about.
              */
             product_id?: string | null;
+            /** @description Test order: the address of a market where an order goes through. */
+            shop_url?: string | null;
         };
         FlowClock: {
             /** Format: date-time */
@@ -13622,7 +13624,7 @@ export interface components {
          * @description The first thing a step still lacks.
          * @enum {string}
          */
-        StepGap: "price_list" | "product" | "product_draft" | "product_not_for_sale" | "manufacturer" | "payment" | "payment_test_only" | "cash_without_delivery" | "delivery" | "carrier_off" | "company" | "tax" | "legal_pages" | "legal_pages_draft" | "logo" | "look" | "domain" | "domain_waiting" | "test_order";
+        StepGap: "price_list" | "product" | "product_draft" | "product_not_for_sale" | "manufacturer" | "payment" | "payment_test_only" | "cash_without_delivery" | "delivery" | "carrier_off" | "delivery_elsewhere" | "delivery_too_heavy" | "company" | "tax" | "legal_pages" | "legal_pages_draft" | "logo" | "look" | "domain" | "domain_waiting" | "test_order";
         /** @enum {string} */
         StepKind: "product" | "payment" | "delivery" | "company" | "legal_pages" | "brand" | "domain" | "test_order";
         StepMarket: {
@@ -13966,7 +13968,8 @@ export interface components {
         Todo: {
             /**
              * @description What the shop still needs before its first order, in the order to do it. Empty once it has a
-             *     real order: one placed with a method that takes real money, whatever became of it.
+             *     real order, whatever became of it: one placed with cash on delivery or a bank transfer, or one
+             *     paid online while the provider moved real money.
              */
             first_steps: components["schemas"]["FirstStep"][];
             /**

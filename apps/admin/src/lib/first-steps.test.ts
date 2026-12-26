@@ -47,13 +47,13 @@ describe("the first steps of a shop", () => {
   it("goes on with the recommended rest once the shop can sell", () => {
     const steps = [
       ...done(EMPTY, ...REQUIRED, "brand"),
-      step("test_order", "recommended", "test_order"),
+      step("test_order", "recommended", "test_order", { shop_url: "https://sk.shop.example" }),
     ];
-    const { canSell, recommended, next } = plan(steps, as("owner"), "https://shop.example");
+    const { canSell, recommended, next, shopUrl } = plan(steps, as("owner"));
     expect(canSell).toBe(true);
+    expect(shopUrl).toBe("https://sk.shop.example");
     expect(next?.kind).toBe("domain");
-    expect(recommended.at(-1)?.href).toBe("https://shop.example");
-    expect(plan(steps, as("owner")).recommended.map((s) => s.kind)).toEqual(["brand", "domain"]);
+    expect(recommended.at(-1)?.href).toBe("https://sk.shop.example");
   });
 
   it("leads to the very place where the gap is closed", () => {
@@ -70,6 +70,8 @@ describe("the first steps of a shop", () => {
     expect(place("cash_without_delivery", { market })).toBe("/settings/shipping?market=m1");
     expect(place("delivery")).toBe("/settings/shipping");
     expect(place("carrier_off")).toBe("/settings/modules");
+    expect(place("delivery_elsewhere", { market })).toBe("/settings/shipping?market=m1");
+    expect(place("delivery_too_heavy", { market })).toBe("/settings/shipping?market=m1");
     expect(place("company")).toBe("/content/legal#legal-entity");
     expect(place("tax")).toBe("/settings/tax");
     expect(place("legal_pages")).toBe("/content/legal#legal-pages");

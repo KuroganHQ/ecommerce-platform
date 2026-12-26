@@ -16,7 +16,7 @@ use crate::carriers::CarrierKind;
 use crate::catalog::{I18n, check_i18n};
 use crate::invoicing::prague;
 use crate::markets::invalid;
-use crate::modules::accounts;
+use crate::modules::{ModuleKind, accounts};
 use crate::money::Currency;
 use crate::storefront::MarketCtx;
 use crate::storefront::product::{DeliveryEstimate, add_business_days};
@@ -232,6 +232,30 @@ pub struct ShippingMethod {
 }
 
 impl ShippingMethod {
+    pub(crate) fn carrier_is_on(&self, on: &[ModuleKind]) -> bool {
+        CarrierKind::of(self.carrier).is_none_or(|c| on.contains(&c.into()))
+    }
+
+    pub(crate) fn is_offered(
+        &self,
+        on: &[ModuleKind],
+        currency: Currency,
+        country: Option<&str>,
+    ) -> bool {
+        self.active
+            && self.carrier_is_on(on)
+            && CarrierKind::of(self.carrier)
+                .is_none_or(|c| c.sells_in(currency) && country.is_none_or(|to| c.delivers_to(to)))
+    }
+
+    pub(crate) fn with_cash_in(mut self, currency: Currency, country: Option<&str>) -> Self {
+        self.cod_allowed &= country.is_none_or(|to| {
+            CarrierKind::of(self.carrier)
+                .is_none_or(|carrier| carrier.collects(to, currency.code()))
+        });
+        self
+    }
+
     /// The shipping price for goods worth `goods_minor` (after the coupon) weighing
     /// `weight_g`; `None` when the cart is too heavy for every tier.
     pub fn quote(&self, goods_minor: i64, weight_g: i64) -> Option<i64> {
@@ -440,27 +464,11 @@ pub async fn offered(
     market: &MarketCtx,
     country: Option<&str>,
 ) -> Result<Vec<ShippingMethod>, Error> {
-    offered_in(tx, market.id, market.currency, country).await
-}
-
-pub(crate) async fn offered_in(
-    tx: &mut TenantTx,
-    market: Uuid,
-    currency: Currency,
-    country: Option<&str>,
-) -> Result<Vec<ShippingMethod>, Error> {
     let on = accounts::enabled(tx).await?;
-    Ok(list(tx, Some(market))
+    Ok(list(tx, Some(market.id))
         .await?
         .into_iter()
-        .filter(|m| {
-            m.active
-                && CarrierKind::of(m.carrier).is_none_or(|c| {
-                    on.contains(&c.into())
-                        && c.sells_in(currency)
-                        && country.is_none_or(|to| c.delivers_to(to))
-                })
-        })
+        .filter(|m| m.is_offered(&on, market.currency, country))
         .collect())
 }
 

@@ -3,7 +3,6 @@ import { A } from "@solidjs/router";
 import { For, type JSX, Match, Show, Switch } from "solid-js";
 import { t } from "../../i18n/index.ts";
 import type { OpenStep, PlannedStep, plan } from "../../lib/first-steps.ts";
-import { useMarkets } from "../../lib/queries.ts";
 import { TurnBlock } from "./TurnBlock.tsx";
 
 type Plan = ReturnType<typeof plan>;
@@ -16,7 +15,7 @@ export function FirstSteps(props: { plan: Plan }) {
   });
   return (
     <>
-      <Show when={!props.plan.canSell} fallback={<CanSell />}>
+      <Show when={!props.plan.canSell} fallback={<CanSell shopUrl={props.plan.shopUrl} />}>
         <TurnBlock
           id="first-steps"
           title={t("firstSteps.title")}
@@ -43,14 +42,13 @@ export function FirstSteps(props: { plan: Plan }) {
   );
 }
 
-function CanSell() {
-  const markets = useMarkets();
+function CanSell(props: { shopUrl: Plan["shopUrl"] }) {
   return (
     <Card>
       <div class="flex flex-wrap items-center gap-x-4 gap-y-3">
         <Icon name="check-circle" size={24} class="shrink-0 text-success-600" />
         <p class="min-w-0 flex-1 basis-60 font-semibold text-heading">{t("firstSteps.canSell")}</p>
-        <Show when={markets.data?.shop_url}>
+        <Show when={props.shopUrl}>
           {(address) => (
             <a
               href={address()}

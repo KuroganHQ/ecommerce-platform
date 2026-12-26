@@ -31,6 +31,8 @@ const PLACE: Record<Exclude<Gap, "test_order">, (step: Step) => string> = {
   cash_without_delivery: (step) => inMarket("/settings/shipping", step),
   delivery: (step) => inMarket("/settings/shipping", step),
   carrier_off: () => "/settings/modules",
+  delivery_elsewhere: (step) => inMarket("/settings/shipping", step),
+  delivery_too_heavy: (step) => inMarket("/settings/shipping", step),
   company: () => "/content/legal#legal-entity",
   tax: () => "/settings/tax",
   legal_pages: () => "/content/legal#legal-pages",
@@ -47,17 +49,18 @@ export type PlannedStep = Pick<Step, "kind" | "need"> & {
 
 export type OpenStep = Extract<PlannedStep, { done: false }>;
 
-export function plan(steps: readonly Step[], access: Access, shopUrl?: string | null) {
+export function plan(steps: readonly Step[], access: Access) {
   const planned = steps.flatMap((step): PlannedStep[] => {
     const { kind, need, gap, market } = step;
     if (!hasRole(access.role, gap === "price_list" ? "admin" : DOES[kind])) return [];
     if (!gap) return [{ kind, need, done: true }];
-    const href = gap === "test_order" ? shopUrl : PLACE[gap](step);
+    const href = gap === "test_order" ? step.shop_url : PLACE[gap](step);
     return href ? [{ kind, need, done: false, gap, href, market: market?.name }] : [];
   });
   const required = planned.filter((s) => s.need !== "recommended");
   const recommended = planned.filter((s) => s.need === "recommended");
   const canSell = steps.every((s) => s.need === "recommended" || !s.gap);
   const next = (canSell ? recommended : required).find((s): s is OpenStep => !s.done);
-  return { canSell, required, recommended, next };
+  const shopUrl = steps.find((s) => s.kind === "test_order")?.shop_url;
+  return { canSell, required, recommended, next, shopUrl };
 }

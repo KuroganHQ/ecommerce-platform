@@ -39555,6 +39555,13 @@
             ],
             "format": "uuid",
             "description": "The product the gap is about."
+          },
+          "shop_url": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Test order: the address of a market where an order goes through."
           }
         }
       },
@@ -52498,6 +52505,8 @@
           "cash_without_delivery",
           "delivery",
           "carrier_off",
+          "delivery_elsewhere",
+          "delivery_too_heavy",
           "company",
           "tax",
           "legal_pages",
@@ -53542,7 +53551,7 @@
             "items": {
               "$ref": "#/components/schemas/FirstStep"
             },
-            "description": "What the shop still needs before its first order, in the order to do it. Empty once it has a\nreal order: one placed with a method that takes real money, whatever became of it."
+            "description": "What the shop still needs before its first order, in the order to do it. Empty once it has a\nreal order, whatever became of it: one placed with cash on delivery or a bank transfer, or one\npaid online while the provider moved real money."
           },
           "next_refund_due_at": {
             "type": [

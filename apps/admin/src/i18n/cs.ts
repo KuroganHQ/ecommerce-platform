@@ -2891,9 +2891,13 @@ export const cs: Dictionary = {
       payment_test_only:
         "Zapnutá je jen zkušební platba, z té vám peníze nepřijdou. Přidejte skutečnou.",
       cash_without_delivery:
-        "Dobírku máte zapnutou, ale žádná doprava ji nenabízí. Povolte ji u dopravy.",
+        "Dobírku máte zapnutou, ale žádná z vašich doprav tu peníze nevybere. Povolte ji u dopravy, nebo přidejte osobní odběr.",
       delivery: "Přidejte aspoň jeden způsob dopravy a jeho cenu. Stačí i osobní odběr.",
       carrier_off: "Dopravu máte, zákazníci ji ale neuvidí, dokud nepřipojíte dopravce.",
+      delivery_elsewhere:
+        "Dopravu máte, ale nedoručuje do zemí, kde prodáváte. Přidejte takovou, která tam doručuje.",
+      delivery_too_heavy:
+        "Žádná vaše doprava nevezme produkt s takovou váhou. Přidejte cenu i pro těžší balík.",
       company: "Zákazník musí vědět, od koho kupuje. Vyplňte název, IČO, adresu a e-mail.",
       tax: "Řekněte, zda jste plátce DPH a ve které zemi. Bez toho se nespočítají ceny.",
       legal_pages:
@@ -2916,6 +2920,8 @@ export const cs: Dictionary = {
       cash_without_delivery: "Nastavit dopravu",
       delivery: "Nastavit dopravu",
       carrier_off: "Připojit dopravce",
+      delivery_elsewhere: "Nastavit dopravu",
+      delivery_too_heavy: "Nastavit dopravu",
       company: "Vyplnit údaje",
       tax: "Nastavit daně",
       legal_pages: "Připravit stránky",

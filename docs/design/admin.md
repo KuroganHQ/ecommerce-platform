@@ -225,7 +225,12 @@ A shop without a real order starts Home with its first steps. The server decides
 recommended) and its first `gap`, computed from the rules the checkout and the legal check use, never from a stored
 tick. `lib/first-steps.ts` holds who may do a step and where each gap is closed; `firstSteps.why` and `firstSteps.do`
 hold its sentence and its button. A new gap is one variant, one place and two texts. The steps are yellow while a
-required one waits for this person; the recommended ones never are. An order paid with a test method does not end them.
+required one waits for this person; the recommended ones never are.
+
+The guide is about the first order, so one public market is enough: it follows the one with the least left to do and says
+nothing about the others. "Your shop can sell" means that the checkout would let a customer there order one piece of the
+lightest product on sale. The first real order ends the guide: cash on delivery, a bank transfer, or an online payment
+the provider reported in live mode (`provider_events.livemode`), never the mode the provider is in today.
 
 Home (`pages/Home.tsx`) greets with what waits. Its `h1` stays "Home" for screen readers, because the
 greeting changes while the page loads. Money is never added up across currencies.

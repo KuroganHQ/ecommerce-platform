@@ -27,7 +27,7 @@ pub fn routes() -> OpenApiRouter<AppState> {
 )]
 async fn get_todo(staff: TenantStaff, State(s): State<AppState>) -> Result<Json<Todo>, Error> {
     let todo = in_tx(&s, staff.tenant_id, async |tx| {
-        todo::todo(tx, &s.checkout.payments, &s.domains).await
+        todo::todo(tx, &s.checkout.payments, &s.domains, &s.public_urls).await
     });
     Ok(Json(todo.await?))
 }

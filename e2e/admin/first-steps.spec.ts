@@ -3,6 +3,7 @@ import { admin, id, type Json, market } from "./mock-shop.ts";
 import { expectAccessible } from "./support.ts";
 
 const SHOP = "https://dilna.example";
+const SELLS = "https://sk.dilna.example";
 const REQUIRED = ["product", "payment", "delivery", "company", "legal_pages"];
 const GAPS: Json[] = [
   { kind: "product", need: "checkout", gap: "product" },
@@ -100,6 +101,35 @@ test("back on Home a finished step is checked and the next one opens", async ({ 
   await expect(finished.getByRole("link")).toHaveCount(0);
 });
 
+const comeBack = (page: Page) =>
+  page.evaluate(() => window.dispatchEvent(new Event("visibilitychange")));
+
+test("the first order placed in another tab ends the steps on the way back", async ({ page }) => {
+  const state: State = { steps: GAPS };
+  await home(page, state);
+  state.steps = [];
+  await comeBack(page);
+  await expect(page.getByText("Hello, nothing is waiting for you")).toBeVisible();
+  await expect(steps(page)).toHaveCount(0);
+  let asked = 0;
+  page.on("request", (r) => {
+    if (r.url().endsWith("/v1/todo")) asked += 1;
+  });
+  await comeBack(page);
+  await page.waitForTimeout(300);
+  expect(asked, "a running shop does not ask again").toBe(0);
+});
+
+test("a delivery that cannot carry the product says so", async ({ page }) => {
+  await home(page, {
+    steps: without("product", "payment").map((s) =>
+      s.kind === "delivery" ? { ...s, gap: "delivery_too_heavy" } : s,
+    ),
+  });
+  await expect(current(page)).toContainText("None of your deliveries takes the weight");
+  await expect(current(page).getByRole("link")).toHaveAttribute("href", "/settings/shipping");
+});
+
 test("a gap in one of several markets names it and opens it there", async ({ page }) => {
   const slovakia = { id: id("c", 7), name: "Slovakia" };
   await home(page, {
@@ -119,18 +149,18 @@ test("a shop that can sell says so and offers the rest", async ({ page }) => {
   await home(page, {
     steps: [
       ...without(...REQUIRED, "brand"),
-      { kind: "test_order", need: "recommended", gap: "test_order" },
+      { kind: "test_order", need: "recommended", gap: "test_order", shop_url: SELLS },
     ],
   });
   await expect(page.getByText("Your shop can sell.")).toBeVisible();
   await expect(steps(page)).toHaveCount(0);
   await expect(
     page.getByRole("main").getByRole("link", { name: "View shop", exact: true }),
-  ).toHaveAttribute("href", SHOP);
+  ).toHaveAttribute("href", SELLS);
   await expect(current(page).getByRole("heading")).toHaveText("Your own web address");
   await expect(recommended(page).getByRole("link", { name: /^Test order/ })).toHaveAttribute(
     "href",
-    SHOP,
+    SELLS,
   );
   await expectAccessible(page, "home of a shop that can sell");
 });

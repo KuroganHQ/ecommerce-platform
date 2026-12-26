@@ -31,7 +31,7 @@ import { api, type Schemas, tenantHeader, unwrap } from "../lib/api.ts";
 import { plan } from "../lib/first-steps.ts";
 import { tenantKey, useMembership } from "../lib/me.ts";
 import { formatMoney } from "../lib/money.ts";
-import { useMarkets, useTodo } from "../lib/queries.ts";
+import { useTodo } from "../lib/queries.ts";
 import { greeting, type TodoRow, todoRows } from "../lib/todo.ts";
 
 const num = (n: number) => formatNumber(n, locale());
@@ -57,8 +57,10 @@ export default function Home() {
 
 function Today() {
   const { access } = useMembership();
-  const todo = useTodo({ refetchOnMount: "always" });
-  const markets = useMarkets();
+  const todo = useTodo({
+    refetchOnMount: "always",
+    refetchOnWindowFocus: (q) => (q.state.data?.first_steps.length ? "always" : false),
+  });
   const range = presetRange(30);
   const report = createQuery(() => ({
     queryKey: tenantKey("analytics", range.from, range.to, ""),
@@ -73,7 +75,7 @@ function Today() {
   const rows = () => (todo.data ? todoRows(todo.data, access()) : []);
   const firstSteps = () => {
     const steps = todo.isError ? undefined : todo.data?.first_steps;
-    return steps?.length ? plan(steps, access(), markets.data?.shop_url) : undefined;
+    return steps?.length ? plan(steps, access()) : undefined;
   };
   const greet = () => {
     if (todo.isError || !todo.data) return t("home.greet");

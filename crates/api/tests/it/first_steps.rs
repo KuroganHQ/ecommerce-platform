@@ -17,6 +17,13 @@ struct Ctx {
     _jwks: Jwks,
 }
 
+fn company() -> Value {
+    json!({
+        "company_name": "Dílna s.r.o.", "company_id": "12345678", "street": "Dlouhá 1",
+        "city": "Brno", "postal_code": "602 00", "country": "CZ", "email": "info@dilna.test",
+    })
+}
+
 async fn staffed(runtime: PgPool, tenant: Uuid) -> Ctx {
     let jwks = jwks_server(json!([jwk("a", X_A)])).await;
     testkit::staff(&runtime, tenant, "owner", "owner").await;
@@ -46,9 +53,7 @@ impl Ctx {
     }
 
     async fn gap(&self, kind: &str) -> Value {
-        let steps = self.steps().await;
-        let step = steps.iter().find(|s| s["kind"] == kind);
-        step.unwrap_or_else(|| panic!("no step {kind}: {steps:?}"))["gap"].clone()
+        self.step(kind).await["gap"].clone()
     }
 
     async fn sql(&self, statement: &str, id: Uuid) {
@@ -61,6 +66,42 @@ impl Ctx {
             .await
             .unwrap();
         tx.commit().await.unwrap();
+    }
+
+    async fn step(&self, kind: &str) -> Value {
+        let steps = self.steps().await;
+        let step = steps.iter().find(|s| s["kind"] == kind);
+        step.unwrap_or_else(|| panic!("no step {kind}: {steps:?}"))
+            .clone()
+    }
+
+    async fn address(&self, market: Uuid, host: &str) {
+        let statement = format!(
+            "WITH claim AS (
+                 INSERT INTO platform.hostname_claims (hostname, tenant_id, platform_issued)
+                 SELECT '{host}', tenant_id, true FROM markets WHERE id = $1)
+             INSERT INTO platform.domains (hostname, tenant_id, market_id, is_primary, verified_at)
+             SELECT '{host}', tenant_id, id, true, now() FROM markets WHERE id = $1"
+        );
+        self.sql(&statement, market).await;
+    }
+
+    async fn law_is_met(&self) {
+        self.sql(
+            r#"UPDATE products SET gpsr = '{"manufacturer": {"name": "D", "address": "Brno"}}'
+               WHERE tenant_id = $1"#,
+            self.tenant,
+        )
+        .await;
+        self.call(Call::put("/admin/v1/legal-entity", company()))
+            .await;
+        self.call(Call::post("/admin/v1/legal/templates/install", json!({})))
+            .await;
+        self.sql(
+            "UPDATE pages SET status = 'published', published_at = now() WHERE tenant_id = $1",
+            self.tenant,
+        )
+        .await;
     }
 
     async fn offer(&self, market: Uuid, method: &str) {
@@ -83,6 +124,7 @@ async fn an_empty_shop_is_led_step_by_step_until_it_can_sell(db: PgPool) {
     let runtime = testkit::runtime_pool(&db, 4).await;
     let (tenant, cz) = testkit::tenant(&runtime, "empty").await;
     let c = staffed(runtime, tenant).await;
+    c.address(cz, "empty.localhost").await;
 
     let shape: Vec<_> = c
         .steps()
@@ -127,6 +169,7 @@ async fn an_empty_shop_is_led_step_by_step_until_it_can_sell(db: PgPool) {
         .await;
     let step = c.steps().await[0].clone();
     assert_eq!(step["gap"], "manufacturer");
+    assert_eq!(step["need"], "law", "the checkout does not ask for it");
     assert_eq!(step["product_id"], json!(product.id));
     c.sql(
         r#"UPDATE products SET gpsr = '{"manufacturer": {"name": "Dílna", "address": "Brno"}}'
@@ -151,12 +194,20 @@ async fn an_empty_shop_is_led_step_by_step_until_it_can_sell(db: PgPool) {
     .await;
     assert_eq!(c.gap("delivery").await, Value::Null);
     assert_eq!(c.gap("payment").await, Value::Null);
+    let carries = async |grams: i64| {
+        let tiers = json!([{ "up_to_g": grams, "price_minor": 9900 }]);
+        let statement =
+            format!("UPDATE shipping_methods SET weight_tiers = '{tiers}' WHERE id = $1");
+        c.sql(&statement, parcel).await;
+    };
+    carries(99).await;
+    assert_eq!(c.gap("delivery").await, "delivery_too_heavy");
+    assert_eq!(c.gap("payment").await, "cash_without_delivery");
+    carries(100).await;
+    assert_eq!(c.gap("delivery").await, Value::Null);
+    assert_eq!(c.gap("payment").await, Value::Null);
 
-    let company = json!({
-        "company_name": "Dílna s.r.o.", "company_id": "12345678", "street": "Dlouhá 1",
-        "city": "Brno", "postal_code": "602 00", "country": "CZ", "email": "info@dilna.test",
-    });
-    c.call(Call::put("/admin/v1/legal-entity", company)).await;
+    c.call(Call::put("/admin/v1/legal-entity", company())).await;
     assert_eq!(c.gap("company").await, "tax");
     let tax = json!({
         "establishment_country": "CZ", "vat_payer": false, "vat_id": null, "sk_ic_dph": null,
@@ -247,26 +298,61 @@ async fn a_test_order_ticks_its_step_and_a_real_order_ends_the_steps_for_good(db
 }
 
 #[sqlx::test(migrations = "../../migrations")]
-async fn every_market_has_to_sell_and_the_step_names_the_one_that_does_not(db: PgPool) {
+async fn one_public_market_that_sells_is_enough_and_the_link_leads_there(db: PgPool) {
     let runtime = testkit::runtime_pool(&db, 4).await;
     let shop = testkit::storefront::shop(&runtime, "markets").await;
     let other = testkit::storefront::shop(&runtime, "markets-other").await;
     let c = staffed(runtime, shop.tenant).await;
+    c.law_is_met().await;
+
+    c.deliver(shop.sk, "personal_pickup", true).await;
+    let step = c.step("payment").await;
+    assert_eq!(step["gap"], "payment");
+    assert_eq!(
+        step["market"],
+        json!({ "id": shop.sk, "name": "Slovensko" }),
+        "the market with the least left to do leads"
+    );
+    c.offer(shop.sk, "cod").await;
+    for kind in ["product", "payment", "delivery"] {
+        assert_eq!(c.gap(kind).await, Value::Null, "{kind}");
+    }
+    let trial = c.step("test_order").await;
+    assert_eq!(trial["shop_url"], "https://markets-sk.localhost");
+
+    c.sql("DELETE FROM platform.domains WHERE market_id = $1", shop.sk)
+        .await;
+    let step = c.step("payment").await;
+    assert_eq!(
+        step["gap"], "payment",
+        "nobody can open the market that sells"
+    );
+    assert_eq!(step["market"]["id"], json!(shop.cz));
     c.offer(shop.cz, "cod").await;
     c.deliver(shop.cz, "personal_pickup", true).await;
-    for kind in ["payment", "delivery"] {
-        let steps = c.steps().await;
-        let step = steps.iter().find(|s| s["kind"] == kind).unwrap();
-        assert_eq!(step["gap"], kind);
-        assert_eq!(
-            step["market"],
-            json!({ "id": shop.sk, "name": "Slovensko" })
-        );
-    }
-    c.deliver(shop.sk, "personal_pickup", true).await;
-    c.offer(shop.sk, "cod").await;
-    assert_eq!(c.gap("payment").await, Value::Null);
-    assert_eq!(c.gap("delivery").await, Value::Null);
+    c.sql(
+        "UPDATE pages SET status = 'draft' WHERE tenant_id = $1 AND NOT EXISTS (
+             SELECT FROM page_translations t WHERE t.page_id = pages.id AND t.locale = 'cs')",
+        shop.tenant,
+    )
+    .await;
+    c.sql(
+        "DELETE FROM page_translations WHERE tenant_id = $1 AND locale = 'sk'",
+        shop.tenant,
+    )
+    .await;
+    assert_eq!(
+        c.step("test_order").await["shop_url"],
+        "https://markets.localhost",
+        "a market that is not public yet blocks nothing"
+    );
+
+    c.sql("DELETE FROM platform.domains WHERE market_id = $1", shop.cz)
+        .await;
+    let steps = c.steps().await;
+    let domain = steps.iter().find(|s| s["kind"] == "domain").unwrap();
+    assert_eq!(domain["need"], "checkout", "no address, no order");
+    assert!(steps.iter().all(|s| s["kind"] != "test_order"));
 
     let (status, _, _) = Call::get("/admin/v1/todo")
         .token(&c.owner)
@@ -287,4 +373,52 @@ async fn every_market_has_to_sell_and_the_step_names_the_one_that_does_not(db: P
         .map(|s| s["gap"].clone())
         .collect();
     assert_eq!(gaps[1..3], [json!("payment"), json!("delivery")]);
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_delivery_counts_only_where_the_checkout_would_offer_it(db: PgPool) {
+    let runtime = testkit::runtime_pool(&db, 4).await;
+    let shop = testkit::storefront::shop(&runtime, "carriers").await;
+    let c = staffed(runtime, shop.tenant).await;
+    c.sql("DELETE FROM platform.domains WHERE market_id = $1", shop.sk)
+        .await;
+    c.offer(shop.cz, "cod").await;
+    let gls = c.deliver(shop.cz, "gls_address", true).await;
+    let sells_to = async |country: &str| {
+        let statement =
+            format!("UPDATE markets SET country_codes = ARRAY['{country}'] WHERE id = $1");
+        c.sql(&statement, shop.cz).await;
+    };
+    assert_eq!(c.gap("delivery").await, Value::Null);
+    assert_eq!(c.gap("payment").await, Value::Null);
+
+    sells_to("PT").await;
+    assert_eq!(c.gap("delivery").await, "delivery_elsewhere");
+    sells_to("SK").await;
+    assert_eq!(c.gap("delivery").await, Value::Null);
+    assert_eq!(
+        c.gap("payment").await,
+        "cash_without_delivery",
+        "GLS collects euros in Slovakia, the market sells in crowns"
+    );
+
+    sells_to("CZ").await;
+    let light = format!(
+        "UPDATE shipping_methods SET weight_tiers = '{}' WHERE id = $1",
+        json!([{ "up_to_g": 10, "price_minor": 100 }])
+    );
+    c.sql(&light, gls).await;
+    let pickup = c.deliver(shop.cz, "personal_pickup", false).await;
+    assert_eq!(c.gap("delivery").await, Value::Null);
+    assert_eq!(
+        c.gap("payment").await,
+        "cash_without_delivery",
+        "the one that takes cash does not carry the product"
+    );
+    c.sql(
+        "UPDATE shipping_methods SET cod_allowed = true WHERE id = $1",
+        pickup,
+    )
+    .await;
+    assert_eq!(c.gap("payment").await, Value::Null);
 }

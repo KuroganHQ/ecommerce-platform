@@ -10,6 +10,7 @@ use crate::first_steps::{FirstStep, first_steps};
 use crate::inventory::StockFilter;
 use crate::orders::{self, OrderFilter};
 use crate::payments::{Payments, bank};
+use crate::storefront::PublicUrls;
 use crate::{reviews, withdrawals};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
@@ -35,7 +36,8 @@ pub struct Todo {
     /// When the oldest waiting review was written.
     pub oldest_review_at: Option<DateTime<Utc>>,
     /// What the shop still needs before its first order, in the order to do it. Empty once it has a
-    /// real order: one placed with a method that takes real money, whatever became of it.
+    /// real order, whatever became of it: one placed with cash on delivery or a bank transfer, or one
+    /// paid online while the provider moved real money.
     pub first_steps: Vec<FirstStep>,
 }
 
@@ -43,6 +45,7 @@ pub async fn todo(
     tx: &mut TenantTx,
     payments: &Payments,
     domains: &DomainConfig,
+    urls: &PublicUrls,
 ) -> Result<Todo, Error> {
     let to_ship = OrderFilter {
         to_ship: true,
@@ -69,6 +72,6 @@ pub async fn todo(
         products_to_restock,
         reviews,
         oldest_review_at,
-        first_steps: first_steps(tx, payments, domains).await?,
+        first_steps: first_steps(tx, payments, domains, urls).await?,
     })
 }

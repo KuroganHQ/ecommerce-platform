@@ -8,10 +8,12 @@ use uuid::Uuid;
 
 use crate::brand;
 use crate::content::legal::{self, CheckCode};
-use crate::money::Currency;
+use crate::modules::{ModuleKind, accounts};
 use crate::payments::{self, MethodKind, Payments};
-use crate::shipping;
-use crate::tenancy::{self, DomainState};
+use crate::shipping::{self, ShippingMethod};
+use crate::storefront::{self, MarketCtx, PublicUrls, cards};
+use crate::tax::{self, TaxProfile};
+use crate::tenancy::{self, DomainState, ShopDomain};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
@@ -58,18 +60,23 @@ pub enum StepGap {
     ProductDraft,
     /// No active product has a price in the market and something to sell.
     ProductNotForSale,
-    /// An active product does not name its manufacturer (GPSR).
+    /// An active product does not name its manufacturer (GPSR). The checkout does not mind.
     Manufacturer,
     /// Checkout offers no way to pay.
     Payment,
     /// Checkout offers only methods that take no real money.
     PaymentTestOnly,
-    /// The only real method is cash on delivery and no offered delivery takes cash.
+    /// The only real method is cash on delivery and no delivery that carries a product on sale
+    /// collects cash there.
     CashWithoutDelivery,
     /// No delivery is on.
     Delivery,
     /// A delivery is on, but its carrier is not connected or is switched off.
     CarrierOff,
+    /// The deliveries that are on do not go to the countries of the market or not in its currency.
+    DeliveryElsewhere,
+    /// No delivery takes the weight of even the lightest product on sale.
+    DeliveryTooHeavy,
     /// The details of the seller are incomplete.
     Company,
     Tax,
@@ -102,6 +109,8 @@ pub struct FirstStep {
     pub market: Option<StepMarket>,
     /// The product the gap is about.
     pub product_id: Option<Uuid>,
+    /// Test order: the address of a market where an order goes through.
+    pub shop_url: Option<String>,
 }
 
 impl FirstStep {
@@ -112,15 +121,29 @@ impl FirstStep {
             gap,
             market: None,
             product_id: None,
+            shop_url: None,
         }
     }
 
-    fn in_market(kind: StepKind, gap: Option<(StepGap, Option<StepMarket>)>) -> Self {
-        let (gap, market) = gap.unzip();
+    fn in_market(kind: StepKind, gap: Option<StepGap>, market: Option<&StepMarket>) -> Self {
         Self {
-            market: market.flatten(),
+            market: gap.and(market.cloned()),
             ..Self::new(kind, gap)
         }
+    }
+}
+
+struct MarketGaps {
+    market: MarketCtx,
+    product: Option<StepGap>,
+    payment: Option<StepGap>,
+    delivery: Option<StepGap>,
+}
+
+impl MarketGaps {
+    fn count(&self) -> usize {
+        let gaps = [self.product, self.payment, self.delivery];
+        gaps.iter().flatten().count()
     }
 }
 
@@ -128,75 +151,40 @@ pub async fn first_steps(
     tx: &mut TenantTx,
     payments: &Payments,
     domains: &DomainConfig,
+    urls: &PublicUrls,
 ) -> Result<Vec<FirstStep>, Error> {
-    let test: Vec<&str> = MethodKind::ALL
-        .into_iter()
-        .filter(|kind| payments.is_test(*kind))
-        .map(MethodKind::as_str)
-        .collect();
-    let orders = sqlx::query!(
-        r#"SELECT EXISTS (SELECT FROM orders WHERE payment_method <> ALL($1::text[])) AS "real!",
-                  EXISTS (SELECT FROM orders) AS "any!""#,
-        &test as &[&str]
-    )
-    .fetch_one(&mut **tx)
-    .await?;
-    if orders.real {
+    if has_real_order(tx).await? {
         return Ok(Vec::new());
     }
-
-    let markets = sqlx::query!(
-        r#"SELECT m.id, m.name, m.currency, m.price_list_id IS NOT NULL AS "priced!",
-                  EXISTS (SELECT FROM products p
-                              JOIN variants v ON v.product_id = p.id
-                              JOIN price_intervals i ON i.variant_id = v.id
-                              LEFT JOIN inventory_levels l ON l.variant_id = v.id
-                          WHERE p.status = 'active' AND i.price_list_id = m.price_list_id
-                            AND i.valid_from <= now()
-                            AND (i.valid_to IS NULL OR i.valid_to > now())
-                            AND (NOT coalesce(l.track, true) OR coalesce(l.allow_backorder, false)
-                                 OR coalesce(l.on_hand - l.reserved, 0) > 0)) AS "sells!"
-           FROM markets m ORDER BY m.is_default DESC, m.code"#
-    )
-    .fetch_all(&mut **tx)
-    .await?;
+    let domains = tenancy::domains(tx, domains).await?;
+    let markets = storefront::markets(tx, urls).await?;
     let several = markets.len() > 1;
-    let mut product = None;
-    let mut payment = None;
-    let mut delivery = None;
-    for m in markets {
-        let market = several.then_some(StepMarket {
-            id: m.id,
-            name: m.name,
-        });
-        if product.is_none() && !m.sells {
-            let gap = if m.priced {
-                StepGap::ProductNotForSale
-            } else {
-                StepGap::PriceList
-            };
-            product = Some((gap, market.clone()));
-        }
-        let methods = shipping::list(tx, Some(m.id)).await?;
-        let offered = match Currency::parse(&m.currency) {
-            Some(currency) => shipping::offered_in(tx, m.id, currency, None).await?,
-            None => Vec::new(),
-        };
-        if delivery.is_none() && offered.is_empty() {
-            let gap = if methods.iter().any(|s| s.active) {
-                StepGap::CarrierOff
-            } else {
-                StepGap::Delivery
-            };
-            delivery = Some((gap, market.clone()));
-        }
-        if payment.is_none() {
-            let takes_cash = offered.iter().any(|s| s.cod_allowed);
-            payment = payment_gap(tx, payments, m.id, takes_cash)
-                .await?
-                .map(|gap| (gap, market));
+    let is_public = |m: &MarketCtx| {
+        let works = |d: &ShopDomain| d.market_id == m.id && d.state == DomainState::Working;
+        m.base_url.is_some() && domains.iter().any(works)
+    };
+    let any_public = markets.iter().any(is_public);
+    let on_sale = sqlx::query_scalar!("SELECT id FROM products WHERE status = 'active'")
+        .fetch_all(&mut **tx)
+        .await?;
+    let profile = tax::get(tx).await?;
+    let carriers = accounts::enabled(tx).await?;
+    let mut candidates = Vec::new();
+    for market in markets {
+        if is_public(&market) || !any_public {
+            let gaps = market_gaps(tx, payments, market, &on_sale, profile.as_ref(), &carriers);
+            candidates.push(gaps.await?);
         }
     }
+    let nearest = candidates
+        .into_iter()
+        .min_by_key(MarketGaps::count)
+        .ok_or_else(|| Error::Internal("a shop without a market".into()))?;
+    let market = several.then(|| StepMarket {
+        id: nearest.market.id,
+        name: nearest.market.name.clone(),
+    });
+    let market = market.as_ref();
 
     let report = legal::go_live(tx, Utc::now()).await?;
     let failed = |code| report.checks.iter().find(|c| c.code == code && !c.ok);
@@ -205,39 +193,129 @@ pub async fn first_steps(
     } else {
         failed(CheckCode::TaxProfile).map(|_| StepGap::Tax)
     };
-    let pages = match failed(CheckCode::LegalPages) {
-        Some(check) if legal::nothing_left_to_install(tx, &check.missing).await? => {
-            Some(StepGap::LegalPagesDraft)
-        }
-        check => check.map(|_| StepGap::LegalPages),
+    let missing: Vec<String> = failed(CheckCode::LegalPages)
+        .into_iter()
+        .flat_map(|check| &check.missing)
+        .filter(|page| {
+            let locale = page.split([':', ' ']).nth(1);
+            nearest
+                .market
+                .locales
+                .iter()
+                .any(|l| Some(l.as_str()) == locale)
+        })
+        .cloned()
+        .collect();
+    let pages = if missing.is_empty() {
+        None
+    } else if legal::nothing_left_to_install(tx, &missing).await? {
+        Some(StepGap::LegalPagesDraft)
+    } else {
+        Some(StepGap::LegalPages)
     };
 
+    let no_manufacturer = failed(CheckCode::Gpsr).is_some();
     let mut steps = vec![
-        product_step(tx, product, failed(CheckCode::Gpsr).is_some()).await?,
-        FirstStep::in_market(StepKind::Payment, payment),
-        FirstStep::in_market(StepKind::Delivery, delivery),
+        product_step(tx, nearest.product, market, no_manufacturer).await?,
+        FirstStep::in_market(StepKind::Payment, nearest.payment, market),
+        FirstStep::in_market(StepKind::Delivery, nearest.delivery, market),
         FirstStep::new(StepKind::Company, company),
         FirstStep::new(StepKind::LegalPages, pages),
     ];
-    let can_sell = steps.iter().all(|step| step.gap.is_none());
+    let can_sell = any_public && steps.iter().all(|step| step.gap.is_none());
     steps.push(FirstStep::new(StepKind::Brand, brand_gap(tx).await?));
-    let own_domains: Vec<_> = tenancy::domains(tx, domains)
-        .await?
-        .into_iter()
-        .filter(|d| !d.is_platform && !d.unavailable)
-        .collect();
-    let domain = if own_domains.is_empty() {
-        Some(StepGap::Domain)
-    } else {
-        let works = own_domains.iter().any(|d| d.state == DomainState::Working);
-        (!works).then_some(StepGap::DomainWaiting)
-    };
-    steps.push(FirstStep::new(StepKind::Domain, domain));
+    steps.push(domain_step(&domains, any_public));
     if can_sell {
-        let gap = (!orders.any).then_some(StepGap::TestOrder);
-        steps.push(FirstStep::new(StepKind::TestOrder, gap));
+        let tried = sqlx::query_scalar!(r#"SELECT EXISTS (SELECT FROM orders) AS "any!""#)
+            .fetch_one(&mut **tx)
+            .await?;
+        steps.push(FirstStep {
+            shop_url: nearest.market.base_url,
+            ..FirstStep::new(StepKind::TestOrder, (!tried).then_some(StepGap::TestOrder))
+        });
     }
     Ok(steps)
+}
+
+async fn has_real_order(tx: &mut TenantTx) -> Result<bool, Error> {
+    Ok(sqlx::query_scalar!(
+        r#"SELECT EXISTS (SELECT FROM orders WHERE payment_method IN ('cod', 'bank_transfer'))
+               OR EXISTS (SELECT FROM payment_attempts a
+                          JOIN platform.provider_events e
+                            ON e.tenant_id = a.tenant_id AND e.provider = a.method
+                           AND right(e.detail, 36) = a.id::text
+                          WHERE a.status = 'succeeded' AND e.outcome = 'applied' AND e.livemode)
+               AS "real!""#
+    )
+    .fetch_one(&mut **tx)
+    .await?)
+}
+
+async fn market_gaps(
+    tx: &mut TenantTx,
+    payments: &Payments,
+    market: MarketCtx,
+    on_sale: &[Uuid],
+    profile: Option<&TaxProfile>,
+    carriers: &[ModuleKind],
+) -> Result<MarketGaps, Error> {
+    let lightest = cards::priced_variants_in(tx, &market, Utc::now(), on_sale)
+        .await?
+        .into_iter()
+        .filter(|v| v.stock.purchasable())
+        .min_by_key(|v| v.weight_g);
+    let product = if lightest.is_some() {
+        None
+    } else if market.price_list_id.is_some() {
+        Some(StepGap::ProductNotForSale)
+    } else {
+        Some(StepGap::PriceList)
+    };
+
+    let methods = shipping::list(tx, Some(market.id)).await?;
+    let countries = profile.map_or_else(
+        || market.country_codes.clone(),
+        |p| tax::destinations(p, &market.country_codes),
+    );
+    let offered: Vec<ShippingMethod> = countries
+        .iter()
+        .flat_map(|to| {
+            methods
+                .iter()
+                .filter(|m| m.is_offered(carriers, market.currency, Some(to)))
+                .map(|m| m.clone().with_cash_in(market.currency, Some(to)))
+        })
+        .collect();
+    let carry: Vec<&ShippingMethod> = offered
+        .iter()
+        .filter(|m| {
+            lightest
+                .as_ref()
+                .is_none_or(|v| m.quote(v.price.amount_minor, v.weight_g).is_some())
+        })
+        .collect();
+    let delivery = if !carry.is_empty() {
+        None
+    } else if !offered.is_empty() {
+        Some(StepGap::DeliveryTooHeavy)
+    } else if !methods.iter().any(|m| m.active) {
+        Some(StepGap::Delivery)
+    } else if methods
+        .iter()
+        .any(|m| m.active && m.carrier_is_on(carriers))
+    {
+        Some(StepGap::DeliveryElsewhere)
+    } else {
+        Some(StepGap::CarrierOff)
+    };
+    let takes_cash = carry.iter().any(|m| m.cod_allowed);
+    let payment = payment_gap(tx, payments, market.id, takes_cash).await?;
+    Ok(MarketGaps {
+        market,
+        product,
+        payment,
+        delivery,
+    })
 }
 
 async fn payment_gap(
@@ -271,10 +349,11 @@ async fn payment_gap(
 
 async fn product_step(
     tx: &mut TenantTx,
-    gap: Option<(StepGap, Option<StepMarket>)>,
+    gap: Option<StepGap>,
+    market: Option<&StepMarket>,
     without_manufacturer: bool,
 ) -> Result<FirstStep, Error> {
-    let mut step = FirstStep::in_market(StepKind::Product, gap);
+    let mut step = FirstStep::in_market(StepKind::Product, gap, market);
     match step.gap {
         Some(StepGap::ProductNotForSale) => {
             let newest = sqlx::query!(
@@ -295,6 +374,7 @@ async fn product_step(
         }
         None if without_manufacturer => {
             step.gap = Some(StepGap::Manufacturer);
+            step.need = StepNeed::Law;
             step.product_id = legal::without_manufacturer(tx, 1)
                 .await?
                 .first()
@@ -305,6 +385,25 @@ async fn product_step(
     Ok(step)
 }
 
+fn domain_step(domains: &[ShopDomain], any_public: bool) -> FirstStep {
+    let mut own = domains.iter().filter(|d| !d.is_platform && !d.unavailable);
+    let gap = if own.clone().next().is_none() {
+        Some(StepGap::Domain)
+    } else {
+        let works = own.any(|d| d.state == DomainState::Working);
+        (!works).then_some(StepGap::DomainWaiting)
+    };
+    let step = FirstStep::new(StepKind::Domain, gap);
+    if any_public {
+        step
+    } else {
+        FirstStep {
+            need: StepNeed::Checkout,
+            ..step
+        }
+    }
+}
+
 async fn brand_gap(tx: &mut TenantTx) -> Result<Option<StepGap>, Error> {
     let brand = brand::load(tx).await?;
     if brand.logo_asset_id.is_none() || !brand.logo_in_shop {
@@ -312,7 +411,9 @@ async fn brand_gap(tx: &mut TenantTx) -> Result<Option<StepGap>, Error> {
     }
     let untouched = sqlx::query_scalar!(
         r#"SELECT EXISTS (SELECT FROM theme_active a JOIN theme_revisions r ON r.id = a.revision_id
-                          WHERE r.origin = 'default') AS "untouched!""#
+                          WHERE r.origin = 'default'
+                            AND NOT EXISTS (SELECT FROM theme_looks l WHERE l.revision_id = r.id))
+               AS "untouched!""#
     )
     .fetch_one(&mut **tx)
     .await?;

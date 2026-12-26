@@ -2914,10 +2914,14 @@ export const en = {
       payment: "Choose at least one way: bank transfer, card or cash on delivery.",
       payment_test_only: "Only a test payment is on, and it brings you no money. Add a real one.",
       cash_without_delivery:
-        "Cash on delivery is on, but no delivery offers it. Allow it in your delivery settings.",
+        "Cash on delivery is on, but none of your deliveries collects money here. Allow it on a delivery or add personal pickup.",
       delivery: "Add at least one way to deliver and its price. Personal pickup is enough.",
       carrier_off:
         "You have a delivery, but customers will not see it until you connect the carrier.",
+      delivery_elsewhere:
+        "You have a delivery, but it does not go to the countries you sell in. Add one that does.",
+      delivery_too_heavy:
+        "None of your deliveries takes the weight of your product. Add a price for heavier parcels.",
       company:
         "Customers must know who they buy from. Fill in the name, company ID, address and email.",
       tax: "Say whether you pay VAT and in which country. Prices cannot be worked out without it.",
@@ -2941,6 +2945,8 @@ export const en = {
       cash_without_delivery: "Set up delivery",
       delivery: "Set up delivery",
       carrier_off: "Connect the carrier",
+      delivery_elsewhere: "Set up delivery",
+      delivery_too_heavy: "Set up delivery",
       company: "Fill in the details",
       tax: "Set up tax",
       legal_pages: "Prepare the pages",
