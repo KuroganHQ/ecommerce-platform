@@ -718,7 +718,7 @@ test("an active return leads the order, and its confirmation never changes to an
     back(first);
     back(declare(1));
     await moreAction(page, "Refresh");
-    await expect(journey()).toContainText("The customer returned goods, refund them");
+    await expect(journey()).toContainText("The customer sent goods back, refund them");
     await journey()
       .getByRole("button", { name: /^Refund / })
       .click();
@@ -731,6 +731,11 @@ test("an active return leads the order, and its confirmation never changes to an
     await page.evaluate(() => window.dispatchEvent(new Event("visibilitychange")));
     await expect(dialog).toHaveCount(0);
     await expect(journey().getByRole("button", { name: /^Refund / })).not.toHaveText(asked ?? "");
+    sql(`UPDATE withdrawals SET status = 'refunded', refunded_at = now()
+         WHERE declaration = 'orders-${run}'`);
+    await moreAction(page, "Refresh");
+    await expect(journey()).toContainText("The customer is returning goods, waiting for them");
+    await expect(journey().getByRole("button")).toHaveText([/Confirm goods received/]);
   } finally {
     sql(
       `DELETE FROM return_lines r USING withdrawals w WHERE w.id = r.withdrawal_id AND w.declaration = 'orders-${run}'`,
@@ -971,7 +976,10 @@ test("an open return is named in the lists, with how late its refund is", async 
       late.return_due_at = new Date(Date.now() - 2 * day).toISOString();
       late.payment_status = "paid";
     }
-    if (open) open.open_return = true;
+    if (open) {
+      open.open_return = true;
+      open.return_awaited = true;
+    }
     await route.fulfill({ response, json: list });
   });
   await page.setViewportSize({ width: 390, height: 844 });

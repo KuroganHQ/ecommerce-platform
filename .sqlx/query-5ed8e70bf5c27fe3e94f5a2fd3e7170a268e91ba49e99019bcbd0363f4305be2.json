@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT o.id,\n                (SELECT a.name FROM order_addresses a WHERE a.order_id = o.id\n                 ORDER BY a.kind LIMIT 1) AS customer_name,\n                (SELECT coalesce(sum(l.quantity), 0) FROM order_lines l\n                 WHERE l.order_id = o.id) AS \"item_count!\",\n                (SELECT count(*) FROM order_lines l WHERE l.order_id = o.id) AS \"line_count!\",\n                ARRAY(SELECT l.id FROM order_lines l WHERE l.order_id = o.id\n                      ORDER BY l.position LIMIT 3) AS \"first_lines!\",\n                o.shipping_method_snapshot->>'carrier' AS \"carrier!\",\n                EXISTS (SELECT FROM order_edits e\n                        WHERE e.order_id = o.id AND e.status = 'waiting') AS \"change_waits!\",\n                EXISTS (SELECT FROM refunds r\n                        WHERE r.order_id = o.id AND r.status = 'pending')\n                    AS \"refund_on_its_way!\"\n         FROM orders o WHERE o.id = ANY($1)",
+  "query": "SELECT o.id,\n                (SELECT a.name FROM order_addresses a WHERE a.order_id = o.id\n                 ORDER BY a.kind LIMIT 1) AS customer_name,\n                (SELECT coalesce(sum(l.quantity), 0) FROM order_lines l\n                 WHERE l.order_id = o.id) AS \"item_count!\",\n                (SELECT count(*) FROM order_lines l WHERE l.order_id = o.id) AS \"line_count!\",\n                ARRAY(SELECT l.id FROM order_lines l WHERE l.order_id = o.id\n                      ORDER BY l.position LIMIT 3) AS \"first_lines!\",\n                o.shipping_method_snapshot->>'carrier' AS \"carrier!\",\n                EXISTS (SELECT FROM order_edits e\n                        WHERE e.order_id = o.id AND e.status = 'waiting') AS \"change_waits!\",\n                EXISTS (SELECT FROM refunds r\n                        WHERE r.order_id = o.id AND r.status = 'pending')\n                    AS \"refund_on_its_way!\",\n                EXISTS (SELECT FROM withdrawals w\n                        WHERE w.order_id = o.id AND w.goods_received_at IS NULL)\n                    AS \"return_awaited!\"\n         FROM orders o WHERE o.id = ANY($1)",
   "describe": {
     "columns": [
       {
@@ -55,6 +55,12 @@
         "name": "refund_on_its_way!",
         "type_info": "Bool",
         "origin": "Expression"
+      },
+      {
+        "ordinal": 8,
+        "name": "return_awaited!",
+        "type_info": "Bool",
+        "origin": "Expression"
       }
     ],
     "parameters": {
@@ -70,8 +76,9 @@
       null,
       null,
       null,
+      null,
       null
     ]
   },
-  "hash": "623c23467c5d7eb5ef6baab2a3e02c23017007ae7f32cea8f0ba86eadc048e5d"
+  "hash": "5ed8e70bf5c27fe3e94f5a2fd3e7170a268e91ba49e99019bcbd0363f4305be2"
 }

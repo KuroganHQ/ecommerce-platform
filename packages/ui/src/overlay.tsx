@@ -50,6 +50,49 @@ export interface DialogProps {
   returnFocus?: ReturnFocus;
 }
 
+const focusable =
+  "a[href], button:enabled, input:enabled, select:enabled, textarea:enabled, summary, [tabindex='0']";
+
+/** The body is a tab stop only while it scrolls and nothing in it takes the focus. */
+function DialogBody(props: { label: string; scrolls: boolean; children: JSX.Element }) {
+  let body!: HTMLDivElement;
+  let content!: HTMLDivElement;
+  const [stop, setStop] = createSignal(false);
+  onMount(() => {
+    const check = () =>
+      setStop(
+        body === document.activeElement ||
+          (props.scrolls &&
+            body.scrollHeight > body.clientHeight &&
+            !Array.from(content.querySelectorAll(focusable)).some((el) => el.checkVisibility())),
+      );
+    const size = new ResizeObserver(check);
+    size.observe(body);
+    size.observe(content);
+    const changes = new MutationObserver(check);
+    changes.observe(content, { subtree: true, childList: true, attributeFilter: ["disabled"] });
+    onCleanup(() => {
+      size.disconnect();
+      changes.disconnect();
+    });
+  });
+  return (
+    <div
+      ref={body}
+      {...(stop() ? { role: "group", "aria-label": props.label, tabindex: 0 } : {})}
+      classList={{ "relative min-h-0 overflow-y-auto": props.scrolls }}
+    >
+      <div
+        ref={content}
+        class="flex flex-col gap-4 px-5 py-2 empty:hidden sm:px-6"
+        classList={{ "pb-5 sm:pb-6": !props.scrolls }}
+      >
+        {props.children}
+      </div>
+    </div>
+  );
+}
+
 /** Modal: focus trap, Escape closes, labelled by its title (Kobalte Dialog). */
 export function Dialog(props: DialogProps) {
   return (
@@ -94,14 +137,9 @@ export function Dialog(props: DialogProps) {
                 </KDialog.CloseButton>
               </Show>
             </div>
-            <div classList={{ "relative min-h-0 overflow-y-auto": !!props.footer }}>
-              <div
-                class="flex flex-col gap-4 px-5 py-2 empty:hidden sm:px-6"
-                classList={{ "pb-5 sm:pb-6": !props.footer }}
-              >
-                {props.children}
-              </div>
-            </div>
+            <DialogBody label={props.title} scrolls={!!props.footer}>
+              {props.children}
+            </DialogBody>
             <Show when={props.footer}>
               <div class="flex flex-wrap justify-end gap-2 px-5 pt-3 pb-5 sm:px-6">
                 {props.footer}

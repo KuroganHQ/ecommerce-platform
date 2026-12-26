@@ -29635,7 +29635,8 @@
               "change_waits",
               "refund_on_its_way",
               "open_return",
-              "return_to_refund"
+              "return_to_refund",
+              "return_awaited"
             ],
             "properties": {
               "carrier": {
@@ -29689,6 +29690,10 @@
               "refund_on_its_way": {
                 "type": "boolean",
                 "description": "A refund the card processor has not confirmed yet."
+              },
+              "return_awaited": {
+                "type": "boolean",
+                "description": "Goods of a withdrawal, refunded or not, have not arrived yet."
               },
               "return_due_at": {
                 "type": [
