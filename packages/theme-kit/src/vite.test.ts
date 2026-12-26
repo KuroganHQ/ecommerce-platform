@@ -7,6 +7,7 @@ import { themeTokens } from "./vite.ts";
 async function theme() {
   const root = await mkdtemp(path.join(tmpdir(), "vite-"));
   const files = {
+    "src/theme/presets.json": "[]",
     "src/theme/active.json": JSON.stringify({ variants: { header: "bar", home: "shelves" } }),
     "src/variants/header/bar.astro": "",
     "src/variants/header/centered.astro": "",

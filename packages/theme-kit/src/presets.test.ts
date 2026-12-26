@@ -1,10 +1,10 @@
-import { cp, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, test } from "vitest";
 import { lintTheme } from "./lint.ts";
-import { choosePreset, readPresets, validatePresets } from "./presets.ts";
+import { choosePreset, otherVariants, readPresets, validatePresets } from "./presets.ts";
 
 const THEME = fileURLToPath(new URL("../../../themes/conversion", import.meta.url));
 
@@ -68,4 +68,14 @@ test("a theme from before the presets still passes", async () => {
   const dir = await copyTheme();
   await rm(path.join(dir, "src/theme"), { recursive: true });
   expect((await lintTheme(dir)).filter((v) => v.rule === "presets")).toEqual([]);
+});
+
+test("an uploaded theme may have its own src/theme folder", async () => {
+  const dir = await copyTheme();
+  await rm(path.join(dir, "src/theme"), { recursive: true });
+  await mkdir(path.join(dir, "src/theme"));
+  await writeFile(path.join(dir, "src/theme/colors.ts"), "export const accent = 1;\n");
+  await writeFile(path.join(dir, "src/theme/active.json"), '["home"]');
+  expect((await lintTheme(dir)).filter((v) => v.rule === "presets")).toEqual([]);
+  expect(await otherVariants(dir)).toEqual([]);
 });

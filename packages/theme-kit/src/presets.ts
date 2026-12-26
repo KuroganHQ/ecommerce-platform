@@ -86,9 +86,15 @@ const json = async (file: string) => JSON.parse(await readFile(file, "utf8")) as
 export const readPresets = async (themeDir: string) =>
   validatePresets(await json(path.join(themeDir, REGISTRY_FILE)));
 
+const exists = (themeDir: string, file: string) =>
+  stat(path.join(themeDir, file)).then(
+    () => true,
+    () => false,
+  );
+
 export async function otherVariants(themeDir: string): Promise<string[]> {
-  const active = await json(path.join(themeDir, ACTIVE_FILE)).catch(() => null);
-  if (active === null) return [];
+  if (!(await exists(themeDir, REGISTRY_FILE))) return [];
+  const active = await json(path.join(themeDir, ACTIVE_FILE));
   const chosen = strings(record(active, "active").variants, "active.variants", TOKEN_KEY);
   const others: string[] = [];
   for (const [part, variant] of Object.entries(chosen)) {
@@ -102,12 +108,7 @@ export async function otherVariants(themeDir: string): Promise<string[]> {
 export async function presetProblems(
   themeDir: string,
 ): Promise<{ file: string; message: string }[]> {
-  const exists = (file: string) =>
-    stat(path.join(themeDir, file)).then(
-      () => true,
-      () => false,
-    );
-  if (!(await exists("src/theme"))) return [];
+  if (!(await exists(themeDir, REGISTRY_FILE))) return [];
   const problems: { file: string; message: string }[] = [];
   const attempt = async <T>(file: string, read: () => Promise<T>): Promise<T | undefined> => {
     try {
@@ -128,7 +129,7 @@ export async function presetProblems(
   const presets = await attempt(REGISTRY_FILE, () => readPresets(themeDir));
   for (const p of presets ?? []) {
     const wrong = await missing(p.variants);
-    if (!(await exists(`public/presets/${p.key}.webp`)))
+    if (!(await exists(themeDir, `public/presets/${p.key}.webp`)))
       wrong.push(`no picture public/presets/${p.key}.webp`);
     for (const w of wrong) problems.push({ file: REGISTRY_FILE, message: `${p.key}: ${w}` });
   }
