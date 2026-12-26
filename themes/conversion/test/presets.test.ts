@@ -1,0 +1,262 @@
+import solid from "@astrojs/solid-js/server.js";
+import { experimental_AstroContainer as AstroContainer } from "astro/container";
+import type { AstroComponentFactory } from "astro/runtime/server/index.js";
+import { beforeEach, describe, expect, test, vi } from "vitest";
+import presets from "../src/theme/presets.json";
+
+const pages = vi.hoisted((): Record<string, unknown> => ({}));
+vi.mock("virtual:theme-tokens.css", () => ({}));
+vi.mock("cloudflare:workers", () => ({
+  env: {
+    STOREFRONT: { fetch: async (url: string) => Response.json(pages[new URL(url).pathname]) },
+  },
+}));
+
+const money = (formatted: string) => ({ amount: 1, currency: "CZK", formatted });
+const image = (name: string) => ({
+  alt: name,
+  width: 800,
+  height: 1000,
+  src: `/media/${name}.jpeg`,
+  srcset: `/media/${name}.avif 640w`,
+  srcset_webp: "",
+  srcset_fallback: "",
+});
+const card = (name: string, more: object = {}) => ({
+  id: name,
+  slug: name.toLowerCase(),
+  name,
+  images: [image(name)],
+  price: money("499 Kč"),
+  price_varies: false,
+  stock: "in_stock",
+  badges: [],
+  swatches: [],
+  ...more,
+});
+const cards = [
+  card("Mikina", {
+    price: money("1 192 Kč"),
+    reference_price: money("1 341 Kč"),
+    discount_percent: 11,
+  }),
+  card("Čepice", { stock: "out_of_stock", images: [] }),
+];
+const seo = {
+  title: "Kočka",
+  description: "",
+  canonical: "http://k.localhost/",
+  alternates: [],
+  json_ld: [],
+  robots: null,
+};
+const variant = {
+  id: "v1",
+  sku: "KC-1",
+  options: {},
+  price: money("1 192 Kč"),
+  reference_price: money("1 341 Kč"),
+  discount_percent: 11,
+  stock: "in_stock",
+  is_default: true,
+  image_index: null,
+};
+
+pages["/shop"] = {
+  name: "Kočka",
+  base_path: "",
+  locale: "cs",
+  account_url: "http://ucet.localhost",
+  menus: { main: [{ label: "Trika", href: "/c/trika", children: [] }], footer: [] },
+  markets: [],
+  locales: [],
+  legal_pages: [],
+  messages: {
+    "price.lowest_30_days_short": "Nejnižší cena za 30 dní: {price}",
+    "price.lowest_30_days": "Nejnižší cena za 30 dní před slevou: {price}",
+    "product.out_of_stock": "Vyprodáno",
+    "listing.empty": "V této kategorii zatím nic není.",
+    "cart.add": "Přidat do košíku",
+  },
+  free_shipping_threshold: money("1 500 Kč"),
+  consent: { purposes: [], policy_url: "/pages/cookies", text_version: "1" },
+  tracking: { rum_sample_rate: 0 },
+  trust: {
+    delivery: "Do dvou dnů",
+    returns: "Vrácení 30 dní",
+    payments: [],
+    payment_methods: [],
+    carriers: [],
+  },
+};
+pages["/pages/home"] = {
+  seo,
+  sections: [
+    {
+      id: "hero",
+      type: "hero",
+      title: "Léto",
+      subtitle: "Lehké bundy",
+      image: image("leto"),
+      cta: { label: "Prohlédnout", href: "/c/trika" },
+    },
+    {
+      id: "large",
+      type: "categories",
+      layout: "large",
+      title: "Oddělení",
+      tiles: [
+        { label: "Trika", href: "/c/trika", image: image("trika") },
+        { label: "Bez fotky", href: "/c/nic", image: null },
+      ],
+      product_count: 2,
+    },
+    {
+      id: "small",
+      type: "categories",
+      layout: "small",
+      title: "Podle druhu",
+      tiles: [{ label: "Svetry", href: "/c/svetry", image: image("svetry") }],
+      product_count: null,
+    },
+    { id: "row", type: "products", layout: "row", title: "Oblíbené", products: cards, more: null },
+    {
+      id: "grid",
+      type: "products",
+      layout: "grid",
+      title: "Nejlepší",
+      products: cards,
+      more: { label: "Všechno z nejlepších", href: "/c/vse" },
+    },
+  ],
+};
+const listing = {
+  seo,
+  title: "Trika",
+  breadcrumbs: [{ label: "Domů", href: "/" }],
+  category: { description_html: "<p>Popis trik</p>" },
+  subcategories: [{ label: "S potiskem", href: "/c/potisk" }],
+  facets: [
+    {
+      key: "barva",
+      label: "Barva",
+      values: [
+        { value: "modra", label: "Modrá", selected: true, disabled: false, href: "/c/trika" },
+      ],
+    },
+  ],
+  sort: [{ value: "best", label: "Doporučené", selected: true }],
+  total: 2,
+  products: cards,
+  pagination: { page: 1, pages: 2, prev: null, next: "/c/trika?page=2" },
+};
+pages["/pages/category/trika"] = listing;
+pages["/pages/category/prazdna"] = {
+  ...listing,
+  title: "Prázdná",
+  facets: [],
+  products: [],
+  total: 0,
+  pagination: { page: 1, pages: 1, prev: null, next: null },
+};
+pages["/recommendations"] = { products: [], strategy: "none" };
+pages["/pages/product/mikina"] = {
+  seo,
+  breadcrumbs: [{ label: "Domů", href: "/" }],
+  delivery_estimate: null,
+  reviews: {
+    summary: { average: 4.8, count: 12, histogram: [0, 0, 0, 2, 10] },
+    items: [],
+    verification_url: null,
+    ai_summary: null,
+  },
+  product: {
+    id: "p1",
+    slug: "mikina",
+    name: "Mikina",
+    brand: "Horal",
+    short_description: "Hřeje.",
+    description_html: "<p>Popis mikiny</p>",
+    images: [image("mikina"), image("zada")],
+    options: [],
+    variants: [variant],
+    parameters: [{ name: "Materiál", value: "Vlna" }],
+    gpsr: null,
+  },
+};
+
+const order = (html: string, texts: string[]) => {
+  const at = texts.map((text) => html.indexOf(text));
+  expect(at, texts.join(" · ")).not.toContain(-1);
+  expect(at).toEqual([...at].sort((a, b) => a - b));
+};
+
+describe.each(presets)("preset $key", (preset) => {
+  beforeEach(() => {
+    vi.resetModules();
+    vi.doMock("../src/theme/active.json", () => ({ default: { ...preset, overrides: {} } }));
+  });
+
+  async function main(page: { default: AstroComponentFactory }, slug?: string) {
+    const container = await AstroContainer.create();
+    container.addServerRenderer({ renderer: solid });
+    container.addClientRenderer({ name: solid.name, entrypoint: "@astrojs/solid-js/client.js" });
+    const html = await container.renderToString(page.default, {
+      request: new Request("http://k.localhost/"),
+      params: { slug },
+      partial: false,
+    });
+    expect(html.match(/<h1/g)).toHaveLength(1);
+    return html.slice(html.indexOf("<main"), html.indexOf("</main>"));
+  }
+
+  test("home shows every section of the shop in its order and loads one picture at once", async () => {
+    const html = await main(await import("../src/pages/index.astro"));
+    const headings = ["Oddělení", "Podle druhu", "Oblíbené", "Nejlepší"];
+    order(html, ["Léto</h1>", ...headings.map((text) => `${text}</h2>`)]);
+    for (const text of [
+      "Lehké bundy",
+      "Prohlédnout",
+      "Bez fotky",
+      "Svetry",
+      "Všechno z nejlepších",
+    ])
+      expect(html).toContain(text);
+    expect(html.match(/<img[^>]*fetchpriority="high"/g)).toHaveLength(1);
+    expect(html).toContain('<section id="row"');
+  });
+
+  test("a reduced card shows the lowest price of 30 days, a sold out one says so", async () => {
+    const html = await main(await import("../src/pages/c/[...slug].astro"), "trika");
+    expect(html).toContain("Nejnižší cena za 30 dní: 1 341 Kč");
+    expect(html.match(/−11 %/g)).toHaveLength(1);
+    expect(html).toContain("Vyprodáno");
+    order(html, ["Trika", "Popis trik", "Mikina", "Čepice"]);
+    for (const text of ["S potiskem", "Barva", "Modrá", "Doporučené", "/c/trika?page=2"])
+      expect(html).toContain(text);
+  });
+
+  test("an empty category says so and leads on", async () => {
+    const html = await main(await import("../src/pages/c/[...slug].astro"), "prazdna");
+    order(html, ["Prázdná", "V této kategorii zatím nic není.", 'href="/c/trika"']);
+    expect(html).not.toContain('name="sort"');
+  });
+
+  test("the product page has the price, its 30-day low, the button and the delivery", async () => {
+    const html = await main(await import("../src/pages/p/[slug].astro"), "mikina");
+    for (const text of [
+      "Mikina</h1>",
+      "Horal",
+      "Hřeje.",
+      "4,8",
+      "1 192 Kč",
+      "Nejnižší cena za 30 dní před slevou: 1 341 Kč",
+      "Přidat do košíku",
+      "Do dvou dnů",
+      "Materiál",
+      "Popis mikiny",
+    ])
+      expect(html).toContain(text);
+    expect(html.match(/<img[^>]*fetchpriority="high"/g)).toHaveLength(1);
+  });
+});

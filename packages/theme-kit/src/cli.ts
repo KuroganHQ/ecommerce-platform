@@ -4,6 +4,7 @@ import path from "node:path";
 import { parseArgs } from "node:util";
 import { type ArtifactKind, packArtifact, verifyArtifact } from "./artifact.ts";
 import { lintTheme } from "./lint.ts";
+import { choosePreset } from "./presets.ts";
 
 const [command, ...rest] = process.argv.slice(2);
 
@@ -68,9 +69,16 @@ if (command === "pack") {
     violations.length ? `${violations.length} contract violation(s)` : "theme contract: ok",
   );
   process.exit(violations.length ? 1 : 0);
+} else if (command === "preset") {
+  const [dir, key] = rest;
+  if (!dir || !key) {
+    console.error("usage: theme-kit preset <theme-dir> <key>");
+    process.exit(2);
+  }
+  await choosePreset(dir, key);
 } else {
   console.error(
-    "usage: theme-kit pack ... | theme-kit verify [--root dir] <id>... | theme-kit lint <theme-dir> [--reference <platform theme dir>]",
+    "usage: theme-kit pack ... | theme-kit verify [--root dir] <id>... | theme-kit lint <theme-dir> [--reference <platform theme dir>] | theme-kit preset <theme-dir> <key>",
   );
   process.exit(2);
 }

@@ -10,7 +10,8 @@ const CONVERSION_THEME = fileURLToPath(new URL("../../../themes/conversion", imp
 
 async function copyTheme() {
   const dir = await mkdtemp(path.join(tmpdir(), "wp2-lint-"));
-  await cp(path.join(DEFAULT_THEME, "src"), path.join(dir, "src"), { recursive: true });
+  for (const part of ["src", "public"])
+    await cp(path.join(DEFAULT_THEME, part), path.join(dir, part), { recursive: true });
   await cp(path.join(DEFAULT_THEME, "package.json"), path.join(dir, "package.json"));
   await cp(path.join(DEFAULT_THEME, "theme.tokens.json"), path.join(dir, "theme.tokens.json"));
   return dir;
