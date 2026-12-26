@@ -309,6 +309,7 @@ async fn serve() -> anyhow::Result<()> {
             ops.storefront_rate_per_second,
             ops.storefront_rate_burst,
         )),
+        coupon_codes: Arc::new(api::rate_limit::StorefrontLimiter::coupon_codes()),
         carriers: Some(
             commerce::carriers::Carriers::new(
                 fulfillment.packeta_api_url.to_string(),
@@ -339,11 +340,11 @@ async fn serve() -> anyhow::Result<()> {
             .as_deref()
             .map(api::auth::ServiceToken::new),
     };
-    let limiter = state.rate_limit.clone();
+    let limiters = [state.rate_limit.clone(), state.coupon_codes.clone()];
     tokio::spawn(async move {
         loop {
             tokio::time::sleep(Duration::from_secs(60)).await;
-            limiter.prune();
+            limiters.iter().for_each(|l| l.prune());
         }
     });
     let (stop, shutdown) = tokio::sync::watch::channel(false);

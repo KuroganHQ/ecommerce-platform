@@ -42,6 +42,7 @@ pub(crate) async fn setup(db: PgPool) -> Ctx {
             cod_fee_minor: 3900,
             active: true,
             position: 0,
+            delivery_days: None,
             counter_recording_confirmed: false,
         },
     )

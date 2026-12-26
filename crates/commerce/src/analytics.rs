@@ -329,41 +329,51 @@ pub async fn ingest(
     }
     let anon = anon_id(tx.tenant_id(), subject);
     let session = session_for(tx, &anon, now).await?;
-    for e in &mut events {
-        // The cart knows only the variant: the product comes from the catalog (this tenant's
-        // only, via RLS), not from the client.
-        if e.kind == "add_to_cart"
-            && e.props["product_id"].is_null()
-            && let Some(variant) = e.props["variant_id"]
-                .as_str()
-                .and_then(|v| Uuid::parse_str(v).ok())
-        {
-            let product =
-                sqlx::query_scalar!("SELECT product_id FROM variants WHERE id = $1", variant)
-                    .fetch_optional(&mut **tx)
-                    .await?;
-            e.props["product_id"] = json!(product);
+    // The cart knows only the variant: the product comes from the catalog (this tenant's
+    // only, via RLS), not from the client.
+    let variant_only = |e: &CleanEvent| {
+        (e.kind == "add_to_cart" && e.props["product_id"].is_null())
+            .then(|| e.props["variant_id"].as_str()?.parse::<Uuid>().ok())
+            .flatten()
+    };
+    let variants: Vec<Uuid> = events.iter().filter_map(variant_only).collect();
+    if !variants.is_empty() {
+        let products: BTreeMap<Uuid, Uuid> = sqlx::query!(
+            "SELECT id, product_id FROM variants WHERE id = ANY($1)",
+            &variants
+        )
+        .fetch_all(&mut **tx)
+        .await?
+        .into_iter()
+        .map(|r| (r.id, r.product_id))
+        .collect();
+        for e in &mut events {
+            if let Some(variant) = variant_only(e) {
+                e.props["product_id"] = json!(products.get(&variant));
+            }
         }
     }
-    for e in &events {
-        sqlx::query!(
-            "INSERT INTO events (id, tenant_id, at, type, anon_id, session_id, market_id, props,
-                                 consent_purposes)
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)",
-            crate::id::new_id(),
-            tx.tenant_id(),
-            now,
-            e.kind,
-            anon,
-            session,
-            market_id,
-            e.props,
-            &purposes
-        )
-        .execute(&mut **tx)
-        .await?;
-    }
-    Ok(events.len())
+    let ids: Vec<Uuid> = events.iter().map(|_| crate::id::new_id()).collect();
+    let kinds: Vec<String> = events.iter().map(|e| e.kind.to_owned()).collect();
+    let props: Vec<Value> = events.into_iter().map(|e| e.props).collect();
+    sqlx::query!(
+        "INSERT INTO events (id, tenant_id, at, type, anon_id, session_id, market_id, props,
+                             consent_purposes)
+         SELECT u.id, $1, $2, u.type, $3, $4, $5, u.props, $6
+         FROM UNNEST($7::uuid[], $8::text[], $9::jsonb[]) AS u (id, type, props)",
+        tx.tenant_id(),
+        now,
+        anon,
+        session,
+        market_id,
+        &purposes,
+        &ids,
+        &kinds,
+        &props
+    )
+    .execute(&mut **tx)
+    .await?;
+    Ok(ids.len())
 }
 
 // --- purchases ---------------------------------------------------------------------------------
@@ -639,36 +649,56 @@ pub struct Dashboard {
 
 const TOP: i64 = 10;
 
-async fn sales_totals(
+async fn sales(
     tx: &mut TenantTx,
     from: NaiveDate,
     to: NaiveDate,
     m: Option<Uuid>,
-) -> Result<Vec<SalesTotals>, Error> {
+) -> Result<(Vec<SalesTotals>, Vec<DailySales>), Error> {
     let (start, _) = day_bounds(from);
     let (_, end) = day_bounds(to);
-    Ok(sqlx::query_as!(
-        SalesTotals,
-        r#"SELECT currency AS "currency!", sum(net)::bigint AS "revenue_minor!",
-                  count(*) AS "orders!", (sum(net) / count(*))::bigint AS "aov_minor!"
-           FROM (SELECT o.currency, o.market_id, o.placed_at, o.status,
-                        CASE WHEN o.payment_status = 'refunded' THEN 0 ELSE
-                        o.total_minor - coalesce((SELECT sum(r.amount_minor) FROM refunds r
-                            WHERE r.order_id = o.id
-                              AND (r.attempt_id = o.paid_attempt_id OR r.attempt_id IN (
-                                  SELECT e.paid_attempt_id FROM order_edits e
-                                  WHERE e.order_id = o.id))
-                              AND r.edit_id IS NULL AND r.status = 'succeeded'), 0) END AS net
-                 FROM orders o) orders
-           WHERE placed_at >= $1 AND placed_at < $2 AND status <> 'cancelled'
-             AND ($3::uuid IS NULL OR market_id = $3)
-           GROUP BY currency ORDER BY currency"#,
+    let rows = sqlx::query!(
+        r#"SELECT day AS "day?", currency AS "currency!", sum(net)::bigint AS "revenue_minor!",
+                  sum(orders)::bigint AS "orders!", (sum(net) / sum(orders))::bigint AS "aov_minor!"
+           FROM (SELECT (placed_at AT TIME ZONE 'UTC')::date AS day, currency, sum(net) AS net,
+                        count(*) AS orders
+                 FROM (SELECT o.currency, o.market_id, o.placed_at, o.status,
+                              CASE WHEN o.payment_status = 'refunded' THEN 0 ELSE
+                              o.total_minor - coalesce((SELECT sum(r.amount_minor) FROM refunds r
+                                  WHERE r.order_id = o.id
+                                    AND (r.attempt_id = o.paid_attempt_id OR r.attempt_id IN (
+                                        SELECT e.paid_attempt_id FROM order_edits e
+                                        WHERE e.order_id = o.id))
+                                    AND r.edit_id IS NULL AND r.status = 'succeeded'), 0) END AS net
+                       FROM orders o) orders
+                 WHERE placed_at >= $1 AND placed_at < $2 AND status <> 'cancelled'
+                   AND ($3::uuid IS NULL OR market_id = $3)
+                 GROUP BY 1, 2) days
+           GROUP BY GROUPING SETS ((currency), (day, currency)) ORDER BY day, currency"#,
         start,
         end,
         m
     )
     .fetch_all(&mut **tx)
-    .await?)
+    .await?;
+    let (mut totals, mut daily) = (vec![], vec![]);
+    for r in rows {
+        match r.day {
+            Some(date) => daily.push(DailySales {
+                date,
+                currency: r.currency,
+                revenue_minor: r.revenue_minor,
+                orders: r.orders,
+            }),
+            None => totals.push(SalesTotals {
+                currency: r.currency,
+                revenue_minor: r.revenue_minor,
+                orders: r.orders,
+                aov_minor: r.aov_minor,
+            }),
+        }
+    }
+    Ok((totals, daily))
 }
 
 async fn traffic(
@@ -726,7 +756,7 @@ async fn traffic(
 async fn totals_before(tx: &mut TenantTx, q: &DashboardQuery) -> Result<PeriodTotals, Error> {
     let to = q.from - Days::new(1);
     let from = to - (q.to - q.from);
-    let sales = sales_totals(tx, from, to, q.market_id).await?;
+    let (sales, _) = sales(tx, from, to, q.market_id).await?;
     let traffic = traffic(tx, from, to, q.market_id).await?;
     Ok(PeriodTotals {
         from,
@@ -756,41 +786,20 @@ pub async fn dashboard(tx: &mut TenantTx, q: &DashboardQuery) -> Result<Dashboar
             .ok_or(Error::NotFound)?;
     }
 
-    let sales = sales_totals(tx, q.from, q.to, m).await?;
-    let daily_sales = sqlx::query_as!(
-        DailySales,
-        r#"SELECT (placed_at AT TIME ZONE 'UTC')::date AS "date!", currency AS "currency!",
-                  sum(net)::bigint AS "revenue_minor!", count(*) AS "orders!"
-           FROM (SELECT o.currency, o.market_id, o.placed_at, o.status,
-                        CASE WHEN o.payment_status = 'refunded' THEN 0 ELSE
-                        o.total_minor - coalesce((SELECT sum(r.amount_minor) FROM refunds r
-                            WHERE r.order_id = o.id
-                              AND (r.attempt_id = o.paid_attempt_id OR r.attempt_id IN (
-                                  SELECT e.paid_attempt_id FROM order_edits e
-                                  WHERE e.order_id = o.id))
-                              AND r.edit_id IS NULL AND r.status = 'succeeded'), 0) END AS net
-                 FROM orders o) orders
-           WHERE placed_at >= $1 AND placed_at < $2 AND status <> 'cancelled'
-             AND ($3::uuid IS NULL OR market_id = $3)
-           GROUP BY 1, 2 ORDER BY 1, 2"#,
-        start,
-        end,
-        m
-    )
-    .fetch_all(&mut **tx)
-    .await?;
+    let (sales, daily_sales) = sales(tx, q.from, q.to, m).await?;
 
     let daily_traffic = sqlx::query_as!(
         DailyTraffic,
-        r#"SELECT d::date AS "date!",
-                  coalesce((SELECT sum(requests) FROM analytics_counters c
-                            WHERE c.day = d::date AND ($3::uuid IS NULL OR c.market_id = $3)), 0)::bigint
-                      AS "page_requests!",
-                  coalesce((SELECT sum(value) FROM daily_metrics x
-                            WHERE x.date = d::date AND x.metric = 'sessions'
-                              AND ($3::uuid IS NULL OR x.market_id = $3)), 0)::bigint
-                      AS "consented_sessions!"
+        r#"SELECT d::date AS "date!", coalesce(c.requests, 0)::bigint AS "page_requests!",
+                  coalesce(x.sessions, 0)::bigint AS "consented_sessions!"
            FROM generate_series($1::date, $2::date, interval '1 day') AS d
+           LEFT JOIN (SELECT day, sum(requests) AS requests FROM analytics_counters
+                      WHERE day BETWEEN $1 AND $2 AND ($3::uuid IS NULL OR market_id = $3)
+                      GROUP BY day) c ON c.day = d::date
+           LEFT JOIN (SELECT date, sum(value) AS sessions FROM daily_metrics
+                      WHERE date BETWEEN $1 AND $2 AND metric = 'sessions'
+                        AND ($3::uuid IS NULL OR market_id = $3)
+                      GROUP BY date) x ON x.date = d::date
            ORDER BY 1"#,
         q.from,
         q.to,

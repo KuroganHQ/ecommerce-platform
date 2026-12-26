@@ -4550,7 +4550,8 @@ export interface paths {
         put?: never;
         /**
          * Applies a coupon (one per cart; replaces an earlier one). `422` with the coupon's reason
-         *     (`coupon_not_found`, `coupon_min_subtotal`, ...) when it does not apply.
+         *     (`coupon_not_found`, `coupon_min_subtotal`, ...) when it does not apply; the reason of an
+         *     unpublished coupon is always `coupon_not_found`.
          */
         post: operations["apply_coupon"];
         delete?: never;
@@ -4677,6 +4678,26 @@ export interface paths {
         };
         get?: never;
         put: operations["put_contact"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/storefront/v1/checkout/coupon": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Enters a discount code (one per cart; replaces an earlier one) or removes it. The refusal of
+         *     an unpublished coupon is always `coupon_not_found`.
+         */
+        put: operations["put_coupon"];
         post?: never;
         delete?: never;
         options?: never;
@@ -7403,7 +7424,7 @@ export interface components {
             /** @description Whether it applies to the cart right now. */
             applied: boolean;
             code: string;
-            /** @description Why not (`coupon_min_subtotal`, `coupon_not_active`, ...). */
+            /** @description Why not (`coupon_min_subtotal`, `coupon_expired`, ...). */
             reason?: string | null;
         };
         CartLineView: {
@@ -7995,6 +8016,10 @@ export interface components {
             /** Format: int32 */
             used_count: number;
         };
+        CouponChange: {
+            /** @description The code the customer typed; `null` removes the applied one. */
+            code?: string | null;
+        };
         CouponCode: {
             code: string;
         };
@@ -8309,6 +8334,13 @@ export interface components {
             status: string;
             /** Format: uuid */
             subscription_id: string;
+        };
+        /** @description Working days from the order to the delivery, the shop's own packing time included. */
+        DeliveryDays: {
+            /** Format: int32 */
+            from: number;
+            /** Format: int32 */
+            to: number;
         };
         DeliveryEstimate: {
             /** Format: date */
@@ -12501,6 +12533,7 @@ export interface components {
             counter_recording_confirmed_at?: string | null;
             /** Format: date-time */
             created_at: string;
+            delivery_days?: components["schemas"]["DeliveryDays"] | null;
             description_i18n: components["schemas"]["BTreeMap"];
             /**
              * Format: int64
@@ -12536,6 +12569,7 @@ export interface components {
              *     then holds until that payment is turned off.
              */
             counter_recording_confirmed?: boolean;
+            delivery_days?: components["schemas"]["DeliveryDays"] | null;
             description_i18n?: components["schemas"]["BTreeMap"];
             /** Format: int64 */
             free_over_minor?: number | null;
@@ -12556,6 +12590,7 @@ export interface components {
             carrier: components["schemas"]["Carrier"];
             cod_allowed: boolean;
             cod_fee: components["schemas"]["MoneyView"];
+            delivery?: components["schemas"]["DeliveryEstimate"] | null;
             description?: string | null;
             /** @description The points are searched with `/checkout/pickup-points`. */
             has_point_list: boolean;
@@ -25811,6 +25846,15 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
+            /** @description rate_limited */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
         };
     };
     remove_coupon: {
@@ -26137,6 +26181,56 @@ export interface operations {
             };
             /** @description invalid_email | invalid_phone */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    put_coupon: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The tenant's public storefront token. */
+                "X-Storefront-Token": string;
+                /** @description Market id resolved from the shop host by the edge. */
+                "X-Market": string;
+                /** @description Locale hint (one of the market's locales). */
+                "X-Locale"?: string | null;
+                /** @description Cart capability from the `cart` cookie (shop) or `__Host-cart` (checkout origin). */
+                "X-Cart-Token": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CouponChange"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CheckoutView"];
+                };
+            };
+            /** @description coupon_not_found | coupon_expired | coupon_not_started | coupon_exhausted | coupon_min_subtotal | coupon_currency_mismatch */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description rate_limited */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };

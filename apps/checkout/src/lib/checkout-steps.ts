@@ -1,6 +1,11 @@
 import { t } from "@platform/storefront-sdk/format";
 import type { CheckoutAddress, CheckoutView, Company } from "@platform/storefront-sdk/types";
 
+const DIGITS_ONLY: ReadonlySet<string> = new Set(["CZ", "SK"]);
+
+export const numberKeypad = (countries: readonly string[]): "numeric" | undefined =>
+  countries.every((country) => DIGITS_ONLY.has(country)) ? "numeric" : undefined;
+
 export type DetailsStep = "contact" | "addresses";
 
 const STEPS: readonly DetailsStep[] = ["contact", "addresses"];
@@ -61,6 +66,12 @@ export interface AddressValues {
   elsewhere: boolean;
   company: CompanyValues;
 }
+
+const REQUIRED = ["name", "street", "postal_code", "city"] as const;
+export type RequiredField = (typeof REQUIRED)[number];
+
+export const missingFields = (a: CheckoutAddress): readonly RequiredField[] =>
+  REQUIRED.filter((field) => !a[field].trim());
 
 export interface CompanyValues {
   buying: boolean;

@@ -7,6 +7,7 @@ import SavedAddresses from "../components/SavedAddresses.astro";
 import CheckoutForm from "../islands/CheckoutForm";
 import DetailsSummary from "../islands/DetailsSummary";
 import SubmitOnce from "../islands/SubmitOnce";
+import SummaryBar from "../islands/SummaryBar";
 import Checkout from "../layouts/Checkout.astro";
 import { checkoutApi, messages, pageToken, shopUrl } from "../lib/api";
 import { checkoutPage, phoneProblem } from "../lib/checkout-steps";
@@ -76,6 +77,30 @@ const saved = page?.kind === "addresses" ? await api.savedAddresses() : [];
           refusal={page.refusal}
         />
       ) : (
+        <>
+        <SummaryBar
+          client:load
+          m={messages(
+            m,
+            "checkout.summary",
+            "checkout.edit_cart",
+            "checkout.subtotal",
+            "checkout.shipping",
+            "checkout.payment_fee",
+            "checkout.vat",
+            "cart.items",
+            "cart.discount",
+            "cart.total",
+          )}
+          locale={locale}
+          bill={{
+            cart: view.cart,
+            totals: view.totals,
+            vat_decision: view.vat_decision,
+            shipping_method_id: view.shipping_method_id ?? null,
+          }}
+          shopUrl={back}
+        />
         <div class="grid max-w-2xl gap-5">
           {page.kind === "addresses" && view.email && (
             <DetailsSummary
@@ -124,12 +149,13 @@ const saved = page?.kind === "addresses" ? await api.savedAddresses() : [];
               editHref="/checkout?edit=addresses"
             />
           )}
-          <p class="flex justify-between gap-2 rounded-lg border border-border bg-card p-4 font-bold">
+          <p class="flex justify-between gap-2 rounded-lg border border-border bg-card p-4 font-bold max-md:hidden">
             <span>{t(m, "cart.total")}</span>
             <span class="tabular-nums">{view.totals.total.formatted}</span>
           </p>
           <SubmitOnce client:load />
         </div>
+        </>
       )
     ) : receipt ? (
       <Receipt m={m} receipt={receipt} shopUrl={back} />
