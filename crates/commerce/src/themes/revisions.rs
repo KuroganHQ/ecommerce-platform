@@ -105,6 +105,8 @@ pub struct RevisionSummary {
     pub origin: String,
     /// `default`, `fork`, `tokens`, `upload`, `reset`, `ai` or `preset`.
     pub change: String,
+    /// The preset a `preset` revision switched to.
+    pub preset: Option<String>,
     /// `draft`, `building`, `checking`, `ready`, `failed`, `published` or `superseded`.
     pub status: String,
     pub artifact_id: Option<String>,
@@ -165,6 +167,7 @@ struct Row {
     parent_id: Option<Uuid>,
     origin: String,
     change: String,
+    preset: Option<String>,
     status: String,
     artifact_id: Option<String>,
     created_by: String,
@@ -186,6 +189,7 @@ impl Row {
             parent_id: self.parent_id,
             origin: self.origin.clone(),
             change: self.change.clone(),
+            preset: self.preset.clone(),
             status: self.status.clone(),
             artifact_id: self.artifact_id.clone(),
             created_by: self.created_by.clone(),
@@ -216,7 +220,7 @@ macro_rules! select {
             "SELECT r.id, r.number, r.parent_id, r.origin, r.change, r.status, r.artifact_id,
                 r.created_by, r.created_at, r.status_changed_at, r.published_at,
                 (a.revision_id IS NOT NULL) AS active, r.source_key, r.checks, r.check_stage,
-                r.left_out
+                r.left_out, r.preset
              FROM theme_revisions r LEFT JOIN theme_active a ON a.revision_id = r.id ",
             $tail
         )
@@ -231,6 +235,7 @@ fn row(r: &sqlx::postgres::PgRow) -> Result<Row, sqlx::Error> {
         parent_id: r.try_get("parent_id")?,
         origin: r.try_get("origin")?,
         change: r.try_get("change")?,
+        preset: r.try_get("preset")?,
         status: r.try_get("status")?,
         artifact_id: r.try_get("artifact_id")?,
         created_by: r.try_get("created_by")?,
@@ -535,7 +540,7 @@ pub async fn reset(
         set_tokens(&mut source, &t);
     }
     if let Some(live) = parent {
-        presets::keep_own_look(&mut source, &revision_source(tx, storage, live).await?)?;
+        presets::keep_own_look(tx, storage, &mut source, live).await?;
     }
     create(tx, storage, actor, Change::Reset, parent, &source, None).await
 }
@@ -553,6 +558,24 @@ pub(crate) async fn ensure_validated_base(tx: &mut TenantTx, id: Uuid) -> Result
         });
     }
     ensure_ai_accepted(tx, &b).await
+}
+
+pub(crate) async fn ensure_preset_current(tx: &mut TenantTx, id: Uuid) -> Result<(), Error> {
+    let live = active_id(tx).await?;
+    ensure_made_from(live, &fetch(tx, id, false).await?)
+}
+
+fn ensure_made_from(live: Option<Uuid>, r: &Row) -> Result<(), Error> {
+    if r.change != Change::Preset.as_str() || r.published_at.is_some() || r.parent_id == live {
+        return Ok(());
+    }
+    Err(Error::Conflict {
+        code: "preset_outdated",
+        detail: format!(
+            "revision #{} was made from a version that is no longer live; prepare it again",
+            r.number
+        ),
+    })
 }
 
 /// An AI revision that was never published is usable only once its run was accepted, and only
@@ -634,6 +657,7 @@ pub async fn publish(tx: &mut TenantTx, actor: &str, id: Uuid) -> Result<Revisio
         });
     }
     ensure_ai_accepted(tx, &r).await?;
+    ensure_made_from(previous, &r)?;
     if let Some(p) = previous {
         sqlx::query!(
             "UPDATE theme_revisions SET status = 'superseded', superseded_at = now(),

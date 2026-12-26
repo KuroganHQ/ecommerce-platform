@@ -143,7 +143,7 @@ pub fn check_path(path: &str) -> Result<(), String> {
         return Err(problem);
     }
     let allowed = path == TOKENS_FILE
-        || (path.starts_with("src/") && !path.starts_with(presets::PLATFORM_DIR))
+        || (path.starts_with("src/") && !presets::is_platform_file(path))
         || path.starts_with("public/")
         || path.strip_prefix("checks/").is_some_and(|name| {
             !name.contains('/') && name.len() > 8 && name.ends_with(".spec.ts")
@@ -470,6 +470,19 @@ mod tests {
         }
         let write = json!({"path": "src/theme/active.json", "content": "{}"});
         assert!(call(&mut f, "write_file", write).is_error);
+    }
+
+    #[test]
+    fn a_theme_without_presets_keeps_its_own_theme_folder() {
+        let mut f = ws();
+        f.insert("src/theme/colors.ts".into(), b"x".to_vec());
+        f.insert("public/presets/a.webp".into(), b"x".to_vec());
+        for own in ["src/theme/", "public/presets/"] {
+            let r = call(&mut f, "list_files", json!({ "prefix": own }));
+            assert!(r.content.starts_with(own), "{r:?}");
+        }
+        let write = json!({"path": "src/theme/colors.ts", "content": "y"});
+        assert!(!call(&mut f, "write_file", write).is_error);
     }
 
     #[test]

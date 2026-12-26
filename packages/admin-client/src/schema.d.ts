@@ -12219,6 +12219,8 @@ export interface components {
             origin: string;
             /** Format: uuid */
             parent_id?: string | null;
+            /** @description The preset a `preset` revision switched to. */
+            preset?: string | null;
             /** Format: date-time */
             published_at?: string | null;
             /** @description `draft`, `building`, `checking`, `ready`, `failed`, `published` or `superseded`. */
@@ -17449,7 +17451,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description experiment_not_started, experiment_not_promotable, not_publishable, ai_run_not_accepted, theme_test_running, no_look, home_test_running, hero_test_running */
+            /** @description experiment_not_started, experiment_not_promotable, not_publishable, ai_run_not_accepted, preset_outdated, theme_test_running, no_look, home_test_running, hero_test_running */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -17506,7 +17508,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description experiment_not_draft, experiment_running, theme_revision_not_ready, ai_run_not_accepted, no_look, home_changed */
+            /** @description experiment_not_draft, experiment_running, theme_revision_not_ready, ai_run_not_accepted, preset_outdated, no_look, home_changed */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -24767,7 +24769,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description not_publishable | ai_run_not_accepted */
+            /** @description not_publishable | ai_run_not_accepted | preset_outdated */
             409: {
                 headers: {
                     [name: string]: unknown;

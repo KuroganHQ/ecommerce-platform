@@ -55,23 +55,36 @@ admin ─ POST /admin/v1/themes/revisions/preset {preset} ─► the LIVE versio
   would be in every theme's stylesheet, so the variant passes them in (`FacetLook`, the listing's grid).
 - **Own colours, fonts and corners** are the values that differ from the preset's. They are kept by name
   in `overrides`, so a value that equals the next preset's by chance is still the shop's on the way back.
+  A merchant who sets a value to the preset's own chose the preset's: the older own value is gone.
 - **An own colour that would be hard to read** beside the new ones (the same pairs as the look editor
   checks) is not used in that version. The admin names it before publishing, and it returns with the old
-  preset.
+  preset, unless the merchant chose another colour in its place since. `left_out` in `active.json` keeps
+  the difference between "did not fit" and "was set back".
 - **An AI edit that the new theme cannot show** touched a variant that the preset does not use, for
   example a phone number in the `bar` header. The admin names the request before publishing. The code
   stays. Its functional check is kept as `<name>.spec.ts.off`, because it would fail, and runs again when
   the variant is back. Edits of shared files need nothing: their checks run as always and still have to
-  pass.
+  pass. The requests of one conversation are told apart by the versions between them. Without one of
+  those, every request of the conversation is named.
+- **A preset is made from the version that was live then.** When something else was published since, its
+  first publishing is refused (`preset_outdated`), also as the winner of an A/B test, and the admin offers
+  to prepare it again from the live version. A version that was live before can always come back.
 - **Going back** is one step twice over: publish the previous version again, or choose the old preset.
 - **"Go back to the standard theme"** takes the latest default source with its own preset and only the
   values the shop chose itself.
 - A shop that publishes a preset has its own version and stops following new default themes, like after
   any other change of its theme (A30). Going back to a default version follows them again.
-- A theme from before the presets has no list, so its gallery is not shown.
+- A theme from before the presets has no `presets.json`, so its gallery is not shown and its own files
+  under `src/theme/` are left alone.
+
+Known limits:
+
+- A request that changed both a part the preset hides and one it shows has its checks parked together.
+- Two AI edits that name their check file the same, one made before a switch and one after it, share it:
+  the later file wins on the way back.
 
 The AI editor sees only the variants in use: the file list leaves out the others, the gallery's pictures
-and `src/theme/`, which it cannot write.
+and the two files in `src/theme/`, which it cannot write.
 
 ## 3. The ten presets
 

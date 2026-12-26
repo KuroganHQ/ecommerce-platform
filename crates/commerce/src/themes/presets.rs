@@ -13,12 +13,12 @@ use platform::storage::Storage;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 use utoipa::ToSchema;
+use uuid::Uuid;
 
 use super::archive::{self, Source, TOKENS_FILE};
 use super::revisions::{Change, PRESIGN_TTL, RevisionSummary, active_id, create, revision_source};
 use super::{look, object_key};
 
-pub(super) const PLATFORM_DIR: &str = "src/theme/";
 const REGISTRY: &str = "src/theme/presets.json";
 const ACTIVE: &str = "src/theme/active.json";
 const VARIANTS_DIR: &str = "src/variants/";
@@ -45,6 +45,8 @@ struct Active {
     variants: BTreeMap<String, String>,
     style: BTreeMap<String, String>,
     overrides: Value,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    left_out: Vec<String>,
 }
 
 /// A preset the shop can try.
@@ -159,10 +161,12 @@ pub async fn switch_preset(
             detail: format!("the shop already uses {key}"),
         });
     }
-    let look = apply(&mut source, &presets, target)?;
-    let edits = park_checks_of_hidden_edits(tx, live, &mut source, &presets.active, target).await?;
+    let looks = looks_since_the_switch(tx, live).await?;
+    let look = apply(&mut source, &presets, target, &looks)?;
+    let requests = requests_behind(tx, storage, live).await?;
+    let edits = park_checks_of_hidden_edits(&mut source, requests, &presets.active, target);
     let left_out = LeftOut { edits, look };
-    let revision = create(
+    let mut revision = create(
         tx,
         storage,
         actor,
@@ -173,45 +177,76 @@ pub async fn switch_preset(
     )
     .await?;
     sqlx::query!(
-        "UPDATE theme_revisions SET left_out = $2 WHERE id = $1",
+        "UPDATE theme_revisions SET left_out = $2, preset = $3 WHERE id = $1",
         revision.id,
-        json!(left_out)
+        json!(left_out),
+        key
     )
     .execute(&mut **tx)
     .await?;
+    revision.preset = Some(key.to_owned());
     Ok(revision)
 }
 
 /// Gives `fresh`, the latest default source with its own preset, the values of the look that the
 /// shop chose itself, without those of the preset that `live` has.
-pub(super) fn keep_own_look(fresh: &mut Source, live: &Source) -> Result<(), Error> {
-    let (Some(new), Some(old)) = (Presets::of(fresh), Presets::of(live)) else {
+pub(super) async fn keep_own_look(
+    tx: &mut TenantTx,
+    storage: &Storage,
+    fresh: &mut Source,
+    live: Uuid,
+) -> Result<(), Error> {
+    let shown = revision_source(tx, storage, live).await?;
+    let (Some(new), Some(old)) = (Presets::of(fresh), Presets::of(&shown)) else {
         return Ok(());
     };
     let Some(target) = new.get(&new.active.preset) else {
         return Ok(());
     };
-    if let Some(tokens) = live.files.get(TOKENS_FILE) {
+    if let Some(tokens) = shown.files.get(TOKENS_FILE) {
         fresh.files.insert(TOKENS_FILE.to_owned(), tokens.clone());
     }
-    apply(fresh, &old, target)?;
+    let looks = looks_since_the_switch(tx, live).await?;
+    apply(fresh, &old, target, &looks)?;
     Ok(())
 }
 
-fn apply(source: &mut Source, from: &Presets, target: &Preset) -> Result<Vec<String>, Error> {
+async fn looks_since_the_switch(tx: &mut TenantTx, live: Uuid) -> Result<Vec<Value>, Error> {
+    Ok(sqlx::query_scalar!(
+        "WITH RECURSIVE line AS (
+             SELECT id, parent_id, change FROM theme_revisions WHERE id = $1
+             UNION ALL
+             SELECT r.id, r.parent_id, r.change
+             FROM line JOIN theme_revisions r ON r.id = line.parent_id
+             WHERE line.change NOT IN ('default', 'fork', 'reset', 'preset')
+         )
+         SELECT l.tokens FROM line JOIN theme_looks l ON l.revision_id = line.id",
+        live
+    )
+    .fetch_all(&mut **tx)
+    .await?)
+}
+
+fn apply(
+    source: &mut Source,
+    from: &Presets,
+    target: &Preset,
+    looks: &[Value],
+) -> Result<Vec<String>, Error> {
     let look = source
         .files
         .get(TOKENS_FILE)
         .and_then(|b| archive::parse_tokens(b).ok())
         .ok_or_else(|| Error::Internal("the live theme has no valid tokens".into()))?;
     let defaults = from.get(&from.active.preset).map(|p| &p.tokens);
-    let overrides = own_values(&look, defaults, &from.active.overrides);
+    let overrides = own_values(&look, defaults, &from.active, looks);
     let (tokens, left_out) = look::readable_with(&target.tokens, &overrides);
     let active = Active {
         preset: target.key.clone(),
         variants: target.variants.clone(),
         style: target.style.clone(),
         overrides,
+        left_out: left_out.clone(),
     };
     source.files.insert(
         ACTIVE.to_owned(),
@@ -223,17 +258,23 @@ fn apply(source: &mut Source, from: &Presets, target: &Preset) -> Result<Vec<Str
     Ok(left_out)
 }
 
-fn own_values(look: &Value, defaults: Option<&Value>, before: &Value) -> Value {
+fn own_values(look: &Value, defaults: Option<&Value>, before: &Active, looks: &[Value]) -> Value {
     let mut own = Map::new();
     for group in look::GROUPS {
         let mut values = Map::new();
         for (key, value) in look[group].as_object().into_iter().flatten() {
-            let default = defaults.map(|d| &d[group][key]);
-            let earlier = before[group].get(key);
-            if default != Some(value) {
-                values.insert(key.clone(), value.clone());
-            } else if let Some(earlier) = earlier {
-                values.insert(key.clone(), earlier.clone());
+            let earlier = before.overrides[group].get(key);
+            let gave_way = before.left_out.contains(&format!("{group}.{key}"))
+                && looks
+                    .iter()
+                    .all(|saved| saved[group].get(key).is_none_or(|v| v == value));
+            let chosen = if defaults.map(|d| &d[group][key]) != Some(value) {
+                Some(value)
+            } else {
+                earlier.filter(|earlier| gave_way || *earlier == value)
+            };
+            if let Some(chosen) = chosen {
+                values.insert(key.clone(), chosen.clone());
             }
         }
         if !values.is_empty() {
@@ -243,13 +284,16 @@ fn own_values(look: &Value, defaults: Option<&Value>, before: &Value) -> Value {
     Value::Object(own)
 }
 
-async fn park_checks_of_hidden_edits(
+struct Request {
+    prompts: Vec<String>,
+    files: BTreeSet<String>,
+}
+
+async fn requests_behind(
     tx: &mut TenantTx,
-    live: uuid::Uuid,
-    source: &mut Source,
-    current: &Active,
-    target: &Preset,
-) -> Result<Vec<String>, Error> {
+    storage: &Storage,
+    live: Uuid,
+) -> Result<Vec<Request>, Error> {
     let edits = sqlx::query!(
         r#"WITH RECURSIVE line AS (
                SELECT id, parent_id, change, ai_run_id, number FROM theme_revisions WHERE id = $1
@@ -258,38 +302,122 @@ async fn park_checks_of_hidden_edits(
                FROM line JOIN theme_revisions r ON r.id = line.parent_id
                WHERE line.change NOT IN ('default', 'fork', 'reset')
            )
-           SELECT a.prompt, a.diff AS "diff!" FROM line JOIN ai_theme_runs a ON a.id = line.ai_run_id
+           SELECT line.id AS "revision!", a.id AS run, a.base_revision_id, a.diff AS "diff!"
+           FROM line JOIN ai_theme_runs a ON a.id = line.ai_run_id
            WHERE a.diff IS NOT NULL ORDER BY line.number"#,
         live
     )
     .fetch_all(&mut **tx)
     .await?;
-    let mut lost = Vec::new();
+    let mut all = Vec::new();
     for edit in edits {
-        let files = changed_files(&edit.diff);
-        let hidden = files.iter().any(|f| is_hidden(f, &target.variants));
-        let seen = !files.iter().any(|f| is_hidden(f, &current.variants));
-        for check in files.iter().filter(|f| f.starts_with("checks/")) {
-            let parked = format!("{check}{PARKED_CHECK}");
-            let (from, to) = if hidden {
-                ((*check).to_owned(), parked)
-            } else {
-                (parked, (*check).to_owned())
-            };
-            if let Some(bytes) = source.files.remove(&from) {
-                source.files.insert(to, bytes);
+        let steps = sqlx::query!(
+            r#"WITH RECURSIVE way AS (
+                   SELECT id, continues_run_id, 1 AS back FROM ai_theme_runs WHERE id = $1
+                   UNION ALL
+                   SELECT r.id, r.continues_run_id, way.back + 1
+                   FROM way JOIN ai_theme_runs r ON r.id = way.continues_run_id
+               )
+               SELECT r.prompt, r.start_revision_id FROM way JOIN ai_theme_runs r ON r.id = way.id
+               ORDER BY way.back DESC"#,
+            edit.run
+        )
+        .fetch_all(&mut **tx)
+        .await?;
+        let prompts: Vec<String> = steps.iter().map(|s| s.prompt.clone()).collect();
+        let versions: Vec<Uuid> = std::iter::once(edit.base_revision_id)
+            .chain(steps.iter().filter_map(|s| s.start_revision_id))
+            .chain([edit.revision])
+            .collect();
+        match files_changed_by_each_and_kept(tx, storage, &versions).await {
+            Ok(files) if files.len() == prompts.len() => {
+                all.extend(
+                    prompts
+                        .into_iter()
+                        .zip(files)
+                        .map(|(prompt, files)| Request {
+                            prompts: vec![prompt],
+                            files,
+                        }),
+                );
             }
-        }
-        if hidden && seen {
-            lost.push(edit.prompt);
+            _ => all.push(Request {
+                prompts,
+                files: changed_files(&edit.diff),
+            }),
         }
     }
-    Ok(lost)
+    Ok(all)
 }
 
-fn changed_files(diff: &str) -> BTreeSet<&str> {
+async fn files_changed_by_each_and_kept(
+    tx: &mut TenantTx,
+    storage: &Storage,
+    versions: &[Uuid],
+) -> Result<Vec<BTreeSet<String>>, Error> {
+    let mut sources = Vec::new();
+    for version in versions {
+        sources.push(revision_source(tx, storage, *version).await?.files);
+    }
+    let differ =
+        |a: &BTreeMap<String, Vec<u8>>, b: &BTreeMap<String, Vec<u8>>| -> BTreeSet<String> {
+            let paths = a.keys().chain(b.keys());
+            paths.filter(|p| a.get(*p) != b.get(*p)).cloned().collect()
+        };
+    let left = match (sources.first(), sources.last()) {
+        (Some(first), Some(last)) => differ(first, last),
+        _ => BTreeSet::new(),
+    };
+    Ok(sources
+        .windows(2)
+        .map(|pair| &differ(&pair[0], &pair[1]) & &left)
+        .collect())
+}
+
+fn park_checks_of_hidden_edits(
+    source: &mut Source,
+    requests: Vec<Request>,
+    current: &Active,
+    target: &Preset,
+) -> Vec<String> {
+    let mut lost = Vec::new();
+    let mut checks: BTreeMap<String, bool> = BTreeMap::new();
+    for request in requests {
+        let mut hidden = request
+            .files
+            .iter()
+            .filter(|f| is_hidden(f, &target.variants))
+            .peekable();
+        let parks = hidden.peek().is_some();
+        if hidden.any(|f| !is_hidden(f, &current.variants)) {
+            for prompt in request.prompts {
+                if !lost.contains(&prompt) {
+                    lost.push(prompt);
+                }
+            }
+        }
+        for check in request.files.iter().filter(|f| f.starts_with("checks/")) {
+            *checks.entry(check.clone()).or_default() |= parks;
+        }
+    }
+    for (check, parks) in checks {
+        let parked = format!("{check}{PARKED_CHECK}");
+        let (from, to) = if parks {
+            (check, parked)
+        } else {
+            (parked, check)
+        };
+        if let Some(bytes) = source.files.remove(&from) {
+            source.files.insert(to, bytes);
+        }
+    }
+    lost
+}
+
+fn changed_files(diff: &str) -> BTreeSet<String> {
     diff.lines()
         .filter_map(|l| l.strip_prefix("+++ b/").or(l.strip_prefix("--- a/")))
+        .map(str::to_owned)
         .collect()
 }
 
@@ -304,11 +432,17 @@ fn is_hidden(path: &str, variants: &BTreeMap<String, String>) -> bool {
     variants.get(part).is_some_and(|shown| shown != name)
 }
 
+pub(super) fn is_platform_file(path: &str) -> bool {
+    matches!(path, REGISTRY | ACTIVE)
+}
+
 pub(super) fn hidden_files(files: &BTreeMap<String, Vec<u8>>) -> impl Fn(&str) -> bool + use<> {
+    let has_presets = files.contains_key(REGISTRY);
     let variants = files
         .get(ACTIVE)
+        .filter(|_| has_presets)
         .and_then(|b| serde_json::from_slice::<Active>(b).ok())
         .map(|a| a.variants)
         .unwrap_or_default();
-    move |path| path.starts_with(PICTURES) || is_hidden(path, &variants)
+    move |path| (has_presets && path.starts_with(PICTURES)) || is_hidden(path, &variants)
 }

@@ -234,9 +234,9 @@ async fn change_look(c: &Ctx, group: &str, key: &str, value: &str) {
     ok(c, Call::post(LOOK, look)).await;
 }
 
-/// An accepted, published AI edit of the live version: `edits` replaces files of its source.
-async fn ai_edit(c: &Ctx, prompt: &str, edits: &[(&str, &str)], artifact_id: &str) -> String {
-    let id = Uuid::now_v7();
+type Edits<'a> = &'a [(&'a str, &'a str)];
+
+async fn ai_steps(c: &Ctx, steps: &[(&str, Edits<'_>)]) -> Vec<String> {
     let mut tx = tenant_tx(&c.runtime, c.shop.tenant).await.unwrap();
     let (base, key, default_key): (Uuid, Option<String>, Option<String>) = sqlx::query_as(
         "SELECT r.id, r.source_key, t.source_key FROM theme_active a
@@ -246,54 +246,73 @@ async fn ai_edit(c: &Ctx, prompt: &str, edits: &[(&str, &str)], artifact_id: &st
     .fetch_one(&mut *tx)
     .await
     .unwrap();
-    let object =
-        c.s.storage
-            .private
-            .get(&Path::from(key.or(default_key).unwrap()))
-            .await
-            .unwrap();
-    let old = archive::read(&object.bytes().await.unwrap()).unwrap();
+    let key = Path::from(key.or(default_key).unwrap());
+    let object = c.s.storage.private.get(&key).await.unwrap();
+    let mut old = archive::read(&object.bytes().await.unwrap()).unwrap();
+    let look = ok(c, Call::get(LOOK)).await;
+    old.files.insert(
+        "theme.tokens.json".into(),
+        archive::tokens_file(&look["tokens"]),
+    );
     let mut new = old.clone();
-    for (path, text) in edits {
-        new.files
-            .insert((*path).to_owned(), text.as_bytes().to_vec());
-    }
-    let run: Uuid = sqlx::query_scalar(
-        "INSERT INTO ai_theme_runs (tenant_id, base_revision_id, prompt, status, diff, created_by)
-         VALUES ($1, $2, $3, 'accepted', $4, 'boss') RETURNING id",
-    )
-    .bind(c.shop.tenant)
-    .bind(base)
-    .bind(prompt)
-    .bind(themes::ai_edit::diff(&old.files, &new.files))
-    .fetch_one(&mut *tx)
-    .await
-    .unwrap();
-    let key = format!("theme-sources/{}/{id}.tar.gz", c.shop.tenant);
-    sqlx::query(
-        "INSERT INTO theme_revisions (id, tenant_id, number, parent_id, origin, change, status,
-                                      source_key, created_by, prompt, ai_run_id)
-         SELECT $1, $2, max(number) + 1, $3, 'custom', 'ai', 'draft', $4, 'boss', $5, $6
-         FROM theme_revisions",
-    )
-    .bind(id)
-    .bind(c.shop.tenant)
-    .bind(base)
-    .bind(&key)
-    .bind(prompt)
-    .bind(run)
-    .execute(&mut *tx)
-    .await
-    .unwrap();
-    sqlx::query("UPDATE ai_theme_runs SET revision_id = $2 WHERE id = $1")
+    let (mut chain, mut before, mut start) = (None::<Uuid>, None::<Uuid>, None::<Uuid>);
+    let mut revisions = Vec::new();
+    for (prompt, edits) in steps {
+        for (path, text) in *edits {
+            new.files
+                .insert((*path).to_owned(), text.as_bytes().to_vec());
+        }
+        let (run, id) = (Uuid::now_v7(), Uuid::now_v7());
+        sqlx::query(
+            "INSERT INTO ai_theme_runs (id, tenant_id, base_revision_id, prompt, status, diff,
+                                        created_by, chain_id, continues_run_id, start_revision_id)
+             VALUES ($1, $2, $3, $4, 'accepted', $5, 'boss', $6, $7, $8)",
+        )
         .bind(run)
-        .bind(id)
+        .bind(c.shop.tenant)
+        .bind(base)
+        .bind(prompt)
+        .bind(themes::ai_edit::diff(&old.files, &new.files))
+        .bind(chain)
+        .bind(before)
+        .bind(start)
         .execute(&mut *tx)
         .await
         .unwrap();
+        let key = format!("theme-sources/{}/{id}.tar.gz", c.shop.tenant);
+        sqlx::query(
+            "INSERT INTO theme_revisions (id, tenant_id, number, parent_id, origin, change, status,
+                                          source_key, created_by, prompt, ai_run_id)
+             SELECT $1, $2, max(number) + 1, $3, 'custom', 'ai', 'draft', $4, 'boss', $5, $6
+             FROM theme_revisions",
+        )
+        .bind(id)
+        .bind(c.shop.tenant)
+        .bind(base)
+        .bind(&key)
+        .bind(prompt)
+        .bind(run)
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+        sqlx::query("UPDATE ai_theme_runs SET revision_id = $2 WHERE id = $1")
+            .bind(run)
+            .bind(id)
+            .execute(&mut *tx)
+            .await
+            .unwrap();
+        put_source(c, &key, &new).await;
+        chain = chain.or(Some(run));
+        (before, start) = (Some(run), Some(id));
+        revisions.push(id.to_string());
+    }
     tx.commit().await.unwrap();
-    put_source(c, &key, &new).await;
-    let id = id.to_string();
+    revisions
+}
+
+/// An accepted, published AI edit of the live version: `edits` replaces files of its source.
+async fn ai_edit(c: &Ctx, prompt: &str, edits: Edits<'_>, artifact_id: &str) -> String {
+    let id = ai_steps(c, &[(prompt, edits)]).await.remove(0);
     build(c, &id, artifact_id).await;
     publish(c, &id).await;
     id
@@ -512,4 +531,152 @@ async fn the_font_of_the_preset_can_be_chosen_again(db: PgPool) {
     let offered = editor["fonts"].as_array().unwrap();
     assert!(offered.contains(&json!("Marcellus, serif")), "{editor}");
     change_look(&c, "fonts", "display", "Marcellus, serif").await;
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_default_the_merchant_chose_wins_over_the_older_own_value(db: PgPool) {
+    let c = setup(&db, "preset-chosen", &source()).await;
+    change_look(&c, "colors", "buy", "#7a1f1f").await;
+    change_look(&c, "radius", "md", "4px").await;
+    switch(&c, "quiet", "a0000000000000000000000000000001").await;
+
+    change_look(&c, "colors", "buy", "#1f5140").await;
+    change_look(&c, "radius", "md", "0").await;
+    ai_edit(
+        &c,
+        "Uprav pätičku",
+        &[(FOOTER, "<footer>new</footer>\n")],
+        "a0000000000000000000000000000002",
+    )
+    .await;
+
+    let back = switch(&c, "plain", "a0000000000000000000000000000003").await;
+    let files = stored(&c, &back).await;
+    assert_eq!(json_file(&files, "theme.tokens.json"), plain());
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn an_own_colour_the_next_theme_has_too_is_still_the_own_one(db: PgPool) {
+    let c = setup(&db, "preset-same", &source()).await;
+    change_look(&c, "colors", "buy", "#1f5140").await;
+    switch(&c, "quiet", "a0000000000000000000000000000001").await;
+    let back = switch(&c, "plain", "a0000000000000000000000000000002").await;
+    let tokens = json_file(&stored(&c, &back).await, "theme.tokens.json");
+    assert_eq!(tokens["colors"]["buy"], "#1f5140");
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_colour_left_out_comes_back_unless_the_merchant_chose_another_since(db: PgPool) {
+    let c = setup(&db, "preset-left-out", &source()).await;
+    change_look(&c, "colors", "foreground", "#2b1810").await;
+    switch(&c, "night", "a0000000000000000000000000000001").await;
+    change_look(&c, "colors", "buy", "#7a1f1f").await;
+
+    let back = switch(&c, "plain", "a0000000000000000000000000000002").await;
+    let tokens = json_file(&stored(&c, &back).await, "theme.tokens.json");
+    assert_eq!(tokens["colors"]["foreground"], "#2b1810");
+
+    switch(&c, "night", "a0000000000000000000000000000003").await;
+    change_look(&c, "colors", "foreground", "#ffffff").await;
+    change_look(&c, "colors", "foreground", "#f4f6f8").await;
+    let back = switch(&c, "plain", "a0000000000000000000000000000004").await;
+    let tokens = json_file(&stored(&c, &back).await, "theme.tokens.json");
+    assert_eq!(tokens["colors"]["foreground"], "#111111");
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_theme_tried_before_the_live_version_changed_is_prepared_again(db: PgPool) {
+    let c = setup(&db, "preset-outdated", &source()).await;
+    let tried = ok(&c, Call::post(SWITCH, json!({ "preset": "quiet" }))).await;
+    assert_eq!(tried["preset"], "quiet");
+    let tried = tried["id"].as_str().unwrap();
+    build(&c, tried, "a0000000000000000000000000000001").await;
+    let edited = ai_edit(
+        &c,
+        "Pridaj telefón do pätičky",
+        &[(FOOTER, "<footer>phone</footer>\n")],
+        "a0000000000000000000000000000002",
+    )
+    .await;
+
+    let uri = format!("/admin/v1/themes/revisions/{tried}/publish");
+    let (status, body) = as_user(&c, "boss", Call::post(&uri, json!({}))).await;
+    assert_eq!(
+        (status, body["code"].as_str()),
+        (StatusCode::CONFLICT, Some("preset_outdated")),
+        "{body}"
+    );
+    assert_eq!(ok(&c, Call::get(LOOK)).await["revision_id"], edited);
+
+    crate::experiments::publish_cookie_page(&c.runtime, c.shop.tenant).await;
+    let test = json!({ "name": "theme", "change": { "kind": "theme", "revision_id": tried } });
+    let test = ok(&c, Call::post("/admin/v1/experiments", test)).await;
+    let test = test["id"].as_str().unwrap();
+    let act = async |action: &str| {
+        let uri = format!("/admin/v1/experiments/{test}/{action}");
+        let (_, body) = as_user(&c, "boss", Call::post(&uri, json!({}))).await;
+        body["code"].clone()
+    };
+    assert_eq!(act("start").await, "preset_outdated");
+    let mut tx = tenant_tx(&c.runtime, c.shop.tenant).await.unwrap();
+    sqlx::query("UPDATE experiments SET status = 'running'")
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+    assert_eq!(act("promote").await, "preset_outdated");
+    assert_eq!(ok(&c, Call::get(LOOK)).await["revision_id"], edited);
+
+    let again = switch(&c, "quiet", "a0000000000000000000000000000003").await;
+    assert_eq!(
+        stored(&c, &again).await[FOOTER],
+        b"<footer>phone</footer>\n"
+    );
+    publish(&c, &edited).await;
+    publish(&c, &again).await;
+    assert_eq!(ok(&c, Call::get(LOOK)).await["revision_id"], again);
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_follow_up_is_not_blamed_for_the_request_before_it(db: PgPool) {
+    let c = setup(&db, "preset-chain", &source()).await;
+    let (first, second, third) = (
+        "Pridaj telefón do hlavičky",
+        "Pridaj telefón do pätičky",
+        "Zväčši nadpis",
+    );
+    let header = [
+        (BAR, "<header>bar phone</header>\n"),
+        ("checks/header.spec.ts", "header\n"),
+    ];
+    let footer = [
+        (FOOTER, "<footer>phone</footer>\n"),
+        ("checks/footer.spec.ts", "footer\n"),
+    ];
+    let title = [("src/pages/index.astro", "<h1>X</h1>\n")];
+    let step = ai_steps(&c, &[(first, &header), (second, &footer), (third, &title)]).await;
+    build(&c, &step[2], "a0000000000000000000000000000001").await;
+    publish(&c, &step[2]).await;
+
+    let version = switch(&c, "quiet", "a0000000000000000000000000000002").await;
+    assert_eq!(left_out(&c, &version).await["edits"], json!([first]));
+    let checks = async |revision: &str| -> Vec<String> {
+        let files = stored(&c, revision).await.into_keys();
+        files.filter(|p| p.starts_with("checks/")).collect()
+    };
+    assert_eq!(
+        checks(&version).await,
+        ["checks/footer.spec.ts", "checks/header.spec.ts.off"]
+    );
+    let back = switch(&c, "plain", "a0000000000000000000000000000003").await;
+    assert_eq!(
+        checks(&back).await,
+        ["checks/footer.spec.ts", "checks/header.spec.ts"]
+    );
+
+    let lost = format!("theme-sources/{}/{}.tar.gz", c.shop.tenant, step[0]);
+    c.s.storage.private.delete(&Path::from(lost)).await.unwrap();
+    let version = ok(&c, Call::post(SWITCH, json!({ "preset": "quiet" }))).await;
+    let edits = left_out(&c, version["id"].as_str().unwrap()).await["edits"].clone();
+    assert_eq!(edits, json!([first, second, third]));
 }

@@ -321,7 +321,7 @@ async fn preview(
         (status = 401, description = "reauth_required", body = platform::Problem, content_type = "application/problem+json"),
         (status = 403, body = platform::Problem, content_type = "application/problem+json"),
         (status = 404, body = platform::Problem, content_type = "application/problem+json"),
-        (status = 409, description = "not_publishable | ai_run_not_accepted", body = platform::Problem, content_type = "application/problem+json"),
+        (status = 409, description = "not_publishable | ai_run_not_accepted | preset_outdated", body = platform::Problem, content_type = "application/problem+json"),
     )
 )]
 async fn publish(
