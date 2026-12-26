@@ -1,9 +1,9 @@
 import { imageAttrs, type Messages, t } from "@platform/storefront-sdk/format";
 import type { Image } from "@platform/storefront-sdk/types";
 import { createEffect, createSignal, For, on, onMount, Show } from "solid-js";
+import { GALLERY_SIZES, THUMB_SIZES } from "../lib/gallery";
 import Icon from "../lib/Icon";
 import { chevronLeft, chevronRight } from "../lib/icons";
-import { GALLERY_SIZES, THUMB_SIZES } from "../lib/images";
 import { imageIndex } from "../lib/product-store";
 
 /**

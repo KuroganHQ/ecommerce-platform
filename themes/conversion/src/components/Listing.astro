@@ -2,9 +2,10 @@
 import type { ComponentProps } from "astro/types";
 import { variants } from "../lib/theme";
 import Sidebar from "../variants/listing/sidebar.astro";
+import Wide from "../variants/listing/wide.astro";
 
 type Props = ComponentProps<typeof Sidebar>;
-const Listing = { sidebar: Sidebar }[variants.listing];
+const Listing = { sidebar: Sidebar, wide: Wide }[variants.listing];
 ---
 
 <Listing {...Astro.props} />

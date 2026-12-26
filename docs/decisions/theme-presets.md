@@ -118,7 +118,8 @@ For fashion, accessories and things for the home, where the photo sells.
 - **Card.** Name, price, colours. Stock only when it is low or gone. The reduction, the old price and the
   30-day lowest price stay.
 - **Product.** All photos under each other on a computer, a swipe strip from edge to edge on a phone. The
-  price, choice and button keep their place while the photos pass. Choosing a colour brings its photo first.
+  price, choice and button keep their place while the photos pass; a column taller than the window stops at
+  its lower edge, so the button can be reached. Choosing a colour puts its photo where the customer is looking.
 - **Colours.** `#ffffff` ground, `#eceeea` photo mat, `#16201b` text, `#1f5140` money button, `#a92c22`
   reduction. Corners 0.
 - **Type.** Atelier Display (Marcellus, renamed because a subset may not keep a reserved name) for
@@ -143,7 +144,8 @@ For tools, parts and electronics, where people compare.
 ## 4. Adding a preset
 
 1. A new entry in `src/theme/presets.json`: texts in cs, sk and en, five variants, `style`, tokens.
-2. A font, if it needs one: `scripts/theme-font.py` makes the woff2 and prints its CSS for
+2. A font, if it needs one: `scripts/theme-font.py` makes the woff2 with the whole licence in its
+   metadata (OFL, condition 2: 1.5 kB per font) and prints its CSS for
    `styles/fonts.css`, which the checkout loads too; the file goes into `lib/fonts.ts`. The script checks
    the open licence, the reserved name, and the Czech and Slovak letters.
 3. A picture: `scripts/theme-picture.mjs <key> <shop url>`, taken from a shop that shows the preset.

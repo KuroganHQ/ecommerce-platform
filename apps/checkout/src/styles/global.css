@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@import "../../../../themes/conversion/src/styles/fonts.css";
 
 /* Same token names as the themes; values come from the tenant's /_p/tokens.css at runtime. */
 @theme reference {
@@ -52,6 +53,7 @@
     background: var(--color-background);
     color: var(--color-foreground);
     font-family: var(--font-sans);
+    font-synthesis-weight: none;
   }
   @media (width < 48rem) {
     html:has([data-summary-bar]) {

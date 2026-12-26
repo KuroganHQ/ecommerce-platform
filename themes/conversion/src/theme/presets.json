@@ -57,5 +57,70 @@
         "xl": "24px"
       }
     }
+  },
+  {
+    "key": "atelier",
+    "name": {
+      "cs": "Ateliér",
+      "sk": "Ateliér",
+      "en": "Atelier"
+    },
+    "audience": {
+      "cs": "Pro módu, doplňky a věci do bytu, které prodává fotka.",
+      "sk": "Pre módu, doplnky a veci do bytu, ktoré predáva fotka.",
+      "en": "For fashion, accessories and home goods that sell by their photos."
+    },
+    "variants": {
+      "header": "centered",
+      "card": "quiet",
+      "gallery": "stack",
+      "home": "editorial",
+      "listing": "wide"
+    },
+    "style": {
+      "button-radius": "0px",
+      "button-font": "var(--font-sans)",
+      "price-font": "var(--font-sans)",
+      "price-weight": "500",
+      "heading-tracking": "0em"
+    },
+    "tokens": {
+      "colors": {
+        "background": "#ffffff",
+        "foreground": "#16201b",
+        "card": "#ffffff",
+        "muted": "#eceeea",
+        "border": "#d9dcd6",
+        "input": "#7d857f",
+        "muted-foreground": "#535b55",
+        "subtle": "#5c645e",
+        "identity": "#16201b",
+        "identity-ink": "#16201b",
+        "identity-wash": "#eceeea",
+        "panel": "#1b2a23",
+        "panel-foreground": "#e6ebe6",
+        "panel-raised": "#2b3d34",
+        "panel-deep": "#121d18",
+        "buy": "#1f5140",
+        "buy-hover": "#173e31",
+        "stock-in": "#2a6a4b",
+        "stock-low": "#7d5312",
+        "sale": "#a92c22",
+        "sale-wash": "#f8ebe8",
+        "rating": "#8b6a1c",
+        "review-wash": "#f4f5f1",
+        "guarantee-wash": "#eceeea"
+      },
+      "fonts": {
+        "display": "\"Atelier Display\", \"Atelier Display Fallback\", \"Times New Roman\", serif",
+        "sans": "system-ui, sans-serif"
+      },
+      "radius": {
+        "sm": "0",
+        "md": "0",
+        "lg": "0",
+        "xl": "0"
+      }
+    }
   }
 ]

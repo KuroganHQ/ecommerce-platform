@@ -1,0 +1,86 @@
+---
+import Breadcrumbs from "../../components/Breadcrumbs.astro";
+import Facets from "../../components/Facets.astro";
+import Icon from "../../components/Icon.astro";
+import ActiveFilters from "../../components/listing/ActiveFilters.astro";
+import Empty from "../../components/listing/Empty.astro";
+import Pagination from "../../components/listing/Pagination.astro";
+import Sort from "../../components/listing/Sort.astro";
+import ProductGrid from "../../components/ProductGrid.astro";
+import FacetForm from "../../islands/FacetForm";
+import { i18n } from "../../lib/i18n";
+import { filtersOf, type ListingProps } from "../../lib/listing";
+
+type Props = ListingProps;
+const { page, shop, action } = Astro.props;
+const { t, tn } = i18n(shop);
+const filters = filtersOf(page, action);
+const chosen = filters.selected.length;
+const hasFacets = page.facets.length > 0;
+const GRID = "grid grid-cols-2 gap-x-0.5 gap-y-8 md:grid-cols-3 md:gap-x-2 md:gap-y-12";
+const LOOK = {
+  sheet: "md:bg-transparent",
+  title: "sr-only",
+  list: "divide-y divide-border px-5 md:flex md:flex-wrap md:gap-x-7 md:divide-y-0 md:px-0",
+  facet: "group/facet relative py-1 md:py-0",
+  values:
+    "pt-1 pb-3 md:absolute md:top-full md:left-0 md:z-20 md:max-h-[26rem] md:min-w-64 md:overflow-y-auto md:border md:border-border md:bg-card md:px-4 md:pt-3 md:pb-4 md:shadow-lift",
+};
+---
+
+<div class="mx-auto w-full max-w-[96rem] pb-16">
+  <div class="px-4 md:px-8">
+    <Breadcrumbs items={page.breadcrumbs} label={t("nav.breadcrumbs")} />
+    <header class="grid justify-items-center gap-3 py-6 text-center md:py-12">
+      <h1 class="text-[2.25rem] md:text-[3.5rem]">{page.title}</h1>
+      {
+        page.category?.description_html && (
+          <div class="max-w-xl leading-relaxed text-muted-foreground" set:html={page.category.description_html} />
+        )
+      }
+    </header>
+    {
+      page.subcategories.length > 0 && (
+        <nav aria-label={t("nav.categories")} class="mb-6">
+          <ul class="flex flex-wrap justify-center gap-x-7">
+            {page.subcategories.map((c) => <li><a href={c.href} class="flex min-h-11 items-center underline decoration-1 underline-offset-8 hover:decoration-2">{c.label}</a></li>)}
+          </ul>
+        </nav>
+      )
+    }
+  </div>
+  <form id="facets" method="get" action={action} class="group/facets">
+    {page.query && <input type="hidden" name="q" value={page.query} />}
+    {
+      (page.total > 0 || chosen > 0) && (
+        <div class="mb-6 flex flex-wrap items-center gap-x-8 gap-y-3 border-y border-border px-4 py-2 md:px-8">
+          {hasFacets && (
+            <>
+              <button type="button" popovertarget="filter-sheet" class="inline-flex min-h-11 items-center gap-2 font-semibold md:hidden">
+                <Icon name="sliders" />
+                {t("listing.filters")}
+                {chosen > 0 && <span class="grid h-5 min-w-5 place-items-center rounded-full bg-foreground px-1.5 text-xs text-card">{chosen}</span>}
+              </button>
+              <Facets page={page} shop={shop} selected={chosen} clearHref={filters.clearHref} look={LOOK} />
+            </>
+          )}
+          <div class="ml-auto flex items-center gap-2 text-[15px] [&_label]:sr-only [&_select]:rounded-none [&_select]:border-0 [&_select]:pl-0 [&_select]:text-right">
+            <p class="hidden text-muted-foreground sm:block">{tn("listing.count", page.total)}</p>
+            <Sort page={page} shop={shop} />
+          </div>
+        </div>
+      )
+    }
+    <div class="px-4 md:px-8">
+      <ActiveFilters filters={filters} shop={shop} />
+      {page.products.length === 0 && <Empty page={page} shop={shop} />}
+    </div>
+    <div class="md:px-8">
+      {page.products.length > 0 && <ProductGrid products={page.products} shop={shop} lcp listing={GRID} label={t("search.products")} />}
+    </div>
+    <div class="px-4 md:px-8">
+      <Pagination page={page} shop={shop} />
+    </div>
+  </form>
+  <FacetForm client:load form="facets" />
+</div>

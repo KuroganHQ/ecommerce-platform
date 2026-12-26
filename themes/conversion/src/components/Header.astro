@@ -2,9 +2,10 @@
 import type { ComponentProps } from "astro/types";
 import { variants } from "../lib/theme";
 import Bar from "../variants/header/bar.astro";
+import Centered from "../variants/header/centered.astro";
 
 type Props = ComponentProps<typeof Bar>;
-const Header = { bar: Bar }[variants.header];
+const Header = { bar: Bar, centered: Centered }[variants.header];
 ---
 
 <Header {...Astro.props} />

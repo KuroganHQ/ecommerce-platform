@@ -2,9 +2,10 @@
 import type { ComponentProps } from "astro/types";
 import { variants } from "../lib/theme";
 import Price from "../variants/card/price.astro";
+import Quiet from "../variants/card/quiet.astro";
 
 type Props = ComponentProps<typeof Price>;
-const ProductCard = { price: Price }[variants.card];
+const ProductCard = { price: Price, quiet: Quiet }[variants.card];
 ---
 
 <ProductCard {...Astro.props} />

@@ -153,6 +153,10 @@
   }
 }
 
+:is(input, select, .bg-sale, dialog .border).rounded-full {
+  border-radius: var(--button-radius, 9999px);
+}
+
 /* --- building blocks (shared by Astro components and Solid islands) ------------------------ */
 
 @utility container-shop {
@@ -214,7 +218,7 @@
 @utility btn-buy {
   background: var(--color-buy);
   color: oklch(from var(--color-buy) clamp(0, (0.6 - l) * 1000, 1) 0 0);
-  font-family: var(--font-display);
+  font-family: var(--button-font, var(--font-display));
   font-weight: 700;
   &:hover:not(:disabled) {
     background: var(--color-buy-hover);

@@ -3,7 +3,8 @@
 # dependencies = ["fonttools==4.60.1", "brotli==1.1.0"]
 # ///
 """Prepares a web font for the theme: a woff2 with the Latin letters of every Czech, Slovak and
-English text, and the CSS with a fallback face of the same widths, so the swap moves nothing.
+English text and the full licence in its metadata, and the CSS with a fallback face of the same
+widths, so the swap moves nothing.
 
     scripts/theme-font.py <font.ttf> <Family> <OFL.txt> <out-dir> [--weights 400:700]
                          [--like serif|sans] [--no-kerning]
@@ -15,9 +16,11 @@ import argparse
 import re
 import sys
 from pathlib import Path
+from xml.sax.saxutils import escape
 
 from fontTools.subset import Options, Subsetter
 from fontTools.ttLib import TTFont
+from fontTools.ttLib.woff2 import WOFF2FlavorData
 from fontTools.varLib.instancer import instantiateVariableFont
 
 UNICODES = [*range(0x20, 0x7F), *range(0xA0, 0x180), 0x2BC, 0x2C7, 0x2D8, 0x2D9, 0x2DB, 0x2DD,
@@ -35,6 +38,15 @@ TWINS = {
 def width(font: TTFont, text: str) -> float:
     cmap, metrics = font.getBestCmap(), font["hmtx"]
     return sum(metrics[cmap[ord(c)]][0] for c in text) / font["head"].unitsPerEm
+
+
+def licensed(text: str) -> WOFF2FlavorData:
+    """The licence travels with every copy of the font (OFL, condition 2)."""
+    data = WOFF2FlavorData()
+    data.metaData = ('<?xml version="1.0" encoding="UTF-8"?><metadata version="1.0"><license '
+                     'url="https://openfontlicense.org"><text lang="en">'
+                     f"{escape(text)}</text></license></metadata>").encode()
+    return data
 
 
 def main() -> None:
@@ -78,7 +90,7 @@ def main() -> None:
     for record in font["name"].names:
         if record.nameID in (1, 3, 4, 6, 16, 25):
             record.string = a.family.replace(" ", "") if record.nameID == 6 else a.family
-    font.flavor = "woff2"
+    font.flavor, font.flavorData = "woff2", licensed(license_text)
     name = f"{a.family.lower().replace(' ', '-')}-latin-ext.woff2"
     a.out.mkdir(parents=True, exist_ok=True)
     font.save(a.out / name)
