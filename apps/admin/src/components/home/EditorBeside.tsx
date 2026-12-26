@@ -1,6 +1,6 @@
 import { Alert, Button, buttonClass } from "@platform/ui";
 import { A } from "@solidjs/router";
-import { createMemo, createSignal, lazy, Match, Show, Switch, untrack } from "solid-js";
+import { createMemo, createSignal, Match, Show, Switch, untrack } from "solid-js";
 import { t } from "../../i18n/index.ts";
 import type { Beside, Moved } from "../../lib/beside.ts";
 import { useContentPages } from "../../lib/content-api.ts";
@@ -12,17 +12,18 @@ import {
   type TextPlace,
 } from "../../lib/preview-place.ts";
 import { jumpTo } from "../Jumps.tsx";
+import { lazyPage } from "../lazyPage.tsx";
 import { QueryState } from "../Page.tsx";
 
-const BrandEditor = lazy(() =>
-  import("../../pages/Brand.tsx").then((m) => ({ default: m.BrandEditor })),
-);
-const MenuEditor = lazy(() =>
-  import("../../pages/ContentMenus.tsx").then((m) => ({ default: m.MenuEditor })),
-);
-const PageEditor = lazy(() =>
-  import("../../pages/ContentEditor.tsx").then((m) => ({ default: m.PageEditor })),
-);
+const BrandEditor = lazyPage(async () => ({
+  default: (await import("../../pages/Brand.tsx")).BrandEditor,
+}));
+const MenuEditor = lazyPage(async () => ({
+  default: (await import("../../pages/ContentMenus.tsx")).MenuEditor,
+}));
+const PageEditor = lazyPage(async () => ({
+  default: (await import("../../pages/ContentEditor.tsx")).PageEditor,
+}));
 
 export type BesidePlace = { kind: "logo" } | (MenuPlace & Languages) | TextPlace;
 

@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { expect, type Page, test } from "@playwright/test";
-import { expectAccessible, mainMenu, signInOwner, tooWide } from "./support.ts";
+import { expectAccessible, mainMenu, signInOwner, tooWide, useEnglish } from "./support.ts";
 
 test.describe.configure({ mode: "serial" });
 
@@ -167,7 +167,16 @@ for (const locale of ["sk", "cs", "en"])
     const tab = await page.context().newPage();
     await tab.addInitScript((l) => localStorage.setItem("admin.locale", l), locale);
     await tab.setViewportSize({ width: 1280, height: 900 });
-    for (const path of ["/themes", "/data/privacy", "/imports", "/content/legal"]) {
+    const oneOfEachSection = [
+      "/orders",
+      "/products",
+      "/customers",
+      "/marketing/campaigns",
+      "/sales",
+    ]
+      .concat("/themes", "/analytics", "/content/legal", "/settings/payments", "/settings/shipping")
+      .concat("/settings/emails", "/data/privacy", "/feeds", "/imports", "/settings/ai");
+    for (const path of oneOfEachSection) {
       await tab.goto(path);
       await expect(tab.locator("html")).toHaveAttribute("lang", locale);
       const names = tab.locator("aside nav a > span");
@@ -181,20 +190,41 @@ for (const locale of ["sk", "cs", "en"])
   });
 
 test("a page that fails to load says so and comes back", async () => {
-  await page.goto("/");
+  const tab = await page.context().newPage();
+  await useEnglish(tab);
+  await tab.setViewportSize({ width: 1280, height: 900 });
+  const menu = (name: string) => mainMenu(tab).getByRole("link", { name, exact: true });
+  await tab.goto("/");
   const files = "**/assets/{Orders,Products}-*.js";
-  await page.route(files, (route) => route.abort());
-  await link("Orders").click();
-  const failed = page.getByRole("main").getByRole("alert");
+  await tab.route(files, (route) => route.abort());
+  await menu("Orders").click();
+  const failed = tab.getByRole("main").getByRole("alert");
   await expect(failed).toContainText("The page could not be opened");
-  await expectAccessible(page, "a page that failed to load");
-  await link("Customers").click();
-  await expect(page.getByRole("heading", { level: 1, name: "Customers" })).toBeVisible();
-  await link("Orders").click();
+  await expectAccessible(tab, "a page that failed to load");
+  await menu("Customers").click();
+  await expect(tab.getByRole("heading", { level: 1, name: "Customers" })).toBeVisible();
+  await menu("Orders").click();
   await expect(failed).toBeVisible();
 
-  await page.unroute(files);
+  await tab.unroute(files);
   await failed.getByRole("button", { name: "Load the page again" }).click();
-  await expect(page).toHaveURL("/orders");
-  await expect(page.getByRole("heading", { level: 1, name: "Orders" })).toBeVisible();
+  await expect(tab).toHaveURL("/orders");
+  await expect(tab.getByRole("heading", { level: 1, name: "Orders" })).toBeVisible();
+  await tab.close();
+});
+
+test("an editor beside the home page that fails to load keeps the page", async () => {
+  const tab = await page.context().newPage();
+  await useEnglish(tab);
+  await tab.setViewportSize({ width: 1280, height: 900 });
+  await tab.route("**/assets/Brand-*.js", (route) => route.abort());
+  await tab.goto("/home-page");
+  const sections = tab.getByRole("main").getByRole("heading", { name: "Sections" });
+  await expect(sections).toBeVisible();
+  await tab.frameLocator("iframe").getByRole("link", { name: "Lnen & Co." }).first().click();
+  const beside = tab.locator("#home-beside");
+  await expect(beside.getByRole("alert")).toContainText("The page could not be opened");
+  await beside.getByRole("button", { name: "Back to the sections" }).click();
+  await expect(sections).toBeVisible();
+  await tab.close();
 });
