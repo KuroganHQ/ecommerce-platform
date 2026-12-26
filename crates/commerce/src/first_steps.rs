@@ -165,7 +165,7 @@ pub async fn first_steps(
     let mut payment = None;
     let mut delivery = None;
     for m in markets {
-        let market = several.then(|| StepMarket {
+        let market = several.then_some(StepMarket {
             id: m.id,
             name: m.name,
         });

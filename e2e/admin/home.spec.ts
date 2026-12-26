@@ -321,7 +321,7 @@ test("a new shop starts with its first steps; staff see only theirs", async ({ b
   await shop.context().close();
 
   const staff = await signIn(clerk);
-  await expect(steps(staff)).toContainText("The owner or an admin of the shop sets up the rest.");
+  await expect(steps(staff)).toContainText("The owner or an admin is getting the shop ready.");
   await expect(steps(staff).getByRole("link")).toHaveCount(0);
   await answer({})(staff);
   await staff.reload();

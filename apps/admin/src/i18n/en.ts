@@ -2882,7 +2882,7 @@ export const en = {
     title: "Before your first order",
     progress: "{{done}} of {{count}} done",
     done: "Done",
-    others: "The owner or an admin of the shop sets up the rest.",
+    others: "The owner or an admin is getting the shop ready. Nothing is needed from you now.",
     canSell: "Your shop can sell. Send its address to your first customers.",
     goOn: "Finish setting up the shop",
     recommended: "Recommended",

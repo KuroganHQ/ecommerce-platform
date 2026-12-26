@@ -151,7 +151,7 @@ test("staff see only their steps, and who does the rest", async ({ page }) => {
 
   await page.unrouteAll();
   await home(page, { steps: without("product"), role: "staff" });
-  await expect(steps(page)).toContainText("The owner or an admin of the shop sets up the rest.");
+  await expect(steps(page)).toContainText("The owner or an admin is getting the shop ready.");
   await expect(steps(page).getByRole("link")).toHaveCount(0);
   await expect(current(page)).toHaveCount(0);
   await expectAccessible(page, "home of a new shop for staff");

@@ -2859,7 +2859,7 @@ export const cs: Dictionary = {
     title: "Co je potřeba před první objednávkou",
     progress: "Hotovo {{done}} z {{count}}",
     done: "Hotovo",
-    others: "Zbytek nastaví majitel nebo správce obchodu.",
+    others: "Obchod připravuje majitel nebo správce. Od vás teď nic nepotřebuje.",
     canSell: "Váš obchod může prodávat. Pošlete jeho adresu prvním zákazníkům.",
     goOn: "Pokračovat v přípravě obchodu",
     recommended: "Doporučujeme",

@@ -2872,7 +2872,7 @@ export const sk: Dictionary = {
     title: "Čo treba pred prvou objednávkou",
     progress: "Hotové {{done}} z {{count}}",
     done: "Hotové",
-    others: "Zvyšok nastaví majiteľ alebo správca obchodu.",
+    others: "Obchod pripravuje majiteľ alebo správca. Od vás teraz nič nepotrebuje.",
     canSell: "Váš obchod môže predávať. Pošlite jeho adresu prvým zákazníkom.",
     goOn: "Pokračovať v príprave obchodu",
     recommended: "Odporúčame",

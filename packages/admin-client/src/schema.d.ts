@@ -13680,7 +13680,10 @@ export interface components {
             name: string;
         };
         Todo: {
-            /** @description What the shop still needs before its first order. Empty once it has a real order. */
+            /**
+             * @description What the shop still needs before its first order, in the order to do it. Empty once it has a
+             *     real order: one placed with a method that takes real money, whatever became of it.
+             */
             first_steps: components["schemas"]["FirstStep"][];
             /**
              * Format: date-time
