@@ -4898,9 +4898,9 @@ export const cs: Dictionary = {
       control: "A, současná verze",
       variant: "B, nová verze",
       short: { control: "Verze A", variant: "Verze B" },
-      after: { control: "A, předchozí verze", variant: "B, teď v obchodě" },
       better: "Prodává lépe",
-      replaced: "Tuto verzi nahradila verze B.",
+      soldBetter: "Prodávala lépe",
+      notKept: "Tuto verzi si neukládáme, proto tu není její obrázek.",
       noPicture: "Obrázek této verze už nemáme. Co mění, najdete v podrobnostech.",
       inTheme: "Tuto změnu ukazuje přímo vzhled obchodu, proto tu její obrázek není.",
     },
@@ -4916,7 +4916,7 @@ export const cs: Dictionary = {
       preparedOn: "Připraveno {{date}}",
       finished: "Co testy ukázaly",
       usedA: "V obchodě zůstala verze A.",
-      usedB: "V obchodě je verze B.",
+      usedB: "Verzi B jste {{date}} dali do obchodu.",
     },
     status: { draft: "Nespuštěno", running: "Běží", stopped: "Skončil" },
     change: {
@@ -4925,6 +4925,11 @@ export const cs: Dictionary = {
       component: "Část vzhledu",
       look: "Barvy, písma a zaoblení",
       home: "Úvodní stránka",
+    },
+    named: "Text „{{text}}“",
+    setup: {
+      consent:
+        "Testu se účastní jen návštěvníci, kteří v liště cookies souhlasili se statistikami. Všichni ostatní vidí verzi A.",
     },
     changeTitle: "Co nová verze mění",
     startedOn: "Spuštěno {{date}}",
@@ -5010,7 +5015,7 @@ export const cs: Dictionary = {
       },
       counting: {
         title: "Test skončil, dopočítáváme poslední nákupy",
-        body: "Všichni znovu vidí verzi A. Konečný výsledek bude {{date}}.",
+        body: "V obchodě zůstala verze A. Konečný výsledek bude {{date}}.",
       },
       notEnough: {
         title: "Test skončil dřív, než mohl něco ukázat",
@@ -5019,23 +5024,23 @@ export const cs: Dictionary = {
       wonB: { title: "Verze B prodávala lépe", body: "Rozdíl téměř jistě nebyl náhoda." },
       keptA: {
         title: "Verze B prodávala hůř",
-        body: "V obchodě zůstala verze A a vidí ji všichni. Zkuste jinou změnu.",
+        body: "V obchodě zůstala verze A. Zkuste jinou změnu.",
       },
       noDifference: {
         title: "Mezi verzemi nebyl jasný rozdíl",
         body: "V obchodě zůstala verze A. Zkuste větší změnu, které si lidé všimnou.",
       },
       harm: {
-        title: "Test jsme zastavili, verze B prodávala hůř",
-        body: "Všichni znovu vidí verzi A. Nemusíte nic dělat.",
+        title: "Zdálo se, že verze B prodává hůř, proto jsme test pro jistotu zastavili",
+        body: "Není to jistý výsledek. V obchodě zůstala verze A, nemusíte nic dělat.",
       },
       uneven: {
         title: "Výsledku se nedá věřit",
-        body: "Obě verze měly mít stejně návštěvníků, ale neměly. Test jsme zastavili a všichni znovu vidí verzi A. Připravte ho znovu.",
+        body: "Obě verze měly mít stejně návštěvníků, ale neměly. Test jsme zastavili a v obchodě zůstala verze A. Připravte ho znovu.",
       },
       used: {
-        title: "Verze B je v obchodě pro všechny",
-        body: "Od {{date}} ji vidí všichni návštěvníci.",
+        title: "Verzi B jste {{date}} dali do obchodu",
+        body: "Od té doby se obchod mohl změnit.",
       },
     },
     home: {
@@ -5052,7 +5057,7 @@ export const cs: Dictionary = {
       manual: "Ukončen ručně {{date}}.",
       promoted: "Skončil {{date}} při zveřejnění nové verze.",
       srm: "Automaticky ukončen {{date}}, protože skupiny návštěvníků nebyly stejně velké.",
-      harm: "Automaticky ukončen {{date}}, protože nová verze s vysokou pravděpodobností snižovala počet nákupů.",
+      harm: "Automaticky ukončen {{date}} pro jistotu, protože se zdálo, že nová verze prodává hůř.",
       max_duration: "Automaticky ukončen {{date}} po dosažení limitu 56 dní.",
     },
     actions: {

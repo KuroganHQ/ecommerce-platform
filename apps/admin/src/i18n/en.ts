@@ -4932,9 +4932,9 @@ export const en = {
       control: "A, current version",
       variant: "B, new version",
       short: { control: "Version A", variant: "Version B" },
-      after: { control: "A, previous version", variant: "B, now in the shop" },
       better: "Sells better",
-      replaced: "Version B replaced this one.",
+      soldBetter: "Sold better",
+      notKept: "We do not keep this version, so there is no picture of it.",
       noPicture: "There is no picture of this version any more. What it changes is in the details.",
       inTheme: "The theme itself shows this change, so there is no picture of it.",
     },
@@ -4950,7 +4950,7 @@ export const en = {
       preparedOn: "Prepared on {{date}}",
       finished: "What the tests have shown",
       usedA: "Version A stayed in the shop.",
-      usedB: "Version B is in the shop.",
+      usedB: "You put version B in the shop on {{date}}.",
     },
     status: { draft: "Not started", running: "Running", stopped: "Ended" },
     change: {
@@ -4959,6 +4959,11 @@ export const en = {
       component: "Part of the theme",
       look: "Colours, fonts and corners",
       home: "Home page",
+    },
+    named: "Text “{{text}}”",
+    setup: {
+      consent:
+        "Only visitors who agreed to statistics in the cookie bar take part. Everyone else sees version A.",
     },
     changeTitle: "What the new version changes",
     startedOn: "Started on {{date}}",
@@ -5044,7 +5049,7 @@ export const en = {
       },
       counting: {
         title: "The test has ended, we are counting the last purchases",
-        body: "Everyone sees version A again. The final result comes on {{date}}.",
+        body: "The shop kept version A. The final result comes on {{date}}.",
       },
       notEnough: {
         title: "The test ended before it could show anything",
@@ -5056,23 +5061,23 @@ export const en = {
       },
       keptA: {
         title: "Version B sold worse",
-        body: "The shop kept version A and everyone sees it. Try a different change.",
+        body: "The shop kept version A. Try a different change.",
       },
       noDifference: {
         title: "There was no clear difference",
         body: "The shop kept version A. Try a bigger change that people notice.",
       },
       harm: {
-        title: "We stopped the test, version B was selling worse",
-        body: "Everyone sees version A again. There is nothing to do.",
+        title: "Version B looked like it was selling worse, so we stopped the test to be safe",
+        body: "This is not a certain result. The shop kept version A, there is nothing to do.",
       },
       uneven: {
         title: "The result cannot be trusted",
-        body: "Both versions should have had the same number of visitors, but they did not. We stopped the test and everyone sees version A again. Prepare it once more.",
+        body: "Both versions should have had the same number of visitors, but they did not. We stopped the test and the shop kept version A. Prepare it once more.",
       },
       used: {
-        title: "Version B is in the shop for everyone",
-        body: "All visitors have seen it since {{date}}.",
+        title: "You put version B in the shop on {{date}}",
+        body: "The shop may have changed since then.",
       },
     },
     home: {
@@ -5089,7 +5094,7 @@ export const en = {
       manual: "Ended by hand on {{date}}.",
       promoted: "Ended on {{date}} when the new version was published.",
       srm: "Ended automatically on {{date}} because the two groups of visitors were not equally large.",
-      harm: "Ended automatically on {{date}} because the new version was very likely reducing purchases.",
+      harm: "Ended automatically on {{date}} to be safe, because the new version looked like it was selling worse.",
       max_duration: "Ended automatically on {{date}} at the 56-day limit.",
     },
     actions: {

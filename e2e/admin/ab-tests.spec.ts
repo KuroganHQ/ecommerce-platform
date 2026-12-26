@@ -58,7 +58,7 @@ const USE_B = "Use version B for everyone";
 const KEEP_A = "End the test and keep version A";
 const AGAIN = "Prepare another test";
 
-const states: [string, Json, Json, string, string | undefined, string | undefined][] = [
+const states: [string, Json, Json, string | RegExp, string | undefined, string | undefined][] = [
   ["time", experiment(), COLLECTING("time"), "It is too early for a result", undefined, undefined],
   [
     "buyers",
@@ -97,17 +97,18 @@ const states: [string, Json, Json, string, string | undefined, string | undefine
   [
     "harm",
     ended("harm"),
-    WINNER("control"),
-    "We stopped the test, version B was selling worse",
+    COLLECTING("evidence"),
+    "Version B looked like it was selling worse, so we stopped the test to be safe",
     AGAIN,
     undefined,
   ],
+  ["harm, a won", ended("harm"), WINNER("control"), "Version B sold worse", AGAIN, "Version A"],
   ["srm", ended("srm"), COLLECTING("evidence"), "The result cannot be trusted", AGAIN, undefined],
   [
     "used",
     ended("promoted", { promoted_at: at(-DAY) }),
     WINNER("variant"),
-    "Version B is in the shop for everyone",
+    /^You put version B in the shop on /,
     AGAIN,
     undefined,
   ],
@@ -122,9 +123,12 @@ for (const [name, test_, state, sentence, step, better] of states)
       await expect(
         button(page, offered).or(main(page).getByRole("link", { name: offered, exact: true })),
       ).toHaveCount(offered === step ? 1 : 0);
-    await expect(main(page).getByText("Sells better", { exact: true })).toHaveCount(better ? 1 : 0);
+    const badge = /^(Sells|Sold) better$/;
+    await expect(main(page).getByText(badge)).toHaveCount(better ? 1 : 0);
     if (better)
-      await expect(side(page, better).getByText("Sells better", { exact: true })).toBeVisible();
+      await expect(side(page, better).getByText(badge)).toHaveText(
+        test_.status === "stopped" ? "Sold better" : "Sells better",
+      );
     await expect(main(page).getByText("3.4%").first()).toBeVisible();
     await expect(main(page).getByText("of visitors bought (61 of 1,795)")).toBeVisible();
     await expect(main(page).getByText("Chance to be the better one")).toBeHidden();
@@ -189,6 +193,99 @@ test("a tested home page is a picture only while the draft still is that page", 
   await expect(b.locator("iframe")).toHaveCount(0);
 });
 
+const NOT_KEPT = "We do not keep this version, so there is no picture of it.";
+
+test("a finished test shows only the pictures of versions that are kept", async ({ page }) => {
+  const tested = { hero: { title: { cs: "Léto" } }, sections: [] };
+  const theme = { kind: "theme", revision_id: id("a", 2), revision_number: 2 };
+  const put = { promoted_at: at(-DAY) };
+  const mocked = await admin(page, shop(ended("manual"), readout(SAME)));
+  mocked.versions = [version(2), live];
+  const [a, b] = [side(page, "Version A"), side(page, "Version B")];
+  for (const more of [{}, put, { change: { kind: "look", tokens: {} } }]) {
+    mocked.experiments = [ended("manual", more)];
+    await page.goto(`/experiments/${TEST}`);
+    await expect(a.getByText(NOT_KEPT)).toBeVisible();
+    await expect(b.getByText(NOT_KEPT)).toBeVisible();
+    await expect(main(page).locator("iframe")).toHaveCount(0);
+  }
+  await expectAccessible(page, "a finished test without pictures");
+  for (const more of [{}, put]) {
+    mocked.experiments = [ended("manual", { change: theme, ...more })];
+    await page.reload();
+    await expect(b.locator("iframe").contentFrame().getByRole("heading")).toHaveText("Version 2");
+    await expect(a.getByText(NOT_KEPT)).toBeVisible();
+  }
+  await page.route(`**/revisions/${theme.revision_id}/preview`, (route) =>
+    route.fulfill({
+      headers: { "access-control-allow-origin": "*" },
+      status: 409,
+      contentType: "application/problem+json",
+      body: JSON.stringify({ status: 409, code: "not_built" }),
+    }),
+  );
+  await page.reload();
+  await expect(b.getByText(NOT_KEPT)).toBeVisible();
+  mocked.experiments = [ended("manual", { change: { kind: "home", ...tested } })];
+  mocked.home = { ...mocked.home, draft: { id: id("c", 7), live_changed: false, ...tested } };
+  await page.reload();
+  await expect(b.locator("iframe").contentFrame().getByRole("heading")).toHaveText("Version 100");
+  mocked.home = { ...mocked.home, draft: null };
+  await page.reload();
+  await expect(b.getByText(NOT_KEPT)).toBeVisible();
+  await expect(a.getByText(NOT_KEPT)).toBeVisible();
+});
+
+test("every test has a name of its own in the list and on its page", async ({ page }) => {
+  const [first, second] = [at(-50 * DAY), at(-40 * DAY)];
+  const on = (iso: string) =>
+    new Intl.DateTimeFormat("en", { dateStyle: "medium", timeStyle: "short" }).format(
+      new Date(iso),
+    );
+  const home = { kind: "home", hero: {}, sections: [] };
+  const look = { kind: "look", tokens: {} };
+  const named: [Json, string][] = [
+    [{ change: { kind: "hero", hero: { title: { cs: "Léto" } } } }, "Text “Léto”"],
+    [{ change: { kind: "hero", hero: { cta: { cs: "Koupit" } } } }, "Text “Koupit”"],
+    [{ change: { kind: "theme", revision_id: id("a", 2), revision_number: 2 } }, "Theme version 2"],
+    [{ change: home, name: "home", created_at: first }, `Home page, ${on(first)}`],
+    [{ change: home, name: "home", created_at: second }, `Home page, ${on(second)}`],
+    [{ change: home, name: "xmas" }, "Home page, xmas"],
+    [{ change: look, name: "look", created_at: first }, `Colours, fonts and corners, ${on(first)}`],
+  ];
+  const tests = named.map(([more], n) =>
+    n < 2
+      ? experiment({ status: "draft", started_at: null, ...more, id: id("c", n + 2) })
+      : ended("manual", { ...more, id: id("c", n + 2) }),
+  );
+  const mocked = await admin(page, {
+    experiments: [experiment(), ...tests],
+    details: Object.fromEntries(
+      [experiment(), ...tests].map((e) => [String(e.id), { readout: readout(SAME) }]),
+    ),
+  });
+  await page.goto("/experiments");
+  await expect(main(page).getByRole("heading", { level: 2 }).first()).toHaveText(
+    "Text “Trička, která drží tvar”",
+  );
+  const list = main(page).getByRole("listitem").getByRole("link");
+  await expect(list).toHaveText(named.map(([, name]) => name));
+  for (const [n, [, name]] of named.entries()) {
+    await page.goto(`/experiments/${mocked.experiments[n + 1]?.id}`);
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText(name);
+  }
+});
+
+test("the list and a prepared test say who takes part", async ({ page }) => {
+  const consent =
+    /Only visitors who agreed to statistics in the cookie bar take part\. Everyone else sees version A\./;
+  await admin(page, shop(experiment({ status: "draft", started_at: null }), null));
+  await page.goto("/experiments");
+  await expect(main(page).getByText(consent)).toBeVisible();
+  await page.goto(`/experiments/${TEST}`);
+  await expect(main(page).getByText(consent)).toBeVisible();
+});
+
 test("using B before a result says that there is none", async ({ page }) => {
   const mocked = await admin(page, shop(experiment(), readout(COLLECTING("time"))));
   mocked.answer = async (path) => {
@@ -202,8 +299,7 @@ test("using B before a result says that there is none", async ({ page }) => {
   await expect(dialog).toContainText("It is too early for a result.");
   await expect(dialog).toContainText("There is no result yet and the test ends.");
   await dialog.getByRole("button", { name: "Publish the new text for everyone" }).click();
-  await expect(main(page).getByText("Version B is in the shop for everyone")).toBeVisible();
-  await expect(side(page, "A, previous version")).toContainText("Version B replaced this one.");
+  await expect(main(page).getByText(/^You put version B in the shop on /)).toBeVisible();
 });
 
 test("keeping A ends the test after a question", async ({ page }) => {
@@ -278,7 +374,7 @@ test("the list has the running test on top and says what the others have shown",
   await admin(page, history());
   await page.goto("/experiments");
   await expect(main(page).getByRole("heading", { level: 2 })).toHaveText([
-    "Text on the home page",
+    "Text “Trička, která drží tvar”",
     "Prepared tests",
     "What the tests have shown",
   ]);
@@ -289,7 +385,7 @@ test("the list has the running test on top and says what the others have shown",
   await expect(past.nth(0)).toContainText("There was no clear difference");
   await expect(past.nth(0)).toContainText("Version A stayed in the shop.");
   await expect(past.nth(1)).toContainText("Version B sold better");
-  await expect(past.nth(1)).toContainText("Version B is in the shop.");
+  await expect(past.nth(1)).toContainText(/You put version B in the shop on \w+ \d+, \d+\./);
   await expectAccessible(page, "the list of tests");
   await button(page, "Load more").click();
   await expect(past).toHaveCount(7);

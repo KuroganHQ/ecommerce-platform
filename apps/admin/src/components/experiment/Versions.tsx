@@ -2,7 +2,7 @@ import { Badge } from "@platform/ui";
 import { createQuery } from "@tanstack/solid-query";
 import { createSignal, createUniqueId, For, type JSX, onCleanup, Show } from "solid-js";
 import { errorMessage, t } from "../../i18n/index.ts";
-import { api, type Schemas, tenantHeader, unwrap } from "../../lib/api.ts";
+import { ApiError, api, type Schemas, tenantHeader, unwrap } from "../../lib/api.ts";
 import { HERO_FIELDS } from "../../lib/experiments.ts";
 import { homeDifferences } from "../../lib/home-diff.ts";
 import { tenantKey } from "../../lib/me.ts";
@@ -46,7 +46,7 @@ const heroTexts = (hero: Schemas["HeroCopy"]): PreviewText[] =>
     })),
   );
 
-export function useFrames(test: () => { change: Schemas["ExperimentChange"]; promoted: boolean }) {
+export function useFrames(test: () => { change: Schemas["ExperimentChange"]; finished: boolean }) {
   const change = () => test().change;
   const versions = useThemeVersions();
   const markets = useMarkets();
@@ -60,7 +60,7 @@ export function useFrames(test: () => { change: Schemas["ExperimentChange"]; pro
     const all = markets.data?.items ?? [];
     return all.find((m) => m.is_default) ?? all[0];
   };
-  const home = createQuery(() => homeQuery(change().kind === "home" && !test().promoted));
+  const home = createQuery(() => homeQuery(change().kind === "home"));
   const draft = () => {
     const [c, saved] = [change(), home.data?.draft];
     if (c.kind !== "home" || !saved) return undefined;
@@ -83,8 +83,10 @@ export function useFrames(test: () => { change: Schemas["ExperimentChange"]; pro
     };
   });
 
+  const notKept = () => ({ missing: t("experiments.versions.notKept") });
   const shown = (link: { data?: { url: string }; error: unknown }): Frame => {
     if (link.data) return { url: link.data.url };
+    if (test().finished && link.error instanceof ApiError) return notKept();
     return link.error ? { missing: errorMessage(link.error) } : undefined;
   };
   const current = (): Frame =>
@@ -93,23 +95,23 @@ export function useFrames(test: () => { change: Schemas["ExperimentChange"]; pro
     const now = current();
     return now && "url" in now ? { ...now, ...more } : now;
   };
-  const control = (): Frame =>
-    test().promoted ? { missing: t("experiments.versions.replaced") } : current();
+  const control = (): Frame => (test().finished ? notKept() : current());
   const variant = (): Frame => {
     const c = change();
-    if (c.kind === "component") return { missing: t("experiments.versions.inTheme") };
     if (c.kind === "theme") return shown(theme);
-    if (test().promoted) return current();
+    if (c.kind === "home") {
+      if (!home.data || draft()) return shown(page);
+      return test().finished ? notKept() : { missing: t("experiments.versions.noPicture") };
+    }
+    if (test().finished) return notKept();
+    if (c.kind === "component") return { missing: t("experiments.versions.inTheme") };
     if (c.kind === "look") return changed({ tokens: tokenGroups(c.tokens) });
-    if (c.kind === "hero")
-      return changed({ texts: heroTexts(c.hero), marketLocale: market()?.default_locale });
-    if (home.data && !draft()) return { missing: t("experiments.versions.noPicture") };
-    return shown(page);
+    return changed({ texts: heroTexts(c.hero), marketLocale: market()?.default_locale });
   };
   return (side: Side) => (side === "control" ? control() : variant());
 }
 
-function Picture(props: { title: string; frame: Frame; screen: Screen }) {
+function Picture(props: { title: string; frame: Frame; screen: Screen; low: boolean }) {
   const [seen, setSeen] = createSignal(false);
   const watch = (el: Element) => {
     const eye = new IntersectionObserver(
@@ -124,7 +126,8 @@ function Picture(props: { title: string; frame: Frame; screen: Screen }) {
   return (
     <div
       ref={watch}
-      class="h-72 overflow-hidden rounded-md border-b border-border bg-subtle @4xl:h-96"
+      class="overflow-hidden rounded-md border-b border-border bg-subtle"
+      classList={{ "h-24": props.low, "h-72 @4xl:h-96": !props.low }}
     >
       <Show when={missing()}>
         {(why) => (
@@ -153,25 +156,32 @@ function Picture(props: { title: string; frame: Frame; screen: Screen }) {
 
 export function VersionPair(props: {
   change: Schemas["ExperimentChange"];
-  promoted?: boolean;
+  finished?: boolean;
   better?: Side;
   children?: (side: Side) => JSX.Element;
 }) {
   const id = createUniqueId();
-  const frames = useFrames(() => ({ change: props.change, promoted: Boolean(props.promoted) }));
+  const frames = useFrames(() => ({ change: props.change, finished: Boolean(props.finished) }));
   const { width, measure } = useWidth();
   const wide = () => width() >= TWO_COLUMNS_FROM;
   const [chosen, setChosen] = createSignal<Screen>();
   const screen = () => chosen() ?? (wide() ? "computer" : "phone");
   const name = (side: Side) =>
-    t(props.promoted ? `experiments.versions.after.${side}` : `experiments.versions.${side}`);
+    t(props.finished ? `experiments.versions.short.${side}` : `experiments.versions.${side}`);
+  const noPictures = () =>
+    SIDES.every((side) => {
+      const frame = frames(side);
+      return frame && "missing" in frame;
+    });
   return (
     <section
       ref={measure}
       aria-label={t("experiments.compare.both")}
       class="flex min-w-0 flex-col gap-3"
     >
-      <ScreenSwitch value={screen()} onChange={setChosen} />
+      <Show when={!noPictures()}>
+        <ScreenSwitch value={screen()} onChange={setChosen} />
+      </Show>
       <div class="grid gap-4" classList={{ "grid-cols-2": wide() }}>
         <For each={SIDES}>
           {(side) => (
@@ -183,14 +193,21 @@ export function VersionPair(props: {
                 "border-success-600 ring-3 ring-success-50": props.better === side,
               }}
             >
-              <Picture title={name(side)} frame={frames(side)} screen={screen()} />
+              <Picture
+                title={name(side)}
+                frame={frames(side)}
+                screen={screen()}
+                low={noPictures()}
+              />
               <div class="flex flex-col gap-1 px-1 pb-1">
                 <div class="flex min-h-6 flex-wrap items-center gap-2">
                   <h3 id={`${id}-${side}`} class="text-sm font-semibold text-heading">
                     {name(side)}
                   </h3>
                   <Show when={props.better === side}>
-                    <Badge tone="success">{t("experiments.versions.better")}</Badge>
+                    <Badge tone="success">
+                      {t(`experiments.versions.${props.finished ? "soldBetter" : "better"}`)}
+                    </Badge>
                   </Show>
                 </div>
                 {props.children?.(side)}

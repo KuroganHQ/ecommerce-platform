@@ -13,14 +13,14 @@ import {
 import { A } from "@solidjs/router";
 import { createMutation, useQueryClient } from "@tanstack/solid-query";
 import { createSignal, type JSX, Match, Show, Switch } from "solid-js";
-import { errorMessage, locale, say, t } from "../../i18n/index.ts";
+import { contentLocales, errorMessage, formatDateTime, locale, say, t } from "../../i18n/index.ts";
 import { formatNumber, formatPercent } from "../../lib/analytics.ts";
 import { ApiError, api, type Schemas, tenantHeader, unwrap } from "../../lib/api.ts";
 import { changeMessage, promotable } from "../../lib/experiments.ts";
 import { tenantKey, useMembership } from "../../lib/me.ts";
 import { useThemeVersion } from "../../lib/queries.ts";
 import { resultOf, runningTime, verdictOf } from "../../lib/verdict.ts";
-import { lostSections } from "../home/names.ts";
+import { headingOf, lostSections } from "../home/names.ts";
 import { VersionPair } from "./Versions.tsx";
 
 type Experiment = Schemas["Experiment"];
@@ -260,7 +260,7 @@ export function ResultPanel(props: { detail: Detail; title: JSX.Element; childre
         <Show when={action.error}>{(error) => <Refusal error={error()} />}</Show>
         <VersionPair
           change={e().change}
-          promoted={Boolean(e().promoted_at)}
+          finished={e().status === "stopped"}
           better={verdict().better}
         >
           {(side) => <Show when={props.detail.readout}>{(r) => <Share arm={r()[side]} />}</Show>}
@@ -312,4 +312,18 @@ export function ResultPanel(props: { detail: Detail; title: JSX.Element; childre
   );
 }
 
-export const testName = (e: Experiment) => say(changeMessage(e));
+const GIVEN_NAMES = ["home", "look", "home-text"];
+
+export function testName(e: Experiment): string {
+  const { change } = e;
+  if (change.kind === "theme") return say(changeMessage(e));
+  if (change.kind === "hero") {
+    const { title, cta, subtitle } = change.hero;
+    const text = [title, cta, subtitle]
+      .map((t) => headingOf(t ?? {}, contentLocales()))
+      .find(Boolean);
+    if (text) return t("experiments.named", { text });
+  }
+  const own = GIVEN_NAMES.includes(e.name) ? formatDateTime(e.created_at) : e.name;
+  return `${say(changeMessage(e))}, ${own}`;
+}

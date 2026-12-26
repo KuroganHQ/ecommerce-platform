@@ -629,7 +629,7 @@ test("a test made in one shop does not lead away from another", async ({ page })
   await page.getByRole("menuitem", { name: "Demo" }).click();
   await openPage(page, "Analytics", "A/B tests");
   await expect(
-    main(page).getByRole("link", { name: "Colours, fonts and corners", exact: true }),
+    main(page).getByRole("link", { name: /^Colours, fonts and corners, / }),
   ).toBeVisible();
 });
 
@@ -638,7 +638,7 @@ test("a test does not lead away from another page of the same shop", async ({ pa
   await openPage(page, "Analytics", "A/B tests");
   await answer();
   await expect(
-    main(page).getByRole("link", { name: "Colours, fonts and corners", exact: true }),
+    main(page).getByRole("link", { name: /^Colours, fonts and corners, / }),
   ).toBeVisible();
   await expect(page).toHaveURL(/\/experiments$/);
 });
