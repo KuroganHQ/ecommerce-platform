@@ -1,10 +1,21 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT variant_id, amount_minor, compare_at_minor, updated_at FROM variant_prices\n             WHERE price_list_id = $1 AND variant_id = $2",
+  "query": "SELECT price_list_id, variant_id, amount_minor, compare_at_minor, updated_at\n         FROM variant_prices WHERE price_list_id = ANY($1) AND variant_id = ANY($2)",
   "describe": {
     "columns": [
       {
         "ordinal": 0,
+        "name": "price_list_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "variant_prices",
+            "name": "price_list_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
         "name": "variant_id",
         "type_info": "Uuid",
         "origin": {
@@ -15,7 +26,7 @@
         }
       },
       {
-        "ordinal": 1,
+        "ordinal": 2,
         "name": "amount_minor",
         "type_info": "Int8",
         "origin": {
@@ -26,7 +37,7 @@
         }
       },
       {
-        "ordinal": 2,
+        "ordinal": 3,
         "name": "compare_at_minor",
         "type_info": "Int8",
         "origin": {
@@ -37,7 +48,7 @@
         }
       },
       {
-        "ordinal": 3,
+        "ordinal": 4,
         "name": "updated_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -50,16 +61,17 @@
     ],
     "parameters": {
       "Left": [
-        "Uuid",
-        "Uuid"
+        "UuidArray",
+        "UuidArray"
       ]
     },
     "nullable": [
+      false,
       false,
       false,
       true,
       false
     ]
   },
-  "hash": "b8688f899e2221c0904d3fbbe0eb0c9a78db5b603b69c7a723bfe1e752e4f688"
+  "hash": "7d314f70ea76ee0617cad438f86fa8bb620050540354afa1b9330d895a2bcb97"
 }
