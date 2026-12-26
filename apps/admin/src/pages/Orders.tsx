@@ -197,10 +197,7 @@ export default function Orders() {
       />
       <Show keyed when={JSON.stringify(tenantKey("bulk-documents"))}>
         {(_key) => (
-          <BulkDocuments
-            orders={picked()}
-            onClear={() => setSelected(new Set<string>())}
-          />
+          <BulkDocuments orders={picked()} onClear={() => setSelected(new Set<string>())} />
         )}
       </Show>
     </>
