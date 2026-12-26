@@ -1,5 +1,6 @@
 import {
   Button,
+  Checkbox,
   errorClass,
   type FilterField,
   FilterOptions,
@@ -111,6 +112,30 @@ export function choiceField(
         </fieldset>
       );
     },
+  };
+}
+
+export function flagField(
+  name: { id: string; label: TextKey; option: TextKey; chosen?: TextKey },
+  value: () => boolean | undefined,
+  onChange: (value: true | undefined) => void,
+): FilterField {
+  return {
+    id: name.id,
+    get label() {
+      return t(name.label);
+    },
+    get value() {
+      return value() ? t(name.chosen ?? "common.yes") : undefined;
+    },
+    onClear: () => onChange(undefined),
+    content: () => (
+      <Checkbox
+        label={t(name.option)}
+        checked={value() === true}
+        onChange={(on) => onChange(on || undefined)}
+      />
+    ),
   };
 }
 

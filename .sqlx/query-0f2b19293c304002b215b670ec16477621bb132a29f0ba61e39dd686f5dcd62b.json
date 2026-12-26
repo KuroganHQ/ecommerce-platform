@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT id, number, placed_at, email, status, payment_status, fulfillment_status,\n                exception, payment_method, total_minor, currency, locale FROM orders\n         WHERE ($1::uuid IS NULL OR customer_id = $1)\n           AND (cardinality($2::text[]) = 0 OR status = ANY($2))\n           AND (NOT $3 OR (exception IS NOT NULL AND exception_resolved_at IS NULL))\n           AND (NOT $4 OR (status IN ('confirmed', 'processing') AND payment_status <> 'refunded'\n                           AND NOT EXISTS (SELECT FROM order_edits e\n                               WHERE e.order_id = orders.id AND e.status = 'waiting')))\n           AND ($5::text IS NULL OR email LIKE $5 OR number::text LIKE $6\n                OR EXISTS (SELECT FROM order_addresses a\n                           WHERE a.order_id = orders.id AND lower(a.name) LIKE $5))\n           AND (NOT $7 OR (payment_status IN ('unpaid', 'failed')\n                           AND status NOT IN ('cancelled', 'returned')\n                           AND (payment_method <> 'cod' OR status = 'delivered')))\n           AND ($8::timestamptz IS NULL OR placed_at >= $8)\n           AND ($9::timestamptz IS NULL OR placed_at < $9)\n           AND (cardinality($10::uuid[]) = 0 OR market_id = ANY($10))\n           AND (cardinality($11::text[]) = 0 OR payment_status = ANY($11))\n           AND (cardinality($12::text[]) = 0 OR payment_method = ANY($12))\n           AND ($13::text IS NULL OR currency = $13)\n           AND ($14::bigint IS NULL OR total_minor >= $14)\n           AND ($15::bigint IS NULL OR total_minor <= $15) AND ($16::uuid IS NULL OR id < $16) ORDER BY id DESC LIMIT $17",
+  "query": "SELECT id, number, placed_at, email, status, payment_status, fulfillment_status,\n                exception, payment_method, total_minor, currency, locale FROM orders\n         WHERE ($1::uuid IS NULL OR customer_id = $1)\n           AND (cardinality($2::text[]) = 0 OR status = ANY($2))\n           AND (NOT $3 OR (exception IS NOT NULL AND exception_resolved_at IS NULL))\n           AND (NOT $4 OR (status IN ('confirmed', 'processing') AND payment_status <> 'refunded'\n                           AND NOT EXISTS (SELECT FROM order_edits e\n                               WHERE e.order_id = orders.id AND e.status = 'waiting')))\n           AND ($5::text IS NULL OR email LIKE $5 OR number::text LIKE $6\n                OR EXISTS (SELECT FROM order_addresses a\n                           WHERE a.order_id = orders.id AND lower(a.name) LIKE $5))\n           AND (NOT $7 OR (payment_status IN ('unpaid', 'failed')\n                           AND status NOT IN ('cancelled', 'returned')\n                           AND (payment_method <> 'cod' OR status = 'delivered')))\n           AND ($8::timestamptz IS NULL OR placed_at >= $8)\n           AND ($9::timestamptz IS NULL OR placed_at < $9)\n           AND (cardinality($10::uuid[]) = 0 OR market_id = ANY($10))\n           AND (cardinality($11::text[]) = 0 OR payment_status = ANY($11))\n           AND (cardinality($12::text[]) = 0 OR payment_method = ANY($12))\n           AND ($13::text IS NULL OR currency = $13)\n           AND ($14::bigint IS NULL OR total_minor >= $14)\n           AND ($15::bigint IS NULL OR total_minor <= $15)\n           AND (cardinality($16::text[]) = 0 OR exception = ANY($16)) AND ($17::uuid IS NULL OR id < $17) ORDER BY id DESC LIMIT $18",
   "describe": {
     "columns": [
       {
@@ -153,6 +153,7 @@
         "Text",
         "Int8",
         "Int8",
+        "TextArray",
         "Uuid",
         "Int8"
       ]
@@ -172,5 +173,5 @@
       false
     ]
   },
-  "hash": "e3f61ee9c600bf6af6862db54408756c97499b165af6678b92daddfa71c3ba67"
+  "hash": "0f2b19293c304002b215b670ec16477621bb132a29f0ba61e39dd686f5dcd62b"
 }

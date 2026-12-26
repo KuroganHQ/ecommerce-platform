@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT id, number, placed_at, email, customer_id, name, phone, currency, total_minor,\n                status_label, address, lines, import_id, created_at, updated_at\n         FROM archived_orders a\n         WHERE ($1::text IS NULL OR a.number = $1 OR a.email LIKE $2\n                OR lower(a.name) LIKE $2)\n           AND ($3::uuid IS NULL OR (a.placed_at, a.id) <\n                (SELECT c.placed_at, c.id FROM archived_orders c WHERE c.id = $3))\n         ORDER BY a.placed_at DESC, a.id DESC LIMIT $4",
+  "query": "SELECT id, number, placed_at, email, customer_id, name, phone, currency, total_minor,\n                status_label, address, lines, import_id, created_at, updated_at FROM archived_orders a\n             WHERE ($1::text IS NULL OR a.number = $1 OR a.email LIKE $2 OR lower(a.name) LIKE $2)\n               AND ($3::timestamptz IS NULL OR a.placed_at >= $3)\n               AND ($4::timestamptz IS NULL OR a.placed_at < $4)\n               AND ($5::text IS NULL OR a.currency = $5)\n               AND ($6::bigint IS NULL OR a.total_minor >= $6)\n               AND ($7::bigint IS NULL OR a.total_minor <= $7) AND ($8::uuid IS NULL OR (a.placed_at, a.id) <\n              (SELECT c.placed_at, c.id FROM archived_orders c WHERE c.id = $8))\n         ORDER BY a.placed_at DESC, a.id DESC LIMIT $9",
   "describe": {
     "columns": [
       {
@@ -173,6 +173,11 @@
       "Left": [
         "Text",
         "Text",
+        "Timestamptz",
+        "Timestamptz",
+        "Text",
+        "Int8",
+        "Int8",
         "Uuid",
         "Int8"
       ]
@@ -195,5 +200,5 @@
       false
     ]
   },
-  "hash": "979288180505750e14732ce18402c4db389a9b74453a81da3e8de79fd07b0427"
+  "hash": "171716020509f101cb6d22ee61b210720bae20a703fa27639c05c5bffca8cc4c"
 }

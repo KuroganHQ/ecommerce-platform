@@ -140,7 +140,8 @@ sortable headers, Popover, removable Token/Label, Combobox, tier badge. Add them
    A list with a `FilterBar` lets each person keep filters as a tab: `ViewButton`, `ViewDialogs` and `useSavedViews`
    (`components/SavedViews.tsx`) with the name of the list (reference: `pages/Orders.tsx`).
    A list without bulk actions gets all of this from `FilteredList` (reference: `pages/Customers.tsx`): pass the
-   fields, the table and the request for the file. Build fields from `components/filter-fields.tsx` (days, amount in
+   fields, the table and the request for the file. `views` are tabs everybody has (reference: `pages/Withdrawals.tsx`),
+   `cards` is for rows that bring their own cards (`pages/PaymentExceptions.tsx`). Build fields from `components/filter-fields.tsx` (days, amount in
    one currency, numbers, options, one of two) and read the address with `reader` (`lib/filter-params.ts`).
 3. `QueryState`, then `EmptyState icon=...` (no data / no matches) or
    `Card padding="none" footer={Load more}` holding the table. Row title = `font-semibold

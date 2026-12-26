@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT t.id, t.bank_account_id, t.bank_tx_id, t.booked_on, t.amount_minor, t.currency,\n                t.variable_symbol, t.counterparty, t.counterparty_name, t.message, t.source,\n                t.status, t.reason, t.note, t.resolved_by, t.resolved_at, t.created_at,\n                t.attempt_id, a.order_id AS \"order_id?\", o.number AS \"number?\",\n                o.status AS \"order_status?\", a.amount_minor AS \"expected_minor?\",\n                a.currency AS \"order_currency?\",\n                (t.status = 'matched' AND a.status = 'succeeded'\n                 AND o.exception IS NOT NULL AND o.exception_resolved_at IS NULL)\n                    AS \"extra?\"\n         FROM bank_transactions t\n         LEFT JOIN payment_attempts a ON a.id = t.attempt_id\n         LEFT JOIN orders o ON o.id = a.order_id\n         WHERE ($1::text IS NULL OR t.status = $1)\n           AND (NOT $2 OR t.status = ANY($6))\n           AND ($3::uuid IS NULL OR t.bank_account_id = $3)\n           AND ($4::uuid IS NULL OR t.id < $4)\n           AND ($7::text IS NULL OR lower(t.counterparty_name) LIKE $7\n                OR lower(t.counterparty) LIKE $7 OR t.variable_symbol LIKE $8\n                OR o.number::text LIKE $8)\n         ORDER BY t.id DESC LIMIT $5",
+  "query": "SELECT t.id, t.bank_account_id, t.bank_tx_id, t.booked_on, t.amount_minor, t.currency,\n                t.variable_symbol, t.counterparty, t.counterparty_name, t.message, t.source,\n                t.status, t.reason, t.note, t.resolved_by, t.resolved_at, t.created_at,\n                t.attempt_id, a.order_id AS \"order_id?\", o.number AS \"number?\",\n                o.status AS \"order_status?\", a.amount_minor AS \"expected_minor?\",\n                a.currency AS \"order_currency?\",\n                (t.status = 'matched' AND a.status = 'succeeded'\n                 AND o.exception IS NOT NULL AND o.exception_resolved_at IS NULL)\n                    AS \"extra?\" FROM bank_transactions t\n             LEFT JOIN payment_attempts a ON a.id = t.attempt_id\n             LEFT JOIN orders o ON o.id = a.order_id\n             WHERE (cardinality($1::text[]) = 0 OR t.status = ANY($1))\n               AND (cardinality($2::text[]) = 0\n                    OR CASE t.source WHEN 'fio_api' THEN 'connection' ELSE 'statement' END = ANY($2))\n               AND ($3::uuid IS NULL OR t.bank_account_id = $3)\n               AND ($4::text IS NULL OR lower(t.counterparty_name) LIKE $4\n                    OR lower(t.counterparty) LIKE $4 OR t.variable_symbol LIKE $5\n                    OR o.number::text LIKE $5)\n               AND ($6::date IS NULL OR t.booked_on >= $6)\n               AND ($7::date IS NULL OR t.booked_on <= $7)\n               AND ($8::text IS NULL OR t.currency = $8)\n               AND ($9::bigint IS NULL OR t.amount_minor >= $9)\n               AND ($10::bigint IS NULL OR t.amount_minor <= $10) AND ($11::uuid IS NULL OR t.id < $11) ORDER BY t.id DESC LIMIT $12",
   "describe": {
     "columns": [
       {
@@ -265,14 +265,18 @@
     ],
     "parameters": {
       "Left": [
-        "Text",
-        "Bool",
-        "Uuid",
-        "Uuid",
-        "Int8",
         "TextArray",
+        "TextArray",
+        "Uuid",
         "Text",
-        "Text"
+        "Text",
+        "Date",
+        "Date",
+        "Text",
+        "Int8",
+        "Int8",
+        "Uuid",
+        "Int8"
       ]
     },
     "nullable": [
@@ -302,5 +306,5 @@
       null
     ]
   },
-  "hash": "59022846eae69fc5d930e83e2e52f2e8df40fbbbb7f6e75adc3d15cccf68c3d5"
+  "hash": "a1b8e6d94bfd321fc0df365f765472094bb9b2a122cc47bdff43bf93272078dc"
 }

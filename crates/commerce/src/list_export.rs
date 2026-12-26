@@ -33,6 +33,7 @@ impl Words {
     }
 }
 
+pub(crate) const EMPTY: Words = words("", "", "");
 pub(crate) const YES: Words = words("Ano", "Áno", "Yes");
 pub(crate) const NO: Words = words("Ne", "Nie", "No");
 

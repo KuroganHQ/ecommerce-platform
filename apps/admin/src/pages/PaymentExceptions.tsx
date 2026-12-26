@@ -5,6 +5,7 @@ import {
   Card,
   Dialog,
   EmptyState,
+  type FilterField,
   Icon,
   linkClass,
   Menu,
@@ -15,12 +16,15 @@ import { A, useLocation } from "@solidjs/router";
 import { createMutation, createQuery, useQueryClient } from "@tanstack/solid-query";
 import { createEffect, createSignal, createUniqueId, For, onCleanup, Show } from "solid-js";
 import { ApiProblem } from "../components/CheckoutSettings.tsx";
+import { createFilteredList, FilteredList } from "../components/FilteredList.tsx";
+import { daysField, optionsField } from "../components/filter-fields.tsx";
 import { RefundException } from "../components/order/RefundException.tsx";
 import { adminMoney, customerName, useHashTarget, viewMoney } from "../components/order/shared.tsx";
-import { PageHeader, QueryState } from "../components/Page.tsx";
-import { formatDate, formatDateTime, t } from "../i18n/index.ts";
+import { PageHeader } from "../components/Page.tsx";
+import { formatDate, formatDateTime, locale, plural, t } from "../i18n/index.ts";
 import { api, type Schemas, tenantHeader, unwrap } from "../lib/api.ts";
 import { tenantKey, useMembership } from "../lib/me.ts";
+import { PAYMENT_PROBLEMS, paymentExceptionFilter } from "../lib/money-filter.ts";
 import {
   acceptEffect,
   cancelledOutcome,
@@ -80,8 +84,6 @@ function txProblem(tx: Schemas["BankTransaction"]): string {
 const viewTx = (tx: Schemas["BankTransaction"]) => adminMoney(tx.amount_minor, tx.currency);
 const received = (tx: Schemas["BankTransaction"]) => orderSide(tx, tx.received_minor);
 
-const known = (rows: readonly unknown[]) => (rows.length < 100 ? rows.length : undefined);
-
 const groups = ["needs_you", "waiting", "to_close"] as const;
 
 const groupOf = (order: Schemas["AdminOrderSummary"]): (typeof groups)[number] => {
@@ -100,63 +102,87 @@ const amountClass = "figures text-base font-semibold text-heading @4xl:text-righ
  */
 export default function PaymentExceptions() {
   const transaction = /^#tx-([\da-f-]{36})$/.exec(useLocation().hash)?.[1];
-  const query = createQuery(() => ({
-    queryKey: tenantKey("payment-exceptions", transaction ?? ""),
-    refetchOnMount: "always",
-    queryFn: () =>
-      unwrap(
+  const list = createFilteredList({
+    name: "payment-exceptions",
+    read: paymentExceptionFilter,
+    load: async (filter) => {
+      const found = await unwrap(
         api.GET("/admin/v1/payment-exceptions", {
-          params: { header: tenantHeader(), query: { transaction } },
+          params: { header: tenantHeader(), query: { ...filter, transaction } },
         }),
-      ),
-  }));
-  useHashTarget(() => query.data);
+      );
+      return { ...found, items: [...found.orders, ...found.bank_transactions] };
+    },
+    refetchOnMount: "always",
+  });
+  const { filter, change, first } = list;
+  useHashTarget(first);
+  const fields: readonly FilterField[] = [
+    optionsField(
+      { id: "kind", label: "pay.problemKind" },
+      () => PAYMENT_PROBLEMS.map((value) => ({ value, label: t(`paymentProblems.${value}`) })),
+      () => filter().kind,
+      (kind) => change({ kind }),
+    ),
+    daysField(
+      { id: "day", label: "pay.problemDay" },
+      () => [filter().from, filter().to],
+      (from, to) => change({ from, to }),
+    ),
+  ];
+  const all = () => (first()?.total ?? 0) <= list.rows().length;
   return (
     <>
       <PageHeader title={t("pay.exceptionsTitle")} description={t("pay.exceptionsDesc")} />
-      <QueryState query={query}>
-        {(data) => (
-          <Show
-            when={data.bank_transactions.length || data.orders.length}
-            fallback={
-              <EmptyState
-                icon="check-circle"
-                title={t("pay.noExceptions")}
-                description={t("pay.noExceptionsDesc")}
-              />
-            }
-          >
-            <div class="grid gap-6">
-              <For each={groups}>
-                {(group) => {
-                  const orders = () => data.orders.filter((o) => groupOf(o) === group);
-                  const transfers = () => (group === "needs_you" ? data.bank_transactions : []);
-                  return (
-                    <Show when={orders().length || transfers().length}>
-                      <Card
-                        labelledBy={`exceptions-${group}`}
-                        title={t(`pay.groups.${group}`)}
-                        count={
-                          known(data.orders) === undefined ||
-                          known(data.bank_transactions) === undefined
-                            ? undefined
-                            : orders().length + transfers().length
-                        }
-                        padding="none"
-                      >
-                        <ul class="divide-y divide-border">
-                          <For each={orders()}>{(o) => <OrderCase order={o} />}</For>
-                          <For each={transfers()}>{(tx) => <TransferCase tx={tx} />}</For>
-                        </ul>
-                      </Card>
-                    </Show>
-                  );
-                }}
-              </For>
-            </div>
-          </Show>
-        )}
-      </QueryState>
+      <FilteredList
+        list={list}
+        cards
+        fields={fields}
+        total={first()?.total}
+        count={(n) => plural("pay.problemCount", n)}
+        summary={<Show when={!all()}>. {t("pay.newestOnly")}</Show>}
+        file="payment-exceptions.csv"
+        save={() =>
+          api.POST("/admin/v1/payment-exceptions/export", {
+            params: { header: tenantHeader() },
+            body: { locale: locale(), filter: filter() },
+            parseAs: "blob",
+          })
+        }
+        empty={
+          <EmptyState
+            icon="check-circle"
+            title={t("pay.noExceptions")}
+            description={t("pay.noExceptionsDesc")}
+          />
+        }
+        noMatch={{ title: t("pay.noProblemMatches") }}
+      >
+        <div class="grid gap-6">
+          <For each={groups}>
+            {(group) => {
+              const orders = () => (first()?.orders ?? []).filter((o) => groupOf(o) === group);
+              const transfers = () =>
+                group === "needs_you" ? (first()?.bank_transactions ?? []) : [];
+              return (
+                <Show when={orders().length || transfers().length}>
+                  <Card
+                    labelledBy={`exceptions-${group}`}
+                    title={t(`pay.groups.${group}`)}
+                    count={all() ? orders().length + transfers().length : undefined}
+                    padding="none"
+                  >
+                    <ul class="divide-y divide-border">
+                      <For each={orders()}>{(o) => <OrderCase order={o} />}</For>
+                      <For each={transfers()}>{(tx) => <TransferCase tx={tx} />}</For>
+                    </ul>
+                  </Card>
+                </Show>
+              );
+            }}
+          </For>
+        </div>
+      </FilteredList>
     </>
   );
 }

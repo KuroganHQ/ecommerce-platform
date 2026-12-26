@@ -42,6 +42,7 @@ mod look;
 mod manual_orders;
 mod marketing;
 mod markets;
+mod money_filters;
 mod order_edits;
 mod order_filters;
 mod paid_order_edits;

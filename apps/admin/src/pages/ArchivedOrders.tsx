@@ -1,124 +1,118 @@
-import { Button, Card, Collapse, EmptyState, linkClass, SearchBox } from "@platform/ui";
+import { Collapse, EmptyState, type FilterField, linkClass } from "@platform/ui";
 import { A } from "@solidjs/router";
-import { createInfiniteQuery } from "@tanstack/solid-query";
-import { createSignal, For, Show } from "solid-js";
+import { For, Show } from "solid-js";
+import { createFilteredList, FilteredList } from "../components/FilteredList.tsx";
+import { amountField, daysField } from "../components/filter-fields.tsx";
 import { adminMoney, customerName } from "../components/order/shared.tsx";
-import { PageHeader, QueryState, Th, tableClass, tdClass } from "../components/Page.tsx";
-import { formatDateTime, t } from "../i18n/index.ts";
+import { PageHeader, Th, tableClass, tdClass } from "../components/Page.tsx";
+import { formatDateTime, locale, plural, t } from "../i18n/index.ts";
 import { api, type Schemas, tenantHeader, unwrap } from "../lib/api.ts";
-import { tenantKey, useMembership } from "../lib/me.ts";
+import { useMembership } from "../lib/me.ts";
+import { archivedOrderFilter } from "../lib/money-filter.ts";
 import { archivedLines, archivedStatus, isErased } from "../lib/orders.ts";
 
 /** Imported historical orders (WP13b, A28): a read-only archive. */
 export default function ArchivedOrders() {
-  const [q, setQ] = createSignal("");
   const { can } = useMembership();
-  const list = createInfiniteQuery(() => ({
-    queryKey: tenantKey("archived-orders", q().trim()),
-    queryFn: ({ pageParam }) =>
+  const list = createFilteredList({
+    name: "archived-orders",
+    read: archivedOrderFilter,
+    load: (filter, cursor) =>
       unwrap(
         api.GET("/admin/v1/archived-orders", {
-          params: {
-            header: tenantHeader(),
-            query: { q: q().trim() || undefined, limit: 50, cursor: pageParam },
-          },
+          params: { header: tenantHeader(), query: { ...filter, limit: 50, cursor } },
         }),
       ),
-    initialPageParam: undefined as string | undefined,
-    getNextPageParam: (last) => last.next_cursor ?? undefined,
-  }));
-  const rows = () => list.data?.pages.flatMap((p) => p.items) ?? [];
+  });
+  const { filter, change } = list;
+  const fields: readonly FilterField[] = [
+    daysField(
+      { id: "placed", label: "orders.filter.placed" },
+      () => [filter().placed_from, filter().placed_to],
+      (placed_from, placed_to) => change({ placed_from, placed_to }),
+    ),
+    amountField(
+      { id: "total", label: "orders.filter.total" },
+      () => [filter().currency, filter().total_min, filter().total_max],
+      (currency, total_min, total_max) => change({ currency, total_min, total_max }),
+    ),
+  ];
   return (
     <>
       <PageHeader title={t("data.archive")} description={t("data.archiveHint")} />
-      <div class="mb-4 flex flex-wrap items-center gap-2">
-        <SearchBox
-          class="min-w-60 max-w-md flex-1"
-          label={t("data.archiveSearch")}
-          placeholder={t("data.archiveSearch")}
-          clearLabel={t("common.clearSearch")}
-          value={q()}
-          onChange={setQ}
-        />
-      </div>
-      <QueryState query={list}>
-        {() => (
-          <Show
-            when={rows().length}
-            fallback={
-              <EmptyState
-                icon={q().trim() ? "search" : "archive"}
-                title={q().trim() ? t("orders.empty") : t("data.archiveEmpty")}
-                description={q().trim() ? undefined : t("data.archiveEmptyDesc")}
-                action={
-                  <Show when={!q().trim() && can("admin")}>
-                    <A class={linkClass} href="/data/imports">
-                      {t("data.imports")}
-                    </A>
-                  </Show>
-                }
-              />
+      <FilteredList
+        list={list}
+        search={t("data.archiveSearch")}
+        fields={fields}
+        total={list.first()?.total}
+        count={(n) => plural("orders.count", n)}
+        file="archived-orders.csv"
+        save={() =>
+          api.POST("/admin/v1/archived-orders/export", {
+            params: { header: tenantHeader() },
+            body: { locale: locale(), filter: filter() },
+            parseAs: "blob",
+          })
+        }
+        empty={
+          <EmptyState
+            icon="archive"
+            title={t("data.archiveEmpty")}
+            description={t("data.archiveEmptyDesc")}
+            action={
+              <Show when={can("admin")}>
+                <A class={linkClass} href="/data/imports">
+                  {t("data.imports")}
+                </A>
+              </Show>
             }
-          >
-            <Card
-              padding="none"
-              footer={
-                list.hasNextPage ? (
-                  <Button
-                    loading={list.isFetchingNextPage}
-                    onClick={() => void list.fetchNextPage()}
+          />
+        }
+        noMatch={{ title: t("orders.empty"), description: t("orders.emptyDesc") }}
+      >
+        <table class={tableClass} aria-label={t("data.archive")}>
+          <thead>
+            <tr>
+              <Th>{t("orders.order")}</Th>
+              <Th class="hidden @2xl:table-cell">{t("data.customer")}</Th>
+              <Th class="hidden @2xl:table-cell">{t("orders.status")}</Th>
+              <Th class="text-right">{t("data.total")}</Th>
+            </tr>
+          </thead>
+          <tbody>
+            <For each={list.rows()}>
+              {(o) => (
+                <tr>
+                  <td class={`${tdClass} align-top`}>
+                    <span class="wrap-anywhere font-semibold text-heading">{o.number}</span>
+                    <p class="figures text-xs text-muted-foreground">
+                      {formatDateTime(o.placed_at)}
+                    </p>
+                    <div class="@2xl:hidden">
+                      <Customer order={o} />
+                      <Show when={o.status_label}>
+                        <Status label={o.status_label} />
+                      </Show>
+                    </div>
+                    <Goods order={o} />
+                  </td>
+                  <td class={`${tdClass} hidden align-top @2xl:table-cell`}>
+                    <Customer order={o} />
+                  </td>
+                  <td class={`${tdClass} hidden align-top @2xl:table-cell`}>
+                    <Status label={o.status_label} />
+                  </td>
+                  <td
+                    class={`${tdClass} figures whitespace-nowrap text-right align-top font-semibold text-heading`}
                   >
-                    {t("data.more")}
-                  </Button>
-                ) : undefined
-              }
-            >
-              <table class={tableClass} aria-label={t("data.archive")}>
-                <thead>
-                  <tr>
-                    <Th>{t("orders.order")}</Th>
-                    <Th class="hidden @2xl:table-cell">{t("data.customer")}</Th>
-                    <Th class="hidden @2xl:table-cell">{t("orders.status")}</Th>
-                    <Th class="text-right">{t("data.total")}</Th>
-                  </tr>
-                </thead>
-                <tbody>
-                  <For each={rows()}>
-                    {(o) => (
-                      <tr>
-                        <td class={`${tdClass} align-top`}>
-                          <span class="wrap-anywhere font-semibold text-heading">{o.number}</span>
-                          <p class="figures text-xs text-muted-foreground">
-                            {formatDateTime(o.placed_at)}
-                          </p>
-                          <div class="@2xl:hidden">
-                            <Customer order={o} />
-                            <Show when={o.status_label}>
-                              <Status label={o.status_label} />
-                            </Show>
-                          </div>
-                          <Goods order={o} />
-                        </td>
-                        <td class={`${tdClass} hidden align-top @2xl:table-cell`}>
-                          <Customer order={o} />
-                        </td>
-                        <td class={`${tdClass} hidden align-top @2xl:table-cell`}>
-                          <Status label={o.status_label} />
-                        </td>
-                        <td
-                          class={`${tdClass} figures whitespace-nowrap text-right align-top font-semibold text-heading`}
-                        >
-                          {adminMoney(o.total_minor, o.currency)}
-                        </td>
-                      </tr>
-                    )}
-                  </For>
-                </tbody>
-              </table>
-            </Card>
-          </Show>
-        )}
-      </QueryState>
+                    {adminMoney(o.total_minor, o.currency)}
+                  </td>
+                </tr>
+              )}
+            </For>
+          </tbody>
+        </table>
+      </FilteredList>
     </>
   );
 }

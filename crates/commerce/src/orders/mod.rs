@@ -861,6 +861,23 @@ pub struct OrderPage {
     pub next_cursor: Option<Uuid>,
 }
 
+/// Money an order cannot keep.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum OrderException {
+    LatePayment,
+    DuplicatePayment,
+}
+
+impl OrderException {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::LatePayment => "late_payment",
+            Self::DuplicatePayment => "duplicate_payment",
+        }
+    }
+}
+
 /// Which orders to list or export. Different fields combine with AND, the values of one field
 /// with OR.
 #[derive(Debug, Clone, Default, Deserialize, IntoParams, ToSchema)]
@@ -876,6 +893,9 @@ pub struct OrderFilter {
     /// refund (A10).
     #[serde(default)]
     pub exception: bool,
+    #[serde(skip)]
+    #[param(ignore)]
+    pub exception_kind: Vec<OrderException>,
     /// Only orders staff still have to send or hand over: status `confirmed` (paid, or cash on delivery) or
     /// `processing`, and not fully refunded.
     #[serde(default)]
@@ -954,7 +974,8 @@ macro_rules! matching_orders {
            AND (cardinality($12::text[]) = 0 OR payment_method = ANY($12))
            AND ($13::text IS NULL OR currency = $13)
            AND ($14::bigint IS NULL OR total_minor >= $14)
-           AND ($15::bigint IS NULL OR total_minor <= $15) "
+           AND ($15::bigint IS NULL OR total_minor <= $15)
+           AND (cardinality($16::text[]) = 0 OR exception = ANY($16)) "
                 + $tail,
             filter.customer_id,
             names(&filter.status, OrderStatus::as_str) as Vec<&str>,
@@ -970,7 +991,8 @@ macro_rules! matching_orders {
             names(&filter.payment_method, MethodKind::as_str) as Vec<&str>,
             filter.currency.map(Currency::code),
             filter.total_min,
-            filter.total_max
+            filter.total_max,
+            names(&filter.exception_kind, OrderException::as_str) as Vec<&str>
             $(, $arg)*
         )
     }};
@@ -1003,7 +1025,7 @@ pub async fn list(
         "SELECT id, number, placed_at, email, status, payment_status, fulfillment_status,
                 exception, payment_method, total_minor, currency, locale",
         filter,
-        "AND ($16::uuid IS NULL OR id < $16) ORDER BY id DESC LIMIT $17",
+        "AND ($17::uuid IS NULL OR id < $17) ORDER BY id DESC LIMIT $18",
         cursor,
         limit + 1
     )
@@ -1050,7 +1072,7 @@ async fn matching_ids(
     let rows = matching_orders!(
         "SELECT id",
         filter,
-        "AND ($16::uuid[] IS NULL OR id = ANY($16)) ORDER BY id DESC LIMIT $17",
+        "AND ($17::uuid[] IS NULL OR id = ANY($17)) ORDER BY id DESC LIMIT $18",
         only,
         i64::try_from(limit).unwrap_or(i64::MAX)
     )
