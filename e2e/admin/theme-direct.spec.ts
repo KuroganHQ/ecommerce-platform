@@ -180,6 +180,15 @@ test("an answer without a change leaves what waits and what can be taken back", 
   expect(shop.bodies[UNDO]).toEqual(MADE);
 });
 
+test("a colour is shown without loading the page again", async ({ page }) => {
+  const shop = await openChat(page, { answer: buy("#17703e") });
+  await expect(shown(page).getByRole("button")).toHaveCSS("background-color", "rgb(36, 72, 201)");
+  await ask(page, "Green buy button");
+  await expect(shown(page).getByRole("button")).toHaveCSS("background-color", "rgb(23, 112, 62)");
+  await page.waitForTimeout(300);
+  expect(shop.loads).toEqual(["1 /"]);
+});
+
 test("a wish that takes the waiting one back leaves nothing to publish", async ({ page }) => {
   const shop = await openChat(page, { answer: buy("#17703e") });
   await ask(page, "Green buy button");
