@@ -1379,9 +1379,13 @@ async fn a_preview_link_shows_the_draft_in_the_live_theme(db: PgPool) {
             .unwrap()
             .split_once("?preview_token=")
             .unwrap();
-        assert_eq!(page, format!("http://preview-1--{host}.localhost:8080/"));
-        let resolve =
-            format!("/internal/v1/previews/resolve?host=preview-1--{host}.localhost&token={token}");
+        assert_eq!(
+            page,
+            format!("http://preview-1-home--{host}.localhost:8080/")
+        );
+        let resolve = format!(
+            "/internal/v1/previews/resolve?host=preview-1-home--{host}.localhost&token={token}"
+        );
         let (status, site, _) = Call::get(&resolve).token(SERVICE_TOKEN).send(&c.s).await;
         assert_eq!(status, StatusCode::OK, "{site}");
         tokens.push(token.to_owned());
@@ -1401,7 +1405,7 @@ async fn a_preview_link_shows_the_draft_in_the_live_theme(db: PgPool) {
         link["url"]
             .as_str()
             .unwrap()
-            .starts_with("http://preview-1--home-preview-sk.localhost:8080/cs?preview_token="),
+            .starts_with("http://preview-1-home--home-preview-sk.localhost:8080/cs?preview_token="),
         "{link}"
     );
     let (_, of_rival) = testkit::tenant(&c.runtime, "home-other-shop").await;
@@ -1480,7 +1484,7 @@ async fn a_preview_stays_on_the_platforms_address_beside_an_own_domain(db: PgPoo
     assert_eq!(status, StatusCode::OK, "{link}");
     let url = link["url"].as_str().unwrap();
     assert!(
-        url.starts_with("http://preview-1--home-own-domain.localhost:8080/?"),
+        url.starts_with("http://preview-1-home--home-own-domain.localhost:8080/?"),
         "{url}"
     );
 }

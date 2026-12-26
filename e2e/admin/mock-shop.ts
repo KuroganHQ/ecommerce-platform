@@ -207,7 +207,7 @@ export async function admin(page: Page, more: Partial<Shop> = {}, locale = "en")
       const shown = speaks.find((m) => m.default_locale === wanted) ?? speaks[0];
       const number = shop.versions.find((v) => v.active)?.number;
       const path = shown?.default_locale === wanted ? "/" : `/${wanted}/`;
-      const url = `${protocol}//preview-${number}--${shown?.code}.localhost:${port}${path}?preview_token=draft`;
+      const url = `${protocol}//preview-${number}-home--${shown?.code}.localhost:${port}${path}?preview_token=draft`;
       return route.fulfill({ headers: cors, json: { url, expires_at: at(60) } });
     }
     if (request.method() === "POST")
@@ -237,7 +237,7 @@ export async function admin(page: Page, more: Partial<Shop> = {}, locale = "en")
     route.fulfill({ json: { token: `${part({ alg: "EdDSA" })}.${part(claims)}.x` } }),
   );
   await page.route(/\/\/api\.[^/]+\//, api);
-  await page.route(/\/\/preview-\d+--/, (route) => {
+  await page.route(/\/\/preview-\d+(-home)?--/, (route) => {
     const url = new URL(route.request().url());
     return route.fulfill({
       contentType: "text/html",
