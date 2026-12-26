@@ -158,6 +158,13 @@ impl PointCheck {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
+pub struct CouponChange {
+    /// The code the customer typed; `null` removes the applied one.
+    pub code: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
 pub struct PaymentInput {
     pub method: MethodKind,
 }

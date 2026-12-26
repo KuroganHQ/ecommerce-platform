@@ -76,6 +76,7 @@ export interface TextFieldProps {
   label: string;
   value: string;
   onChange: (value: string) => void;
+  onEnter?: () => void;
   description?: string;
   error?: string | false | undefined;
   type?: "text" | "email" | "password" | "number" | "url" | "search" | "tel";
@@ -130,6 +131,11 @@ export function TextField(props: TextFieldProps) {
           <KTextField.Input
             id={`${id}-input`}
             ref={props.ref}
+            onKeyDown={(e: KeyboardEvent) => {
+              if (e.key !== "Enter" || !props.onEnter) return;
+              e.preventDefault();
+              props.onEnter();
+            }}
             type={props.type ?? "text"}
             placeholder={props.placeholder}
             autocomplete={props.autocomplete}

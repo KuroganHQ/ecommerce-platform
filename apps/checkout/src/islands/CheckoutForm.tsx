@@ -20,6 +20,7 @@ import {
   vatNote,
 } from "../lib/checkout-steps";
 import { call } from "../lib/client";
+import { couponProblem, type Refusal, refusalOf, waitsForApply } from "../lib/coupon";
 import { loadPacketa, toPickupPoint } from "../lib/packeta";
 import {
   forgetPlacement,
@@ -30,6 +31,7 @@ import {
 } from "../lib/placement";
 import { Button, Checkbox, headingClass, SelectField, sectionClass, TextField } from "../ui.tsx";
 import DetailsSummary from "./DetailsSummary";
+import DiscountCode from "./DiscountCode";
 import HydratedControls from "./HydratedControls";
 import PointList from "./PointList";
 
@@ -106,7 +108,7 @@ export function checkoutProblem(m: M, code: string | null): string {
     case "invalid_phone":
       return t(m, "address.invalid");
     default:
-      return code?.startsWith("coupon_") ? t(m, "checkout.coupon_invalid") : t(m, "checkout.error");
+      return t(m, couponProblem(code) ?? "checkout.error");
   }
 }
 
@@ -152,6 +154,8 @@ export default function CheckoutForm(
   const [marketing, setMarketing] = createSignal(choices?.emailMarketing ?? false);
   const [reviews, setReviews] = createSignal(choices?.reviewInvites ?? false);
   const [note, setNote] = createSignal(choices?.notes ?? "");
+  const [code, setCode] = createSignal("");
+  const [codeRefusal, setCodeRefusal] = createSignal<Refusal | null>(null);
   /** A pickup-point method the customer chose but has no point for yet. */
   const [pendingPickup, setPendingPickup] = createSignal<string | null>(null);
   const [changingPoint, setChangingPoint] = createSignal(refusal === "pickup_point_gone");
@@ -188,7 +192,11 @@ export default function CheckoutForm(
   const paidOnline = () => PAID_ONLINE[selectedMethod()?.carrier ?? ""];
 
   /** Saves one step; the answer is the recomputed checkout. */
-  async function put(path: string, body: unknown): Promise<boolean> {
+  async function put(
+    path: string,
+    body: unknown,
+    report: (problem: string) => void = setError,
+  ): Promise<boolean> {
     setSaving(true);
     setError("");
     try {
@@ -197,7 +205,7 @@ export default function CheckoutForm(
         setView(r.data);
         return true;
       }
-      if (r.code !== "stale_page") setError(checkoutProblem(m, r.code));
+      if (r.code !== "stale_page") report(checkoutProblem(m, r.code));
       if (STALE_CHOICES.has(r.code)) await refresh();
       return false;
     } finally {
@@ -262,6 +270,23 @@ export default function CheckoutForm(
     await put("payment", { method: kind });
   }
 
+  async function changeCode(next: string | null) {
+    const removed = view().cart.coupon?.code ?? "";
+    setNotice("");
+    setCodeRefusal(null);
+    const refuse = (problem: string) =>
+      next === null ? setError(problem) : setCodeRefusal({ code: next, problem });
+    if (!(await put("coupon", { code: next }, refuse))) return false;
+    setCode("");
+    const applied = view().cart.coupon?.code;
+    setNotice(
+      applied
+        ? t(m, "checkout.coupon_applied", { code: applied })
+        : t(m, "checkout.coupon_removed", { code: removed }),
+    );
+    return true;
+  }
+
   /** Saving disables the fieldset and replaces its options. Return keyboard focus to the choice. */
   async function keepChoiceFocus(input: HTMLInputElement, save: () => Promise<void>) {
     const focused =
@@ -300,6 +325,7 @@ export default function CheckoutForm(
     setError(checkoutProblem(m, r.code));
     if (r.code === "pickup_point_gone") setChangingPoint(true);
     if (
+      couponProblem(r.code) ||
       ["cart_changed", "price_changed", "checkout_incomplete", "cod_not_at_this_point"].includes(
         r.code ?? "",
       )
@@ -313,6 +339,8 @@ export default function CheckoutForm(
     if (pendingPickup() || (selectedMethod()?.needs_pickup_point && !v.pickup_point))
       return t(m, "checkout.pickup_missing");
     if (pointAbroad()) return t(m, "checkout.points_other_country");
+    if (waitsForApply(code(), codeRefusal(), v.cart.coupon))
+      return t(m, "checkout.coupon_unapplied");
     if (!terms() || !withdrawal()) return t(m, "checkout.required_legal");
     return null;
   }
@@ -849,6 +877,15 @@ export default function CheckoutForm(
           <a href={props.shopUrl} class="mt-2 inline-block text-sm text-identity-ink underline">
             {t(m, "checkout.edit_cart")}
           </a>
+          <DiscountCode
+            m={m}
+            coupon={view().cart.coupon}
+            typed={code()}
+            problem={refusalOf(code(), codeRefusal())}
+            busy={saving() || placing()}
+            onType={setCode}
+            onChange={changeCode}
+          />
           <dl class="mt-3 grid gap-1 border-t border-border pt-3 text-sm">
             <Row label={t(m, "checkout.subtotal")} value={view().totals.subtotal.formatted} />
             <Show when={view().totals.discount.amount_minor > 0}>

@@ -69,7 +69,7 @@ pub struct CartCoupon {
     pub code: String,
     /// Whether it applies to the cart right now.
     pub applied: bool,
-    /// Why not (`coupon_min_subtotal`, `coupon_not_active`, ...).
+    /// Why not (`coupon_min_subtotal`, `coupon_expired`, ...).
     pub reason: Option<String>,
 }
 
@@ -438,16 +438,16 @@ fn unknown_line() -> Error {
 }
 
 /// Applies a coupon (replacing any other: one coupon per cart). `422` with the coupon's reason
-/// when it does not apply to the cart as it is.
+/// when it does not apply to the cart as it is. An unpublished coupon that does not apply is
+/// refused like an unknown code, so the answer never confirms that the code exists.
 pub async fn apply_coupon(
     tx: &mut TenantTx,
     ctx: &Context,
     cart: &CartRef,
     code: &str,
 ) -> Result<(), Error> {
-    let coupon = coupons::find_by_code(tx, code)
-        .await?
-        .ok_or_else(|| invalid("coupon_not_found", "this code does not exist"))?;
+    let unknown = || invalid("coupon_not_found", "this code cannot be used");
+    let coupon = coupons::find_by_code(tx, code).await?.ok_or_else(unknown)?;
     let priced = price(tx, ctx, cart.id).await?;
     coupons::evaluate(
         &coupon,
@@ -455,7 +455,8 @@ pub async fn apply_coupon(
         priced.goods_before_coupon,
         0,
         Utc::now(),
-    )?;
+    )
+    .map_err(|e| if coupon.published { e } else { unknown() })?;
     sqlx::query!(
         "INSERT INTO cart_coupons (tenant_id, cart_id, coupon_id) VALUES ($1, $2, $3)
          ON CONFLICT (tenant_id, cart_id) DO UPDATE SET coupon_id = EXCLUDED.coupon_id,
@@ -485,6 +486,13 @@ pub async fn remove_coupon(tx: &mut TenantTx, cart: &CartRef, code: &str) -> Res
             "this coupon is not applied to the cart",
         ));
     }
+    touch(tx, cart.id).await
+}
+
+pub async fn clear_coupon(tx: &mut TenantTx, cart: &CartRef) -> Result<(), Error> {
+    sqlx::query!("DELETE FROM cart_coupons WHERE cart_id = $1", cart.id)
+        .execute(&mut **tx)
+        .await?;
     touch(tx, cart.id).await
 }
 

@@ -122,6 +122,21 @@ impl CouponInput {
     }
 }
 
+type Refusal = (&'static str, &'static str);
+
+fn outside_window(
+    starts_at: Option<DateTime<Utc>>,
+    ends_at: Option<DateTime<Utc>>,
+    now: DateTime<Utc>,
+) -> Option<Refusal> {
+    if starts_at.is_some_and(|s| s > now) {
+        return Some(("coupon_not_started", "this coupon is not valid yet"));
+    }
+    ends_at
+        .is_some_and(|e| e <= now)
+        .then_some(("coupon_expired", "this coupon has expired"))
+}
+
 /// Why a coupon cannot be applied (`422` with this code at the cart).
 fn reject(code: &'static str, detail: &str) -> Error {
     invalid(code, detail.to_owned())
@@ -137,8 +152,8 @@ pub fn evaluate(
     customer_uses: i64,
     now: DateTime<Utc>,
 ) -> Result<AppliedCoupon, Error> {
-    if coupon.starts_at.is_some_and(|s| s > now) || coupon.ends_at.is_some_and(|e| e <= now) {
-        return Err(reject("coupon_not_active", "this coupon is not valid now"));
+    if let Some((code, detail)) = outside_window(coupon.starts_at, coupon.ends_at, now) {
+        return Err(reject(code, detail));
     }
     if coupon.currency.is_some_and(|c| c != currency) {
         return Err(reject(
@@ -513,10 +528,10 @@ pub async fn redeem(
     {
         return Ok(r);
     }
-    if coupon.starts_at.is_some_and(|s| s > now) || coupon.ends_at.is_some_and(|e| e <= now) {
+    if let Some((code, detail)) = outside_window(coupon.starts_at, coupon.ends_at, now) {
         return Err(Error::Conflict {
-            code: "coupon_not_active",
-            detail: "this coupon is not valid now".into(),
+            code,
+            detail: detail.into(),
         });
     }
     if coupon.usage_limit.is_some_and(|l| coupon.used_count >= l) {
@@ -715,11 +730,11 @@ mod tests {
             ends_at: Some(now),
             ..coupon()
         };
-        assert_eq!(err(&expired, Currency::Czk, 60_000, 0), "coupon_not_active");
+        assert_eq!(err(&expired, Currency::Czk, 60_000, 0), "coupon_expired");
         let future = Coupon {
             starts_at: Some(now + Duration::hours(1)),
             ..coupon()
         };
-        assert_eq!(err(&future, Currency::Czk, 60_000, 0), "coupon_not_active");
+        assert_eq!(err(&future, Currency::Czk, 60_000, 0), "coupon_not_started");
     }
 }

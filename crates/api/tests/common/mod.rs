@@ -189,6 +189,7 @@ pub fn state(db: PgPool, jwks: &Jwks, forced_interval: Duration) -> AppState {
             commerce::storefront::PublicUrls::default(),
         )),
         rate_limit: Arc::new(api::rate_limit::StorefrontLimiter::new(1000, 1000)),
+        coupon_codes: Arc::new(api::rate_limit::StorefrontLimiter::coupon_codes()),
         mail_events: Some(api::MailEvents {
             secret: api::auth::ServiceToken::new(MAIL_EVENTS_SECRET),
             sns: None,
