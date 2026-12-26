@@ -103,9 +103,9 @@ describe("stop sentences", () => {
         sk: "Automaticky ukončený 21. 10. 2026, pretože skupiny návštevníkov neboli rovnako veľké.",
       },
       {
-        en: "Ended automatically on Oct 21, 2026 because the new version was very likely reducing purchases.",
-        cs: "Automaticky ukončen 21. 10. 2026, protože nová verze s vysokou pravděpodobností snižovala počet nákupů.",
-        sk: "Automaticky ukončený 21. 10. 2026, pretože nová verzia s vysokou pravdepodobnosťou znižovala počet nákupov.",
+        en: "Ended automatically on Oct 21, 2026 to be safe, because the new version looked like it was selling worse.",
+        cs: "Automaticky ukončen 21. 10. 2026 pro jistotu, protože se zdálo, že nová verze prodává hůř.",
+        sk: "Automaticky ukončený 21. 10. 2026 pre istotu, pretože sa zdalo, že nová verzia predáva horšie.",
       },
       {
         en: "Ended automatically on Oct 21, 2026 at the 56-day limit.",

@@ -93,7 +93,9 @@ function FinishedTest(props: { test: Experiment }) {
     >
       <p class="text-foreground">{learned()}</p>
       <p class="text-muted-foreground">
-        {t(props.test.promoted_at ? "experiments.list.usedB" : "experiments.list.usedA")}
+        {props.test.promoted_at
+          ? t("experiments.list.usedB", { date: formatDate(props.test.promoted_at) })
+          : t("experiments.list.usedA")}
       </p>
     </Row>
   );
@@ -123,7 +125,7 @@ function ExperimentList() {
     <>
       <PageHeader
         title={t("experiments.title")}
-        description={t("experiments.intro")}
+        description={`${t("experiments.intro")} ${t("experiments.setup.consent")}`}
         actions={newTest()}
       />
       <Show when={list.data} fallback={<QueryState query={list}>{() => null}</QueryState>}>

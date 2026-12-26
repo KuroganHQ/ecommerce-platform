@@ -43,7 +43,8 @@ function keyOf({ experiment: e, readout: r }: Detail): VerdictKey {
   if (e.status === "draft") return "draft";
   if (e.promoted_at) return "used";
   if (e.stop_reason === "srm") return "uneven";
-  if (e.stop_reason === "harm") return "harm";
+  const aWon = r?.state.state === "winner" && r.state.arm === "control";
+  if (e.stop_reason === "harm" && !aWon) return "harm";
   const running = e.status === "running";
   if (!r) return running ? "unclear" : "notEnough";
   switch (r.state.state) {
@@ -90,11 +91,10 @@ function say({ experiment: e, readout: r }: Detail, key: VerdictKey, locale: str
     a: count(r?.control.converters),
     b: count(r?.variant.converters),
   };
-  const message = (part: "title" | "body"): Message => ({
-    key: `experiments.verdict.${key}.${part}`,
-    params,
-  });
-  return { key, ...VERDICTS[key], title: message("title"), body: message("body") };
+  const ended = e.status === "stopped" && VERDICTS[key].better === "variant";
+  const title: Message = { key: `experiments.verdict.${ended ? "wonB" : key}.title`, params };
+  const body: Message = { key: `experiments.verdict.${key}.body`, params };
+  return { key, ...VERDICTS[key], title, body };
 }
 
 export type Verdict = ReturnType<typeof verdictOf>;

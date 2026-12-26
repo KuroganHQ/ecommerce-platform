@@ -146,11 +146,19 @@ const table: [string, Detail, string, string, string, string | undefined][] = [
   ["ended, equal", detail(SAME, stopped("manual")), "noDifference", "neutral", "again", undefined],
   [
     "stopped by the guardrail",
-    detail(A_WINS, stopped("harm")),
+    detail(EVIDENCE, stopped("harm")),
     "harm",
     "warning",
     "again",
     undefined,
+  ],
+  [
+    "stopped by the guardrail, then A wins",
+    detail(A_WINS, stopped("harm"), { final: true }),
+    "keptA",
+    "neutral",
+    "again",
+    "control",
   ],
   ["uneven split", detail(EVIDENCE, stopped("srm")), "uneven", "error", "again", undefined],
   [
@@ -204,6 +212,31 @@ describe("the verdict of a test", () => {
     expect(said(detail(BUYERS), "en")).toBe(
       "Too few people have bought so far. Each version needs at least 100 buyers: A has 87, B has 112. Let the test run, there is nothing to do.",
     );
+  });
+
+  it("calls a stop by the guardrail a precaution until the readout names A", () => {
+    for (const state of STATES.filter((s) => s !== A_WINS)) {
+      const { key, better } = verdictOf(detail(state, stopped("harm")), "en");
+      expect([key, better]).toEqual(["harm", undefined]);
+    }
+    expect(said(detail(EVIDENCE, stopped("harm")), "en")).toBe(
+      "Version B looked like it was selling worse, so we stopped the test to be safe. This is not a certain result. The shop kept version A, there is nothing to do.",
+    );
+    expect(said(detail(EVIDENCE, stopped("harm")), "sk")).toBe(
+      "Zdalo sa, že verzia B predáva horšie, preto sme test pre istotu zastavili. Nie je to istý výsledok. V obchode zostala verzia A, nemusíte nič robiť.",
+    );
+    expect(said(detail(A_WINS, stopped("harm")), "en")).toContain("Version B sold worse.");
+  });
+
+  it("speaks of a finished test in the past and not of the shop of today", () => {
+    const used = stopped("promoted", { promoted_at: "2026-12-06T12:00:00Z" });
+    expect(said(detail(B_WINS, used), "sk")).toBe(
+      "Verziu B ste 6. 12. 2026 dali do obchodu. Odvtedy sa obchod mohol zmeniť.",
+    );
+    expect(said(detail(B_WINS, stopped("max_duration")), "en")).toMatch(/^Version B sold better\./);
+    for (const s of STATES)
+      for (const reason of ["manual", "srm", "harm", "max_duration"] as const)
+        expect(said(detail(s, stopped(reason)), "en")).not.toMatch(/everyone sees|sells/i);
   });
 
   it("says when the last purchases are counted, on the first midnight after seven days", () => {

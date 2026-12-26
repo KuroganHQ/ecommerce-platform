@@ -42,6 +42,11 @@ better one. The server decides (`readout.state`, `stop_reason`); the table only 
 buyers under each, the sentence and one button; every other action is in the card's "more" menu. The numbers behind the
 decision are in `Details`, closed. A new state is one row and one pair of texts.
 
+A finished test is history: it speaks in the past, and a version has a picture only when that very version can still be
+shown (a version of the theme, or a home page that is still the draft), never today's shop in its place. A stop by the
+guardrail (`harm`) is a precaution, not a result, unless the server names A as the winner. `testName` gives every test a
+name of its own: the changed text, the version of the theme, or the date.
+
 ## Bringing the old look back
 
 `packages/config/tailwind/theme-pajamas.css` keeps the previous colours, fonts, type and sizes. Change
