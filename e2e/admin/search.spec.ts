@@ -28,6 +28,8 @@ test.afterAll(async () => {
 });
 
 const dialog = () => page.getByRole("dialog", { name: "Search" });
+const openSearch = () =>
+  page.getByRole("button", { name: "Find an order, product or customer", exact: true });
 const field = () => dialog().getByRole("combobox", { name: "Search" });
 const group = (name: string) => dialog().getByRole("group", { name });
 const selected = () => dialog().getByRole("option", { selected: true });
@@ -165,7 +167,7 @@ test("Escape gives the focus back and leaves the form as it was", async () => {
   await expect(box).toBeFocused();
   await expect(box).toHaveValue("kk");
 
-  const button = page.getByRole("button", { name: "Search", exact: true });
+  const button = openSearch();
   await button.click();
   await expect(field()).toBeFocused();
   await page.keyboard.press("Escape");
@@ -251,19 +253,16 @@ test("the last row asks the assistant, and only when it is chosen", async () => 
   await chat.getByRole("button", { name: "Close assistant" }).click();
 });
 
-test("on a phone the menu opens the search", async () => {
+test("on a phone the search is in the top bar", async () => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/");
-  const menu = page.getByRole("button", { name: "Menu", exact: true });
-  const button = page.getByRole("button", { name: "Search", exact: true });
-  await menu.click();
+  const button = openSearch();
   await button.click();
   await expect(field()).toBeFocused();
   await expect(page.getByRole("dialog")).toHaveCount(1);
   await page.keyboard.press("Escape");
-  await expect(menu).toBeFocused();
+  await expect(button).toBeFocused();
 
-  await menu.click();
   await button.click();
   await field().fill("mikina");
   await expect(group("Products").getByRole("option")).toHaveCount(5);
@@ -273,18 +272,15 @@ test("on a phone the menu opens the search", async () => {
   await group("Products").getByRole("option").first().click();
   await expect(page).toHaveURL(/\/products\/[0-9a-f-]+$/);
   await expect(page.getByRole("dialog")).toHaveCount(0);
-  await menu.click();
   await button.click();
   await dialog().getByRole("button", { name: "Close" }).click();
   await expect(dialog()).toHaveCount(0);
-  await menu.click();
   await button.click();
   await expect(field()).toBeFocused();
   await page.goBack();
   await expect(page).toHaveURL("/");
   await expect(dialog()).toHaveCount(0);
 
-  await menu.click();
   await button.click();
   await field().fill("How are sales");
   await dialog()
@@ -295,6 +291,6 @@ test("on a phone the menu opens the search", async () => {
   await expect(page.getByRole("dialog")).toHaveCount(1);
   await chat.getByRole("button", { name: "Close assistant" }).click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
-  await menu.click();
+  await page.getByRole("button", { name: "More", exact: true }).click();
   await expect(page.getByRole("dialog")).toHaveCount(1);
 });
