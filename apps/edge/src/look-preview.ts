@@ -169,6 +169,18 @@ const EDIT = `
     if (!moved) return location.reload();
     location.replace(prefix() + to);
   };
+  const inParagraphs = (first, text) => {
+    const [, ...rest] = [...first.parentElement.children].filter((el) => el.localName === "p");
+    for (const el of rest) el.remove();
+    const shown = text.split("\\n").map((line) => line.trim()).filter(Boolean).map((line) => {
+      const el = first.cloneNode();
+      el.textContent = line;
+      return el;
+    });
+    first.replaceWith(...shown);
+  };
+  const parsed = (then) =>
+    document.readyState === "loading" ? addEventListener("DOMContentLoaded", then, { once: true }) : then();
   const show = ({ texts, marketLocale }) => {
     const here = inShop(location.pathname);
     for (const { id, part, text, locale } of texts) {
@@ -179,7 +191,9 @@ const EDIT = `
         text: box?.querySelector("p"),
         button: [...(box?.querySelectorAll("a[href]") ?? [])].find((a) => !onThisPage(a)),
       }[part];
-      if (el && !el.childElementCount && text.length <= 300) el.textContent = text;
+      if (!el || el.childElementCount || [...text].length > 600) continue;
+      if (part === "text" && box.id === id && id !== "hero") inParagraphs(el, text);
+      else el.textContent = text;
     }
   };
 `;
@@ -191,7 +205,7 @@ ${EDIT}
   addEventListener("message", ({ origin, source, data }) => {
     if (origin !== admin || source !== parent) return;
     if (data?.type === "edit-mode") return edit(data.on === true);
-    if (data?.type === "edit-text") return show(data);
+    if (data?.type === "edit-text") return parsed(() => show(data));
     if (data?.type === "edit-reload") return again(data);
     if (data?.type !== "look-preview") return;
     for (const [group, prefix, allowed] of groups)
@@ -213,6 +227,6 @@ ${EDIT}
     if (link) stay(e, link.href);
   }, true);
   addEventListener("submit", (e) => stay(e, e.target.getAttribute("action") ?? ""), true);
-  parent.postMessage({ type: "look-preview-ready" }, admin);
+  parent.postMessage({ type: "look-preview-ready", path: location.pathname }, admin);
 })();
 `;

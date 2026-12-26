@@ -144,7 +144,7 @@ impl HomeSection {
         }
     }
 
-    pub(super) fn hero(hero: HomeHero) -> Self {
+    pub(crate) fn hero(hero: HomeHero) -> Self {
         Self::new("hero", HomeSectionKind::Hero(hero))
     }
 
@@ -225,7 +225,7 @@ fn distinct(what: &str, ids: &[Uuid], min: usize, max: usize) -> Result<(), Erro
 }
 
 impl HomeSectionKind {
-    pub(super) fn name(&self) -> &'static str {
+    pub(crate) fn name(&self) -> &'static str {
         self.most().0
     }
 
@@ -264,7 +264,7 @@ impl HomeSectionKind {
         texts.into_iter().flatten().chain(alt).collect()
     }
 
-    fn check(&self) -> Result<(), Error> {
+    pub(super) fn check(&self) -> Result<(), Error> {
         match self {
             Self::Hero(hero) => hero.check_texts()?,
             Self::Categories { heading, .. }

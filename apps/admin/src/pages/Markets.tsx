@@ -114,6 +114,7 @@ export default function Markets() {
     },
     onSuccess: async () => {
       setOpen(false);
+      void qc.invalidateQueries({ queryKey: tenantKey("price-lists") });
       await qc.invalidateQueries({ queryKey: tenantKey("markets") });
       showToast({ title: t("common.created"), closeLabel: t("common.close") });
     },
@@ -141,6 +142,7 @@ export default function Markets() {
     onSuccess: async (m) => {
       void qc.invalidateQueries({ queryKey: tenantKey("bank-accounts") });
       void qc.invalidateQueries({ queryKey: tenantKey("bank-account", m.id) });
+      void qc.invalidateQueries({ queryKey: tenantKey("price-lists") });
       await qc.invalidateQueries({ queryKey: tenantKey("markets") });
       setOpen(false);
       focusRow(m.id);

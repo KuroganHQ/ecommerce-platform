@@ -1,6 +1,6 @@
 use chrono::{DateTime, Utc};
 use platform::Error;
-use platform::db::tenant_snapshot;
+use platform::db::staff_snapshot;
 use serde::Deserialize;
 use sqlx::PgPool;
 use utoipa::ToSchema;
@@ -159,7 +159,7 @@ pub async fn export(
     actor: &str,
     request: &WithdrawalExport,
 ) -> Result<Vec<u8>, Error> {
-    let mut tx = tenant_snapshot(db, tenant_id).await?;
+    let mut tx = staff_snapshot(db, tenant_id).await?;
     let matching = matching(&mut tx, &request.filter).await?;
     check_size(count(&mut tx, &matching).await?)?;
     let mut sheet = Sheet::new(COLUMNS, request.locale)?;

@@ -1,6 +1,6 @@
 use chrono::{DateTime, Utc};
 use platform::Error;
-use platform::db::tenant_snapshot;
+use platform::db::staff_snapshot;
 use serde::Deserialize;
 use sqlx::PgPool;
 use utoipa::ToSchema;
@@ -272,7 +272,7 @@ pub async fn export(
     actor: &str,
     request: &OrderExport,
 ) -> Result<Vec<u8>, Error> {
-    let mut tx = tenant_snapshot(db, tenant_id).await?;
+    let mut tx = staff_snapshot(db, tenant_id).await?;
     let ids = match &request.orders {
         ExportedOrders::Filter(filter) => matching_ids(&mut tx, filter, None, MAX_ROWS + 1).await?,
         ExportedOrders::Ids(ids) => {

@@ -1191,7 +1191,9 @@ macro_rules! matching_transactions {
                AND ($3::uuid IS NULL OR t.bank_account_id = $3)
                AND ($4::text IS NULL OR lower(t.counterparty_name) LIKE $4
                     OR lower(t.counterparty) LIKE $4 OR t.variable_symbol LIKE $5
-                    OR o.number::text LIKE $5)
+                    OR t.attempt_id IN (
+                        SELECT pa.id FROM orders po JOIN payment_attempts pa ON pa.order_id = po.id
+                        WHERE po.number::text LIKE $5))
                AND ($6::date IS NULL OR t.booked_on >= $6)
                AND ($7::date IS NULL OR t.booked_on <= $7)
                AND ($8::text IS NULL OR t.currency = $8)

@@ -13,10 +13,12 @@
 pub mod ai_edit;
 pub mod archive;
 mod builder;
+pub mod direct;
 pub mod keys;
 pub(crate) mod look;
 mod presets;
 mod revisions;
+pub mod wish;
 
 pub use builder::ThemeBuilder;
 pub use keys::{PREVIEW_TTL_SECS, PreviewGrant, ThemeKeys};

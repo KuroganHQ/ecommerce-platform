@@ -8,7 +8,7 @@ use serde_json::json;
 use utoipa::ToSchema;
 use uuid::Uuid;
 
-use crate::{audit, unique_violation};
+use crate::{audit, pricing, unique_violation};
 
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
 pub struct Market {
@@ -203,7 +203,8 @@ pub async fn shop_host(tx: &mut TenantTx) -> Result<Option<String>, Error> {
     .await?)
 }
 
-/// Creates a market, records it in the audit log and publishes `market.created`.
+/// Creates a market, with a price list when the shop has none in its currency, records it in the
+/// audit log and publishes `market.created`.
 pub async fn create(tx: &mut TenantTx, actor: &str, m: &NewMarket) -> Result<Market, Error> {
     m.validate()?;
     let tenant_id = tx.tenant_id();
@@ -243,6 +244,7 @@ pub async fn create(tx: &mut TenantTx, actor: &str, m: &NewMarket) -> Result<Mar
             e.into()
         }
     })?;
+    pricing::start_price_list(tx, actor, row.id, &m.currency, &m.default_locale).await?;
     let market = Market {
         id: row.id,
         code: m.code.clone(),
@@ -325,7 +327,8 @@ pub async fn update(
     }
     sqlx::query!(
         "UPDATE markets SET name = $2, country_codes = $3, currency = $4, default_locale = $5,
-                            locales = $6
+                            locales = $6,
+                            price_list_id = CASE WHEN currency = $4 THEN price_list_id END
          WHERE id = $1",
         id,
         after.name,
@@ -337,6 +340,7 @@ pub async fn update(
     .execute(&mut **tx)
     .await?;
     if new_currency {
+        pricing::start_price_list(tx, actor, id, &after.currency, &after.default_locale).await?;
         let accounts = sqlx::query_scalar!(
             "UPDATE bank_accounts SET currency = $2, updated_at = now() WHERE market_id = $1
              RETURNING id",
@@ -377,7 +381,8 @@ pub async fn update(
 
 async fn no_amounts_left(tx: &mut TenantTx, id: Uuid) -> Result<(), Error> {
     let left = sqlx::query!(
-        r#"SELECT price_list_id IS NOT NULL AS "prices!",
+        r#"SELECT EXISTS (SELECT 1 FROM variant_prices p
+                          WHERE p.price_list_id = m.price_list_id) AS "prices!",
                   EXISTS (SELECT 1 FROM shipping_methods s
                           WHERE s.market_id = m.id
                             AND (s.price_minor > 0 OR s.cod_fee_minor > 0
@@ -398,7 +403,7 @@ async fn no_amounts_left(tx: &mut TenantTx, id: Uuid) -> Result<(), Error> {
     let (code, detail) = if left.prices {
         (
             "market_has_amounts",
-            "the market uses a price list in the old currency",
+            "the price list of the market has prices in the old currency",
         )
     } else if left.shipping {
         (

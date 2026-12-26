@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT EXISTS (SELECT FROM orders WHERE payment_method IN ('cod', 'bank_transfer'))\n                      AS \"real!\",\n                  EXISTS (SELECT FROM payment_attempts WHERE status = 'succeeded') AS \"paid!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "real!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "paid!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      null,
+      null
+    ]
+  },
+  "hash": "7b96957fa7a98c4d4ce9fc7b2cfdc9f028f90a0c88dfa58ffcc4debf7666de32"
+}

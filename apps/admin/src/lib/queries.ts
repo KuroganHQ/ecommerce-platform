@@ -82,7 +82,12 @@ export function useBrands() {
   }));
 }
 
-export function useTodo(options: { refetchOnMount?: "always" } = {}) {
+export function useTodo(
+  options: {
+    refetchOnMount?: "always";
+    refetchOnWindowFocus?: (q: { state: { data?: Schemas["Todo"] } }) => "always" | false;
+  } = {},
+) {
   return createQuery(() => ({
     ...options,
     queryKey: tenantKey("todo"),

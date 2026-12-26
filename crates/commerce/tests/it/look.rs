@@ -1,4 +1,5 @@
 use commerce::experiments::{self, Experiment, NewChange, NewExperiment, Status, ThemeArm};
+use commerce::first_steps::{StepGap, StepKind};
 use commerce::themes::archive::{self, Source};
 use commerce::themes::{self, ArtifactKind, NewLook};
 use object_store::path::Path;
@@ -278,6 +279,46 @@ async fn a_copy_of_the_standard_theme_has_every_value_of_it(db: PgPool) {
     expected["radius"]["md"] = json!("2px");
     assert_eq!(c.source_tokens(reset.id).await, expected);
     assert_eq!(c.source_tokens(fork.id).await, expected);
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn colours_published_on_the_standard_theme_are_a_look_of_ones_own(db: PgPool) {
+    let c = setup(&db, "look-steps").await;
+    let mut tx = tenant_tx(&c.runtime, c.tenant).await.unwrap();
+    sqlx::query(
+        "WITH logo AS (INSERT INTO assets (tenant_id, status, key) VALUES ($1, 'ready', 'logo')
+                       RETURNING tenant_id, id)
+         INSERT INTO email_settings (tenant_id, logo_asset_id, logo_in_shop)
+         SELECT tenant_id, id, true FROM logo",
+    )
+    .bind(c.tenant)
+    .execute(&mut *tx)
+    .await
+    .unwrap();
+    tx.commit().await.unwrap();
+    let gap = async || {
+        let domains = platform::config::DomainConfig::from_env(platform::config::AppEnv::Dev);
+        let mut tx = tenant_tx(&c.runtime, c.tenant).await.unwrap();
+        let todo = commerce::todo::todo(
+            &mut tx,
+            &Default::default(),
+            &domains.unwrap(),
+            &Default::default(),
+        )
+        .await;
+        let steps = todo.unwrap().first_steps;
+        let brand = steps.into_iter().find(|s| s.kind == StepKind::Brand);
+        brand.unwrap().gap
+    };
+    assert_eq!(
+        gap().await,
+        Some(StepGap::Look),
+        "the look of every new shop"
+    );
+    c.publish("colors", "buy", "#1d6b35").await.unwrap();
+    assert_eq!(gap().await, None);
+    c.default_theme(SECOND, &tokens("#2448c9", "#575b63")).await;
+    assert_eq!(gap().await, None, "a new standard theme keeps the look");
 }
 
 #[sqlx::test(migrations = "../../migrations")]
