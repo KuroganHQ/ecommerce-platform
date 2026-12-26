@@ -29,7 +29,7 @@ import { useDirectChange } from "../components/theme/DirectChange.tsx";
 import { previewLinkQuery } from "../components/theme/Preview.tsx";
 import { PublishDialog } from "../components/theme/PublishDialog.tsx";
 import { errorMessage, formatDateTime, t } from "../i18n/index.ts";
-import { api, type Schemas, tenantHeader, unwrap } from "../lib/api.ts";
+import { api, type Schemas, tenantHeader, tenantId, unwrap } from "../lib/api.ts";
 import { designRequest, setDesignRequest } from "../lib/assistant.ts";
 import { tenantKey, useMembership } from "../lib/me.ts";
 import { useThemeAiRuns, useThemeVersions } from "../lib/queries.ts";
@@ -228,10 +228,11 @@ function Workspace(props: { versions: readonly Version[]; canEdit: boolean }) {
     onMutate: ({ again }: Draft & { again?: Run }) => {
       setError(undefined);
       if (!again) setDraft(emptyDraft());
-      return { here: presence() };
+      return { here: presence(), shop: tenantId() };
     },
     onError: (e: unknown, { again, ...wish }: Draft & { again?: Run }, context) => {
-      if (!context?.here()) return;
+      const lost = !again && context?.shop === tenantId() && !draft().prompt;
+      if (!context?.here() && !lost) return;
       setError(() => e);
       if (!draft().prompt) {
         setDraft(wish);

@@ -340,6 +340,31 @@ test("a picture that expired is asked for again", async ({ page }) => {
   await expect(chat(page).getByRole("button", { name: "Remove shop.png" })).toBeVisible();
 });
 
+test("a wish that was refused after another conversation opened is back in the box", async ({
+  page,
+}) => {
+  let answer = () => {};
+  const old = run(9, { chain_id: id("b", 9), continues_run_id: null });
+  await openChat(page, {
+    runs: [run(1), { ...old, created_at: at(-900) }],
+    versions: [version(12), live()],
+    refuse: { "POST /themes/ai-runs": { status: 422, code: "ai_picture_missing" } },
+    slow: { start: new Promise<void>((resolve) => (answer = resolve)) },
+  });
+  const wish = chat(page).getByRole("textbox", { name: "Your wish" });
+  await wish.fill("Larger photos");
+  await chat(page).getByRole("button", { name: "Send" }).click();
+  await expect(wish).toHaveValue("");
+  await chat(page).getByRole("button", { name: "Earlier" }).click();
+  await chat(page)
+    .getByRole("button", { name: /^Wish 9/ })
+    .click();
+  answer();
+  await expect(wish).toHaveValue("Larger photos");
+  await expect(chat(page).getByRole("alert").last()).toHaveText(/no longer stored/);
+  await expect(chat(page).getByRole("article", { name: "Wish 9" })).toBeVisible();
+});
+
 test("a wish after a published edit starts from the live shop without its insight", async ({
   page,
 }) => {
