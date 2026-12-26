@@ -60,6 +60,10 @@ const FIXTURES: &[(&str, &str)] = &[
         INSIGHT_HYPOTHESIS,
         include_str!("fixtures/insight_hypothesis.j2"),
     ),
+    (
+        crate::themes::wish::FEATURE,
+        include_str!("fixtures/theme_wish.j2"),
+    ),
 ];
 
 fn fake_provider() -> Result<platform::ai::Fake, AiError> {

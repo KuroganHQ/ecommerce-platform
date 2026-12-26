@@ -77,6 +77,7 @@ mod tatrapay_payments;
 mod tatrapay_refunds;
 mod tatrapay_stand_in;
 mod theme_presets;
+mod theme_wishes;
 mod themes;
 mod todo;
 mod waiting_order_edits;

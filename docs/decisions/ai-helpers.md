@@ -19,8 +19,8 @@ Spec: §2 D21, §12.1, §12.2, §7.7 (`ai_usage`), §14, A9, A12.
   built-in list prices, input/output/cache read per MTok: Haiku 5.5 $0.10/$0.50/$0.01 for
   prompts up to 100k tokens, Sonnet 5.6 $2/$10/$0.10, Opus 5.6 and 5.5 $4/$20/$0.20; cache
   writes 1.25x input), glossary, AI markers, proposals, bulk plans.
-- **Model per feature** (`platform::ai::ModelTable`). Alt texts and review summaries run on
-  `claude-haiku-5-5`, everything else on `AI_HELPER_MODEL` = `claude-sonnet-5-6`. Translations
+- **Model per feature** (`platform::ai::ModelTable`). Alt texts, review summaries and the
+  sorting of theme wishes (`theme_wish`) run on `claude-haiku-5-5`, everything else on `AI_HELPER_MODEL` = `claude-sonnet-5-6`. Translations
   stay on Sonnet: in a side-by-side check on demo products Haiku made spelling and word-form
   mistakes in Slovak and Czech. `AI_MODELS` overrides single features:
   `alt_text=claude-sonnet-5-6;seo=claude-haiku-5-5`. Keys are the metering names; an unknown

@@ -267,6 +267,8 @@ export const cs: Dictionary = {
     feature_alt_text: "Popisy obrázků",
     feature_insight_hypothesis: "Příčiny postřehů",
     feature_assistant_chat: "Asistent",
+    feature_theme_edit: "Úpravy vzhledu s AI",
+    feature_theme_wish: "Jednoduchá přání ke vzhledu",
     glossary: "Glosář",
     glossaryDesc:
       "Slova, která překlady nechávají beze změny, třeba názvy značek, nebo je vždy překládají stejně.",
@@ -1783,6 +1785,30 @@ export const cs: Dictionary = {
         "V tomto tématu se neukážou úpravy: {{ edits }}. Vrátí se, až se vrátíte k předchozímu tématu.",
       leftLook: "Tyto vaše barvy by se v něm špatně četly, proto použije svoje: {{ values }}.",
     },
+    direct: {
+      title: "Tohle jde hned",
+      proposed: "V obchodě se zatím nic nezměnilo. Podívejte se na náhled a rozhodněte.",
+      live: "Je to v obchodě. Zákazníci to uvidí během několika sekund.",
+      undone: "Vráceno zpět. Obchod vypadá jako předtím.",
+      noChange: "Obchod už tak vypadá, není co měnit.",
+      asToday: "Takhle obchod vypadá dnes, takže už nic nečeká.",
+      changes: "Co se změní",
+      now: "Teď:",
+      new: "Nově:",
+      usual: "obvyklý text obchodu",
+      alsoIn:
+        "Toto místo nemá vlastní text v jazyce: {{ languages }}. Zákazníci tam uvidí také tento.",
+      publish: "Dát do obchodu",
+      full: "Raději nechat upravit s AI (pár minut)",
+      undo: "Vrátit zpět",
+      hardToRead:
+        "„{{ text }}“ by se na „{{ on }}“ špatně četlo. AI může upravit vzhled a přizpůsobit i barvy okolo.",
+      outdated:
+        "Od přípravy této změny někdo obchod upravil, proto ji takhle do obchodu dát nejde. Připravte ji znovu podle dnešního obchodu.",
+      again: "Připravit znovu",
+      overtaken:
+        "Obchod mezitím někdo změnil, tady to už vrátit nejde. Vyberte starší verzi v historii.",
+    },
     stepStatuses: { passed: "Prošlo", failed: "Neprošlo", skipped: "Nebylo potřeba" },
     ai: {
       title: "Změnit pomocí AI",
@@ -1828,6 +1854,8 @@ export const cs: Dictionary = {
         replace_in_file: "Nahradila část",
         quick_check: "Zkontrolovala kód",
         full_check: "Zkontrolovali jsme rychlost",
+        see_pages: "Podívala se na další stránky",
+        page_data: "Zjistila, jaká data má obchod",
       },
       waitForRun: "AI ještě pracuje na posledním zadání. Počkejte, až skončí, nebo ji zastavte.",
       earlier: "Zobrazit dřívější zadání ({{ count }})",
@@ -2408,6 +2436,7 @@ export const cs: Dictionary = {
     not_built: "Tato revize nemá sestavení pro náhled.",
     no_domain: "Obchod nemá ověřenou doménu pro náhled.",
     invalid_archive: "Archiv byl odmítnut:",
+    shop_changed: "Obchod se mezitím změnil.",
     look_changed: "Podoba obchodu se mezitím změnila.",
     theme_test_running: "Běží A/B test barev nebo celého vzhledu. Nejdřív ho ukončete.",
     nothing_to_test: "Nic se neliší od toho, co zákazníci vidí teď. Nejdřív něco změňte.",
