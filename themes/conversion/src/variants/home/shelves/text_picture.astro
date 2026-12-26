@@ -1,0 +1,26 @@
+---
+import { imageAttrs } from "@platform/storefront-sdk/format";
+import { TEXT_PICTURE_SIZES } from "../../../lib/images";
+import type { SectionProps } from "../../../lib/sections";
+
+const { section, holdsLargestImage } = Astro.props as SectionProps<"text_picture">;
+const { title, paragraphs, image, image_side: side, button } = section;
+const headingId = `${section.id}-title`;
+---
+
+<section id={section.id} aria-labelledby={headingId} class="container-shop mt-8 md:mt-12">
+  <div class:list={["grid overflow-hidden rounded-xl border border-border bg-card", image && "md:grid-cols-2"]}>
+    <div class:list={["grid content-center justify-items-start gap-3 p-5 md:p-10", image && side !== "right" && "md:order-2"]}>
+      <h2 id={headingId} class="text-[1.375rem] md:text-[1.75rem]">{title}</h2>
+      {paragraphs.map((p) => <p class="max-w-prose leading-relaxed text-muted-foreground">{p}</p>)}
+      {button && <a href={button.href} class="btn btn-primary mt-1">{button.label}</a>}
+    </div>
+    {
+      image && (
+        <div class="aspect-square md:aspect-auto md:min-h-80">
+          <img {...imageAttrs(image, { sizes: TEXT_PICTURE_SIZES, width: 640, priority: holdsLargestImage })} class="size-full object-cover" />
+        </div>
+      )
+    }
+  </div>
+</section>

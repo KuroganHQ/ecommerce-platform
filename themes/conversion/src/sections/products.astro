@@ -2,8 +2,9 @@
 import { variants } from "../lib/theme";
 import Editorial from "../variants/home/editorial/products.astro";
 import Panels from "../variants/home/panels/products.astro";
+import Shelves from "../variants/home/shelves/products.astro";
 
-const Products = { panels: Panels, editorial: Editorial }[variants.home];
+const Products = { panels: Panels, editorial: Editorial, shelves: Shelves }[variants.home];
 ---
 
 <Products {...Astro.props} />

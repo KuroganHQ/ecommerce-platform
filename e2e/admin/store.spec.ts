@@ -560,13 +560,13 @@ test("an empty list of insights says what it does not know", async () => {
 
 test("a draft experiment shows today's text beside the new one", async () => {
   await page.goto("/experiments");
-  await page.getByRole("button", { name: "New experiment" }).first().click();
-  const dialog = page.getByRole("dialog", { name: "New experiment" });
+  await page.getByRole("button", { name: "New test" }).first().click();
+  const dialog = page.getByRole("dialog", { name: "New test" });
   await dialog.getByLabel("Name").fill("zimni-nadpis");
   await dialog.getByRole("tab", { name: "Czech" }).click();
   await dialog.getByLabel("Headline", { exact: true }).fill("Teplo na celou zimu");
   await expectAccessible(page, "new experiment");
-  await dialog.getByRole("button", { name: "Prepare the experiment" }).click();
+  await dialog.getByRole("button", { name: "Prepare the test" }).click();
   const row = page.getByRole("table", { name: "Czech" }).getByRole("row", { name: /^Headline/ });
   await expect(row.getByRole("cell")).toHaveText(["Nová kolekce", "Teplo na celou zimu"]);
   await expect(page.getByText(/^No estimate is possible yet/)).toBeVisible();

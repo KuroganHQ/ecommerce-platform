@@ -1,0 +1,40 @@
+---
+import CardPhotos from "../../components/CardPhotos.astro";
+import CardSwatches from "../../components/CardSwatches.astro";
+import StockLine from "../../components/StockLine.astro";
+import { type CardProps, reduction } from "../../lib/card";
+import { i18n, productHref } from "../../lib/i18n";
+
+type Props = CardProps;
+const { product: p, shop } = Astro.props;
+const { t } = i18n(shop);
+const { reduced, before } = reduction(p);
+---
+
+<article class="group relative flex w-full rounded-lg border border-border bg-card outline-identity hover:border-input has-[h3_a:focus-visible]:outline-2">
+  <div class="flex w-full flex-col gap-3 p-2 @min-[16rem]/rows:flex-row">
+    <div class="relative @min-[16rem]/rows:w-32 @min-[16rem]/rows:shrink-0">
+      <CardPhotos {...Astro.props} photoRail={false} class="aspect-square bg-card! [&_img]:object-contain [&_ul]:top-1.5 [&_ul]:left-1.5 [&_li.bg-card]:bg-muted [&_ul>li]:rounded-sm [&_ul>li]:px-1.5 [&_ul>li]:py-0.5" />
+      {!p.images?.length && <span aria-hidden="true" class="absolute inset-0 grid place-items-center rounded-lg bg-muted px-2 text-center text-lg font-bold text-subtle">{shop.name}</span>}
+    </div>
+    <div class="flex min-w-0 flex-1 flex-col gap-1 px-1 pb-1 @min-[16rem]/rows:pt-1">
+      <h3 class="text-base leading-snug font-semibold">
+        <a href={productHref(shop, p.slug)} class="outline-none after:absolute after:inset-0 group-hover:underline">{p.name}</a>
+      </h3>
+      {p.brand && p.brand !== shop.name && <p class="truncate text-sm text-muted-foreground">{p.brand}</p>}
+      <div class="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+        <StockLine state={p.stock} label={t(`product.${p.stock}`)} />
+        <CardSwatches product={p} shop={shop} />
+      </div>
+      <div class="mt-auto pt-1">
+        <p class="flex flex-wrap items-baseline gap-x-2">
+          {reduced && <span class="sr-only">{t("price.current")}:</span>}
+          <span class:list={["price text-xl leading-tight", reduced && "text-sale"]}>{p.price_varies ? t("product.price_from", { price: p.price.formatted }) : p.price.formatted}</span>
+          {reduced && <s class="price text-sm font-medium text-subtle"><span class="sr-only">{t("price.original")}: </span>{before}</s>}
+        </p>
+        {reduced && <p class="text-[0.8125rem] leading-snug text-muted-foreground">{t("price.lowest_30_days_short", { price: before })}</p>}
+        {p.unit_price && <p class="text-[0.8125rem] text-muted-foreground">{t("price.unit", { price: p.unit_price.price.formatted, unit: p.unit_price.unit })}</p>}
+      </div>
+    </div>
+  </div>
+</article>

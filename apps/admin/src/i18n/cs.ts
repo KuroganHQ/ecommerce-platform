@@ -1931,7 +1931,7 @@ export const cs: Dictionary = {
     more: "Více",
     design: "Vzhled",
     themes: "Vzhled obchodu",
-    experiments: "Experimenty",
+    experiments: "A/B testy",
     collections: "Kolekce",
     recommendations: "Doporučení",
     exceptions: "Platební výjimky",
@@ -2609,12 +2609,12 @@ export const cs: Dictionary = {
     service_unavailable: "Služba je dočasně nedostupná.",
     cookie_policy_outdated:
       "Nejdřív zveřejněte stránku o cookies z aktuální právní šablony ve všech jazycích trhů.",
-    experiment_running: "Už běží jiný experiment. Nejdřív ho zastavte.",
-    experiment_not_draft: "Tento experiment už byl spuštěn.",
-    experiment_not_running: "Experiment už neběží.",
-    experiment_not_started: "Experiment nejdřív spusťte.",
-    experiment_not_promotable: "Tato varianta je součástí kódu vzhledu a odsud ji nejde zveřejnit.",
-    experiment_exists: "Stejný experiment právě vytvořil někdo jiný. Zkuste to znovu.",
+    experiment_running: "Už běží jiný test. Nejdřív ho ukončete.",
+    experiment_not_draft: "Tento test už byl spuštěn.",
+    experiment_not_running: "Test už neběží.",
+    experiment_not_started: "Test nejdřív spusťte.",
+    experiment_not_promotable: "Tato verze je součástí kódu vzhledu a odsud ji nejde zveřejnit.",
+    experiment_exists: "Stejný test právě připravil někdo jiný. Zkuste to znovu.",
     invalid_experiment_name:
       "Použijte malá písmena, číslice, - a _ (nejvýše 64 znaků, na začátku písmeno nebo číslice).",
     invalid_experiment_config:
@@ -3529,10 +3529,10 @@ export const cs: Dictionary = {
         settings_updated: "Upraveno doporučování produktů",
       },
       experiment: {
-        created: "Vytvořen experiment",
-        started: "Spuštěn experiment",
-        stopped: "Ukončen experiment",
-        promoted: "Převzata testovaná verze z experimentu",
+        created: "Připraven A/B test",
+        started: "Spuštěn A/B test",
+        stopped: "Ukončen A/B test",
+        promoted: "Převzata nová verze z A/B testu",
       },
       insight: {
         dismissed: "Skryt postřeh",
@@ -4938,8 +4938,8 @@ export const cs: Dictionary = {
     dismissed: "Postřeh skryt",
     openInEditor: "Otevřít návrh ve Vzhledu obchodu",
     experiment: {
-      title: "Nejnovější experiment",
-      open: "Otevřít experiment",
+      title: "Nejnovější test",
+      open: "Otevřít test",
     },
     change: {
       title: "Před změnou vzhledu a po ní",
@@ -4980,22 +4980,39 @@ export const cs: Dictionary = {
     openProduct: "Otevřít produkt",
   },
   experiments: {
-    title: "Experimenty",
-    intro:
-      "Ukažte změnu polovině návštěvníků, kteří souhlasili s experimenty, a zjistěte, která verze prodává lépe. Souhlas dávají spolu se statistikami v liště cookies.",
-    new: "Nový experiment",
-    emptyTitle: "Zatím žádné experimenty",
+    title: "A/B testy",
+    intro: "Polovina návštěvníků vidí jednu verzi, polovina druhou. Vy uvidíte, která prodává víc.",
+    new: "Nový test",
+    emptyTitle: "Zatím žádné testy",
     emptyBody:
-      "Vyzkoušejte jiný nadpis na úvodní stránce nebo novou verzi vzhledu. Experiment nejdřív připravíte a spustíte ho, až budete chtít.",
-    name: "{{name}}, {{version}}. kolo",
-    columns: {
-      name: "Název",
-      change: "Co se zkouší",
-      status: "Stav",
-      started: "Spuštěno",
-      stopped: "Zastaveno",
+      "Vyzkoušejte jiný nadpis na úvodní stránce nebo novou verzi vzhledu. Test nejdřív připravíte a spustíte ho, až budete chtít.",
+    name: "Interní název: {{name}}, {{version}}. kolo",
+    details: "Podrobnosti",
+    versions: {
+      control: "A, současná verze",
+      variant: "B, nová verze",
+      short: { control: "Verze A", variant: "Verze B" },
+      better: "Prodává lépe",
+      soldBetter: "Prodávala lépe",
+      notKept: "Tuto verzi si neukládáme, proto tu není její obrázek.",
+      noPicture: "Obrázek této verze už nemáme. Co mění, najdete v podrobnostech.",
+      inTheme: "Tuto změnu ukazuje přímo vzhled obchodu, proto tu její obrázek není.",
     },
-    status: { draft: "Nespuštěno", running: "Běží", stopped: "Zastaveno" },
+    result: {
+      showed: "Test ukázal: {{result}}.",
+      bought: "návštěvníků nakoupilo ({{buyers}} z {{visitors}})",
+      notYet: "Návštěvníci zatím: {{visitors}}. Započítáme je 7 dní po první návštěvě.",
+      runs: "běží {{time}}",
+      ran: "běžel {{time}}",
+    },
+    list: {
+      prepared: "Připravené testy",
+      preparedOn: "Připraveno {{date}}",
+      finished: "Co testy ukázaly",
+      usedA: "V obchodě zůstala verze A.",
+      usedB: "Verzi B jste {{date}} dali do obchodu.",
+    },
+    status: { draft: "Nespuštěno", running: "Běží", stopped: "Skončil" },
     change: {
       hero: "Text na úvodní stránce",
       theme: "Verze vzhledu {{number}}",
@@ -5003,18 +5020,16 @@ export const cs: Dictionary = {
       look: "Barvy, písma a zaoblení",
       home: "Úvodní stránka",
     },
-    stopShort: {
-      manual: "Zastaveno ručně",
-      promoted: "Nová verze zveřejněna",
-      srm: "Nerovnoměrné skupiny",
-      harm: "Nová verze prodávala méně",
-      max_duration: "Limit 56 dní",
+    named: "Text „{{text}}“",
+    setup: {
+      consent:
+        "Testu se účastní jen návštěvníci, kteří v liště cookies souhlasili se statistikami. Všichni ostatní vidí verzi A.",
     },
     changeTitle: "Co nová verze mění",
     startedOn: "Spuštěno {{date}}",
     promotedOn: "Nová verze byla zveřejněna {{date}}.",
     form: {
-      title: "Nový experiment",
+      title: "Nový test",
       name: "Název",
       nameHint:
         "Vidíte ho jen vy, třeba letni-nadpis. Malá písmena bez diakritiky, číslice, - a _. Stejný název znovu založí další kolo.",
@@ -5030,51 +5045,97 @@ export const cs: Dictionary = {
       revision: "Verze",
       noRevisions: "Zatím žádná verze vzhledu neprošla kontrolou.",
       themesLink: "Otevřít vzhled obchodu",
-      submit: "Připravit experiment",
-      created: "Experiment připraven",
+      submit: "Připravit test",
+      created: "Test připraven",
       languages: "Jazyky obchodu",
     },
     readout: {
+      control: "Současná verze",
+      variant: "Nová verze",
       title: "Výsledek",
       asOf: "Data do {{date}}.",
       countedHint:
         "Návštěvník se započítá 7 dní po první návštěvě, spolu s tím, co za tu dobu koupil.",
       caption: "Návštěvníci a kupující obou verzí",
-      control: "Současná verze",
-      variant: "Nová verze",
       columns: {
         assigned: "Návštěvníci zatím",
         counted: "Započítaní návštěvníci",
         buyers: "Něco koupili",
-        rate: "Konverzní poměr",
+        rate: "Podíl kupujících",
         best: "Šance, že je lepší",
       },
       measure: "Údaj",
-      draftHint:
-        "Po spuštění uvidí novou verzi polovina návštěvníků, kteří souhlasili s experimenty.",
       risk: "Odhad rizika, když novou verzi zveřejníte teď",
       riskValue: "asi {{loss}} ztracených nákupů na 1 000 návštěvníků",
       riskNone: "skoro žádné",
       riskWhy:
         "Počítá jen s možností, že by současná verze byla nakonec lepší. Co by nová verze mohla přidat, v něm není.",
-      riskHow: "Jak se riziko počítá",
       riskMethod:
-        "Projdeme všechny výsledky, které číslům výše ještě odpovídají. Kde je lepší druhá verze, započítáme nákupy, o které byste přišli, jinde nulu. Riziko je průměr: {{control}} na 1 000 návštěvníků, když necháte současnou verzi, a {{variant}}, když zveřejníte novou.",
+        "Jak to počítáme: projdeme všechny výsledky, které číslům výše ještě odpovídají. Kde je lepší druhá verze, započítáme nákupy, o které byste přišli, jinde nulu. Riziko je průměr: {{control}} na 1 000 návštěvníků, když necháte současnou verzi, a {{variant}}, když zveřejníte novou.",
       preliminary: "Předběžná čísla: dokud test běží, ještě se mění.",
     },
-    state: {
-      draft: "Experiment ještě neběží.",
-      tooEarly: "Podívejte se znovu {{date}}. Data se ještě sbírají, dřív výsledek nebude.",
-      fewBuyers:
-        "Sbírají se data. Každá verze potřebuje alespoň {{min}} kupujících, zatím jich má současná verze {{control}} a nová {{variant}}.",
-      unclear: "Sbírají se data. Zatím není jasné, která verze je lepší.",
-      winnerVariant: "Nová verze prodává lépe: s pravděpodobností {{chance}} je to lepší verze.",
-      winnerControl:
-        "Současná verze prodává lépe: s pravděpodobností {{chance}} je to lepší verze. Ponechte ji.",
-      same: "Obě verze prodávají zhruba stejně. Ponechat současnou verzi nic nestojí.",
-      noWinner: "Experiment skončil bez jasného rozdílu. Ponechte současnou verzi.",
-      notEnough: "Experiment skončil bez dostatku dat pro rozhodnutí.",
-      untrusted: "Návštěvníci nebyli rozděleni podle plánu, výsledkům proto nelze věřit.",
+    verdict: {
+      draft: {
+        title: "Test ještě neběží",
+        body: "Po spuštění uvidí verzi B každý druhý návštěvník.",
+      },
+      tooEarly: {
+        title: "Na výsledek je ještě brzy",
+        body: "První výsledek může být {{date}}. Do té doby nechte test běžet, nemusíte nic dělat.",
+      },
+      fewBuyers: {
+        title: "Zatím nakoupilo málo lidí",
+        body: "Každá verze potřebuje alespoň {{min}} kupujících: A jich má {{a}}, B {{b}}. Nechte test běžet, nemusíte nic dělat.",
+      },
+      unclear: {
+        title: "Zatím není jasné, která verze prodává lépe",
+        body: "Rozdíl může být ještě náhoda. Nechte test běžet, nejpozději po 8 týdnech skončí sám.",
+      },
+      betterB: {
+        title: "Verze B prodává lépe",
+        body: "Rozdíl je tak velký, že to téměř jistě není náhoda. Doporučujeme ukazovat verzi B všem.",
+      },
+      betterInTheme: {
+        title: "Verze B prodává lépe",
+        body: "Rozdíl téměř jistě není náhoda. Tato změna je přímo ve vzhledu obchodu: chcete-li ji ponechat, upravte vzhled.",
+      },
+      worseB: {
+        title: "Verze B prodává hůř",
+        body: "Rozdíl téměř jistě není náhoda. Ukončete test, ať všichni vidí verzi A.",
+      },
+      same: {
+        title: "Obě verze prodávají stejně",
+        body: "Delší test už nic důležitého neukáže. Ukončete ho a nechte verzi A.",
+      },
+      counting: {
+        title: "Test skončil, dopočítáváme poslední nákupy",
+        body: "V obchodě zůstala verze A. Konečný výsledek bude {{date}}.",
+      },
+      notEnough: {
+        title: "Test skončil dřív, než mohl něco ukázat",
+        body: "Běžel krátce nebo v něm nakoupilo málo lidí. V obchodě zůstala verze A.",
+      },
+      wonB: { title: "Verze B prodávala lépe", body: "Rozdíl téměř jistě nebyl náhoda." },
+      keptA: {
+        title: "Verze B prodávala hůř",
+        body: "V obchodě zůstala verze A. Zkuste jinou změnu.",
+      },
+      noDifference: {
+        title: "Mezi verzemi nebyl jasný rozdíl",
+        body: "V obchodě zůstala verze A. Zkuste větší změnu, které si lidé všimnou.",
+      },
+      harm: {
+        title: "Zdálo se, že verze B prodává hůř, proto jsme test pro jistotu zastavili",
+        body: "Není to jistý výsledek. V obchodě zůstala verze A, nemusíte nic dělat.",
+      },
+      uneven: {
+        title: "Výsledku se nedá věřit",
+        body: "Obě verze měly mít stejně návštěvníků, ale neměly. Test jsme zastavili a v obchodě zůstala verze A. Připravte ho znovu.",
+      },
+      used: {
+        title: "Verzi B jste {{date}} dali do obchodu",
+        body: "Od té doby se obchod mohl změnit.",
+      },
     },
     home: {
       section: "Sekce",
@@ -5087,20 +5148,22 @@ export const cs: Dictionary = {
       same: "Obě verze vypadají stejně: zveřejněná stránka už odpovídá té testované.",
     },
     stopReason: {
-      manual: "Zastaveno ručně {{date}}.",
-      promoted: "Zastaveno {{date}} při zveřejnění nové verze.",
-      srm: "Automaticky zastaveno {{date}}, protože skupiny návštěvníků nebyly stejně velké.",
-      harm: "Automaticky zastaveno {{date}}, protože nová verze s vysokou pravděpodobností snižovala počet nákupů.",
-      max_duration: "Automaticky zastaveno {{date}} po dosažení limitu 56 dní.",
+      manual: "Ukončen ručně {{date}}.",
+      promoted: "Skončil {{date}} při zveřejnění nové verze.",
+      srm: "Automaticky ukončen {{date}}, protože skupiny návštěvníků nebyly stejně velké.",
+      harm: "Automaticky ukončen {{date}} pro jistotu, protože se zdálo, že nová verze prodává hůř.",
+      max_duration: "Automaticky ukončen {{date}} po dosažení limitu 56 dní.",
     },
     actions: {
-      start: "Spustit",
-      stop: "Zastavit",
+      useB: "Použít verzi B pro všechny",
+      keepA: "Ukončit test a nechat verzi A",
+      again: "Připravit další test",
+      start: "Spustit test",
+      stop: "Ukončit test",
       promoteTheme: "Zveřejnit verzi {{number}} pro všechny",
       promoteHero: "Zveřejnit nový text pro všechny",
-      stopTitle: "Zastavit experiment?",
-      stopBody:
-        "Všichni návštěvníci znovu uvidí současnou verzi. Zastavený experiment už nejde znovu spustit.",
+      stopTitle: "Ukončit test?",
+      stopBody: "Všichni znovu uvidí verzi A. Ukončený test už nejde znovu spustit.",
       promoteThemeTitle: "Zveřejnit verzi vzhledu {{number}}?",
       promoteHeroTitle: "Zveřejnit nový text pro všechny?",
       promoteThemeBody: "Od teď uvidí verzi vzhledu {{number}} všichni návštěvníci.",
@@ -5116,15 +5179,13 @@ export const cs: Dictionary = {
       promoteHomeBody:
         "Nahradí celou úvodní stránku. Vrátit ji můžete ve Starších verzích na stránce Úvodní stránka.",
       promoteUnchecked: "Nepodařilo se ověřit, zda se od otevření testu něco změnilo.",
-      promoteStops: "Experiment se zastaví.",
+      promoteStops: "Test tím skončí.",
       componentNote:
         "Tato změna je přímo ve vzhledu obchodu, proto ji odsud nejde zveřejnit. Chcete-li ji ponechat, upravte vzhled.",
-      started: "Experiment spuštěn",
-      stopped: "Experiment zastaven",
+      started: "Test běží",
+      stopped: "Test skončil",
       promoted: "Nová verze zveřejněna",
-      endsTest: "Ukončí experiment",
-      endsUndecided: "Zveřejnění teď ukončí experiment dřív, než bude výsledek.",
-      endEarly: "Ukončit test předčasně",
+      endsUndecided: "Test ještě nemá výsledek a tímto skončí.",
     },
     cookieLink: "Otevřít právní údaje",
     textNow: "Teď",
@@ -5135,7 +5196,7 @@ export const cs: Dictionary = {
       gone: "v této verzi není",
       same: "Obě verze vypadají stejně: obchod už tyto hodnoty má, nebo je jeho vzhled už nepoužívá.",
     },
-    stoppedOn: "Zastaveno {{date}}",
+    stoppedOn: "Skončil {{date}}",
     estimate: {
       none: "Odhad zatím není možný: za posledních 56 dní nenakoupil nikdo, kdo souhlasil se statistikami.",
       fits: "Odhad: první výsledek je možný asi po {{weeks}} týdnech.",

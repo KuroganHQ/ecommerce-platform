@@ -3,9 +3,10 @@ import type { HeadingProps } from "../lib/sections";
 import { variants } from "../lib/theme";
 import Editorial from "../variants/home/editorial/heading.astro";
 import Panels from "../variants/home/panels/heading.astro";
+import Shelves from "../variants/home/shelves/heading.astro";
 
 type Props = HeadingProps;
-const Heading = { panels: Panels, editorial: Editorial }[variants.home];
+const Heading = { panels: Panels, editorial: Editorial, shelves: Shelves }[variants.home];
 ---
 
 <Heading {...Astro.props} />

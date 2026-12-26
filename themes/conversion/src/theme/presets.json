@@ -122,5 +122,67 @@
         "xl": "0"
       }
     }
+  },
+  {
+    "key": "dielna",
+    "name": {
+      "cs": "Dílna",
+      "sk": "Dielňa",
+      "en": "Workshop"
+    },
+    "audience": {
+      "cs": "Pro nářadí, elektroniku a díly, kde lidé hledají a porovnávají.",
+      "sk": "Pre náradie, elektroniku a diely, kde ľudia hľadajú a porovnávajú.",
+      "en": "For tools, electronics and parts, where people search and compare."
+    },
+    "variants": {
+      "header": "search",
+      "card": "facts",
+      "gallery": "rail",
+      "home": "shelves",
+      "listing": "dense"
+    },
+    "style": {
+      "button-radius": "4px",
+      "heading-tracking": "-0.005em"
+    },
+    "tokens": {
+      "colors": {
+        "background": "#f1f3f4",
+        "foreground": "#14222a",
+        "card": "#ffffff",
+        "muted": "#e6eaec",
+        "border": "#cfd6d9",
+        "input": "#74828a",
+        "muted-foreground": "#4a5960",
+        "subtle": "#52616a",
+        "identity": "#0f4256",
+        "identity-ink": "#0f4256",
+        "identity-wash": "#e3edf1",
+        "panel": "#0f3a4b",
+        "panel-foreground": "#e8f0f3",
+        "panel-raised": "#1c4d60",
+        "panel-deep": "#0a2935",
+        "buy": "#ffc21a",
+        "buy-hover": "#f5b301",
+        "stock-in": "#12693a",
+        "stock-low": "#87500a",
+        "sale": "#bd1f1f",
+        "sale-wash": "#fdeaea",
+        "rating": "#a16207",
+        "review-wash": "#ffffff",
+        "guarantee-wash": "#e3edf1"
+      },
+      "fonts": {
+        "display": "\"Sofia Sans Semi Condensed\", \"Sofia Sans Semi Condensed Fallback\", Arial, sans-serif",
+        "sans": "\"Sofia Sans Semi Condensed\", \"Sofia Sans Semi Condensed Fallback\", Arial, sans-serif"
+      },
+      "radius": {
+        "sm": "3px",
+        "md": "4px",
+        "lg": "6px",
+        "xl": "8px"
+      }
+    }
   }
 ]

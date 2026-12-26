@@ -1,0 +1,22 @@
+---
+import ProductCard from "../../../components/ProductCard.astro";
+import SectionHeading from "../../../components/SectionHeading.astro";
+import { CAROUSEL_SIZES, SPOTLIGHT_CARD_SIZES } from "../../../lib/images";
+import type { SectionProps } from "../../../lib/sections";
+
+const { section, shop, holdsLargestImage } = Astro.props as SectionProps<"products">;
+const { layout, title, products, more } = section;
+const headingId = `${section.id}-title`;
+const row = layout === "row";
+---
+
+<section id={section.id} aria-labelledby={headingId} class="container-shop mt-6 scroll-mt-32 md:mt-8">
+  <SectionHeading id={headingId} title={title} link={more ?? undefined} />
+  <ul class={row ? "rail -mx-4 gap-2 scroll-px-4 px-4 pb-3 md:mx-0 md:gap-3 md:scroll-px-0 md:px-0" : "grid grid-cols-2 gap-2 md:grid-cols-3 md:gap-3 lg:grid-cols-5"}>
+    {products.map((p, i) => (
+      <li class:list={["flex", row && "@container/rows w-[82vw] max-w-[20rem] md:w-[calc((100%-0.75rem)/2)] md:max-w-none lg:w-[calc((100%-1.5rem)/3)]"]}>
+        <ProductCard product={p} shop={shop} sizes={row ? CAROUSEL_SIZES : SPOTLIGHT_CARD_SIZES} eager={holdsLargestImage && i < 2} priority={holdsLargestImage && i === 0} />
+      </li>
+    ))}
+  </ul>
+</section>

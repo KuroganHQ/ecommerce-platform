@@ -1,0 +1,87 @@
+---
+import Breadcrumbs from "../../components/Breadcrumbs.astro";
+import Facets from "../../components/Facets.astro";
+import Icon from "../../components/Icon.astro";
+import ActiveFilters from "../../components/listing/ActiveFilters.astro";
+import Empty from "../../components/listing/Empty.astro";
+import Pagination from "../../components/listing/Pagination.astro";
+import Sort from "../../components/listing/Sort.astro";
+import ProductGrid from "../../components/ProductGrid.astro";
+import FacetForm from "../../islands/FacetForm";
+import { i18n } from "../../lib/i18n";
+import { filtersOf, type ListingProps } from "../../lib/listing";
+
+type Props = ListingProps;
+const { page, shop, action } = Astro.props;
+const { t, tn } = i18n(shop);
+const filters = filtersOf(page, action);
+const chosen = filters.selected.length;
+const hasFacets = page.facets.length > 0;
+const GRID =
+  "grid gap-2 max-md:*:@container/rows sm:grid-cols-2 md:gap-3 lg:grid-cols-3 xl:grid-cols-4";
+const LOOK = {
+  sheet: "md:rounded-lg md:border md:border-border",
+  title: "sr-only",
+  list: "divide-y divide-border px-5 md:px-3",
+  facet: "py-3",
+  values:
+    "md:max-h-64 md:overflow-y-auto md:[&_label]:min-h-8 md:[&_label]:gap-2 md:[&_input]:size-4",
+  open: true,
+};
+---
+
+<div class="container-shop pb-12">
+  <Breadcrumbs items={page.breadcrumbs} label={t("nav.breadcrumbs")} />
+  <header class="mb-4">
+    <div class="flex flex-wrap items-baseline gap-x-3">
+      <h1 class="text-[1.75rem] md:text-[2.25rem]">{page.title}</h1>
+      <p class="text-muted-foreground">{tn("listing.count", page.total)}</p>
+    </div>
+    {
+      page.category?.description_html && (
+        <div class="mt-1 max-w-3xl leading-snug text-muted-foreground" set:html={page.category.description_html} />
+      )
+    }
+  </header>
+  {
+    page.subcategories.length > 0 && (
+      <nav aria-label={t("nav.categories")} class="-mx-4 mb-4 md:mx-0">
+        <ul class="flex gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none] md:flex-wrap md:px-0">
+          {page.subcategories.map((c) => <li class="shrink-0"><a href={c.href} class="chip font-semibold">{c.label}</a></li>)}
+        </ul>
+      </nav>
+    )
+  }
+  <form id="facets" method="get" action={action} class:list={["group/facets", hasFacets && "md:grid md:grid-cols-[14rem_minmax(0,1fr)] md:gap-6 lg:grid-cols-[15rem_minmax(0,1fr)]"]}>
+    {page.query && <input type="hidden" name="q" value={page.query} />}
+    {hasFacets && <div><Facets page={page} shop={shop} selected={chosen} clearHref={filters.clearHref} look={LOOK} /></div>}
+    <div class="min-w-0">
+      {
+        (page.total > 0 || chosen > 0) && (
+          <div class="mb-3 flex items-center justify-between gap-3">
+            {hasFacets && (
+              <button type="button" popovertarget="filter-sheet" class="btn btn-secondary px-4 md:hidden">
+                <Icon name="sliders" />
+                {t("listing.filters")}
+                {chosen > 0 && <span class="grid h-5 min-w-5 place-items-center rounded-full bg-foreground px-1.5 text-xs text-card">{chosen}</span>}
+              </button>
+            )}
+            <div class="ml-auto flex min-w-0 items-center gap-2 text-[15px] [&_label]:sr-only md:[&_label]:not-sr-only">
+              <Sort page={page} shop={shop} />
+            </div>
+          </div>
+        )
+      }
+      <ActiveFilters filters={filters} shop={shop} />
+      {
+        page.products.length === 0 ? (
+          <Empty page={page} shop={shop} />
+        ) : (
+          <ProductGrid products={page.products} shop={shop} lcp listing={GRID} label={t("search.products")} />
+        )
+      }
+      <Pagination page={page} shop={shop} />
+    </div>
+  </form>
+  <FacetForm client:load form="facets" />
+</div>

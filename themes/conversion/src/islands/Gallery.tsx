@@ -1,7 +1,7 @@
 import { imageAttrs, type Messages, t } from "@platform/storefront-sdk/format";
 import type { Image } from "@platform/storefront-sdk/types";
 import { createEffect, createSignal, For, on, onMount, Show } from "solid-js";
-import { GALLERY_SIZES, THUMB_SIZES } from "../lib/gallery";
+import { THUMB_SIZES } from "../lib/gallery";
 import Icon from "../lib/Icon";
 import { chevronLeft, chevronRight } from "../lib/icons";
 import { imageIndex } from "../lib/product-store";
@@ -13,7 +13,7 @@ import { imageIndex } from "../lib/product-store";
  * would compete with it for bandwidth (measured in WP2). Choosing a colour in the buy box
  * scrolls to that variant's photo.
  */
-export default function Gallery(props: { images: Image[]; labels: Messages }) {
+export default function Gallery(props: { images: Image[]; sizes: string; labels: Messages }) {
   const l = (key: string, args?: Record<string, string | number>) => t(props.labels, key, args);
   const [current, setCurrent] = createSignal(0);
   const [hydrated, setHydrated] = createSignal(false);
@@ -70,7 +70,7 @@ export default function Gallery(props: { images: Image[]; labels: Messages }) {
           <For each={shown()}>
             {(img, i) => (
               <img
-                {...imageAttrs(img, { sizes: GALLERY_SIZES, priority: i() === 0, width: 720 })}
+                {...imageAttrs(img, { sizes: props.sizes, priority: i() === 0, width: 720 })}
                 alt={img.alt}
                 class="aspect-[4/5] w-full shrink-0 snap-start object-cover"
               />

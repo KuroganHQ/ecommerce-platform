@@ -129,16 +129,18 @@ For fashion, accessories and things for the home, where the photo sells.
 
 For tools, parts and electronics, where people compare.
 
-- **First screen.** Search across the header, on a phone in its own row. A low banner, so categories and
-  products are on the first screen. In a section with a picture the text comes first on a phone.
-- **Listing.** Every filter open in a narrow sidebar, four products in a row. On a phone rows: photo left,
-  name, stock and price right.
-- **Card.** A bordered box, square photo, name, brand, stock, price on one line across the row.
+- **First screen.** Search across the header, on a phone in its own row. A low banner, tight categories
+  and a row of products with the photo beside the facts, so on the demo shop a product with its price is
+  on the first screen (390 x 844 and 1440 x 900). In a section with a picture the text comes first on a phone.
+- **Listing.** Every filter open in a narrow sidebar, four products in a row. On a phone, from 320 px,
+  rows: photo left, name, stock and price right.
+- **Card.** A bordered box, square photo, name, brand, stock, price on one line across the row. The name
+  is never cut: for tools its end carries the size.
 - **Product.** Photo with upright thumbnails, then the name with rating and the main parameters, then a
   box with price, delivery and button. On a phone the name and rating come before the photo.
 - **Colours.** `#f1f3f4` ground, white boxes, `#0f3a4b` petrol chrome, `#ffc21a` button with a black
   label, `#bd1f1f` reduction. Corners 3 to 8 px.
-- **Type.** Sofia Sans Semi Condensed, one variable file without its kerning table (22 kB), so long names
+- **Type.** Sofia Sans Semi Condensed, one variable file without its kerning table (23.5 kB with its licence), so long names
   and parameters fit.
 
 ## 4. Adding a preset
