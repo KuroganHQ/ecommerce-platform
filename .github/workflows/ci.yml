@@ -54,6 +54,7 @@ jobs:
           components: rustfmt, clippy
       - uses: Swatinem/rust-cache@v2
         with:
+          key: opt-1
           save-if: ${{ github.event_name != 'pull_request' }}
       - run: cargo fmt --all --check
       - uses: taiki-e/install-action@v2
@@ -66,17 +67,23 @@ jobs:
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
 
   rust-tests:
-    name: Rust tests + OpenAPI drift
+    name: Rust tests ${{ matrix.shard }}/4
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
     env:
       CARGO_BUILD_JOBS: "4"
+      CARGO_PROFILE_DEV_CODEGEN_UNITS: "256"
+      CARGO_PROFILE_DEV_DEBUG: "0"
       NEXTEST_PROFILE: ci
     steps:
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@1.98.1
       - uses: Swatinem/rust-cache@v2
         with:
-          save-if: ${{ github.event_name != 'pull_request' }}
+          save-if: ${{ github.event_name != 'pull_request' && matrix.shard == 1 }}
       - uses: taiki-e/install-action@v2
         with:
           tool: cargo-nextest@0.9.148
@@ -89,17 +96,22 @@ jobs:
         run: |
           docker compose up --detach --wait stripe-mock meilisearch
           docker compose run --rm meili-init
-      - run: make test-rust
-      - run: make test-search
+      - run: make test-rust NEXTEST_ARGS="--partition slice:${{ matrix.shard }}/4"
+      - if: matrix.shard == 1
+        run: make test-search
       # Static and deterministic: committed OpenAPI snapshot + generated TS clients match the API.
-      - uses: pnpm/action-setup@v6
-      - uses: actions/setup-node@v7
+      - if: matrix.shard == 1
+        uses: pnpm/action-setup@v6
+      - if: matrix.shard == 1
+        uses: actions/setup-node@v7
         with:
           node-version: 24
           cache: pnpm
-      - run: pnpm install --frozen-lockfile
-      - name: OpenAPI clients are up to date
-        run: scripts/openapi-drift.sh
+      - if: matrix.shard == 1
+        name: OpenAPI clients are up to date
+        run: |
+          pnpm install --frozen-lockfile
+          scripts/openapi-drift.sh
 
   ts:
     name: TypeScript (Biome, typecheck)

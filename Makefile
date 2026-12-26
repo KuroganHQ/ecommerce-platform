@@ -76,7 +76,7 @@ test: test-rust test-ts ## Rust + TS tests (Rust needs Docker and the stripe-moc
 test-rust:
 	cargo nextest run --workspace --locked --no-run
 	STRIPE_MOCK_URL="http://localhost:$(STRIPE_MOCK_PORT)" \
-	scripts/with-test-db.sh cargo nextest run --workspace --locked
+	scripts/with-test-db.sh cargo nextest run --workspace --locked $(NEXTEST_ARGS)
 	cargo test --workspace --locked --doc
 
 test-ts:
