@@ -248,7 +248,6 @@ struct Row {
     diff: Option<String>,
     report: Option<Value>,
     start_revision: Option<Uuid>,
-    pictures: Value,
 }
 
 macro_rules! select_run {
@@ -268,7 +267,6 @@ macro_rules! select_run {
 
 fn row(r: &sqlx::postgres::PgRow) -> Result<Row, sqlx::Error> {
     use sqlx::Row as _;
-    let pictures: Value = r.try_get("pictures")?;
     Ok(Row {
         summary: RunSummary {
             id: r.try_get("id")?,
@@ -278,7 +276,7 @@ fn row(r: &sqlx::postgres::PgRow) -> Result<Row, sqlx::Error> {
             base_revision_id: r.try_get("base_revision_id")?,
             continues_run_id: r.try_get("continues_run_id")?,
             chain_id: r.try_get("chain_id")?,
-            pictures: serde_json::from_value(pictures.clone()).unwrap_or_default(),
+            pictures: serde_json::from_value(r.try_get("pictures")?).unwrap_or_default(),
             revision_id: r.try_get("revision_id")?,
             revision_number: r.try_get("revision_number")?,
             model: r.try_get("model")?,
@@ -299,7 +297,6 @@ fn row(r: &sqlx::postgres::PgRow) -> Result<Row, sqlx::Error> {
         diff: r.try_get("diff")?,
         report: r.try_get("report")?,
         start_revision: r.try_get("start_revision_id")?,
-        pictures,
     })
 }
 
