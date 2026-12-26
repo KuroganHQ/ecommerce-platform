@@ -2881,7 +2881,7 @@ export const sk: Dictionary = {
     goOn: "Pokračovať v príprave obchodu",
     recommended: "Odporúčame",
     recommendedDesc: "Predávať môžete aj bez toho.",
-    market: "Chýba pre trh {{market}}.",
+    market: "Týka sa trhu {{market}}.",
     need: {
       checkout: "Bez toho sa nedá objednať",
       law: "Vyžaduje zákon",

@@ -2891,7 +2891,7 @@ export const en = {
     goOn: "Finish setting up the shop",
     recommended: "Recommended",
     recommendedDesc: "You can sell without it.",
-    market: "Missing for the market {{market}}.",
+    market: "This is about the market {{market}}.",
     need: {
       checkout: "Nobody can order without it",
       law: "Required by law",

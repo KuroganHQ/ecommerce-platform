@@ -138,7 +138,7 @@ test("a gap in one of several markets names it and opens it there", async ({ pag
     ),
   });
   await expect(current(page)).toContainText("Only a test payment is on");
-  await expect(current(page)).toContainText("Missing for the market Slovakia.");
+  await expect(current(page)).toContainText("This is about the market Slovakia.");
   await expect(current(page).getByRole("link")).toHaveAttribute(
     "href",
     `/settings/payments?market=${slovakia.id}`,
