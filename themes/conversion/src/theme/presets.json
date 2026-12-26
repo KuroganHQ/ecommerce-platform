@@ -589,6 +589,7 @@
       "heading-weight": "600",
       "heading-tracking": "-0.02em",
       "price-weight": "600",
+      "price-advance": "0.74",
       "primary-hover": "var(--color-identity-ink)",
       "photo-mat": "white",
       "photo-ink": "oklch(0.2 0.02 260)",
