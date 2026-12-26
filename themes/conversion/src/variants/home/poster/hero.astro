@@ -22,8 +22,8 @@ const line =
       <div class="text-[min(2.25rem,9.5vw)] leading-[var(--plate-leading,1.12)] md:text-[length:var(--poster-title,3.25rem)]"><h1 class={`inline leading-[inherit] ${line}`}>{title}</h1></div>
       <div class="max-w-md text-[1.0625rem] leading-relaxed text-muted-foreground"><p class={`inline ${line}`}>{subtitle}</p></div>
       <div class="mt-1 flex flex-wrap items-center gap-x-6 gap-y-1">
-        <a href={cta.href} class="btn btn-accent h-13 px-7 text-base">{cta.label}</a>
-        {firstRow && <a href={`#${firstRow.id}`} class:list={["inline-flex min-h-11 items-center font-semibold underline underline-offset-8 hover:decoration-2", line]}>{firstRow.title}</a>}
+        <a href={cta.href} class="btn btn-accent focus-on-photo h-13 px-7 text-base">{cta.label}</a>
+        {firstRow && <a href={`#${firstRow.id}`} class:list={["focus-on-photo inline-flex min-h-11 items-center font-semibold underline underline-offset-8 hover:decoration-2", line]}>{firstRow.title}</a>}
       </div>
     </div>
   </div>

@@ -74,17 +74,17 @@ const LOOK = {
       {/* Nothing to sort or filter in an unfiltered empty result: straight to the way out. */}
       {
         (page.total > 0 || selected.length > 0) && (
-          <div class="mb-4 flex flex-wrap items-center gap-3 border-y border-border py-3">
+          <div class="mb-4 flex flex-wrap items-center gap-3 border-y border-border py-3 min-[22.5rem]:flex-nowrap">
             {
               hasFacets && (
-                <button type="button" popovertarget="filter-sheet" class="btn btn-secondary md:hidden">
+                <button type="button" popovertarget="filter-sheet" class="btn btn-secondary shrink-0 px-4 md:hidden">
                   <Icon name="sliders" />
                   {t("listing.filters")}
                   {selected.length > 0 && <span class="grid h-5 min-w-5 place-items-center rounded-full bg-foreground px-1.5 text-xs text-card">{selected.length}</span>}
                 </button>
               )
             }
-            <div class="ml-auto flex items-center gap-2 text-[15px]">
+            <div class="ml-auto flex min-w-0 items-center gap-2 text-[15px] [&_select]:min-w-0 max-md:[&_label]:sr-only">
               <Sort page={page} shop={shop} />
             </div>
           </div>

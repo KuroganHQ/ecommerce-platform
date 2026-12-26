@@ -26,7 +26,6 @@ export CARGO_BUILD_JOBS ?= 6
 APP_DB ?= app
 API_PORT ?= 8000
 OWNER_DATABASE_URL ?= postgres://app_owner:$(APP_OWNER_PASSWORD)@localhost:$(PG_PORT)/$(APP_DB)
-TEST_DATABASE_URL ?= postgres://app_owner:$(APP_OWNER_PASSWORD)@localhost:$(PG_PORT)/app_test
 
 ifdef SHARES_MAIN_STACK
 COMPOSE_FULL = $(error this worktree shares the main checkout's .env and COMPOSE_PROJECT_NAME, so compose here would rebuild its stack; run this target there)
@@ -35,9 +34,6 @@ else
 COMPOSE_FULL := COMPOSE_PROFILES=full docker compose
 COMPOSE_INFRA := COMPOSE_PROFILES=infra docker compose
 endif
-# One #[sqlx::test] run per Postgres at a time, across every checkout: sqlx names each test's
-# database after the test's path, so two runs of the suite would drop each other's databases.
-TEST_DB_LOCK := /tmp/ecommerce-sqlx-test-$(PG_PORT).lock
 
 .PHONY: help up down dev-infra migrate api-native sqlx-prepare test test-rust test-ts test-search lint fmt openapi openapi-check admin seed logs ps theme-build perf e2e backup restore backup-drill
 
@@ -75,23 +71,24 @@ api-native: ## Run the API on the host, port API_PORT, database APP_DB (needs `m
 sqlx-prepare: ## Refresh .sqlx/ (offline query data) after SQL changes; needs `make migrate` first
 	SQLX_OFFLINE=false DATABASE_URL="$(OWNER_DATABASE_URL)" cargo sqlx prepare --workspace -- --all-targets
 
-test: test-rust test-ts ## Rust + TS tests (Rust integration tests need `make dev-infra`)
+test: test-rust test-ts ## Rust + TS tests (Rust needs Docker and the stripe-mock of `make dev-infra`)
 
+TEST_CRATES ?= --workspace
 test-rust:
-	cargo nextest run --workspace --locked --no-run
-	DATABASE_URL="$(TEST_DATABASE_URL)" STRIPE_MOCK_URL="http://localhost:$(STRIPE_MOCK_PORT)" \
-	flock "$(TEST_DB_LOCK)" cargo nextest run --workspace --locked
-	cargo test --workspace --locked --doc
+	cargo nextest run $(TEST_CRATES) --locked --no-run
+	STRIPE_MOCK_URL="http://localhost:$(STRIPE_MOCK_PORT)" \
+	scripts/with-test-db.sh cargo nextest run $(TEST_CRATES) --locked $(NEXTEST_ARGS)
+	cargo test $(TEST_CRATES) --locked --doc
 
 test-ts:
 	pnpm test
 
 test-search: ## Search integration tests + cs/sk relevance fixtures against Meilisearch (needs `make dev-infra`)
-	cargo nextest run --workspace --locked --no-run
-	DATABASE_URL="$(TEST_DATABASE_URL)" MEILI_URL="http://localhost:$(MEILI_PORT)" \
+	cargo nextest run $(TEST_CRATES) --locked --no-run
+	MEILI_URL="http://localhost:$(MEILI_PORT)" \
 	MEILI_ADMIN_KEY="$(MEILI_ADMIN_KEY)" MEILI_SEARCH_KEY="$(MEILI_SEARCH_KEY)" \
-	flock "$(TEST_DB_LOCK)" cargo nextest run --workspace --locked --run-ignored only
-	cargo test --workspace --locked --doc -- --ignored
+	scripts/with-test-db.sh cargo nextest run $(TEST_CRATES) --locked --run-ignored only
+	cargo test $(TEST_CRATES) --locked --doc -- --ignored
 
 lint: ## rustfmt check, clippy, Biome, TS typecheck
 	cargo fmt --all --check

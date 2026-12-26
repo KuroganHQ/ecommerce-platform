@@ -309,7 +309,10 @@ export function Tabs(props: {
   value?: string;
   onChange?: (value: string) => void;
   label: string;
-  /** One panel for every tab, in place of each `content`: it stays mounted when the tab changes. */
+  /**
+   * One panel for every tab, in place of each `content`: it stays mounted when the tab changes. While
+   * there is only one tab, it is not shown.
+   */
   panel?: () => JSX.Element;
 }) {
   const [mounted, setMounted] = createSignal<readonly string[]>([]);
@@ -319,7 +322,10 @@ export function Tabs(props: {
   );
   return (
     <KTabs value={value()} onChange={props.onChange} class="flex flex-col gap-4">
-      <KTabs.List aria-label={props.label} class="relative flex flex-wrap gap-1.5">
+      <KTabs.List
+        aria-label={props.label}
+        class={`relative flex-wrap gap-1.5 ${props.panel && props.items.length < 2 ? "hidden" : "flex"}`}
+      >
         <For each={props.items}>
           {(item) => {
             onMount(() => setMounted((all) => [...all, item.value]));

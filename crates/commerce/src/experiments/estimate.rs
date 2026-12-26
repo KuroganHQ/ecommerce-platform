@@ -4,6 +4,8 @@ use platform::db::TenantTx;
 use serde::Serialize;
 use utoipa::ToSchema;
 
+use crate::content::legal;
+
 use super::stats::{MAX_DAYS, MIN_MATURE_DAYS, RULE, WINDOW_DAYS};
 
 const LOOKBACK_DAYS: i64 = 56;
@@ -23,6 +25,8 @@ pub struct Estimate {
     pub weeks: Option<u64>,
     /// The result comes by the 56th day, when the limit stops the experiment.
     pub fits: bool,
+    /// The published cookie page covers testing page variants; without it no experiment starts.
+    pub cookie_page_ready: bool,
 }
 
 pub async fn estimate(tx: &mut TenantTx, now: DateTime<Utc>) -> Result<Estimate, Error> {
@@ -46,10 +50,11 @@ pub async fn estimate(tx: &mut TenantTx, now: DateTime<Utc>) -> Result<Estimate,
     Ok(first_result(
         r.buyers as u64,
         age.clamp(MIN_LOOKBACK_DAYS, LOOKBACK_DAYS) as u64,
+        legal::cookie_policy_covers_experiments(tx).await?,
     ))
 }
 
-fn first_result(buyers: u64, days: u64) -> Estimate {
+fn first_result(buyers: u64, days: u64, cookie_page_ready: bool) -> Estimate {
     let both_arms = 2 * RULE.min_converters;
     let result_day = (buyers > 0).then(|| {
         (both_arms * days)
@@ -62,5 +67,6 @@ fn first_result(buyers: u64, days: u64) -> Estimate {
         days,
         weeks: result_day.map(|d| d.div_ceil(7)),
         fits: result_day.is_some_and(|d| d <= MAX_DAYS as u64),
+        cookie_page_ready,
     }
 }

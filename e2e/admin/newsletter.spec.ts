@@ -1,3 +1,4 @@
+import { readFile } from "node:fs/promises";
 /**
  * WP18 acceptance (admin): subscribers, a segment with a live preview, a campaign built from
  * blocks, its sandboxed preview and a test send (checked in Mailpit), the email log,
@@ -73,11 +74,13 @@ test("staff segment subscribers, build a campaign, preview it and send a test", 
   await expect(record.getByText(/Sep 1, 2026, \d+:30/)).toBeVisible();
   await expectAccessible(page, "consent record");
   await record.getByRole("button", { name: "Close" }).click();
-  await page.getByRole("button", { name: "Export CSV" }).click();
-  const file = page.getByRole("dialog", { name: "Export subscribers" });
-  await expect(file).toContainText("The file will have 1 subscriber");
-  await expect(file).toContainText("the unsubscribed too");
-  await file.getByRole("button", { name: "Cancel" }).click();
+  const download = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Export 1 row" }).click();
+  const file = await download;
+  expect(file.suggestedFilename()).toMatch(/^subscribers-\d{4}-\d{2}-\d{2}\.csv$/);
+  const csv = await readFile(await file.path(), "utf8");
+  expect(csv.split("\r\n")).toHaveLength(3);
+  expect(csv).toContain(`${reader};Subscribed;Czech;Česko;No;01.09.2026 10:00:00;`);
 
   // A segment of Czech-speaking subscribers, previewed before it is saved.
   await openPage(page, "Customers", "Segments");
@@ -380,24 +383,34 @@ test("on a phone a sent campaign says that its last emails still wait", async ({
   sql(`DELETE FROM subscribers WHERE email = 'cekajici-${run}@example.test'`);
 });
 
-test("the export waits for the number of subscribers", async ({ page }) => {
+test("subscribers are narrowed down by where they come from and when they agreed", async ({
+  page,
+}) => {
+  const imported = `import-${run}@example.test`;
+  sql(`INSERT INTO subscribers (tenant_id, email, status, locale, market_id, text_version, source,
+         requested_at, confirmed_at)
+       SELECT t.id, '${imported}', 'subscribed', 'cs', m.id, 'imported', 'import',
+         '2024-03-05T08:00:00Z', '2024-03-05T09:30:00Z'
+       FROM platform.tenants t JOIN markets m ON m.tenant_id = t.id AND m.is_default
+       WHERE t.slug = 'demo'`);
   await signIn(page, "owner@lnen.example");
-  let listed = () => {};
-  const listing = new Promise<void>((resolve) => {
-    listed = resolve;
-  });
-  await page.route("**/admin/v1/subscribers?*", async (route) => {
-    await listing;
-    await route.continue();
-  });
   await page.goto("/marketing/subscribers");
-  await page.getByRole("button", { name: "Export CSV" }).click();
-  const file = page.getByRole("dialog", { name: "Export subscribers" });
-  await expect(file.getByRole("button", { name: "Download CSV" })).toBeDisabled();
-  await expect(file).not.toContainText("0 subscribers");
-  listed();
-  await expect(file).toContainText(/The file will have \d+ subscribers?/);
-  await expect(file.getByRole("button", { name: "Download CSV" })).toBeEnabled();
+  await page.getByRole("button", { name: "Add filter" }).click();
+  const panel = page.getByRole("dialog", { name: "Filter the list" });
+  await panel.getByRole("tab", { name: "How they signed up" }).click();
+  await panel.getByText("Import", { exact: true }).click();
+  await panel.getByRole("tab", { name: "Consent confirmed" }).click();
+  await panel.getByLabel("From").fill("2024-03-05");
+  await panel.getByLabel("To", { exact: true }).fill("2024-03-05");
+  await panel.getByRole("button", { name: "Apply" }).click();
+  await panel.getByRole("button", { name: "Done" }).click();
+  await expect(page).toHaveURL(/source=import/);
+  await expect(page).toHaveURL(/confirmed_to=2024-03-05/);
+  const table = page.getByRole("main").getByRole("table");
+  await expect(table).toContainText(imported);
+  for (const row of await table.locator("tbody tr").all())
+    await expect(row).toContainText("Mar 5, 2024");
+  sql(`DELETE FROM subscribers WHERE email = '${imported}'`);
 });
 
 test("owners block an address and edit an email text", async ({ page }) => {

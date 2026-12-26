@@ -555,7 +555,7 @@ async fn admins_create_read_stop_and_promote_an_experiment(db: PgPool) {
         (status, estimate),
         (
             StatusCode::OK,
-            json!({"buyers": 0, "days": 56, "weeks": null, "fits": false})
+            json!({"buyers": 0, "days": 56, "weeks": null, "fits": false, "cookie_page_ready": false})
         )
     );
     let id = created["id"].as_str().unwrap();

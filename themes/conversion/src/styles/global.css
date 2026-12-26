@@ -97,6 +97,7 @@
 
 @layer base {
   html {
+    --buy-label: oklch(from var(--color-buy) clamp(0, (0.6 - l) * 1000, 1) 0 0);
     background: var(--color-background);
     color: var(--color-foreground);
     font-family: var(--font-sans);
@@ -177,6 +178,17 @@
   overflow-wrap: normal;
 }
 
+@utility focus-on-photo {
+  &:focus-visible {
+    outline-color: #fff;
+    box-shadow: 0 0 0 6px #000;
+  }
+}
+
+@utility price-fit {
+  font-size: min(1em, 100cqi / (var(--chars) * var(--price-advance, 0.6)));
+}
+
 /* Uppercase micro-label (section eyebrows). 12px is the floor and only here, always bold. */
 @utility eyebrow {
   font-size: 0.75rem;
@@ -217,7 +229,7 @@
  */
 @utility btn-buy {
   background: var(--color-buy);
-  color: oklch(from var(--color-buy) clamp(0, (0.6 - l) * 1000, 1) 0 0);
+  color: var(--buy-label);
   font-family: var(--button-font, var(--font-display));
   font-weight: 700;
   &:hover:not(:disabled) {
@@ -243,7 +255,7 @@
 
 @utility btn-accent {
   background: var(--accent, var(--color-identity));
-  color: oklch(from var(--accent, var(--color-identity)) clamp(0, (0.6 - l) * 1000, 1) 0 0);
+  color: var(--accent-ink, var(--color-card));
   font-weight: 700;
   &:hover {
     background: var(--accent-hover, var(--primary-hover, var(--color-panel-raised)));

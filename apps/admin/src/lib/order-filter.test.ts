@@ -1,5 +1,6 @@
 import { expect, test, vi } from "vitest";
-import { orderFilter, rangeText } from "./order-filter.ts";
+import { rangeText } from "./filter-params.ts";
+import { orderFilter } from "./order-filter.ts";
 
 vi.hoisted(() =>
   Object.assign(globalThis, {

@@ -1379,9 +1379,13 @@ async fn a_preview_link_shows_the_draft_in_the_live_theme(db: PgPool) {
             .unwrap()
             .split_once("?preview_token=")
             .unwrap();
-        assert_eq!(page, format!("http://preview-1--{host}.localhost:8080/"));
-        let resolve =
-            format!("/internal/v1/previews/resolve?host=preview-1--{host}.localhost&token={token}");
+        assert_eq!(
+            page,
+            format!("http://preview-1-home--{host}.localhost:8080/")
+        );
+        let resolve = format!(
+            "/internal/v1/previews/resolve?host=preview-1-home--{host}.localhost&token={token}"
+        );
         let (status, site, _) = Call::get(&resolve).token(SERVICE_TOKEN).send(&c.s).await;
         assert_eq!(status, StatusCode::OK, "{site}");
         tokens.push(token.to_owned());
@@ -1401,7 +1405,7 @@ async fn a_preview_link_shows_the_draft_in_the_live_theme(db: PgPool) {
         link["url"]
             .as_str()
             .unwrap()
-            .starts_with("http://preview-1--home-preview-sk.localhost:8080/cs?preview_token="),
+            .starts_with("http://preview-1-home--home-preview-sk.localhost:8080/cs?preview_token="),
         "{link}"
     );
     let (_, of_rival) = testkit::tenant(&c.runtime, "home-other-shop").await;
@@ -1450,6 +1454,39 @@ async fn a_preview_link_shows_the_draft_in_the_live_theme(db: PgPool) {
 
 fn length(text: &Value) -> usize {
     text.as_str().unwrap().chars().count()
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_preview_stays_on_the_platforms_address_beside_an_own_domain(db: PgPool) {
+    let c = setup(&db, "home-own-domain").await;
+    default_theme(&c.s, &c.runtime).await;
+    let mut tx = tenant_tx(&c.runtime, c.shop.tenant).await.unwrap();
+    sqlx::query("UPDATE platform.domains SET is_primary = false WHERE tenant_id = $1")
+        .bind(c.shop.tenant)
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+    sqlx::query(
+        "INSERT INTO platform.domains (hostname, tenant_id, market_id, is_primary, verified_at,
+                                       certificate_at)
+         VALUES ('www.own.example', $1, $2, true, now(), now())",
+    )
+    .bind(c.shop.tenant)
+    .bind(c.shop.cz)
+    .execute(&mut *tx)
+    .await
+    .unwrap();
+    tx.commit().await.unwrap();
+
+    let (status, link) = c
+        .admin(Call::post(PREVIEW, json!({ "locale": "cs" })))
+        .await;
+    assert_eq!(status, StatusCode::OK, "{link}");
+    let url = link["url"].as_str().unwrap();
+    assert!(
+        url.starts_with("http://preview-1-home--home-own-domain.localhost:8080/?"),
+        "{url}"
+    );
 }
 
 #[sqlx::test(migrations = "../../migrations")]

@@ -2,40 +2,29 @@ import {
   Alert,
   Badge,
   Button,
-  Card,
   Dialog,
   EmptyState,
   FileInput,
+  type FilterField,
   FormGroup,
   linkClass,
-  SearchBox,
   SelectField,
   type Tone,
 } from "@platform/ui";
 import { A } from "@solidjs/router";
-import {
-  createInfiniteQuery,
-  createMutation,
-  createQuery,
-  useQueryClient,
-} from "@tanstack/solid-query";
+import { createMutation, createQuery, useQueryClient } from "@tanstack/solid-query";
 import { createSignal, createUniqueId, For, Show } from "solid-js";
 import { ApiProblem } from "../components/CheckoutSettings.tsx";
+import { createFilteredList, FilteredList } from "../components/FilteredList.tsx";
+import { amountField, daysField, optionsField } from "../components/filter-fields.tsx";
 import { adminMoney } from "../components/order/shared.tsx";
 import { PageHeader, QueryState, Th, tableClass, tdClass } from "../components/Page.tsx";
-import { formatDate, t } from "../i18n/index.ts";
+import { formatDate, locale, plural, t } from "../i18n/index.ts";
 import { ApiError, api, type Schemas, tenantHeader, unwrap } from "../lib/api.ts";
 import { tenantKey, useMembership } from "../lib/me.ts";
+import { TX_SOURCES, TX_STATUSES, txFilter } from "../lib/money-filter.ts";
 import { acceptEffect, transferGap } from "../lib/orders.ts";
-import { useSearchText } from "../lib/search-text.ts";
 
-const statuses: Schemas["TxStatus"][] = [
-  "matched",
-  "unmatched",
-  "partial",
-  "overpaid",
-  "dismissed",
-];
 const openStatuses: Schemas["TxStatus"][] = ["unmatched", "partial", "overpaid"];
 const formats = ["camt053", "fio_csv", "gpc"] as const;
 type Format = (typeof formats)[number];
@@ -50,24 +39,42 @@ const txTone: Record<Schemas["TxStatus"], Tone> = {
 
 /** Imported bank transactions and statement upload (WP11, A25). */
 export default function BankTransactions() {
-  const [status, setStatus] = createSignal<Schemas["TxStatus"]>();
-  const { q, text, setText } = useSearchText();
-  const filtered = () => Boolean(status() || q());
-  const list = createInfiniteQuery(() => ({
-    queryKey: tenantKey("bank-transactions", status() ?? "", q()),
-    queryFn: ({ pageParam }) =>
+  const list = createFilteredList({
+    name: "bank-transactions",
+    read: txFilter,
+    load: (filter, cursor) =>
       unwrap(
         api.GET("/admin/v1/bank-transactions", {
-          params: {
-            header: tenantHeader(),
-            query: { status: status(), q: q() || undefined, cursor: pageParam, limit: 50 },
-          },
+          params: { header: tenantHeader(), query: { ...filter, cursor, limit: 50 } },
         }),
       ),
-    initialPageParam: undefined as string | undefined,
-    getNextPageParam: (last) => last.next_cursor ?? undefined,
-  }));
-  const rows = () => list.data?.pages.flatMap((p) => p.items) ?? [];
+  });
+  const { filter, change } = list;
+  const fields: readonly FilterField[] = [
+    optionsField(
+      { id: "status", label: "pay.status" },
+      () => TX_STATUSES.map((value) => ({ value, label: t(`txStatuses.${value}`) })),
+      () => filter().status,
+      (status) => change({ status }),
+    ),
+    daysField(
+      { id: "booked", label: "pay.booked" },
+      () => [filter().booked_from, filter().booked_to],
+      (booked_from, booked_to) => change({ booked_from, booked_to }),
+    ),
+    amountField(
+      { id: "amount", label: "pay.amount" },
+      () => [filter().currency, filter().amount_min, filter().amount_max],
+      (currency, amount_min, amount_max) => change({ currency, amount_min, amount_max }),
+    ),
+    optionsField(
+      { id: "source", label: "pay.source" },
+      () => TX_SOURCES.map((value) => ({ value, label: t(`txSources.${value}`) })),
+      () => filter().source,
+      (source) => change({ source }),
+    ),
+  ];
+  const nothingYet = () => !list.rows().length && !Object.keys(filter()).length;
   const { can } = useMembership();
   const [importing, setImporting] = createSignal(false);
   const [report, setReport] = createSignal<Schemas["StatementImport"]>();
@@ -83,7 +90,7 @@ export default function BankTransactions() {
       <PageHeader
         title={t("pay.bankTitle")}
         description={t("pay.bankDesc")}
-        actions={rows().length || filtered() ? importButton() : undefined}
+        actions={nothingYet() ? undefined : importButton()}
       />
       <Show when={report()}>
         {(r) => (
@@ -119,60 +126,32 @@ export default function BankTransactions() {
           }}
         />
       </Show>
-      <Show when={rows().length || filtered() || text()}>
-        <div class="mb-4 flex flex-wrap items-center gap-2">
-          <SearchBox
-            class="min-w-60 flex-1"
-            label={t("pay.search")}
-            placeholder={t("pay.searchHint")}
-            clearLabel={t("common.clearSearch")}
-            value={text()}
-            onChange={setText}
+      <FilteredList
+        list={list}
+        search={t("pay.searchHint")}
+        fields={fields}
+        total={list.first()?.total}
+        count={(n) => plural("pay.count", n)}
+        file="bank-transactions.csv"
+        save={() =>
+          api.POST("/admin/v1/bank-transactions/export", {
+            params: { header: tenantHeader() },
+            body: { locale: locale(), filter: filter() },
+            parseAs: "blob",
+          })
+        }
+        empty={
+          <EmptyState
+            icon="document"
+            title={t("pay.noTransactions")}
+            description={t("pay.noTransactionsDesc")}
+            action={importButton()}
           />
-          <SelectField
-            class="w-56"
-            hideLabel
-            label={t("pay.status")}
-            value={status() ?? ""}
-            options={[
-              { value: "", label: t("pay.allStatuses") },
-              ...statuses.map((value) => ({ value, label: t(`txStatuses.${value}`) })),
-            ]}
-            onChange={(v) => setStatus(statuses.find((s) => s === v))}
-          />
-        </div>
-      </Show>
-      <QueryState query={list}>
-        {() => (
-          <Show
-            when={rows().length}
-            fallback={
-              <EmptyState
-                icon={filtered() ? "search" : "document"}
-                title={filtered() ? t("pay.noMatches") : t("pay.noTransactions")}
-                description={filtered() ? undefined : t("pay.noTransactionsDesc")}
-                action={filtered() ? undefined : importButton()}
-              />
-            }
-          >
-            <Card
-              padding="none"
-              footer={
-                list.hasNextPage ? (
-                  <Button
-                    loading={list.isFetchingNextPage}
-                    onClick={() => void list.fetchNextPage()}
-                  >
-                    {t("common.loadMore")}
-                  </Button>
-                ) : undefined
-              }
-            >
-              <TransactionTable rows={rows()} />
-            </Card>
-          </Show>
-        )}
-      </QueryState>
+        }
+        noMatch={{ title: t("pay.noMatches") }}
+      >
+        <TransactionTable rows={list.rows()} />
+      </FilteredList>
     </>
   );
 }

@@ -339,7 +339,11 @@ async fn moderation_drives_what_the_shop_shows(db: PgPool) {
         let audit = sqlx::query_scalar("SELECT count(*) FROM audit_log WHERE entity = 'review'")
             .fetch_one(&mut **tx)
             .await?;
-        let page = reviews::list(tx, Some(Status::Hidden), None, None, 50).await?;
+        let hidden = reviews::ReviewFilter {
+            status: vec![Status::Hidden],
+            ..Default::default()
+        };
+        let page = reviews::list(tx, &hidden, None, None).await?;
         Ok((page.items.len(), audit))
     })
     .await

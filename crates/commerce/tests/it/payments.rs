@@ -512,11 +512,11 @@ async fn statements_match_by_vs_amount_and_currency_once(db: PgPool) {
     let open = bank::transactions(
         &mut tx,
         &bank::TxFilter {
-            open: true,
+            status: bank::TxStatus::OPEN.to_vec(),
             ..Default::default()
         },
         None,
-        50,
+        Some(50),
     )
     .await
     .unwrap()
@@ -666,10 +666,10 @@ async fn an_order_names_the_amount_that_was_really_transferred(db: PgPool) {
     );
     let mut tx = tenant_tx(&runtime, t).await.unwrap();
     let open = bank::TxFilter {
-        open: true,
+        status: bank::TxStatus::OPEN.to_vec(),
         ..Default::default()
     };
-    let id = bank::transactions(&mut tx, &open, None, 1)
+    let id = bank::transactions(&mut tx, &open, None, Some(1))
         .await
         .unwrap()
         .items[0]
@@ -707,10 +707,12 @@ async fn two_transfers_for_one_order_are_added_up_and_returned_by_hand(db: PgPoo
     let open = async || {
         let mut tx = tenant_tx(&runtime, t).await.unwrap();
         let open = bank::TxFilter {
-            open: true,
+            status: bank::TxStatus::OPEN.to_vec(),
             ..Default::default()
         };
-        let page = bank::transactions(&mut tx, &open, None, 10).await.unwrap();
+        let page = bank::transactions(&mut tx, &open, None, Some(10))
+            .await
+            .unwrap();
         serde_json::to_value(page.items).unwrap()
     };
     let accept = async |tx_id: &str| {
@@ -812,10 +814,12 @@ async fn a_transfer_in_another_currency_names_other_money_in_the_currency_of_the
     }
     let mut tx = tenant_tx(&runtime, t).await.unwrap();
     let open = bank::TxFilter {
-        open: true,
+        status: bank::TxStatus::OPEN.to_vec(),
         ..Default::default()
     };
-    let page = bank::transactions(&mut tx, &open, None, 10).await.unwrap();
+    let page = bank::transactions(&mut tx, &open, None, Some(10))
+        .await
+        .unwrap();
     let euro = serde_json::to_value(&page.items[0]).unwrap();
     assert_eq!(euro["reason"], "currency_mismatch");
     assert_eq!(euro["currency"], "EUR");
@@ -2071,11 +2075,11 @@ async fn concurrent_transfers_pay_an_order_once(db: PgPool) {
     let open = bank::transactions(
         &mut tx,
         &bank::TxFilter {
-            open: true,
+            status: bank::TxStatus::OPEN.to_vec(),
             ..Default::default()
         },
         None,
-        10,
+        Some(10),
     )
     .await
     .unwrap()
@@ -2103,11 +2107,11 @@ async fn assigning_keeps_the_account_scope_and_amounts_explicit(db: PgPool) {
     let open = bank::transactions(
         &mut tx,
         &bank::TxFilter {
-            open: true,
+            status: bank::TxStatus::OPEN.to_vec(),
             ..Default::default()
         },
         None,
-        10,
+        Some(10),
     )
     .await
     .unwrap()

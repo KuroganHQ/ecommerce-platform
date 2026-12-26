@@ -79,6 +79,12 @@ test("an eager card loads its main photo eagerly without high fetch priority", a
   expect(main).toContain('fetchpriority="auto"');
 });
 
+test("a long price is sized by its length, a usual one costs no extra markup", async () => {
+  const price = (formatted: string) => ({ ...preSwatchCard.price, formatted });
+  expect(await render({ ...preSwatchCard, price: price("149 990,00 Kč") })).toContain("--chars:13");
+  expect(await render({ ...preSwatchCard, price: price("1 192,00 Kč") })).not.toContain("--chars");
+});
+
 test("a shelf label has the price, the price of a kilogram and only then the name", async () => {
   vi.resetModules();
   vi.doMock("../src/theme/active.json", () => ({

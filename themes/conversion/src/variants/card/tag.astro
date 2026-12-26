@@ -18,9 +18,9 @@ const { reduced, before } = reduction(p);
   </div>
   <div class="flex flex-1 flex-col gap-2 pt-2">
     <div class:list={["rounded-md px-2.5 py-1.5", reduced ? "bg-sale-wash" : "bg-identity-wash"]}>
-      <p class="flex flex-wrap items-baseline justify-between gap-x-2">
+      <p class="@container flex flex-wrap items-baseline justify-between gap-x-2 text-xl leading-tight" style={`--chars:${p.price.formatted.length}`}>
         {reduced && <span class="sr-only">{t("price.current")}:</span>}
-        <span class:list={["price text-xl leading-tight whitespace-nowrap", reduced && "text-sale"]}>{p.price_varies ? t("product.price_from", { price: p.price.formatted }) : p.price.formatted}</span>
+        <span class:list={["price price-fit", reduced && "text-sale"]}>{p.price_varies ? t("product.price_from", { price: p.price.formatted }) : p.price.formatted}</span>
         {reduced && <s class="price text-sm font-medium whitespace-nowrap text-muted-foreground"><span class="sr-only">{t("price.original")}: </span>{before}</s>}
       </p>
       {p.unit_price && <p class="text-[0.8125rem] font-semibold tabular-nums">{t("price.unit", { price: p.unit_price.price.formatted, unit: p.unit_price.unit })}</p>}

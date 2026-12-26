@@ -49,7 +49,7 @@ pub mod storefront;
 pub mod storefront_search;
 pub mod webhooks;
 
-use std::sync::Arc;
+use std::sync::{Arc, LazyLock};
 
 use axum::Router;
 use axum::body::{Bytes, HttpBody};
@@ -310,8 +310,13 @@ fn admin_cors(origin: HeaderValue) -> CorsLayer {
         .max_age(std::time::Duration::from_secs(600))
 }
 
-/// The full application. `docs` mounts Swagger UI at `/docs` (dev only).
-pub fn app(state: AppState, docs: bool) -> Router {
+fn routes_built_once(docs: bool) -> Router<AppState> {
+    static PLAIN: LazyLock<Router<AppState>> = LazyLock::new(|| build_routes(false));
+    static WITH_DOCS: LazyLock<Router<AppState>> = LazyLock::new(|| build_routes(true));
+    LazyLock::force(if docs { &WITH_DOCS } else { &PLAIN }).clone()
+}
+
+fn build_routes(docs: bool) -> Router<AppState> {
     let (router, spec) = documented_routes();
     let router = if docs {
         router.merge(SwaggerUi::new("/docs").url("/openapi.json", spec))
@@ -359,11 +364,19 @@ pub fn app(state: AppState, docs: bool) -> Router {
                 .layer(map_response(problem_for_body_limit))
                 .layer(from_fn(limit_body)),
         )
-        .layer(from_fn_with_state(state.clone(), rate_limit::storefront))
-        .layer(from_fn(record_latency))
-        .layer(admin_cors(state.admin_origin.clone()))
-        // Outermost, so invalid ids are gone before `SetRequestIdLayer` looks at them.
-        .layer(map_request(drop_invalid_request_id))
+}
+
+/// The full application. `docs` mounts Swagger UI at `/docs` (dev only).
+pub fn app(state: AppState, docs: bool) -> Router {
+    routes_built_once(docs)
+        .layer(
+            ServiceBuilder::new()
+                // Outermost, so invalid ids are gone before `SetRequestIdLayer` looks at them.
+                .layer(map_request(drop_invalid_request_id))
+                .layer(admin_cors(state.admin_origin.clone()))
+                .layer(from_fn(record_latency))
+                .layer(from_fn_with_state(state.clone(), rate_limit::storefront)),
+        )
         .with_state(state)
 }
 

@@ -307,7 +307,7 @@ async fn staff_manage_categories_and_products(db: PgPool) {
     // Staff cannot read the audit log, but every mutation is in it.
     let mut tx = platform::db::tenant_tx(&c.s.db, c.tenant).await.unwrap();
     let actions: Vec<String> =
-        commerce::audit::list(&mut tx, &commerce::audit::AuditFilter::default())
+        commerce::audit::list(&mut tx, &Default::default(), None, None, false)
             .await
             .unwrap()
             .items

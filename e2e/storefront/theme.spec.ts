@@ -227,6 +227,22 @@ test("variant selection, add to cart, cart drawer, checkout origin", async ({ pa
   await expect(page).toHaveURL(/^http:\/\/checkout\.demo\.localhost(:\d+)?\//);
 });
 
+test("a sold-out variant promises no delivery, the others do", async ({ page, context }) => {
+  await decideConsent(context);
+  await page.goto(`${CZ}/p/tricko-merino`);
+  await hydrated(page);
+  const delivery = main(page).getByText(/^Doručení /);
+  const returns = main(page).getByRole("listitem").filter({ hasText: "Vrácení do 30 dnů" });
+  await expect(delivery).toBeVisible();
+  await page.locator("label", { hasText: "Petrolejová" }).click();
+  await page.locator("label", { hasText: /^S/ }).click();
+  await expect(main(page).getByText("Kód: LN-009-PETROLEJOVA-S")).toBeVisible();
+  await expect(delivery).toBeHidden();
+  await expect(returns).toBeVisible();
+  await page.locator("label", { hasText: /^M/ }).click();
+  await expect(delivery).toBeVisible();
+});
+
 test("phone: the buy bar repeats the choice, the cart opens as a bottom sheet", async ({
   browser,
 }) => {

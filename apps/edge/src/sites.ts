@@ -215,8 +215,8 @@ function toSite(r: Resolved): Site {
   };
 }
 
-/** `preview-<n>--<shop host>` (WP23). */
-export const PREVIEW_HOST_RE = /^preview-(\d{1,9})--([a-z0-9.-]+)$/;
+/** `preview-<n>--<shop host>` (WP23), `preview-<n>-home--<shop host>` for the home page draft. */
+export const PREVIEW_HOST_RE = /^preview-(\d{1,9})(?:-home)?--([a-z0-9.-]+)$/;
 
 export const PREVIEW_TOKEN_RE = /^[0-9a-f]{32}\.\d{1,12}\.((?:draft|limits)\.)?[0-9a-f]{64}$/;
 
