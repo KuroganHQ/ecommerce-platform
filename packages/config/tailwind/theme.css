@@ -4,170 +4,204 @@
  *   @import "tailwindcss";
  *   @import "@platform/config/tailwind/theme.css";
  *
- * Direction: GitLab's Pajamas design system (design.gitlab.com, values from @gitlab/ui 137 /
- * @gitlab/svgs tokens). Light neutral chrome (#f7f7f5 sidebar and top bar) around a white
- * content panel; warm neutrals for text; near-black primary actions and selected controls;
- * blue only for links, focus and "info"; four status hues with one meaning each
- * (success = complete/active, warning = needs attention, error = broken/failed,
- * info = in progress, neutral = inactive/draft). 1px borders, 8px control radius,
- * 12px cards, 16px modals, shadows only on overlays. 4px/8px grid, 32px medium and 24px small
- * controls, 14px body text. See docs/design/pajamas.md.
- * Light and dark are peers: `.dark` on <html> re-points the semantic tokens.
- * Contrast (WCAG 2.x) is noted against --background, and against --subtle where the token
- * also sits on the chrome. Verified with scripts in the design doc.
+ * Direction "Pult" (the shop counter), docs/design/admin.md: white cards on a cool blue-grey
+ * ground, ultramarine for the one primary action, links, focus and selection. Yellow (--turn)
+ * means "this waits for the merchant" and nothing else; orange (warning) is caution, green is
+ * done, red is broken. Light and dark are peers: `.dark` on <html> re-points the tokens.
+ * Contrast (WCAG 2.x) is noted on the hardest surface a token meets; theme.test.ts recomputes
+ * every pair. The previous look is in theme-pajamas.css.
  */
 
+/* Onest (OFL-1.1, @fontsource-variable/onest): Latin, and the Czech and Slovak letters. */
+@font-face {
+  font-family: "Onest";
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+  src: url("../node_modules/@fontsource-variable/onest/files/onest-latin-wght-normal.woff2")
+    format("woff2");
+  unicode-range:
+    U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329,
+    U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: "Onest";
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+  src: url("../node_modules/@fontsource-variable/onest/files/onest-latin-ext-wght-normal.woff2")
+    format("woff2");
+  unicode-range:
+    U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329,
+    U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F,
+    U+A720-A7FF;
+}
+
 :root {
-  /* Rhythm (4px grid). */
-  --control-h: 2rem; /* 32px medium buttons, inputs; >= 24px target size (WCAG 2.2 SC 2.5.8) */
-  --control-h-sm: 1.5rem; /* 24px small buttons */
-  --row-h: 2.5rem; /* 40px table rows */
-  --sidebar-w: 16rem; /* super sidebar */
+  --control-h: 2.5rem; /* 40px buttons and inputs */
+  --control-h-sm: 2rem; /* 32px small buttons */
+  --row-h: 3.25rem; /* 52px table rows */
+  --sidebar-w: 14.75rem;
 
-  /* Surfaces (light). Pajamas neutral scale: 0 #fff, 10 #f7f7f5, 50 #ecebea, 100 #dcdbd9,
-   * 200 #c1bfbe, 400 #8a8888, 500 #747273, 600 #646163, 700 #4d4b4e, 800 #3a383d, 950 #18171d */
-  --background: #fff; /* content panel, cards */
-  --subtle: #f7f7f5; /* chrome: sidebar, top bar, card headers, table heads */
-  --card: #fff; /* raised surfaces: dropdowns, modals, popovers */
-  --control-bg: #fff; /* inputs, selects, checkboxes */
-  --muted: rgb(5 5 6 / 0.06); /* hover/active wash (Pajamas action-neutral hover) */
-  --selected: #dcdbd9; /* selected nav item */
-  --foreground: #3a383d; /* body text, 11.6:1 (10.8:1 on subtle) */
-  --heading: #18171d; /* headings, strong text, 17.9:1 */
-  --muted-foreground: #646163; /* secondary text, labels, 6.1:1 (5.7:1 on subtle) */
-  --faint-foreground: #6f6d6e; /* metadata, placeholders, 5.1:1 (4.8:1 on subtle); neutral-500 nudged darker for AA on the chrome */
-  --border: #dcdbd9; /* dividers, card outlines */
-  --border-strong: #c1bfbe; /* dropdown outline, default button outline */
-  --input: #8a8888; /* control outline, 3.5:1 (SC 1.4.11) */
-  --input-hover: #646163;
+  /* Surfaces. */
+  --ground: #f1f4f9; /* the page and the menu */
+  --background: #fff; /* cards */
+  --subtle: #f6f8fc; /* wash inside a card: hovered rows, disabled controls, quiet boxes */
+  --card: #fff; /* raised: menus, dialogs, panels */
+  --control-bg: #fff;
+  --muted: rgb(22 32 58 / 0.06); /* hover wash on any surface */
+  --selected: #e8ecff; /* the chosen row of a list */
+  --nav-current: #fff; /* the open page in the menu, the chosen segment */
+  --track: #e8ecf4; /* what the chosen segment sits on */
+  --foreground: #16203a; /* 14.6:1 on ground */
+  --heading: #16203a;
+  --muted-foreground: #566077; /* 5.7:1 on ground */
+  --faint-foreground: #5f6980; /* placeholders, metadata, 5.0:1 on ground */
+  --border: #e0e6f0;
+  --border-strong: #ccd5e4;
+  --input: #7f8ca5; /* control outline, 3.1:1 on ground (SC 1.4.11) */
+  --input-hover: #566077;
 
-  /* Primary actions and selected controls (Pajamas "confirm"). */
-  --primary: #3a383d; /* white label 11.6:1 */
-  --primary-hover: #18171d;
+  /* Ultramarine: the primary action, links, focus, selection, "in progress". */
+  --primary: #2f45d8; /* white label 7.1:1 */
+  --primary-hover: #2438b8;
   --primary-foreground: #fff;
+  --accent-50: #e8ecff;
+  --accent-100: #d3daff;
+  --accent-600: #2f45d8;
+  --accent-700: #2a3ec4; /* link text, 6.9:1 on its 50 */
+  --ring: #2f45d8;
+  --chart-bar: #7d8be6; /* 3.1:1 on a card */
 
-  /* Blue: links, focus, info. */
-  --accent-50: #e9f3fc;
-  --accent-100: #cbe2f9;
-  --accent-600: #1f75cb; /* focus ring 4.7:1, rare fills */
-  --accent-700: #2f5ca0; /* link text, 6.7:1 (6.2:1 on subtle) */
-  --ring: #1f75cb;
+  /* Yellow: waiting for the merchant. */
+  --turn: #ffc931;
+  --turn-foreground: #3a2900; /* 9.1:1 on turn */
+  --turn-50: #fff3cc;
+  --turn-700: #654600; /* 7.8:1 on its 50 */
 
-  /* Status: 700 text on 50 fill (alerts, inline notes, >= 5.9:1), 200 alert borders,
-   * 600 solid fills / icons. */
-  --success-50: #ecf4ee;
-  --success-200: #91d4a8;
-  --success-600: #108548;
-  --success-700: #306440;
-  --warning-50: #fdf1dd;
-  --warning-200: #e9be74;
-  --warning-600: #ab6100;
-  --warning-700: #894b16;
-  --error-50: #fcf1ef;
-  --error-200: #fcb5aa;
-  --error-600: #dd2b0e; /* destructive fill, white label 4.7:1 */
-  --error-700: #a32c12;
+  /* Status: 700 text on 50 fill, 200 borders, 600 icons and solid fills. */
+  --success-50: #ddf3e8;
+  --success-200: #a5dbc1;
+  --success-600: #1c7f55; /* 4.3:1 on its 50 */
+  --success-700: #14613f; /* 6.4:1 on its 50 */
+  --warning-50: #ffe9d9;
+  --warning-200: #f6c39f;
+  --warning-600: #b9500b;
+  --warning-700: #87390a; /* 6.8:1 on its 50 */
+  --error-50: #fce4e4;
+  --error-200: #f3b4b1;
+  --error-600: #c4302b; /* destructive fill, white label 5.5:1 */
+  --error-700: #9c231f; /* 6.5:1 on its 50 */
   --danger-foreground: #fff;
   --info-50: var(--accent-50);
-  --info-200: #9dc7f1;
-  --info-600: #1f75cb;
+  --info-200: #bcc7ff;
+  --info-600: var(--accent-600);
   --info-700: var(--accent-700);
-  --neutral-50: #ecebea;
-  --neutral-200: #c1bfbe;
-  --neutral-600: #646163;
-  --neutral-700: #4d4b4e;
+  --neutral-50: #e8ecf4;
+  --neutral-200: #ccd5e4;
+  --neutral-600: #566077;
+  --neutral-700: #3a4560; /* 8.1:1 on its 50; also the menu's text */
 
-  /* Badges (Pajamas): 100 fill with 700 text in light, >= 5.0:1. */
-  --badge-success-bg: #c3e6cd;
-  --badge-success-fg: #306440;
-  --badge-warning-bg: #f5d9a8;
-  --badge-warning-fg: #894b16;
-  --badge-error-bg: #fdd4cd;
-  --badge-error-fg: #a32c12;
-  --badge-info-bg: #cbe2f9;
-  --badge-info-fg: #2f5ca0;
-  --badge-neutral-bg: #dcdbd9;
-  --badge-neutral-fg: #4d4b4e;
+  --badge-success-bg: var(--success-50);
+  --badge-success-fg: var(--success-700);
+  --badge-warning-bg: var(--warning-50);
+  --badge-warning-fg: var(--warning-700);
+  --badge-error-bg: var(--error-50);
+  --badge-error-fg: var(--error-700);
+  --badge-info-bg: var(--info-50);
+  --badge-info-fg: var(--info-700);
+  --badge-neutral-bg: var(--neutral-50);
+  --badge-neutral-fg: var(--neutral-700);
+  --badge-turn-bg: var(--turn);
+  --badge-turn-fg: var(--turn-foreground);
 
-  /* Toasts are always dark (Pajamas). */
-  --toast-bg: #28272d;
+  --toast-bg: #16203a;
   --toast-fg: #fff;
 
-  --overlay: rgb(5 5 6 / 0.24); /* modal backdrop */
-  --shadow-overlay:
-    0 0 2px 0 rgb(5 5 6 / 0.16), 0 0 2px 0 rgb(5 5 6 / 0.16), 0 4px 12px 0 rgb(5 5 6 / 0.16);
+  --overlay: rgb(10 16 34 / 0.45);
+  --shadow-overlay: 0 12px 40px rgb(22 32 58 / 0.18), 0 2px 6px rgb(22 32 58 / 0.08);
+  --shadow-raised: 0 1px 3px rgb(22 32 58 / 0.12);
 }
 
 .dark {
   color-scheme: dark;
-  --background: #18171d;
-  --subtle: #202025;
-  --card: #28272d;
-  --control-bg: rgb(5 5 6 / 0.4);
-  --muted: rgb(255 255 255 / 0.08);
-  --selected: #3a383d;
-  --foreground: #ecebea; /* 15.0:1 (13.6:1 on subtle) */
-  --heading: #fff;
-  --muted-foreground: #c1bfbe; /* 9.7:1 (8.9:1 on subtle) */
-  --faint-foreground: #a5a3a3; /* 7.1:1 (6.5:1 on subtle) */
-  --border: #3a383d;
-  --border-strong: #4d4b4e;
-  --input: #747273; /* 3.7:1 */
-  --input-hover: #a5a3a3;
+  --ground: #0e1424;
+  --background: #171f35;
+  --subtle: #1c2540;
+  --card: #1e2842;
+  --control-bg: #141b30;
+  --muted: rgb(255 255 255 / 0.07);
+  --selected: #263058;
+  --nav-current: #202a45;
+  --track: #0e1424;
+  --foreground: #edf1fb; /* 12.9:1 on card */
+  --heading: #f5f7fd;
+  --muted-foreground: #a6b1c9; /* 6.8:1 on card */
+  --faint-foreground: #98a4be; /* 5.8:1 on card */
+  --border: #2a3553;
+  --border-strong: #3d4a70;
+  --input: #7482a3; /* 3.8:1 on card */
+  --input-hover: #a6b1c9;
 
-  --primary: #ecebea; /* dark label 15.0:1 */
-  --primary-hover: #fff;
-  --primary-foreground: #18171d;
+  --primary: #98a6ff; /* dark label 8.1:1 */
+  --primary-hover: #b3beff;
+  --primary-foreground: #0e1424;
+  --accent-50: #263058;
+  --accent-100: #33407a;
+  --accent-600: #98a6ff;
+  --accent-700: #b3beff; /* 7.1:1 on its 50 */
+  --ring: #98a6ff;
+  --chart-bar: #5f6db8; /* 3.4:1 on a card */
 
-  --accent-50: #1d283e;
-  --accent-100: #284779;
-  --accent-600: #428fdc; /* focus ring 5.3:1 */
-  --accent-700: #9dc7f1; /* link text 10.1:1 */
-  --ring: #428fdc;
+  --turn: #ffcb3d;
+  --turn-foreground: #2b1f00;
+  --turn-50: #3a3014;
+  --turn-700: #ffe08a;
 
-  --success-50: #1e3e28;
-  --success-200: #2f7549;
-  --success-600: #52b87a;
-  --success-700: #91d4a8; /* 6.9:1 on its 50 */
-  --warning-50: #532e16;
-  --warning-200: #995715;
-  --warning-600: #d99530;
-  --warning-700: #e9be74; /* 6.8:1 on its 50 */
-  --error-50: #582014;
-  --error-200: #f6806d;
-  --error-600: #f6806d; /* destructive fill, dark label 7.0:1 */
-  --error-700: #fcb5aa; /* 7.6:1 on its 50 */
-  --danger-foreground: #18171d;
-  --info-50: #1d283e;
-  --info-200: #2f68b4;
-  --info-600: #63a6e9;
-  --info-700: #9dc7f1;
-  --neutral-50: #28272d;
-  --neutral-200: #646163;
-  --neutral-600: #a5a3a3;
-  --neutral-700: #c1bfbe;
+  --success-50: #14362a;
+  --success-200: #2a6b51;
+  --success-600: #5cc795;
+  --success-700: #8fe0b8;
+  --warning-50: #45291a;
+  --warning-200: #84502f;
+  --warning-600: #ff9f63;
+  --warning-700: #ffc29c;
+  --error-50: #45211f;
+  --error-200: #8a403b;
+  --error-600: #ff8f85; /* destructive fill, dark label 8.3:1 */
+  --error-700: #ffb4ac;
+  --danger-foreground: #0e1424;
+  --info-200: #45529a;
+  --neutral-50: #28334f;
+  --neutral-200: #3d4a70;
+  --neutral-600: #a6b1c9;
+  --neutral-700: #c3cde2;
 
-  /* Badges: bright 300 fill with 950 text in dark, >= 5.7:1. */
-  --badge-success-bg: #52b87a;
-  --badge-success-fg: #17291c;
-  --badge-warning-bg: #d99530;
-  --badge-warning-fg: #382315;
-  --badge-error-bg: #f6806d;
-  --badge-error-fg: #3e1a14;
-  --badge-info-bg: #63a6e9;
-  --badge-info-fg: #1d283e;
-  --badge-neutral-bg: #a5a3a3;
-  --badge-neutral-fg: #18171d;
+  --toast-bg: #edf1fb;
+  --toast-fg: #0e1424;
 
-  --toast-bg: #3a383d;
-  --toast-fg: #fff;
+  --overlay: rgb(3 6 14 / 0.64);
+  --shadow-overlay: 0 12px 40px rgb(0 0 0 / 0.5), 0 2px 6px rgb(0 0 0 / 0.3);
+  --shadow-raised: 0 1px 3px rgb(0 0 0 / 0.3);
+}
 
-  --overlay: rgb(0 0 0 / 0.64);
-  --shadow-overlay:
-    0 0 2px 0 rgb(5 5 6 / 0.4), 0 0 2px 0 rgb(5 5 6 / 0.4), 0 4px 12px 0 rgb(5 5 6 / 0.4);
+/* A thumb needs 44px. */
+@media (width < 48rem) {
+  :root {
+    --control-h: 2.75rem;
+    --control-h-sm: 2.75rem;
+  }
 }
 
 @theme inline {
+  --color-ground: var(--ground);
+  --color-nav-current: var(--nav-current);
+  --color-track: var(--track);
+  --color-turn: var(--turn);
+  --color-turn-foreground: var(--turn-foreground);
+  --color-turn-50: var(--turn-50);
+  --color-turn-700: var(--turn-700);
+  --color-chart-bar: var(--chart-bar);
   --color-background: var(--background);
   --color-subtle: var(--subtle);
   --color-card: var(--card);
@@ -215,32 +249,32 @@
   --color-toast-foreground: var(--toast-fg);
   --color-overlay: var(--overlay);
 
-  --font-sans:
-    "GitLab Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans", Ubuntu,
-    sans-serif;
-  --font-mono: "GitLab Mono", "JetBrains Mono", Menlo, "DejaVu Sans Mono", Consolas, monospace;
+  --font-sans: "Onest", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-mono:
+    ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, "DejaVu Sans Mono", monospace;
 
-  /* Pajamas type scale: 14px body; 12px metadata; 16px h4 / modal titles; 24px page title. */
-  --text-xs: 0.75rem;
-  --text-xs--line-height: 1rem;
-  --text-sm: 0.875rem;
-  --text-sm--line-height: 1.25rem;
-  --text-base: 1rem;
+  /* 15px body, 13px metadata, 17px card titles, 27px figures, 29px page title. */
+  --text-xs: 0.8125rem;
+  --text-xs--line-height: 1.125rem;
+  --text-sm: 0.9375rem;
+  --text-sm--line-height: 1.375rem;
+  --text-base: 1.0625rem;
   --text-base--line-height: 1.5rem;
-  --text-lg: 1.125rem;
-  --text-lg--line-height: 1.5rem;
-  --text-xl: 1.3125rem;
-  --text-xl--line-height: 1.75rem;
-  --text-2xl: 1.5rem;
-  --text-2xl--line-height: 2rem;
+  --text-lg: 1.25rem;
+  --text-lg--line-height: 1.625rem;
+  --text-xl: 1.6875rem;
+  --text-xl--line-height: 2.125rem;
+  --text-2xl: 1.8125rem;
+  --text-2xl--line-height: 2.125rem;
 
-  /* 4px chips, 8px controls/buttons/alerts/dropdowns, 12px cards, 16px modals. */
-  --radius-sm: 0.25rem;
-  --radius-md: 0.5rem;
-  --radius-lg: 0.75rem;
-  --radius-xl: 1rem;
+  /* 6px chips, 10px controls, 14px cards, 22px dialogs. */
+  --radius-sm: 0.375rem;
+  --radius-md: 0.625rem;
+  --radius-lg: 0.875rem;
+  --radius-xl: 1.375rem;
 
   --shadow-overlay: var(--shadow-overlay);
+  --shadow-raised: var(--shadow-raised);
 
   --spacing-control: var(--control-h);
   --spacing-control-sm: var(--control-h-sm);
@@ -250,8 +284,10 @@
 
 @layer base {
   html {
-    background: var(--subtle);
+    background: var(--ground);
     color: var(--foreground);
+    accent-color: var(--primary);
+    caret-color: var(--accent-600);
     font-family: var(--font-sans);
     font-size: 100%;
     -webkit-font-smoothing: antialiased;
@@ -260,7 +296,12 @@
 
   body {
     font-size: var(--text-sm);
-    line-height: 1.25rem;
+    line-height: var(--text-sm--line-height);
+  }
+
+  ::selection {
+    background: var(--accent-100);
+    color: var(--heading);
   }
 
   h1,
@@ -271,8 +312,8 @@
   }
 
   :focus-visible {
-    outline: 2px solid var(--ring);
-    outline-offset: 1px;
+    outline: 3px solid var(--ring);
+    outline-offset: 2px;
   }
 
   /* The one place !important is right: user preference beats every component transition. */
@@ -292,15 +333,15 @@
   }
 }
 
-/* Numbers that line up in columns (prices, counts, dates). Pajamas keeps them in the text face. */
+/* Numbers that line up in columns (prices, counts, dates). */
 @utility figures {
   font-variant-numeric: tabular-nums;
 }
 
 /* Small group label (sidebar sections, stat captions). */
 @utility col-label {
-  font-size: 0.75rem;
-  line-height: 1rem;
+  font-size: 0.8125rem;
+  line-height: 1.125rem;
   font-weight: 600;
   color: var(--muted-foreground);
 }

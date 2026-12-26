@@ -2,10 +2,10 @@ import { SegmentedControl as KSegmented } from "@kobalte/core/segmented-control"
 import { For, type JSX, Show } from "solid-js";
 import { Icon, type IconName } from "./icon.tsx";
 
-/** Pajamas link: blue and underlined (axe link-in-text-block: colour alone is not enough). */
+/** Links: blue and underlined (axe link-in-text-block: colour alone is not enough). */
 export const linkClass = "text-accent-700 underline underline-offset-2 hover:decoration-2";
 
-/** Page title row: h1, optional description, actions on the right (Pajamas page heading). */
+/** Page title row: h1, optional description, actions on the right. */
 export function PageHeading(props: {
   title: string;
   description?: JSX.Element;
@@ -14,10 +14,10 @@ export function PageHeading(props: {
   before?: JSX.Element;
 }) {
   return (
-    <header class="mb-4 flex flex-wrap items-start justify-between gap-x-4 gap-y-3 pt-2">
+    <header class="mb-5 flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
       <div class="flex min-w-0 flex-col gap-1">
         {props.before}
-        <h1 class="text-2xl font-semibold tracking-tight text-heading">{props.title}</h1>
+        <h1 class="text-2xl font-bold tracking-tight text-balance text-heading">{props.title}</h1>
         <Show when={props.description}>
           <p class="max-w-3xl text-sm text-muted-foreground">{props.description}</p>
         </Show>
@@ -32,7 +32,7 @@ export function PageHeading(props: {
 export interface CardProps {
   /** Heading text (rendered as h2). */
   title?: JSX.Element;
-  /** Item count shown after the title (Pajamas CRUD component). */
+  /** Item count shown after the title. */
   count?: number;
   countIcon?: IconName;
   description?: JSX.Element;
@@ -53,10 +53,7 @@ export interface CardProps {
   "aria-label"?: string;
 }
 
-/**
- * Pajamas card / CRUD component: a bordered box with a subtle header (title, count, actions),
- * a white body and an optional footer.
- */
+/** A white box with a title, count and actions, a body and an optional footer. */
 export function Card(props: CardProps) {
   const hasHeader = () => props.title !== undefined || props.actions !== undefined;
   return (
@@ -64,14 +61,14 @@ export function Card(props: CardProps) {
       id={props.id}
       aria-labelledby={props.labelledBy}
       aria-label={props["aria-label"]}
-      class={`flex min-w-0 flex-col overflow-hidden rounded-lg border border-border bg-subtle ${props.class ?? ""}`}
+      class={`flex min-w-0 flex-col overflow-hidden rounded-lg border border-border bg-background ${props.class ?? ""}`}
     >
       <Show when={hasHeader()}>
-        <div class="flex min-h-12 flex-wrap items-center justify-between gap-x-3 gap-y-2 px-4 py-2.5">
+        <div class="flex min-h-14 flex-wrap items-center justify-between gap-x-3 gap-y-2 px-4 py-3 sm:px-5">
           <div class="flex min-w-0 flex-col gap-0.5">
             <div class="flex items-center gap-3">
               <Show when={props.title !== undefined}>
-                <h2 id={props.labelledBy} class="text-sm font-semibold text-heading">
+                <h2 id={props.labelledBy} class="text-base font-semibold text-heading">
                   {props.title}
                 </h2>
               </Show>
@@ -92,17 +89,18 @@ export function Card(props: CardProps) {
         </div>
       </Show>
       <div
-        class="flex-1 bg-background"
+        class="flex-1"
         classList={{
-          "p-4": props.padding !== "none",
-          "border-t border-border": hasHeader(),
+          "px-4 pb-4 sm:px-5 sm:pb-5": props.padding !== "none",
+          "pt-4 sm:pt-5": props.padding !== "none" && !hasHeader(),
+          "border-t border-border": props.padding === "none" && hasHeader(),
           "border-b border-border": props.footer !== undefined,
         }}
       >
         {props.children}
       </div>
       <Show when={props.footer}>
-        <div class="flex flex-wrap items-center gap-2 px-4 py-3">{props.footer}</div>
+        <div class="flex flex-wrap items-center gap-2 px-4 py-3 sm:px-5">{props.footer}</div>
       </Show>
     </section>
   );
@@ -114,24 +112,20 @@ export interface BreadcrumbItem {
 }
 
 /**
- * Pajamas breadcrumb. Items with `href` are plain links (the router intercepts them); a last item
+ * The way to this page. Items with `href` are plain links (the router intercepts them); a last item
  * without `href` is the current page.
  */
 export function Breadcrumb(props: { label: string; items: readonly BreadcrumbItem[] }) {
   return (
     <nav aria-label={props.label} class="min-w-0">
-      <ol class="flex min-w-0 items-center gap-1 text-sm">
+      <ol class="flex min-w-0 items-center gap-1.5 text-xs">
         <For each={props.items}>
           {(item, i) => {
             const last = () => i() === props.items.length - 1;
             return (
-              // Small screens show only the current page.
-              <li
-                class="min-w-0 items-center gap-1"
-                classList={{ flex: last(), "hidden sm:flex": !last() }}
-              >
+              <li class="flex min-w-0 items-center gap-1.5">
                 <Show when={i() > 0}>
-                  <span aria-hidden="true" class="text-faint-foreground max-sm:hidden">
+                  <span aria-hidden="true" class="text-faint-foreground">
                     /
                   </span>
                 </Show>
@@ -140,7 +134,7 @@ export function Breadcrumb(props: { label: string; items: readonly BreadcrumbIte
                   fallback={
                     <span
                       class="truncate"
-                      classList={{ "text-heading": last(), "text-muted-foreground": !last() }}
+                      classList={{ "text-foreground": last(), "text-muted-foreground": !last() }}
                       aria-current={last() ? "page" : undefined}
                     >
                       {item.label}
@@ -173,7 +167,7 @@ const avatarHues = [
 
 const avatarSizes = { 16: "size-4 text-[0.5rem]", 24: "size-6 text-xs", 32: "size-8 text-sm" };
 
-/** Pajamas avatar: image, or the first letter on a hue derived from the name. Decorative. */
+/** Image, or the first letter on a hue derived from the name. Decorative. */
 export function Avatar(props: {
   name: string;
   src?: string;
@@ -205,7 +199,7 @@ export function Avatar(props: {
 }
 
 /**
- * Pajamas collapse: native disclosure (details/summary) with a chevron. `open` sets the state
+ * Native disclosure (details/summary) with a chevron. `open` sets the state
  * (controlled when paired with `onToggle`); `onToggle` reports every open/close, e.g. to load
  * the body lazily.
  */
@@ -222,14 +216,14 @@ export function Collapse(props: {
       onToggle={(e) => props.onToggle?.(e.currentTarget.open)}
       class={`group ${props.class ?? ""}`}
     >
-      <summary class="flex min-h-control cursor-pointer list-none items-center gap-1 rounded-md text-sm font-semibold text-heading [&::-webkit-details-marker]:hidden">
+      <summary class="flex min-h-control cursor-pointer list-none items-center gap-1.5 rounded-md text-sm font-semibold text-heading [&::-webkit-details-marker]:hidden">
         <Icon
           name="chevron-right"
           class="text-muted-foreground transition-transform group-open:rotate-90"
         />
         {props.summary}
       </summary>
-      <div class="pt-2 pl-5">{props.children}</div>
+      <div class="pt-2 pl-6">{props.children}</div>
     </details>
   );
 }
@@ -240,7 +234,7 @@ export interface SegmentOption {
   disabled?: boolean;
 }
 
-/** Pajamas segmented control: pick one of 2-5 views/filters (a radio group underneath). */
+/** Pick one of 2-5 views/filters (a radio group underneath). */
 export function SegmentedControl(props: {
   label: string;
   options: readonly SegmentOption[];
@@ -260,16 +254,16 @@ export function SegmentedControl(props: {
       </KSegmented.Label>
       <div
         role="presentation"
-        class="inline-flex w-fit rounded-md border border-border-strong p-0.5"
+        class="inline-flex w-fit max-w-full flex-wrap rounded-md bg-track p-1"
       >
         <For each={props.options}>
           {(o) => (
             <KSegmented.Item value={o.value} disabled={o.disabled} class="relative">
               <KSegmented.ItemInput class="peer" />
               <KSegmented.ItemLabel
-                class="flex h-7 cursor-pointer items-center rounded-sm px-3 text-sm text-foreground hover:bg-muted
-                  peer-focus-visible:outline-2 peer-focus-visible:outline-ring data-[checked]:bg-primary
-                  data-[checked]:text-primary-foreground data-[disabled]:cursor-not-allowed data-[disabled]:text-faint-foreground"
+                class="flex h-[calc(var(--control-h)-0.5rem)] cursor-pointer items-center rounded-sm px-3 text-sm font-semibold text-muted-foreground hover:text-foreground
+                  peer-focus-visible:outline-3 peer-focus-visible:outline-ring data-[checked]:bg-nav-current
+                  data-[checked]:text-heading data-[checked]:shadow-raised data-[disabled]:cursor-not-allowed data-[disabled]:text-faint-foreground"
               >
                 {o.label}
               </KSegmented.ItemLabel>

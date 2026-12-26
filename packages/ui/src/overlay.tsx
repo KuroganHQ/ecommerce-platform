@@ -41,7 +41,7 @@ export interface DialogProps {
   returnFocus?: ReturnFocus;
 }
 
-/** Pajamas modal: focus trap, Escape closes, labelled by its title (Kobalte Dialog). */
+/** Modal: focus trap, Escape closes, labelled by its title (Kobalte Dialog). */
 export function Dialog(props: DialogProps) {
   return (
     <KDialog open={props.open} onOpenChange={props.onOpenChange}>
@@ -63,9 +63,11 @@ export function Dialog(props: DialogProps) {
               "max-h-[calc(100dvh-2rem)]": !!props.footer,
             }}
           >
-            <div class={props.hideTitle ? "sr-only" : "flex items-start gap-2 px-4 pt-4 pb-2"}>
-              <div class="flex min-w-0 flex-1 flex-col gap-1 pt-1">
-                <KDialog.Title class="text-base font-semibold text-heading">
+            <div
+              class={props.hideTitle ? "sr-only" : "flex items-start gap-3 px-5 pt-5 pb-3 sm:px-6"}
+            >
+              <div class="flex min-w-0 flex-1 flex-col gap-1.5 pt-1">
+                <KDialog.Title class="text-lg font-bold tracking-tight text-heading">
                   {props.title}
                 </KDialog.Title>
                 <Show when={props.description}>
@@ -85,14 +87,16 @@ export function Dialog(props: DialogProps) {
             </div>
             <div classList={{ "relative min-h-0 overflow-y-auto": !!props.footer }}>
               <div
-                class="flex flex-col gap-4 px-4 py-2 empty:hidden"
-                classList={{ "pb-4": !props.footer }}
+                class="flex flex-col gap-4 px-5 py-2 empty:hidden sm:px-6"
+                classList={{ "pb-5 sm:pb-6": !props.footer }}
               >
                 {props.children}
               </div>
             </div>
             <Show when={props.footer}>
-              <div class="flex flex-wrap justify-end gap-2 px-4 pt-2 pb-4">{props.footer}</div>
+              <div class="flex flex-wrap justify-end gap-2 px-5 pt-3 pb-5 sm:px-6">
+                {props.footer}
+              </div>
             </Show>
           </KDialog.Content>
         </div>
@@ -154,17 +158,17 @@ export interface DrawerProps {
   children: JSX.Element;
 }
 
-/** Pajamas drawer: a modal side panel for secondary content or small-screen navigation. */
+/** A modal side panel for secondary content or small-screen navigation. */
 export function Drawer(props: DrawerProps) {
   return (
     <KDialog open={props.open} onOpenChange={props.onOpenChange}>
       <KDialog.Portal>
         <KDialog.Overlay class="fixed inset-0 z-40 bg-overlay" />
         <KDialog.Content
-          class="fixed inset-y-0 z-50 flex w-sidebar max-w-[calc(100vw-3rem)] flex-col bg-subtle shadow-overlay outline-none"
+          class="fixed inset-y-0 z-50 flex w-80 max-w-[calc(100vw-3rem)] flex-col bg-ground shadow-overlay outline-none"
           classList={{ "left-0": props.side !== "right", "right-0": props.side === "right" }}
         >
-          <div class="flex items-center justify-between gap-2 px-3 pt-2">
+          <div class="flex items-center justify-between gap-2 px-3 pt-3">
             <KDialog.Title
               class={props.hideTitle ? "sr-only" : "text-base font-semibold text-heading"}
             >
@@ -194,14 +198,14 @@ export function ToastRegion(props: { label?: string }) {
       <Toast.Region aria-label={props.label}>
         <Toast.List
           as="div"
-          class="fixed bottom-4 left-4 z-[60] flex w-96 max-w-[calc(100vw-2rem)] flex-col gap-2 outline-none"
+          class="fixed bottom-[calc(var(--bottom-bar,0px)+1rem)] left-4 z-[60] flex w-96 max-w-[calc(100vw-2rem)] flex-col gap-2 outline-none"
         />
       </Toast.Region>
     </Portal>
   );
 }
 
-/** Pajamas toast (dark, bottom-left); errors stay until dismissed, everything else for 5 s. */
+/** Toast (bottom-left); errors stay until dismissed, everything else for 5 s. */
 export function showToast(opts: {
   title: string;
   description?: string;
@@ -217,17 +221,17 @@ export function showToast(opts: {
       priority={tone === "error" ? "high" : "low"}
       persistent={tone === "error"}
       duration={5000}
-      class="flex items-start gap-3 rounded-md bg-toast py-3 pr-2 pl-4 text-toast-foreground shadow-overlay"
+      class="flex items-start gap-3 rounded-lg bg-toast py-3 pr-2 pl-4 text-toast-foreground shadow-overlay"
     >
       <Show when={icon}>{(i) => <Icon name={i().name} class={`mt-0.5 ${i().class}`} />}</Show>
       <div class="flex min-w-0 flex-1 flex-col gap-0.5 py-0.5">
-        <Toast.Title class="text-sm">{opts.title}</Toast.Title>
+        <Toast.Title class="text-sm font-semibold">{opts.title}</Toast.Title>
         <Show when={opts.description}>
           <Toast.Description class="text-sm opacity-80">{opts.description}</Toast.Description>
         </Show>
       </div>
       <Toast.CloseButton
-        class="grid size-control-sm shrink-0 place-items-center rounded-sm hover:bg-white/15"
+        class="grid size-control-sm shrink-0 place-items-center rounded-md hover:bg-current/15"
         aria-label={opts.closeLabel}
       >
         <Icon name="close" />
@@ -239,7 +243,7 @@ export function showToast(opts: {
 export interface TabItem {
   value: string;
   label: JSX.Element;
-  /** Pajamas tab counter badge. */
+  /** Counter after the label. */
   count?: number;
   content: () => JSX.Element;
 }
@@ -253,20 +257,17 @@ export function Tabs(props: {
 }) {
   return (
     <KTabs value={props.value} onChange={props.onChange} class="flex flex-col gap-4">
-      <KTabs.List aria-label={props.label} class="relative flex flex-wrap border-b border-border">
+      <KTabs.List aria-label={props.label} class="relative flex flex-wrap gap-1.5">
         <For each={props.items}>
           {(item) => (
             <KTabs.Trigger
               value={item.value}
-              class="-mb-px inline-flex h-10 shrink-0 items-center gap-2 border-b-2 border-transparent px-3 text-sm text-muted-foreground
-                hover:border-border-strong hover:text-foreground data-[selected]:border-primary data-[selected]:font-semibold
-                data-[selected]:text-heading"
+              class="group inline-flex h-control shrink-0 items-center gap-1.5 rounded-full px-3.5 text-sm font-semibold text-muted-foreground
+                not-data-[selected]:hover:bg-muted not-data-[selected]:hover:text-foreground data-[selected]:bg-heading data-[selected]:text-ground"
             >
               {item.label}
               <Show when={item.count !== undefined}>
-                <span class="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-neutral-50 px-1.5 text-xs font-normal text-muted-foreground">
-                  {item.count}
-                </span>
+                <span class="figures font-medium">{item.count}</span>
               </Show>
             </KTabs.Trigger>
           )}
@@ -291,12 +292,12 @@ export interface MenuItem {
 }
 
 export const menuPanelClass =
-  "z-50 min-w-48 max-w-80 rounded-md border border-border-strong bg-card p-1 shadow-overlay outline-none";
+  "z-50 min-w-48 max-w-80 rounded-lg border border-border bg-card p-1.5 shadow-overlay outline-none";
 export const menuItemClass =
-  "flex min-h-control cursor-default items-center gap-2 rounded-sm px-2 text-sm text-foreground outline-none " +
+  "flex min-h-control cursor-default items-center gap-2.5 rounded-sm px-2.5 text-sm font-medium text-foreground outline-none " +
   "data-[highlighted]:bg-muted data-[disabled]:text-faint-foreground";
 
-/** Pajamas disclosure dropdown: a button that opens a menu of actions (arrows, typeahead, Escape). */
+/** A button that opens a menu of actions (arrows, typeahead, Escape). */
 export function Menu(props: {
   trigger: JSX.Element;
   triggerLabel: string;
@@ -312,7 +313,7 @@ export function Menu(props: {
         aria-label={props.triggerLabel}
         class={
           props.triggerClass ??
-          "inline-flex h-control max-w-full items-center gap-2 rounded-md px-2 text-sm text-foreground hover:bg-muted"
+          "inline-flex h-control max-w-full items-center gap-2 rounded-md px-2.5 text-sm font-semibold text-foreground hover:bg-muted"
         }
       >
         {props.trigger}
@@ -323,14 +324,14 @@ export function Menu(props: {
           onCloseAutoFocus={focusOnClose(props.returnFocus)}
         >
           <Show when={props.header}>
-            <div class="px-2 py-2 text-sm text-muted-foreground">{props.header}</div>
-            <DropdownMenu.Separator class="-mx-1 my-1 border-border" />
+            <div class="px-2.5 py-2 text-sm text-muted-foreground">{props.header}</div>
+            <DropdownMenu.Separator class="-mx-1.5 my-1.5 border-border" />
           </Show>
           <For each={props.items}>
             {(item) => (
               <>
                 <Show when={item.separatorBefore}>
-                  <DropdownMenu.Separator class="-mx-1 my-1 border-border" />
+                  <DropdownMenu.Separator class="-mx-1.5 my-1.5 border-border" />
                 </Show>
                 <DropdownMenu.Item
                   disabled={item.disabled}
@@ -351,7 +352,7 @@ export function Menu(props: {
   );
 }
 
-/** A button with a Pajamas tooltip (hover and keyboard focus); mostly for icon-only buttons. */
+/** A button with a tooltip (hover and keyboard focus); mostly for icon-only buttons. */
 export function TooltipButton(
   props: Omit<ButtonProps, "type"> & {
     tooltip: string;
@@ -363,7 +364,7 @@ export function TooltipButton(
     <KTooltip placement={local.placement ?? "bottom"} openDelay={300} gutter={6}>
       <KTooltip.Trigger as={Button} {...rest} />
       <KTooltip.Portal>
-        <KTooltip.Content class="z-[70] max-w-64 rounded-md bg-toast px-2 py-1 text-xs text-toast-foreground">
+        <KTooltip.Content class="z-[70] max-w-64 rounded-sm bg-toast px-2.5 py-1.5 text-xs text-toast-foreground">
           {local.tooltip}
         </KTooltip.Content>
       </KTooltip.Portal>
