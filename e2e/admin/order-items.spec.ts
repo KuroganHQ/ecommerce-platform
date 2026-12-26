@@ -1814,3 +1814,166 @@ test("New order: customer details that arrived while it was refused are filled i
   await expect(page.getByLabel("Email", { exact: true })).toHaveValue("typed@example.test");
   await expect(page.getByLabel("Street", { exact: true })).toHaveValue("Dlouhá 12");
 });
+
+type Refunding = Answer | "lost";
+
+const refundPlan = {
+  lines: [{ kind: "goods", name: "Shirt", quantity: 1, amount: money(10_000) }],
+  amount: money(10_000),
+  limited_from: null,
+  full: false,
+};
+const refundOutcome = (status: string, provider_ref: string | null) => ({
+  refund: {
+    id: "r1",
+    order_id: "o1",
+    attempt_id: "a1",
+    amount_minor: 10_000,
+    currency: "CZK",
+    status,
+    provider_ref,
+  },
+  credit_note_id: provider_ref && "n1",
+  plan: refundPlan,
+});
+const unconfirmed = refundOutcome("pending", null);
+
+async function answersRefunds(page: Page, path: string, answers: Refunding[]) {
+  const posts: { key?: string; body: unknown }[] = [];
+  await page.route(`**/admin/v1/${path}`, async (route) => {
+    const request = route.request();
+    if (request.method() !== "POST") return route.fallback();
+    posts.push({ key: request.headers()["idempotency-key"], body: request.postDataJSON() });
+    const answer = answers.shift();
+    if (!answer || answer === "lost") return route.abort();
+    const headers = { "access-control-allow-origin": new URL(page.url()).origin };
+    return route.fulfill({ ...answer, headers });
+  });
+  return posts;
+}
+
+async function refundsAShirt(page: Page, answers: Refunding[], lang = "en") {
+  const server = await open(page, { at: "/orders", lang });
+  server.order.more = { actions: { refund: true } };
+  await answersRefunds(
+    page,
+    "orders/o1/refunds/preview",
+    Array.from({ length: 9 }, () => ({ status: 200, json: refundPlan })),
+  );
+  const posts = await answersRefunds(page, "orders/o1/refunds", answers);
+  await follow(page, "/orders/o1");
+  const [more, name] = {
+    cs: ["Další akce", "Vrátit platbu"],
+    sk: ["Ďalšie akcie", "Vrátiť platbu"],
+  }[lang] ?? ["More actions", "Refund"];
+  await page.getByRole("button", { name: more }).click();
+  await page.getByRole("menuitem", { name, exact: true }).click();
+  const asked = page.getByRole("dialog");
+  await asked.getByLabel(/^Shirt/).fill("1");
+  const send = asked.getByRole("button", { name, exact: true });
+  await send.click();
+  return { asked, posts, send };
+}
+
+for (const [lang, recorded, check] of [
+  ["cs", "zaznamenáno", "Zjistit stav"],
+  ["sk", "zaznamenané", "Zistiť stav"],
+  ["en", "is recorded", "Check the status"],
+] as const)
+  test(`a refund the provider has not confirmed says so and offers no second press in ${lang}`, async ({
+    page,
+  }) => {
+    const { asked, posts, send } = await refundsAShirt(
+      page,
+      [{ status: 201, json: unconfirmed }],
+      lang,
+    );
+    await expect(asked.getByRole("status")).toContainText(recorded);
+    await expect(asked.getByRole("status")).toContainText(/100/);
+    await expect(asked.getByRole("status")).toContainText(check);
+    await expect(send).toHaveCount(0);
+    await expect(asked.locator("form")).toHaveCount(0);
+    expect(posts).toHaveLength(1);
+    await expectAccessible(page, "an unconfirmed refund");
+  });
+
+test("without an answer the refund form is locked, and trying again asks about the same refund", async ({
+  page,
+}) => {
+  const { asked, posts } = await refundsAShirt(page, [
+    "lost",
+    problem(429, "rate_limited"),
+    problem(503, "service_unavailable"),
+    { status: 201, json: refundOutcome("succeeded", "p1") },
+  ]);
+  const again = asked.getByRole("button", { name: "Try again" });
+  for (const sent of [1, 2, 3]) {
+    await expect.poll(() => posts.length).toBe(sent);
+    await expect(asked.getByRole("alert")).toContainText("the money goes back only once");
+    await expect(asked.getByLabel(/^Shirt/)).toBeDisabled();
+    await expect(asked.getByRole("button", { name: "Refund", exact: true })).toHaveCount(0);
+    if (sent === 1) await expectAccessible(page, "a refund without an answer");
+    await again.click();
+  }
+  await expect(asked.getByRole("status")).toContainText("Refund submitted");
+  await expect(again).toHaveCount(0);
+  expect(posts).toHaveLength(4);
+  expect(posts[0]?.key).toBeTruthy();
+  for (const post of posts) expect(post).toEqual(posts[0]);
+});
+
+test("after a clear no the next press is a new refund", async ({ page }) => {
+  const { asked, posts, send } = await refundsAShirt(page, [
+    problem(409, "refund_rejected"),
+    "lost",
+    problem(409, "refund_rejected"),
+    { status: 201, json: refundOutcome("succeeded", "p1") },
+  ]);
+  await expect(asked.getByRole("alert")).toContainText("rejected the refund");
+  await expect(asked.getByLabel(/^Shirt/)).toBeEnabled();
+  await send.click();
+  await asked.getByRole("button", { name: "Try again" }).click();
+  await expect(asked.getByRole("alert")).toContainText("rejected the refund");
+  await expect(asked.getByLabel(/^Shirt/)).toBeEnabled();
+  await send.click();
+  await expect(asked.getByRole("status")).toContainText("Refund submitted");
+  const [refused, lost, answered, made] = posts.map((post) => post.key);
+  expect(new Set([refused, lost, made]).size).toBe(3);
+  expect(answered).toBe(lost);
+});
+
+test("a cancelled order and a return say that their refund is not confirmed yet", async ({
+  page,
+}) => {
+  const server = await open(page, { at: "/orders" });
+  const at = "2026-12-23T10:00:00Z";
+  server.order.more = {
+    actions: { cancel: true },
+    withdrawals: [
+      {
+        ...{ id: "w1", order_id: "o1", order_number: "1001", email: "jana@example.test" },
+        ...{ status: "open", refund: "due", channel: "web", declaration: "x", late: false },
+        ...{ refunded_elsewhere: 0, refund_on_its_way: 0, refund_failed: 0 },
+        ...{ owed: true, overdue: false, amount: money(10_000) },
+        ...{ declared_at: at, refund_due_at: at, goods_received_at: at },
+        lines: [],
+      },
+    ],
+  };
+  await answersRefunds(page, "withdrawals/w1/refund", [{ status: 201, json: unconfirmed }]);
+  await answersRefunds(page, "orders/o1/cancel", [{ status: 200, json: { refund: unconfirmed } }]);
+  await follow(page, "/orders/o1");
+  const asked = page.getByRole("dialog");
+  const main = page.getByRole("main");
+  await main
+    .getByRole("button", { name: /^Refund/ })
+    .first()
+    .click();
+  await asked.getByRole("button", { name: /^Refund/ }).click();
+  await expect(asked).toHaveCount(0);
+  await expect(page.getByText(/is recorded.*has not confirmed it yet/)).toBeVisible();
+  await page.getByRole("button", { name: "More actions", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Cancel order" }).click();
+  await asked.getByRole("button", { name: "Cancel order" }).click();
+  await expect(main.getByText(/is recorded.*has not confirmed it yet/)).toBeVisible();
+});

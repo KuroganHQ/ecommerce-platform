@@ -157,3 +157,17 @@ test("a bank payment is returned at once, a card first only whole and one at a t
   const list = (await call("GET", `/payments/${card.id}/refunds`)).json as unknown as Payment[];
   expect(list.map((r) => r.state)).toEqual(["SUCCESS", "FAILED"]);
 });
+
+test("the answer to a refund is lost once, the refund is made", async () => {
+  const { call, start, page, happens } = await gopay();
+  const { id } = await start();
+  await page(id, "card");
+  await happens(id, "processed");
+  await happens(id, "loses-answer");
+  const refund = () => call("POST", `/payments/${id}/refunds`, { amount: 900 });
+  expect((await refund()).status).toBe(500);
+  const made = await call("GET", `/payments/${id}/refunds`);
+  expect(made.json).toMatchObject([{ state: "REQUESTED", amount: 900 }]);
+  await happens(id, "refund-succeeds");
+  expect((await refund()).status).toBe(201);
+});

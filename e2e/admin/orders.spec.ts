@@ -846,7 +846,7 @@ test("an open return is named in the lists, with how late its refund is", async 
   await expect(rows().first()).toContainText("Refund 2 days overdue");
   await expect(rows().nth(1)).toContainText("Open withdrawal");
   await expect(rows().first()).toContainText(
-    /Paid(Bank transfer|Cash on delivery|Online payment|Test payment)/,
+    /Paid(Bank transfer|Cash on delivery|Online payment|Test payment|GoPay)/,
   );
   expect(await tooWide(page)).toEqual([]);
   await expectAccessible(page, "orders with returns on a phone");

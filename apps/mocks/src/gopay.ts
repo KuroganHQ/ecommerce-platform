@@ -36,6 +36,7 @@ interface Payment {
   since: number;
   /** A card payment can be returned in part only after the acquirer has processed it. */
   processed: boolean;
+  losesAnswer: boolean;
   refunds: Refund[];
 }
 interface PaymentRequest {
@@ -91,6 +92,7 @@ export function gopayRoutes(app: Hono) {
       way: "untouched",
       since: Date.now(),
       processed: false,
+      losesAnswer: false,
       refunds: [],
     });
     return c.json(details(id), 201);
@@ -130,6 +132,10 @@ export function gopayRoutes(app: Hono) {
     };
     payment.refunds.push(refund);
     if (!byCard) await afterRefund(c.req.param("id"), payment);
+    if (payment.losesAnswer) {
+      payment.losesAnswer = false;
+      return refused(c, 500);
+    }
     return c.json(refund, 201);
   });
 
@@ -169,6 +175,7 @@ export function gopayRoutes(app: Hono) {
     const open = payment.refunds.find((refund) => refund.state === "REQUESTED");
     if (does === "arrives") await becomes(id, payment, "PAID");
     else if (does === "processed") payment.processed = true;
+    else if (does === "loses-answer") payment.losesAnswer = true;
     else if (does === "refund-succeeds" && open) {
       Object.assign(open, { state: "SUCCESS", updated_at: new Date().toISOString() });
       await afterRefund(id, payment);

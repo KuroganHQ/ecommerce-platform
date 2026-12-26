@@ -1041,7 +1041,7 @@ async fn a_refund_accepted_only_after_dispatch_is_credited_once(db: PgPool) {
     let sold = c.sell(Some(slovak_company())).await;
     sold.paid_by_card().await;
     let (status, _) = sold.staff_refunds_one().await;
-    assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE);
+    assert_eq!(status, StatusCode::CREATED);
     assert_eq!(sold.dispatched_and_invoiced().await, EXEMPT);
     card.answers("succeeded");
     sold.refund_job_runs().await;
@@ -1087,7 +1087,7 @@ async fn a_refund_accepted_while_the_invoice_waits_for_a_rate_is_left_out_of_it(
     let sold = c.sell(Some(slovak_company())).await;
     sold.paid_by_card().await;
     let (status, _) = sold.staff_refunds_one().await;
-    assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE);
+    assert_eq!(status, StatusCode::CREATED);
     sold.dispatch().await;
     card.answers("succeeded");
     sold.refund_job_runs().await;

@@ -13,7 +13,7 @@ use crate::common::*;
 use crate::order_edits::{Ctx, last_attempt, setup_shop};
 use crate::payment_deadline::PAYU_ACCOUNT;
 use crate::payment_providers::{
-    ACCEPTED, CONFLICT, DONE, NOTHING, News, REFUSED, SILENT, StandIn, payment,
+    ACCEPTED, CONFLICT, DONE, NOTHING, News, REFUSED, StandIn, payment,
 };
 use crate::payu_payments::{KEY, account};
 
@@ -155,7 +155,7 @@ async fn a_repeat_after_a_no_has_its_own_number_and_after_no_answer_the_same(db:
     let silent = c.sell("payu").await;
     PAYU.answers_refunds_with(&c, NOTHING);
     let (status, waiting) = c.return_shipping(silent).await;
-    assert_eq!(status, SILENT);
+    assert_eq!(status, StatusCode::CREATED);
     assert!(c.job(waiting).await.is_err());
     *c.payu.refunds_are.lock().unwrap() = "takes it silently";
     assert!(c.job(waiting).await.is_err());
@@ -249,7 +249,7 @@ async fn old_payments_are_refunded_while_no_new_one_can_start(db: PgPool) {
     });
     PAYU.answers_refunds_with(&c, NOTHING);
     let (status, refund) = c.return_shipping(id).await;
-    assert_eq!(status, SILENT);
+    assert_eq!(status, StatusCode::CREATED);
     PAYU.answers_refunds_with(&c, DONE);
     c.job(refund).await.unwrap();
     assert_eq!(c.paid_back(id).await, [7_900]);
@@ -277,7 +277,7 @@ async fn a_refund_waits_for_its_account_to_be_entered_again(db: PgPool) {
     let sold = c.sell("payu").await;
     assert_eq!(c.removes_payu().await.0, StatusCode::NO_CONTENT);
     let (status, refund) = c.return_shipping(id).await;
-    assert_eq!(status, SILENT);
+    assert_eq!(status, StatusCode::CREATED);
     let enters = async |settings: Value| {
         let call = Call::put(PAYU_ACCOUNT, json!({ "settings": settings }));
         c.pay.admin(call, &c.pay.owner).await

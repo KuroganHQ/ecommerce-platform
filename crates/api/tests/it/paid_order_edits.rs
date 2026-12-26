@@ -13,10 +13,14 @@ use crate::paypal_stand_in::Capture;
 
 impl Ctx {
     pub(crate) async fn sell(&self, method: &str) -> Uuid {
+        self.sell_with(method, self.one_more()).await
+    }
+
+    pub(crate) async fn sell_with(&self, method: &str, more: Value) -> Uuid {
         *self.stripe.refunds_are.lock().unwrap() = "succeeded";
         let placed = self.place(method).await;
         let id = placed.id;
-        self.change(id, self.one_more()).await;
+        self.change(id, more).await;
         self.pay(&placed).await;
         assert!(matches!(self.issue(id).await, Issued::New(_)));
         id
