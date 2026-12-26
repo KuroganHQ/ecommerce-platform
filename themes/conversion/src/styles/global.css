@@ -398,6 +398,22 @@
   }
 }
 
+@utility mark {
+  border-radius: var(--badge-radius, 9999px);
+}
+
+@utility panel-heading {
+  display: grid;
+  grid-template-columns: var(--heading-columns, 1fr auto);
+  align-items: end;
+  justify-items: var(--heading-align, stretch);
+  column-gap: 1rem;
+  text-align: var(--heading-align, start);
+  @media (width < 22rem) {
+    grid-template-columns: 100%;
+  }
+}
+
 @utility trust-strip {
   background: var(--strip-ground, var(--color-muted));
   color: var(--strip-ink, var(--color-foreground));
