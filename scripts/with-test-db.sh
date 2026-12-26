@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# Runs a command against a Postgres of its own: `scripts/with-test-db.sh <command...>`.
 # `CREATE DATABASE` copies template1, so migrating template1 once gives every #[sqlx::test] a
 # migrated database.
 set -euo pipefail
