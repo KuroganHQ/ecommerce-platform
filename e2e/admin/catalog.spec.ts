@@ -230,7 +230,6 @@ test("sets up tax, a price list, variant prices, a sale, a coupon and stock", as
   await expect(page.getByText("Tax settings are not configured yet")).toBeHidden();
   await screenshot(page, "10-tax-settings");
 
-  // The Czech market came with its CZK price list.
   await openPage(page, "Discounts", "Price lists");
   await expect(page.getByRole("row", { name: /Ceník CZK/ })).toContainText("Česko");
   await expectAccessible(page, "price-lists");

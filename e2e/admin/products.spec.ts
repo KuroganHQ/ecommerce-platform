@@ -32,7 +32,7 @@ test.afterAll(async () => {
 });
 
 test("without a price list the form says where prices come from", async () => {
-  sql(`DELETE FROM price_lists WHERE name = 'Ceník CZK' AND tenant_id =
+  sql(`UPDATE markets SET price_list_id = NULL WHERE tenant_id =
     (SELECT id FROM platform.tenants WHERE slug = 'products-${run}')`);
   await page.goto("/products/new");
   await expect(page.getByRole("heading", { name: "New product" })).toBeVisible();
@@ -41,10 +41,13 @@ test("without a price list the form says where prices come from", async () => {
   await expect(page.getByLabel(/^Regular price/)).toHaveCount(0);
 
   const markets = await adminApi<{ items: { id: string }[] }>(page, "GET", "/markets");
-  await adminApi(page, "POST", "/price-lists", {
-    code: "retail",
-    name: "Retail",
-    currency: "CZK",
+  const lists = await adminApi<{ items: { id: string; name: string }[] }>(
+    page,
+    "GET",
+    "/price-lists",
+  );
+  await adminApi(page, "PUT", `/price-lists/${lists.items[0]?.id}`, {
+    name: lists.items[0]?.name,
     market_ids: markets.items.map((m) => m.id),
   });
   await adminApi(page, "POST", "/categories", {
