@@ -48,9 +48,7 @@ function price(p: Product): string {
   if (p.price_from == null || !p.currency) return t("prices.notSold");
   const amount = formatMoney(p.price_from, p.currency, locale());
   if (p.price_varies) return t("products.priceFrom", { price: amount });
-  return p.variant_count > 1 && p.priced_count === p.variant_count
-    ? t("products.priceEach", { price: amount })
-    : amount;
+  return amount;
 }
 
 const regularPrice = (p: Product) =>
