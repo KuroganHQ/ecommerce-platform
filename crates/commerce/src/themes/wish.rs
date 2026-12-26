@@ -281,25 +281,19 @@ fn in_quotes(wish: &str) -> impl Iterator<Item = &str> {
 }
 
 fn as_written<'a>(wish: &'a str, said: &str) -> Option<&'a str> {
-    let read = |text: &str| letters(text).into_iter().map(|l| l.0).collect::<String>();
-    if said.is_empty() {
-        return None;
-    }
-    let exact = wish.find(said).and_then(|at| wish.get(at..at + said.len()));
-    if in_quotes(wish).any(|text| text == said) {
-        return exact;
-    }
-    let quoted = in_quotes(wish).find(|text| read(text) == read(said));
-    match (quoted, exact) {
-        (Some(_), Some(_)) => return None,
-        (Some(text), None) | (None, Some(text)) => return Some(text),
-        (None, None) => {}
+    if let Some(quoted) = in_quotes(wish).find(|text| *text == said) {
+        return Some(quoted);
     }
     let (all, asked) = (letters(wish), letters(said));
-    let found = all
+    if asked.is_empty() {
+        return None;
+    }
+    let mut spellings = all
         .windows(asked.len())
-        .find(|part| part.iter().zip(&asked).all(|(a, b)| a.0 == b.0))?;
-    wish.get(found.first()?.1.start..found.last()?.1.end)
+        .filter(|part| part.iter().zip(&asked).all(|(a, b)| a.0 == b.0))
+        .filter_map(|part| wish.get(part.first()?.1.start..part.last()?.1.end));
+    let text = spellings.next()?;
+    spellings.all(|other| other == text).then_some(text)
 }
 
 async fn shows(storage: &Storage, live: &Live, tokens: &Value) -> bool {
