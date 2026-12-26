@@ -326,15 +326,37 @@ it("days left count calendar days", () => {
 });
 
 it.each([
-  ["none is open", false, null, undefined],
-  ["in time", true, "2026-12-23T19:00:00", { key: "open" }],
-  ["past the deadline the same day", true, "2026-12-23T17:00:00", { key: "late", days: 0 }],
-  ["past the deadline", true, "2026-12-21T17:00:00", { key: "late", days: 2 }],
-  ["no money is owed for it", true, null, { key: "open" }],
-] as const)("the return of an order in a list: %s", (_, open_return, return_due_at, said) => {
-  const now = new Date("2026-12-23T18:00:00");
-  expect(openReturn({ open_return, return_due_at }, now)).toEqual(said);
-});
+  ["none is open", false, false, null, undefined],
+  [
+    "the goods are on their way",
+    true,
+    false,
+    "2026-12-23T19:00:00",
+    { key: "open", tone: "neutral" },
+  ],
+  ["the goods are back", true, true, "2026-12-23T19:00:00", { key: "open", tone: "turn" }],
+  [
+    "past the deadline the same day",
+    true,
+    true,
+    "2026-12-23T17:00:00",
+    { key: "late", days: 0, tone: "error" },
+  ],
+  [
+    "past the deadline",
+    true,
+    false,
+    "2026-12-21T17:00:00",
+    { key: "late", days: 2, tone: "error" },
+  ],
+  ["no money is owed for it", true, false, null, { key: "open", tone: "neutral" }],
+] as const)(
+  "the return of an order in a list: %s",
+  (_, open_return, return_to_refund, return_due_at, said) => {
+    const now = new Date("2026-12-23T18:00:00");
+    expect(openReturn({ open_return, return_to_refund, return_due_at }, now)).toEqual(said);
+  },
+);
 
 describe("payment problem", () => {
   const money = (minor: number) => ({

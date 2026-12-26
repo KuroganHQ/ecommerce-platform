@@ -1,6 +1,6 @@
 /** Shared tenant-scoped queries used by several screens. */
 import { createQuery } from "@tanstack/solid-query";
-import { api, type Schemas, tenantHeader, unwrap } from "./api.ts";
+import { api, queryClient, type Schemas, tenantHeader, unwrap } from "./api.ts";
 import { type CategoryNode, categoryName, flatten } from "./category-tree.ts";
 import { tenantKey } from "./me.ts";
 import { PENDING, RUN_ACTIVE } from "./themes.ts";
@@ -81,6 +81,16 @@ export function useTodo(options: { refetchOnMount?: "always" } = {}) {
     queryFn: () => unwrap(api.GET("/admin/v1/todo", { params: { header: tenantHeader() } })),
   }));
 }
+
+const waitingWork =
+  /^\/admin\/v1\/(orders|refunds|withdrawals|reviews|bank-accounts|bank-transactions)\b(?!.*\/preview$)/;
+
+api.use({
+  onResponse({ request, response, schemaPath }) {
+    if (response.ok && request.method !== "GET" && waitingWork.test(schemaPath))
+      void queryClient.invalidateQueries({ queryKey: tenantKey("todo") });
+  },
+});
 
 const POLL_MS = 3000;
 

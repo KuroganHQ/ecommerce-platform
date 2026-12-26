@@ -27,10 +27,10 @@ export function ReturnBadge(props: { order: Schemas["AdminOrderSummary"] }) {
     <Show when={openReturn(props.order)}>
       {(state) => {
         const now = state();
-        return now.key === "late" ? (
-          <Badge tone="error">{lateText(now.days)}</Badge>
-        ) : (
-          <Badge tone="turn">{t("withdrawals.openReturn")}</Badge>
+        return (
+          <Badge tone={now.tone}>
+            {now.key === "late" ? lateText(now.days) : t("withdrawals.openReturn")}
+          </Badge>
         );
       }}
     </Show>

@@ -432,7 +432,10 @@ function CreateDialog(props: { open: boolean; onOpenChange: (open: boolean) => v
                   <>
                     {localeName(l)}
                     <Show when={HERO_FIELDS.some((f) => text(l, f).trim())}>
-                      <span class="ml-1 text-success-700" aria-hidden="true">
+                      <span
+                        class="ml-1 text-success-700 group-data-[selected]:text-current"
+                        aria-hidden="true"
+                      >
                         •
                       </span>
                     </Show>

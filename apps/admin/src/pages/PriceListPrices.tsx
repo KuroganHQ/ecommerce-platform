@@ -391,7 +391,7 @@ function Prices(props: { list: Schemas["PriceList"]; sheet: Sheet }) {
               const full = `${name}, ${variantName(v)}`;
               return (
                 <tr class="bg-subtle">
-                  <td class={`${tdClass} pl-16`}>
+                  <td class={`${tdClass} pl-16!`}>
                     {variantName(v)}
                     <p class="wrap-anywhere text-xs text-muted-foreground">{v.sku}</p>
                   </td>

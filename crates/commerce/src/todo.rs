@@ -39,7 +39,7 @@ pub async fn todo(tx: &mut TenantTx) -> Result<Todo, Error> {
     let (orders_to_ship, oldest_order_at) = orders::count(tx, &to_ship).await?;
     let to_decide = orders::undecided_exceptions(tx).await?;
     let open_transactions = bank::count_open(tx).await?;
-    let returns = withdrawals::open_deadlines(tx, None).await?;
+    let returns = withdrawals::open_returns(tx, None).await?;
     let (reviews, oldest_review_at) = reviews::count_pending(tx).await?;
     let new_shop = sqlx::query_scalar!(
         r#"SELECT NOT (EXISTS (SELECT FROM products) AND EXISTS (SELECT FROM orders))
@@ -52,7 +52,7 @@ pub async fn todo(tx: &mut TenantTx) -> Result<Todo, Error> {
         oldest_order_at,
         payment_exceptions: open_transactions + to_decide,
         withdrawals: returns.len() as i64,
-        next_refund_due_at: returns.iter().filter_map(|(_, due)| *due).min(),
+        next_refund_due_at: returns.iter().filter_map(|r| r.refund_due_at).min(),
         reviews,
         oldest_review_at,
         new_shop,

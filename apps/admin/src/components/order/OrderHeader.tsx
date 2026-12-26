@@ -9,6 +9,7 @@ import {
   SelectField,
   showToast,
   TextField,
+  type Tone,
 } from "@platform/ui";
 import { createMutation } from "@tanstack/solid-query";
 import { createMemo, createSignal, createUniqueId, Show } from "solid-js";
@@ -27,6 +28,7 @@ import {
   type ParcelSize,
   paidLabel,
   paymentState,
+  returnTone,
   shippingState,
   waitsFor,
 } from "../../lib/orders.ts";
@@ -74,11 +76,12 @@ export function OrderHeader(props: { data: Schemas["AdminOrder"]; onRefresh: () 
   });
   const customer = () =>
     customerName((order().billing_address ?? order().shipping_address)?.name, order().email);
-  const returnState = (): "waiting" | "refund" | undefined => {
+  const returnState = (): { key: "waiting" | "refund"; tone: Tone } | undefined => {
     const open = props.data.withdrawals.filter((w) => w.status === "open");
-    if (open.some((w) => w.refund === "due" && (w.goods_received_at || w.return_proof_at)))
-      return "refund";
-    return open.some((w) => !w.goods_received_at) ? "waiting" : undefined;
+    const to_refund = open.some((w) => w.to_refund);
+    const tone = returnTone({ overdue: open.some((w) => w.overdue), to_refund });
+    if (to_refund) return { key: "refund", tone };
+    return open.some((w) => !w.goods_received_at) ? { key: "waiting", tone } : undefined;
   };
 
   const blocker = () => props.data.shipments.find((s) => s.blocks_new_label);
@@ -207,11 +210,7 @@ export function OrderHeader(props: { data: Schemas["AdminOrder"]; onRefresh: () 
                 {t(`shippingStates.${shippingState(facts()).key}`)}
               </Badge>
               <Show when={returnState()}>
-                {(state) => (
-                  <Badge tone={state() === "refund" ? "turn" : "neutral"}>
-                    {t(`returnStates.${state()}`)}
-                  </Badge>
-                )}
+                {(state) => <Badge tone={state().tone}>{t(`returnStates.${state().key}`)}</Badge>}
               </Show>
             </span>
             <Show when={waitsFor(order())}>

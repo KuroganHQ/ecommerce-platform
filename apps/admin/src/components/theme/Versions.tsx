@@ -96,6 +96,21 @@ export function NewVersion(
   );
 }
 
+function VersionStatus(props: { version: Version; waiting: Version | undefined }) {
+  return (
+    <Show
+      when={props.version.status === "ready" && props.version.id !== props.waiting?.id}
+      fallback={
+        <Badge tone={statusTone(props.version.status)}>
+          {t(`themes.statuses.${props.version.status as "ready"}`)}
+        </Badge>
+      }
+    >
+      <Badge>{t("themes.notPublished")}</Badge>
+    </Show>
+  );
+}
+
 export function VersionHistory(
   props: VersionActions & {
     versions: readonly Version[];
@@ -165,18 +180,7 @@ export function VersionHistory(
                     <td class={tdClass}>
                       <Show
                         when={inReview(r())}
-                        fallback={
-                          <Show
-                            when={r().status === "ready" && r().id !== props.waiting?.id}
-                            fallback={
-                              <Badge tone={statusTone(r().status)}>
-                                {t(`themes.statuses.${r().status as "ready"}`)}
-                              </Badge>
-                            }
-                          >
-                            <Badge>{t("themes.notPublished")}</Badge>
-                          </Show>
-                        }
+                        fallback={<VersionStatus version={r()} waiting={props.waiting} />}
                       >
                         {(state) => (
                           <Badge tone={runTone(state())}>
@@ -211,7 +215,11 @@ export function VersionHistory(
   );
 }
 
-export function ChecksDialog(props: { version: Version | undefined; onClose: () => void }) {
+export function ChecksDialog(props: {
+  version: Version | undefined;
+  waiting: Version | undefined;
+  onClose: () => void;
+}) {
   const detail = createQuery(() => ({
     queryKey: tenantKey("theme-revision", props.version?.id, props.version?.status),
     enabled: Boolean(props.version),
@@ -230,7 +238,9 @@ export function ChecksDialog(props: { version: Version | undefined; onClose: () 
       closeLabel={t("common.close")}
     >
       <div class="pb-2">
-        <QueryState query={detail}>{(d) => <Report detail={d} />}</QueryState>
+        <QueryState query={detail}>
+          {(d) => <Report detail={d} waiting={props.waiting} />}
+        </QueryState>
       </div>
     </Dialog>
   );
@@ -256,14 +266,14 @@ const shotName = (name: string) => {
   return known ? t(`themes.shots.${known}`) : name;
 };
 
-function Report(props: { detail: Schemas["RevisionDetail"] }) {
+function Report(props: { detail: Schemas["RevisionDetail"]; waiting: Version | undefined }) {
   const r = () => props.detail.revision;
   const report = createMemo(() => parseReport(props.detail.checks));
   const ms = (v: number | null) => (v === null ? "–" : `${Math.round(v)}`);
   return (
     <div class="flex flex-col gap-4">
       <p class="flex flex-wrap items-center gap-2 text-sm">
-        <Badge tone={statusTone(r().status)}>{t(`themes.statuses.${r().status as "ready"}`)}</Badge>
+        <VersionStatus version={r()} waiting={props.waiting} />
         <Show when={report().pipeline === "tokens"}>{t("themes.fastPath")}</Show>
         <Show when={PENDING.has(r().status)}>{pendingText(r())}</Show>
         <Show

@@ -2619,9 +2619,9 @@ export const en = {
       other: "{{count}} orders to ship",
     },
     paymentExceptions: {
-      one: "{{count}} payment does not match",
-      few: "{{count}} payments do not match",
-      other: "{{count}} payments do not match",
+      one: "{{count}} payment to sort out",
+      few: "{{count}} payments to sort out",
+      other: "{{count}} payments to sort out",
     },
     withdrawals: {
       one: "{{count}} open withdrawal",

@@ -2597,9 +2597,9 @@ export const cs: Dictionary = {
       other: "{{count}} objednávek k odeslání",
     },
     paymentExceptions: {
-      one: "{{count}} platba nesedí",
-      few: "{{count}} platby nesedí",
-      other: "{{count}} plateb nesedí",
+      one: "{{count}} platba k vyřešení",
+      few: "{{count}} platby k vyřešení",
+      other: "{{count}} plateb k vyřešení",
     },
     withdrawals: {
       one: "{{count}} otevřené odstoupení",

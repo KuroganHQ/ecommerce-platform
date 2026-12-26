@@ -112,11 +112,12 @@ export default function CheckoutOrigins() {
 
   const needsHistory = (o: Origin) => o.mode === "isolated" && o.history === "unknown_or_used";
   const state = (o: Origin): { tone: Tone; label: string } => {
-    if (o.mode === "same_origin") return { tone: "turn", label: t("checkoutOrigins.checkFirst") };
+    if (o.mode === "same_origin")
+      return { tone: "warning", label: t("checkoutOrigins.checkFirst") };
     if (!origins.data?.same_origin_ready)
       return { tone: "neutral", label: t("checkoutOrigins.notYet") };
     return needsHistory(o)
-      ? { tone: "turn", label: t("checkoutOrigins.needsYou") }
+      ? { tone: "warning", label: t("checkoutOrigins.needsYou") }
       : { tone: "success", label: t("checkoutOrigins.ready") };
   };
 

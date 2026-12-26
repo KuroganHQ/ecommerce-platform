@@ -119,8 +119,8 @@ export interface AlertProps {
   dismissLabel?: string;
   onDismiss?: () => void;
   /**
-   * Announce the alert when it appears (the result of an action): warnings as `role="alert"`,
-   * other tones as `role="status"`. Errors are always announced.
+   * Announce the alert when it appears (the result of an action): `warning` and `turn` as
+   * `role="alert"`, other tones as `role="status"`. Errors are always announced.
    */
   live?: boolean;
   class?: string;
@@ -135,7 +135,7 @@ export function Alert(props: AlertProps) {
   const role = () => {
     if (props.tone === "error") return "alert";
     if (!props.live) return undefined;
-    return props.tone === "warning" ? "alert" : "status";
+    return props.tone === "warning" || props.tone === "turn" ? "alert" : "status";
   };
   return (
     <div

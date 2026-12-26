@@ -662,6 +662,9 @@ pub struct Withdrawal {
     pub failed_amount: Option<MoneyView>,
     /// Money still has to go back for it: only then does `refund_due_at` count.
     pub owed: bool,
+    /// The goods or a proof of dispatch are here, so the merchant refunds now. Until then the
+    /// customer is on turn.
+    pub to_refund: bool,
     /// After a refund in another way: what of it the order's refund can still return (`amount`).
     pub rest: Option<RefundInput>,
     /// `open` or `refunded`.
@@ -684,12 +687,16 @@ pub struct Withdrawal {
 
 const OPEN: &str = "open";
 
-/// The open withdrawals (of `orders`, or all) by order, each with its refund deadline while money
-/// is still owed for it.
-pub(crate) async fn open_deadlines(
+pub(crate) struct OpenReturn {
+    pub order_id: Uuid,
+    pub to_refund: bool,
+    pub refund_due_at: Option<DateTime<Utc>>,
+}
+
+pub(crate) async fn open_returns(
     tx: &mut TenantTx,
     orders: Option<&[Uuid]>,
-) -> Result<Vec<(Uuid, Option<DateTime<Utc>>)>, Error> {
+) -> Result<Vec<OpenReturn>, Error> {
     let ids = sqlx::query_scalar!(
         "SELECT id FROM withdrawals
          WHERE status = $1 AND ($2::uuid[] IS NULL OR order_id = ANY($2))",
@@ -704,7 +711,11 @@ pub(crate) async fn open_deadlines(
     Ok(load(tx, &ids)
         .await?
         .into_iter()
-        .map(|w| (w.order_id, w.owed.then_some(w.refund_due_at)))
+        .map(|w| OpenReturn {
+            order_id: w.order_id,
+            to_refund: w.to_refund,
+            refund_due_at: w.owed.then_some(w.refund_due_at),
+        })
         .collect())
 }
 
@@ -818,10 +829,12 @@ async fn load(tx: &mut TenantTx, ids: &[Uuid]) -> Result<Vec<Withdrawal>, Error>
             };
             let view = |minor| Money::new(minor, currency).view(Locale::from_tag(&w.locale));
             let owed = w.status == OPEN && (failed_minor > 0 || amount.is_some_and(|a| a > 0));
+            let returned = w.goods_received_at.is_some() || w.return_proof_at.is_some();
             Ok(Withdrawal {
                 lines,
                 failed_amount: (failed_minor > 0).then(|| view(failed_minor)),
                 owed,
+                to_refund: returned && (owed || refund == WithdrawalRefund::Due),
                 refunded_elsewhere: elsewhere,
                 refund_on_its_way: due.on_its_way,
                 refund_failed: due.failed,

@@ -434,7 +434,7 @@ test("the rest of a partly refunded return is one click away", async () => {
       {
         ...{ id: "w1", order_id: id, order_number: placed.number, email, channel: "web" },
         ...{ status: "open", refund: "already_refunded", declaration: "x", late: false },
-        owed: true,
+        ...{ owed: true, to_refund: true },
         ...{ refunded_elsewhere: refunded, refund_on_its_way: 0, refund_failed: 0, overdue: false },
         ...{
           declared_at: now,

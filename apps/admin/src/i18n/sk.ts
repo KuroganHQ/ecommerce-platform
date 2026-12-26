@@ -2610,9 +2610,9 @@ export const sk: Dictionary = {
       other: "{{count}} objednávok na odoslanie",
     },
     paymentExceptions: {
-      one: "{{count}} platba nesedí",
-      few: "{{count}} platby nesedia",
-      other: "{{count}} platieb nesedí",
+      one: "{{count}} platba na vyriešenie",
+      few: "{{count}} platby na vyriešenie",
+      other: "{{count}} platieb na vyriešenie",
     },
     withdrawals: {
       one: "{{count}} otvorené odstúpenie",

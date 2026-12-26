@@ -16,7 +16,8 @@ source only.
 | Ultramarine | `info`, `bg-primary`, links | The primary action, links, focus, the chosen item, work in progress. |
 
 Ask "does this disappear once the merchant acts on it?" Yes is `turn`; an order to ship, a review to
-approve, a DNS record to add. No is `warning`. The same yellow counts the waiting work in the menu and
+approve, a DNS record to add. No is `warning`. A return is yellow
+only once its goods or a proof of dispatch are here (`returnTone`); until then the customer is on turn. The same yellow counts the waiting work in the menu and
 frames the to-do block on Home.
 
 ## Bringing the old look back
@@ -74,7 +75,7 @@ hex or `oklch` in pages.
 | `ButtonGroup` | 2-4 related buttons joined; with `selected` it is a toggle set. |
 | `TooltipButton` | Icon-only button that needs a visible hint (hover + focus). |
 | `Badge` `tone`, `icon` | Status pill. turn = waits for the merchant, success = done/active, warning = caution, error = failed, info = in progress, neutral = draft/inactive. Not clickable. |
-| `Alert` `tone`, `title`, `actions`, `onDismiss`+`dismissLabel`, `live` | Inline message about the page/section. Plain container by default; `error` is always `role=alert`; set `live` when it appears as the result of an action (warning -> `alert`, others -> `status`). Replaces coloured `<p>` boxes. |
+| `Alert` `tone`, `title`, `actions`, `onDismiss`+`dismissLabel`, `live` | Inline message about the page/section. Plain container by default; `error` is always `role=alert`; set `live` when it appears as the result of an action (warning and turn -> `alert`, others -> `status`). Replaces coloured `<p>` boxes. |
 | `Card` `title`, `count`, `countIcon`, `description`, `actions`, `footer`, `padding="none"`, `id`, `labelledBy`, `aria-label` | Every grouped block: white, without a header band. Tables go in `padding="none"`. `labelledBy="x"` makes it a region named by its title (the h2 gets id `x`); `aria-label` names it explicitly (a table inside can reuse the id: `aria-labelledby="x"`). Never wrap a Card in another `<section>`. The body stretches when the card is a full-height grid cell. |
 | `PageHeading` (admin `PageHeader` wraps it + `back`) | Once per page: h1, description, page actions. |
 | `Breadcrumb` | Shell only (derived from the nav), above the title of a page inside a section. A record page has its `back` link instead. |
@@ -163,7 +164,8 @@ menu in place of the shop's: the page's registry entry decides which one shows, 
 
 Yellow counts come from `GET /admin/v1/todo` through `useTodo` (one cache with Home) and `waitingCounts`
 (`lib/todo.ts`): a page counts its own waiting work, a section everything inside it. While the answer is
-missing or failed there is no count. A new kind of waiting work is one row in `todoRows`.
+missing or failed there is no count. A new kind of waiting work is one row in `todoRows`; add the paths that
+change it to `waitingWork` (`lib/queries.ts`), which counts again after every successful write to them.
 
 The top bar has the search (`components/AdminSearch.tsx`, Ctrl+K or Cmd+K: pages from the registry, and
 orders, products and customers through their `q`), a link to the shop, the assistant button, language and

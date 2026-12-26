@@ -96,7 +96,7 @@ async function listed(): Promise<number> {
 
 for (const { text, url } of [
   { text: /orders? to ship/, url: "/orders?to_ship=true" },
-  { text: /payments? do(es)? not match/, url: "/payments/exceptions" },
+  { text: /payments? to sort out/, url: "/payments/exceptions" },
   { text: /open withdrawals?/, url: "/withdrawals" },
   { text: /reviews? to approve/, url: "/marketing/reviews" },
 ])
@@ -184,6 +184,25 @@ test("the menu counts the same work, and shows no count it does not know", async
   await expect(entry("Orders")).toHaveAccessibleDescription("");
 });
 
+test("the menu stops counting a review once it is published", async () => {
+  const marketing = mainMenu(page).getByRole("link", { name: "Marketing", exact: true });
+  let reviews = 1;
+  await page.route(TODO, (route) => route.fulfill({ json: { ...waiting, reviews } }));
+  await page.route("**/admin/v1/reviews/*/status", async (route) => {
+    if (route.request().method() !== "PUT") return route.fallback();
+    reviews = 0;
+    await route.fulfill({ json: { status: "published" } });
+  });
+  await page.goto("/marketing/reviews");
+  await expect(marketing).toHaveAccessibleDescription("Waiting for you: 1");
+  await page
+    .getByRole("main")
+    .getByRole("button", { name: /^Publish/ })
+    .first()
+    .click();
+  await expect(marketing).toHaveAccessibleDescription("");
+});
+
 test("a refund past its deadline says how many days", async () => {
   const due = new Date(Date.now() - 2 * 86_400_000).toISOString();
   await answer({ withdrawals: 1, next_refund_due_at: due })(page);
@@ -256,7 +275,7 @@ test("on a phone Home fits the screen and works by keyboard", async () => {
     );
   expect(await overflow()).toBe(0);
   await expectAccessible(page, "home on a phone");
-  await row(/payment does not match/).focus();
+  await row(/payment to sort out/).focus();
   await page.keyboard.press("Enter");
   await expect(page).toHaveURL("/payments/exceptions");
   await page.setViewportSize({ width: 1280, height: 860 });

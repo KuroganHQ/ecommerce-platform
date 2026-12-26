@@ -842,7 +842,7 @@ function EInvoice(props: { id: string; number: string; missing: Schemas["EInvoic
           </>
         }
       >
-        <Alert tone="turn">
+        <Alert tone="warning">
           <p>
             {t("fulfillment.eInvoiceIncomplete", {
               fields: props.missing.map((f) => t(`fulfillment.eInvoiceMissing.${f}`)).join(", "),
