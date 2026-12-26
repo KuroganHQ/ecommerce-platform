@@ -1,0 +1,382 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT o.number, o.placed_at, o.status, o.payment_status, o.payment_method,\n                      o.fulfillment_status, m.name AS market, o.email, o.phone,\n                      b.name AS \"name?\", coalesce(o.company->>'name', b.company) AS company,\n                      o.company->>'registration_number' AS registration_number,\n                      o.company->>'tax_number' AS tax_number,\n                      o.company->>'vat_number' AS vat_number,\n                      b.street AS \"street?\", b.city AS \"city?\", b.postal_code AS \"postal_code?\",\n                      b.country AS \"country?\", d.name AS \"delivery_name?\",\n                      d.street AS \"delivery_street?\", d.city AS \"delivery_city?\",\n                      d.postal_code AS \"delivery_postal_code?\", d.country AS \"delivery_country?\",\n                      o.shipping_method_snapshot->>'name' AS delivery_method,\n                      (SELECT coalesce(sum(l.quantity), 0) FROM order_lines l\n                       WHERE l.order_id = o.id) AS \"item_count!\",\n                      o.currency, o.subtotal_minor, o.discount_minor, o.shipping_minor,\n                      o.payment_fee_minor, o.rounding_minor, o.tax_minor, o.total_minor\n               FROM orders o\n               JOIN markets m ON m.id = o.market_id\n               LEFT JOIN order_addresses b ON b.order_id = o.id AND b.kind = 'billing'\n               LEFT JOIN order_addresses d ON d.order_id = o.id AND d.kind = 'shipping'\n               WHERE o.id = ANY($1) ORDER BY o.id DESC",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "number",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "orders",
+            "name": "number"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "placed_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "orders",
+            "name": "placed_at"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "status",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "orders",
+            "name": "status"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "payment_status",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "orders",
+            "name": "payment_status"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "payment_method",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "orders",
+            "name": "payment_method"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "fulfillment_status",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "orders",
+            "name": "fulfillment_status"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "market",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "markets",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "email",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "orders",
+            "name": "email"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "phone",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "orders",
+            "name": "phone"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "name?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "order_addresses",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "company",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 11,
+        "name": "registration_number",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 12,
+        "name": "tax_number",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 13,
+        "name": "vat_number",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 14,
+        "name": "street?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "order_addresses",
+            "name": "street"
+          }
+        }
+      },
+      {
+        "ordinal": 15,
+        "name": "city?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "order_addresses",
+            "name": "city"
+          }
+        }
+      },
+      {
+        "ordinal": 16,
+        "name": "postal_code?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "order_addresses",
+            "name": "postal_code"
+          }
+        }
+      },
+      {
+        "ordinal": 17,
+        "name": "country?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "order_addresses",
+            "name": "country"
+          }
+        }
+      },
+      {
+        "ordinal": 18,
+        "name": "delivery_name?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "order_addresses",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 19,
+        "name": "delivery_street?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "order_addresses",
+            "name": "street"
+          }
+        }
+      },
+      {
+        "ordinal": 20,
+        "name": "delivery_city?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "order_addresses",
+            "name": "city"
+          }
+        }
+      },
+      {
+        "ordinal": 21,
+        "name": "delivery_postal_code?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "order_addresses",
+            "name": "postal_code"
+          }
+        }
+      },
+      {
+        "ordinal": 22,
+        "name": "delivery_country?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "order_addresses",
+            "name": "country"
+          }
+        }
+      },
+      {
+        "ordinal": 23,
+        "name": "delivery_method",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 24,
+        "name": "item_count!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 25,
+        "name": "currency",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "orders",
+            "name": "currency"
+          }
+        }
+      },
+      {
+        "ordinal": 26,
+        "name": "subtotal_minor",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "orders",
+            "name": "subtotal_minor"
+          }
+        }
+      },
+      {
+        "ordinal": 27,
+        "name": "discount_minor",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "orders",
+            "name": "discount_minor"
+          }
+        }
+      },
+      {
+        "ordinal": 28,
+        "name": "shipping_minor",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "orders",
+            "name": "shipping_minor"
+          }
+        }
+      },
+      {
+        "ordinal": 29,
+        "name": "payment_fee_minor",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "orders",
+            "name": "payment_fee_minor"
+          }
+        }
+      },
+      {
+        "ordinal": 30,
+        "name": "rounding_minor",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "orders",
+            "name": "rounding_minor"
+          }
+        }
+      },
+      {
+        "ordinal": 31,
+        "name": "tax_minor",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "orders",
+            "name": "tax_minor"
+          }
+        }
+      },
+      {
+        "ordinal": 32,
+        "name": "total_minor",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "orders",
+            "name": "total_minor"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "UuidArray"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      false,
+      null,
+      null,
+      null,
+      null,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      null,
+      null,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "3488df286aecee9fd5337c95eaa6ef3cecab39d2a39c26246cad131b521c8394"
+}

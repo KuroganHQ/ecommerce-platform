@@ -5,11 +5,12 @@
 use axum::Json;
 use axum::body::Bytes;
 use axum::extract::rejection::{PathRejection, QueryRejection};
-use axum::extract::{Path, Query, State};
-use axum::http::{HeaderMap, StatusCode};
-use axum::response::Response;
+use axum::extract::{Path, Query, RawQuery, State};
+use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
+use axum::response::{IntoResponse, Response};
 use commerce::customers;
-use commerce::orders::{self, AdminOrder, AdminOrderPage, status::OrderStatus};
+use commerce::orders::export::{self, OrderExport};
+use commerce::orders::{self, AdminOrder, AdminOrderPage, OrderFilter};
 use commerce::payments::{self, MethodKind, PaymentMethod, PaymentMethodInput};
 use commerce::shipping::{self, CounterRecording, ShippingMethod, ShippingMethodInput};
 use commerce::tenancy::Role;
@@ -22,8 +23,8 @@ use uuid::Uuid;
 
 use crate::AppState;
 use crate::admin::{
-    IdParam, IdempotencyHeader, TenantHeader, create_idempotent, in_tx, parse_json, path_id,
-    query_params,
+    IdParam, IdempotencyHeader, TenantHeader, create_idempotent, filter_params, in_tx, parse_json,
+    path_id, query_params,
 };
 use crate::auth::TenantStaff;
 
@@ -34,6 +35,7 @@ pub fn routes() -> OpenApiRouter<AppState> {
         .routes(routes!(list_payment_methods))
         .routes(routes!(configure_payment_method))
         .routes(routes!(list_orders))
+        .routes(routes!(export_orders))
         .routes(routes!(list_customers))
         .routes(routes!(get_customer))
         .routes(routes!(get_order))
@@ -270,20 +272,7 @@ async fn configure_payment_method(
 
 #[derive(Deserialize, IntoParams)]
 #[into_params(parameter_in = Query)]
-pub struct OrderQuery {
-    pub status: Option<OrderStatus>,
-    pub customer_id: Option<Uuid>,
-    /// Only orders with an exception (money to refund, A10).
-    pub exception: Option<bool>,
-    /// Only orders staff still have to send or hand over: status `confirmed` (paid, or cash on delivery) or
-    /// `processing`, and not fully refunded.
-    pub to_ship: Option<bool>,
-    /// Only orders whose payment needs follow-up: `unpaid` or `failed`, and neither cancelled nor
-    /// returned. Cash on delivery counts from the delivery on.
-    pub unpaid: Option<bool>,
-    /// The start of an order number, or part of the customer's email or name
-    /// (case-insensitive), at most 100 characters.
-    pub q: Option<String>,
+pub struct OrderPaging {
     /// `next_cursor` from the previous page.
     pub cursor: Option<Uuid>,
     /// Page size, 1-100 (default 50).
@@ -296,31 +285,28 @@ pub struct OrderQuery {
     path = "/admin/v1/orders",
     tag = "checkout",
     security(("staff_jwt" = [])),
-    params(TenantHeader, OrderQuery),
-    responses((status = 200, body = AdminOrderPage))
+    params(TenantHeader, OrderFilter, OrderPaging),
+    responses(
+        (status = 200, body = AdminOrderPage),
+        (status = 422, body = platform::Problem, content_type = "application/problem+json"),
+    )
 )]
 async fn list_orders(
     staff: TenantStaff,
     State(s): State<AppState>,
-    query: Result<Query<OrderQuery>, QueryRejection>,
+    filter: RawQuery,
+    paging: Result<Query<OrderPaging>, QueryRejection>,
 ) -> Result<Json<AdminOrderPage>, Error> {
-    let q = query_params(query)?;
+    let filter: OrderFilter = filter_params(filter)?;
+    let paging = query_params(paging)?;
     Ok(Json(
         in_tx(&s, staff.tenant_id, async |tx| {
-            let filter = orders::OrderFilter {
-                customer_id: q.customer_id,
-                status: q.status,
-                exception: q.exception.unwrap_or(false),
-                to_ship: q.to_ship.unwrap_or(false),
-                unpaid: q.unpaid.unwrap_or(false),
-                q: q.q,
-            };
             let (items, next_cursor) =
-                orders::admin_list(tx, &filter, q.cursor, q.limit.unwrap_or(50)).await?;
+                orders::admin_list(tx, &filter, paging.cursor, paging.limit.unwrap_or(50)).await?;
             Ok(AdminOrderPage {
                 items,
                 next_cursor,
-                total: match q.cursor {
+                total: match paging.cursor {
                     None => Some(orders::count(tx, &filter).await?.0),
                     Some(_) => None,
                 },
@@ -328,6 +314,49 @@ async fn list_orders(
         })
         .await?,
     ))
+}
+
+/// Every order the filter matches, or the given ones, as a CSV file (UTF-8), one row per order,
+/// in the words of the admin in `locale`. `Content-Disposition` names the file.
+/// Owner or admin, signed in within the last 15 minutes (A9); audited. More than 50 000 orders
+/// are refused with `422 too_many_orders`.
+#[utoipa::path(
+    post,
+    path = "/admin/v1/orders/export",
+    tag = "checkout",
+    security(("staff_jwt" = [])),
+    params(TenantHeader),
+    request_body = OrderExport,
+    responses(
+        (status = 200, content_type = "text/csv", body = String),
+        (status = 401, description = "reauth_required", body = platform::Problem, content_type = "application/problem+json"),
+        (status = 403, body = platform::Problem, content_type = "application/problem+json"),
+        (status = 422, body = platform::Problem, content_type = "application/problem+json"),
+    )
+)]
+async fn export_orders(
+    staff: TenantStaff,
+    State(s): State<AppState>,
+    body: Bytes,
+) -> Result<Response, Error> {
+    staff.require(Role::Admin)?;
+    staff.require_fresh_auth()?;
+    let request: OrderExport = parse_json(&body)?;
+    let file = export::file_name(request.locale);
+    let csv = export::export(&s.db, staff.tenant_id, &staff.user.user_id, &request).await?;
+    let mut res = csv.into_response();
+    let h = res.headers_mut();
+    h.insert(
+        header::CONTENT_TYPE,
+        HeaderValue::from_static("text/csv; charset=utf-8"),
+    );
+    h.insert(
+        header::CONTENT_DISPOSITION,
+        HeaderValue::from_str(&format!("attachment; filename=\"{file}\""))
+            .map_err(|e| Error::Internal(format!("order export: {e}")))?,
+    );
+    h.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    Ok(res)
 }
 
 /// Customer accounts, newest first, searchable by email or name (read-only; the orders list

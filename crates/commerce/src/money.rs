@@ -68,7 +68,8 @@ impl std::fmt::Display for Currency {
 }
 
 /// Formatting locales supported by the storefront and documents.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, ToSchema)]
+#[serde(rename_all = "lowercase")]
 pub enum Locale {
     Cs,
     Sk,

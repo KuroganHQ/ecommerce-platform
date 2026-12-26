@@ -302,7 +302,7 @@ fn admin_cors(origin: HeaderValue) -> CorsLayer {
             HeaderName::from_static(auth::TENANT_HEADER),
             HeaderName::from_static("idempotency-key"),
         ])
-        .expose_headers([REQUEST_ID, admin::REPLAYED])
+        .expose_headers([REQUEST_ID, admin::REPLAYED, header::CONTENT_DISPOSITION])
         .max_age(std::time::Duration::from_secs(600))
 }
 

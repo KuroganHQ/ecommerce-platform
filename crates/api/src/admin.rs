@@ -4,7 +4,7 @@
 use axum::Json;
 use axum::body::Bytes;
 use axum::extract::rejection::{PathRejection, QueryRejection};
-use axum::extract::{Path, Query, State};
+use axum::extract::{Path, Query, RawQuery, State};
 use axum::http::{HeaderMap, HeaderName, HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
 use commerce::audit::{self, AuditFilter, AuditPage};
@@ -323,6 +323,15 @@ pub(crate) fn query_params<T>(query: Result<Query<T>, QueryRejection>) -> Result
     query.map(|Query(q)| q).map_err(|e| Error::BadRequest {
         code: "invalid_query",
         detail: e.body_text(),
+    })
+}
+
+pub(crate) fn filter_params<T: serde::de::DeserializeOwned>(
+    RawQuery(query): RawQuery,
+) -> Result<T, Error> {
+    serde_html_form::from_str(query.as_deref().unwrap_or_default()).map_err(|e| Error::Validation {
+        code: "invalid_query",
+        detail: e.to_string(),
     })
 }
 

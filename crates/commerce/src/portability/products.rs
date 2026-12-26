@@ -340,10 +340,7 @@ pub async fn export(
     cols.extend([Col::Stock, Col::StockExported, Col::Images]);
 
     let stamp = Utc::now().format("%Y%m%dt%H%M%S%3fz").to_string();
-    let mut out = csv::WriterBuilder::new()
-        .delimiter(format.delimiter())
-        .terminator(csv::Terminator::CRLF)
-        .from_writer("\u{feff}".as_bytes().to_vec());
+    let mut out = file::csv_writer(format);
     out.write_record(cols.iter().map(|c| match c {
         Col::Price(n) => file::price_header(&shop.price_lists[*n].1),
         Col::StockExported => file::stock_exported_header(&stamp),

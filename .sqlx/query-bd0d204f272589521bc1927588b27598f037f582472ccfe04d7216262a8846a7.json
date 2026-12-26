@@ -1,0 +1,44 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT count(*) AS \"count!\", min(placed_at) AS oldest FROM orders\n         WHERE ($1::uuid IS NULL OR customer_id = $1)\n           AND (cardinality($2::text[]) = 0 OR status = ANY($2))\n           AND (NOT $3 OR (exception IS NOT NULL AND exception_resolved_at IS NULL))\n           AND (NOT $4 OR (status IN ('confirmed', 'processing') AND payment_status <> 'refunded'\n                           AND NOT EXISTS (SELECT FROM order_edits e\n                               WHERE e.order_id = orders.id AND e.status = 'waiting')))\n           AND ($5::text IS NULL OR email LIKE $5 OR number::text LIKE $6\n                OR EXISTS (SELECT FROM order_addresses a\n                           WHERE a.order_id = orders.id AND lower(a.name) LIKE $5))\n           AND (NOT $7 OR (payment_status IN ('unpaid', 'failed')\n                           AND status NOT IN ('cancelled', 'returned')\n                           AND (payment_method <> 'cod' OR status = 'delivered')))\n           AND ($8::timestamptz IS NULL OR placed_at >= $8)\n           AND ($9::timestamptz IS NULL OR placed_at < $9)\n           AND (cardinality($10::uuid[]) = 0 OR market_id = ANY($10))\n           AND (cardinality($11::text[]) = 0 OR payment_status = ANY($11))\n           AND (cardinality($12::text[]) = 0 OR payment_method = ANY($12))\n           AND ($13::text IS NULL OR currency = $13)\n           AND ($14::bigint IS NULL OR total_minor >= $14)\n           AND ($15::bigint IS NULL OR total_minor <= $15) ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "count!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "oldest",
+        "type_info": "Timestamptz",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "TextArray",
+        "Bool",
+        "Bool",
+        "Text",
+        "Text",
+        "Bool",
+        "Timestamptz",
+        "Timestamptz",
+        "UuidArray",
+        "TextArray",
+        "TextArray",
+        "Text",
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      null,
+      null
+    ]
+  },
+  "hash": "bd0d204f272589521bc1927588b27598f037f582472ccfe04d7216262a8846a7"
+}
