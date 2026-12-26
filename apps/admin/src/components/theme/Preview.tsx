@@ -1,5 +1,14 @@
 import { SegmentedControl } from "@platform/ui";
-import { createEffect, createSignal, on, onCleanup, onMount, Show, untrack } from "solid-js";
+import {
+  createEffect,
+  createMemo,
+  createSignal,
+  on,
+  onCleanup,
+  onMount,
+  Show,
+  untrack,
+} from "solid-js";
 import { t } from "../../i18n/index.ts";
 import { api, tenantHeader, unwrap } from "../../lib/api.ts";
 import type { Moved } from "../../lib/beside.ts";
@@ -88,7 +97,7 @@ function useMessages(frame: () => HTMLIFrameElement | undefined, props: Shown) {
   tell(() => (props.editing === undefined ? undefined : { type: "edit-mode", on: props.editing }));
   createEffect(
     on(
-      () => props.reload,
+      createMemo(() => props.reload),
       (reload) => {
         const to = untrack(page);
         if (to) frame()?.contentWindow?.postMessage({ type: "edit-reload", ...reload }, to);
