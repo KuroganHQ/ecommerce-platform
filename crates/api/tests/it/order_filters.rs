@@ -271,8 +271,19 @@ async fn a_filter_takes_several_values_and_the_export_holds_what_the_list_counts
 }
 
 impl Ctx {
-    async fn export(&self, user: &Value, selection: Value) -> (StatusCode, String) {
-        let (status, text, res) = Call::post("/admin/v1/orders/export", selection)
+    async fn export(&self, user: &Value, orders: Value) -> (StatusCode, String) {
+        let (status, text, _) = self.export_in("en", user, orders).await;
+        (status, text)
+    }
+
+    async fn export_in(
+        &self,
+        locale: &str,
+        user: &Value,
+        orders: Value,
+    ) -> (StatusCode, String, String) {
+        let body = json!({"locale": locale, "orders": orders});
+        let (status, text, res) = Call::post("/admin/v1/orders/export", body)
             .tenant(self.shop.tenant)
             .token(&sign(user))
             .send_text(&self.s)
@@ -281,7 +292,9 @@ impl Ctx {
             assert_eq!(res.headers()["content-type"], "text/csv; charset=utf-8");
             assert_eq!(res.headers()["cache-control"], "no-store");
         }
-        (status, text)
+        let file = res.headers().get("content-disposition");
+        let file = file.map_or("", |v| v.to_str().unwrap()).to_owned();
+        (status, text, file)
     }
 
     async fn exported(&self, selection: Value) -> Vec<String> {
@@ -378,10 +391,6 @@ async fn an_exported_order_opens_in_czech_excel(db: PgPool) {
         ),
     )
     .await;
-    let (status, csv) = c
-        .export(&claims("boss"), json!({"filter": {"q": "7"}}))
-        .await;
-    assert_eq!(status, StatusCode::OK, "{csv}");
     let market: String = {
         let (_, body, _) = Call::get("/admin/v1/markets")
             .tenant(c.shop.tenant)
@@ -396,20 +405,63 @@ async fn an_exported_order_opens_in_czech_excel(db: PgPool) {
         let cz = markets.iter().find(|m| m["id"] == c.shop.cz.to_string());
         cz.unwrap()["name"].as_str().unwrap().to_owned()
     };
-    assert_eq!(
-        csv,
-        format!(
-            "\u{feff}order_number;placed_at;status;payment_status;payment_method;\
-             fulfillment_status;market;email;phone;name;company;registration_number;tax_number;\
-             vat_number;street;city;postal_code;country;delivery_name;delivery_street;\
-             delivery_city;delivery_postal_code;delivery_country;delivery_method;item_count;\
-             currency;subtotal;discount;shipping;payment_fee;rounding;vat;total\r\n\
-             7;2026-07-01 00:05;confirmed;paid;bank_transfer;unfulfilled;{market};\
-             jana@example.test;'+420777123456;'=1+1;\"Firma; s.r.o.\";'01234567;;CZ01234567;\
-             Dlouhá 12;Praha;'110 00;CZ;Petr Malý;Dlouhá 12;Praha;'110 00;CZ;PPL;2;CZK;1234,50;\
-             0,00;0,00;0,00;-0,50;214,00;1234,50\r\n"
-        )
-    );
+    let columns = [
+        (
+            "cs",
+            "objednavky",
+            "Číslo objednávky;Datum objednávky;Stav objednávky;Stav platby;Způsob platby;\
+             Stav doručení;Trh;E-mail;Telefon;Jméno;Firma;IČO;DIČ (SK);DIČ (CZ) / IČ DPH;Ulice;Město;\
+             PSČ;Země;Doručení: jméno;Doručení: ulice;Doručení: město;Doručení: PSČ;\
+             Doručení: země;Způsob dopravy;Kusů;Měna;Mezisoučet;Sleva;Doprava;\
+             Poplatek za platbu;Zaokrouhlení;DPH celkem;Celkem",
+            "Potvrzená;Zaplaceno;Bankovní převod;Neodesláno",
+        ),
+        (
+            "sk",
+            "objednavky",
+            "Číslo objednávky;Dátum objednávky;Stav objednávky;Stav platby;Spôsob platby;\
+             Stav doručenia;Trh;E-mail;Telefón;Meno;Firma;IČO;DIČ (SK);DIČ (CZ) / IČ DPH;Ulica;\
+             Mesto;PSČ;Krajina;Doručenie: meno;Doručenie: ulica;Doručenie: mesto;Doručenie: PSČ;\
+             Doručenie: krajina;Spôsob dopravy;Kusov;Mena;Medzisúčet;Zľava;Doprava;\
+             Poplatok za platbu;Zaokrúhlenie;DPH spolu;Spolu",
+            "Potvrdená;Zaplatené;Bankový prevod;Neodoslané",
+        ),
+        (
+            "en",
+            "orders",
+            "Order number;Order date;Order status;Payment status;Payment method;Delivery status;\
+             Market;Email;Phone;Name;Company;Company ID (IČO);Tax ID (DIČ);VAT ID;Street;City;\
+             Postal code;Country;Delivery: name;Delivery: street;Delivery: city;\
+             Delivery: postal code;Delivery: country;Shipping method;Items;Currency;Subtotal;\
+             Discount;Shipping;Payment fee;Rounding;VAT total;Total",
+            "Confirmed;Paid;Bank transfer;Not shipped",
+        ),
+    ];
+    for (locale, file, headers, states) in columns {
+        let (status, csv, disposition) = c
+            .export_in(locale, &claims("boss"), json!({"filter": {"q": "7"}}))
+            .await;
+        assert_eq!(status, StatusCode::OK, "{csv}");
+        assert_eq!(
+            csv,
+            format!(
+                "\u{feff}{headers}\r\n\
+                 7;01.07.2026 00:05;{states};{market};jana@example.test;'+420777123456;'=1+1;\
+                 \"Firma; s.r.o.\";'01234567;;CZ01234567;Dlouhá 12;Praha;'110 00;CZ;Petr Malý;\
+                 Dlouhá 12;Praha;'110 00;CZ;PPL;2;CZK;1234,50;0,00;0,00;0,00;-0,50;214,00;\
+                 1234,50\r\n"
+            )
+        );
+        let day = disposition
+            .strip_prefix(&format!("attachment; filename=\"{file}-"))
+            .and_then(|rest| rest.strip_suffix(".csv\""))
+            .unwrap_or_else(|| panic!("{disposition}"));
+        assert!(day.parse::<chrono::NaiveDate>().is_ok(), "{disposition}");
+    }
+    let (status, body, _) = c
+        .export_in("de", &claims("boss"), json!({"filter": {}}))
+        .await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{body}");
 }
 
 #[sqlx::test(migrations = "../../migrations")]

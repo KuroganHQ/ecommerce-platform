@@ -326,8 +326,6 @@ pub(crate) fn query_params<T>(query: Result<Query<T>, QueryRejection>) -> Result
     })
 }
 
-/// The filter of a list from the query string, where a field with several values repeats its key
-/// (`status=confirmed&status=processing`); `422 invalid_query`, as the same filter in a body.
 pub(crate) fn filter_params<T: serde::de::DeserializeOwned>(
     RawQuery(query): RawQuery,
 ) -> Result<T, Error> {

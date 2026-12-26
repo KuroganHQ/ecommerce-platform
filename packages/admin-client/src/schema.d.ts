@@ -2305,7 +2305,8 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Every order the filter matches, or the given ones, as a CSV file (UTF-8), one row per order.
+         * Every order the filter matches, or the given ones, as a CSV file (UTF-8), one row per order,
+         *     in the words of the admin in `locale`. `Content-Disposition` names the file.
          *     Owner or admin, signed in within the last 15 minutes (A9); audited. More than 50 000 orders
          *     are refused with `422 too_many_orders`.
          */
@@ -8653,6 +8654,13 @@ export interface components {
         };
         /** @enum {string} */
         ExportStatus: "pending" | "running" | "ready" | "failed";
+        ExportedOrders: {
+            /** @description Every order the list shows with the same filter. */
+            filter: components["schemas"]["OrderFilter"];
+        } | {
+            /** @description These orders only. */
+            ids: string[];
+        };
         Facet: {
             /** @description `opt.<code>`, `param.<key>` or `brand`; the filter key to send back. */
             key: string;
@@ -9810,6 +9818,11 @@ export interface components {
         LiveLookUsage: {
             usage?: components["schemas"]["LookUsage"] | null;
         };
+        /**
+         * @description Formatting locales supported by the storefront and documents.
+         * @enum {string}
+         */
+        Locale: "cs" | "sk" | "en";
         /** @description The content in one language. */
         LocaleContent: {
             blocks: components["schemas"]["EmailBlock"][];
@@ -10610,11 +10623,9 @@ export interface components {
             kind: string;
         };
         OrderExport: {
-            /** @description Every order the list shows with the same filter. */
-            filter: components["schemas"]["OrderFilter"];
-        } | {
-            /** @description These orders only. */
-            ids: string[];
+            /** @description The language of the headers, the states, the payment methods and the file name. */
+            locale: components["schemas"]["Locale"];
+            orders: components["schemas"]["ExportedOrders"];
         };
         /**
          * @description Which orders to list or export. Different fields combine with AND, the values of one field

@@ -316,7 +316,8 @@ async fn list_orders(
     ))
 }
 
-/// Every order the filter matches, or the given ones, as a CSV file (UTF-8), one row per order.
+/// Every order the filter matches, or the given ones, as a CSV file (UTF-8), one row per order,
+/// in the words of the admin in `locale`. `Content-Disposition` names the file.
 /// Owner or admin, signed in within the last 15 minutes (A9); audited. More than 50 000 orders
 /// are refused with `422 too_many_orders`.
 #[utoipa::path(
@@ -341,6 +342,7 @@ async fn export_orders(
     staff.require(Role::Admin)?;
     staff.require_fresh_auth()?;
     let request: OrderExport = parse_json(&body)?;
+    let file = export::file_name(request.locale);
     let csv = export::export(&s.db, staff.tenant_id, &staff.user.user_id, &request).await?;
     let mut res = csv.into_response();
     let h = res.headers_mut();
@@ -350,7 +352,8 @@ async fn export_orders(
     );
     h.insert(
         header::CONTENT_DISPOSITION,
-        HeaderValue::from_static("attachment; filename=\"orders.csv\""),
+        HeaderValue::from_str(&format!("attachment; filename=\"{file}\""))
+            .map_err(|e| Error::Internal(format!("order export: {e}")))?,
     );
     h.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
     Ok(res)

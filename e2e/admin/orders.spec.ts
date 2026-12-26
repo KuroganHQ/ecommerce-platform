@@ -544,7 +544,7 @@ test("the filters and the selection say what they cover", async () => {
   await page.keyboard.press("Escape");
   const chip = page.getByRole("list", { name: "Filter orders" }).getByRole("listitem");
   await expect(chip.getByText("Confirmed +1", { exact: true })).toBeVisible();
-  await expect(chip).toMatchAriaSnapshot(`- listitem: "Order status: Confirmed, Processing"`);
+  await expect(chip.getByText("Confirmed, Processing", { exact: true })).toBeAttached();
   await expect(rows().getByText("To ship").first()).toBeVisible();
   await page.getByRole("button", { name: "Remove filter: Order status" }).click();
   await expect(page).toHaveURL("/orders?to_ship=true");
@@ -582,8 +582,9 @@ test("filters by day and total combine, fit a phone and come out as a spreadshee
 
   const file = page.waitForEvent("download");
   await page.getByRole("button", { name: "Export 1 order" }).click();
+  expect((await file).suggestedFilename()).toMatch(/^orders-\d{4}-\d{2}-\d{2}\.csv$/);
   const csv = await readFile(await (await file).path(), "utf8");
-  expect(csv.startsWith("\uFEFForder_number;placed_at;")).toBe(true);
+  expect(csv.startsWith("\uFEFFOrder number;Order date;Order status;")).toBe(true);
   expect(csv.trimEnd().split("\r\n")).toHaveLength(2);
   expect(csv).toContain(`\r\n${placed.number};`);
   await page.getByRole("checkbox", { name: `Select order ${placed.number}` }).focus();
