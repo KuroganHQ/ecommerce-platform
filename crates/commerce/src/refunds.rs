@@ -565,26 +565,22 @@ pub(crate) async fn complete(
             plan: prepared.plan,
         });
     }
-    let credit_note_id = finalize(db, urls, tenant_id, prepared.refund_id, actor).await?;
+    finalize(db, urls, tenant_id, prepared.refund_id, actor).await?;
     let mut tx = platform::db::tenant_tx(db, tenant_id).await?;
-    let mut refund = payments::refund_row(&mut tx, prepared.refund_id).await?;
+    let refund = payments::refund_row(&mut tx, prepared.refund_id).await?;
     tx.commit().await?;
     if refund.status != RefundStatus::Failed {
         for id in prepared.other_payouts {
             if let Err(e) = resume(db, payments_cfg, urls, tenant_id, id).await {
                 tracing::warn!(refund = %id, error = %e, "part of a refund not final yet");
             }
-            let mut tx = platform::db::tenant_tx(db, tenant_id).await?;
-            let part = payments::refund_row(&mut tx, id).await?;
-            if part.status == RefundStatus::Failed {
-                refund = part;
-            }
         }
-        return Ok(RefundOutcome {
-            refund,
-            credit_note_id,
+        let made = Made {
+            refund_id: prepared.refund_id,
             plan: prepared.plan,
-        });
+        };
+        let mut tx = platform::db::tenant_tx(db, tenant_id).await?;
+        return as_it_is_now(&mut tx, made).await;
     }
     match submitted {
         Some(Err(e)) => Err(e),
@@ -796,20 +792,26 @@ struct Made {
     plan: RefundPlan,
 }
 
+/// A refund through several payments is as far as its part that is furthest behind: one that
+/// failed and was not paid again, then one the provider has not confirmed.
 async fn as_it_is_now(tx: &mut TenantTx, made: Made) -> Result<RefundOutcome, Error> {
-    let mut refund = payments::refund_row(tx, made.refund_id).await?;
-    if refund.status == RefundStatus::Failed {
-        return Err(rejected());
-    }
-    let failed_part = sqlx::query_scalar!(
-        "SELECT id FROM refunds WHERE part_of = $1 AND status = 'failed'
-         ORDER BY created_at DESC, id DESC LIMIT 1",
+    let behind = sqlx::query_scalar!(
+        "SELECT r.id FROM refunds r
+         WHERE (r.id = $1 OR r.part_of = $1 OR r.retry_of IN
+                   (SELECT part.id FROM refunds part WHERE part.id = $1 OR part.part_of = $1))
+           AND NOT (r.status = 'failed' AND EXISTS (SELECT FROM refunds again
+               WHERE again.retry_of = coalesce(r.retry_of, r.id) AND again.status <> 'failed'))
+         ORDER BY r.status = 'failed' DESC,
+                  r.status = 'pending' AND r.provider_ref IS NULL DESC,
+                  r.id = $1 DESC, r.created_at DESC, r.id DESC
+         LIMIT 1",
         made.refund_id
     )
-    .fetch_optional(&mut **tx)
+    .fetch_one(&mut **tx)
     .await?;
-    if let Some(part) = failed_part {
-        refund = payments::refund_row(tx, part).await?;
+    let refund = payments::refund_row(tx, behind).await?;
+    if refund.status == RefundStatus::Failed && behind == made.refund_id {
+        return Err(rejected());
     }
     let credit_note_id = sqlx::query_scalar!(
         "SELECT credit_note_id FROM refunds WHERE id = $1",

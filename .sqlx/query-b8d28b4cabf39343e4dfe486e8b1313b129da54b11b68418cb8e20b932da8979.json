@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT r.id FROM refunds r\n         WHERE (r.id = $1 OR r.part_of = $1 OR r.retry_of IN\n                   (SELECT part.id FROM refunds part WHERE part.id = $1 OR part.part_of = $1))\n           AND NOT (r.status = 'failed' AND EXISTS (SELECT FROM refunds again\n               WHERE again.retry_of = coalesce(r.retry_of, r.id) AND again.status <> 'failed'))\n         ORDER BY r.status = 'failed' DESC,\n                  r.status = 'pending' AND r.provider_ref IS NULL DESC,\n                  r.id = $1 DESC, r.created_at DESC, r.id DESC\n         LIMIT 1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "refunds",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "b8d28b4cabf39343e4dfe486e8b1313b129da54b11b68418cb8e20b932da8979"
+}

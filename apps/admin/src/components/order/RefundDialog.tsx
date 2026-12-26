@@ -17,7 +17,7 @@ import { noAnswer } from "../../lib/order-items.ts";
 import { ApiProblem } from "../CheckoutSettings.tsx";
 import { useFulfillmentRefresh, viewMoney } from "./shared.tsx";
 
-const unconfirmed = ({ refund }: Schemas["RefundOutcome"]) =>
+export const unconfirmed = ({ refund }: Schemas["RefundOutcome"]) =>
   refund.status === "pending" && !refund.provider_ref;
 
 export const refundResultText = (result: Schemas["RefundOutcome"]) =>

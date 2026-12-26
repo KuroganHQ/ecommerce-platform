@@ -33,7 +33,7 @@ import {
 import { ApiProblem } from "../CheckoutSettings.tsx";
 import { PageHeader } from "../Page.tsx";
 import { CashAction } from "./CashAction.tsx";
-import { RefundDialog, RefundResult } from "./RefundDialog.tsx";
+import { RefundDialog, RefundResult, unconfirmed } from "./RefundDialog.tsx";
 import { customerName, LabelDownload, labelReady, useFulfillmentRefresh } from "./shared.tsx";
 import { WithdrawalActions } from "./WithdrawalList.tsx";
 
@@ -55,7 +55,12 @@ export function OrderHeader(props: { data: Schemas["AdminOrder"]; onRefresh: () 
   const [lookedAt, setLookedAt] = createSignal<string>();
   const [reason, setReason] = createSignal("");
   const [iban, setIban] = createSignal("");
-  const [outcome, setOutcome] = createSignal<Schemas["RefundOutcome"]>();
+  const [cancelled, setCancelled] = createSignal<Schemas["RefundOutcome"]>();
+  const outcome = () => {
+    const made = cancelled();
+    const now = props.data.refunds.find((refund) => refund.id === made?.refund.id);
+    return made && unconfirmed(made) && now && now.status !== "pending" ? undefined : made;
+  };
   const order = () => props.data.order;
   const steps = createMemo(() => orderSteps(props.data, can("admin")));
   const cashStep = () => {
@@ -121,7 +126,7 @@ export function OrderHeader(props: { data: Schemas["AdminOrder"]; onRefresh: () 
               },
             }),
           );
-          setOutcome(result.refund ?? undefined);
+          setCancelled(result.refund ?? undefined);
           return result;
         }
       }
