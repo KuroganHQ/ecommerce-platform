@@ -391,7 +391,7 @@ export function Menu(props: {
   returnFocus?: ReturnFocus;
 }) {
   return (
-    <DropdownMenu placement={props.placement ?? "bottom-end"} gutter={4}>
+    <DropdownMenu modal={false} placement={props.placement ?? "bottom-end"} gutter={4}>
       <DropdownMenu.Trigger
         aria-label={props.triggerLabel}
         class={
@@ -403,6 +403,7 @@ export function Menu(props: {
       </DropdownMenu.Trigger>
       <DropdownMenu.Portal>
         <DropdownMenu.Content
+          data-kb-top-layer=""
           class={menuPanelClass}
           onCloseAutoFocus={focusOnClose(props.returnFocus)}
         >
