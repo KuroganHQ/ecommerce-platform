@@ -42,9 +42,9 @@ type Format = (typeof formats)[number];
 
 const txTone: Record<Schemas["TxStatus"], Tone> = {
   matched: "success",
-  unmatched: "warning",
-  partial: "warning",
-  overpaid: "warning",
+  unmatched: "turn",
+  partial: "turn",
+  overpaid: "turn",
   dismissed: "neutral",
 };
 
@@ -90,7 +90,7 @@ export default function BankTransactions() {
           <div class="mb-4" data-testid="import-report">
             <Alert
               live
-              tone={r().exceptions ? "warning" : "success"}
+              tone={r().exceptions ? "turn" : "success"}
               dismissLabel={t("common.close")}
               onDismiss={() => setReport(undefined)}
             >
@@ -296,7 +296,7 @@ function State(props: { tx: Schemas["BankTransaction"] }) {
       >
         {(order) => (
           <>
-            <Badge tone="warning">{t("pay.refundNeeded")}</Badge>
+            <Badge tone="turn">{t("pay.refundNeeded")}</Badge>
             <p class="mt-1 text-xs text-muted-foreground">
               {t(byHand() ? "pay.matchedByHand" : "pay.matchedTo", {
                 order: props.tx.order_number ?? "",

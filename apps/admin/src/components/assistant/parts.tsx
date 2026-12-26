@@ -8,7 +8,7 @@ import { announce } from "../../lib/assistant.ts";
 
 const TONES = {
   pending: "info",
-  ready: "warning",
+  ready: "turn",
   accepted: "success",
   discarded: "neutral",
   failed: "error",

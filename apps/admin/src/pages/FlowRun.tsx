@@ -175,7 +175,7 @@ function Emails(props: { detail: Schemas["FlowRunDetail"] }) {
   const { can } = useMembership();
   const [reading, setReading] = createSignal<Step>();
   const email = (title: string, badge: JSX.Element, text: string, more?: JSX.Element) => (
-    <li class="flex flex-wrap items-start justify-between gap-x-4 gap-y-1 px-4 py-3">
+    <li class="flex flex-wrap items-start justify-between gap-x-4 gap-y-1 px-4 sm:px-5 py-3">
       <div class="min-w-0">
         <p class="wrap-anywhere font-semibold text-heading">{title}</p>
         <p class="figures text-muted-foreground">{text}</p>

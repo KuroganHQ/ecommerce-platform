@@ -28,17 +28,17 @@ function safeNext(raw: string | string[] | undefined): string {
 
 type Step = "credentials" | "code" | "link" | "reset" | "magic-sent" | "reset-sent";
 
-/** GitLab-style sign-in page: app mark and title on the chrome ground, the form in a card. */
+/** Sign-in pages: app mark and title on the ground, the form in a card. */
 export function AuthLayout(props: { title: string; lead?: string; children: JSX.Element }) {
   return (
-    <main class="flex min-h-dvh flex-col items-center bg-subtle px-4 pt-16 pb-8 sm:pt-24">
+    <main class="flex min-h-dvh flex-col items-center bg-ground px-4 pt-16 pb-8 sm:pt-24">
       <div class="flex w-full max-w-sm flex-col gap-6">
         <div class="flex flex-col items-center gap-3 text-center">
-          <span class="grid size-10 place-items-center rounded-lg bg-primary text-primary-foreground">
+          <span class="grid size-12 place-items-center rounded-lg bg-primary text-primary-foreground">
             <Icon name="package" size={24} />
           </span>
           <p class="text-sm font-semibold text-muted-foreground">{t("app.name")}</p>
-          <h1 class="text-2xl font-semibold tracking-tight text-heading">{props.title}</h1>
+          <h1 class="text-2xl font-bold tracking-tight text-balance text-heading">{props.title}</h1>
           <Show when={props.lead}>
             <p class="text-sm text-muted-foreground">{props.lead}</p>
           </Show>

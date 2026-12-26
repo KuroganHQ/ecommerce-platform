@@ -1509,6 +1509,7 @@ export const en = {
     rounding: "Rounding",
   },
   app: {
+    waiting: "Waiting for you: {{count}}",
     name: "Commerce admin",
     skip: "Skip to content",
     menu: "Menu",
@@ -1778,6 +1779,9 @@ export const en = {
     newestOther: "Newest version that is not live",
   },
   nav: {
+    quick: "Quick navigation",
+    more: "More",
+    design: "Design",
     themes: "Theme",
     experiments: "Experiments",
     collections: "Collections",
@@ -1844,6 +1848,7 @@ export const en = {
     brand: "Name and logo",
   },
   search: {
+    open: "Find an order, product or customer",
     title: "Search",
     results: "Results",
     pages: "Pages",
@@ -2598,8 +2603,19 @@ export const en = {
     step1: "Step 1 of 2: set a password",
   },
   home: {
-    lead: "What needs you today.",
-    todo: "To do",
+    greet: "Hello",
+    greetOrders: {
+      one: "Hello, {{count}} order is waiting to ship",
+      few: "Hello, {{count}} orders are waiting to ship",
+      other: "Hello, {{count}} orders are waiting to ship",
+    },
+    greetOther: {
+      one: "Hello, {{count}} thing is waiting for you",
+      few: "Hello, {{count}} things are waiting for you",
+      other: "Hello, {{count}} things are waiting for you",
+    },
+    greetNothing: "Hello, nothing is waiting for you",
+    todo: "Waiting for you",
     nothing: "Nothing is waiting for you.",
     ordersToShip: {
       one: "{{count}} order to ship",
@@ -2607,9 +2623,9 @@ export const en = {
       other: "{{count}} orders to ship",
     },
     paymentExceptions: {
-      one: "{{count}} payment exception",
-      few: "{{count}} payment exceptions",
-      other: "{{count}} payment exceptions",
+      one: "{{count}} payment to sort out",
+      few: "{{count}} payments to sort out",
+      other: "{{count}} payments to sort out",
     },
     withdrawals: {
       one: "{{count}} open withdrawal",
@@ -2625,6 +2641,16 @@ export const en = {
     refundDue: "Next refund deadline: {{date}}",
     revenueIn: "Revenue ({{currency}})",
     fullReport: "Full report",
+    ship: "Pack and ship",
+    checkPayments: "Check",
+    handleReturns: "Handle returns",
+    approveReviews: "Read and approve",
+    more: "{{change}} more than before",
+    less: "{{change}} less than before",
+    same: "Same as before",
+    bestSellers: "Best sellers",
+    ordersIn: "Orders in {{currency}}",
+    pieces: "{{count}} sold",
   },
   dashboard: {
     title: "Reports",

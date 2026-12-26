@@ -231,7 +231,7 @@ export default function SearchSynonyms() {
                 <ul class="divide-y divide-border">
                   <For each={searches()}>
                     {(s) => (
-                      <li class="flex items-center gap-3 px-4 py-2 text-sm">
+                      <li class="flex items-center gap-3 px-4 sm:px-5 py-2 text-sm">
                         <span class="min-w-0 flex-1">
                           <span class="font-semibold text-heading wrap-anywhere">{s.query}</span>
                           <span class="block text-xs text-muted-foreground">
@@ -327,7 +327,7 @@ function WordGroup(props: {
     setTyped("");
   };
   return (
-    <fieldset class="flex min-w-0 items-start gap-2 px-4 py-3">
+    <fieldset class="flex min-w-0 items-start gap-2 px-4 sm:px-5 py-3">
       <legend class="sr-only">{t("content.synonymGroup", { number: props.number })}</legend>
       <div class="flex min-w-0 flex-1 flex-col gap-1">
         <ul class="flex flex-wrap items-center gap-2">

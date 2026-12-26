@@ -29,8 +29,8 @@ import { orderSteps, type ProblemState, problemState } from "../lib/orders.ts";
 import { problemText, ResolveOrderException, TransferLink } from "./PaymentExceptions.tsx";
 
 const problemTones: Record<ProblemState, Tone> = {
-  to_return: "warning",
-  by_hand: "warning",
+  to_return: "turn",
+  by_hand: "turn",
   on_its_way: "info",
   returned: "success",
 };

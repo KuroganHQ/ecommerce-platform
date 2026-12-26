@@ -79,7 +79,7 @@ function Row(props: {
   children: JSX.Element;
 }) {
   return (
-    <li id={props.id} class="flex flex-col gap-1 px-4 py-3">
+    <li id={props.id} class="flex flex-col gap-1 px-4 sm:px-5 py-3">
       <div class="flex min-h-control items-center justify-between gap-3">
         <div class="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
           <h3 class="text-sm font-semibold text-heading">{props.name}</h3>
@@ -707,7 +707,7 @@ function StripeRow(props: { editable: boolean }) {
     const a = account();
     if (!status.data?.mode) return { tone: "neutral", label: t("payments.accountMissing") };
     if (!a) return { tone: "neutral", label: t("pay.stripeNotConnected") };
-    if (!a.ready) return { tone: "warning", label: t("pay.stripeNotReady") };
+    if (!a.ready) return { tone: "turn", label: t("pay.stripeNotReady") };
     return testCards(status.data.mode)
       ? { tone: "warning", label: t("payments.testMode") }
       : { tone: "success", label: t("pay.stripeReady") };

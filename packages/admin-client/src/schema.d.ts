@@ -6395,6 +6395,8 @@ export interface components {
              * @description The soonest refund deadline of its open withdrawals money is still owed for.
              */
             return_due_at?: string | null;
+            /** @description The goods of such a withdrawal, or a proof of dispatch, are here: the merchant refunds now. */
+            return_to_refund: boolean;
         };
         /** @description A visitor's interests (only ever loaded with `personalization` consent, A20). */
         Affinity: {
@@ -8095,6 +8097,7 @@ export interface components {
             sales: components["schemas"]["SalesTotals"][];
             /** Format: date */
             to: string;
+            /** @description The best sellers of each currency by units, at most ten of a currency. */
             top_products: components["schemas"]["TopProduct"][];
             /** @description Searches of consented visitors (minimized text). */
             top_searches: components["schemas"]["QueryCount"][];
@@ -13327,6 +13330,11 @@ export interface components {
             return_proof_at?: string | null;
             /** @description `open` or `refunded`. */
             status: string;
+            /**
+             * @description The goods or a proof of dispatch are here, so the merchant refunds now. Until then the
+             *     customer is on turn.
+             */
+            to_refund: boolean;
         };
         WithdrawalForm: {
             /**

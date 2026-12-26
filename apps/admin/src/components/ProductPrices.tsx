@@ -113,26 +113,26 @@ function PriceHistory(props: { list: PriceList; label: string; entry: History | 
           <table class={tableClass}>
             <thead>
               <tr>
-                <Th class="@max-lg:px-2">{t("prices.from")}</Th>
+                <Th class="@max-lg:px-2!">{t("prices.from")}</Th>
                 <Th class="@max-lg:px-2">{t("prices.to")}</Th>
                 <Th class="text-right @max-lg:px-2">{t("prices.amount")}</Th>
-                <Th class="@max-lg:px-2">{t("prices.cause")}</Th>
+                <Th class="@max-lg:px-2!">{t("prices.cause")}</Th>
               </tr>
             </thead>
             <tbody>
               <For each={props.entry?.intervals ?? []}>
                 {(i) => (
                   <tr>
-                    <td class={`${tdClass} figures text-xs @max-lg:px-2`}>
+                    <td class={`${tdClass} figures text-xs @max-lg:px-2!`}>
                       {formatDateTime(i.valid_from)}
                     </td>
                     <td class={`${tdClass} figures text-xs @max-lg:px-2`}>
                       {i.valid_to ? formatDateTime(i.valid_to) : t("prices.now")}
                     </td>
-                    <td class={`${tdClass} figures text-right @max-lg:px-2`}>
+                    <td class={`${tdClass} figures text-right @max-lg:px-2 @max-lg:text-xs`}>
                       {formatMoney(i.amount_minor, props.list.currency, locale())}
                     </td>
-                    <td class={`${tdClass} @max-lg:px-2`}>{t(`prices.cause_${i.cause}`)}</td>
+                    <td class={`${tdClass} @max-lg:px-2!`}>{t(`prices.cause_${i.cause}`)}</td>
                   </tr>
                 )}
               </For>
@@ -450,7 +450,7 @@ function PriceTable(props: PricesProps & { lists: PriceList[] }) {
                       <table class={tableClass}>
                         <thead>
                           <tr>
-                            <Th class="@max-lg:px-2">{t("editor.variant")}</Th>
+                            <Th class="@max-lg:px-2!">{t("editor.variant")}</Th>
                             <Th class="@max-lg:px-2">
                               {t("prices.compareAt", { currency: label(list) })}
                             </Th>
@@ -467,7 +467,7 @@ function PriceTable(props: PricesProps & { lists: PriceList[] }) {
                                 <tr>
                                   <th
                                     scope="row"
-                                    class={`${tdClass} text-left font-semibold text-heading @max-lg:px-2`}
+                                    class={`${tdClass} text-left font-semibold text-heading @max-lg:px-2!`}
                                   >
                                     {v.label}
                                     <span class="figures block text-xs font-normal text-muted-foreground @xl:hidden">
@@ -485,11 +485,12 @@ function PriceTable(props: PricesProps & { lists: PriceList[] }) {
                                   <td class={`${tdClass} figures hidden text-right @xl:table-cell`}>
                                     {lowest(list, h())}
                                   </td>
-                                  <td class={`${tdClass} text-right @max-lg:px-2`}>
+                                  <td class={`${tdClass} text-right @max-lg:px-2!`}>
                                     <Show when={!v.removed && entry(list, v.id)?.price}>
                                       <Button
                                         category="tertiary"
                                         size="small"
+                                        class="@max-lg:whitespace-normal"
                                         loading={
                                           stop.isPending &&
                                           stop.variables?.list.id === list.id &&

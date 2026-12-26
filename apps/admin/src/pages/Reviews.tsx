@@ -24,7 +24,7 @@ type Status = Schemas["ReviewStatus"];
 const VIEWS = ["pending", "published", "rejected", "hidden", "all"] as const;
 type View = (typeof VIEWS)[number];
 const tone: Record<Status, Tone> = {
-  pending: "warning",
+  pending: "turn",
   published: "success",
   rejected: "neutral",
   hidden: "neutral",
@@ -202,7 +202,7 @@ function ReviewCard(props: {
                 <span
                   role="img"
                   aria-label={t("reviews.rating", { n: String(r().rating) })}
-                  class="tracking-wider text-warning-600"
+                  class="tracking-wider text-heading"
                 >
                   {"★".repeat(r().rating)}
                   <span class="text-faint-foreground">{"☆".repeat(5 - r().rating)}</span>

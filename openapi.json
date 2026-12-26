@@ -29102,7 +29102,8 @@
             "type": "object",
             "required": [
               "item_count",
-              "open_return"
+              "open_return",
+              "return_to_refund"
             ],
             "properties": {
               "customer_name": {
@@ -29139,6 +29140,10 @@
                 ],
                 "format": "date-time",
                 "description": "The soonest refund deadline of its open withdrawals money is still owed for."
+              },
+              "return_to_refund": {
+                "type": "boolean",
+                "description": "The goods of such a withdrawal, or a proof of dispatch, are here: the merchant refunds now."
               }
             }
           }
@@ -34688,7 +34693,8 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/TopProduct"
-            }
+            },
+            "description": "The best sellers of each currency by units, at most ten of a currency."
           },
           "top_searches": {
             "type": "array",
@@ -50735,6 +50741,7 @@
           "refund_on_its_way",
           "refund_failed",
           "owed",
+          "to_refund",
           "status",
           "declaration",
           "declared_at",
@@ -50891,6 +50898,10 @@
           "status": {
             "type": "string",
             "description": "`open` or `refunded`."
+          },
+          "to_refund": {
+            "type": "boolean",
+            "description": "The goods or a proof of dispatch are here, so the merchant refunds now. Until then the\ncustomer is on turn."
           }
         }
       },

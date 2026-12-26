@@ -361,6 +361,53 @@ async fn purchases_rollups_and_the_dashboard(db: PgPool) {
 }
 
 #[sqlx::test(migrations = "../../migrations")]
+async fn best_sellers_are_ranked_within_each_currency(db: PgPool) {
+    let runtime = testkit::runtime_pool(&db, 3).await;
+    let shop = shop(&runtime, "best").await;
+    let sell = async |market, currency: &str, name: String, units: i32| {
+        let order = raw_order(&runtime, &shop, market, currency, 1_000, units, "confirmed").await;
+        let mut tx = tenant_tx(&runtime, shop.tenant).await.unwrap();
+        sqlx::query("UPDATE order_lines SET product_id = NULL, name = $2 WHERE order_id = $1")
+            .bind(order)
+            .bind(name)
+            .execute(&mut *tx)
+            .await
+            .unwrap();
+        tx.commit().await.unwrap();
+    };
+    for units in 10..=21 {
+        sell(shop.cz, "CZK", format!("cz-{units}"), units).await;
+    }
+    sell(shop.sk, "EUR", "sk-1".into(), 1).await;
+    sell(shop.sk, "EUR", "sk-2".into(), 2).await;
+
+    let today = Utc::now().date_naive();
+    let mut tx = tenant_tx(&runtime, shop.tenant).await.unwrap();
+    let query = DashboardQuery {
+        from: today,
+        to: today,
+        market_id: None,
+    };
+    let d = analytics::dashboard(&mut tx, &query).await.unwrap();
+    let best = |currency: &str| -> Vec<&str> {
+        d.top_products
+            .iter()
+            .filter(|p| p.currency == currency)
+            .map(|p| p.name.as_str())
+            .collect()
+    };
+    assert_eq!(best("EUR"), ["sk-2", "sk-1"]);
+    assert_eq!(
+        best("CZK"),
+        [
+            "cz-21", "cz-20", "cz-19", "cz-18", "cz-17", "cz-16", "cz-15", "cz-14", "cz-13",
+            "cz-12"
+        ],
+        "at most ten of a currency"
+    );
+}
+
+#[sqlx::test(migrations = "../../migrations")]
 async fn concurrent_rollups_of_one_tenant_wait_for_each_other(db: PgPool) {
     let runtime = testkit::runtime_pool(&db, 3).await;
     let shop = shop(&runtime, "lock").await;

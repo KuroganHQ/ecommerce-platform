@@ -15,7 +15,13 @@ import { createEffect, createSignal, For, Match, Show, Switch } from "solid-js";
 import { formatDate, formatDateTime, plural, t } from "../../i18n/index.ts";
 import { api, type Schemas, tenantHeader, unwrap } from "../../lib/api.ts";
 import { useMembership } from "../../lib/me.ts";
-import { daysLate, daysLeft, type WithdrawalStep, withdrawalSteps } from "../../lib/orders.ts";
+import {
+  daysLate,
+  daysLeft,
+  returnTone,
+  type WithdrawalStep,
+  withdrawalSteps,
+} from "../../lib/orders.ts";
 import { ApiProblem } from "../CheckoutSettings.tsx";
 import { RefundDialog, refundResultText } from "./RefundDialog.tsx";
 import {
@@ -31,6 +37,10 @@ type Withdrawal = Schemas["Withdrawal"];
 
 export function Deadline(props: { withdrawal: Withdrawal }) {
   const left = () => daysLeft(props.withdrawal.refund_due_at);
+  const tone = () => {
+    const tone = returnTone(props.withdrawal);
+    return tone === "neutral" && left() <= 3 ? "warning" : tone;
+  };
   return (
     <Show when={props.withdrawal.status !== "open" || props.withdrawal.owed}>
       <Show
@@ -46,10 +56,10 @@ export function Deadline(props: { withdrawal: Withdrawal }) {
         <Show
           when={!props.withdrawal.overdue}
           fallback={
-            <Badge tone="error">{lateText(daysLate(props.withdrawal.refund_due_at))}</Badge>
+            <Badge tone={tone()}>{lateText(daysLate(props.withdrawal.refund_due_at))}</Badge>
           }
         >
-          <Badge tone={left() > 3 ? "neutral" : "warning"}>
+          <Badge tone={tone()}>
             {left() > 0 ? plural("withdrawals.daysLeft", left()) : t("withdrawals.dueToday")}
           </Badge>
         </Show>
@@ -93,7 +103,7 @@ function Row(props: { withdrawal: Withdrawal; order?: Schemas["OrderView"] }) {
       ? props.withdrawal.rest
       : undefined;
   return (
-    <article class="grid gap-3 px-4 py-3 text-sm @3xl:grid-cols-[minmax(0,1fr)_12rem_16rem] @3xl:grid-rows-[auto_1fr] @3xl:gap-x-6">
+    <article class="grid gap-3 px-4 sm:px-5 py-3 text-sm @3xl:grid-cols-[minmax(0,1fr)_12rem_16rem] @3xl:grid-rows-[auto_1fr] @3xl:gap-x-6">
       <div class="min-w-0">
         <p>
           <Show when={!props.order}>

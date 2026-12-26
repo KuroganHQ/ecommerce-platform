@@ -398,7 +398,7 @@ test("a staff member sees only what their role allows", async ({ browser }) => {
   await expect(p.getByText("You don't have access")).toBeVisible();
   await p.goto("/markets");
   await expect(p.getByRole("button", { name: "New market" })).toBeDisabled();
-  await expect(p.getByText("Only owners and admins can create markets.")).toBeVisible();
+  await expect(p.getByText("Only owners and admins can create and change markets.")).toBeVisible();
   await screenshot(p, "08-staff-role-markets");
   await p.goto("/settings/tax");
   await expect(p.getByText("Only owners and admins can change tax settings.")).toBeVisible();

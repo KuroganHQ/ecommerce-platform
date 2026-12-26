@@ -628,6 +628,7 @@ pub struct Dashboard {
     pub daily_sales: Vec<DailySales>,
     pub daily_traffic: Vec<DailyTraffic>,
     pub traffic: Traffic,
+    /// The best sellers of each currency by units, at most ten of a currency.
     pub top_products: Vec<TopProduct>,
     /// Searches of consented visitors (minimized text).
     pub top_searches: Vec<QueryCount>,
@@ -803,13 +804,21 @@ pub async fn dashboard(tx: &mut TenantTx, q: &DashboardQuery) -> Result<Dashboar
 
     let top_products = sqlx::query_as!(
         TopProduct,
-        r#"SELECT l.product_id, min(l.name) AS "name!", o.currency AS "currency!",
-                  sum(l.quantity)::bigint AS "units!", sum(l.total_minor)::bigint AS "revenue_minor!"
-           FROM order_lines l JOIN orders o ON o.id = l.order_id
-           WHERE o.placed_at >= $1 AND o.placed_at < $2 AND o.status <> 'cancelled'
-             AND ($3::uuid IS NULL OR o.market_id = $3)
-           GROUP BY l.product_id, (CASE WHEN l.product_id IS NULL THEN l.name END), o.currency
-           ORDER BY 4 DESC, 5 DESC LIMIT $4"#,
+        r#"SELECT product_id, name AS "name!", currency AS "currency!", units AS "units!",
+                  revenue_minor AS "revenue_minor!"
+           FROM (SELECT l.product_id, min(l.name) AS name, o.currency,
+                        sum(l.quantity)::bigint AS units,
+                        sum(l.total_minor)::bigint AS revenue_minor,
+                        row_number() OVER (PARTITION BY o.currency
+                            ORDER BY sum(l.quantity) DESC, sum(l.total_minor) DESC, min(l.name))
+                            AS place
+                 FROM order_lines l JOIN orders o ON o.id = l.order_id
+                 WHERE o.placed_at >= $1 AND o.placed_at < $2 AND o.status <> 'cancelled'
+                   AND ($3::uuid IS NULL OR o.market_id = $3)
+                 GROUP BY l.product_id, (CASE WHEN l.product_id IS NULL THEN l.name END),
+                          o.currency) sold
+           WHERE place <= $4
+           ORDER BY units DESC, currency, place"#,
         start,
         end,
         m,

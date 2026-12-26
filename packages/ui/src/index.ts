@@ -1,5 +1,3 @@
-// Shared accessible UI primitives styled after GitLab Pajamas (Kobalte + the tokens in
-// @platform/config/tailwind/theme.css). Guide: docs/design/pajamas.md.
 // Apps must let Tailwind scan this package: `@source "<path>/packages/ui/src";`.
 export { Badge, type Tone } from "./badge.tsx";
 export {

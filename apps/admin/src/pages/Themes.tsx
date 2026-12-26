@@ -343,7 +343,11 @@ export default function Themes() {
           </Show>
         </Show>
       </div>
-      <ChecksDialog version={byId(checksOf())} onClose={() => setChecksOf(undefined)} />
+      <ChecksDialog
+        version={byId(checksOf())}
+        waiting={waiting()}
+        onClose={() => setChecksOf(undefined)}
+      />
       <ConfirmDialog
         open={Boolean(publishing())}
         onOpenChange={(o) => !o && setPublishing(undefined)}

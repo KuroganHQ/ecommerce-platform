@@ -156,6 +156,9 @@ export function salesMeasures(now: readonly Sales[], before: readonly Sales[]) {
   });
 }
 
+export const mainCurrency = (sales: readonly Sales[]): string | undefined =>
+  [...sales].sort((a, b) => b.orders - a.orders)[0]?.currency;
+
 type Visits = Pick<
   Schemas["PeriodTotals"],
   "page_requests" | "consented_sessions" | "conversion_rate"

@@ -86,7 +86,7 @@ export function BulkDocuments(props: {
     props.orders.length > 0 || pending() || ready() || Boolean(error()) || failures().length > 0;
   return (
     <Show when={shown()}>
-      <div class="sticky bottom-3 z-20 mt-4 grid gap-2 rounded-lg border border-border-strong bg-card p-3 shadow-overlay">
+      <div class="sticky bottom-[calc(var(--bottom-bar)+0.75rem)] z-20 mt-4 grid gap-2 rounded-lg border border-border-strong bg-card p-3 shadow-overlay">
         <div class="flex flex-wrap items-center gap-2">
           <span class="figures mr-auto text-sm font-semibold text-heading">
             {t("fulfillment.selected", { count: props.orders.length })}

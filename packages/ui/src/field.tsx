@@ -4,11 +4,11 @@ import { TextField as KTextField } from "@kobalte/core/text-field";
 import { type ComponentProps, createUniqueId, For, type JSX, Show, splitProps } from "solid-js";
 import { Icon } from "./icon.tsx";
 
-/** Pajamas form input: 32px, 8px radius, darker outline on hover, near-black on focus. */
+/** Form input: 40px (44px on a phone), darker outline on hover, blue outline and ring on focus. */
 export const controlClass =
   "h-control w-full rounded-md border border-input bg-control px-3 text-sm text-foreground " +
-  "placeholder:text-faint-foreground hover:border-input-hover focus:border-heading " +
-  "disabled:cursor-not-allowed disabled:border-border disabled:bg-subtle disabled:text-faint-foreground " +
+  "placeholder:text-faint-foreground hover:border-input-hover focus:border-ring " +
+  "focus-visible:outline-offset-0 disabled:cursor-not-allowed disabled:border-border disabled:bg-subtle disabled:text-faint-foreground " +
   "aria-[invalid=true]:border-error-600 data-[invalid]:border-error-600";
 
 export const labelClass = "text-sm font-semibold text-heading";
@@ -82,7 +82,7 @@ export function TextField(props: TextFieldProps) {
           rows={props.rows ?? 3}
           placeholder={props.placeholder}
           maxLength={props.maxLength}
-          class={`${controlClass} h-auto py-1.5 leading-5 ${props.inputClass ?? ""}`}
+          class={`${controlClass} h-auto py-2 ${props.inputClass ?? ""}`}
         />
       </Show>
       <Show when={props.description}>
@@ -129,7 +129,7 @@ export function SelectField(props: SelectFieldProps) {
           id={id}
           name={props.name}
           autocomplete={props.autocomplete}
-          class={`${controlClass} appearance-none truncate pr-8`}
+          class={`${controlClass} appearance-none truncate pr-9`}
           value={props.value}
           disabled={props.disabled}
           required={props.required}
@@ -147,7 +147,7 @@ export function SelectField(props: SelectFieldProps) {
         </select>
         <Icon
           name="chevron-down"
-          class="pointer-events-none absolute top-1/2 right-2 -translate-y-1/2 text-muted-foreground"
+          class="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 text-muted-foreground"
         />
       </div>
       <Show when={props.description && !props.error}>
@@ -164,6 +164,8 @@ export function SelectField(props: SelectFieldProps) {
   );
 }
 
+const oneLineTarget = "max-md:py-2.75";
+
 export interface CheckboxProps {
   label: JSX.Element;
   checked: boolean;
@@ -176,19 +178,19 @@ export interface CheckboxProps {
 export function Checkbox(props: CheckboxProps) {
   return (
     <KCheckbox
-      class={`relative flex items-start gap-2 ${props.class ?? ""}`}
+      class={`relative flex items-start gap-2.5 ${props.description ? "" : oneLineTarget} ${props.class ?? ""}`}
       checked={props.checked}
       onChange={props.onChange}
       disabled={props.disabled}
     >
       <KCheckbox.Input class="peer scroll-my-12" />
       <KCheckbox.Control
-        class="mt-0.5 grid size-4 shrink-0 place-items-center rounded-sm border border-input bg-control text-primary-foreground
-          hover:border-input-hover data-[checked]:border-primary data-[checked]:bg-primary peer-focus-visible:outline-2
-          peer-focus-visible:outline-offset-1 peer-focus-visible:outline-ring data-[disabled]:border-border data-[disabled]:bg-subtle"
+        class="mt-0.5 grid size-4.5 shrink-0 place-items-center rounded-[0.3125rem] border-[1.5px] border-input bg-control text-primary-foreground
+          hover:border-input-hover data-[checked]:border-primary data-[checked]:bg-primary peer-focus-visible:outline-3
+          peer-focus-visible:outline-offset-2 peer-focus-visible:outline-ring data-[disabled]:border-border data-[disabled]:bg-subtle"
       >
         <KCheckbox.Indicator>
-          <Icon name="check" size={12} />
+          <Icon name="check" size={14} />
         </KCheckbox.Indicator>
       </KCheckbox.Control>
       <div class="flex flex-col">
@@ -201,7 +203,7 @@ export function Checkbox(props: CheckboxProps) {
   );
 }
 
-/** A titled group of fields (fieldset + legend), like a Pajamas settings section. */
+/** A titled group of fields (fieldset + legend). */
 export function FieldGroup(props: { legend: string; description?: string; children: JSX.Element }) {
   return (
     <fieldset class="flex min-w-0 flex-col gap-4 border-t border-border pt-5">
@@ -222,7 +224,7 @@ export interface FormGroupProps {
   description?: string;
   /** Invalid feedback; replaces the help text. Give the control `aria-invalid`. */
   error?: string | false | undefined;
-  /** Localised "(optional)" marker, shown after the label (Pajamas marks optional, not required). */
+  /** Localised "(optional)" marker, shown after the label. */
   optional?: string;
   hideLabel?: boolean;
   class?: string;
@@ -270,10 +272,10 @@ export function describedBy(
   return group.description ? `${id}-desc` : undefined;
 }
 
-/** Native radio styled as a Pajamas radio (ring that fills with the primary colour). */
+/** Native radio: a ring that fills with the primary colour. */
 export const radioClass =
-  "size-4 shrink-0 cursor-pointer appearance-none rounded-full border border-input bg-control hover:border-input-hover " +
-  "checked:border-[5px] checked:border-primary disabled:cursor-not-allowed disabled:border-border disabled:bg-subtle";
+  "size-4.5 shrink-0 cursor-pointer appearance-none rounded-full border-[1.5px] border-input bg-control hover:border-input-hover " +
+  "checked:border-[5.5px] checked:border-primary disabled:cursor-not-allowed disabled:border-border disabled:bg-subtle";
 
 /** One labelled native radio. Group several in a `<fieldset>` with a legend. */
 export function Radio(
@@ -281,7 +283,9 @@ export function Radio(
 ) {
   const [local, rest] = splitProps(props, ["label", "description", "class"]);
   return (
-    <label class={`flex items-start gap-2 text-sm text-foreground ${local.class ?? ""}`}>
+    <label
+      class={`flex items-start gap-2.5 text-sm text-foreground ${local.description ? "" : oneLineTarget} ${local.class ?? ""}`}
+    >
       <input type="radio" {...rest} class={`mt-0.5 ${radioClass}`} />
       <span class="flex flex-col">
         {local.label}
@@ -303,24 +307,24 @@ export interface ToggleProps {
   class?: string;
 }
 
-/** Pajamas toggle: an on/off setting that applies immediately (use Checkbox inside forms). */
+/** An on/off setting that applies immediately (use Checkbox inside forms). */
 export function Toggle(props: ToggleProps) {
   return (
     <KSwitch
-      class={`flex items-start gap-3 ${props.class ?? ""}`}
+      class={`flex items-start gap-3 ${props.description ? "" : "max-md:py-2.5"} ${props.class ?? ""}`}
       checked={props.checked}
       onChange={props.onChange}
       disabled={props.disabled}
     >
       <KSwitch.Input class="peer" />
       <KSwitch.Control
-        class="inline-flex h-6 w-10 shrink-0 items-center rounded-full border border-input bg-control p-0.5
-          data-[checked]:border-primary data-[checked]:bg-primary peer-focus-visible:outline-2 peer-focus-visible:outline-offset-1
+        class="inline-flex h-6 w-10.5 shrink-0 items-center rounded-full border-[1.5px] border-input bg-control p-0.5
+          data-[checked]:border-primary data-[checked]:bg-primary peer-focus-visible:outline-3 peer-focus-visible:outline-offset-2
           peer-focus-visible:outline-ring data-[disabled]:cursor-not-allowed data-[disabled]:opacity-50"
       >
         <KSwitch.Thumb
-          class="grid size-4 place-items-center rounded-full bg-primary text-primary transition-transform
-            data-[checked]:translate-x-4 data-[checked]:bg-primary-foreground"
+          class="grid size-4 place-items-center rounded-full bg-input text-primary transition-transform
+            data-[checked]:translate-x-4.5 data-[checked]:bg-primary-foreground"
         >
           <Show when={props.checked}>
             <Icon name="check" size={12} />
@@ -348,7 +352,7 @@ export interface SearchBoxProps {
   class?: string;
 }
 
-/** Pajamas search box: magnifier, input, clear button. */
+/** Magnifier, input, clear button. */
 export function SearchBox(props: SearchBoxProps) {
   return (
     <KTextField
@@ -364,13 +368,13 @@ export function SearchBox(props: SearchBoxProps) {
       <KTextField.Input
         type="search"
         placeholder={props.placeholder}
-        class={`${controlClass} px-9 [&::-webkit-search-cancel-button]:hidden`}
+        class={`${controlClass} px-10 [&::-webkit-search-cancel-button]:hidden`}
       />
       <Show when={props.value}>
         <button
           type="button"
           aria-label={props.clearLabel}
-          class="absolute top-1/2 right-1 grid size-6 -translate-y-1/2 place-items-center rounded-sm text-muted-foreground hover:bg-muted"
+          class="absolute top-1/2 right-1 grid size-8 -translate-y-1/2 place-items-center rounded-sm max-md:right-0 max-md:size-control text-muted-foreground hover:bg-muted"
           onClick={() => props.onChange("")}
         >
           <Icon name="clear" />
