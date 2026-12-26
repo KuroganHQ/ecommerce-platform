@@ -61,6 +61,7 @@ export default function Orders() {
       else next.delete(id);
       return next;
     });
+  const picked = () => rows().filter((row) => selected().has(row.id));
   const show = (value: string) => {
     const next = VIEWS.find((v) => v === value) ?? "all";
     setParams(
@@ -144,7 +145,11 @@ export default function Orders() {
                         {plural("orders.count", count())}
                       </p>
                       <Show when={can("admin")}>
-                        <OrderExport filter={filter()} total={count()} selected={[...selected()]} />
+                        <OrderExport
+                          filter={filter()}
+                          total={count()}
+                          selected={picked().map((row) => row.id)}
+                        />
                       </Show>
                     </div>
                   )}
@@ -193,7 +198,7 @@ export default function Orders() {
       <Show keyed when={JSON.stringify(tenantKey("bulk-documents"))}>
         {(_key) => (
           <BulkDocuments
-            orders={rows().filter((row) => selected().has(row.id))}
+            orders={picked()}
             onClear={() => setSelected(new Set<string>())}
           />
         )}

@@ -57,7 +57,6 @@ export function OrderFilters(props: { filter: OrderFilter; onChange: Change }) {
       onClear: () => props.onChange({ status: undefined }),
       content: () => (
         <FilterOptions
-          multiple
           label={t("orders.filter.status")}
           value={props.filter.status}
           options={ORDER_STATUSES.map((value) => ({ value, label: t(`orderStatuses.${value}`) }))}
@@ -76,7 +75,6 @@ export function OrderFilters(props: { filter: OrderFilter; onChange: Change }) {
       onClear: () => props.onChange({ payment_status: undefined }),
       content: () => (
         <FilterOptions
-          multiple
           label={t("orders.filter.paymentStatus")}
           value={props.filter.payment_status}
           options={PAYMENT_STATUSES.map((value) => ({
@@ -98,7 +96,6 @@ export function OrderFilters(props: { filter: OrderFilter; onChange: Change }) {
       onClear: () => props.onChange({ payment_method: undefined }),
       content: () => (
         <FilterOptions
-          multiple
           label={t("orders.filter.paymentMethod")}
           value={props.filter.payment_method}
           options={PAYMENT_METHODS.map((value) => ({ value, label: t(`paymentKinds.${value}`) }))}
@@ -119,7 +116,6 @@ export function OrderFilters(props: { filter: OrderFilter; onChange: Change }) {
       onClear: () => props.onChange({ market_id: undefined }),
       content: () => (
         <FilterOptions
-          multiple
           label={t("orders.filter.market")}
           value={props.filter.market_id}
           options={(markets.data?.items ?? []).map((m) => ({ value: m.id, label: m.name }))}

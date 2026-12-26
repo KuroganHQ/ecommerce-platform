@@ -1,8 +1,8 @@
 import { Popover } from "@kobalte/core/popover";
 import { Tabs as KTabs } from "@kobalte/core/tabs";
-import { createUniqueId, For, type JSX, Show } from "solid-js";
+import { For, type JSX, Show } from "solid-js";
 import { Button } from "./button.tsx";
-import { Checkbox, Radio } from "./field.tsx";
+import { Checkbox } from "./field.tsx";
 import { Icon } from "./icon.tsx";
 
 export interface FilterField {
@@ -118,19 +118,15 @@ function ChipValue(props: { value: FilterField["value"] }) {
   );
 }
 
-type Choice<T extends string> =
-  | { multiple?: false; value: T | undefined; onChange: (value: T) => void }
-  | { multiple: true; value: readonly T[] | undefined; onChange: (values: T[]) => void };
-
-/** The options of a `FilterField`: choose one, or any number of them with `multiple`. */
-export function FilterOptions<T extends string>(
-  props: { label: string; options: readonly { value: T; label: string }[] } & Choice<T>,
-) {
-  const name = createUniqueId();
-  const chosen = (value: T) =>
-    props.multiple ? !!props.value?.includes(value) : props.value === value;
+/** The options of a `FilterField`: any number of them can be chosen. */
+export function FilterOptions<T extends string>(props: {
+  label: string;
+  options: readonly { value: T; label: string }[];
+  value: readonly T[] | undefined;
+  onChange: (values: T[]) => void;
+}) {
+  const chosen = (value: T) => !!props.value?.includes(value);
   const choose = (value: T, checked: boolean) => {
-    if (!props.multiple) return props.onChange(value);
     const values = props.options.map((option) => option.value);
     props.onChange(values.filter((v) => (v === value ? checked : chosen(v))));
   };
@@ -139,23 +135,11 @@ export function FilterOptions<T extends string>(
       <legend class="sr-only">{props.label}</legend>
       <For each={props.options}>
         {(option) => (
-          <Show
-            when={props.multiple}
-            fallback={
-              <Radio
-                name={name}
-                label={option.label}
-                checked={chosen(option.value)}
-                onChange={() => choose(option.value, true)}
-              />
-            }
-          >
-            <Checkbox
-              label={option.label}
-              checked={chosen(option.value)}
-              onChange={(checked) => choose(option.value, checked)}
-            />
-          </Show>
+          <Checkbox
+            label={option.label}
+            checked={chosen(option.value)}
+            onChange={(checked) => choose(option.value, checked)}
+          />
         )}
       </For>
     </fieldset>
