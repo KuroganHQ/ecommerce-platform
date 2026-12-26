@@ -19,7 +19,7 @@ const FONTS = `/* Fonts */
 }
 `;
 
-async function theme() {
+async function theme(sans = 'Bold, "Bold Fallback", sans-serif') {
   const root = await mkdtemp(path.join(tmpdir(), "vite-"));
   const files = {
     "src/theme/presets.json": "[]",
@@ -30,7 +30,7 @@ async function theme() {
     "src/variants/home/shelves/hero.astro": "",
     "theme.tokens.json": JSON.stringify({
       colors: {},
-      fonts: { sans: 'Bold, "Bold Fallback", sans-serif' },
+      fonts: { sans },
       radius: {},
     }),
   };
@@ -61,6 +61,13 @@ test("a font the look does not name leaves no rule behind", async () => {
   expect(out).toContain("bold.woff2");
   expect(out).toContain("Bold Fallback");
   expect(out).not.toContain("other.woff2");
+});
+
+test("a font named in single quotes keeps its rule", async () => {
+  const { css } = await theme("'Bold', 'Bold Fallback'");
+  const out = await css("src/styles/fonts.css", FONTS);
+  expect(out).toContain("bold.woff2");
+  expect(out).toContain("Bold Fallback");
 });
 
 test("a theme from before the presets keeps its stylesheet", async () => {

@@ -9,7 +9,7 @@ const RESOLVED = "/__theme-tokens.css";
 const STYLES = "src/styles";
 
 function namedFonts(css: string, tokens: ThemeTokens): string {
-  const plain = (family: string) => family.replaceAll('"', "").trim();
+  const plain = (family: string) => family.replace(/["']/g, "").trim();
   const named = new Set(Object.values(tokens.fonts).flatMap((list) => list.split(",").map(plain)));
   return css.replace(/@font-face\s*\{[^}]*\}/g, (rule) =>
     named.has(plain(/font-family:([^;}]*)/.exec(rule)?.[1] ?? "")) ? rule : "",

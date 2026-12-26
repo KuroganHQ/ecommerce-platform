@@ -7,5 +7,7 @@ const FILES: Record<string, string> = {
   Figtree: figtree,
 };
 
-export const headingFont =
-  FILES[tokens.fonts.display.split(",")[0]?.replaceAll('"', "").trim() ?? ""];
+const fonts: Record<string, string | undefined> = tokens.fonts;
+const heading = fonts.display?.split(",")[0]?.replace(/["']/g, "").trim();
+
+export const headingFont = heading && FILES[heading];
