@@ -469,7 +469,7 @@ async fn sales_figures_count_a_change_once(db: PgPool) {
         Some("order changed")
     );
     let line = line_id(&c.order(id).await, 0).clone();
-    let today = chrono::Utc::now().date_naive();
+    let today = commerce::invoicing::prague::date(chrono::Utc::now());
     let url = format!("/admin/v1/analytics/dashboard?from={today}&to={today}");
     let revenue = async || {
         let (status, d) = c.pay.admin(Call::get(&url), &c.pay.owner).await;

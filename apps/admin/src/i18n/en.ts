@@ -3128,8 +3128,7 @@ export const en = {
     },
     noTrafficButOrders: "No opened page was counted in this period, although there were orders.",
     noVisitsBefore: "no visits before",
-    periods:
-      "{{now}}, compared with {{before}}. A day starts at 1:00 Central European time, in summer at 2:00.",
+    periods: "{{now}}, compared with {{before}}.",
     parts: "Parts of the report",
     longerPeriod: "Try a longer period",
     noOrdersBefore: "no orders before",

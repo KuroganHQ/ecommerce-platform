@@ -18,7 +18,7 @@ pub fn routes() -> OpenApiRouter<AppState> {
 
 /// Sales (from orders: placed, not cancelled), traffic (edge page counters without
 /// identifiers; sessions, funnel and conversion over consented sessions only, A20), top
-/// products, top and zero-result searches, and Web Vitals p75 per template. Days are UTC.
+/// products, top and zero-result searches, and Web Vitals p75 per template.
 #[utoipa::path(
     get,
     path = "/admin/v1/analytics/dashboard",

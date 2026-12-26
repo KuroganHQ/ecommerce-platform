@@ -265,7 +265,7 @@ async fn the_activity_log_leaves_as_sentences(db: PgPool) {
             "30.06.2026 23:59;boss@example.test;Slevy;Vytvořen kupón;'=JARO10",
         ]
     );
-    let set = json!({ "area": ["settings"], "from": "2026-07-01T00:00:00Z", "to": "2026-07-31" });
+    let set = json!({ "area": ["settings"], "from": "2026-07-01", "to": "2026-07-31" });
     let file = c.file("audit-log", "sk", set).await;
     assert!(file[1].ends_with(";obchod.example"), "{}", file[1]);
     assert!(file[2].ends_with(";Kuriér"), "{}", file[2]);

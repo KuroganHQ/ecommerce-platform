@@ -5,7 +5,7 @@ import { cs } from "../i18n/cs.ts";
 import { en } from "../i18n/en.ts";
 import { sk } from "../i18n/sk.ts";
 import type { Schemas } from "./api.ts";
-import { actorName, dayBounds, peopleOptions, sentence } from "./audit.ts";
+import { actorName, peopleOptions, sentence } from "./audit.ts";
 
 vi.hoisted(() =>
   Object.assign(globalThis, {
@@ -278,17 +278,5 @@ describe("activity log", () => {
         }),
       ).detail,
     ).toMatch(/^scheduled for .*2026/);
-  });
-
-  it("turns whole days of the browser into the moments the server filters by", () => {
-    expect(dayBounds("2026-12-01", "2026-12-01")).toEqual({
-      from: new Date(2026, 11, 1).toISOString(),
-      to: new Date(2026, 11, 2).toISOString(),
-    });
-    expect(dayBounds("", "2026-12-31")).toEqual({
-      from: undefined,
-      to: new Date(2027, 0, 1).toISOString(),
-    });
-    expect(dayBounds("nonsense", "")).toEqual({ from: undefined, to: undefined });
   });
 });
