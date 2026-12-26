@@ -419,9 +419,26 @@ test("Home counts what runs out and opens exactly that list", async () => {
   await expect(row(/Running low/).first()).toBeVisible();
   const view = (name: string) => page.getByRole("tab", { name, exact: true });
   await expect(view(`Running low ${count}`)).toHaveAttribute("aria-selected", "true");
+  const chips = page.getByRole("list", { name: "Filter products" }).getByRole("listitem");
+  await expect(chips).toHaveCount(0);
+  await page.getByRole("button", { name: "Add filter" }).click();
+  const panel = page.getByRole("dialog", { name: "Filter products" });
+  await panel.getByRole("tab", { name: "Stock level" }).click();
+  const soldOut = panel.getByRole("checkbox", { name: "Out of stock", exact: true });
+  await soldOut.press("Space");
+  await expect(view("All")).toHaveAttribute("aria-selected", "true");
+  await expect(chips).toHaveCount(3);
+  await soldOut.press("Space");
+  await expect(view(`Running low ${count}`)).toHaveAttribute("aria-selected", "true");
+  await page.keyboard.press("Escape");
   await expectAccessible(page, "products to restock");
   await view("Out of stock").click();
-  await expect(page).toHaveURL("/products?status=active&stock=out&allow_backorder=false");
+  for (const own of [
+    /[?&]status=active(&|$)/,
+    /[?&]stock=out(&|$)/,
+    /[?&]allow_backorder=false(&|$)/,
+  ])
+    await expect(page).toHaveURL(own);
   await view("All").click();
   await expect(page).toHaveURL("/products");
   await view(`Running low ${count}`).click();

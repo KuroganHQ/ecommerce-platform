@@ -171,7 +171,7 @@ export default function Products() {
     </Button>
   );
 
-  const list = () => (
+  const list = (
     <>
       <div class="mb-4 flex flex-wrap items-center gap-2">
         <SearchBox
@@ -182,7 +182,11 @@ export default function Products() {
           value={text()}
           onChange={setText}
         />
-        <ProductFilters filter={filter()} onChange={(change) => setParams(productParams(change))} />
+        <ProductFilters
+          filter={filter()}
+          inView={view() !== "all"}
+          onChange={(change) => setParams(productParams(change))}
+        />
       </div>
       <Show when={refused().length > 0}>
         <Alert
@@ -404,7 +408,7 @@ export default function Products() {
     get count() {
       return value === "low" ? todo.data?.products_to_restock || undefined : undefined;
     },
-    content: list,
+    content: () => list,
   }));
 
   return (

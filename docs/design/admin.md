@@ -81,7 +81,7 @@ hex or `oklch` in pages.
 | `Breadcrumb` | Shell only (derived from the nav), above the title of a page inside a section. A record page has its `back` link instead. |
 | `TextField` (`multiline` = textarea), `SelectField` (native), `Checkbox`, `Radio`, `Toggle`, `SearchBox`, `FormGroup` + `describedBy` | Labels above controls, bold. Help text under the control; `error` replaces it. Radio for 2-5 exclusive options, select for more. Toggle only for settings that apply immediately; Checkbox inside forms with a Save button. `SearchBox` for list filters (its `clearLabel` must differ from any "Clear filters" button). `FormGroup` wraps raw inputs/pickers. |
 | `FieldGroup` | Titled section inside a long form (fieldset + legend). |
-| `FilterBar` `fields`, `FilterOptions` | The filters of a list: "Add filter" opens a panel, each filter that is on is a removable chip. `FilterOptions` = any number of values; radios or a small form for the rest. |
+| `FilterBar` `fields`, `viewFields`, `FilterOptions` | The filters of a list: "Add filter" opens a panel, each filter that is on is a removable chip, except those the chosen view sets. `FilterOptions` = any number of values; radios or a small form for the rest. |
 | `SegmentedControl` | Switch between 2-5 views/filters of the same data. |
 | `Menu` (`items` with `icon`, `danger`, `separatorBefore`; `header`) | Disclosure dropdown of actions (row "more" menus, account menu). |
 | `RowMenu`, `RowButton`, `rowTitleClass` (admin `components/Row.tsx`) | List rows: the "more" menu named after its row; a title that opens a dialog, or a link, and makes the whole `relative` row clickable. |
@@ -110,6 +110,8 @@ sortable headers, Popover, removable Token/Label, Combobox, tier badge. Add them
    `useSearchText`, then a `FilterBar` whose fields live in the address. The bar above the table has
    the total and the export (`createListExport`), which holds the filtered rows, or the
    selected ones among them (Products and Inventory send the filter together with the ids).
+   Fixed views are `Tabs` above it. When the panel can change a view's own filters, every tab gets the
+   same `content` element, or the open panel closes as the view changes.
 3. `QueryState`, then `EmptyState icon=...` (no data / no matches) or
    `Card padding="none" footer={Load more}` holding the table. Row title = `font-semibold
    text-heading` link; codes `font-mono text-xs`; numbers `figures text-right`; status `Badge`.
