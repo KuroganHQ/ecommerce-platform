@@ -1631,6 +1631,10 @@ export const sk: Dictionary = {
     rounding: "Zaokrúhlenie",
   },
   app: {
+    pageFailed: "Stránku sa nepodarilo otvoriť",
+    pageFailedHint:
+      "Vypadlo pripojenie, alebo medzitým vyšla nová verzia administrácie. Načítajte stránku znova.",
+    reload: "Načítať stránku znova",
     waiting: "Čaká na vás: {{count}}",
     name: "Administrácia obchodu",
     skip: "Prejsť na obsah",

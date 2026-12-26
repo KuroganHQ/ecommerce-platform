@@ -179,3 +179,22 @@ for (const locale of ["sk", "cs", "en"])
     }
     await tab.close();
   });
+
+test("a page that fails to load says so and comes back", async () => {
+  await page.goto("/");
+  const files = "**/assets/{Orders,Products}-*.js";
+  await page.route(files, (route) => route.abort());
+  await link("Orders").click();
+  const failed = page.getByRole("main").getByRole("alert");
+  await expect(failed).toContainText("The page could not be opened");
+  await expectAccessible(page, "a page that failed to load");
+  await link("Customers").click();
+  await expect(page.getByRole("heading", { level: 1, name: "Customers" })).toBeVisible();
+  await link("Orders").click();
+  await expect(failed).toBeVisible();
+
+  await page.unroute(files);
+  await failed.getByRole("button", { name: "Load the page again" }).click();
+  await expect(page).toHaveURL("/orders");
+  await expect(page.getByRole("heading", { level: 1, name: "Orders" })).toBeVisible();
+});

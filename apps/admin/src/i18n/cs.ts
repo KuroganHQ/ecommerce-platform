@@ -1618,6 +1618,10 @@ export const cs: Dictionary = {
     rounding: "Zaokrouhlení",
   },
   app: {
+    pageFailed: "Stránku se nepodařilo otevřít",
+    pageFailedHint:
+      "Vypadlo připojení, nebo mezitím vyšla nová verze administrace. Načtěte stránku znovu.",
+    reload: "Načíst stránku znovu",
     waiting: "Čeká na vás: {{count}}",
     name: "Administrace obchodu",
     skip: "Přejít na obsah",

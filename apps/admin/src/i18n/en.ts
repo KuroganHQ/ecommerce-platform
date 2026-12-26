@@ -1633,6 +1633,10 @@ export const en = {
     rounding: "Rounding",
   },
   app: {
+    pageFailed: "The page could not be opened",
+    pageFailedHint:
+      "The connection dropped, or a new version of the admin came out meanwhile. Load the page again.",
+    reload: "Load the page again",
     waiting: "Waiting for you: {{count}}",
     name: "Commerce admin",
     skip: "Skip to content",

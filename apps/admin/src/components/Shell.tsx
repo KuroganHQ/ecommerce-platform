@@ -39,6 +39,7 @@ import { AdminSearch, SearchButton } from "./AdminSearch.tsx";
 import { AssistantPanel, AssistantToggle } from "./assistant/Panel.tsx";
 import { PlanWatch } from "./assistant/PlanWatch.tsx";
 import { QueryState } from "./Page.tsx";
+import { PageBoundary } from "./PageBoundary.tsx";
 
 const SIDEBAR_KEY = "admin.sidebar";
 
@@ -554,7 +555,7 @@ export function Shell(props: { children: JSX.Element }) {
                             <Breadcrumb label={t("app.breadcrumb")} items={crumbs()} />
                           </div>
                         </Show>
-                        {props.children}
+                        <PageBoundary>{props.children}</PageBoundary>
                       </main>
                     </div>
                     <PhoneBar
