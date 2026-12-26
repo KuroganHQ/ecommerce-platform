@@ -98,7 +98,7 @@ hex or `oklch` in pages.
 | `Menu` (`items` with `icon`, `danger`, `separatorBefore`; `header`) | Disclosure dropdown of actions (row "more" menus, account menu). |
 | `RowMenu`, `RowButton`, `rowTitleClass` (admin `components/Row.tsx`) | List rows: the "more" menu named after its row; a title that opens a dialog, or a link, and makes the whole `relative` row clickable. |
 | `Dialog` (`closeLabel` adds the X, `hideTitle`, `placement="top"`), `ConfirmDialog`, `Drawer` | Modal for focused tasks; footer = cancel then confirm/danger. Drawer = side panel / mobile nav. |
-| `Tabs` (`count`) | Sibling views of one object; the chosen one is a dark pill. |
+| `Tabs` (`count`, `panel`) | Sibling views of one object; the chosen one is a dark pill. `panel` is one content for all tabs, kept when the tab changes: use it when the tabs filter one list. |
 | `showToast` / `ToastRegion` | Short confirmation after an action (bottom-left). Errors persist. |
 | `EmptyState` (`icon`), `ErrorState`, `PermissionDenied`, `LoadingState`, `Skeleton`, `Spinner`, `ProgressBar` | Empty = title + one sentence + one action. Prefer `Skeleton` for layout-shaped loads. |
 | `Collapse` `open`, `onToggle(open)` | Optional detail (replaces raw `<details>`); `onToggle` for lazy bodies. |

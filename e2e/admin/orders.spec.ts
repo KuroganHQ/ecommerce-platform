@@ -581,7 +581,7 @@ test("filters are saved as a tab of their own, renamed and deleted", async () =>
   await expect(page).toHaveURL("/orders");
   await page.reload();
   await tab(name).click();
-  await expect(page).toHaveURL("/orders?status=confirmed&to_ship=true");
+  await expect(page).toHaveURL(/\/orders\?view=[0-9a-f-]{36}&status=confirmed&to_ship=true$/);
   await expect(rows().first()).toBeVisible();
 
   const edit = async (item: string) => {
@@ -596,7 +596,7 @@ test("filters are saved as a tab of their own, renamed and deleted", async () =>
   await page.getByRole("dialog").getByRole("button", { name: "Delete view" }).click();
   await expect(tab(`${name} now`)).toHaveCount(0);
   await expect(tab("To ship")).toBeFocused();
-  await expect(page).toHaveURL("/orders?status=confirmed&to_ship=true");
+  await expect(page).toHaveURL(/status=confirmed&to_ship=true$/);
 });
 
 test("the export leaves out a selected order that is no longer in the list", async () => {

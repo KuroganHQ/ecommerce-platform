@@ -43,7 +43,9 @@ export default function Orders() {
   const [task, setTask] = createSignal<ViewTask>();
   const query = createMemo(() => viewQuery(filter()));
   const saved = createMemo(() =>
-    views().find((v) => query() && viewQuery(orderFilter(viewParams(v.query))) === query()),
+    views().find(
+      (v) => v.id === params.view && viewQuery(orderFilter(viewParams(v.query))) === query(),
+    ),
   );
   const orders = createInfiniteQuery(() => ({
     queryKey: tenantKey("orders", filter()),
@@ -79,16 +81,17 @@ export default function Orders() {
   const show = (value: string) => {
     const next = VIEWS.find((v) => v === value) ?? "all";
     const chosen = views().find((v) => v.id === value);
-    if (chosen) return navigate(`/orders?${chosen.query}`);
+    if (chosen) return navigate(`/orders?view=${chosen.id}&${chosen.query}`);
     if (saved()) return navigate(next === "all" ? "/orders" : `/orders?${next}=true`);
-    setParams(
-      Object.fromEntries(VIEWS.map((v) => [v, v === next && v !== "all" ? "true" : undefined])),
-    );
+    setParams({
+      view: undefined,
+      ...Object.fromEntries(VIEWS.map((v) => [v, v === next && v !== "all" ? "true" : undefined])),
+    });
   };
   const clear = () => {
     setText("");
     const others = Object.keys(filter()).filter((key) => key !== view());
-    setParams(Object.fromEntries(others.map((key) => [key, undefined])));
+    setParams(Object.fromEntries(["view", ...others].map((key) => [key, undefined])));
   };
   const list = () => (
     <>
@@ -189,7 +192,6 @@ export default function Orders() {
     get label() {
       return t(`orders.views.${value}`);
     },
-    content: list,
   }));
   const savedTabs = mapArray(
     () => views().map((v) => v.id),
@@ -198,7 +200,6 @@ export default function Orders() {
       get label() {
         return <span class="max-w-60 truncate">{views().find((v) => v.id === value)?.name}</span>;
       },
-      content: list,
     }),
   );
   return (
@@ -229,12 +230,12 @@ export default function Orders() {
         value={saved()?.id ?? view()}
         onChange={show}
         items={[...fixedTabs, ...savedTabs()]}
+        panel={list}
       />
       <ViewDialogs
         list="orders"
-        open={saved()}
-        query={query()}
         task={task()}
+        onSaved={(id) => setParams({ view: id }, { replace: true })}
         onClose={() => setTask(undefined)}
       />
       <Show keyed when={JSON.stringify(tenantKey("bulk-documents"))}>

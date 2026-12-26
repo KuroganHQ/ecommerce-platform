@@ -300,7 +300,7 @@ export interface TabItem {
   label: JSX.Element;
   /** Counter after the label. */
   count?: number;
-  content: () => JSX.Element;
+  content?: () => JSX.Element;
 }
 
 /** Keyboard-navigable tabs (arrow keys) with the panel labelled by its tab. */
@@ -309,6 +309,8 @@ export function Tabs(props: {
   value?: string;
   onChange?: (value: string) => void;
   label: string;
+  /** One panel for every tab, in place of each `content`: it stays mounted when the tab changes. */
+  panel?: () => JSX.Element;
 }) {
   const [mounted, setMounted] = createSignal<readonly string[]>([]);
   const value = createMemo<string | undefined>(
@@ -337,9 +339,20 @@ export function Tabs(props: {
           }}
         </For>
       </KTabs.List>
-      <For each={props.items}>
-        {(item) => <KTabs.Content value={item.value}>{item.content()}</KTabs.Content>}
-      </For>
+      <Show
+        when={props.panel}
+        fallback={
+          <For each={props.items}>
+            {(item) => <KTabs.Content value={item.value}>{item.content?.()}</KTabs.Content>}
+          </For>
+        }
+      >
+        {(panel) => (
+          <KTabs.Content forceMount value={value() ?? ""}>
+            {panel()()}
+          </KTabs.Content>
+        )}
+      </Show>
     </KTabs>
   );
 }
