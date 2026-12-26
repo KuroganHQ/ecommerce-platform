@@ -20,7 +20,7 @@ const { selected, clearHref } = filters;
       <ul class="contents">
         {selected.map((v) => (
           <li>
-            <a href={v.href} class="inline-flex min-h-11 items-center gap-1.5 rounded-full bg-foreground pr-3 pl-4 text-sm font-medium text-card hover:bg-panel-raised">
+            <a href={v.href} class="inline-flex min-h-11 items-center gap-1.5 rounded-[var(--badge-radius,9999px)] bg-foreground pr-3 pl-4 text-sm font-medium text-card hover:bg-panel-raised">
               <span class="sr-only">{t("listing.remove_filter", { label: `${v.facet} ${v.label}` })}</span>
               <span aria-hidden="true">{v.facet}: {v.label}</span>
               <Icon name="close" class="size-3.5" />

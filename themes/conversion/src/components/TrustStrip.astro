@@ -29,12 +29,12 @@ const facts: { icon: "truck" | "returns" | "card"; text: string }[] = [
 ];
 ---
 
-<div class:list={["border-border bg-muted text-foreground", edge === "top" ? "border-t" : "border-b"]}>
+<div class:list={["border-border bg-[var(--strip-ground,var(--color-muted))] text-[color:var(--strip-ink,var(--color-foreground))]", edge === "top" ? "border-t" : "border-b"]}>
   <ul class="container-shop flex min-h-9 items-center justify-center gap-8 py-1.5 text-[0.8125rem] font-medium md:justify-between">
     {
       facts.map((f, i) => (
         <li class:list={["items-center gap-2", i === 0 ? "flex" : i === 1 ? "hidden md:flex" : "hidden lg:flex"]}>
-          <Icon name={f.icon} class="size-[1.125rem] shrink-0 text-identity-ink" />
+          <Icon name={f.icon} class="size-[1.125rem] shrink-0 text-[color:var(--strip-ink,var(--color-identity-ink))]" />
           {f.text}
         </li>
       ))

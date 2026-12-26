@@ -121,6 +121,7 @@
     font-weight: var(--heading-weight, 700);
     letter-spacing: var(--heading-tracking, -0.015em);
     line-height: 1.12;
+    text-transform: var(--heading-case, none);
     text-wrap: balance;
   }
   /* Dark chrome (header, footer, nav sheet) sets --focus-ring to a light colour. */
@@ -239,6 +240,15 @@
   font-weight: 700;
   &:hover {
     background: var(--color-panel-raised);
+  }
+}
+
+@utility btn-accent {
+  background: var(--accent, var(--color-identity));
+  color: oklch(from var(--accent, var(--color-identity)) clamp(0, (0.6 - l) * 1000, 1) 0 0);
+  font-weight: 700;
+  &:hover {
+    background: var(--accent-hover, var(--color-panel-raised));
   }
 }
 
