@@ -94,14 +94,18 @@ export function useDirectChange() {
   };
 
   const waiting = () => (stage() === "proposed" ? change() : undefined);
-  const drop = () => {
+  const forget = () => {
     setChange(undefined);
     setStage("proposed");
     setMade(undefined);
     setError(undefined);
   };
+  const drop = () => {
+    presence.moveOn();
+    forget();
+  };
 
-  const ask = async (wish: string): Promise<Answer> => {
+  const ask = async (wish: string): Promise<Answer | undefined> => {
     const here = presence();
     const goesOnFrom = waiting();
     const said = await unwrap(
@@ -110,11 +114,15 @@ export function useDirectChange() {
         body: { wish, waiting: goesOnFrom },
       }),
     ).catch((e: unknown) => {
-      if (shopChanged(e)) setError(() => e);
-      throw e;
+      if (!here()) return undefined;
+      if (!shopChanged(e)) throw e;
+      setWishes((before) => [...before, wish]);
+      setError(() => e);
+      return undefined;
     });
+    if (!said || !here()) return undefined;
     if (said.answer !== "needs_edit") await refresh();
-    if (!here()) return said.answer;
+    if (!here()) return undefined;
     if (said.answer === "changes") {
       const { answer: _, ...next } = said;
       setWishes((before) => (goesOnFrom ? [...before, wish] : [wish]));
@@ -124,7 +132,7 @@ export function useDirectChange() {
       setStage("proposed");
       if (goesOnFrom) setReload({});
     }
-    if (said.answer === "as_today") drop();
+    if (said.answer === "as_today") forget();
     return said.answer;
   };
 
@@ -137,7 +145,10 @@ export function useDirectChange() {
       unwrap(
         api.POST("/admin/v1/themes/direct-changes", { params: { header: tenantHeader() }, body }),
       ),
-    onMutate: () => setError(undefined),
+    onMutate: () => {
+      presence.moveOn();
+      setError(undefined);
+    },
     onSuccess: (now: Schemas["PublishedChange"]) => {
       setMade(now);
       setStage("live");
@@ -153,7 +164,10 @@ export function useDirectChange() {
           body,
         }),
       ),
-    onMutate: () => setError(undefined),
+    onMutate: () => {
+      presence.moveOn();
+      setError(undefined);
+    },
     onSuccess: () => {
       setMade(undefined);
       setStage("undone");
@@ -172,8 +186,13 @@ export function useDirectChange() {
     const locale = language();
     if (!locale) return previewLinkQuery(look.data?.revision_id);
     return {
-      queryKey: tenantKey("home-text-preview", locale, home.data?.revision.live),
-      enabled: Boolean(home.data),
+      queryKey: tenantKey(
+        "home-text-preview",
+        locale,
+        look.data?.revision_id,
+        home.data?.revision.live,
+      ),
+      enabled: Boolean(look.data && home.data),
       queryFn: async () => {
         const { url } = await unwrap(
           api.POST("/admin/v1/home/preview", {
@@ -197,6 +216,7 @@ export function useDirectChange() {
     busy: () => publish.isPending || undo.isPending,
     publishing: () => publish.isPending,
     undoing: () => undo.isPending,
+    presence,
     ask,
     publish: () => {
       const body = waiting();

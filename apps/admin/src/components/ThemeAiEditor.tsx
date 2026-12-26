@@ -33,7 +33,7 @@ import { formatNumber } from "../lib/analytics.ts";
 import { ApiError, api, type Schemas, submission, tenantHeader, unwrap } from "../lib/api.ts";
 import { designRequest, setDesignRequest } from "../lib/assistant.ts";
 import { tenantKey } from "../lib/me.ts";
-import { usePresence } from "../lib/presence.ts";
+import { type Presence, usePresence } from "../lib/presence.ts";
 import { useThemeAiRuns } from "../lib/queries.ts";
 import {
   atPath,
@@ -166,6 +166,7 @@ export function RequestForm(props: {
   locked?: boolean;
   onStarted: (run: Run) => void;
   answer?: (wish: string) => Promise<boolean>;
+  presence?: Presence;
   ref?: (el: HTMLFormElement) => void;
 }) {
   const fileId = createUniqueId();
@@ -177,7 +178,7 @@ export function RequestForm(props: {
   const [error, setError] = createSignal<unknown>();
   const [refused, setRefused] = createSignal<string>();
   const qc = useQueryClient();
-  const presence = usePresence();
+  const presence = props.presence ?? usePresence();
   const start = createMutation(() => ({
     mutationFn: async () => {
       const here = presence();
@@ -480,7 +481,10 @@ export function ThemeAiEditor(props: {
   };
   const full = createMutation(() => ({
     mutationFn: () => startRun({ prompt: direct.wish() }),
-    onMutate: () => setError(undefined),
+    onMutate: () => {
+      direct.presence.moveOn();
+      setError(undefined);
+    },
     onSuccess: (r: Run) => {
       direct.drop();
       return show(r);
@@ -562,8 +566,9 @@ export function ThemeAiEditor(props: {
             draft={draft()}
             setDraft={setDraft}
             origin={{ insight_id: insightId() }}
-            busy={busy()}
+            busy={busy() || direct.busy()}
             answer={insightId() ? undefined : answer}
+            presence={direct.presence}
             onStarted={(r) => {
               setInsightId(undefined);
               props.onStarted?.();

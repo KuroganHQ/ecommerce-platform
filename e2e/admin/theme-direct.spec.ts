@@ -79,7 +79,8 @@ async function open(page: Page, shop: Shop, locale = "en"): Promise<void> {
         contentType: "application/problem+json",
         json: { type: "about:blank", title: "Refused", status: 409, code },
       });
-    const link = { url: `${protocol}//preview-1--demo.localhost:${port}/?preview_token=t` };
+    const theme = shop.look?.revision_id ?? LIVE;
+    const link = { url: `${protocol}//preview-1--demo.localhost:${port}/?preview_token=${theme}` };
     const answers: Record<string, unknown> = {
       "GET /me": {
         user_id: "owner",
@@ -264,6 +265,68 @@ test("a shop that changed since is said before the click and after it, with one 
   await page.reload();
   await ask(page, "Green buy button");
   await expect(card.getByRole("alert")).toHaveText(/^Somebody changed the shop/);
+});
+
+for (const [click, answer] of [
+  ["Discard", buy("#aa0000")],
+  ["Discard", { answer: "needs_edit" }],
+  ["Put it in the shop", buy("#aa0000")],
+  ["Put it in the shop", { answer: "as_today" }],
+] as const) {
+  test(`${click} while a follow-up is sorted holds, whatever comes: ${answer.answer}`, async ({
+    page,
+  }) => {
+    const shop = shopWith(buy("#17703e"));
+    await open(page, shop);
+    await ask(page, "Green buy button");
+    const button = direct(page).getByRole("button", { name: click });
+    await expect(button).toBeVisible();
+    let sorted = () => {};
+    shop.sorting = new Promise<void>((resolve) => (sorted = resolve));
+    shop.answer = answer;
+    await ask(page, "or red");
+    await expect.poll(() => paid(shop)).toHaveLength(2);
+    await button.click();
+    const undo = direct(page).getByRole("button", { name: "Take it back" });
+    if (click === "Discard") await expect(direct(page)).toHaveCount(0);
+    else await expect(undo).toBeVisible();
+    const answered = page.waitForResponse(/ai-wishes/);
+    sorted();
+    await answered;
+    await page.waitForTimeout(300);
+    if (click === "Discard") await expect(direct(page)).toHaveCount(0);
+    else {
+      await expect(undo).toBeVisible();
+      await expect(direct(page).getByRole("listitem")).toHaveText([/#17703e/]);
+    }
+    expect(paid(shop), "no full edit starts").not.toContain("POST /themes/ai-runs");
+    const box = page.getByRole("textbox", { name: "What should change?" });
+    await expect(box, "the wish stays where it was sent").toHaveValue("or red");
+    await expect(box).toBeEnabled();
+  });
+}
+
+test("a change prepared again keeps the refused follow-up and shows the theme of now", async ({
+  page,
+}) => {
+  const texts = [{ section: "hero", part: "heading", locale: "sk", text: "Leto je tu" }];
+  const shop = shopWith(buy("#17703e", { texts }));
+  await open(page, shop);
+  await ask(page, "Green buy button, headline „Leto je tu“");
+  const card = direct(page);
+  await expect(card.locator("iframe")).toHaveAttribute("src", new RegExp(LIVE));
+  shop.refuse = { "POST /themes/ai-wishes": "shop_changed" };
+  shop.look = { revision_id: OTHER };
+  await ask(page, "and square corners");
+  await expect(card.getByRole("alert")).toHaveText(/^Somebody changed the shop/);
+  shop.refuse = {};
+  shop.answer = buy("#17703e", { texts, made_for: { ...NOW, theme: OTHER } });
+  await card.getByRole("button", { name: "Prepare it again" }).click();
+  await expect(card.getByRole("button", { name: "Put it in the shop" })).toBeVisible();
+  expect(shop.bodies["POST /themes/ai-wishes"]).toEqual({
+    wish: "Green buy button, headline „Leto je tu“\nand square corners",
+  });
+  await expect(card.locator("iframe")).toHaveAttribute("src", new RegExp(OTHER));
 });
 
 test("a text is published also when the home page did not load", async ({ page }) => {
