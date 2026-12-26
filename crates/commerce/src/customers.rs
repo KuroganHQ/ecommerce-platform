@@ -955,15 +955,15 @@ macro_rules! matching_customers {
              AND ($4::timestamptz IS NULL OR c.created_at < $4)
              AND (cardinality($5::text[]) = 0 OR left(c.locale, 2) = ANY($5))
              AND ($6::boolean IS NULL
-                  OR EXISTS (SELECT FROM orders o WHERE o.customer_id = c.id) = $6)
-             AND (($7::timestamptz IS NULL AND $8::timestamptz IS NULL) OR c.id IN (
+                  OR (c.id IN (SELECT o.customer_id FROM orders o
+                               WHERE o.customer_id IS NOT NULL)) = $6)
+             AND (($7::timestamptz IS NULL AND $8::timestamptz IS NULL
+                   AND ($9::bigint IS NULL OR $9 <= 0)) OR c.id IN (
                   SELECT o.customer_id FROM orders o WHERE o.customer_id IS NOT NULL
                   GROUP BY o.customer_id
                   HAVING ($7 IS NULL OR max(o.placed_at) >= $7)
-                     AND ($8 IS NULL OR max(o.placed_at) < $8)))
-             AND ($9::bigint IS NULL OR $9 <= 0 OR c.id IN (
-                  SELECT o.customer_id FROM orders o WHERE o.customer_id IS NOT NULL
-                  GROUP BY o.customer_id HAVING count(*) >= $9))
+                     AND ($8 IS NULL OR max(o.placed_at) < $8)
+                     AND ($9 IS NULL OR count(*) >= $9)))
              AND ($10::bigint IS NULL OR c.id NOT IN (
                   SELECT o.customer_id FROM orders o WHERE o.customer_id IS NOT NULL
                   GROUP BY o.customer_id HAVING count(*) > $10))
@@ -1061,11 +1061,12 @@ async fn amounts(
                WHERE o.customer_id IS NOT NULL AND ($1::uuid[] IS NULL OR o.customer_id = ANY($1))
                  AND ($2::text IS NULL OR a.currency = $2)),
            transferred AS (
-               SELECT t.attempt_id, sum(t.amount_minor) AS minor FROM bank_transactions t
-               WHERE t.status = 'matched' AND t.attempt_id IN (SELECT id FROM paid)
+               SELECT t.attempt_id, sum(t.amount_minor)::bigint AS minor FROM bank_transactions t
+               WHERE t.status = 'matched' AND t.attempt_id IS NOT NULL
+                 AND ($1 IS NULL OR t.attempt_id IN (SELECT id FROM paid))
                GROUP BY t.attempt_id),
            returned AS (
-               SELECT r.attempt_id, sum(r.amount_minor) AS minor FROM refunds r
+               SELECT r.attempt_id, sum(r.amount_minor)::bigint AS minor FROM refunds r
                WHERE r.status = 'succeeded' AND r.order_id IN (SELECT order_id FROM paid)
                GROUP BY r.attempt_id)
            SELECT p.customer_id AS "customer_id!", p.currency,
