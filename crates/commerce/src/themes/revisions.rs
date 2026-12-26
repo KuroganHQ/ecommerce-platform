@@ -31,6 +31,7 @@ use super::ai_edit::pictures;
 use super::archive::{self, Source, TOKENS_FILE};
 use super::keys::{PREVIEW_TTL_SECS, ThemeKeys};
 use super::look;
+use super::presets::{self, LeftOut};
 use super::{ArtifactKind, DEFAULT_THEME, check_artifact, object_key, register_artifact};
 use crate::audit;
 use crate::home::{self, HomeSection, Shown};
@@ -57,7 +58,7 @@ pub const GC_AFTER_DAYS: i32 = 7;
 pub const KEEP_READY: i64 = 5;
 pub const CHAIN_MAX_AGE_DAYS: i32 = 30;
 /// A21: private objects are handed out as 5-minute presigned URLs.
-const PRESIGN_TTL: Duration = Duration::from_secs(300);
+pub(super) const PRESIGN_TTL: Duration = Duration::from_secs(300);
 /// Gate report size limit (it is shown in the admin, not a log store).
 const MAX_CHECKS_BYTES: usize = 256 * 1024;
 const MAX_SCREENSHOT_BYTES: usize = 5 * 1024 * 1024;
@@ -79,6 +80,7 @@ pub enum Change {
     Upload,
     Reset,
     Ai,
+    Preset,
 }
 
 impl Change {
@@ -89,6 +91,7 @@ impl Change {
             Self::Upload => "upload",
             Self::Reset => "reset",
             Self::Ai => "ai",
+            Self::Preset => "preset",
         }
     }
 }
@@ -100,8 +103,10 @@ pub struct RevisionSummary {
     pub parent_id: Option<Uuid>,
     /// `default` (follows the shared default theme) or `custom` (tenant-owned source).
     pub origin: String,
-    /// `default`, `fork`, `tokens`, `upload`, `reset` or `ai`.
+    /// `default`, `fork`, `tokens`, `upload`, `reset`, `ai` or `preset`.
     pub change: String,
+    /// The preset a `preset` revision switched to.
+    pub preset: Option<String>,
     /// `draft`, `building`, `checking`, `ready`, `failed`, `published` or `superseded`.
     pub status: String,
     pub artifact_id: Option<String>,
@@ -138,6 +143,8 @@ pub struct RevisionDetail {
     /// The sections of the live home page that shoppers would no longer see with this version;
     /// empty until it is built.
     pub lost_sections: Vec<HomeSection>,
+    /// What of the shop's own changes this version does not show, after a switch of the preset.
+    pub left_out: LeftOut,
 }
 
 /// A presigned download (source archive).
@@ -160,6 +167,7 @@ struct Row {
     parent_id: Option<Uuid>,
     origin: String,
     change: String,
+    preset: Option<String>,
     status: String,
     artifact_id: Option<String>,
     created_by: String,
@@ -170,6 +178,7 @@ struct Row {
     source_key: Option<String>,
     checks: Value,
     check_stage: Option<String>,
+    left_out: Option<Value>,
 }
 
 impl Row {
@@ -180,6 +189,7 @@ impl Row {
             parent_id: self.parent_id,
             origin: self.origin.clone(),
             change: self.change.clone(),
+            preset: self.preset.clone(),
             status: self.status.clone(),
             artifact_id: self.artifact_id.clone(),
             created_by: self.created_by.clone(),
@@ -209,7 +219,8 @@ macro_rules! select {
         concat!(
             "SELECT r.id, r.number, r.parent_id, r.origin, r.change, r.status, r.artifact_id,
                 r.created_by, r.created_at, r.status_changed_at, r.published_at,
-                (a.revision_id IS NOT NULL) AS active, r.source_key, r.checks, r.check_stage
+                (a.revision_id IS NOT NULL) AS active, r.source_key, r.checks, r.check_stage,
+                r.left_out, r.preset
              FROM theme_revisions r LEFT JOIN theme_active a ON a.revision_id = r.id ",
             $tail
         )
@@ -224,6 +235,7 @@ fn row(r: &sqlx::postgres::PgRow) -> Result<Row, sqlx::Error> {
         parent_id: r.try_get("parent_id")?,
         origin: r.try_get("origin")?,
         change: r.try_get("change")?,
+        preset: r.try_get("preset")?,
         status: r.try_get("status")?,
         artifact_id: r.try_get("artifact_id")?,
         created_by: r.try_get("created_by")?,
@@ -234,6 +246,7 @@ fn row(r: &sqlx::postgres::PgRow) -> Result<Row, sqlx::Error> {
         source_key: r.try_get("source_key")?,
         checks: r.try_get("checks")?,
         check_stage: r.try_get("check_stage")?,
+        left_out: r.try_get("left_out")?,
     })
 }
 
@@ -297,6 +310,10 @@ pub async fn detail(
         tokens,
         screenshots,
         lost_sections,
+        left_out: r
+            .left_out
+            .and_then(|v| serde_json::from_value(v).ok())
+            .unwrap_or_default(),
     })
 }
 
@@ -509,7 +526,8 @@ pub async fn fork(
     create(tx, storage, actor, Change::Fork, parent, &source, None).await
 }
 
-/// The latest default theme with the tenant's current design tokens.
+/// The latest default theme with the tenant's current design tokens; after a switch of the preset,
+/// with those of them that the tenant chose itself.
 pub async fn reset(
     tx: &mut TenantTx,
     storage: &Storage,
@@ -520,6 +538,9 @@ pub async fn reset(
     let tokens = super::active_tokens(tx).await?;
     if let Some(t) = tokens.and_then(|t| archive::validate_tokens(&t).ok()) {
         set_tokens(&mut source, &t);
+    }
+    if let Some(live) = parent {
+        presets::keep_own_look(tx, storage, &mut source, live).await?;
     }
     create(tx, storage, actor, Change::Reset, parent, &source, None).await
 }
@@ -537,6 +558,37 @@ pub(crate) async fn ensure_validated_base(tx: &mut TenantTx, id: Uuid) -> Result
         });
     }
     ensure_ai_accepted(tx, &b).await
+}
+
+pub(crate) async fn ensure_preset_current(tx: &mut TenantTx, id: Uuid) -> Result<(), Error> {
+    let live = active_id(tx).await?;
+    let revision = fetch(tx, id, false).await?;
+    ensure_made_from(tx, live, &revision).await
+}
+
+async fn ensure_made_from(tx: &mut TenantTx, live: Option<Uuid>, r: &Row) -> Result<(), Error> {
+    if r.change != Change::Preset.as_str() || r.published_at.is_some() {
+        return Ok(());
+    }
+    let look_changed_since = sqlx::query_scalar!(
+        r#"SELECT r.made_from_look IS DISTINCT FROM
+                      (SELECT max(number) FROM theme_looks WHERE revision_id = r.parent_id)
+                  AS "changed!"
+           FROM theme_revisions r WHERE r.id = $1"#,
+        r.id
+    )
+    .fetch_one(&mut **tx)
+    .await?;
+    if r.parent_id == live && !look_changed_since {
+        return Ok(());
+    }
+    Err(Error::Conflict {
+        code: "preset_outdated",
+        detail: format!(
+            "the live version or its look changed after revision #{} was made; prepare it again",
+            r.number
+        ),
+    })
 }
 
 /// An AI revision that was never published is usable only once its run was accepted, and only
@@ -618,6 +670,7 @@ pub async fn publish(tx: &mut TenantTx, actor: &str, id: Uuid) -> Result<Revisio
         });
     }
     ensure_ai_accepted(tx, &r).await?;
+    ensure_made_from(tx, previous, &r).await?;
     if let Some(p) = previous {
         sqlx::query!(
             "UPDATE theme_revisions SET status = 'superseded', superseded_at = now(),

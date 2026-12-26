@@ -16,7 +16,7 @@ use crate::experiments;
 use crate::markets::invalid;
 use crate::notifications::brand::{in_srgb, oklch_lightness, to_hex, wcag_contrast};
 
-const GROUPS: [&str; 3] = ["colors", "fonts", "radius"];
+pub(super) const GROUPS: [&str; 3] = ["colors", "fonts", "radius"];
 const VARIABLES: [(&str, &str); 3] = [("colors", "color"), ("fonts", "font"), ("radius", "radius")];
 const SYSTEM: &str = "system";
 
@@ -139,6 +139,35 @@ fn unreadable(tokens: &Value) -> Vec<(ContrastPair, String)> {
             })
         })
         .collect()
+}
+
+pub(super) fn readable_with(defaults: &Value, own: &Value) -> (Value, Vec<String>) {
+    let mut tokens = defaults.clone();
+    for group in GROUPS {
+        for (key, value) in own[group].as_object().into_iter().flatten() {
+            tokens[group][key] = value.clone();
+        }
+    }
+    let mut left_out = BTreeSet::new();
+    loop {
+        let hard_to_read: BTreeSet<&str> = unreadable(&tokens)
+            .iter()
+            .flat_map(|(pair, _)| [pair.text, pair.on])
+            .map(|key| if key == BUY_LABEL { "buy" } else { key })
+            .filter(|key| {
+                let default = &defaults["colors"][*key];
+                default.is_string() && tokens["colors"][*key] != *default
+            })
+            .collect();
+        if hard_to_read.is_empty() {
+            break;
+        }
+        for key in hard_to_read {
+            tokens["colors"][key] = defaults["colors"][key].clone();
+            left_out.insert(format!("colors.{key}"));
+        }
+    }
+    (tokens, left_out.into_iter().collect())
 }
 
 fn fit(file: &Value, saved: &Value) -> Value {
@@ -274,7 +303,7 @@ pub struct LookEditor {
     #[schema(value_type = std::collections::HashMap<String, std::collections::HashMap<String, String>>)]
     pub tokens: Value,
     /// Font lists that can be chosen besides the live ones.
-    pub fonts: Vec<&'static str>,
+    pub fonts: Vec<String>,
     /// Pairs with a colour the look does not have are not checked.
     pub contrast: Vec<ContrastPair>,
     pub theme_test: Option<ThemeTest>,
@@ -284,6 +313,25 @@ struct Live {
     revision: Uuid,
     stored: Stored,
     look: Value,
+}
+
+impl Live {
+    fn fonts(&self) -> Vec<String> {
+        let mut fonts: Vec<String> = Vec::new();
+        let built = [self.stored.file.as_ref(), Some(&self.look)];
+        let in_use = built
+            .into_iter()
+            .flatten()
+            .filter_map(|tokens| tokens["fonts"].as_object())
+            .flat_map(|group| group.values())
+            .filter_map(Value::as_str);
+        for font in in_use.chain(SHIPPED_OR_SYSTEM_FONTS) {
+            if !fonts.iter().any(|f| f == font) {
+                fonts.push(font.to_owned());
+            }
+        }
+        fonts
+    }
 }
 
 async fn live(tx: &mut TenantTx, revision: Option<Uuid>) -> Result<Live, Error> {
@@ -304,10 +352,10 @@ pub async fn look_editor(tx: &mut TenantTx) -> Result<LookEditor, Error> {
     let revision = super::active_id(tx).await?;
     let live = live(tx, revision).await?;
     Ok(LookEditor {
+        fonts: live.fonts(),
         revision_id: live.revision,
         version: live.stored.saved.map(|(id, _)| id),
         tokens: live.look,
-        fonts: SHIPPED_OR_SYSTEM_FONTS.to_vec(),
         contrast: pairs().collect(),
         theme_test: running_theme_test(tx).await?,
     })
@@ -387,7 +435,9 @@ pub struct NewLook {
     pub tokens: Value,
 }
 
-fn check(live: &Value, input: &Value) -> Result<Value, Error> {
+fn check(live: &Live, input: &Value) -> Result<Value, Error> {
+    let fonts = live.fonts();
+    let live = &live.look;
     let bad = |detail: String| invalid("invalid_look", detail);
     let tokens = archive::validate_tokens(input).map_err(bad)?;
     for group in GROUPS {
@@ -417,14 +467,8 @@ fn check(live: &Value, input: &Value) -> Result<Value, Error> {
             return Err(bad(format!("colors.{key}: {value} is not an sRGB colour")));
         }
     }
-    let in_use: Vec<&Value> = live["fonts"]
-        .as_object()
-        .into_iter()
-        .flatten()
-        .map(|(_, v)| v)
-        .collect();
     for (key, value) in tokens["fonts"].as_object().into_iter().flatten() {
-        if !in_use.contains(&value) && !SHIPPED_OR_SYSTEM_FONTS.iter().any(|f| value == f) {
+        if !fonts.iter().any(|f| value == f) {
             return Err(bad(format!("fonts.{key}: choose one of the listed fonts")));
         }
     }
@@ -487,7 +531,7 @@ fn check_input(live: &Live, input: &NewLook) -> Result<Value, Error> {
             detail: "the look or the theme changed after the editor read it".into(),
         });
     }
-    check(&live.look, &input.tokens)
+    check(live, &input.tokens)
 }
 
 async fn publish_checked(
@@ -549,7 +593,7 @@ pub(crate) async fn live_with(
 pub(crate) async fn check_changed(tx: &mut TenantTx, changed: &Value) -> Result<(), Error> {
     let revision = lock_active(tx).await?;
     let live = live(tx, revision).await?;
-    check(&live.look, &fit(&live.look, changed))?;
+    check(&live, &fit(&live.look, changed))?;
     Ok(())
 }
 
@@ -559,7 +603,7 @@ pub(crate) async fn publish_changed(
     changed: &Value,
 ) -> Result<(), Error> {
     let live = lock_live(tx).await?;
-    let tokens = check(&live.look, &fit(&live.look, changed))?;
+    let tokens = check(&live, &fit(&live.look, changed))?;
     publish_checked(tx, actor, &live, &tokens).await
 }
 
@@ -607,10 +651,14 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_default_theme_is_readable_and_has_every_colour_of_the_pairs() {
+    fn every_preset_is_readable_and_the_default_theme_has_every_colour_of_the_pairs() {
+        let presets = include_bytes!("../../../../themes/conversion/src/theme/presets.json");
+        let presets: Vec<Value> = serde_json::from_slice(presets).unwrap();
+        for preset in presets {
+            assert_eq!(unreadable(&preset["tokens"]), [], "{}", preset["key"]);
+        }
         let file = include_bytes!("../../../../themes/conversion/theme.tokens.json");
         let tokens = archive::parse_tokens(file).unwrap();
-        assert_eq!(unreadable(&tokens), []);
         for pair in pairs() {
             assert!(color(&tokens, pair.text).is_some(), "{}", pair.text);
             assert!(color(&tokens, pair.on).is_some(), "{}", pair.on);

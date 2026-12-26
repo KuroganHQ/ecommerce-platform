@@ -1,0 +1,15 @@
+---
+import type { ProductTopProps } from "../lib/gallery";
+import { variants } from "../lib/theme";
+import Stack from "../variants/gallery/stack.astro";
+import Strip from "../variants/gallery/strip.astro";
+
+type Props = ProductTopProps;
+const ProductTop = { strip: Strip, stack: Stack }[variants.gallery];
+---
+
+<ProductTop {...Astro.props}>
+  <slot name="intro" slot="intro" />
+  <slot name="buy" slot="buy" />
+  <slot name="more" slot="more" />
+</ProductTop>

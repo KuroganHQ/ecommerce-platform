@@ -3,13 +3,15 @@ import ConsentBanner from "@platform/storefront-sdk/consent-banner";
 import { lcpImage } from "@platform/storefront-sdk/format";
 import type { Image, Seo, ShopModel } from "@platform/storefront-sdk/types";
 import "virtual:theme-tokens.css";
+import "../styles/fonts.css";
 import "../styles/global.css";
 import Footer from "../components/Footer.astro";
 import Header from "../components/Header.astro";
-import figtree from "../fonts/figtree-latin-ext.woff2?url";
 import Rum from "../islands/Rum";
+import { headingFont } from "../lib/fonts";
 import { i18n } from "../lib/i18n";
 import { jsonLd } from "../lib/storefront";
+import { style } from "../lib/theme";
 
 /**
  * Page shell: SEO head from the page model, header, main landmark, footer, consent, RUM.
@@ -47,7 +49,7 @@ const CONSENT_KEYS = [
 ---
 
 <!doctype html>
-<html lang={shop.locale}>
+<html lang={shop.locale} style={style}>
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -63,7 +65,7 @@ const CONSENT_KEYS = [
     <meta property="og:url" content={seo.canonical} />
     {ogImage && <meta property="og:image" content={ogImage} />}
     {preload && <link {...preload} />}
-    <link rel="preload" href={figtree} as="font" type="font/woff2" crossorigin />
+    {headingFont && <link rel="preload" href={headingFont} as="font" type="font/woff2" crossorigin />}
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     {seo.json_ld.map((d) => <script type="application/ld+json" set:html={jsonLd(d)} />)}
   </head>

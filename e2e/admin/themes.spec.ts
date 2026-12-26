@@ -335,6 +335,53 @@ test("publishing changes the storefront; rolling back restores it", async () => 
   await shopPage.close();
 });
 
+test("another theme is tried with own products, published and taken back in one step", async () => {
+  test.setTimeout(6 * 60_000);
+  const shopPage = await context.newPage();
+  const seen = async () => {
+    await shopPage.goto(shop);
+    const main = shopPage.getByRole("main");
+    return {
+      title: await main.getByRole("heading", { level: 1 }).textContent(),
+      sections: await main.getByRole("heading", { level: 2 }).allTextContents(),
+      menu: await shopPage.locator("#nav-drawer > ul a").allTextContents(),
+    };
+  };
+  const promise = shopPage.locator("header").locator("xpath=preceding-sibling::p");
+  const before = await seen();
+  await expect(promise).toHaveCount(0);
+
+  await page.goto("/themes");
+  const gallery = page.getByRole("region", { name: "Choose another theme" });
+  await expect(gallery.getByRole("listitem").filter({ hasText: "Your theme" })).toHaveCount(1);
+  for (const picture of await gallery.locator("img").all()) {
+    await picture.scrollIntoViewIfNeeded();
+    await expect(picture).toHaveJSProperty("naturalWidth", 640);
+  }
+  await expectAccessible(page, "theme gallery");
+  const tried = latest() + 1;
+  await gallery.getByRole("button", { name: "Atelier: try with my products" }).click();
+  await expect(newVersion()).toContainText(`Version ${tried} is being checked`);
+  const result = await settled(tried);
+  expect(result.failures).toEqual([]);
+  expect(result.status).toBe("ready");
+
+  const frame = page.locator(`iframe[title="Preview of version ${tried}"]`).contentFrame();
+  await expect(frame.getByRole("heading", { level: 1 })).toHaveText(before.title ?? "");
+  await page.getByRole("button", { name: `Publish version ${tried}` }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Publish" }).click();
+  await expect(page.getByText(`Version ${tried} is live.`)).toBeVisible();
+  expect(await seen()).toEqual(before);
+  await expect(promise).toBeVisible();
+
+  await gallery.getByRole("button", { name: "Go back to the previous theme" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Go back to this version" }).click();
+  await expect(page.getByText(/^Version \d+ is live\.$/).last()).toBeVisible();
+  expect(await seen()).toEqual(before);
+  await expect(promise).toHaveCount(0);
+  await shopPage.close();
+});
+
 test("hostile archives are refused at upload with every reason", async () => {
   const tokensFile = readFileSync(join(root, "themes/conversion/theme.tokens.json"));
   const count = latest();

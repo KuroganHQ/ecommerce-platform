@@ -1,0 +1,34 @@
+---
+import CardPhotos from "../../components/CardPhotos.astro";
+import CardSwatches from "../../components/CardSwatches.astro";
+import StockLine from "../../components/StockLine.astro";
+import { type CardProps, reduction } from "../../lib/card";
+import { i18n, productHref } from "../../lib/i18n";
+
+type Props = CardProps;
+const { product: p, shop } = Astro.props;
+const { t } = i18n(shop);
+const href = productHref(shop, p.slug);
+const { reduced, before } = reduction(p);
+---
+
+<article class="group relative flex w-full flex-col">
+  <CardPhotos {...Astro.props} class="aspect-[4/5]" />
+  <div class="flex flex-1 flex-col gap-1 pt-3">
+    <h3 class="text-[0.9375rem] leading-snug font-medium text-pretty md:text-base">
+      <a href={href} class="outline-none after:absolute after:inset-0 after:rounded-lg focus-visible:after:outline-2 focus-visible:after:outline-offset-2 focus-visible:after:outline-identity">{p.name}</a>
+    </h3>
+    <p class="order-first flex flex-wrap items-baseline gap-x-2">
+      {reduced && <span class="sr-only">{t("price.current")}:</span>}
+      <span class:list={["price text-[1.0625rem] md:text-lg", reduced && "text-sale"]}>{p.price_varies ? t("product.price_from", { price: p.price.formatted }) : p.price.formatted}</span>
+      {reduced && <s class="price text-sm font-medium text-subtle"><span class="sr-only">{t("price.original")}: </span>{before}</s>}
+    </p>
+    {reduced && <p class="order-first text-[0.8125rem] leading-snug text-muted-foreground">{t("price.lowest_30_days_short", { price: before })}</p>}
+    {p.brand && <p class="text-[0.8125rem] text-muted-foreground">{p.brand}</p>}
+    {p.unit_price && <p class="text-[0.8125rem] text-muted-foreground">{t("price.unit", { price: p.unit_price.price.formatted, unit: p.unit_price.unit })}</p>}
+    <div class="mt-1 flex flex-wrap items-center justify-between gap-x-2 gap-y-1 whitespace-nowrap">
+      <StockLine state={p.stock} label={t(`product.${p.stock}`)} />
+      <CardSwatches product={p} shop={shop} />
+    </div>
+  </div>
+</article>

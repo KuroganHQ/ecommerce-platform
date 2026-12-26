@@ -1,0 +1,70 @@
+---
+import type { ShopModel } from "@platform/storefront-sdk/types";
+import CartButton from "../../components/CartButton.astro";
+import Icon from "../../components/Icon.astro";
+import Logo from "../../components/Logo.astro";
+import NavDrawer from "../../components/NavDrawer.astro";
+import SearchBox from "../../islands/SearchBox";
+import { i18n } from "../../lib/i18n";
+
+interface Props {
+  shop: ShopModel;
+  q?: string;
+}
+const { shop, q } = Astro.props;
+const { t, pick } = i18n(shop);
+const path = Astro.url.pathname;
+const current = (h: string) => path === h || path.startsWith(`${h}/`);
+const promise = shop.free_shipping_threshold
+  ? t("trust.free_shipping_from", { amount: shop.free_shipping_threshold.formatted })
+  : shop.trust.delivery;
+const icon = "grid size-11 shrink-0 place-items-center rounded-full hover:bg-muted";
+---
+
+<p class="bg-panel px-4 py-2 text-center text-[0.8125rem] text-panel-foreground">{promise}</p>
+<header class="sticky top-0 z-30 border-b border-border bg-card">
+  <div class="mx-auto grid h-16 w-full max-w-[96rem] grid-cols-[1fr_minmax(0,auto)_1fr] items-center gap-2 px-4 md:px-8 lg:h-20">
+    <div class="flex items-center">
+      <button type="button" popovertarget="nav-drawer" class={`-ml-2.5 ${icon}`}>
+        <Icon name="menu" class="size-6" />
+        <span class="sr-only">{t("nav.menu")}</span>
+      </button>
+      <button type="button" popovertarget="search-sheet" class={`hidden md:grid ${icon}`}>
+        <Icon name="search" class="size-6" />
+        <span class="sr-only">{t("search.label")}</span>
+      </button>
+    </div>
+    <Logo shop={shop} class="max-w-full truncate text-2xl lg:text-[2rem]" />
+    <div class="flex items-center justify-end">
+      <button type="button" popovertarget="search-sheet" class={`md:hidden ${icon}`}>
+        <Icon name="search" class="size-6" />
+        <span class="sr-only">{t("search.label")}</span>
+      </button>
+      <a href={`${shop.account_url}/account`} class={`hidden md:grid ${icon}`}>
+        <Icon name="user" class="size-6" />
+        <span class="sr-only">{t("nav.account")}</span>
+      </a>
+      <div class="[&_button>span[aria-hidden]]:hidden">
+        <CartButton shop={shop} />
+      </div>
+    </div>
+  </div>
+  <nav aria-label={t("nav.main")} class="hidden lg:block">
+    <ul class="mx-auto flex max-w-[96rem] flex-wrap justify-center gap-x-9 px-8 text-[0.9375rem]">
+      {shop.menus.main.map((item) => <li><a href={item.href} aria-current={current(item.href) ? "page" : undefined} class="flex h-11 items-center decoration-1 underline-offset-8 hover:underline aria-[current=page]:underline">{item.label}</a></li>)}
+    </ul>
+  </nav>
+  <div id="search-sheet" popover class="search-sheet md:not-open:hidden md:fixed md:max-w-none md:bg-card md:px-8 md:py-6 md:shadow-lift">
+    <div class="mx-auto flex max-w-2xl items-center gap-2">
+      <div class="min-w-0 flex-1">
+        <SearchBox client:idle q={q} base={shop.base_path} labels={pick(["search.label", "search.placeholder", "search.all_results", "nav.categories", "search.products"])} />
+      </div>
+      <button type="button" popovertarget="search-sheet" popovertargetaction="hide" class={icon}>
+        <Icon name="close" class="size-6" />
+        <span class="sr-only">{t("nav.close")}</span>
+      </button>
+    </div>
+  </div>
+</header>
+
+<NavDrawer shop={shop} />
