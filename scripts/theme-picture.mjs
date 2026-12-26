@@ -1,7 +1,4 @@
 #!/usr/bin/env node
-// The picture of a preset in the admin's gallery: the top of the home page of a running shop that
-// shows the preset, 640 x 480, WebP (docs/decisions/theme-presets.md, section 4).
-//   node scripts/theme-picture.mjs <preset key> [shop url]
 import { writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 

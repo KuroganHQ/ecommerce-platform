@@ -29,7 +29,6 @@ export function themeTokens(file = "theme.tokens.json") {
       return tokensToCss(validateTokens(tokens));
     },
     transform: {
-      // Before Tailwind reads the stylesheet, whatever the order of the plugins.
       order: "pre" as const,
       async handler(code: string, id: string): Promise<string | undefined> {
         const style = path.relative(path.join(root, STYLES), id.split("?")[0] ?? id);
