@@ -367,11 +367,14 @@ fn build_routes(docs: bool) -> Router<AppState> {
 /// The full application. `docs` mounts Swagger UI at `/docs` (dev only).
 pub fn app(state: AppState, docs: bool) -> Router {
     routes_built_once(docs)
-        .layer(from_fn_with_state(state.clone(), rate_limit::storefront))
-        .layer(from_fn(record_latency))
-        .layer(admin_cors(state.admin_origin.clone()))
-        // Outermost, so invalid ids are gone before `SetRequestIdLayer` looks at them.
-        .layer(map_request(drop_invalid_request_id))
+        .layer(
+            ServiceBuilder::new()
+                // Outermost, so invalid ids are gone before `SetRequestIdLayer` looks at them.
+                .layer(map_request(drop_invalid_request_id))
+                .layer(admin_cors(state.admin_origin.clone()))
+                .layer(from_fn(record_latency))
+                .layer(from_fn_with_state(state.clone(), rate_limit::storefront)),
+        )
         .with_state(state)
 }
 

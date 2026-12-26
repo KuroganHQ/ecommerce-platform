@@ -81,6 +81,10 @@ jobs:
         with:
           tool: cargo-nextest@0.9.148
       - run: cargo nextest run --workspace --locked --no-run
+      - name: Install the Typst CLI of the images
+        run: |
+          image="$(docker build --quiet --target typst --file docker/rust.Dockerfile .)"
+          docker run --rm --volume "$HOME/.cargo/bin:/out" "$image" cp /usr/local/bin/typst /out/
       - name: Start stripe-mock and Meilisearch
         run: |
           docker compose up --detach --wait stripe-mock meilisearch

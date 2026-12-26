@@ -793,8 +793,14 @@ async fn a_large_import_waits_until_the_jobs_of_its_last_rows_are_taken(db: PgPo
     let mut tx = tenant_tx(&c.runtime, c.shop.tenant).await.unwrap();
     imports::apply(&mut tx, "boss", run.id).await.unwrap();
     tx.commit().await.unwrap();
-    let queue = async |sql: &'static str| {
+    let queue = async |sql: &'static str, reaches: i64| {
         sqlx::query(sql).execute(&c.owner).await.unwrap();
+        for _ in 0..600 {
+            if c.count("SELECT count(*) FROM products").await >= reaches {
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+        }
         tokio::time::sleep(std::time::Duration::from_millis(1500)).await;
         c.count("SELECT count(*) FROM products").await
     };
@@ -803,15 +809,20 @@ async fn a_large_import_waits_until_the_jobs_of_its_last_rows_are_taken(db: PgPo
         let fetch = c.fetch.clone();
         async move { imports::run_step(&db, &storage, &fetch, tenant, run.id, "apply").await }
     });
-    let part = queue("SELECT 1").await;
+    let part = queue("SELECT 1", 51).await;
     assert_eq!(part, 51, "its events are not dispatched yet");
     let part = queue(
         "WITH sent AS (UPDATE queue.outbox SET dispatched_at = now())
          SELECT queue.enqueue('events.log', '{}')",
+        51,
     )
     .await;
     assert_eq!(part, 51, "a job of its events still waits");
-    let all = queue("UPDATE queue.jobs SET status = 'done' WHERE kind = 'events.log'").await;
+    let all = queue(
+        "UPDATE queue.jobs SET status = 'done' WHERE kind = 'events.log'",
+        81,
+    )
+    .await;
     assert_eq!(all, 81);
     import.await.unwrap().unwrap();
 }
