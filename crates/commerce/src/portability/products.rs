@@ -4,7 +4,7 @@ use std::time::{Duration, Instant};
 
 use chrono::Utc;
 use platform::Error;
-use platform::db::{TenantTx, tenant_snapshot, tenant_tx};
+use platform::db::{TenantTx, staff_snapshot, tenant_tx};
 use platform::http::SafeClient;
 use platform::queue;
 use platform::storage::Storage;
@@ -315,7 +315,7 @@ pub async fn export(
     actor: &str,
     format: CsvFormat,
 ) -> Result<Vec<u8>, Error> {
-    let mut owned = tenant_snapshot(db, tenant_id).await?;
+    let mut owned = staff_snapshot(db, tenant_id).await?;
     let tx = &mut owned;
     let shop = shop(tx, storage).await?;
     let options = sqlx::query_scalar!(

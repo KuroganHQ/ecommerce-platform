@@ -7858,7 +7858,7 @@
         "tags": [
           "home"
         ],
-        "summary": "A preview link (1 hour) that shows the draft in the live theme, in one market and language.",
+        "summary": "A preview link (1 hour) that shows the draft, or the live page, in the live theme, in one\nmarket and language.",
         "operationId": "preview_home",
         "parameters": [
           {
@@ -19117,6 +19117,245 @@
         ]
       }
     },
+    "/admin/v1/themes/ai-wishes": {
+      "post": {
+        "tags": [
+          "themes"
+        ],
+        "summary": "Whether a wish is a colour, a font, corners or a given text of the home page, which need no AI\nedit of the theme (Admin). A small model sorts it, which counts towards the monthly allowance.\nIt changes nothing: publish the answer with `POST /themes/direct-changes`.",
+        "operationId": "ask_for_change",
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "The tenant to act in; the caller must be a member.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AiThemeNewWish"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiThemeWishAnswer"
+                }
+              }
+            }
+          },
+          "402": {
+            "description": "ai_quota_exceeded",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "shop_changed",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "invalid_body | invalid_prompt",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "staff_jwt": []
+          }
+        ]
+      }
+    },
+    "/admin/v1/themes/direct-changes": {
+      "post": {
+        "tags": [
+          "themes"
+        ],
+        "summary": "Makes the values and texts live together or not at all, then purges the shop's pages (Admin).\nA shop that changed after the change was made refuses it. An unpublished home page stays as\nit is.",
+        "operationId": "publish_direct_change",
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "The tenant to act in; the caller must be a member.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DirectChange"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublishedChange"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "shop_changed, theme_test_running, hero_test_running, home_test_running, no_look",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "invalid_body, invalid_look, unreadable_look, invalid_home, nothing_to_publish",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "staff_jwt": []
+          }
+        ]
+      }
+    },
+    "/admin/v1/themes/direct-changes/undo": {
+      "post": {
+        "tags": [
+          "themes"
+        ],
+        "summary": "Takes one published change back, exactly to what was live before it, then purges the shop's\npages (Admin). Refused when another theme, look or home page is live by now.",
+        "operationId": "undo_direct_change",
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "The tenant to act in; the caller must be a member.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PublishedChange"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {},
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "shop_changed, theme_test_running, hero_test_running, home_test_running, no_look",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "invalid_body",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "staff_jwt": []
+          }
+        ]
+      }
+    },
     "/admin/v1/themes/look": {
       "get": {
         "tags": [
@@ -20023,7 +20262,7 @@
         "tags": [
           "todo"
         ],
-        "summary": "How many orders, payments, withdrawals, products to restock and reviews wait for staff. Each count uses the\ncondition of the list its field names; the payment exceptions show at most 100 bank\ntransactions and 100 orders and the withdrawals at most 200, the counts have no limit.",
+        "summary": "How many orders, payments, withdrawals, products to restock and reviews wait for staff. Each count uses the\ncondition of the list its field names; the payment exceptions show at most 100 bank\ntransactions and 100 orders and the withdrawals at most 200, the counts have no limit. A shop\nwithout a real order also gets its first steps.",
         "operationId": "get_todo",
         "parameters": [
           {
@@ -32034,6 +32273,30 @@
         },
         "additionalProperties": false
       },
+      "AiThemeNewWish": {
+        "type": "object",
+        "required": [
+          "wish"
+        ],
+        "properties": {
+          "waiting": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/DirectChange",
+                "description": "The change that still waits for the merchant; the wish goes on from it."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "wish": {
+            "type": "string",
+            "description": "What the merchant wants changed (1–4000 characters). It is not stored."
+          }
+        },
+        "additionalProperties": false
+      },
       "AiThemePicture": {
         "type": "object",
         "description": "A picture uploaded for an AI theme request.",
@@ -32235,9 +32498,9 @@
           "pictures": {
             "type": "array",
             "items": {
-              "type": "string"
+              "$ref": "#/components/schemas/AiThemeRequestPicture"
             },
-            "description": "File names of the reference pictures."
+            "description": "The reference pictures. A wish can be sent again with them until they expire."
           },
           "prompt": {
             "type": "string"
@@ -32314,7 +32577,7 @@
           },
           "tool": {
             "type": "string",
-            "description": "`list_files`, `read_file`, `write_file`, `replace_in_file`, `delete_file`, `quick_check`,\n`run_checks`, or `full_check` (started by the platform)."
+            "description": "`list_files`, `read_file`, `write_file`, `replace_in_file`, `delete_file`, `quick_check`,\n`run_checks`, `see_pages`, `page_data`, or `full_check` (started by the platform)."
           }
         }
       },
@@ -32326,6 +32589,78 @@
           "reach_checkout",
           "find_products",
           "other"
+        ]
+      },
+      "AiThemeWishAnswer": {
+        "oneOf": [
+          {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/DirectChange",
+                "description": "Publish it with `POST /themes/direct-changes`; it holds what was waiting too. Nothing is\nchanged yet. A pair of colours can still be too hard to read, which publishing refuses."
+              },
+              {
+                "type": "object",
+                "required": [
+                  "answer"
+                ],
+                "properties": {
+                  "answer": {
+                    "type": "string",
+                    "enum": [
+                      "changes"
+                    ]
+                  }
+                }
+              }
+            ],
+            "description": "Publish it with `POST /themes/direct-changes`; it holds what was waiting too. Nothing is\nchanged yet. A pair of colours can still be too hard to read, which publishing refuses."
+          },
+          {
+            "type": "object",
+            "description": "It looks like that already, in what waits or else in the shop.",
+            "required": [
+              "answer"
+            ],
+            "properties": {
+              "answer": {
+                "type": "string",
+                "enum": [
+                  "no_change"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "The wish takes back all that was waiting: the shop looks like that today.",
+            "required": [
+              "answer"
+            ],
+            "properties": {
+              "answer": {
+                "type": "string",
+                "enum": [
+                  "as_today"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "Only an AI edit of the theme can do it, or the wish is not clear enough.",
+            "required": [
+              "answer"
+            ],
+            "properties": {
+              "answer": {
+                "type": "string",
+                "enum": [
+                  "needs_edit"
+                ]
+              }
+            }
+          }
         ]
       },
       "Alternate": {
@@ -38015,6 +38350,44 @@
         ],
         "description": "What a detector found, with every number behind the score."
       },
+      "DirectChange": {
+        "type": "object",
+        "description": "Values of the look and texts of the home page, which need no theme build.",
+        "required": [
+          "made_for",
+          "tokens",
+          "texts"
+        ],
+        "properties": {
+          "made_for": {
+            "$ref": "#/components/schemas/ShopVersion",
+            "description": "The shop it was made for; another one refuses it."
+          },
+          "texts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HomeText"
+            }
+          },
+          "tokens": {
+            "type": "object",
+            "description": "Only the values that change, in the groups `colors`, `fonts` and `radius`.",
+            "additionalProperties": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string"
+              },
+              "propertyNames": {
+                "type": "string"
+              }
+            },
+            "propertyNames": {
+              "type": "string"
+            }
+          }
+        },
+        "additionalProperties": false
+      },
       "DiscountKind": {
         "type": "string",
         "enum": [
@@ -39513,6 +39886,58 @@
         },
         "additionalProperties": false
       },
+      "FirstStep": {
+        "type": "object",
+        "required": [
+          "kind",
+          "need"
+        ],
+        "properties": {
+          "gap": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/StepGap",
+                "description": "Absent once the step is done."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "kind": {
+            "$ref": "#/components/schemas/StepKind"
+          },
+          "market": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/StepMarket",
+                "description": "Where the gap is, when the shop has more than one market."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "need": {
+            "$ref": "#/components/schemas/StepNeed"
+          },
+          "product_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The product the gap is about."
+          },
+          "shop_url": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Test order: the address of a market where an order goes through."
+          }
+        }
+      },
       "FlowClock": {
         "type": "object",
         "required": [
@@ -40730,6 +41155,10 @@
           "locale"
         ],
         "properties": {
+          "live": {
+            "type": "boolean",
+            "description": "Show the live page also when there is a draft."
+          },
           "locale": {
             "type": "string",
             "description": "A language of one of the shop's markets.",
@@ -41204,6 +41633,40 @@
           }
         ],
         "description": "One section of the home page, ready to render. Sections without content are left out."
+      },
+      "HomeText": {
+        "type": "object",
+        "description": "A text for one place of the home page in one language.",
+        "required": [
+          "section",
+          "part",
+          "locale",
+          "text"
+        ],
+        "properties": {
+          "locale": {
+            "type": "string"
+          },
+          "part": {
+            "$ref": "#/components/schemas/HomeTextPart"
+          },
+          "section": {
+            "type": "string",
+            "description": "The id of the section."
+          },
+          "text": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "HomeTextPart": {
+        "type": "string",
+        "enum": [
+          "heading",
+          "text",
+          "button"
+        ]
       },
       "HomeVersion": {
         "type": "object",
@@ -48994,6 +49457,37 @@
         },
         "additionalProperties": false
       },
+      "PublishedChange": {
+        "type": "object",
+        "description": "The versions one change made live.",
+        "required": [
+          "theme"
+        ],
+        "properties": {
+          "home": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "Null when the home page stayed as it was."
+          },
+          "look": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "Null when the look stayed as it was."
+          },
+          "theme": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The theme revision that was live."
+          }
+        },
+        "additionalProperties": false
+      },
       "Purpose": {
         "type": "string",
         "enum": [
@@ -52011,6 +52505,37 @@
           }
         }
       },
+      "ShopVersion": {
+        "type": "object",
+        "description": "What the shop shows at one moment.",
+        "required": [
+          "theme"
+        ],
+        "properties": {
+          "home": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The live home page; null before its first change."
+          },
+          "look": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The saved look that is live; null while the theme's own values are."
+          },
+          "theme": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The live theme revision."
+          }
+        },
+        "additionalProperties": false
+      },
       "ShopifyFile": {
         "type": "object",
         "description": "Where the prices of a Shopify file go: it names no currency.",
@@ -52438,6 +52963,71 @@
           }
         },
         "additionalProperties": false
+      },
+      "StepGap": {
+        "type": "string",
+        "description": "The first thing a step still lacks.",
+        "enum": [
+          "price_list",
+          "product",
+          "product_draft",
+          "product_not_for_sale",
+          "manufacturer",
+          "payment",
+          "payment_test_only",
+          "cash_without_delivery",
+          "delivery",
+          "carrier_off",
+          "delivery_elsewhere",
+          "delivery_too_heavy",
+          "company",
+          "tax",
+          "legal_pages",
+          "legal_pages_draft",
+          "logo",
+          "look",
+          "domain",
+          "domain_waiting",
+          "test_order"
+        ]
+      },
+      "StepKind": {
+        "type": "string",
+        "enum": [
+          "product",
+          "payment",
+          "delivery",
+          "company",
+          "legal_pages",
+          "brand",
+          "domain",
+          "test_order"
+        ]
+      },
+      "StepMarket": {
+        "type": "object",
+        "required": [
+          "id",
+          "name"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
+      "StepNeed": {
+        "type": "string",
+        "description": "Who asks for a step.",
+        "enum": [
+          "checkout",
+          "law",
+          "recommended"
+        ]
       },
       "StockFilter": {
         "type": "string",
@@ -53426,12 +54016,15 @@
           "withdrawals",
           "products_to_restock",
           "reviews",
-          "new_shop"
+          "first_steps"
         ],
         "properties": {
-          "new_shop": {
-            "type": "boolean",
-            "description": "The shop has no product or no order yet."
+          "first_steps": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FirstStep"
+            },
+            "description": "What the shop still needs before its first order, in the order to do it. Empty once it has a\nreal order, whatever became of it: one placed with cash on delivery or a bank transfer, or one\npaid online while the provider moved real money."
           },
           "next_refund_due_at": {
             "type": [

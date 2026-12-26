@@ -16,7 +16,7 @@ import {
   Tabs,
   TextField,
 } from "@platform/ui";
-import { useNavigate, useParams } from "@solidjs/router";
+import { useLocation, useNavigate, useParams } from "@solidjs/router";
 import { createMutation, createQuery, useQueryClient } from "@tanstack/solid-query";
 import {
   createEffect,
@@ -32,6 +32,7 @@ import { createStore, reconcile } from "solid-js/store";
 import { AiMarks } from "../components/AiMarks.tsx";
 import { AssistantLink } from "../components/AssistantLink.tsx";
 import { MediaManager } from "../components/MediaManager.tsx";
+import { useHashTarget } from "../components/order/shared.tsx";
 import { PageHeader, QueryState } from "../components/Page.tsx";
 import { ParameterValues, parameterName } from "../components/ParameterValues.tsx";
 import {
@@ -238,7 +239,10 @@ function Editor(props: { id: string }) {
   const [confirmDelete, setConfirmDelete] = createSignal(false);
   const [newCountry, setNewCountry] = createSignal("");
   const [language, setLanguage] = createSignal<string>(CONTENT_LOCALES[0]);
-  const [open, setOpen] = createStore<Partial<Record<FoldedPart | "prices", boolean>>>({});
+  const linked = useLocation().hash.slice(1);
+  const [open, setOpen] = createStore<Partial<Record<FoldedPart | "prices", boolean>>>({
+    [linked]: true,
+  });
   const [typedPrices, setTypedPrices] = createStore<TypedPrices>({ ...fromNew?.prices });
   const [refusedPrices, setRefusedPrices] = createSignal<PriceRefusal[]>([]);
   const [nextVariants, setNextVariants] = createSignal<VariantDraft[]>();
@@ -418,6 +422,8 @@ function Editor(props: { id: string }) {
   };
   const priceField = ({ list, variant, field }: Omit<PriceRefusal, "message">) =>
     document.querySelector<HTMLElement>(`[data-price="${priceFieldId(list, variant, field)}"]`);
+
+  useHashTarget(() => loaded() && priceHistory.data && levels.data, "start");
 
   const save = createMutation(() => ({
     // The tenant is captured when the save starts: switching shops mid-request must neither

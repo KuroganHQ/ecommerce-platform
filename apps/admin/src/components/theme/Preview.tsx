@@ -1,11 +1,20 @@
 import { SegmentedControl } from "@platform/ui";
-import { createEffect, createSignal, on, onCleanup, onMount, Show, untrack } from "solid-js";
+import {
+  createEffect,
+  createMemo,
+  createSignal,
+  on,
+  onCleanup,
+  onMount,
+  Show,
+  untrack,
+} from "solid-js";
 import { t } from "../../i18n/index.ts";
 import { api, tenantHeader, unwrap } from "../../lib/api.ts";
 import type { Moved } from "../../lib/beside.ts";
 import { tenantKey } from "../../lib/me.ts";
 import { type PreviewPlace, type PreviewText, readPlace } from "../../lib/preview-place.ts";
-import type { TokenGroups } from "../../lib/themes.ts";
+import { isPagePath, type TokenGroups } from "../../lib/themes.ts";
 
 const LINK_FRESH_MS = 50 * 60_000;
 
@@ -34,7 +43,9 @@ export const fittingScreen = (width: number): Screen => (width < 520 ? "phone" :
 export function useWidth() {
   const [width, setWidth] = createSignal(0);
   const measure = (el: Element) => {
-    const watch = new ResizeObserver(([entry]) => entry && setWidth(entry.contentRect.width));
+    const watch = new ResizeObserver(([entry]) =>
+      setWidth((before) => entry?.contentRect.width || before),
+    );
     watch.observe(el);
     onCleanup(() => watch.disconnect());
   };
@@ -49,6 +60,7 @@ interface Shown {
   marketLocale?: string;
   reload?: Partial<Moved>;
   onPlace?: (place: PreviewPlace, locale: string) => void;
+  onPage?: (path: string) => void;
 }
 
 function useMessages(frame: () => HTMLIFrameElement | undefined, props: Shown) {
@@ -66,6 +78,7 @@ function useMessages(frame: () => HTMLIFrameElement | undefined, props: Shown) {
     if (data?.type === "look-preview-ready") {
       sent.clear();
       setPage(origin);
+      if (isPagePath(data.path)) props.onPage?.(data.path);
     }
     // A theme can send this without a click, so it counts only while the person is in the frame.
     if (data?.type !== "edit-place" || !props.editing || document.activeElement !== frame()) return;
@@ -84,7 +97,7 @@ function useMessages(frame: () => HTMLIFrameElement | undefined, props: Shown) {
   tell(() => (props.editing === undefined ? undefined : { type: "edit-mode", on: props.editing }));
   createEffect(
     on(
-      () => props.reload,
+      createMemo(() => props.reload),
       (reload) => {
         const to = untrack(page);
         if (to) frame()?.contentWindow?.postMessage({ type: "edit-reload", ...reload }, to);
@@ -115,7 +128,7 @@ export function ScreenSwitch(props: { value: Screen; onChange: (screen: Screen) 
   );
 }
 
-export function PreviewFrame(props: Shown & { title: string; screen?: Screen }) {
+export function PreviewFrame(props: Shown & { title: string; screen?: Screen; class?: string }) {
   const { width, measure, screen: fitting } = useWidth();
   const [chosen, setChosen] = createSignal<Screen>();
   const screen = () => props.screen ?? chosen() ?? fitting();
@@ -123,13 +136,13 @@ export function PreviewFrame(props: Shown & { title: string; screen?: Screen }) 
   useMessages(() => frame, props);
   const scale = () => Math.min(1, width() / SCREENS[screen()].width);
   return (
-    <div class="flex flex-col gap-3">
+    <div class="flex min-h-0 flex-1 flex-col gap-3">
       <Show when={!props.screen}>
         <ScreenSwitch value={screen()} onChange={setChosen} />
       </Show>
       <div
         ref={measure}
-        class="relative h-[42rem] overflow-hidden rounded-md border border-border bg-subtle"
+        class={`relative overflow-hidden rounded-md border border-border bg-subtle ${props.class ?? "h-[42rem]"}`}
       >
         <Show when={width() ? props.url : undefined} keyed>
           {(url) => {

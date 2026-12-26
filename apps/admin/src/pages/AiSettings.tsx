@@ -32,6 +32,8 @@ const FEATURES = [
   "alt_text",
   "insight_hypothesis",
   "assistant_chat",
+  "theme_edit",
+  "theme_wish",
 ] as const;
 
 function featureLabel(f: string): string {

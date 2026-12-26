@@ -12,15 +12,18 @@ use uuid::Uuid;
 use crate::audit;
 use crate::catalog::I18n;
 use crate::experiments;
+use crate::markets::invalid;
 use crate::storefront::home_sections::EmptyReason;
 use crate::storefront::pages::{self, HeroCopy, HomePage};
 use crate::storefront::{self, PublicUrls};
 use crate::themes;
 
 pub(crate) mod sections;
+mod texts;
 
 pub use sections::HomeSection;
 use sections::HomeSectionKind;
+pub use texts::{HomeText, TextPart};
 
 pub const CHANGED_EVENT: &str = "home.changed";
 const CODE: &str = "invalid_home";
@@ -122,15 +125,31 @@ impl Content {
     fn parse(sections: Value, own_sections: bool) -> Result<Self, Error> {
         let sections: Vec<HomeSection> = serde_json::from_value(sections)
             .map_err(|e| Error::Internal(format!("home_versions.sections: {e}")))?;
+        Ok(Self::of(sections, own_sections))
+    }
+
+    fn of(sections: Vec<HomeSection>, own_sections: bool) -> Self {
         let mut sections = sections.into_iter();
         let hero = match sections.next().map(|s| s.kind) {
             Some(HomeSectionKind::Hero(hero)) => hero,
             _ => HomeHero::default(),
         };
-        Ok(Self {
+        Self {
             hero,
             own_sections: own_sections.then(|| sections.collect()),
-        })
+        }
+    }
+
+    fn with_texts(self, texts: &[HomeText], standard: &HeroCopy) -> Option<Self> {
+        let own_sections = self.own_sections.is_some() || texts.iter().any(|t| t.section != "hero");
+        let (hero, below) = self.shown();
+        let mut sections = vec![HomeSection::hero(hero)];
+        sections.extend(below);
+        for text in texts {
+            let section = sections.iter_mut().find(|s| s.id == text.section)?;
+            *section = section.with_text(text, standard)?;
+        }
+        Some(Self::of(sections, own_sections))
     }
 
     fn shown(self) -> (HomeHero, Vec<HomeSection>) {
@@ -307,6 +326,10 @@ async fn revision(tx: &mut TenantTx) -> Result<HomeRevision, Error> {
     )
     .fetch_one(&mut **tx)
     .await?)
+}
+
+pub(crate) async fn live_version(tx: &mut TenantTx) -> Result<Option<Uuid>, Error> {
+    Ok(revision(tx).await?.live)
 }
 
 async fn changed_by(tx: &mut TenantTx) -> Result<Option<String>, Error> {
@@ -574,6 +597,40 @@ pub async fn restore(tx: &mut TenantTx, actor: &str, id: Uuid) -> Result<(), Err
     let diff = json!({ "number": number, "restored": from.number });
     audit::record(tx, actor, "home.restored", "home_page", None, &diff).await?;
     Ok(())
+}
+
+pub(crate) async fn step_back(tx: &mut TenantTx, actor: &str) -> Result<(), Error> {
+    let before = sqlx::query_scalar!(
+        "SELECT id FROM home_versions WHERE number IS NOT NULL
+         ORDER BY number DESC OFFSET 1 LIMIT 1"
+    )
+    .fetch_optional(&mut **tx)
+    .await?
+    .ok_or(Error::NotFound)?;
+    restore(tx, actor, before).await
+}
+
+pub(crate) async fn publish_texts(
+    tx: &mut TenantTx,
+    actor: &str,
+    texts: &[HomeText],
+) -> Result<Uuid, Error> {
+    lock(tx).await?;
+    refuse_page_tested(tx).await?;
+    let locales = crate::ai::market_locales(tx).await?.into_iter().collect();
+    let standard = pages::standard_hero(tx, &locales).await?;
+    let live = stored(tx, Shown::Live).await?;
+    let hero = live.hero.clone();
+    let page = live
+        .with_texts(texts, &standard)
+        .ok_or_else(|| invalid(CODE, "the home page does not take one of the texts"))?;
+    refuse_tested(tx, &hero, &page.hero).await?;
+    let number = begin_version(tx).await?;
+    let id = insert(tx, actor, Some(number), &page).await?;
+    queue::publish(&mut **tx, CHANGED_EVENT, &json!({})).await?;
+    let diff = json!({ "number": number });
+    audit::record(tx, actor, "home.published", "home_page", None, &diff).await?;
+    Ok(id)
 }
 
 pub async fn save_draft(

@@ -154,8 +154,35 @@ describe("colours shown while the merchant types", () => {
       });
     expect(held, "links work").toBe(false);
     expect(Object.keys(on).sort()).toEqual(["click", "message", "submit"]);
-    expect(sent).toEqual([{ type: "look-preview-ready" }]);
+    expect(sent, "and says which page it is").toEqual([{ type: "look-preview-ready", path: "/" }]);
     expect(read).toEqual([]);
+  });
+
+  test("a text that comes before the page is parsed is shown once it is", async () => {
+    const on: Record<string, (e: unknown) => void> = {};
+    const parent = { postMessage: () => {} };
+    const heading = { childElementCount: 0, textContent: "Nové kúsky" };
+    const hero = { querySelector: () => heading, querySelectorAll: () => [] };
+    const document = {
+      readyState: "loading",
+      querySelector: () => (document.readyState === "loading" ? null : { closest: () => hero }),
+    };
+    runInNewContext(await (await get(PREVIEW, SCRIPT)).text(), {
+      addEventListener: (type: string, f: (e: unknown) => void) => {
+        on[type] = f;
+      },
+      parent,
+      document,
+      location: new URL(`http://${PREVIEW}/`),
+      URL,
+    });
+    const texts = [{ id: "hero", part: "heading", text: "Leto", locale: "sk" }];
+    const data = { type: "edit-text", texts, marketLocale: "sk" };
+    on.message?.({ origin: ADMIN, source: parent, data });
+    expect(heading.textContent).toBe("Nové kúsky");
+    document.readyState = "interactive";
+    on.DOMContentLoaded?.({});
+    expect(heading.textContent).toBe("Leto");
   });
 
   test("it asks the admin for the values and shows only allowed ones, from the admin's own window only", async () => {
@@ -168,6 +195,7 @@ describe("colours shown while the merchant types", () => {
         if (type === "message") hear = f;
       },
       parent,
+      location: new URL(`http://${PREVIEW}/c/tricka?color=red`),
       document: {
         documentElement: {
           style: {
@@ -178,7 +206,7 @@ describe("colours shown while the merchant types", () => {
         },
       },
     });
-    expect(asked).toEqual([[{ type: "look-preview-ready" }, ADMIN]]);
+    expect(asked).toEqual([[{ type: "look-preview-ready", path: "/c/tricka" }, ADMIN]]);
 
     const tokens = {
       colors: { buy: "#aa0000", card: "url(//evil.example)", "x;y": "#000000", sale: 1 },

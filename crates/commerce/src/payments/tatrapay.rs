@@ -121,7 +121,7 @@ impl TatraPay {
         self.return_url.as_deref()
     }
 
-    fn livemode(&self) -> bool {
+    pub(super) fn livemode(&self) -> bool {
         self.api.ends_with("/production")
     }
 

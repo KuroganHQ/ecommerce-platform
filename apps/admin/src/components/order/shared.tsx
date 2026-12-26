@@ -22,12 +22,12 @@ export const viewMoney = (money: Pick<Schemas["MoneyView"], "amount_minor" | "cu
 export const lateText = (days: number) =>
   days > 0 ? plural("withdrawals.daysLate", days) : t("fulfillment.overdue");
 
-export function useHashTarget(ready: () => unknown) {
+export function useHashTarget(ready: () => unknown, block: ScrollLogicalPosition = "center") {
   let done = false;
   createEffect(() => {
     if (done || !ready()) return;
     done = true;
-    document.getElementById(location.hash.slice(1))?.scrollIntoView({ block: "center" });
+    document.getElementById(location.hash.slice(1))?.scrollIntoView({ block });
   });
 }
 

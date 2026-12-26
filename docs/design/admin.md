@@ -181,6 +181,13 @@ forward; e2e relies on it), destructive actions in a "More actions" `Menu` besid
 used parts first; rare ones are a `Collapse` with a one-line summary that opens by itself when a
 refused save complains about it (reference: `pages/ProductEditor.tsx`).
 
+**Conversation beside a preview** (reference: `pages/ThemeChat.tsx`): from `@4xl` a column of 25rem with
+the thread, the decision and the box to write in, and the preview in the rest of the height; on a phone a
+`SegmentedControl` switches between the two. What waits for the merchant is one yellow `Alert` above the box
+with one `confirm` button; it stays in view, on a phone in both tabs. The answer to a wish says what changes
+as before and after, or as a short list. Work in progress is a list of a few steps, never a log. A problem is
+one sentence and one button.
+
 ## Before you finish a page
 
 - [ ] Every accessible name, role, label and visible text the e2e suite uses is still there (search
@@ -219,6 +226,18 @@ menu in a `Drawer`. The assistant (`components/assistant/Panel.tsx`) docks besid
 content is narrower than the window: page columns use container variants (`@4xl:`), not `xl:`. Content
 renders in `main#main`, at most 82.5rem wide, and the container. e2e specs reach a page with `openPage` in
 `e2e/admin/support.ts`, which opens its section first.
+
+A shop without a real order starts Home with its first steps. The server decides them
+(`crates/commerce/src/first_steps.rs`, inside `GET /admin/v1/todo`): each step has a `need` (checkout, law or
+recommended) and its first `gap`, computed from the rules the checkout and the legal check use, never from a stored
+tick. `lib/first-steps.ts` holds who may do a step and where each gap is closed; `firstSteps.why` and `firstSteps.do`
+hold its sentence and its button. A new gap is one variant, one place and two texts. The steps are yellow while a
+required one waits for this person; the recommended ones never are.
+
+The guide is about the first order, so one public market is enough: it follows the one with the least left to do and says
+nothing about the others. "Your shop can sell" means that the checkout would let a customer there order one piece of the
+lightest product on sale. The first real order ends the guide: cash on delivery, a bank transfer, or an online payment
+the provider reported in live mode (`provider_events.livemode`), never the mode the provider is in today.
 
 Home (`pages/Home.tsx`) greets with what waits. Its `h1` stays "Home" for screen readers, because the
 greeting changes while the page loads. Money is never added up across currencies.

@@ -639,8 +639,11 @@ impl Fake {
             .map_err(|e| AiError::InvalidOutput(format!("fixture {}: {e}", req.feature)))?;
         let estimate = |chars: usize| (chars as u64).div_ceil(4).max(1);
         let usage = Usage {
-            input_tokens: estimate(req.system.len() + user_content(req.task, req.data).len())
-                + req.image.map_or(0, |_| FAKE_IMAGE_TOKENS),
+            input_tokens: estimate(
+                req.system.len()
+                    + req.schema.to_string().len()
+                    + user_content(req.task, req.data).len(),
+            ) + req.image.map_or(0, |_| FAKE_IMAGE_TOKENS),
             output_tokens: estimate(rendered.len()),
             ..Usage::default()
         };
@@ -660,8 +663,9 @@ impl Fake {
 const DEFAULT_HELPER_MODEL: &str = "claude-sonnet-5-6";
 const SMALL_MODEL: &str = "claude-haiku-5-5";
 
-const MODEL_KEYS: [(&str, Option<&str>); 9] = [
+const MODEL_KEYS: [(&str, Option<&str>); 10] = [
     ("alt_text", Some(SMALL_MODEL)),
+    ("theme_wish", Some(SMALL_MODEL)),
     ("review_summary", Some(SMALL_MODEL)),
     ("translate", None),
     ("product_description", None),

@@ -188,7 +188,7 @@ pub fn agent(messages: &[Value]) -> Value {
             }
         }
         2 => tools(turn, vec![("quick_check", json!({}))]),
-        3 => tools(turn, vec![("run_checks", json!({}))]),
+        3 => tools(turn, vec![("run_checks", json!({ "page": "home" }))]),
         _ if !check_failed(messages) => done(&format!(
             "Added a note with your request to the home page and a functional check that finds it. All checks passed. Pictures seen: {}.{}",
             pictures_seen(messages),
@@ -218,7 +218,7 @@ pub fn agent(messages: &[Value]) -> Value {
                         "write_file",
                         json!({ "path": CHECK, "content": check_spec(PLAIN_NOTE) }),
                     ),
-                    ("run_checks", json!({})),
+                    ("run_checks", json!({ "page": "home" })),
                 ],
             )
         }

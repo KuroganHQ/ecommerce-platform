@@ -1,7 +1,7 @@
 use std::collections::HashSet;
 
 use platform::Error;
-use platform::db::tenant_snapshot;
+use platform::db::staff_snapshot;
 use serde::Deserialize;
 use sqlx::PgPool;
 use utoipa::ToSchema;
@@ -108,7 +108,7 @@ pub async fn export(
     request: &CustomerExport,
 ) -> Result<Vec<u8>, Error> {
     let filter = &request.filter;
-    let mut tx = tenant_snapshot(db, tenant_id).await?;
+    let mut tx = staff_snapshot(db, tenant_id).await?;
     let only = spenders(&mut tx, filter).await?;
     let only = only.as_deref();
     check_size(count(&mut tx, filter, only).await?)?;
