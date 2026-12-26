@@ -11,7 +11,7 @@ import {
   showToast,
 } from "@platform/ui";
 import { A } from "@solidjs/router";
-import { createMutation, useQueryClient } from "@tanstack/solid-query";
+import { createMutation, type QueryClient, useQueryClient } from "@tanstack/solid-query";
 import { createSignal, type JSX, Match, Show, Switch } from "solid-js";
 import { errorMessage, locale, say, t } from "../../i18n/index.ts";
 import { formatNumber, formatPercent } from "../../lib/analytics.ts";
@@ -27,7 +27,7 @@ type Experiment = Schemas["Experiment"];
 type Detail = Schemas["ExperimentDetail"];
 type Action = "start" | "stop" | "promote";
 
-const DONE = {
+export const DONE = {
   start: "experiments.actions.started",
   stop: "experiments.actions.stopped",
   promote: "experiments.actions.promoted",
@@ -41,11 +41,15 @@ const FIXES: Record<
 > = {
   cookie_policy_outdated: { href: "/content/legal", label: "experiments.cookieLink" },
   home_changed: { href: "/home-page", label: "homePage.pageTitle" },
+  home_draft_changed: { href: "/home-page", label: "homePage.pageTitle" },
+  nothing_to_test: { href: "/home-page", label: "homePage.pageTitle" },
+  invalid_home: { href: "/home-page", label: "homePage.pageTitle" },
+  home_picture_undescribed: { href: "/home-page", label: "homePage.pageTitle" },
   ai_run_not_accepted: { href: "/themes", label: "experiments.form.themesLink" },
 };
 
-function post(action: Action, id: string) {
-  const init = { params: { header: tenantHeader(), path: { id } } };
+export function post(action: Action, id: string, header = tenantHeader()) {
+  const init = { params: { header, path: { id } } };
   switch (action) {
     case "start":
       return unwrap(api.POST("/admin/v1/experiments/{id}/start", init));
@@ -56,7 +60,7 @@ function post(action: Action, id: string) {
   }
 }
 
-function Refusal(props: { error: unknown }) {
+export function Refusal(props: { error: unknown }) {
   const fix = () => (props.error instanceof ApiError ? FIXES[props.error.code] : undefined);
   return (
     <Alert tone="error">
@@ -73,6 +77,14 @@ function Refusal(props: { error: unknown }) {
       </Show>
     </Alert>
   );
+}
+
+export function refreshTests(qc: QueryClient, id: string, action: Action) {
+  const stale = ["experiments", "look", "home-live"];
+  if (action === "promote")
+    stale.push("home-versions", "look-versions", "theme-revisions", "insights");
+  const keys = [tenantKey("experiment", id), ...stale.map((name) => tenantKey(name))];
+  return Promise.all(keys.map((queryKey) => qc.invalidateQueries({ queryKey })));
 }
 
 function Share(props: { arm: Schemas["ArmReadout"] }) {
@@ -99,7 +111,7 @@ function Share(props: { arm: Schemas["ArmReadout"] }) {
   );
 }
 
-export function ResultPanel(props: { detail: Detail; title: JSX.Element; children?: JSX.Element }) {
+export function ResultPanel(props: { detail: Detail; title: JSX.Element }) {
   const { can } = useMembership();
   const qc = useQueryClient();
   const e = () => props.detail.experiment;
@@ -112,14 +124,7 @@ export function ResultPanel(props: { detail: Detail; title: JSX.Element; childre
       showToast({ title: t(DONE[a]), closeLabel: t("common.close") }),
     onSettled: async (_d: unknown, _e: unknown, a: Action) => {
       setConfirm(undefined);
-      const stale = ["experiments", "look", "home-live"];
-      if (a === "promote")
-        stale.push("home-versions", "look-versions", "theme-revisions", "insights");
-      await Promise.all(
-        [key(), ...stale.map((name) => tenantKey(name))].map((queryKey) =>
-          qc.invalidateQueries({ queryKey }),
-        ),
-      );
+      await refreshTests(qc, e().id, a);
     },
   }));
   const reread = createMutation(() => ({
@@ -201,11 +206,6 @@ export function ResultPanel(props: { detail: Detail; title: JSX.Element; childre
   ];
   const step = () => (
     <Switch>
-      <Match when={verdict().next === "start"}>
-        <Button variant="confirm" loading={action.isPending} onClick={() => action.mutate("start")}>
-          {t("experiments.actions.start")}
-        </Button>
-      </Match>
       <Match when={verdict().next === "useB" && canPromote()}>
         <Button variant="confirm" disabled={action.isPending} onClick={askToPromote}>
           {t("experiments.actions.useB")}
@@ -284,7 +284,6 @@ export function ResultPanel(props: { detail: Detail; title: JSX.Element; childre
             <Show when={can("admin")}>{step()}</Show>
           </div>
         </Alert>
-        {props.children}
       </div>
       <ConfirmDialog
         open={confirm() === "stop"}

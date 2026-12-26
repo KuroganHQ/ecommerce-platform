@@ -1,6 +1,6 @@
 import type { Tone } from "@platform/ui";
 import type { en } from "../i18n/en.ts";
-import { formatNumber, formatPercent } from "./analytics.ts";
+import { formatPercent } from "./analytics.ts";
 import type { Schemas } from "./api.ts";
 import { type AiRun, aiReview, RUN_ACTIVE } from "./themes.ts";
 
@@ -12,7 +12,7 @@ export interface Message {
     | `experiments.verdict.${keyof Copy["verdict"] & string}.${"title" | "body"}`
     | StopKey
     | `experiments.change.${keyof Copy["change"] & string}`
-    | `experiments.estimate.${"none" | "fits" | "tooLong"}`
+    | `experiments.estimate.${"none" | "fits" | "tooLong"}.${"title" | "body"}`
     | "experiments.form.heroMissing";
   params: Record<string, string>;
 }
@@ -32,12 +32,17 @@ export const flooredChance = (p: number, locale: string) =>
 export const perThousand = (rate: number, locale: string) =>
   new Intl.NumberFormat(locale, { maximumFractionDigits: 1 }).format(rate * 1000);
 
-export function estimateMessage(e: Schemas["ExperimentEstimate"], locale: string): Message {
-  if (!e.weeks) return { key: "experiments.estimate.none", params: {} };
-  return {
-    key: e.fits ? "experiments.estimate.fits" : "experiments.estimate.tooLong",
-    params: { weeks: formatNumber(e.weeks, locale) },
-  };
+const inWeeks = (n: number, locale: string) =>
+  new Intl.NumberFormat(locale, { style: "unit", unit: "week", unitDisplay: "long" }).format(n);
+
+export function estimateMessage(e: Schemas["ExperimentEstimate"], locale: string) {
+  const key = !e.weeks ? "none" : e.fits ? "fits" : "tooLong";
+  const params = { weeks: inWeeks(e.weeks ?? 0, locale) };
+  const message = (part: "title" | "body"): Message => ({
+    key: `experiments.estimate.${key}.${part}`,
+    params,
+  });
+  return { title: message("title"), body: message("body") };
 }
 
 const STOP_KEYS: Record<Schemas["StopReason"], StopKey> = {

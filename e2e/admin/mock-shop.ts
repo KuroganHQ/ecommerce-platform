@@ -114,7 +114,7 @@ export async function admin(page: Page, more: Partial<Shop> = {}, locale = "en")
   const shop: Shop = {
     role: "owner",
     provider: "fake",
-    estimate: { buyers: 229, days: 56, weeks: 8, fits: true },
+    estimate: { buyers: 229, days: 56, weeks: 8, fits: true, cookie_page_ready: true },
     runs: [],
     versions: [live],
     experiments: [],

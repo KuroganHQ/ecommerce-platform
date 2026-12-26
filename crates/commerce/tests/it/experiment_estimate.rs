@@ -6,6 +6,7 @@ use testkit::storefront::Shop;
 use uuid::Uuid;
 
 use crate::experiment_readout::{buy, day, order};
+use crate::experiments::published_cookie_page;
 
 fn a_day_whose_last_80_days_have_event_partitions() -> DateTime<Utc> {
     Utc::now() + day(56.0)
@@ -41,7 +42,8 @@ async fn the_weeks_follow_the_buyers_of_the_last_56_days(db: PgPool) {
             buyers: 0,
             days: 56,
             weeks: None,
-            fits: false
+            fits: false,
+            cookie_page_ready: false,
         }
     );
 
@@ -65,7 +67,8 @@ async fn the_weeks_follow_the_buyers_of_the_last_56_days(db: PgPool) {
                 buyers: n as u64,
                 days: 56,
                 weeks: Some(weeks),
-                fits
+                fits,
+                cookie_page_ready: false,
             }
         );
     }
@@ -117,4 +120,14 @@ async fn an_undone_order_before_the_opening_does_not_age_the_shop(db: PgPool) {
     visitors_buy(&runtime, &shop, paid, 100, now - day(10.0)).await;
     let e = estimate(&runtime, &shop, now).await;
     assert_eq!((e.buyers, e.days, e.weeks), (100, 14, Some(5)));
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn it_says_whether_the_cookie_page_lets_a_test_start(db: PgPool) {
+    let runtime = testkit::runtime_pool(&db, 4).await;
+    let shop = testkit::storefront::shop(&runtime, "est-cookies").await;
+    let now = a_day_whose_last_80_days_have_event_partitions();
+    assert!(!estimate(&runtime, &shop, now).await.cookie_page_ready);
+    published_cookie_page(&runtime, shop.tenant).await;
+    assert!(estimate(&runtime, &shop, now).await.cookie_page_ready);
 }
