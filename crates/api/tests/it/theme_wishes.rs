@@ -140,9 +140,14 @@ async fn a_text_is_taken_as_written_or_left_to_the_full_edit(db: PgPool) {
             Some("Summer Sale"),
         ),
         (
-            r#"Change "Big summer sale" to Summer Sale"#,
-            "Summer Sale",
-            Some("Summer Sale"),
+            r#"The text of the buy button should be "Buy""#,
+            "Buy",
+            Some("Buy"),
+        ),
+        (
+            "For the Valentine's Sale, set the headline to 'VALENTINE'S  SALE'",
+            "Valentine's Sale",
+            None,
         ),
         (
             "Change the headline from “Summer Sale” to SUMMER SALE",
