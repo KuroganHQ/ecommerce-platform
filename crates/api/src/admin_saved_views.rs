@@ -2,7 +2,8 @@ use axum::Json;
 use axum::body::Bytes;
 use axum::extract::rejection::{PathRejection, QueryRejection};
 use axum::extract::{Path, Query, State};
-use axum::http::StatusCode;
+use axum::http::{HeaderMap, StatusCode};
+use axum::response::Response;
 use commerce::saved_views::{self, NewSavedView, SavedView, SavedViewList, SavedViewName};
 use platform::Error;
 use serde::Serialize;
@@ -12,7 +13,10 @@ use utoipa_axum::routes;
 use uuid::Uuid;
 
 use crate::AppState;
-use crate::admin::{IdParam, TenantHeader, in_tx, parse_json, path_id, query_params};
+use crate::admin::{
+    IdParam, IdempotencyHeader, TenantHeader, create_idempotent, in_tx, parse_json, path_id,
+    query_params,
+};
 use crate::auth::TenantStaff;
 
 pub fn routes() -> OpenApiRouter<AppState> {
@@ -52,32 +56,37 @@ async fn list_views(
     Ok(Json(SavedViews { items }))
 }
 
-/// Saves filters as a view, at most 20 for a list.
+/// Saves filters as a view, at most 20 for a list. Honors `Idempotency-Key`.
 #[utoipa::path(
     post,
     path = "/admin/v1/saved-views",
     tag = "saved views",
     security(("staff_jwt" = [])),
-    params(TenantHeader),
+    params(TenantHeader, IdempotencyHeader),
     request_body = NewSavedView,
     responses(
         (status = 201, body = SavedView),
-        (status = 409, description = "view_name_taken, too_many_views", body = platform::Problem, content_type = "application/problem+json"),
+        (status = 409, description = "view_name_taken, too_many_views, idempotency_conflict, idempotency_in_progress", body = platform::Problem, content_type = "application/problem+json"),
         (status = 422, body = platform::Problem, content_type = "application/problem+json"),
     )
 )]
 async fn create_view(
     staff: TenantStaff,
     State(s): State<AppState>,
+    headers: HeaderMap,
     body: Bytes,
-) -> Result<(StatusCode, Json<SavedView>), Error> {
+) -> Result<Response, Error> {
     let input: NewSavedView = parse_json(&body)?;
     let user = &staff.user.user_id;
-    let view = in_tx(&s, staff.tenant_id, async |tx| {
-        saved_views::create(tx, user, &input).await
-    })
-    .await?;
-    Ok((StatusCode::CREATED, Json(view)))
+    create_idempotent(
+        &s,
+        &staff,
+        &headers,
+        "saved_views.create",
+        &(user, &input),
+        async |tx| saved_views::create(tx, user, &input).await,
+    )
+    .await
 }
 
 #[utoipa::path(

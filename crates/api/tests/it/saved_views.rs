@@ -107,6 +107,32 @@ async fn a_view_belongs_to_one_person_one_shop_and_one_list(db: PgPool) {
 }
 
 #[sqlx::test(migrations = "../../migrations")]
+async fn a_repeated_creation_makes_one_view(db: PgPool) {
+    let c = setup(db).await;
+    let create = async |user: &str, name: &str| {
+        let body = json!({"list": "orders", "name": name, "query": "unpaid=true"});
+        let token = sign(&claims(user));
+        let call = Call::post(PATH, body).token(&token).tenant(c.shop);
+        let (status, body, res) = call.key("k1").send(&c.s).await;
+        let replayed = res.headers().contains_key("idempotent-replayed");
+        (status, body, replayed)
+    };
+    let (status, first, replayed) = create("clerk", "Unpaid").await;
+    assert_eq!((status, replayed), (StatusCode::CREATED, false), "{first}");
+    let again = create("clerk", "Unpaid").await;
+    assert_eq!(again, (StatusCode::CREATED, first, true));
+    assert_eq!(c.names("clerk", c.shop, "orders").await, ["Unpaid"]);
+    for (user, name) in [("clerk", "Another"), ("boss", "Unpaid")] {
+        let (status, body, _) = create(user, name).await;
+        assert_eq!(
+            (status, &body["code"]),
+            (StatusCode::CONFLICT, &json!("idempotency_conflict")),
+            "{user}"
+        );
+    }
+}
+
+#[sqlx::test(migrations = "../../migrations")]
 async fn a_view_never_keeps_the_search_text_and_has_limits(db: PgPool) {
     let c = setup(db).await;
     let (_, view) = c

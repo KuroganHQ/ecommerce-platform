@@ -15013,7 +15013,7 @@
         "tags": [
           "saved views"
         ],
-        "summary": "Saves filters as a view, at most 20 for a list.",
+        "summary": "Saves filters as a view, at most 20 for a list. Honors `Idempotency-Key`.",
         "operationId": "create_view",
         "parameters": [
           {
@@ -15024,6 +15024,18 @@
             "schema": {
               "type": "string",
               "format": "uuid"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "1-255 visible ASCII characters; kept for 24 hours.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
             }
           }
         ],
@@ -15048,7 +15060,7 @@
             }
           },
           "409": {
-            "description": "view_name_taken, too_many_views",
+            "description": "view_name_taken, too_many_views, idempotency_conflict, idempotency_in_progress",
             "content": {
               "application/problem+json": {
                 "schema": {

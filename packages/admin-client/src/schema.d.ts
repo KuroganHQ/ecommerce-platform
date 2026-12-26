@@ -3333,7 +3333,7 @@ export interface paths {
         /** The views the caller saved for a list in this shop, oldest first. Nobody else sees them. */
         get: operations["list_views"];
         put?: never;
-        /** Saves filters as a view, at most 20 for a list. */
+        /** Saves filters as a view, at most 20 for a list. Honors `Idempotency-Key`. */
         post: operations["create_view"];
         delete?: never;
         options?: never;
@@ -22698,6 +22698,8 @@ export interface operations {
             header: {
                 /** @description The tenant to act in; the caller must be a member. */
                 "X-Tenant-Id": string;
+                /** @description 1-255 visible ASCII characters; kept for 24 hours. */
+                "Idempotency-Key"?: string | null;
             };
             path?: never;
             cookie?: never;
@@ -22716,7 +22718,7 @@ export interface operations {
                     "application/json": components["schemas"]["SavedView"];
                 };
             };
-            /** @description view_name_taken, too_many_views */
+            /** @description view_name_taken, too_many_views, idempotency_conflict, idempotency_in_progress */
             409: {
                 headers: {
                     [name: string]: unknown;

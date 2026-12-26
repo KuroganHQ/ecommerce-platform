@@ -27,7 +27,7 @@ pub struct SavedViewList {
     pub list: String,
 }
 
-#[derive(Debug, Clone, Deserialize, ToSchema)]
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct NewSavedView {
     /// Name of the list, such as `orders`: lower-case letters, digits and `_`, at most 40.
