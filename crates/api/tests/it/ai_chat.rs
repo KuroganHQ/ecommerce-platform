@@ -847,7 +847,7 @@ async fn the_sales_report_covers_the_shop_or_one_market(db: PgPool) {
     )
     .await;
     raw_order(&c.runtime, &c.shop, c.shop.sk, "EUR", 700, 1, "confirmed").await;
-    let day = chrono::Utc::now().date_naive();
+    let day = commerce::invoicing::prague::date(chrono::Utc::now());
     let report = |market: Value| {
         (
             "sales_report",
@@ -873,6 +873,27 @@ async fn the_sales_report_covers_the_shop_or_one_market(db: PgPool) {
         "{}",
         text(1)
     );
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn the_assistant_reads_times_on_the_clock_of_the_shop(db: PgPool) {
+    let c = setup(&db).await;
+    raw_order(&c.runtime, &c.shop, c.shop.cz, "CZK", 100, 1, "confirmed").await;
+    c.exec("UPDATE orders SET placed_at = '2026-10-25T00:30:00+02:00'")
+        .await;
+    let asked = c.start(json!({ "message": "What came in today?" })).await;
+    c.exec("UPDATE ai_messages SET created_at = '2026-10-25T00:40:00+02:00' WHERE role = 'user'")
+        .await;
+    let (ai, sent) = model(vec![
+        use_tools(&[("list_orders", json!({ "status": null }))]),
+        say("One."),
+    ]);
+    c.run(&ai, &asked).await;
+    let sent = sent.lock().unwrap();
+    let question = sent[0][0]["content"].to_string();
+    assert!(question.contains("2026-10-25, Sunday"), "{question}");
+    let orders = sent[1].last().unwrap()["content"].to_string();
+    assert!(orders.contains("2026-10-25 00:30"), "{orders}");
 }
 
 #[sqlx::test(migrations = "../../migrations")]
