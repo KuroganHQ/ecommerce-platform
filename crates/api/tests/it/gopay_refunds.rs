@@ -12,7 +12,6 @@ use crate::payment_providers::{ACCEPTED, CONFLICT, DONE, NOTHING, SILENT, StandI
 const GOPAY: StandIn = StandIn::Gopay;
 
 impl Ctx {
-    /// GoPay's message about a payment, and the question it leads to.
     pub(crate) async fn gopay_writes(&self, attempt: &Value) {
         let id = attempt["id"].as_str().unwrap().parse().unwrap();
         let rested = "UPDATE payment_attempts SET asked_at = now() - interval '1 minute'
@@ -36,7 +35,6 @@ impl Ctx {
         tx.commit().await.unwrap();
     }
 
-    /// Orders sold by `sell` are paid without it.
     pub(crate) async fn gopay_has_said_its_last_word(&self) {
         let mut tx = self.tx().await;
         let said = "UPDATE payment_attempts SET final_at = now(), ask_at = NULL

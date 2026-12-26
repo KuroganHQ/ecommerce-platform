@@ -162,7 +162,6 @@ export function gopayRoutes(app: Hono) {
     return c.redirect(withId(payment.asked.callback.return_url, id), 303);
   });
 
-  /** What only GoPay, a bank or the merchant in their GoPay account can do. For tests. */
   app.post("/gopay/_payments/:id/:does", async (c) => {
     const { id, does } = c.req.param();
     const payment = payments.get(id);

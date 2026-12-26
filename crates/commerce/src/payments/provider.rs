@@ -78,7 +78,6 @@ pub(crate) enum Sent {
     No(&'static str),
     /// Only a look into the provider's own pages tells whether the refund was made.
     LookThere,
-    /// Sent a moment ago without an answer; a repeat could pay twice.
     JustAsked,
 }
 

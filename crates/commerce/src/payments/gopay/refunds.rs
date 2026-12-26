@@ -1,4 +1,4 @@
-use chrono::{DateTime, Utc};
+use chrono::{DateTime, Duration, Utc};
 use platform::Error;
 use platform::db::TenantTx;
 use reqwest::Method;
@@ -12,6 +12,8 @@ use crate::payments::events::{Processed, RefundReport, refund_reported};
 use crate::payments::provider::{Payout, ProviderKind, Repay, Sent};
 use crate::payments::tatrapay::questions::next_question;
 use crate::payments::{AttemptStatus, RefundStatus, attempt};
+
+const CLOCKS_DIFFER_AT_MOST: Duration = Duration::minutes(5);
 
 fn status(refund: &Value) -> RefundStatus {
     match refund["state"].as_str() {
@@ -101,24 +103,27 @@ impl Connection {
     }
 }
 
-/// The questions about a payment that is final: only while a refund at GoPay is open, which GoPay
-/// tells nobody about, or while GoPay calls the payment refunded and its list lacks the refunds.
 pub(crate) async fn plan_questions(tx: &mut TenantTx, attempt_id: Uuid) -> Result<(), Error> {
-    let since = sqlx::query_scalar!(
-        "SELECT greatest(
-             (SELECT max(sent_at) FROM refunds WHERE attempt_id = a.id AND status = 'pending'),
-             (SELECT max(e.received_at) FROM platform.provider_events e
-              WHERE e.provider = 'gopay' AND a.status = 'succeeded'
-                AND e.event_id IN (a.provider_ref || ':REFUNDED',
-                                   a.provider_ref || ':PARTIALLY_REFUNDED')
-                AND (SELECT coalesce(sum(amount_minor), 0) FROM refunds
-                     WHERE attempt_id = a.id AND provider_ref IS NOT NULL AND status <> 'failed')
-                    < CASE e.type WHEN 'payment.refunded' THEN a.amount_minor ELSE 1 END))
-         FROM payment_attempts a WHERE a.id = $1",
+    let open_since = sqlx::query_scalar!(
+        "SELECT max(sent_at) FROM refunds WHERE attempt_id = $1 AND status = 'pending'",
         attempt_id
     )
     .fetch_one(&mut **tx)
     .await?;
+    let refunds_unknown_since = sqlx::query_scalar!(
+        "SELECT max(e.received_at) FROM payment_attempts a
+         JOIN platform.provider_events e ON e.provider = 'gopay'
+              AND e.event_id IN (a.provider_ref || ':REFUNDED',
+                                 a.provider_ref || ':PARTIALLY_REFUNDED')
+         WHERE a.id = $1 AND a.status = 'succeeded'
+           AND (SELECT coalesce(sum(amount_minor), 0) FROM refunds
+                WHERE attempt_id = a.id AND provider_ref IS NOT NULL AND status <> 'failed')
+               < CASE e.type WHEN 'payment.refunded' THEN a.amount_minor ELSE 1 END",
+        attempt_id
+    )
+    .fetch_one(&mut **tx)
+    .await?;
+    let since = open_since.max(refunds_unknown_since);
     let next = since.and_then(|since| next_question(since, None));
     sqlx::query!(
         "UPDATE payment_attempts SET asked_since = coalesce($2, asked_since), ask_at = $3
@@ -146,7 +151,7 @@ async fn apply(tx: &mut TenantTx, payment: &str, refund: &Value) -> Result<(), E
     };
     let made_at = made_at(refund);
     let report = RefundReport {
-        refund_id: ours(tx, payment, reference, amount_minor, made_at).await?,
+        refund_id: refund_of_ours(tx, payment, reference, amount_minor, made_at).await?,
         reference,
         payment,
         amount_minor,
@@ -165,9 +170,7 @@ async fn apply(tx: &mut TenantTx, payment: &str, refund: &Value) -> Result<(), E
     Ok(())
 }
 
-/// The refund of ours that a listed one answers, when its ID is new to us. GoPay's clock may be
-/// 5 minutes behind ours; in doubt the refund is ours, so that no money goes out twice.
-async fn ours(
+async fn refund_of_ours(
     tx: &mut TenantTx,
     payment: &str,
     reference: &str,
@@ -178,20 +181,19 @@ async fn ours(
         "SELECT r.id FROM refunds r JOIN payment_attempts a ON a.id = r.attempt_id
          WHERE a.method = 'gopay' AND a.provider_ref = $1
            AND r.status = 'pending' AND r.provider_ref IS NULL AND r.amount_minor = $3
-           AND r.sent_at - interval '5 minutes' <= coalesce($4, now())
+           AND r.sent_at <= $4
            AND NOT EXISTS (SELECT 1 FROM refunds known
                            WHERE known.attempt_id = a.id AND known.provider_ref = $2)
          ORDER BY r.sent_at LIMIT 1",
         payment,
         reference,
         amount_minor,
-        made_at
+        made_at.unwrap_or_else(Utc::now) + CLOCKS_DIFFER_AT_MOST
     )
     .fetch_optional(&mut **tx)
     .await?)
 }
 
-/// Brings in the refunds of a paid payment, also those made at GoPay itself.
 pub(crate) async fn catch_up(
     db: &sqlx::PgPool,
     gopay: &Connection,
