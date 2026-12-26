@@ -424,6 +424,8 @@
       "strip-ink": "var(--color-panel-foreground)",
       "accent": "var(--color-buy)",
       "accent-hover": "var(--color-buy-hover)",
+      "accent-ink": "var(--buy-label)",
+      "price-advance": "0.74",
       "plate-ground": "transparent",
       "plate-pad": "0",
       "plate-width": "60rem",
