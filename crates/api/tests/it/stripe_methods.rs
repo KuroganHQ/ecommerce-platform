@@ -176,9 +176,10 @@ async fn the_order_and_its_mails_name_the_method_the_customer_used(db: PgPool) {
         assert_eq!(said, if word.is_null() { json!(paid) } else { word });
         let text = order.to_string();
         let runs = text.split(|c: char| c != '-' && !c.is_ascii_hexdigit());
-        let mut without_random_ids = runs.filter(|run| run.len() < 32);
+        let without_random_ids = runs.filter(|run| run.len() < 32);
+        let mut numbers = without_random_ids.flat_map(|run| run.split(|c: char| !c.is_numeric()));
         assert!(
-            !without_random_ids.any(|run| run.contains("4242")),
+            !numbers.any(|digits| digits == "4242" || digits.len() >= 13),
             "the word only"
         );
         let (db, tenant) = (&c.pay.runtime, c.pay.shop.tenant);

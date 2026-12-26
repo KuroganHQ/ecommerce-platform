@@ -395,7 +395,8 @@ async fn the_first_email_after_a_new_limit_names_what_others_were_already_told(d
     assert_eq!(f.daily(1).await.len(), 1, "the clerk knows");
 
     f.set_limit(Some(5)).await;
-    let told = f.daily(2).await;
+    let mut told = f.daily(2).await;
+    told.sort_by(|a, b| b.to.cmp(&a.to));
     let to: Vec<&str> = told.iter().map(|m| m.to.as_str()).collect();
     assert_eq!(to, ["owner@example.test", "clerk@example.test"]);
     assert!(told[0].text.contains("TEE-1"), "{}", told[0].text);
