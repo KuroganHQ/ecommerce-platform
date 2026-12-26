@@ -227,7 +227,8 @@ export function useDirectChange() {
     },
     drop: (stage: "dropped" | "joined") => {
       const group = proposed();
-      if (group) patch(group.id, { stage });
+      if (!group) return;
+      patch(group.id, { stage });
       setError(undefined);
       setReload({});
     },

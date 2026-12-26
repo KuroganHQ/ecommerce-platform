@@ -2878,7 +2878,7 @@ async fn reference_pictures_go_to_the_model_once(db: PgPool) {
     let two = step(&runtime, &storage, &ai, t, &request("Bigger", Some(&one))).await;
     let again = NewRun {
         pictures: one.run.pictures.clone(),
-        ..request("Like these", Some(&one))
+        ..request("Like these again", Some(&one))
     };
     let again = step(&runtime, &storage, &ai, t, &again).await;
     builder.abort();
