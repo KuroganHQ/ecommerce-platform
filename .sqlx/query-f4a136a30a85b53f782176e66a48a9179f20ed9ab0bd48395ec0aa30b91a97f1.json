@@ -1,0 +1,33 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT count(*) AS \"count!\" FROM customers c WHERE ($1::text IS NULL OR c.email LIKE $1 OR lower(coalesce(nullif(c.name, ''), (\n                       SELECT (SELECT a.name FROM order_addresses a\n                               WHERE a.order_id = o.id ORDER BY a.kind LIMIT 1)\n                       FROM orders o WHERE o.customer_id = c.id\n                       ORDER BY o.placed_at DESC, o.id DESC LIMIT 1))) LIKE $1)\n             AND ($2::uuid[] IS NULL OR c.id = ANY($2))\n             AND ($3::timestamptz IS NULL OR c.created_at >= $3)\n             AND ($4::timestamptz IS NULL OR c.created_at < $4)\n             AND (cardinality($5::text[]) = 0 OR left(c.locale, 2) = ANY($5))\n             AND ($6::boolean IS NULL\n                  OR EXISTS (SELECT FROM orders o WHERE o.customer_id = c.id) = $6)\n             AND (($7::timestamptz IS NULL AND $8::timestamptz IS NULL) OR c.id IN (\n                  SELECT o.customer_id FROM orders o WHERE o.customer_id IS NOT NULL\n                  GROUP BY o.customer_id\n                  HAVING ($7 IS NULL OR max(o.placed_at) >= $7)\n                     AND ($8 IS NULL OR max(o.placed_at) < $8)))\n             AND ($9::bigint IS NULL OR $9 <= 0 OR c.id IN (\n                  SELECT o.customer_id FROM orders o WHERE o.customer_id IS NOT NULL\n                  GROUP BY o.customer_id HAVING count(*) >= $9))\n             AND ($10::bigint IS NULL OR c.id NOT IN (\n                  SELECT o.customer_id FROM orders o WHERE o.customer_id IS NOT NULL\n                  GROUP BY o.customer_id HAVING count(*) > $10))\n             AND ($11::boolean IS NULL OR (c.email IN (\n                  SELECT s.email FROM subscribers s WHERE s.status = 'subscribed')) = $11) ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "count!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "UuidArray",
+        "Timestamptz",
+        "Timestamptz",
+        "TextArray",
+        "Bool",
+        "Timestamptz",
+        "Timestamptz",
+        "Int8",
+        "Int8",
+        "Bool"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "f4a136a30a85b53f782176e66a48a9179f20ed9ab0bd48395ec0aa30b91a97f1"
+}

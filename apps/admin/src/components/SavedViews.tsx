@@ -75,7 +75,12 @@ export function ViewButton(props: {
   );
 }
 
-const openTab = () => document.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]');
+const openTab = () => {
+  const tab = document.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]');
+  return tab?.checkVisibility()
+    ? tab
+    : document.querySelector<HTMLElement>('[role="tabpanel"] :is(input, button)');
+};
 
 export function ViewDialogs(props: {
   list: string;

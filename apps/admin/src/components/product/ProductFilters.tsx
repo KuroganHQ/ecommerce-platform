@@ -11,9 +11,9 @@ import {
 import { createSignal, Show } from "solid-js";
 import { contentLocales, locale, t } from "../../i18n/index.ts";
 import type { Schemas } from "../../lib/api.ts";
+import { type Change, rangeText } from "../../lib/filter-params.ts";
 import { formatMoney, minorToInput, parseMoney } from "../../lib/money.ts";
-import { rangeText } from "../../lib/order-filter.ts";
-import { type Change, type ProductFilter, STATUSES } from "../../lib/product-filter.ts";
+import { type ProductFilter, STATUSES } from "../../lib/product-filter.ts";
 import { categoryOptions, useBrands, useCategoryTree, useMarkets } from "../../lib/queries.ts";
 import { backorderField, stockField } from "./stock-fields.tsx";
 

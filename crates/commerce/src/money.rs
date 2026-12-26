@@ -85,6 +85,14 @@ impl Locale {
             _ => Self::En,
         }
     }
+
+    pub fn language(self) -> &'static str {
+        match self {
+            Self::Cs => "cs",
+            Self::Sk => "sk",
+            Self::En => "en",
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, ToSchema)]

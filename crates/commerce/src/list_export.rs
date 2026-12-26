@@ -1,4 +1,4 @@
-use chrono::Utc;
+use chrono::{DateTime, Utc};
 use platform::Error;
 use serde_json::{Value, json};
 
@@ -6,7 +6,7 @@ use crate::catalog::I18n;
 use crate::invoicing::prague;
 use crate::markets::invalid;
 use crate::money::Locale;
-use crate::portability::product_file::{CsvFormat, csv_writer};
+use crate::portability::product_file::{CsvFormat, csv_writer, guard};
 
 pub const MAX_ROWS: usize = 50_000;
 pub(crate) const BATCH: usize = 1000;
@@ -99,13 +99,32 @@ impl<Row> Sheet<Row> {
 }
 
 pub(crate) fn check_size(rows: i64) -> Result<(), Error> {
-    if usize::try_from(rows).is_ok_and(|rows| rows <= MAX_ROWS) {
+    check_rows(rows, MAX_ROWS, "too_many_rows")
+}
+
+pub(crate) fn check_rows(rows: i64, max: usize, code: &'static str) -> Result<(), Error> {
+    if usize::try_from(rows).is_ok_and(|rows| rows <= max) {
         return Ok(());
     }
-    Err(invalid(
-        "too_many_rows",
-        format!("an export holds at most {MAX_ROWS} rows"),
-    ))
+    Err(invalid(code, format!("an export holds at most {max} rows")))
+}
+
+pub(crate) fn day(at: DateTime<Utc>) -> String {
+    prague::date(at).format("%d.%m.%Y").to_string()
+}
+
+pub(crate) fn optional(value: Option<&str>) -> String {
+    guard(value.unwrap_or_default())
+}
+
+pub(crate) fn language(tag: &str, locale: Locale) -> String {
+    match tag.get(..2) {
+        Some("cs") => words("Čeština", "Čeština", "Czech").text(locale),
+        Some("sk") => words("Slovenština", "Slovenčina", "Slovak").text(locale),
+        Some("en") => words("Angličtina", "Angličtina", "English").text(locale),
+        _ => tag,
+    }
+    .to_owned()
 }
 
 pub(crate) fn dated(name: Words, locale: Locale) -> String {
@@ -114,15 +133,52 @@ pub(crate) fn dated(name: Words, locale: Locale) -> String {
 }
 
 pub(crate) fn name_in(name: &I18n, locale: Locale) -> String {
-    let shown = match locale {
-        Locale::Cs => "cs",
-        Locale::Sk => "sk",
-        Locale::En => "en",
-    };
-    [shown, "cs", "sk", "en"]
+    [locale.language(), "cs", "sk", "en"]
         .iter()
         .find_map(|l| name.get(*l))
         .or_else(|| name.values().next())
         .cloned()
         .unwrap_or_default()
+}
+
+#[cfg(test)]
+pub(crate) mod tests {
+    use super::*;
+
+    pub(crate) fn admin_texts() -> [(Locale, &'static str); 3] {
+        [
+            (
+                Locale::Cs,
+                include_str!("../../../apps/admin/src/i18n/cs.ts"),
+            ),
+            (
+                Locale::Sk,
+                include_str!("../../../apps/admin/src/i18n/sk.ts"),
+            ),
+            (
+                Locale::En,
+                include_str!("../../../apps/admin/src/i18n/en.ts"),
+            ),
+        ]
+    }
+
+    pub(crate) fn admin_says(expected: &[(&str, String, Words)]) {
+        for (locale, texts) in admin_texts() {
+            for (section, key, words) in expected {
+                let start = texts.find(&format!("\n  {section}: {{")).expect(section);
+                let end = start + texts[start..].find("\n  },").expect(section);
+                let line = format!("\n    {key}: \"{}\",", words.text(locale));
+                assert!(
+                    texts[start..end].contains(&line),
+                    "{locale:?} {section}{line}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn a_language_is_a_word_and_an_unknown_one_its_tag() {
+        assert_eq!(language("sk-SK", Locale::Sk), "Slovenčina");
+        assert_eq!(language("de", Locale::Cs), "de");
+    }
 }

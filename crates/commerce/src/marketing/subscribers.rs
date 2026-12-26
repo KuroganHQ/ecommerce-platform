@@ -7,9 +7,11 @@
 //! request older than the resend cooldown). The confirmation page reads the token with GET
 //! and confirms only on POST, so link scanners cannot subscribe anyone.
 
+pub mod export;
+
 use std::collections::BTreeMap;
 
-use chrono::{DateTime, Utc};
+use chrono::{DateTime, NaiveDate, Utc};
 use platform::Error;
 use platform::db::TenantTx;
 use platform::mail::Stream;
@@ -21,7 +23,8 @@ use uuid::Uuid;
 use crate::capability;
 use crate::consent::{self, ConsentPurpose, Subject};
 use crate::link_access::{self, Scope};
-use crate::markets::invalid;
+use crate::list_filter::{check_text, check_values, days, names, page, page_size};
+use crate::money::Locale;
 use crate::notifications::{self, Brand, Email, Template};
 use crate::storefront::{self, Context, PlatformLink};
 
@@ -31,8 +34,6 @@ pub const CONFIRM_HOURS: i64 = 48;
 pub const RESEND_COOLDOWN_MINUTES: i64 = 10;
 /// Sign-up requests one (hashed) IP may make per hour before `429`.
 pub const MAX_REQUESTS_PER_IP_HOUR: i64 = 20;
-/// Rows an export returns at most.
-pub const MAX_EXPORT: i64 = 100_000;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
@@ -511,18 +512,70 @@ pub async fn get(tx: &mut TenantTx, id: Uuid) -> Result<Subscriber, Error> {
     get_opt(tx, id).await?.ok_or(Error::NotFound)
 }
 
-#[derive(Debug, Clone, Default, Deserialize, IntoParams)]
+/// How an address got into the list.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum SubscriberSource {
+    Form,
+    Resubscribe,
+    Import,
+}
+
+impl SubscriberSource {
+    pub const ALL: [Self; 3] = [Self::Form, Self::Resubscribe, Self::Import];
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Form => "form",
+            Self::Resubscribe => "resubscribe",
+            Self::Import => "import",
+        }
+    }
+}
+
+/// Which subscribers to list or export. Different fields combine with AND, the values of one field
+/// with OR.
+#[derive(Debug, Clone, Default, Deserialize, IntoParams, ToSchema)]
 #[into_params(parameter_in = Query)]
 pub struct SubscriberFilter {
-    pub status: Option<Status>,
-    /// Part of the address (case-insensitive).
+    /// Any of these. In the query, repeat the key for each value.
+    #[serde(default)]
+    #[param(max_items = 50)]
+    #[schema(max_items = 50)]
+    pub status: Vec<Status>,
+    /// Part of the address (case-insensitive), at most 100 characters.
     pub q: Option<String>,
-    pub locale: Option<String>,
-    pub market_id: Option<Uuid>,
-    /// `next_cursor` of the previous page.
-    pub cursor: Option<Uuid>,
-    /// Page size, 1-100 (default 50).
-    pub limit: Option<i64>,
+    /// Any of these. In the query, repeat the key for each value.
+    #[serde(default)]
+    #[param(max_items = 50)]
+    #[schema(max_items = 50)]
+    pub locale: Vec<Locale>,
+    /// Any of these. In the query, repeat the key for each value.
+    #[serde(default)]
+    #[param(max_items = 50)]
+    #[schema(max_items = 50)]
+    pub market_id: Vec<Uuid>,
+    /// Any of these. In the query, repeat the key for each value.
+    #[serde(default)]
+    #[param(max_items = 50)]
+    #[schema(max_items = 50)]
+    pub source: Vec<SubscriberSource>,
+    /// The first day they confirmed the sign-up on, in Czech/Slovak time.
+    pub confirmed_from: Option<NaiveDate>,
+    /// The last day they confirmed the sign-up on (included), in Czech/Slovak time.
+    pub confirmed_to: Option<NaiveDate>,
+}
+
+impl SubscriberFilter {
+    fn check(&self) -> Result<(), Error> {
+        check_text(self.q.as_deref())?;
+        check_values(&[
+            self.status.len(),
+            self.locale.len(),
+            self.market_id.len(),
+            self.source.len(),
+        ])
+    }
 }
 
 #[derive(Debug, Clone, Serialize, ToSchema)]
@@ -546,64 +599,99 @@ pub(crate) fn like_pattern(q: Option<&str>) -> Option<String> {
     })
 }
 
-/// Newest first.
-pub async fn list(tx: &mut TenantTx, f: &SubscriberFilter) -> Result<SubscriberPage, Error> {
-    let limit = f.limit.unwrap_or(50);
-    if !(1..=100).contains(&limit) {
-        return Err(invalid("invalid_limit", "limit must be between 1 and 100"));
-    }
-    let pattern = like_pattern(f.q.as_deref());
-    let status = f.status.map(Status::as_str);
-    let mut items: Vec<Subscriber> = sqlx::query_as!(
+macro_rules! matching_subscribers {
+    ($row:ty, $select:literal, $filter:expr, $status:expr, $tail:literal $(, $arg:expr)*) => {{
+        let filter: &SubscriberFilter = $filter;
+        let (confirmed_from, confirmed_before) = days(filter.confirmed_from, filter.confirmed_to);
+        sqlx::query_as!(
+            $row,
+            $select
+                + " FROM subscribers
+             WHERE (cardinality($1::text[]) = 0 OR status = ANY($1))
+               AND ($2::text IS NULL OR email LIKE $2)
+               AND (cardinality($3::text[]) = 0 OR left(locale, 2) = ANY($3))
+               AND (cardinality($4::uuid[]) = 0 OR market_id = ANY($4))
+               AND (cardinality($5::text[]) = 0 OR source = ANY($5))
+               AND ($6::timestamptz IS NULL OR confirmed_at >= $6)
+               AND ($7::timestamptz IS NULL OR confirmed_at < $7) "
+                + $tail,
+            names($status, Status::as_str) as Vec<&str>,
+            like_pattern(filter.q.as_deref()),
+            names(&filter.locale, Locale::language) as Vec<&str>,
+            &filter.market_id,
+            names(&filter.source, SubscriberSource::as_str) as Vec<&str>,
+            confirmed_from,
+            confirmed_before
+            $(, $arg)*
+        )
+    }};
+}
+
+async fn rows(
+    tx: &mut TenantTx,
+    filter: &SubscriberFilter,
+    cursor: Option<Uuid>,
+    limit: i64,
+) -> Result<Vec<Subscriber>, Error> {
+    let rows = matching_subscribers!(
         Row,
         "SELECT id, email, status, locale, market_id, customer_id, requested_at, confirmed_at,
-                text_version, source, unsubscribed_at, created_at
-         FROM subscribers
-         WHERE ($1::text IS NULL OR status = $1) AND ($2::text IS NULL OR email LIKE $2)
-           AND ($3::text IS NULL OR locale = $3) AND ($4::uuid IS NULL OR market_id = $4)
-           AND ($5::uuid IS NULL OR id < $5)
-         ORDER BY id DESC LIMIT $6",
-        status,
-        pattern,
-        f.locale,
-        f.market_id,
-        f.cursor,
-        limit + 1
-    )
-    .fetch_all(&mut **tx)
-    .await?
-    .into_iter()
-    .map(Subscriber::from)
-    .collect();
-    let by_status: BTreeMap<String, i64> = sqlx::query!(
-        r#"SELECT status, count(*) AS "n!" FROM subscribers
-           WHERE ($1::text IS NULL OR email LIKE $1)
-             AND ($2::text IS NULL OR locale = $2) AND ($3::uuid IS NULL OR market_id = $3)
-           GROUP BY status"#,
-        pattern,
-        f.locale,
-        f.market_id
-    )
-    .fetch_all(&mut **tx)
-    .await?
-    .into_iter()
-    .map(|r| (r.status, r.n))
-    .collect();
-    let total = match status {
-        Some(only) => by_status.get(only).copied().unwrap_or(0),
-        None => by_status.values().sum(),
-    };
-    let limit = usize::try_from(limit).unwrap_or(50);
-    let more = items.len() > limit;
-    items.truncate(limit);
+                text_version, source, unsubscribed_at, created_at",
+        filter,
+        &filter.status,
+        "AND ($8::uuid IS NULL OR id < $8) ORDER BY id DESC LIMIT $9",
+        cursor,
+        limit
+    );
+    let rows = rows.fetch_all(&mut **tx).await?;
+    Ok(rows.into_iter().map(Subscriber::from).collect())
+}
+
+struct StatusCount {
+    status: String,
+    n: i64,
+}
+
+async fn by_status(
+    tx: &mut TenantTx,
+    filter: &SubscriberFilter,
+) -> Result<BTreeMap<String, i64>, Error> {
+    let counts = matching_subscribers!(
+        StatusCount,
+        "SELECT status, count(*) AS \"n!\"",
+        filter,
+        &[],
+        "GROUP BY status"
+    );
+    let counts = counts.fetch_all(&mut **tx).await?;
+    Ok(counts.into_iter().map(|c| (c.status, c.n)).collect())
+}
+
+fn total(filter: &SubscriberFilter, by_status: &BTreeMap<String, i64>) -> i64 {
+    let asked = names(&filter.status, Status::as_str);
+    let counted = by_status.iter();
+    counted
+        .filter(|(status, _)| asked.is_empty() || asked.contains(&status.as_str()))
+        .map(|(_, n)| n)
+        .sum()
+}
+
+/// Newest first.
+pub async fn list(
+    tx: &mut TenantTx,
+    filter: &SubscriberFilter,
+    cursor: Option<Uuid>,
+    limit: Option<i64>,
+) -> Result<SubscriberPage, Error> {
+    let limit = page_size(limit)?;
+    filter.check()?;
+    let found = rows(tx, filter, cursor, limit + 1).await?;
+    let (items, next_cursor) = page(found, limit, |s| s.id);
+    let by_status = by_status(tx, filter).await?;
     Ok(SubscriberPage {
-        next_cursor: if more {
-            items.last().map(|s| s.id)
-        } else {
-            None
-        },
         items,
-        total,
+        next_cursor,
+        total: total(filter, &by_status),
         by_status,
     })
 }
@@ -629,79 +717,6 @@ pub async fn admin_unsubscribe(
     Ok(s)
 }
 
-/// A CSV cell: quoted, and a leading `= + - @` defused so spreadsheets never run it.
-fn csv_cell(v: &str) -> String {
-    let v = if v.starts_with(['=', '+', '-', '@', '\t', '\r']) {
-        format!("'{v}")
-    } else {
-        v.to_owned()
-    };
-    format!("\"{}\"", v.replace('"', "\"\""))
-}
-
-/// Every subscriber matching the filter (cursor/limit ignored) as CSV, audited (owner/admin
-/// with a fresh sign-in, enforced by the API).
-pub async fn export_csv(
-    tx: &mut TenantTx,
-    actor: &str,
-    f: &SubscriberFilter,
-) -> Result<String, Error> {
-    let pattern = like_pattern(f.q.as_deref());
-    let status = f.status.map(Status::as_str);
-    let rows = sqlx::query_as!(
-        Row,
-        "SELECT id, email, status, locale, market_id, customer_id, requested_at, confirmed_at,
-                text_version, source, unsubscribed_at, created_at
-         FROM subscribers
-         WHERE ($1::text IS NULL OR status = $1) AND ($2::text IS NULL OR email LIKE $2)
-           AND ($3::text IS NULL OR locale = $3) AND ($4::uuid IS NULL OR market_id = $4)
-         ORDER BY id LIMIT $5",
-        status,
-        pattern,
-        f.locale,
-        f.market_id,
-        MAX_EXPORT
-    )
-    .fetch_all(&mut **tx)
-    .await?;
-    let ts = |t: Option<DateTime<Utc>>| t.map(|t| t.to_rfc3339()).unwrap_or_default();
-    let mut out = String::from(
-        "email,status,locale,market_id,customer_id,requested_at,confirmed_at,text_version,source,unsubscribed_at\n",
-    );
-    for r in &rows {
-        let cells = [
-            r.email.clone(),
-            r.status.clone(),
-            r.locale.clone(),
-            r.market_id.to_string(),
-            r.customer_id.map(|c| c.to_string()).unwrap_or_default(),
-            r.requested_at.to_rfc3339(),
-            ts(r.confirmed_at),
-            r.text_version.clone(),
-            r.source.clone(),
-            ts(r.unsubscribed_at),
-        ];
-        out.push_str(
-            &cells
-                .iter()
-                .map(|c| csv_cell(c))
-                .collect::<Vec<_>>()
-                .join(","),
-        );
-        out.push('\n');
-    }
-    crate::audit::record(
-        tx,
-        actor,
-        "subscriber.export",
-        "subscriber",
-        None,
-        &json!({ "rows": rows.len(), "status": status }),
-    )
-    .await?;
-    Ok(out)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -710,14 +725,6 @@ mod tests {
     fn masks_addresses() {
         assert_eq!(mask("jana@example.com"), "j***@example.com");
         assert_eq!(mask("broken"), "***");
-    }
-
-    #[test]
-    fn csv_cells_are_quoted_and_defused() {
-        assert_eq!(csv_cell("a@b.cz"), "\"a@b.cz\"");
-        assert_eq!(csv_cell("say \"hi\""), "\"say \"\"hi\"\"\"");
-        assert_eq!(csv_cell("=HYPERLINK(1)"), "\"'=HYPERLINK(1)\"");
-        assert_eq!(csv_cell("+420@x.cz"), "\"'+420@x.cz\"");
     }
 
     #[test]

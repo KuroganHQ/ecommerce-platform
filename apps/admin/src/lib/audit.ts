@@ -213,6 +213,8 @@ function detail(e: Entry): string | undefined {
       return Array.isArray(diff.changes) ? plural("audit.prices", diff.changes.length) : undefined;
     case "subscriber.export":
       return typeof diff.rows === "number" ? plural("audit.people", diff.rows) : undefined;
+    case "customer.exported":
+      return typeof diff.rows === "number" ? plural("customers.count", diff.rows) : undefined;
     case "order.exported":
       return typeof diff.rows === "number" ? plural("orders.count", diff.rows) : undefined;
     case "product.exported":
