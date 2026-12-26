@@ -14,6 +14,7 @@ const waiting = {
   payment_exceptions: 1,
   withdrawals: 2,
   next_refund_due_at: "2026-12-28T09:00:00Z",
+  products_to_restock: 4,
   reviews: 5,
   oldest_review_at: "2026-12-19T09:00:00Z",
   new_shop: false,
@@ -26,6 +27,7 @@ describe("what waits for staff", () => {
       ["/orders?to_ship=true", 3, "2026-12-18T09:00:00Z"],
       ["/payments/exceptions", 1, undefined],
       ["/withdrawals", 2, "2026-12-28T09:00:00Z"],
+      ["/products?status=active&stock=low&allow_backorder=false", 4, undefined],
       ["/marketing/reviews", 5, "2026-12-19T09:00:00Z"],
     ]);
   });
@@ -41,6 +43,7 @@ describe("what waits for staff", () => {
     expect(todoRows(quiet, staff).map((r) => r.href)).toEqual([
       "/payments/exceptions",
       "/withdrawals",
+      "/products?status=active&stock=low&allow_backorder=false",
     ]);
   });
 
@@ -58,12 +61,14 @@ describe("the counts in the menu", () => {
     expect(counts.page("/withdrawals")).toBe(2);
     expect(counts.section("orders")).toBe(6);
     expect(counts.section("marketing")).toBe(5);
+    expect(counts.page("/products")).toBe(4);
+    expect(counts.section("products")).toBe(4);
   });
 
   it("nothing waiting is no count", () => {
     const counts = waitingCounts(rows);
-    expect(counts.page("/products")).toBe(0);
-    expect(counts.section("products")).toBe(0);
+    expect(counts.page("/customers")).toBe(0);
+    expect(counts.section("customers")).toBe(0);
     expect(waitingCounts([]).section("orders")).toBe(0);
   });
 });
@@ -75,7 +80,7 @@ describe("the greeting", () => {
 
   it("else says how many things wait", () => {
     const noOrders = todoRows({ ...waiting, orders_to_ship: 0 }, staff);
-    expect(greeting(noOrders)).toEqual({ text: "home.greetOther", count: 8 });
+    expect(greeting(noOrders)).toEqual({ text: "home.greetOther", count: 12 });
   });
 
   it("has no count when nothing waits", () => {

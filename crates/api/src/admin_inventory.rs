@@ -4,14 +4,16 @@
 use axum::Json;
 use axum::body::Bytes;
 use axum::extract::rejection::{PathRejection, QueryRejection};
-use axum::extract::{Path, Query, State};
+use axum::extract::{Path, Query, RawQuery, State};
 use axum::http::HeaderMap;
 use axum::response::Response;
+use commerce::inventory::export::LevelExport;
 use commerce::inventory::{
-    self, Adjustment, Level, LevelFilter, LevelPage, LevelSettings, MovementPage, StockFilter,
+    self, Adjustment, Level, LevelFilter, LevelPage, LevelSettings, MovementPage,
 };
+use commerce::tenancy::Role;
 use platform::Error;
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 use utoipa::{IntoParams, ToSchema};
 use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
@@ -19,32 +21,18 @@ use uuid::Uuid;
 
 use crate::AppState;
 use crate::admin::{
-    IdempotencyHeader, TenantHeader, create_idempotent, idempotency_key, in_tx, parse_json,
-    query_params,
+    IdempotencyHeader, Paging, TenantHeader, create_idempotent, csv_file, filter_params,
+    idempotency_key, in_tx, parse_json, query_params,
 };
 use crate::auth::TenantStaff;
 
 pub fn routes() -> OpenApiRouter<AppState> {
     OpenApiRouter::new()
         .routes(routes!(list_levels))
+        .routes(routes!(export_levels))
         .routes(routes!(update_settings))
         .routes(routes!(adjust))
         .routes(routes!(list_movements))
-}
-
-#[derive(Deserialize, IntoParams)]
-#[into_params(parameter_in = Query)]
-pub struct LevelQuery {
-    /// Only this product's variants.
-    pub product_id: Option<Uuid>,
-    /// Case-insensitive substring of the product's name (any locale) or the variant's SKU.
-    pub q: Option<String>,
-    #[param(inline)]
-    pub state: Option<StockFilter>,
-    /// `next_cursor` from the previous page.
-    pub cursor: Option<Uuid>,
-    /// Page size, 1-100 (default 50).
-    pub limit: Option<i64>,
 }
 
 /// Stock of every variant (defaults where nothing was recorded yet), by variant id.
@@ -53,7 +41,7 @@ pub struct LevelQuery {
     path = "/admin/v1/inventory",
     tag = "inventory",
     security(("staff_jwt" = [])),
-    params(TenantHeader, LevelQuery),
+    params(TenantHeader, LevelFilter, Paging),
     responses(
         (status = 200, body = LevelPage),
         (status = 400, body = platform::Problem, content_type = "application/problem+json"),
@@ -63,20 +51,46 @@ pub struct LevelQuery {
 async fn list_levels(
     staff: TenantStaff,
     State(s): State<AppState>,
-    query: Result<Query<LevelQuery>, QueryRejection>,
+    filter: RawQuery,
+    paging: Result<Query<Paging>, QueryRejection>,
 ) -> Result<Json<LevelPage>, Error> {
-    let q = query_params(query)?;
-    let filter = LevelFilter {
-        product_id: q.product_id,
-        q: q.q,
-        state: q.state,
-    };
+    let filter: LevelFilter = filter_params(filter)?;
+    let paging = query_params(paging)?;
     Ok(Json(
         in_tx(&s, staff.tenant_id, async |tx| {
-            inventory::list(tx, &filter, q.cursor, q.limit.unwrap_or(50)).await
+            inventory::list(tx, &filter, paging.cursor, paging.limit.unwrap_or(50)).await
         })
         .await?,
     ))
+}
+
+/// Every variant the filter matches, or the given ones, as a CSV file (UTF-8), one row per variant,
+/// in the words of the admin in `locale`. `Content-Disposition` names the file. Owner or admin;
+/// audited. More than 50 000 rows are refused with `422 too_many_rows`.
+#[utoipa::path(
+    post,
+    path = "/admin/v1/inventory/export",
+    tag = "inventory",
+    security(("staff_jwt" = [])),
+    params(TenantHeader),
+    request_body = LevelExport,
+    responses(
+        (status = 200, content_type = "text/csv", body = String),
+        (status = 403, body = platform::Problem, content_type = "application/problem+json"),
+        (status = 422, body = platform::Problem, content_type = "application/problem+json"),
+    )
+)]
+async fn export_levels(
+    staff: TenantStaff,
+    State(s): State<AppState>,
+    body: Bytes,
+) -> Result<Response, Error> {
+    staff.require(Role::Admin)?;
+    let request: LevelExport = parse_json(&body)?;
+    let file = inventory::export::file_name(request.locale);
+    let actor = &staff.user.user_id;
+    let csv = inventory::export::export(&s.db, staff.tenant_id, actor, &request).await?;
+    csv_file(&file, csv)
 }
 
 /// `{variant_id}` path parameter (documentation only).
@@ -176,22 +190,13 @@ async fn adjust(
     .await
 }
 
-#[derive(Deserialize, IntoParams)]
-#[into_params(parameter_in = Query)]
-pub struct MovementQuery {
-    /// `next_cursor` from the previous page.
-    pub cursor: Option<Uuid>,
-    /// Page size, 1-100 (default 50).
-    pub limit: Option<i64>,
-}
-
 /// The variant's stock movements, newest first.
 #[utoipa::path(
     get,
     path = "/admin/v1/inventory/{variant_id}/movements",
     tag = "inventory",
     security(("staff_jwt" = [])),
-    params(TenantHeader, VariantPath, MovementQuery),
+    params(TenantHeader, VariantPath, Paging),
     responses(
         (status = 200, body = MovementPage),
         (status = 404, body = platform::Problem, content_type = "application/problem+json"),
@@ -201,7 +206,7 @@ async fn list_movements(
     staff: TenantStaff,
     State(s): State<AppState>,
     path: Result<Path<Uuid>, PathRejection>,
-    query: Result<Query<MovementQuery>, QueryRejection>,
+    query: Result<Query<Paging>, QueryRejection>,
 ) -> Result<Json<MovementPage>, Error> {
     let id = variant_id(path)?;
     let q = query_params(query)?;

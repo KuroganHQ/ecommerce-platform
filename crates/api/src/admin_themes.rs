@@ -19,9 +19,11 @@ use commerce::tenancy::Role;
 use commerce::themes::ai_edit::{
     self, NewRun, RevisionDiff, RunDetail, RunSummary, Uploaded, pictures,
 };
-use commerce::themes::{self, Download, PreviewLink, RevisionDetail, RevisionSummary, ThemeKeys};
+use commerce::themes::{
+    self, Download, PresetGallery, PreviewLink, RevisionDetail, RevisionSummary, ThemeKeys,
+};
 use platform::Error;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
@@ -37,6 +39,8 @@ pub fn routes() -> OpenApiRouter<AppState> {
         .routes(routes!(get_revision))
         .routes(routes!(fork))
         .routes(routes!(reset))
+        .routes(routes!(list_presets))
+        .routes(routes!(switch_preset))
         .routes(routes!(upload))
         .routes(routes!(source))
         .routes(routes!(preview))
@@ -150,6 +154,65 @@ async fn reset(staff: TenantStaff, State(s): State<AppState>) -> Result<Response
     Ok((StatusCode::CREATED, Json(rev)).into_response())
 }
 
+/// The presets of the live theme, with a picture of each (presigned, 5 minutes).
+#[utoipa::path(
+    get,
+    path = "/admin/v1/themes/presets",
+    tag = "themes",
+    security(("staff_jwt" = [])),
+    params(TenantHeader),
+    responses((status = 200, body = PresetGallery))
+)]
+async fn list_presets(
+    staff: TenantStaff,
+    State(s): State<AppState>,
+) -> Result<Json<PresetGallery>, Error> {
+    let storage = s.storage.clone();
+    Ok(Json(
+        in_tx(&s, staff.tenant_id, async |tx| {
+            themes::preset_gallery(tx, &storage).await
+        })
+        .await?,
+    ))
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct SwitchPreset {
+    /// `key` of a preset in the gallery.
+    pub preset: String,
+}
+
+/// A new revision of the live theme with another preset. The shop's own look, texts and code
+/// changes stay; `left_out` of the revision names those the preset cannot show.
+#[utoipa::path(
+    post,
+    path = "/admin/v1/themes/revisions/preset",
+    tag = "themes",
+    security(("staff_jwt" = [])),
+    params(TenantHeader),
+    request_body = SwitchPreset,
+    responses(
+        (status = 201, body = RevisionSummary),
+        (status = 404, body = platform::Problem, content_type = "application/problem+json"),
+        (status = 409, description = "builds_in_progress | no_presets | preset_in_use", body = platform::Problem, content_type = "application/problem+json"),
+    )
+)]
+async fn switch_preset(
+    staff: TenantStaff,
+    State(s): State<AppState>,
+    body: Bytes,
+) -> Result<Response, Error> {
+    staff.require(Role::Admin)?;
+    let input: SwitchPreset = parse_json(&body)?;
+    let (storage, actor) = (s.storage.clone(), staff.user.user_id.clone());
+    let rev = in_tx(&s, staff.tenant_id, async |tx| {
+        themes::switch_preset(tx, &storage, &actor, &input.preset).await
+    })
+    .await?;
+    Ok((StatusCode::CREATED, Json(rev)).into_response())
+}
+
 /// Uploads a theme source archive (`.tar.gz`, at most 20 MB, expanded at most 50 MB) for power
 /// users. Structural problems (symlinks, `..`, absolute paths, files outside `src/`,
 /// `public/`, `checks/`, oversize) are refused with every reason listed (A6); contract
@@ -258,7 +321,7 @@ async fn preview(
         (status = 401, description = "reauth_required", body = platform::Problem, content_type = "application/problem+json"),
         (status = 403, body = platform::Problem, content_type = "application/problem+json"),
         (status = 404, body = platform::Problem, content_type = "application/problem+json"),
-        (status = 409, description = "not_publishable | ai_run_not_accepted", body = platform::Problem, content_type = "application/problem+json"),
+        (status = 409, description = "not_publishable | ai_run_not_accepted | preset_outdated", body = platform::Problem, content_type = "application/problem+json"),
     )
 )]
 async fn publish(

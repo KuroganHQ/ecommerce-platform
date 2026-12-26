@@ -13,7 +13,7 @@ pub fn routes() -> OpenApiRouter<AppState> {
     OpenApiRouter::new().routes(routes!(get_todo))
 }
 
-/// How many orders, payments, withdrawals and reviews wait for staff. Each count uses the
+/// How many orders, payments, withdrawals, products to restock and reviews wait for staff. Each count uses the
 /// condition of the list its field names; the payment exceptions show at most 100 bank
 /// transactions and 100 orders and the withdrawals at most 200, the counts have no limit.
 #[utoipa::path(

@@ -1,0 +1,95 @@
+---
+import Breadcrumbs from "../../components/Breadcrumbs.astro";
+import Facets from "../../components/Facets.astro";
+import Icon from "../../components/Icon.astro";
+import ActiveFilters from "../../components/listing/ActiveFilters.astro";
+import Empty from "../../components/listing/Empty.astro";
+import Pagination from "../../components/listing/Pagination.astro";
+import Sort from "../../components/listing/Sort.astro";
+import ProductGrid from "../../components/ProductGrid.astro";
+import FacetForm from "../../islands/FacetForm";
+import { i18n } from "../../lib/i18n";
+import { filtersOf, type ListingProps } from "../../lib/listing";
+
+/**
+ * A category page or search results: filter sidebar (a sheet on phones), title and description,
+ * count + sort, grid, progress + pagination, empty state. The whole layout is one plain GET
+ * form (progressive enhancement, spec §9.1), so the sort select and the facets submit together.
+ */
+type Props = ListingProps;
+const { page, shop, action } = Astro.props;
+const { t, tn } = i18n(shop);
+const filters = filtersOf(page, action);
+const { selected, clearHref } = filters;
+const hasFacets = page.facets.length > 0;
+---
+
+<div class="container-shop pb-16">
+  <Breadcrumbs items={page.breadcrumbs} label={t("nav.breadcrumbs")} />
+  <form id="facets" method="get" action={action} class="group/facets grid gap-6 md:grid-cols-[15rem_minmax(0,1fr)] md:gap-8 lg:grid-cols-[17rem_minmax(0,1fr)] lg:gap-12">
+    {page.query && <input type="hidden" name="q" value={page.query} />}
+    <aside class="grid content-start gap-4">
+      {
+        page.subcategories.length > 0 && (
+          <nav aria-label={t("nav.categories")} class="md:rounded-lg md:bg-muted md:p-5">
+            <h2 class="mb-2 hidden text-base font-bold md:block">{t("nav.categories")}</h2>
+            <ul class="flex gap-2 overflow-x-auto pb-1 [scrollbar-width:thin] md:grid md:gap-0 md:overflow-visible md:pb-0">
+              {page.subcategories.map((c) => (
+                <li class="shrink-0">
+                  <a href={c.href} class="chip font-semibold md:min-h-11 md:justify-start md:border-0 md:bg-transparent md:px-0 md:font-medium md:hover:underline">{c.label}</a>
+                </li>
+              ))}
+            </ul>
+          </nav>
+        )
+      }
+      {hasFacets && <Facets page={page} shop={shop} selected={selected.length} clearHref={clearHref} />}
+    </aside>
+
+    <div class="min-w-0">
+      <header class="mb-5">
+        <div class="flex flex-wrap items-baseline gap-x-3">
+          <h1 class="text-3xl md:text-[2.5rem]">{page.title}</h1>
+          <p class="text-[15px] text-muted-foreground">{tn("listing.count", page.total)}</p>
+        </div>
+        {
+          page.category?.description_html && (
+            // description_html is sanitized by the platform (contract: the only unescaped HTML).
+            <div class="mt-3 max-w-2xl text-[15px] leading-relaxed text-muted-foreground md:text-base" set:html={page.category.description_html} />
+          )
+        }
+      </header>
+      {/* Nothing to sort or filter in an unfiltered empty result: straight to the way out. */}
+      {
+        (page.total > 0 || selected.length > 0) && (
+          <div class="mb-4 flex flex-wrap items-center gap-3 border-y border-border py-3">
+            {
+              hasFacets && (
+                <button type="button" popovertarget="filter-sheet" class="btn btn-secondary md:hidden">
+                  <Icon name="sliders" />
+                  {t("listing.filters")}
+                  {selected.length > 0 && <span class="grid h-5 min-w-5 place-items-center rounded-full bg-foreground px-1.5 text-xs text-card">{selected.length}</span>}
+                </button>
+              )
+            }
+            <div class="ml-auto flex items-center gap-2 text-[15px]">
+              <Sort page={page} shop={shop} />
+            </div>
+          </div>
+        )
+      }
+      <ActiveFilters filters={filters} shop={shop} />
+      {
+        page.products.length === 0 ? (
+          <Empty page={page} shop={shop} />
+        ) : (
+          <ProductGrid products={page.products} shop={shop} lcp listing label={t("search.products")} />
+        )
+      }
+      <Pagination page={page} shop={shop} />
+    </div>
+  </form>
+  {/* client:load, not idle: until it runs, Escape / outside click cannot close an open filter
+      section, and changes would not submit. */}
+  <FacetForm client:load form="facets" />
+</div>

@@ -10,6 +10,7 @@ import figtree from "../fonts/figtree-latin-ext.woff2?url";
 import Rum from "../islands/Rum";
 import { i18n } from "../lib/i18n";
 import { jsonLd } from "../lib/storefront";
+import { style } from "../lib/theme";
 
 /**
  * Page shell: SEO head from the page model, header, main landmark, footer, consent, RUM.
@@ -47,7 +48,7 @@ const CONSENT_KEYS = [
 ---
 
 <!doctype html>
-<html lang={shop.locale}>
+<html lang={shop.locale} style={style}>
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />

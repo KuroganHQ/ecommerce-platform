@@ -251,21 +251,21 @@ async fn product_document_round_trip(db: PgPool) {
     for (filter, want) in [
         (
             ProductFilter {
-                status: Some(ProductStatus::Draft),
+                status: vec![ProductStatus::Draft],
                 ..Default::default()
             },
             other.id,
         ),
         (
             ProductFilter {
-                category_id: Some(root.id),
+                category_id: vec![root.id],
                 ..Default::default()
             },
             Uuid::nil(),
         ),
         (
             ProductFilter {
-                category_id: Some(tees.id),
+                category_id: vec![tees.id],
                 ..Default::default()
             },
             product.id,

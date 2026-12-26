@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE theme_revisions SET left_out = $2, preset = $3, made_from_look = $4 WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Jsonb",
+        "Text",
+        "Int4"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "29a8ddb9f5daaf918620b451fd5e7241995dec56ef65966c7533291571472c23"
+}

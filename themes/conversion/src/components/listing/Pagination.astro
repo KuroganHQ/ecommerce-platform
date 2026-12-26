@@ -1,0 +1,41 @@
+---
+import type { ListingPage, ShopModel } from "@platform/storefront-sdk/types";
+import { i18n } from "../../lib/i18n";
+import Icon from "../Icon.astro";
+
+interface Props {
+  page: ListingPage;
+  shop: ShopModel;
+}
+const { page, shop } = Astro.props;
+const { t } = i18n(shop);
+const { pagination: pg } = page;
+// Products seen so far (pages before this one are full).
+const shown = pg.page >= pg.pages ? page.total : pg.page * page.products.length;
+---
+
+{
+  pg.pages > 1 && (
+    <nav aria-label={t("listing.pagination")} class="mx-auto mt-12 grid max-w-sm justify-items-center gap-5">
+      <div class="grid w-full max-w-64 gap-2 text-center text-sm text-muted-foreground">
+        <p>{t("listing.progress", { shown, total: page.total })}</p>
+        <progress max={page.total} value={shown} aria-hidden="true" class="h-1.5 w-full appearance-none overflow-hidden rounded-full bg-border [&::-moz-progress-bar]:bg-identity [&::-webkit-progress-bar]:bg-border [&::-webkit-progress-value]:bg-identity" />
+      </div>
+      <div class="flex w-full items-center justify-center gap-3">
+        {pg.prev ? (
+          <a rel="prev" href={pg.prev} class="btn btn-secondary">
+            <Icon name="chevronLeft" class="size-4" />
+            {t("listing.prev")}
+          </a>
+        ) : null}
+        {pg.next ? (
+          <a rel="next" href={pg.next} class="btn btn-primary h-14 flex-1 text-base">
+            {t("listing.next")}
+            <Icon name="chevronRight" class="size-4" />
+          </a>
+        ) : null}
+      </div>
+      <p class="text-xs text-muted-foreground">{t("listing.page", { page: pg.page, pages: pg.pages })}</p>
+    </nav>
+  )
+}

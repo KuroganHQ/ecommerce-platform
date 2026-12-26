@@ -253,9 +253,9 @@ struct SearchProducts {
 
 async fn search_products(c: &mut Ctx<'_>, input: SearchProducts) -> Result<Value, Error> {
     let filter = ProductFilter {
-        status: input.status,
-        category_id: None,
+        status: input.status.into_iter().collect(),
         q: input.query,
+        ..ProductFilter::default()
     };
     let page = products::list(c.tx, &filter, None, PRODUCTS).await?;
     let items: Vec<Value> = page

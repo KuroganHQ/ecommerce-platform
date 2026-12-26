@@ -1908,6 +1908,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/v1/inventory/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Every variant the filter matches, or the given ones, as a CSV file (UTF-8), one row per variant,
+         *     in the words of the admin in `locale`. `Content-Disposition` names the file. Owner or admin;
+         *     audited. More than 50 000 rows are refused with `422 too_many_rows`.
+         */
+        post: operations["export_levels"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/admin/v1/inventory/{variant_id}": {
         parameters: {
             query?: never;
@@ -3057,6 +3078,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/v1/products/brands": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Every brand of the shop's products: the values of the `brand` filter of the product list. */
+        get: operations["list_brands"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/admin/v1/products/export": {
         parameters: {
             query?: never;
@@ -3070,7 +3108,13 @@ export interface paths {
          */
         get: operations["export_products"];
         put?: never;
-        post?: never;
+        /**
+         * Every product the filter matches, or the given ones, as a CSV file (UTF-8) to read, one row per
+         *     product, in the words of the admin in `locale`. `Content-Disposition` names the file. A product
+         *     import does not take it back: that file is `GET /admin/v1/products/export`. Owner or admin;
+         *     audited. More than 50 000 rows are refused with `422 too_many_rows`.
+         */
+        post: operations["export_listed_products"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3928,6 +3972,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/v1/themes/presets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The presets of the live theme, with a picture of each (presigned, 5 minutes). */
+        get: operations["list_presets"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/admin/v1/themes/revisions": {
         parameters: {
             query?: never;
@@ -3956,6 +4017,26 @@ export interface paths {
         put?: never;
         /** Forks the default theme into a tenant-owned source revision and queues its build. */
         post: operations["fork"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/themes/revisions/preset": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * A new revision of the live theme with another preset. The shop's own look, texts and code
+         *     changes stay; `left_out` of the revision names those the preset cannot show.
+         */
+        post: operations["switch_preset"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4104,7 +4185,7 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * How many orders, payments, withdrawals and reviews wait for staff. Each count uses the
+         * How many orders, payments, withdrawals, products to restock and reviews wait for staff. Each count uses the
          *     condition of the list its field names; the payment exceptions show at most 100 bank
          *     transactions and 100 orders and the withdrawals at most 200, the counts have no limit.
          */
@@ -6993,7 +7074,7 @@ export interface components {
         };
         AuditEntry: {
             /** @enum {string} */
-            action: "order.address_changed" | "order.cancelled" | "order.change_dropped" | "order.change_expired" | "order.change_waiting" | "order.cod_collected" | "order.cod_delivered" | "order.cod_remitted" | "order.created" | "order.exception_resolved" | "order.exported" | "order.items_changed" | "refund.created" | "withdrawal.goods_received" | "cod_report.imported" | "bank_statement.imported" | "bank_transaction.assigned" | "bank_transaction.resolved" | "product.created" | "product.updated" | "product.deleted" | "category.created" | "category.updated" | "category.moved" | "category.deleted" | "collection.created" | "collection.updated" | "collection.deleted" | "parameter.created" | "parameter.updated" | "parameter.deleted" | "inventory.adjusted" | "inventory.settings_updated" | "asset.created" | "asset.completed" | "asset.imported" | "asset.retried" | "asset.deleted" | "segment.create" | "segment.update" | "segment.delete" | "subscriber.unsubscribe" | "subscriber.export" | "privacy.accessed" | "privacy.erased" | "campaign.create" | "campaign.update" | "campaign.delete" | "campaign.schedule" | "campaign.cancel" | "campaign.test_send" | "flows.configured" | "flows.run_cancelled" | "review.moderated" | "review.replied" | "review.reply_removed" | "coupon.created" | "coupon.updated" | "coupon.deleted" | "sale.created" | "sale.updated" | "sale.deleted" | "price_list.created" | "price_list.updated" | "variant_prices.upserted" | "variant_price.deleted" | "theme.published" | "theme.rolled_back" | "theme.revision_created" | "look.published" | "look.restored" | "theme.ai_run_started" | "theme.ai_run_accepted" | "theme.ai_run_cancelled" | "theme.ai_run_discarded" | "page.created" | "page.updated" | "page.deleted" | "menu.saved" | "menu.deleted" | "home.published" | "home.restored" | "redirect.created" | "redirect.updated" | "redirect.deleted" | "search.synonyms_updated" | "search.rebuild_requested" | "recommendations.settings_updated" | "experiment.created" | "experiment.started" | "experiment.stopped" | "experiment.promoted" | "insight.dismissed" | "insight.reopened" | "tenant.created" | "market.created" | "market.updated" | "domain.added" | "domain.verified" | "domain.made_main" | "domain.removed" | "checkout_origin.history_recorded" | "checkout_origin.mode_switched" | "storefront_token.rotated" | "legal_entity.updated" | "tax_profile.updated" | "payment_method.configured" | "bank_account.configured" | "stripe_account.created" | "stripe_account.updated" | "shipping_method.created" | "shipping_method.updated" | "shipping_method.deleted" | "shipping_method.counter_recording_confirmed" | "carrier_account.updated" | "carrier_account.removed" | "carrier_account.switched_on" | "carrier_account.switched_off" | "brand.name_updated" | "email_branding.update" | "email_text.update" | "email_suppression.add" | "email_suppression.remove" | "ad_platform.updated" | "webhook.created" | "webhook.updated" | "webhook.deleted" | "webhook.secret_rotated" | "webhook.redelivered" | "staff.invited" | "staff.role_changed" | "staff.removed" | "staff.emails_changed" | "staff.low_stock_limit_changed" | "import.created" | "import.analyze" | "import.apply" | "import.brand_applied" | "data_import.created" | "data_import.analyze" | "data_import.apply" | "data_export.created" | "data_export.downloaded" | "ai.proposal.accepted" | "ai.bulk_plan.confirmed" | "ai.bulk_plan.applied" | "ai.settings_updated" | "ai.glossary.updated" | "ai.quota.set";
+            action: "order.address_changed" | "order.cancelled" | "order.change_dropped" | "order.change_expired" | "order.change_waiting" | "order.cod_collected" | "order.cod_delivered" | "order.cod_remitted" | "order.created" | "order.exception_resolved" | "order.exported" | "order.items_changed" | "refund.created" | "withdrawal.goods_received" | "cod_report.imported" | "bank_statement.imported" | "bank_transaction.assigned" | "bank_transaction.resolved" | "product.created" | "product.updated" | "product.deleted" | "product.exported" | "category.created" | "category.updated" | "category.moved" | "category.deleted" | "collection.created" | "collection.updated" | "collection.deleted" | "parameter.created" | "parameter.updated" | "parameter.deleted" | "inventory.adjusted" | "inventory.settings_updated" | "inventory.exported" | "asset.created" | "asset.completed" | "asset.imported" | "asset.retried" | "asset.deleted" | "segment.create" | "segment.update" | "segment.delete" | "subscriber.unsubscribe" | "subscriber.export" | "privacy.accessed" | "privacy.erased" | "campaign.create" | "campaign.update" | "campaign.delete" | "campaign.schedule" | "campaign.cancel" | "campaign.test_send" | "flows.configured" | "flows.run_cancelled" | "review.moderated" | "review.replied" | "review.reply_removed" | "coupon.created" | "coupon.updated" | "coupon.deleted" | "sale.created" | "sale.updated" | "sale.deleted" | "price_list.created" | "price_list.updated" | "variant_prices.upserted" | "variant_price.deleted" | "theme.published" | "theme.rolled_back" | "theme.revision_created" | "look.published" | "look.restored" | "theme.ai_run_started" | "theme.ai_run_accepted" | "theme.ai_run_cancelled" | "theme.ai_run_discarded" | "page.created" | "page.updated" | "page.deleted" | "menu.saved" | "menu.deleted" | "home.published" | "home.restored" | "redirect.created" | "redirect.updated" | "redirect.deleted" | "search.synonyms_updated" | "search.rebuild_requested" | "recommendations.settings_updated" | "experiment.created" | "experiment.started" | "experiment.stopped" | "experiment.promoted" | "insight.dismissed" | "insight.reopened" | "tenant.created" | "market.created" | "market.updated" | "domain.added" | "domain.verified" | "domain.made_main" | "domain.removed" | "checkout_origin.history_recorded" | "checkout_origin.mode_switched" | "storefront_token.rotated" | "legal_entity.updated" | "tax_profile.updated" | "payment_method.configured" | "bank_account.configured" | "stripe_account.created" | "stripe_account.updated" | "shipping_method.created" | "shipping_method.updated" | "shipping_method.deleted" | "shipping_method.counter_recording_confirmed" | "carrier_account.updated" | "carrier_account.removed" | "carrier_account.switched_on" | "carrier_account.switched_off" | "brand.name_updated" | "email_branding.update" | "email_text.update" | "email_suppression.add" | "email_suppression.remove" | "ad_platform.updated" | "webhook.created" | "webhook.updated" | "webhook.deleted" | "webhook.secret_rotated" | "webhook.redelivered" | "staff.invited" | "staff.role_changed" | "staff.removed" | "staff.emails_changed" | "staff.low_stock_limit_changed" | "import.created" | "import.analyze" | "import.apply" | "import.brand_applied" | "data_import.created" | "data_import.analyze" | "data_import.apply" | "data_export.created" | "data_export.downloaded" | "ai.proposal.accepted" | "ai.bulk_plan.confirmed" | "ai.bulk_plan.applied" | "ai.settings_updated" | "ai.glossary.updated" | "ai.quota.set";
             /** @description Better Auth user id, or `platform` for superadmin operations. */
             actor: string;
             /** @description Absent for the platform, automatic changes and people who left the team. */
@@ -7262,6 +7343,9 @@ export interface components {
             /** @description Whether the storefront and checkout show the logo too. */
             logo_in_shop: boolean;
             name: string;
+        };
+        BrandList: {
+            items: string[];
         };
         BrandLogo: {
             /**
@@ -9692,6 +9776,16 @@ export interface components {
              */
             weight_g?: number | null;
         };
+        /**
+         * @description What of the shop's own changes a version does not show. Both come back with the preset they
+         *     were made in.
+         */
+        LeftOut: {
+            /** @description Requests of AI edits to a part that this preset lays out differently. */
+            edits: string[];
+            /** @description Own colours that would be hard to read here, for example `colors.muted`. */
+            look: string[];
+        };
         Legal: {
             privacy_url: string;
             terms_url: string;
@@ -9776,10 +9870,40 @@ export interface components {
             /** Format: uuid */
             variant_id: string;
         };
+        LevelExport: {
+            /** @description The rows are those of the list with the same filter. */
+            filter: components["schemas"]["LevelFilter"];
+            /** @description Only these variants of them; all when absent. */
+            ids?: string[] | null;
+            /** @description The language of the headers, the names, the stock levels and the file name. */
+            locale: components["schemas"]["Locale"];
+        };
+        /**
+         * @description Which variants to list or export. Different fields combine with AND, the values of one field
+         *     with OR.
+         */
+        LevelFilter: {
+            /** @description Only variants that may (`true`) or may not (`false`) be sold when nothing is available. */
+            allow_backorder?: boolean | null;
+            /**
+             * Format: uuid
+             * @description Only this product's variants.
+             */
+            product_id?: string | null;
+            /** @description Case-insensitive substring of the product's name (any locale) or the variant's SKU. */
+            q?: string | null;
+            /** @description Any of these. In the query, repeat the key for each value. */
+            state?: components["schemas"]["StockFilter"][];
+        };
         LevelPage: {
             items: components["schemas"]["LevelRow"][];
             /** Format: uuid */
             next_cursor?: string | null;
+            /**
+             * Format: int64
+             * @description All matching variants; only on the first page.
+             */
+            total?: number | null;
         };
         LevelRow: components["schemas"]["Level"] & {
             /**
@@ -11294,6 +11418,21 @@ export interface components {
             email: string;
             status: components["schemas"]["Status"];
         };
+        /** @description A preset the shop can try. */
+        PresetCard: {
+            /** @description Which shops it is for, in one sentence. */
+            audience: components["schemas"]["BTreeMap"];
+            key: string;
+            /** @description By language of the admin (`cs`, `sk`, `en`). */
+            name: components["schemas"]["BTreeMap"];
+            /** @description Presigned URL, valid for 5 minutes (A21). */
+            picture: string;
+        };
+        /** @description The presets of the live theme. Empty for a theme from before the presets. */
+        PresetGallery: {
+            current?: string | null;
+            items: components["schemas"]["PresetCard"][];
+        };
         Preview: {
             /** @description Those members by the language they asked for. */
             by_locale: {
@@ -11509,6 +11648,62 @@ export interface components {
             /** @description Variants sold in this market, in the merchant's order. */
             variants: components["schemas"]["VariantView"][];
         };
+        ProductExport: {
+            /** @description The rows and the prices are those of the list with the same filter. */
+            filter: components["schemas"]["ProductFilter"];
+            /** @description Only these of them; all when absent. */
+            ids?: string[] | null;
+            /** @description The language of the headers, the names, the states and the file name. */
+            locale: components["schemas"]["Locale"];
+        };
+        /**
+         * @description Which products to list or export. Different fields combine with AND, the values of one field
+         *     with OR.
+         */
+        ProductFilter: {
+            /**
+             * @description Only products with a variant that may (`true`) or may not (`false`) be sold when nothing is
+             *     available. `stock` then looks at those variants only.
+             */
+            allow_backorder?: boolean | null;
+            /** @description Any of these, exactly as written on the product. In the query, repeat the key for each value. */
+            brand?: string[];
+            /**
+             * @description Only products in one of these categories (not in their subcategories). In the query, repeat
+             *     the key for each value.
+             */
+            category_id?: string[];
+            /**
+             * Format: uuid
+             * @description The market whose prices the list shows and filters by; the default market when absent.
+             */
+            market_id?: string | null;
+            /**
+             * @description Only products without a picture the list can show (`image` is absent): none is attached, or
+             *     those attached failed or are still being processed.
+             */
+            missing_picture?: boolean;
+            /**
+             * Format: int64
+             * @description The largest `price_from` (included), in minor units of the currency of `market_id`, which it
+             *     requires.
+             */
+            price_max?: number | null;
+            /**
+             * Format: int64
+             * @description The smallest `price_from`, in minor units of the currency of `market_id`, which it requires.
+             */
+            price_min?: number | null;
+            /** @description Case-insensitive substring of a name (any locale) or a SKU. */
+            q?: string | null;
+            /** @description Any of these. In the query, repeat the key for each value. */
+            status?: components["schemas"]["ProductStatus"][];
+            /**
+             * @description `out` and `low`: a variant of the product is sold out or runs low; `enough`: none runs low.
+             *     In the query, repeat the key for each value.
+             */
+            stock?: components["schemas"]["StockFilter"][];
+        };
         /** @description A product document, as written by `POST /products` and `PUT /products/{id}`. */
         ProductInput: {
             brand?: string | null;
@@ -11559,6 +11754,11 @@ export interface components {
              * @description Pass as `cursor` for the next page; absent on the last page.
              */
             next_cursor?: string | null;
+            /**
+             * Format: int64
+             * @description All matching products; only on the first page.
+             */
+            total?: number | null;
         };
         ProductReviews: {
             ai_summary?: components["schemas"]["ReviewSummary"] | null;
@@ -11618,6 +11818,11 @@ export interface components {
             id: string;
             /** @description Public-bucket key of a small rendition of the first picture. */
             image?: string | null;
+            /**
+             * Format: int64
+             * @description How many variants run low (`low` in the stock filter), those sold out included.
+             */
+            low_variants: number;
             /** @description Locale -> name. */
             name: components["schemas"]["BTreeMap"];
             /**
@@ -11638,6 +11843,11 @@ export interface components {
              * @description While a sale lowers `price_from`: the regular price of that variant.
              */
             regular_from?: number | null;
+            /**
+             * Format: int64
+             * @description How many variants are sold out (`out` in the stock filter).
+             */
+            sold_out_variants: number;
             status: components["schemas"]["ProductStatus"];
             /**
              * Format: int64
@@ -12168,6 +12378,8 @@ export interface components {
         RevisionDetail: {
             /** @description The builder's gate report: `pipeline`, `sandbox`, `steps[]`, `failures[]`. */
             checks: Record<string, never>;
+            /** @description What of the shop's own changes this version does not show, after a switch of the preset. */
+            left_out: components["schemas"]["LeftOut"];
             /**
              * @description The sections of the live home page that shoppers would no longer see with this version;
              *     empty until it is built.
@@ -12197,7 +12409,7 @@ export interface components {
             /** @description The revision the shop currently serves. */
             active: boolean;
             artifact_id?: string | null;
-            /** @description `default`, `fork`, `tokens`, `upload`, `reset` or `ai`. */
+            /** @description `default`, `fork`, `tokens`, `upload`, `reset`, `ai` or `preset`. */
             change: string;
             /** Format: date-time */
             created_at: string;
@@ -12214,6 +12426,8 @@ export interface components {
             origin: string;
             /** Format: uuid */
             parent_id?: string | null;
+            /** @description The preset a `preset` revision switched to. */
+            preset?: string | null;
             /** Format: date-time */
             published_at?: string | null;
             /** @description `draft`, `building`, `checking`, `ready`, `failed`, `published` or `superseded`. */
@@ -12849,6 +13063,8 @@ export interface components {
             status: string;
         };
         /** @enum {string} */
+        StockFilter: "out" | "low" | "enough";
+        /** @enum {string} */
         StockState: "in_stock" | "low_stock" | "backorder" | "out_of_stock";
         /** @enum {string} */
         StopReason: "manual" | "promoted" | "srm" | "harm" | "max_duration";
@@ -12999,6 +13215,10 @@ export interface components {
              */
             color: string;
             name: string;
+        };
+        SwitchPreset: {
+            /** @description `key` of a preset in the gallery. */
+            preset: string;
         };
         Synonyms: {
             /**
@@ -13166,6 +13386,12 @@ export interface components {
             payment_exceptions: number;
             /**
              * Format: int64
+             * @description Active products with a variant that runs low or is sold out and may not be sold when nothing
+             *     is available. The list: `GET /admin/v1/products?status=active&stock=low&allow_backorder=false`.
+             */
+            products_to_restock: number;
+            /**
+             * Format: int64
              * @description Reviews waiting for moderation. The list: `GET /admin/v1/reviews?status=pending`.
              */
             reviews: number;
@@ -13185,6 +13411,8 @@ export interface components {
         Tone: "neutral" | "friendly" | "premium" | "technical" | "playful";
         TopProduct: {
             currency: string;
+            /** @description Public-bucket key of a small rendition of the product's first picture. */
+            image?: string | null;
             name: string;
             /** Format: uuid */
             product_id?: string | null;
@@ -17455,7 +17683,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description experiment_not_started, experiment_not_promotable, not_publishable, ai_run_not_accepted, theme_test_running, no_look, home_test_running, hero_test_running */
+            /** @description experiment_not_started, experiment_not_promotable, not_publishable, ai_run_not_accepted, preset_outdated, theme_test_running, no_look, home_test_running, hero_test_running */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -17512,7 +17740,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description experiment_not_draft, experiment_running, theme_revision_not_ready, ai_run_not_accepted, no_look, home_changed */
+            /** @description experiment_not_draft, experiment_running, theme_revision_not_ready, ai_run_not_accepted, preset_outdated, no_look, home_changed */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -18380,7 +18608,10 @@ export interface operations {
                 product_id?: string;
                 /** @description Case-insensitive substring of the product's name (any locale) or the variant's SKU. */
                 q?: string;
-                state?: "out" | "low";
+                /** @description Any of these. In the query, repeat the key for each value. */
+                state?: components["schemas"]["StockFilter"][];
+                /** @description Only variants that may (`true`) or may not (`false`) be sold when nothing is available. */
+                allow_backorder?: boolean;
                 /** @description `next_cursor` from the previous page. */
                 cursor?: string;
                 /** @description Page size, 1-100 (default 50). */
@@ -18404,6 +18635,48 @@ export interface operations {
                 };
             };
             400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    export_levels: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The tenant to act in; the caller must be a member. */
+                "X-Tenant-Id": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LevelExport"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": string;
+                };
+            };
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -21666,15 +21939,45 @@ export interface operations {
     list_products: {
         parameters: {
             query?: {
+                /** @description Any of these. In the query, repeat the key for each value. */
+                status?: components["schemas"]["ProductStatus"][];
+                /**
+                 * @description Only products in one of these categories (not in their subcategories). In the query, repeat
+                 *     the key for each value.
+                 */
+                category_id?: string[];
+                /** @description Any of these, exactly as written on the product. In the query, repeat the key for each value. */
+                brand?: string[];
+                /**
+                 * @description `out` and `low`: a variant of the product is sold out or runs low; `enough`: none runs low.
+                 *     In the query, repeat the key for each value.
+                 */
+                stock?: components["schemas"]["StockFilter"][];
+                /**
+                 * @description Only products with a variant that may (`true`) or may not (`false`) be sold when nothing is
+                 *     available. `stock` then looks at those variants only.
+                 */
+                allow_backorder?: boolean;
+                /**
+                 * @description Only products without a picture the list can show (`image` is absent): none is attached, or
+                 *     those attached failed or are still being processed.
+                 */
+                missing_picture?: boolean;
+                /** @description The market whose prices the list shows and filters by; the default market when absent. */
+                market_id?: string;
+                /** @description The smallest `price_from`, in minor units of the currency of `market_id`, which it requires. */
+                price_min?: number;
+                /**
+                 * @description The largest `price_from` (included), in minor units of the currency of `market_id`, which it
+                 *     requires.
+                 */
+                price_max?: number;
+                /** @description Case-insensitive substring of a name (any locale) or a SKU. */
+                q?: string;
                 /** @description `next_cursor` from the previous page. */
                 cursor?: string;
                 /** @description Page size, 1-100 (default 50). */
                 limit?: number;
-                status?: components["schemas"]["ProductStatus"];
-                /** @description Only products in this category (not its subcategories). */
-                category_id?: string;
-                /** @description Case-insensitive substring of a product name (any locale) or a SKU. */
-                q?: string;
             };
             header: {
                 /** @description The tenant to act in; the caller must be a member. */
@@ -21788,6 +22091,28 @@ export interface operations {
             };
         };
     };
+    list_brands: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The tenant to act in; the caller must be a member. */
+                "X-Tenant-Id": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BrandList"];
+                };
+            };
+        };
+    };
     export_products: {
         parameters: {
             query: {
@@ -21812,6 +22137,48 @@ export interface operations {
                 };
             };
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    export_listed_products: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The tenant to act in; the caller must be a member. */
+                "X-Tenant-Id": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProductExport"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": string;
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -24575,6 +24942,28 @@ export interface operations {
             };
         };
     };
+    list_presets: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The tenant to act in; the caller must be a member. */
+                "X-Tenant-Id": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PresetGallery"];
+                };
+            };
+        };
+    };
     list_revisions: {
         parameters: {
             query?: never;
@@ -24618,6 +25007,49 @@ export interface operations {
                 };
             };
             /** @description builds_in_progress | default_source_missing */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    switch_preset: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The tenant to act in; the caller must be a member. */
+                "X-Tenant-Id": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SwitchPreset"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RevisionSummary"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description builds_in_progress | no_presets | preset_in_use */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -24870,7 +25302,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description not_publishable | ai_run_not_accepted */
+            /** @description not_publishable | ai_run_not_accepted | preset_outdated */
             409: {
                 headers: {
                     [name: string]: unknown;

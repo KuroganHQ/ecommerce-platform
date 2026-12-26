@@ -35,6 +35,7 @@ pub mod inventory;
 pub mod invoicing;
 mod label_run;
 pub mod link_access;
+pub mod list_export;
 pub mod marketing;
 pub mod markets;
 pub mod media;
