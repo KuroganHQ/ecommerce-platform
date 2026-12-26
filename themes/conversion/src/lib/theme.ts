@@ -2,9 +2,9 @@ import active from "../theme/active.json";
 
 export interface Variants {
   header: "bar" | "centered" | "search";
-  card: "price" | "quiet" | "facts";
+  card: "price" | "quiet" | "facts" | "tag";
   gallery: "strip" | "stack" | "rail";
-  home: "panels" | "editorial" | "shelves";
+  home: "panels" | "editorial" | "shelves" | "poster";
   listing: "sidebar" | "wide" | "dense";
 }
 

@@ -10,6 +10,7 @@ import ProductGrid from "../../components/ProductGrid.astro";
 import FacetForm from "../../islands/FacetForm";
 import { i18n } from "../../lib/i18n";
 import { filtersOf, type ListingProps } from "../../lib/listing";
+import { variants } from "../../lib/theme";
 
 /**
  * A category page or search results: filter sidebar (a sheet on phones), title and description,
@@ -22,7 +23,10 @@ const { t, tn } = i18n(shop);
 const filters = filtersOf(page, action);
 const { selected, clearHref } = filters;
 const hasFacets = page.facets.length > 0;
-const GRID = "grid grid-cols-2 gap-x-3 gap-y-8 md:gap-x-5 lg:grid-cols-3 lg:gap-x-6 lg:gap-y-10";
+const GRID =
+  variants.card === "tag"
+    ? "grid grid-cols-2 gap-2 md:gap-3 lg:grid-cols-3 xl:grid-cols-4"
+    : "grid grid-cols-2 gap-x-3 gap-y-8 md:gap-x-5 lg:grid-cols-3 lg:gap-x-6 lg:gap-y-10";
 const LOOK = {
   sheet: "md:rounded-lg md:bg-muted",
   title: "hidden px-5 pt-5 text-base font-bold md:block",

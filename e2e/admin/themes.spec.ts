@@ -353,6 +353,12 @@ test("another theme is tried with own products, published and taken back in one 
 
   await page.goto("/themes");
   const gallery = page.getByRole("region", { name: "Choose another theme" });
+  const themes: { name: { en: string } }[] = JSON.parse(
+    readFileSync(join(root, "themes/conversion/src/theme/presets.json"), "utf8"),
+  );
+  await expect(gallery.getByRole("heading", { level: 3 })).toContainText(
+    themes.map(({ name }) => name.en),
+  );
   await expect(gallery.getByRole("listitem").filter({ hasText: "Your theme" })).toHaveCount(1);
   for (const picture of await gallery.locator("img").all()) {
     await picture.scrollIntoViewIfNeeded();

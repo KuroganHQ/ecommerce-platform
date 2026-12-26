@@ -118,7 +118,7 @@
   h1,
   h2 {
     font-family: var(--font-display);
-    font-weight: 700;
+    font-weight: var(--heading-weight, 700);
     letter-spacing: var(--heading-tracking, -0.015em);
     line-height: 1.12;
     text-wrap: balance;
