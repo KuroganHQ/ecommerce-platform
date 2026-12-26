@@ -558,19 +558,18 @@ test("an empty list of insights says what it does not know", async () => {
   ).toBeVisible();
 });
 
-test("a draft experiment shows today's text beside the new one", async () => {
+test("a prepared test shows today's text beside the new one", async () => {
   await page.goto("/experiments");
-  await page.getByRole("button", { name: "New test" }).first().click();
-  const dialog = page.getByRole("dialog", { name: "New test" });
-  await dialog.getByLabel("Name").fill("zimni-nadpis");
-  await dialog.getByRole("tab", { name: "Czech" }).click();
-  await dialog.getByLabel("Headline", { exact: true }).fill("Teplo na celou zimu");
-  await expectAccessible(page, "new experiment");
-  await dialog.getByRole("button", { name: "Prepare the test" }).click();
+  await page.getByRole("link", { name: "New test" }).first().click();
+  await page.getByLabel("What version A is compared with").selectOption("hero");
+  await page.getByRole("tab", { name: "Czech" }).click();
+  await page.getByLabel("Headline", { exact: true }).fill("Teplo na celou zimu");
+  await expectAccessible(page, "new test");
+  await page.getByRole("button", { name: "Prepare for later" }).click();
   const row = page.getByRole("table", { name: "Czech" }).getByRole("row", { name: /^Headline/ });
   await expect(row.getByRole("cell")).toHaveText(["Nová kolekce", "Teplo na celou zimu"]);
-  await expect(page.getByText(/^No estimate is possible yet/)).toBeVisible();
-  await expectAccessible(page, "a draft experiment");
+  await expect(page.getByText("We cannot say yet how long it would take")).toBeVisible();
+  await expectAccessible(page, "a prepared test");
 });
 
 const LISTS = [

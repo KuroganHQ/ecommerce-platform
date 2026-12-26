@@ -4994,7 +4994,8 @@ export const cs: Dictionary = {
   },
   experiments: {
     title: "A/B testy",
-    intro: "Polovina návštěvníků vidí jednu verzi, polovina druhou. Vy uvidíte, která prodává víc.",
+    intro:
+      "Z návštěvníků, kteří souhlasili se statistikami, vidí polovina jednu verzi a polovina druhou. Ostatní vidí verzi A. Vy uvidíte, která prodává víc.",
     new: "Nový test",
     emptyTitle: "Zatím žádné testy",
     emptyBody:
@@ -5034,31 +5035,17 @@ export const cs: Dictionary = {
       home: "Úvodní stránka",
     },
     named: "Text „{{text}}“",
-    setup: {
-      consent:
-        "Testu se účastní jen návštěvníci, kteří v liště cookies souhlasili se statistikami. Všichni ostatní vidí verzi A.",
-    },
     changeTitle: "Co nová verze mění",
     startedOn: "Spuštěno {{date}}",
     promotedOn: "Nová verze byla zveřejněna {{date}}.",
     form: {
-      title: "Nový test",
-      name: "Název",
-      nameHint:
-        "Vidíte ho jen vy, třeba letni-nadpis. Malá písmena bez diakritiky, číslice, - a _. Stejný název znovu založí další kolo.",
-      kind: "Co chcete vyzkoušet?",
-      hero: "Text na úvodní stránce",
-      theme: "Verzi vzhledu",
       heroTitle: "Nadpis",
       heroSubtitle: "Text pod nadpisem",
       heroCta: "Tlačítko",
       heroHint:
         "Každé pole, které měníte, vyplňte ve všech jazycích obchodu. Co necháte všude prázdné, zůstane jako teď.",
       heroMissing: "Vyplňte i tento text, nebo ho nechte prázdný ve všech jazycích.",
-      revision: "Verze",
-      noRevisions: "Zatím žádná verze vzhledu neprošla kontrolou.",
       themesLink: "Otevřít vzhled obchodu",
-      submit: "Připravit test",
       created: "Test připraven",
       languages: "Jazyky obchodu",
     },
@@ -5211,14 +5198,79 @@ export const cs: Dictionary = {
     },
     stoppedOn: "Skončil {{date}}",
     estimate: {
-      none: "Odhad zatím není možný: za posledních 56 dní nenakoupil nikdo, kdo souhlasil se statistikami.",
-      fits: "Odhad: první výsledek je možný asi po {{weeks}} týdnech.",
-      tooLong:
-        "Odhad: první výsledek by byl možný asi po {{weeks}} týdnech, každý test se ale po 56 dnech zastaví. Nejspíš by skončil bez výsledku. Spustit ho můžete i tak.",
-      how: "Počítáme z vašich nedávných objednávek od návštěvníků, kteří souhlasili se statistikami. Každá verze potřebuje alespoň 100 kupujících. Malý rozdíl může i potom zůstat nejasný.",
+      none: {
+        title: "Zatím nevíme, jak dlouho by to trvalo",
+        body: "Za posledních 8 týdnů nenakoupil nikdo, kdo souhlasil se statistikami. Test by nejspíš nic neukázal. Nejdřív přiveďte víc návštěvníků.",
+      },
+      fits: {
+        title: "První výsledek může být asi za {{weeks}}",
+        body: "Uvidíte ho tady. Do té doby nemusíte nic dělat.",
+      },
+      tooLong: {
+        title: "Na test zatím nakupuje málo lidí",
+        body: "První výsledek by přišel asi za {{weeks}}, každý test ale po 8 týdnech skončí. Nejspíš by nic neukázal. Pokud jste si změnou jistí, použijte ji bez testu. Jinak počkejte, až bude nakupovat víc lidí.",
+      },
+      how: "Počítáme z vašich kupujících, kteří souhlasili se statistikami: {{buyers}} za posledních {{days}} dní. Každá verze jich potřebuje alespoň 100. Malý rozdíl může i potom zůstat nejasný.",
+    },
+    setup: {
+      today: "Teď: {{text}}",
+      title: "Nový test",
+      lead: "Složte test jako jednu větu.",
+      compare: "Porovnat",
+      now: { page: "dnešní úvodní stránku", theme: "dnešní vzhled obchodu" },
+      with: "s",
+      b: "S čím se verze A porovná",
+      version: "Verze vzhledu",
+      choices: {
+        home: "návrhem úvodní stránky",
+        hero: "jiným textem v hlavním banneru",
+        theme: "jinou verzí vzhledu",
+        ai: "verzí, kterou připraví AI",
+        look: "jinými barvami a písmem",
+        component: "změněnou částí vzhledu",
+      },
+      themeVersion: "verzí vzhledu {{number}}",
+      show: ", ukázat",
+      who: "každému druhému návštěvníkovi",
+      wins: ". Vyhraje verze, po které",
+      what: "víc lidí nakoupí",
+      end: ".",
+      lookHow:
+        "Barvy, písma a zaoblení vyberte na jejich stránce a stiskněte tam „Vyzkoušet změny v A/B testu“. Vrátíte se sem s připraveným testem.",
+      lookLink: "Otevřít Barvy, písma a zaoblení",
+      texts: "Text verze B",
+      noMarket: "Žádný trh s tímto jazykem nemá ověřenou doménu, proto tu není náhled.",
+      before: "Před spuštěním",
+      needsTitle: "Test zatím nejde spustit",
+      needs: {
+        running: "Běží jiný test. Najednou může běžet jen jeden.",
+        cookies:
+          "Stránka o cookies zatím nezmiňuje testy, návštěvníci by s nimi nemohli souhlasit.",
+        noDraft: "Úvodní stránka nemá návrh. Nejdřív na ní něco změňte, návrh se uloží sám.",
+        sameHome: "Návrh vypadá stejně jako dnešní úvodní stránka.",
+        homeChanged:
+          "Zveřejněná úvodní stránka se po přípravě testu změnila. Připravte test znovu.",
+        noText: "Verze B zatím nemá text.",
+        missingText: "V některém jazyce obchodu chybí text.",
+        noVersion: "Není žádná jiná verze vzhledu, se kterou by se dalo porovnávat.",
+      },
+      fix: {
+        running: "Otevřít běžící test",
+        cookies: "Otevřít právní údaje",
+        noDraft: "Upravit úvodní stránku",
+        sameHome: "Upravit úvodní stránku",
+        homeChanged: "Upravit úvodní stránku",
+        noText: "Napsat text",
+        missingText: "Doplnit text",
+        noVersion: "Otevřít vzhled obchodu",
+      },
+      consent:
+        "Testu se účastní jen návštěvníci, kteří v liště cookies souhlasili se statistikami. Všichni ostatní vidí verzi A.",
+      later: "Připravit na později",
+      fromInsight: "Vyzkoušet v testu",
+      change: "Porovnat něco jiného",
     },
     goal: {
-      start: "Začít od cíle",
       intro:
         "Řekněte, co se má zlepšit. AI připraví novou verzi vzhledu a vy ji porovnáte se svým obchodem dřív, než ji uvidí kdokoli jiný.",
       question: "Co má test zlepšit?",

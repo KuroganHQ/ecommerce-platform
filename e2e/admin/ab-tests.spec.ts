@@ -281,7 +281,9 @@ test("the list and a prepared test say who takes part", async ({ page }) => {
     /Only visitors who agreed to statistics in the cookie bar take part\. Everyone else sees version A\./;
   await admin(page, shop(experiment({ status: "draft", started_at: null }), null));
   await page.goto("/experiments");
-  await expect(main(page).getByText(consent)).toBeVisible();
+  await expect(
+    main(page).getByText(/Of the visitors who agreed to statistics, half see one version/),
+  ).toBeVisible();
   await page.goto(`/experiments/${TEST}`);
   await expect(main(page).getByText(consent)).toBeVisible();
 });

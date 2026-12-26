@@ -1,40 +1,17 @@
-import {
-  Alert,
-  Badge,
-  Button,
-  buttonClass,
-  Card,
-  Dialog,
-  EmptyState,
-  hintClass,
-  LoadingState,
-  linkClass,
-  Radio,
-  SelectField,
-  showToast,
-  Tabs,
-  TextField,
-} from "@platform/ui";
-import { A, useNavigate, useParams } from "@solidjs/router";
+import { Badge, Button, buttonClass, Card, EmptyState, linkClass, showToast } from "@platform/ui";
+import { A, useParams } from "@solidjs/router";
 import { createMutation, createQuery, useQueryClient } from "@tanstack/solid-query";
-import { createMemo, createSignal, createUniqueId, For, type JSX, Show } from "solid-js";
-import { EstimateNote } from "../components/EstimateNote.tsx";
-import { ChangeView, Details, HERO_LABEL, localeName } from "../components/experiment/Details.tsx";
-import { ResultPanel, testName } from "../components/experiment/Result.tsx";
+import { createMemo, createSignal, For, type JSX, Show } from "solid-js";
+import { ChangeView, Details } from "../components/experiment/Details.tsx";
+import { post, ResultPanel, refreshTests, testName } from "../components/experiment/Result.tsx";
+import { BeforeStart, Fact, Sentence, testsQuery } from "../components/experiment/Setup.tsx";
+import { VersionPair } from "../components/experiment/Versions.tsx";
 import { PageHeader, QueryState } from "../components/Page.tsx";
 import { errorMessage, formatDate, locale, say, t } from "../i18n/index.ts";
-import { ApiError, api, type Schemas, submission, tenantHeader, unwrap } from "../lib/api.ts";
-import {
-  HERO_FIELDS,
-  type HeroFields,
-  heroCopy,
-  inPreparation,
-  STATUS_TONE,
-  testableVersions,
-} from "../lib/experiments.ts";
-import { HERO_LIMITS } from "../lib/home-page.ts";
+import { api, type Schemas, tenantHeader, unwrap } from "../lib/api.ts";
+import { inPreparation, STATUS_TONE } from "../lib/experiments.ts";
 import { tenantKey, useMembership } from "../lib/me.ts";
-import { useMarkets, useThemeAiRuns } from "../lib/queries.ts";
+import { useThemeAiRuns } from "../lib/queries.ts";
 import { runTone } from "../lib/themes.ts";
 import { resultOf } from "../lib/verdict.ts";
 
@@ -126,11 +103,7 @@ function FinishedTest(props: { test: Experiment }) {
 
 function ExperimentList() {
   const { can } = useMembership();
-  const [creating, setCreating] = createSignal(false);
-  const list = createQuery(() => ({
-    queryKey: tenantKey("experiments"),
-    queryFn: () => unwrap(api.GET("/admin/v1/experiments", { params: { header: tenantHeader() } })),
-  }));
+  const list = createQuery(testsQuery);
   const runs = useThemeAiRuns();
   const tests = () => list.data?.items ?? [];
   const running = () => tests().find((e) => e.status === "running");
@@ -140,11 +113,10 @@ function ExperimentList() {
   const preparing = createMemo(() =>
     list.data ? inPreparation(runs.data?.items ?? [], list.data.items) : [],
   );
-  const newButtons = () => (
+  const newTest = () => (
     <Show when={can("admin")}>
-      <Button onClick={() => setCreating(true)}>{t("experiments.new")}</Button>
       <A href="/experiments/new" class={buttonClass({ variant: "confirm" })}>
-        {t("experiments.goal.start")}
+        {t("experiments.new")}
       </A>
     </Show>
   );
@@ -153,8 +125,8 @@ function ExperimentList() {
     <>
       <PageHeader
         title={t("experiments.title")}
-        description={`${t("experiments.intro")} ${t("experiments.setup.consent")}`}
-        actions={newButtons()}
+        description={t("experiments.intro")}
+        actions={newTest()}
       />
       <Show when={list.data} fallback={<QueryState query={list}>{() => null}</QueryState>}>
         <Show
@@ -165,7 +137,7 @@ function ExperimentList() {
                 icon="chart"
                 title={t("experiments.emptyTitle")}
                 description={t("experiments.emptyBody")}
-                action={<div class="flex flex-wrap justify-center gap-2">{newButtons()}</div>}
+                action={newTest()}
               />
             </Card>
           }
@@ -235,251 +207,74 @@ function ExperimentList() {
           </div>
         </Show>
       </Show>
-      <Show when={can("admin")}>
-        <CreateDialog open={creating()} onOpenChange={setCreating} />
-      </Show>
     </>
   );
 }
 
-function CreateDialog(props: { open: boolean; onOpenChange: (open: boolean) => void }) {
+function PreparedTest(props: { detail: Schemas["ExperimentDetail"] }) {
+  const { can } = useMembership();
   const qc = useQueryClient();
-  const navigate = useNavigate();
-  const formId = createUniqueId();
-  const markets = useMarkets();
-  const revisions = createQuery(() => ({
-    queryKey: tenantKey("theme-revisions"),
-    queryFn: () =>
-      unwrap(api.GET("/admin/v1/themes/revisions", { params: { header: tenantHeader() } })),
-    enabled: props.open,
-  }));
-  const runs = createQuery(() => ({
-    queryKey: tenantKey("theme-ai-runs"),
-    queryFn: () =>
-      unwrap(api.GET("/admin/v1/themes/ai-runs", { params: { header: tenantHeader() } })),
-    enabled: props.open,
-  }));
-  const [name, setName] = createSignal("");
-  const [kind, setKind] = createSignal<"hero" | "theme">("hero");
-  const [hero, setHero] = createSignal<Record<string, HeroFields>>({});
-  const [revision, setRevision] = createSignal("");
-  const locales = () => [...new Set((markets.data?.items ?? []).flatMap((m) => m.locales))];
-  const [language, setLanguage] = createSignal("");
-  const shownLanguage = () => language() || locales()[0] || "";
-  const versions = () => testableVersions(revisions.data?.items, runs.data?.items);
-  const revisionId = () => (versions() && revision()) || versions()?.[0]?.id || "";
-  const [checked, setChecked] = createSignal(false);
-  const heroInput = () => heroCopy(hero(), locales());
-  const missing = (l: string, f: keyof HeroFields) => {
-    const input = heroInput();
-    const message = checked() && "missing" in input ? input.missing[l]?.[f] : undefined;
-    return message && say(message);
+  const test = () => props.detail.experiment;
+  const runs = useThemeAiRuns();
+  const comparison = () => {
+    const { change } = test();
+    if (change.kind !== "theme") return undefined;
+    return runs.data?.items.find((r) => r.test_goal && r.revision_id === change.revision_id);
   };
-  const text = (l: string, f: keyof HeroFields) => hero()[l]?.[f] ?? "";
-  const setText = (l: string, f: keyof HeroFields, v: string) =>
-    setHero((h) => ({ ...h, [l]: { title: "", subtitle: "", cta: "", ...h[l], [f]: v } }));
-  const heroFields = (l: string) => (
-    <div class="flex flex-col gap-4 pt-4">
-      <For each={HERO_FIELDS}>
-        {(f) => (
-          <TextField
-            label={t(HERO_LABEL[f])}
-            value={text(l, f)}
-            onChange={(v) => setText(l, f, v)}
-            error={missing(l, f)}
-            maxLength={HERO_LIMITS[f]}
-          />
-        )}
-      </For>
-    </div>
-  );
-  const creation = submission();
-
-  const create = createMutation(() => ({
-    mutationFn: (copy: Schemas["HeroCopy"] | undefined) => {
-      const body: Schemas["NewExperiment"] = {
-        name: name().trim(),
-        change:
-          kind() === "hero"
-            ? { kind: "hero", hero: copy ?? {} }
-            : { kind: "theme", revision_id: revisionId() },
-      };
-      return unwrap(
-        api.POST("/admin/v1/experiments", { params: { header: creation.header(body) }, body }),
-      );
-    },
-    onSuccess: async (e: Experiment) => {
-      creation.done();
-      setName("");
-      setHero({});
-      setChecked(false);
-      setRevision("");
-      props.onOpenChange(false);
-      await qc.invalidateQueries({ queryKey: tenantKey("experiments") });
-      navigate(`/experiments/${e.id}`);
-      showToast({ title: t("experiments.form.created"), closeLabel: t("common.close") });
-    },
+  const compared = () => {
+    const { change } = test();
+    return change.kind === "theme"
+      ? t("experiments.setup.themeVersion", { number: String(change.revision_number) })
+      : t(`experiments.setup.choices.${change.kind}`);
+  };
+  const start = createMutation(() => ({
+    mutationFn: () => post("start", test().id),
+    onSuccess: () =>
+      showToast({ title: t("experiments.actions.started"), closeLabel: t("common.close") }),
+    onSettled: () => refreshTests(qc, test().id, "start"),
   }));
-  const nameError = () =>
-    create.error instanceof ApiError && create.error.code === "invalid_experiment_name"
-      ? errorMessage(create.error)
-      : undefined;
-
   return (
-    <Dialog
-      open={props.open}
-      onOpenChange={props.onOpenChange}
-      title={t("experiments.form.title")}
-      closeLabel={t("common.close")}
-      footer={
-        <>
-          <Button onClick={() => props.onOpenChange(false)}>{t("common.cancel")}</Button>
-          <Button
-            type="submit"
-            form={formId}
-            variant="confirm"
-            loading={create.isPending}
-            disabled={kind() === "theme" && !revisionId()}
-          >
-            {t("experiments.form.submit")}
-          </Button>
-        </>
-      }
-    >
-      <form
-        id={formId}
-        class="flex flex-col gap-5"
-        onSubmit={(e) => {
-          e.preventDefault();
-          const input = heroInput();
-          if (kind() === "hero" && "missing" in input) {
-            const form = e.currentTarget;
-            setChecked(true);
-            if (!input.missing[shownLanguage()])
-              setLanguage(locales().find((l) => input.missing[l]) ?? "");
-            requestAnimationFrame(() =>
-              form.querySelector<HTMLElement>("[aria-invalid=true]")?.focus(),
-            );
-            return;
-          }
-          create.mutate("copy" in input ? input.copy : undefined);
-        }}
-      >
-        <TextField
-          label={t("experiments.form.name")}
-          description={t("experiments.form.nameHint")}
-          value={name()}
-          onChange={setName}
-          error={nameError()}
-          required
-          maxLength={64}
-          autocomplete="off"
+    <div class="flex flex-col gap-4">
+      <Card aria-label={t("experiments.setup.title")}>
+        <Sentence kind={test().change.kind}>
+          <Fact>{compared()}</Fact>
+        </Sentence>
+        <Show when={can("admin")}>
+          <A href="/experiments/new" class={`${linkClass} mt-2 inline-block text-sm`}>
+            {t("experiments.setup.change")}
+          </A>
+        </Show>
+      </Card>
+      <Card title={t("experiments.compare.both")}>
+        <div class="flex flex-col gap-4">
+          <VersionPair change={test().change} />
+          <ChangeView experiment={test()} now={props.detail.hero_now ?? undefined} />
+          <Show when={comparison()}>
+            {(run) => (
+              <p class="text-sm">
+                <A href={`/experiments/new/${run().chain_id}?run=${run().id}`} class={linkClass}>
+                  {t("experiments.compare.back")}
+                </A>
+              </p>
+            )}
+          </Show>
+        </div>
+      </Card>
+      <Show when={can("admin")}>
+        <BeforeStart
+          plan={{ kind: "prepared", homeChanged: props.detail.home_changed ?? false }}
+          starting={start.isPending}
+          error={start.error}
+          onStart={() => start.mutate()}
         />
-        <fieldset class="flex flex-col gap-2">
-          <legend class="mb-1 text-sm font-semibold text-heading">
-            {t("experiments.form.kind")}
-          </legend>
-          <Radio
-            name={`${formId}-kind`}
-            value="hero"
-            checked={kind() === "hero"}
-            onChange={() => setKind("hero")}
-            label={t("experiments.form.hero")}
-          />
-          <Radio
-            name={`${formId}-kind`}
-            value="theme"
-            checked={kind() === "theme"}
-            onChange={() => setKind("theme")}
-            label={t("experiments.form.theme")}
-          />
-        </fieldset>
-        <Show
-          when={kind() === "hero"}
-          fallback={
-            <Show
-              when={versions()}
-              fallback={
-                <Show
-                  when={revisions.error ?? runs.error}
-                  fallback={<LoadingState label={t("common.loading")} />}
-                >
-                  {(error) => <Alert tone="error">{errorMessage(error())}</Alert>}
-                </Show>
-              }
-            >
-              {(items) => (
-                <Show
-                  when={items().length > 0}
-                  fallback={
-                    <Alert tone="info">
-                      {t("experiments.form.noRevisions")}{" "}
-                      <A href="/themes" class={linkClass}>
-                        {t("experiments.form.themesLink")}
-                      </A>
-                    </Alert>
-                  }
-                >
-                  <SelectField
-                    label={t("experiments.form.revision")}
-                    value={revisionId()}
-                    onChange={setRevision}
-                    options={items().map((r) => ({
-                      value: r.id,
-                      label: `${t("themes.version", { number: r.number })} · ${t(`themes.changes.${r.change as "fork"}`)} · ${t(`themes.statuses.${r.status}`)}`,
-                    }))}
-                  />
-                </Show>
-              )}
-            </Show>
-          }
-        >
-          <p class={hintClass}>{t("experiments.form.heroHint")}</p>
-          <Show when={markets.isError}>
-            <Alert tone="error">{errorMessage(markets.error)}</Alert>
-          </Show>
-          <Show when={locales().length > 0}>
-            <Tabs
-              label={t("experiments.form.languages")}
-              value={shownLanguage()}
-              onChange={setLanguage}
-              items={locales().map((l) => ({
-                value: l,
-                label: (
-                  <>
-                    {localeName(l)}
-                    <Show when={HERO_FIELDS.some((f) => text(l, f).trim())}>
-                      <span
-                        class="ml-1 text-success-700 group-data-[selected]:text-current"
-                        aria-hidden="true"
-                      >
-                        •
-                      </span>
-                    </Show>
-                  </>
-                ),
-                content: () => heroFields(l),
-              }))}
-            />
-          </Show>
-        </Show>
-        <Show when={create.error && !nameError()}>
-          <Alert tone="error">{errorMessage(create.error)}</Alert>
-        </Show>
-      </form>
-    </Dialog>
+      </Show>
+    </div>
   );
 }
 
 function ExperimentPage(props: { id: string }) {
   const detail = createQuery(() => detailQuery(props.id));
   const experiment = () => detail.data?.experiment;
-  const runs = useThemeAiRuns();
-  const comparison = () => {
-    const change = experiment()?.change;
-    if (change?.kind !== "theme") return undefined;
-    return runs.data?.items.find((r) => r.test_goal && r.revision_id === change.revision_id);
-  };
   return (
     <>
       <PageHeader
@@ -514,33 +309,12 @@ function ExperimentPage(props: { id: string }) {
       {/* Mounted once, so a refetch updates the verdict's live region instead of replacing it. */}
       <Show when={detail.data} fallback={<QueryState query={detail}>{() => null}</QueryState>}>
         {(d) => (
-          <div class="flex flex-col gap-4">
-            <ResultPanel
-              detail={d()}
-              title={t(d().readout ? "experiments.readout.title" : "experiments.compare.both")}
-            >
-              <Show when={experiment()?.status === "draft"}>
-                <EstimateNote />
-                <p class="text-sm text-muted-foreground">{t("experiments.setup.consent")}</p>
-                <ChangeView experiment={d().experiment} now={d().hero_now ?? undefined} />
-                <Show when={comparison()}>
-                  {(run) => (
-                    <p class="text-sm">
-                      <A
-                        href={`/experiments/new/${run().chain_id}?run=${run().id}`}
-                        class={linkClass}
-                      >
-                        {t("experiments.compare.back")}
-                      </A>
-                    </p>
-                  )}
-                </Show>
-              </Show>
-            </ResultPanel>
-            <Show when={experiment()?.status !== "draft"}>
+          <Show when={d().experiment.status !== "draft"} fallback={<PreparedTest detail={d()} />}>
+            <div class="flex flex-col gap-4">
+              <ResultPanel detail={d()} title={t("experiments.readout.title")} />
               <Details detail={d()} />
-            </Show>
-          </div>
+            </div>
+          </Show>
         )}
       </Show>
     </>

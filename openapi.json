@@ -37370,7 +37370,8 @@
         "required": [
           "buyers",
           "days",
-          "fits"
+          "fits",
+          "cookie_page_ready"
         ],
         "properties": {
           "buyers": {
@@ -37378,6 +37379,10 @@
             "format": "int64",
             "description": "Different visitors with analytics consent who bought in the last `days` days, without\ncancelled and refunded orders.",
             "minimum": 0
+          },
+          "cookie_page_ready": {
+            "type": "boolean",
+            "description": "The published cookie page covers testing page variants; without it no experiment starts."
           },
           "days": {
             "type": "integer",

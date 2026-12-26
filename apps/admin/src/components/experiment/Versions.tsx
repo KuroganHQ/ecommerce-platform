@@ -46,7 +46,13 @@ const heroTexts = (hero: Schemas["HeroCopy"]): PreviewText[] =>
     })),
   );
 
-export function useFrames(test: () => { change: Schemas["ExperimentChange"]; finished: boolean }) {
+interface Compared {
+  change: Schemas["ExperimentChange"];
+  finished?: boolean;
+  language?: string;
+}
+
+export function useFrames(test: () => Compared) {
   const change = () => test().change;
   const versions = useThemeVersions();
   const markets = useMarkets();
@@ -67,6 +73,21 @@ export function useFrames(test: () => { change: Schemas["ExperimentChange"]; fin
     const { hero, sections } = homeDifferences(c, saved);
     return hero || sections.length > 0 ? undefined : saved.id;
   };
+  const spoken = createQuery(() => {
+    const { language } = test();
+    return {
+      queryKey: tenantKey("home-preview", live()?.id, "language", language),
+      enabled: Boolean(language && live()),
+      queryFn: () =>
+        unwrap(
+          api.POST("/admin/v1/home/preview", {
+            params: { header: tenantHeader() },
+            body: { locale: language ?? "" },
+          }),
+        ),
+      staleTime: LINK_FRESH_MS,
+    };
+  });
   const page = createQuery(() => {
     const [id, m] = [draft(), market()];
     return {
@@ -89,8 +110,20 @@ export function useFrames(test: () => { change: Schemas["ExperimentChange"]; fin
     if (test().finished && link.error instanceof ApiError) return notKept();
     return link.error ? { missing: errorMessage(link.error) } : undefined;
   };
+  const inLanguage = (now: Frame): Frame => {
+    if (!test().language || !now || !("url" in now)) return now;
+    if (spoken.error instanceof ApiError && spoken.error.code === "no_domain")
+      return { missing: t("experiments.setup.noMarket") };
+    const there = shown(spoken);
+    if (!there || !("url" in there)) return there;
+    const url = new URL(there.url);
+    url.search = new URL(now.url).search;
+    return { url: url.href };
+  };
   const current = (): Frame =>
-    versions.data && !live() ? { missing: t("experiments.versions.noPicture") } : shown(shop);
+    versions.data && !live()
+      ? { missing: t("experiments.versions.noPicture") }
+      : inLanguage(shown(shop));
   const changed = (more: Omit<Extract<Frame, { url: string }>, "url">): Frame => {
     const now = current();
     return now && "url" in now ? { ...now, ...more } : now;
@@ -106,7 +139,8 @@ export function useFrames(test: () => { change: Schemas["ExperimentChange"]; fin
     if (test().finished) return notKept();
     if (c.kind === "component") return { missing: t("experiments.versions.inTheme") };
     if (c.kind === "look") return changed({ tokens: tokenGroups(c.tokens) });
-    return changed({ texts: heroTexts(c.hero), marketLocale: market()?.default_locale });
+    const marketLocale = test().language ?? market()?.default_locale;
+    return changed({ texts: heroTexts(c.hero), marketLocale });
   };
   return (side: Side) => (side === "control" ? control() : variant());
 }
@@ -154,14 +188,11 @@ function Picture(props: { title: string; frame: Frame; screen: Screen; low: bool
   );
 }
 
-export function VersionPair(props: {
-  change: Schemas["ExperimentChange"];
-  finished?: boolean;
-  better?: Side;
-  children?: (side: Side) => JSX.Element;
-}) {
+export function VersionPair(
+  props: Compared & { better?: Side; children?: (side: Side) => JSX.Element },
+) {
   const id = createUniqueId();
-  const frames = useFrames(() => ({ change: props.change, finished: Boolean(props.finished) }));
+  const frames = useFrames(() => props);
   const { width, measure } = useWidth();
   const wide = () => width() >= TWO_COLUMNS_FROM;
   const [chosen, setChosen] = createSignal<Screen>();

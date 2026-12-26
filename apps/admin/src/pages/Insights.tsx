@@ -106,6 +106,7 @@ function InsightCard(props: {
   dismissing: boolean;
   onDismiss: () => void;
   onOpenEditor?: (prompt: string, insightId: string) => void;
+  onTest?: (prompt: string, insightId: string) => void;
 }) {
   const headingId = () => `insight-${props.insight.id}`;
   const d = () => props.insight.detection;
@@ -124,6 +125,17 @@ function InsightCard(props: {
             >
               {t("dashboard.addSynonyms")}
             </A>
+          </Show>
+          <Show when={props.onTest && props.insight.hypothesis}>
+            {(h) => (
+              <Button
+                size="small"
+                aria-describedby={headingId()}
+                onClick={() => props.onTest?.(h().theme_prompt, props.insight.id)}
+              >
+                {t("experiments.setup.fromInsight")}
+              </Button>
+            )}
           </Show>
           <Show when={props.onOpenEditor && props.insight.hypothesis}>
             {(h) => (
@@ -308,6 +320,8 @@ export default function Insights() {
   }));
   const openEditor = (aiPrompt: string, insightId: string) =>
     navigate("/themes", { state: { aiPrompt, insightId } });
+  const openTest = (aiPrompt: string, insightId: string) =>
+    navigate("/experiments/new?with=ai", { state: { aiPrompt, insightId } });
 
   return (
     <>
@@ -336,6 +350,7 @@ export default function Insights() {
                       dismissing={dismiss.isPending && dismiss.variables === insight.id}
                       onDismiss={() => dismiss.mutate(insight.id)}
                       onOpenEditor={can("admin") ? openEditor : undefined}
+                      onTest={can("admin") ? openTest : undefined}
                     />
                   </li>
                 )}
