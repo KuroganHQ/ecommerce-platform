@@ -11,7 +11,7 @@ use commerce::promotions::coupons::{self, CouponInput};
 use commerce::promotions::sales::{self, SaleDiscount, SaleInput, SaleTargets};
 use commerce::tax::{self, DistanceSalesMode, TaxProfileInput, TaxRate};
 use platform::db::{TenantTx, tenant_tx};
-use serde_json::Value;
+use serde_json::{Value, json};
 use sqlx::PgPool;
 use uuid::Uuid;
 
@@ -1223,4 +1223,258 @@ async fn tenants_cannot_reach_each_others_pricing(db: PgPool) {
         err.as_database_error().unwrap().code().as_deref(),
         Some("23503")
     );
+}
+
+fn ts(s: &str) -> DateTime<Utc> {
+    s.parse().unwrap()
+}
+
+async fn insert_price(tx: &mut TenantTx, list: Uuid, variant: Uuid, amount: i64, was: Option<i64>) {
+    sqlx::query(
+        "INSERT INTO variant_prices (tenant_id, price_list_id, variant_id, amount_minor, compare_at_minor, updated_at)
+         VALUES ($1, $2, $3, $4, $5, '2026-06-01T00:00:00Z')",
+    )
+    .bind(tx.tenant_id())
+    .bind(list)
+    .bind(variant)
+    .bind(amount)
+    .bind(was)
+    .execute(&mut **tx)
+    .await
+    .unwrap();
+}
+
+async fn insert_intervals(
+    tx: &mut TenantTx,
+    list: Uuid,
+    variant: Uuid,
+    rows: &[(u128, &str, Option<&str>, i64, &str)],
+) {
+    for (id, from, to, amount, cause) in rows {
+        sqlx::query(
+            "INSERT INTO price_intervals (id, tenant_id, price_list_id, variant_id, valid_from, valid_to, amount_minor, cause)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8)",
+        )
+        .bind(Uuid::from_u128(*id))
+        .bind(tx.tenant_id())
+        .bind(list)
+        .bind(variant)
+        .bind(ts(from))
+        .bind(to.map(ts))
+        .bind(amount)
+        .bind(cause)
+        .execute(&mut **tx)
+        .await
+        .unwrap();
+    }
+}
+
+async fn insert_coupon(
+    tx: &mut TenantTx,
+    code: &str,
+    discount: CouponDiscount,
+    currency: Option<Currency>,
+    (from, to): (&str, &str),
+    published: bool,
+) {
+    let input = CouponInput {
+        code: code.into(),
+        discount,
+        currency,
+        min_subtotal_minor: None,
+        starts_at: Some(ts(from)),
+        ends_at: Some(ts(to)),
+        usage_limit: None,
+        per_customer_limit: None,
+        published,
+    };
+    coupons::create(tx, "u", &input).await.unwrap();
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn price_history_of_every_variant_and_list(db: PgPool) {
+    let runtime = testkit::runtime_pool(&db, 2).await;
+    let (tenant, _) = testkit::tenant(&runtime, "shop").await;
+    let (other, _) = testkit::tenant(&runtime, "other").await;
+    let product = testkit::catalog::product(&runtime, tenant, "H", 5).await;
+    let [a, b, c, d, _unpriced] = [0, 1, 2, 3, 4].map(|i| product.variants[i].id);
+    let eur = testkit::pricing::price_list(&runtime, tenant, "eu", Currency::Eur).await;
+    let czk = testkit::pricing::price_list(&runtime, tenant, "cz", Currency::Czk).await;
+    let (eur, czk) = (eur.id, czk.id);
+
+    let percent = |basis_points| CouponDiscount::Percent { basis_points };
+    let fixed = |amount_minor| CouponDiscount::Fixed { amount_minor };
+    let june = ("2026-06-10T00:00:00Z", "2026-06-11T00:00:00Z");
+    let always = ("2026-01-01T00:00:00Z", "2027-01-01T00:00:00Z");
+    let mut tx = tenant_tx(&runtime, other).await.unwrap();
+    insert_coupon(&mut tx, "OTHER90", percent(9000), None, always, true).await;
+    tx.commit().await.unwrap();
+
+    let mut tx = tenant_tx(&runtime, tenant).await.unwrap();
+    insert_coupon(&mut tx, "ALL10", percent(1000), None, june, true).await;
+    insert_coupon(
+        &mut tx,
+        "CZ300",
+        fixed(300),
+        Some(Currency::Czk),
+        june,
+        true,
+    )
+    .await;
+    insert_coupon(&mut tx, "EU50", fixed(50), Some(Currency::Eur), june, true).await;
+    insert_coupon(&mut tx, "SECRET90", percent(9000), None, always, false).await;
+
+    let spring = "2026-04-01T00:00:00Z";
+    let (window_opens, just_inside) = ("2026-05-21T00:00:00Z", "2026-05-21T00:00:01Z");
+    let (start, end) = ("2026-06-20T00:00:00Z", "2026-07-10T00:00:00Z");
+    let vat = "2026-07-20T00:00:00Z";
+    insert_price(&mut tx, czk, a, 1000, Some(1200)).await;
+    insert_price(&mut tx, eur, a, 1000, None).await;
+    insert_price(&mut tx, czk, b, 1000, None).await;
+    insert_price(&mut tx, eur, b, 1000, None).await;
+    insert_price(&mut tx, czk, c, 700, None).await;
+    insert_price(&mut tx, czk, d, 500, None).await;
+    let rows = [
+        (2, start, None, 800, "sale"),
+        (1, spring, Some(start), 1000, "base"),
+    ];
+    insert_intervals(&mut tx, czk, a, &rows).await;
+    let rows = [
+        (4, start, None, 800, "sale"),
+        (3, spring, Some(start), 1000, "base"),
+    ];
+    insert_intervals(&mut tx, eur, a, &rows).await;
+    let rows = [
+        (9, vat, None, 1010, "tax"),
+        (8, end, Some(vat), 1000, "base"),
+        (7, start, Some(end), 600, "sale"),
+        (6, window_opens, Some(start), 1000, "base"),
+        (5, spring, Some(window_opens), 100, "base"),
+    ];
+    insert_intervals(&mut tx, czk, b, &rows).await;
+    let rows = [
+        (12, start, None, 600, "sale"),
+        (11, just_inside, Some(start), 1000, "base"),
+        (10, spring, Some(just_inside), 100, "base"),
+    ];
+    insert_intervals(&mut tx, eur, b, &rows).await;
+    let rows = [(13, spring, Some(window_opens), 650, "base")];
+    insert_intervals(&mut tx, eur, c, &rows).await;
+    insert_intervals(&mut tx, czk, d, &[(14, end, None, 500, "base")]).await;
+
+    let price = |variant: Uuid, amount: i64, was: Option<i64>| {
+        json!({ "variant_id": variant, "amount_minor": amount, "compare_at_minor": was,
+                "updated_at": "2026-06-01T00:00:00Z" })
+    };
+    let interval = |id: u128, from: &str, to: Option<&str>, amount: i64, cause: &str| {
+        json!({ "id": Uuid::from_u128(id), "amount_minor": amount, "valid_from": from,
+                "valid_to": to, "cause": cause, "sale_id": null, "imported": false })
+    };
+    let reduced = |current: i64, reference: i64, percent: Option<u32>| {
+        json!({ "current_minor": current, "on_sale": true, "reduction_started_at": start,
+                "reference_minor": reference, "discount_percent": percent,
+                "claim": percent.is_some() })
+    };
+    let no_price_now = json!({ "current_minor": null, "on_sale": false,
+        "reduction_started_at": null, "reference_minor": null, "discount_percent": null,
+        "claim": false });
+    let from_before_window_with_czk_coupon = json!({ "variant_id": a, "sku": "H-1", "price_list_id": czk, "currency": "CZK",
+          "price": price(a, 1000, Some(1200)), "omnibus": reduced(800, 700, None),
+          "intervals": [interval(1, spring, Some(start), 1000, "base"),
+                        interval(2, start, None, 800, "sale")] });
+    let same_prices_with_eur_coupon = json!({ "variant_id": a, "sku": "H-1", "price_list_id": eur, "currency": "EUR",
+          "price": price(a, 1000, None), "omnibus": reduced(800, 900, Some(11)),
+          "intervals": [interval(3, spring, Some(start), 1000, "base"),
+                        interval(4, start, None, 800, "sale")] });
+    let ended_as_window_opened = json!({ "variant_id": b, "sku": "H-2", "price_list_id": czk, "currency": "CZK",
+          "price": price(b, 1000, None), "omnibus": reduced(600, 700, Some(14)),
+          "intervals": [interval(5, spring, Some(window_opens), 100, "base"),
+                        interval(6, window_opens, Some(start), 1000, "base"),
+                        interval(7, start, Some(end), 600, "sale"),
+                        interval(8, end, Some(vat), 1000, "base"),
+                        interval(9, vat, None, 1010, "tax")] });
+    let ended_just_inside_window = json!({ "variant_id": b, "sku": "H-2", "price_list_id": eur, "currency": "EUR",
+          "price": price(b, 1000, None), "omnibus": reduced(600, 100, None),
+          "intervals": [interval(10, spring, Some(just_inside), 100, "base"),
+                        interval(11, just_inside, Some(start), 1000, "base"),
+                        interval(12, start, None, 600, "sale")] });
+    let price_without_history = json!({ "variant_id": c, "sku": "H-3", "price_list_id": czk, "currency": "CZK",
+          "price": price(c, 700, None), "omnibus": no_price_now, "intervals": [] });
+    let history_without_price = json!({ "variant_id": c, "sku": "H-3", "price_list_id": eur, "currency": "EUR",
+          "price": null, "omnibus": no_price_now,
+          "intervals": [interval(13, spring, Some(window_opens), 650, "base")] });
+    let only_a_future_price = json!({ "variant_id": d, "sku": "H-4", "price_list_id": czk, "currency": "CZK",
+          "price": price(d, 500, None), "omnibus": no_price_now,
+          "intervals": [interval(14, end, None, 500, "base")] });
+    let expected = json!([
+        from_before_window_with_czk_coupon,
+        same_prices_with_eur_coupon,
+        ended_as_window_opened,
+        ended_just_inside_window,
+        price_without_history,
+        history_without_price,
+        only_a_future_price,
+    ]);
+    let at = ts("2026-06-30T00:00:00Z");
+    let all = pricing::price_history(&mut tx, product.id, None, at)
+        .await
+        .unwrap();
+    assert_eq!(serde_json::to_value(&all).unwrap(), expected);
+
+    let one_list = pricing::price_history(&mut tx, product.id, Some(eur), at)
+        .await
+        .unwrap();
+    assert_eq!(
+        serde_json::to_value(&one_list).unwrap(),
+        json!([expected[1], expected[3], expected[5]])
+    );
+    tx.commit().await.unwrap();
+
+    let mut tx = tenant_tx(&runtime, other).await.unwrap();
+    let err = pricing::price_history(&mut tx, product.id, None, at)
+        .await
+        .unwrap_err();
+    assert_eq!(err.code(), "not_found");
+}
+
+async fn prepared_statements_run(tx: &mut TenantTx) -> i64 {
+    sqlx::query_scalar(
+        "SELECT coalesce(sum(generic_plans + custom_plans), 0)::bigint FROM pg_prepared_statements",
+    )
+    .persistent(false)
+    .fetch_one(&mut **tx)
+    .await
+    .unwrap()
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn price_history_statement_count_is_constant(db: PgPool) {
+    let runtime = testkit::runtime_pool(&db, 2).await;
+    let (tenant, _) = testkit::tenant(&runtime, "shop").await;
+    let small = testkit::catalog::product(&runtime, tenant, "S", 1).await;
+    let large = testkit::catalog::product(&runtime, tenant, "L", 4).await;
+    for (i, currency) in [Currency::Czk, Currency::Eur, Currency::Pln]
+        .into_iter()
+        .enumerate()
+    {
+        let list = testkit::pricing::price_list(&runtime, tenant, &format!("l{i}"), currency).await;
+        let mut prices: Vec<(Uuid, i64)> = large.variants.iter().map(|v| (v.id, 1000)).collect();
+        if i == 0 {
+            prices.push((small.variants[0].id, 1000));
+        }
+        testkit::pricing::set_prices(&runtime, tenant, list.id, &prices).await;
+    }
+
+    let mut tx = tenant_tx(&runtime, tenant).await.unwrap();
+    let mut counts = Vec::new();
+    for (product, pairs) in [(small.id, 1), (large.id, 12)] {
+        let before = prepared_statements_run(&mut tx).await;
+        let history = pricing::price_history(&mut tx, product, None, Utc::now())
+            .await
+            .unwrap();
+        assert_eq!(history.len(), pairs);
+        counts.push(prepared_statements_run(&mut tx).await - before);
+    }
+    assert!(counts[0] > 0);
+    assert_eq!(counts[0], counts[1]);
 }

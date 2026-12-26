@@ -713,42 +713,56 @@ pub struct VariantPriceHistory {
     pub intervals: Vec<Interval>,
 }
 
-/// Published coupons' windows for the Omnibus reference (fixed ones only in `currency`).
-async fn coupon_windows(tx: &mut TenantTx, currency: Currency) -> Result<Vec<CouponWindow>, Error> {
-    Ok(sqlx::query!(
+struct PublishedCoupon {
+    kind: String,
+    value: Option<i64>,
+    currency: Option<String>,
+    min_subtotal_minor: Option<i64>,
+    from: DateTime<Utc>,
+    ends_at: Option<DateTime<Utc>>,
+}
+
+async fn published_coupons(tx: &mut TenantTx) -> Result<Vec<PublishedCoupon>, Error> {
+    Ok(sqlx::query_as!(
+        PublishedCoupon,
         "SELECT kind, value, currency, min_subtotal_minor, coalesce(starts_at, created_at) AS \"from!\",
                 ends_at
          FROM coupons WHERE published AND kind IN ('percent', 'fixed')"
     )
     .fetch_all(&mut **tx)
-    .await?
-    .into_iter()
-    .filter_map(|r| {
-        let value = r.value?;
-        // Amounts in another currency (fixed value, minimum subtotal) do not apply here.
-        if r.currency.as_deref().is_some_and(|c| c != currency.code()) {
-            return None;
-        }
-        let discount = if r.kind == "percent" {
-            UnitDiscount::Percent {
-                basis_points: u32::try_from(value).ok()?,
+    .await?)
+}
+
+/// Published coupons' windows for the Omnibus reference (fixed ones only in `currency`).
+fn coupon_windows(coupons: &[PublishedCoupon], currency: Currency) -> Vec<CouponWindow> {
+    coupons
+        .iter()
+        .filter_map(|r| {
+            let value = r.value?;
+            // Amounts in another currency (fixed value, minimum subtotal) do not apply here.
+            if r.currency.as_deref().is_some_and(|c| c != currency.code()) {
+                return None;
             }
-        } else {
-            UnitDiscount::Fixed {
-                amount_minor: value,
-            }
-        };
-        let effect = CouponEffect {
-            discount,
-            min_subtotal_minor: r.min_subtotal_minor,
-        };
-        Some(CouponWindow {
-            from: r.from,
-            to: r.ends_at,
-            effect,
+            let discount = if r.kind == "percent" {
+                UnitDiscount::Percent {
+                    basis_points: u32::try_from(value).ok()?,
+                }
+            } else {
+                UnitDiscount::Fixed {
+                    amount_minor: value,
+                }
+            };
+            let effect = CouponEffect {
+                discount,
+                min_subtotal_minor: r.min_subtotal_minor,
+            };
+            Some(CouponWindow {
+                from: r.from,
+                to: r.ends_at,
+                effect,
+            })
         })
-    })
-    .collect())
+        .collect()
 }
 
 /// A variant's selling price in one price list at one instant, with its Omnibus figures.
@@ -802,7 +816,7 @@ pub async fn shelf_prices(
     let coupons = if on_sale.is_empty() {
         Vec::new()
     } else {
-        coupon_windows(tx, currency).await?
+        coupon_windows(&published_coupons(tx).await?, currency)
     };
     Ok(current
         .into_iter()
@@ -853,44 +867,65 @@ pub async fn price_history(
     )
     .fetch_all(&mut **tx)
     .await?;
-    let mut coupons: HashMap<Currency, Vec<CouponWindow>> = HashMap::new();
+    let (variant_ids, price_list_ids): (Vec<Uuid>, Vec<Uuid>) = pairs
+        .iter()
+        .map(|p| (p.variant_id, p.price_list_id))
+        .unzip();
+    let mut histories: HashMap<(Uuid, Uuid), Vec<Interval>> = HashMap::new();
+    for r in sqlx::query!(
+        "SELECT variant_id, price_list_id, id, amount_minor, valid_from, valid_to, cause, sale_id,
+                imported
+         FROM price_intervals WHERE price_list_id = ANY($1) AND variant_id = ANY($2)
+         ORDER BY valid_from",
+        &price_list_ids,
+        &variant_ids
+    )
+    .fetch_all(&mut **tx)
+    .await?
+    {
+        histories
+            .entry((r.variant_id, r.price_list_id))
+            .or_default()
+            .push(Interval {
+                id: r.id,
+                amount_minor: r.amount_minor,
+                valid_from: r.valid_from,
+                valid_to: r.valid_to,
+                cause: Cause::parse(&r.cause),
+                sale_id: r.sale_id,
+                imported: r.imported,
+            });
+    }
+    let mut prices: HashMap<(Uuid, Uuid), VariantPrice> = sqlx::query!(
+        "SELECT price_list_id, variant_id, amount_minor, compare_at_minor, updated_at
+         FROM variant_prices WHERE price_list_id = ANY($1) AND variant_id = ANY($2)",
+        &price_list_ids,
+        &variant_ids
+    )
+    .fetch_all(&mut **tx)
+    .await?
+    .into_iter()
+    .map(|r| {
+        let price = VariantPrice {
+            variant_id: r.variant_id,
+            amount_minor: r.amount_minor,
+            compare_at_minor: r.compare_at_minor,
+            updated_at: r.updated_at,
+        };
+        ((r.variant_id, r.price_list_id), price)
+    })
+    .collect();
+    let coupons = published_coupons(tx).await?;
+    let mut windows: HashMap<Currency, Vec<CouponWindow>> = HashMap::new();
     let mut out = Vec::with_capacity(pairs.len());
     for p in pairs {
         let currency = intervals_currency(&p.currency)?;
-        // ponytail: whole history per pair; bound it to the last N months if it grows large.
-        let history: Vec<Interval> = sqlx::query!(
-            "SELECT id, amount_minor, valid_from, valid_to, cause, sale_id, imported
-             FROM price_intervals WHERE price_list_id = $1 AND variant_id = $2
-             ORDER BY valid_from",
-            p.price_list_id,
-            p.variant_id
-        )
-        .fetch_all(&mut **tx)
-        .await?
-        .into_iter()
-        .map(|r| Interval {
-            id: r.id,
-            amount_minor: r.amount_minor,
-            valid_from: r.valid_from,
-            valid_to: r.valid_to,
-            cause: Cause::parse(&r.cause),
-            sale_id: r.sale_id,
-            imported: r.imported,
-        })
-        .collect();
-        let price = sqlx::query_as!(
-            VariantPrice,
-            "SELECT variant_id, amount_minor, compare_at_minor, updated_at FROM variant_prices
-             WHERE price_list_id = $1 AND variant_id = $2",
-            p.price_list_id,
-            p.variant_id
-        )
-        .fetch_optional(&mut **tx)
-        .await?;
-        if let std::collections::hash_map::Entry::Vacant(e) = coupons.entry(currency) {
-            e.insert(coupon_windows(tx, currency).await?);
-        }
-        let windows = coupons.get(&currency).map_or(&[][..], Vec::as_slice);
+        let pair = (p.variant_id, p.price_list_id);
+        let history = histories.remove(&pair).unwrap_or_default();
+        let price = prices.remove(&pair);
+        let windows = windows
+            .entry(currency)
+            .or_insert_with(|| coupon_windows(&coupons, currency));
         out.push(VariantPriceHistory {
             variant_id: p.variant_id,
             sku: p.sku,
