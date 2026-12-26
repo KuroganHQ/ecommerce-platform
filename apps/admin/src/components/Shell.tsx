@@ -433,9 +433,12 @@ export function Shell(props: { children: JSX.Element }) {
                       {t("app.skip")}
                     </a>
                     <Show when={sidebarOpen()}>
-                      <div class="sticky top-0 hidden h-dvh w-sidebar shrink-0 md:block">
+                      <aside
+                        aria-label={t("app.menu")}
+                        class="sticky top-0 hidden h-dvh w-sidebar shrink-0 md:block"
+                      >
                         {sidebar(true)}
-                      </div>
+                      </aside>
                     </Show>
                     <Drawer
                       open={drawerOpen()}
