@@ -5,6 +5,7 @@ import {
   formatChange,
   groupEvents,
   longerRange,
+  mainCurrency,
   niceMax,
   presetRange,
   rateDigits,
@@ -216,4 +217,15 @@ describe("two rates beside each other", () => {
   it("name their change with a digit more", () => {
     expect(formatChange(0.0269 / 0.0272 - 1, "en", 1)).toBe("-1.1%");
   });
+});
+
+it("shows first the currency most orders were in, not the biggest number", () => {
+  const sales = (currency: string, orders: number, revenue_minor: number) => ({
+    currency,
+    orders,
+    revenue_minor,
+    aov_minor: 0,
+  });
+  expect(mainCurrency([sales("CZK", 4, 900_000), sales("EUR", 9, 50_000)])).toBe("EUR");
+  expect(mainCurrency([])).toBeUndefined();
 });

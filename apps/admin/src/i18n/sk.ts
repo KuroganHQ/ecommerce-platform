@@ -1503,6 +1503,8 @@ export const sk: Dictionary = {
     rounding: "Zaokrúhlenie",
   },
   app: {
+    viewShop: "Zobraziť obchod",
+    waiting: "Čaká na vás: {{count}}",
     name: "Administrácia obchodu",
     skip: "Prejsť na obsah",
     menu: "Menu",
@@ -1772,6 +1774,9 @@ export const sk: Dictionary = {
     newestOther: "Najnovšia verzia, ktorá nie je v obchode",
   },
   nav: {
+    quick: "Rýchla navigácia",
+    more: "Viac",
+    design: "Vzhľad",
     themes: "Vzhľad obchodu",
     experiments: "Experimenty",
     collections: "Kolekcie",
@@ -1838,6 +1843,7 @@ export const sk: Dictionary = {
     brand: "Názov a logo",
   },
   search: {
+    open: "Nájsť objednávku, produkt, zákazníka",
     title: "Hľadať",
     results: "Výsledky",
     pages: "Stránky",
@@ -2585,8 +2591,19 @@ export const sk: Dictionary = {
     step1: "Krok 1 z 2: nastavte si heslo",
   },
   home: {
-    lead: "Čo na vás dnes čaká.",
-    todo: "Na vybavenie",
+    greet: "Dobrý deň",
+    greetOrders: {
+      one: "Dobrý deň, na odoslanie čaká {{count}} objednávka",
+      few: "Dobrý deň, na odoslanie čakajú {{count}} objednávky",
+      other: "Dobrý deň, na odoslanie čaká {{count}} objednávok",
+    },
+    greetOther: {
+      one: "Dobrý deň, čaká na vás {{count}} vec",
+      few: "Dobrý deň, čakajú na vás {{count}} veci",
+      other: "Dobrý deň, čaká na vás {{count}} vecí",
+    },
+    greetNothing: "Dobrý deň, nič na vás nečaká",
+    todo: "Čaká na vás",
     nothing: "Nič na vás nečaká.",
     ordersToShip: {
       one: "{{count}} objednávka na odoslanie",
@@ -2594,9 +2611,9 @@ export const sk: Dictionary = {
       other: "{{count}} objednávok na odoslanie",
     },
     paymentExceptions: {
-      one: "{{count}} platobná výnimka",
-      few: "{{count}} platobné výnimky",
-      other: "{{count}} platobných výnimiek",
+      one: "{{count}} platba nesedí",
+      few: "{{count}} platby nesedia",
+      other: "{{count}} platieb nesedí",
     },
     withdrawals: {
       one: "{{count}} otvorené odstúpenie",
@@ -2612,6 +2629,16 @@ export const sk: Dictionary = {
     refundDue: "Najbližší termín vrátenia peňazí: {{date}}",
     revenueIn: "Tržby ({{currency}})",
     fullReport: "Celý prehľad",
+    ship: "Zabaliť a odoslať",
+    checkPayments: "Skontrolovať",
+    handleReturns: "Vybaviť vrátenie",
+    approveReviews: "Prečítať a schváliť",
+    more: "o {{change}} viac ako predtým",
+    less: "o {{change}} menej ako predtým",
+    same: "Rovnako ako predtým",
+    bestSellers: "Najpredávanejšie",
+    ordersIn: "Objednávky v {{currency}}",
+    pieces: "{{count}} ks",
   },
   dashboard: {
     title: "Prehľady",

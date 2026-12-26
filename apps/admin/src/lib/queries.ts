@@ -74,6 +74,15 @@ export function useMarkets() {
   }));
 }
 
+/** What waits for staff. The menu and Home read one cache; Home asks again each time it opens. */
+export function useTodo(options: { refetchOnMount?: "always" } = {}) {
+  return createQuery(() => ({
+    ...options,
+    queryKey: tenantKey("todo"),
+    queryFn: () => unwrap(api.GET("/admin/v1/todo", { params: { header: tenantHeader() } })),
+  }));
+}
+
 const POLL_MS = 3000;
 
 export function useThemeVersions() {

@@ -19,11 +19,14 @@ export function NextSteps() {
         <For each={steps.filter((s) => can(s.min))}>
           {(s, i) => (
             <li class="border-b border-border last:border-b-0">
-              <A href={s.href} class="flex h-row items-center gap-3 px-4 text-sm hover:bg-muted">
-                <span class="figures grid size-6 place-items-center rounded-full bg-subtle text-xs font-semibold text-muted-foreground">
+              <A
+                href={s.href}
+                class="flex min-h-row items-center gap-3 px-4 py-2.5 text-sm -outline-offset-3 hover:bg-subtle sm:px-5"
+              >
+                <span class="figures grid size-7 shrink-0 place-items-center rounded-full bg-accent-50 text-xs font-bold text-accent-700">
                   {i() + 1}
                 </span>
-                <span class="text-accent-700">{s.label()}</span>
+                <span class="font-semibold text-heading">{s.label()}</span>
               </A>
             </li>
           )}
