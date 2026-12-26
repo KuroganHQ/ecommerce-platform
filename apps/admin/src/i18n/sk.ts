@@ -1614,6 +1614,19 @@ export const sk: Dictionary = {
       upload: "Nahraný súbor",
       reset: "Návrat k základnému vzhľadu",
       ai: "Úprava pomocou AI",
+      preset: "Iná téma",
+    },
+    presets: {
+      title: "Vybrať inú tému",
+      lead: "Texty, produkty, obrázky a menu zostanú, aj farby a písma, ktoré ste si nastavili sami.",
+      current: "Vaša téma",
+      try: "Vyskúšať s mojimi produktmi",
+      tryNamed: "{{ name }}: vyskúšať s mojimi produktmi",
+      back: "Vrátiť sa k predošlej téme",
+      quoted: "„{{ text }}“",
+      leftEdits:
+        "V tejto téme sa neukážu úpravy: {{ edits }}. Vrátia sa, keď sa vrátite k predošlej téme.",
+      leftLook: "Tieto vaše farby by sa v nej zle čítali, preto použije svoje: {{ values }}.",
     },
     stepStatuses: { passed: "Prešlo", failed: "Neprešlo", skipped: "Nebolo treba" },
     ai: {
@@ -2224,6 +2237,8 @@ export const sk: Dictionary = {
     base_not_validated: "Základom tejto zmeny môže byť len revízia, ktorá prešla kontrolami.",
     builds_in_progress: "Ešte bežia tri zostavenia vzhľadu. Počkajte, kým jedno dobehne.",
     default_source_missing: "Predvolený vzhľad zatiaľ nie je k dispozícii.",
+    no_presets: "Váš vzhľad je starší ako výber tém. Najprv vráťte základný vzhľad.",
+    preset_in_use: "Túto tému už váš obchod používa.",
     not_publishable: "Zverejniť možno len revízie, ktoré prešli všetkými kontrolami.",
     not_built: "Táto revízia nemá zostavenie na náhľad.",
     no_domain: "Obchod nemá overenú doménu na náhľad.",
