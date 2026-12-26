@@ -73,21 +73,22 @@ sqlx-prepare: ## Refresh .sqlx/ (offline query data) after SQL changes; needs `m
 
 test: test-rust test-ts ## Rust + TS tests (Rust needs Docker and the stripe-mock of `make dev-infra`)
 
+TEST_CRATES ?= --workspace
 test-rust:
-	cargo nextest run --workspace --locked --no-run
+	cargo nextest run $(TEST_CRATES) --locked --no-run
 	STRIPE_MOCK_URL="http://localhost:$(STRIPE_MOCK_PORT)" \
-	scripts/with-test-db.sh cargo nextest run --workspace --locked $(NEXTEST_ARGS)
-	cargo test --workspace --locked --doc
+	scripts/with-test-db.sh cargo nextest run $(TEST_CRATES) --locked $(NEXTEST_ARGS)
+	cargo test $(TEST_CRATES) --locked --doc
 
 test-ts:
 	pnpm test
 
 test-search: ## Search integration tests + cs/sk relevance fixtures against Meilisearch (needs `make dev-infra`)
-	cargo nextest run --workspace --locked --no-run
+	cargo nextest run $(TEST_CRATES) --locked --no-run
 	MEILI_URL="http://localhost:$(MEILI_PORT)" \
 	MEILI_ADMIN_KEY="$(MEILI_ADMIN_KEY)" MEILI_SEARCH_KEY="$(MEILI_SEARCH_KEY)" \
-	scripts/with-test-db.sh cargo nextest run --workspace --locked --run-ignored only
-	cargo test --workspace --locked --doc -- --ignored
+	scripts/with-test-db.sh cargo nextest run $(TEST_CRATES) --locked --run-ignored only
+	cargo test $(TEST_CRATES) --locked --doc -- --ignored
 
 lint: ## rustfmt check, clippy, Biome, TS typecheck
 	cargo fmt --all --check

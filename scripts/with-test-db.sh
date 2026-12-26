@@ -24,6 +24,6 @@ done
 
 docker exec "$id" psql -q -U postgres -c 'ALTER DATABASE template1 OWNER TO app_owner'
 server="postgres://app_owner:test@$(docker port "$id" 5432/tcp | head -n 1)"
-DATABASE_URL="$server/template1" cargo run --quiet --locked -p api -- migrate
+DATABASE_URL="$server/template1" cargo run --quiet --locked -p testkit --example migrate
 
 DATABASE_URL="$server/app_test" "$@"
