@@ -11,5 +11,3 @@ export function usePresence() {
   };
   return Object.assign(presence, { moveOn });
 }
-
-export type Presence = ReturnType<typeof usePresence>;

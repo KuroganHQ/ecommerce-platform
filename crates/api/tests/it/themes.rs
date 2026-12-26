@@ -607,7 +607,7 @@ async fn a_request_carries_up_to_three_pictures_of_its_own_shop(db: PgPool) {
     );
     let (st, run, _) = ask(json!([mine, mine, mine])).send(&c.s).await;
     assert_eq!(st, StatusCode::ACCEPTED, "{run}");
-    assert_eq!(run["pictures"], json!(["shop.png", "shop.png", "shop.png"]));
+    assert_eq!(run["pictures"], json!([mine, mine, mine]));
 
     let (_, library, _) = Call::get("/admin/v1/assets")
         .token(&c.owner)

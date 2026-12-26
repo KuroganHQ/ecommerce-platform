@@ -1,5 +1,3 @@
-import { Alert, Button, Icon, linkClass } from "@platform/ui";
-import { A } from "@solidjs/router";
 import { createMutation, createQuery, useQueryClient } from "@tanstack/solid-query";
 import { createMemo, createSignal, For, type JSX, Show } from "solid-js";
 import { contentLocales, languageInText, languageName, t } from "../../i18n/index.ts";
@@ -74,6 +72,18 @@ function obstacle(
   return undefined;
 }
 
+export interface DirectGroup {
+  id: string;
+  at: string;
+  wishes: string[];
+  change?: DirectChange;
+  stage: "proposed" | "live" | "undone" | "dropped" | "joined" | "asToday";
+  before: { look: TokenGroups; home?: Home };
+  made?: Schemas["PublishedChange"];
+}
+
+const LEFT = new Set<DirectGroup["stage"]>(["dropped", "joined"]);
+
 export function useDirectChange() {
   const qc = useQueryClient();
   const look = useLook();
@@ -81,107 +91,108 @@ export function useDirectChange() {
     queryKey: tenantKey("home"),
     queryFn: () => unwrap(api.GET("/admin/v1/home", { params: { header: tenantHeader() } })),
   }));
-  const [change, setChange] = createSignal<DirectChange>();
-  const [wishes, setWishes] = createSignal<string[]>([]);
-  const [stage, setStage] = createSignal<"proposed" | "live" | "undone">("proposed");
-  const [made, setMade] = createSignal<Schemas["PublishedChange"]>();
+  const [groups, setGroups] = createSignal<readonly DirectGroup[]>([]);
   const [reload, setReload] = createSignal<Record<never, never>>();
   const [error, setError] = createSignal<unknown>();
   const presence = usePresence();
+  const last = () => groups().findLast((group) => group.change && !LEFT.has(group.stage));
+  const proposed = createMemo(() => {
+    const group = last();
+    return group?.stage === "proposed" && group.change
+      ? { ...group, change: group.change }
+      : undefined;
+  });
+  const patch = (id: string, next: Partial<DirectGroup>) =>
+    setGroups((all) => all.map((g) => (g.id === id ? { ...g, ...next } : g)));
+  const saved = createMemo(() => tokenGroups(look.data?.tokens));
   const refresh = () => {
-    const stale = ["look", "look-versions", "home", "home-versions", "theme-revision"];
+    const stale = ["look", "look-versions", "home", "home-versions", "theme-revision", "ai-usage"];
     return Promise.all(stale.map((key) => qc.invalidateQueries({ queryKey: tenantKey(key) })));
   };
-
-  const waiting = () => (stage() === "proposed" ? change() : undefined);
-  const forget = () => {
-    setChange(undefined);
-    setStage("proposed");
-    setMade(undefined);
-    setError(undefined);
-  };
-  const drop = () => {
-    presence.moveOn();
-    forget();
-  };
-
-  const ask = async (wish: string): Promise<Answer | undefined> => {
-    const here = presence();
-    const goesOnFrom = waiting();
-    const said = await unwrap(
-      api.POST("/admin/v1/themes/ai-wishes", {
-        params: { header: tenantHeader() },
-        body: { wish, waiting: goesOnFrom },
-      }),
-    ).catch((e: unknown) => {
-      if (!here()) return undefined;
-      if (!shopChanged(e)) throw e;
-      setWishes((before) => [...before, wish]);
-      setError(() => e);
-      return undefined;
-    });
-    if (!said || !here()) return undefined;
-    if (said.answer !== "needs_edit") await refresh();
-    if (!here()) return undefined;
-    if (said.answer === "changes") {
-      const { answer: _, ...next } = said;
-      setWishes((before) => (goesOnFrom ? [...before, wish] : [wish]));
-      setMade(undefined);
-      setError(undefined);
-      setChange(next);
-      setStage("proposed");
-      if (goesOnFrom) setReload({});
-    }
-    if (said.answer === "as_today") forget();
-    return said.answer;
-  };
-
   const settled = async () => {
     await refresh();
     setReload({});
   };
+
+  const ask = async (wish: string): Promise<Answer | undefined> => {
+    const here = presence();
+    const at = new Date().toISOString();
+    const waiting = proposed();
+    const said = await unwrap(
+      api.POST("/admin/v1/themes/ai-wishes", {
+        params: { header: tenantHeader() },
+        body: { wish, waiting: waiting?.change },
+      }),
+    ).catch((e: unknown) => {
+      if (!here()) return undefined;
+      if (!waiting || !shopChanged(e)) throw e;
+      patch(waiting.id, { wishes: [...waiting.wishes, wish] });
+      setError(() => e);
+      return undefined;
+    });
+    if (!said || !here()) return undefined;
+    if (said.answer === "needs_edit") return said.answer;
+    await refresh();
+    if (!here()) return undefined;
+    setError(undefined);
+    const { answer, ...sorted } = said;
+    const change = "made_for" in sorted ? sorted : undefined;
+    if (waiting && answer !== "no_change") {
+      const wishes = [...waiting.wishes, wish];
+      patch(waiting.id, { wishes, change, stage: change ? "proposed" : "asToday" });
+      setReload({});
+    } else
+      setGroups((all) => [
+        ...all,
+        {
+          id: crypto.randomUUID(),
+          at,
+          wishes: [wish],
+          change,
+          stage: "proposed",
+          before: { look: saved(), home: home.data },
+        },
+      ]);
+    return answer;
+  };
+
+  const act = () => {
+    presence.moveOn();
+    setError(undefined);
+    return { here: presence() };
+  };
+  const fail = (e: unknown, _: unknown, context: ReturnType<typeof act> | undefined) => {
+    if (context?.here()) setError(() => e);
+  };
   const publish = createMutation(() => ({
-    mutationFn: (body: DirectChange) =>
+    mutationFn: (group: { id: string; change: DirectChange }) =>
       unwrap(
-        api.POST("/admin/v1/themes/direct-changes", { params: { header: tenantHeader() }, body }),
-      ),
-    onMutate: () => {
-      presence.moveOn();
-      setError(undefined);
-    },
-    onSuccess: (now: Schemas["PublishedChange"]) => {
-      setMade(now);
-      setStage("live");
-    },
-    onError: (e: unknown) => setError(() => e),
-    onSettled: settled,
-  }));
-  const undo = createMutation(() => ({
-    mutationFn: (body: Schemas["PublishedChange"]) =>
-      unwrap(
-        api.POST("/admin/v1/themes/direct-changes/undo", {
+        api.POST("/admin/v1/themes/direct-changes", {
           params: { header: tenantHeader() },
-          body,
+          body: group.change,
         }),
       ),
-    onMutate: () => {
-      presence.moveOn();
-      setError(undefined);
-    },
-    onSuccess: () => {
-      setMade(undefined);
-      setStage("undone");
-    },
-    onError: (e: unknown) => setError(() => e),
+    onMutate: act,
+    onSuccess: (made: Schemas["PublishedChange"], { id }) => patch(id, { made, stage: "live" }),
+    onError: fail,
     onSettled: settled,
   }));
 
-  const saved = createMemo(() => tokenGroups(look.data?.tokens));
-  const before = createMemo<{ look: TokenGroups; home?: Home }>(
-    (seen) => (stage() === "proposed" ? { look: saved(), home: home.data } : seen),
-    { look: saved() },
-  );
-  const language = () => waiting()?.texts[0]?.locale;
+  const undo = createMutation(() => ({
+    mutationFn: ({ made }: { id: string; made: Schemas["PublishedChange"] }) =>
+      unwrap(
+        api.POST("/admin/v1/themes/direct-changes/undo", {
+          params: { header: tenantHeader() },
+          body: made,
+        }),
+      ),
+    onMutate: act,
+    onSuccess: (_: unknown, { id }) => patch(id, { stage: "undone" }),
+    onError: fail,
+    onSettled: settled,
+  }));
+
+  const language = () => proposed()?.change.texts[0]?.locale;
   const link = createQuery(() => {
     const locale = language();
     if (!locale) return previewLinkQuery(look.data?.revision_id);
@@ -205,42 +216,69 @@ export function useDirectChange() {
       staleTime: 50 * 60_000,
     };
   });
+  const published = () => {
+    const group = last();
+    return group?.stage === "live" && group.made ? { id: group.id, made: group.made } : undefined;
+  };
   return {
-    change,
-    stage,
-    look,
-    home,
-    error,
-    before,
-    wish: () => wishes().join("\n"),
+    groups,
+    last,
+    proposed,
+    canUndo: () => Boolean(published()),
+    failure: () => {
+      const e = error();
+      if (!e || (shopChanged(e) && proposed())) return undefined;
+      return shopChanged(e) ? t("themes.direct.overtaken") : refusal(e);
+    },
     busy: () => publish.isPending || undo.isPending,
     publishing: () => publish.isPending,
     undoing: () => undo.isPending,
     presence,
     ask,
     publish: () => {
-      const body = waiting();
-      if (body) publish.mutate(body);
+      const group = proposed();
+      if (group) publish.mutate(group);
     },
     undo: () => {
-      const body = made();
-      if (body) undo.mutate(body);
+      const group = published();
+      if (group) undo.mutate(group);
     },
-    canUndo: () => Boolean(made()),
-    drop,
+    drop: (stage: "dropped" | "joined") => {
+      const group = proposed();
+      if (!group) return;
+      patch(group.id, { stage });
+      setError(undefined);
+      setReload({});
+    },
+    take: () => {
+      const group = proposed();
+      presence.moveOn();
+      setGroups((all) => all.filter((g) => g.id !== group?.id));
+      setError(undefined);
+      return group?.wishes ?? [];
+    },
+    clear: () => {
+      presence.moveOn();
+      setGroups([]);
+      setError(undefined);
+    },
     obstacle: createMemo(() =>
-      waiting() && shopChanged(error()) ? outdated() : obstacle(waiting(), look.data, home.data),
+      proposed() && shopChanged(error())
+        ? outdated()
+        : obstacle(proposed()?.change, look.data, home.data),
     ),
-    preview: () => {
-      const now = waiting();
+    url: () => link.data?.url,
+    hasTexts: () => Boolean(language()),
+    preview: (today: boolean) => {
+      const change = today ? undefined : proposed()?.change;
       return {
-        url: link.data?.url,
-        tokens: withChanges(saved(), now ? lookOf(now) : {}),
-        texts: shownTexts(now?.texts ?? []),
+        tokens: withChanges(saved(), change ? lookOf(change) : {}),
+        texts: shownTexts(change?.texts ?? []),
         marketLocale: language(),
         reload: reload(),
       };
     },
+    show: () => setReload({}),
   };
 }
 
@@ -274,12 +312,12 @@ function Value(props: { of: string; value: string }) {
   );
 }
 
-function Changes(props: { direct: Direct; change: DirectChange }) {
+export function Changes(props: { group: DirectGroup; change: DirectChange }) {
   const now = (key: string) => {
     const [group = "colors", name = ""] = key.split(".");
-    return props.direct.before().look[group as "colors"][name] ?? "";
+    return props.group.before.look[group as "colors"][name] ?? "";
   };
-  const home = () => props.direct.before().home;
+  const home = () => props.group.before.home;
   const place = (text: HomeText) => {
     const section = home()?.sections.find((s) => s.id === text.section);
     const name = section ? nameOf(sectionForm(section), contentLocales()) : t("homePage.hero");
@@ -326,109 +364,5 @@ function Changes(props: { direct: Direct; change: DirectChange }) {
         )}
       </For>
     </ul>
-  );
-}
-
-export function DirectAnswer(props: {
-  direct: Direct;
-  change: DirectChange;
-  onFull?: () => void;
-  onAgain: () => void;
-  starting: boolean;
-}) {
-  const d = props.direct;
-  const failure = () => {
-    const e = d.error();
-    if (!e || (shopChanged(e) && d.stage() === "proposed")) return undefined;
-    return shopChanged(e) ? t("themes.direct.overtaken") : refusal(e);
-  };
-  const full = (main: boolean) => (
-    <Show when={props.onFull}>
-      {(start) => (
-        <Button
-          variant={main ? "confirm" : "default"}
-          category={main ? "primary" : "tertiary"}
-          loading={props.starting}
-          disabled={d.busy()}
-          onClick={() => start()()}
-        >
-          {t("themes.direct.full")}
-        </Button>
-      )}
-    </Show>
-  );
-  return (
-    <div class="flex flex-col gap-3">
-      <p role="status" class="text-sm">
-        <Show when={d.stage() === "live"} fallback={t(`themes.direct.${d.stage()}`)}>
-          <span class="inline-flex items-start gap-1.5 text-success-700">
-            <Icon name="check-circle" class="mt-0.5 text-success-600" />
-            {t("themes.direct.live")}
-          </span>
-        </Show>
-      </p>
-      <Show when={d.stage() !== "undone"}>
-        <Changes direct={d} change={props.change} />
-      </Show>
-      <Show when={failure()}>{(text) => <Alert tone="error">{text()}</Alert>}</Show>
-      <Show when={d.stage() === "proposed"}>
-        <Show
-          when={d.obstacle()}
-          fallback={
-            <div class="flex flex-wrap gap-2">
-              <Button
-                variant="confirm"
-                loading={d.publishing()}
-                disabled={props.starting}
-                onClick={d.publish}
-              >
-                {t("themes.direct.publish")}
-              </Button>
-              {full(false)}
-              <Button category="tertiary" disabled={d.busy() || props.starting} onClick={d.drop}>
-                {t("themes.ai.discard")}
-              </Button>
-            </div>
-          }
-        >
-          {(o) => (
-            <>
-              <Alert tone="warning" live>
-                {o().text}{" "}
-                <Show when={o().href}>
-                  {(href) => (
-                    <A href={href()} class={linkClass}>
-                      {o().label}
-                    </A>
-                  )}
-                </Show>
-              </Alert>
-              <div class="flex flex-wrap gap-2">
-                <Show
-                  when={!o().again}
-                  fallback={
-                    <Button variant="confirm" disabled={props.starting} onClick={props.onAgain}>
-                      {t("themes.direct.again")}
-                    </Button>
-                  }
-                >
-                  {full(!o().href)}
-                </Show>
-                <Button category="tertiary" disabled={props.starting} onClick={d.drop}>
-                  {t("themes.ai.discard")}
-                </Button>
-              </div>
-            </>
-          )}
-        </Show>
-      </Show>
-      <Show when={d.stage() === "live" && d.canUndo()}>
-        <div>
-          <Button icon="undo" loading={d.undoing()} onClick={d.undo}>
-            {t("themes.direct.undo")}
-          </Button>
-        </div>
-      </Show>
-    </div>
   );
 }

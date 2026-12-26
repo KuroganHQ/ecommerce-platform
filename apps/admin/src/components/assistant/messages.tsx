@@ -32,11 +32,12 @@ export function Sent(props: { text: string }) {
 
 function PageLink(props: { path: string; asked?: string }) {
   const page = () => locate(props.path).page;
+  const asksForDesign = () => page()?.chatPage === "theme" && Boolean(props.asked);
   return (
     <A
-      href={props.path}
+      href={asksForDesign() ? "/themes/edit" : props.path}
       class={buttonClass({ size: "small" })}
-      onClick={() => page()?.chatPage === "theme" && setDesignRequest(props.asked)}
+      onClick={() => asksForDesign() && setDesignRequest(props.asked)}
     >
       <Show when={page()} fallback={props.path}>
         {(p) => t(p().label)}
