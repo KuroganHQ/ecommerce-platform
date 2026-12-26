@@ -338,7 +338,19 @@ async function open(page: Page, { role = "owner", lang = "en", at = "/orders/o1"
     if (path === "/orders")
       return ok({
         next_cursor: null,
-        items: orders.map((o) => ({ ...view(o).order, customer_name: "Jana Nováková" })),
+        items: orders.map((o) => {
+          const { order } = view(o);
+          return {
+            ...order,
+            payment_status: order.payment.status,
+            payment_method: order.payment.method,
+            carrier: order.shipping.carrier,
+            customer_name: "Jana Nováková",
+            item_count: o.items.length,
+            line_count: o.items.length,
+            pictures: o.items.map(() => null),
+          };
+        }),
       });
     if (!order) return ok({ items: [], next_cursor: null });
     if (!action) {
@@ -587,8 +599,8 @@ test("a waiting change asks for no payment while the provider is asked about it"
   await follow(page, "/orders/o1");
   await expect(banner(page)).toContainText("+ 1 × Cap, Blue");
   await expect(banner(page)).not.toContainText("The customer has to pay");
-  const header = page.getByRole("main").locator("header");
-  await expect(header).toContainText(/time to pay is over.*until Jan 1, 2027/);
+  const journey = page.getByRole("region", { name: "Where the order is" });
+  await expect(journey).toContainText(/time to pay is over.*until Jan 1, 2027/);
 });
 
 test("a waiting change says what it is, until when, and what it holds up; dropping asks once", async ({

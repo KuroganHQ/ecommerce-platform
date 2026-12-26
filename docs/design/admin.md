@@ -20,6 +20,18 @@ approve, a DNS record to add. No is `warning`. A return is yellow
 only once its goods or a proof of dispatch are here (`returnTone`); until then the customer is on turn. The same yellow counts the waiting work in the menu and
 frames the to-do block on Home.
 
+## Where an order is
+
+`lib/order-journey.ts` holds one table of the states of an order: which of the four steps is in progress and who is
+on turn. `Journey` (list rows) and `JourneyPanel` (order page) in `components/order/Journey.tsx` draw it, with one
+sentence that says the same without colour. Never show the order, payment and parcel status as separate badges.
+
+- The steps follow the order: "paid" first, or "accepted" first and "paid" last with cash on delivery; "ready" and
+  "picked up" with personal pickup.
+- Yellow is the merchant's turn, blue waits for somebody else, green is done, red is a problem.
+- A cancelled, returned or refunded order, an open return, a payment problem and an erased customer have no steps, only
+  sentences, the most urgent first. A new state is one row of the table and one text in `journey.said`.
+
 ## Bringing the old look back
 
 `packages/config/tailwind/theme-pajamas.css` keeps the previous colours, fonts, type and sizes. Change
@@ -116,8 +128,9 @@ sortable headers, Popover, removable Token/Label, Combobox, tier badge. Add them
    that stays at the bottom of the view.
 
 **Detail page** (reference: `pages/OrderDetail.tsx`)
-1. `PageHeader`: the title names the record, `description` starts with the state badges,
-   `actions` holds the one `confirm` button for the next step and a "More actions" `Menu`.
+1. `PageHeader`: the title names the record, `actions` holds a "More actions" `Menu`. Below it the state
+   and the one `confirm` button for the next step, in words (`JourneyPanel` with `NextStep`). A record
+   without steps starts its `description` with the state badges and has the button beside the menu.
 2. `div.grid.gap-4.@4xl:grid-cols-[minmax(0,1fr)_20rem]`: main column of `Card`s
    (tables `padding="none"`), right `<aside>` of attribute cards (contact, addresses, meta).
    The aside spans both rows, so on a phone it stands between the cards and the timeline.

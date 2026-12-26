@@ -2,10 +2,7 @@ import type { Tone } from "@platform/ui";
 import type { TextKey } from "../i18n/index.ts";
 import { ApiError, type Schemas } from "./api.ts";
 
-type Facts = Pick<
-  Schemas["OrderSummary"],
-  "status" | "payment_status" | "fulfillment_status" | "payment_method"
->;
+type Facts = Pick<Schemas["OrderSummary"], "status" | "payment_status" | "payment_method">;
 
 const paymentTones: Record<Schemas["PaymentStatus"], Tone> = {
   unpaid: "warning",
@@ -17,7 +14,7 @@ const paymentTones: Record<Schemas["PaymentStatus"], Tone> = {
   expired: "neutral",
 };
 
-export function paymentState(o: Omit<Facts, "fulfillment_status">): {
+export function paymentState(o: Facts): {
   key: Schemas["PaymentStatus"] | "on_delivery";
   tone: Tone;
 } {
@@ -40,50 +37,14 @@ export function waitsFor({
   return status === "pending" && expires_at ? ["orders.payUntil", expires_at] : undefined;
 }
 
-export type ShippingKey =
-  | "waiting"
-  | "to_ship"
-  | "nothing"
-  | "preparing"
-  | "label_created"
-  | "shipped"
-  | "delivered"
-  | "returned"
-  | "cancelled";
-
-const shippingTones: Record<ShippingKey, Tone> = {
-  waiting: "neutral",
-  to_ship: "turn",
-  nothing: "neutral",
-  preparing: "info",
-  label_created: "info",
-  shipped: "info",
-  delivered: "success",
-  returned: "neutral",
-  cancelled: "neutral",
-};
-
-export function shippingState(o: Omit<Facts, "payment_method">): { key: ShippingKey; tone: Tone } {
-  const key = (): ShippingKey => {
-    if (o.status === "pending") return "waiting";
-    if (o.status !== "confirmed" && o.status !== "processing") return o.status;
-    if (o.payment_status === "refunded") return "nothing";
-    if (o.fulfillment_status === "label_created") return "label_created";
-    return o.status === "confirmed" ? "to_ship" : "preparing";
-  };
-  return { key: key(), tone: shippingTones[key()] };
-}
-
 const parcelSteps = ["create_label", "ship", "deliver", "start_processing"] as const;
 export type CashStep = "collect" | "remit";
-export type OrderStep =
-  | (typeof parcelSteps)[number]
-  | CashStep
-  | "cod_deliver"
-  | "cancel_label"
-  | "returned_to_sender"
-  | "refund"
-  | "cancel";
+export type MainStep = (typeof parcelSteps)[number] | CashStep | "refund";
+export type OrderStep = MainStep | "cod_deliver" | "cancel_label" | "returned_to_sender" | "cancel";
+
+export const owesMoney = (status: Schemas["OrderStatus"], payment: Schemas["PaymentStatus"]) =>
+  (payment === "paid" && (status === "returned" || status === "cancelled")) ||
+  (payment === "partially_refunded" && status === "cancelled");
 
 export function orderSteps(
   data: {
@@ -91,9 +52,11 @@ export function orderSteps(
     actions: Schemas["OrderActions"];
     attempts: readonly Schemas["Attempt"][];
     withdrawals: readonly (Returned & { id: string })[];
+    refunds: readonly Pick<Schemas["RefundView"], "status">[];
+    exception_money?: Schemas["ExceptionMoney"] | null;
   },
   admin: boolean,
-): { returning?: string; next?: OrderStep; cash?: CashStep; more: Exclude<OrderStep, CashStep>[] } {
+): { returning?: string; next?: MainStep; cash?: CashStep; more: Exclude<OrderStep, CashStep>[] } {
   const { actions, order } = data;
   const returning = data.withdrawals.find(
     (w) => w.status === "open" && withdrawalSteps(w, admin).next,
@@ -109,13 +72,19 @@ export function orderSteps(
   })();
   const cashDue = order.status === "shipped" || order.status === "delivered" ? cash : undefined;
   const settled = returning !== undefined || order.payment.status === "refunded";
-  const next = settled ? undefined : (parcel[0] ?? cashDue);
+  const refundDue =
+    admin &&
+    actions.refund &&
+    owesMoney(order.status, order.payment.status) &&
+    !data.exception_money &&
+    data.refunds.every((refund) => refund.status === "succeeded");
+  const next = settled ? undefined : (parcel[0] ?? cashDue ?? (refundDue ? "refund" : undefined));
   const onTheWay = ["confirmed", "processing", "shipped"].includes(order.status);
   const more: Exclude<OrderStep, CashStep>[] = parcel.filter((step) => step !== next);
   if (actions.cancel_label) more.push("cancel_label");
   if (cod?.cod_status === "pending" && onTheWay && !actions.deliver) more.push("cod_deliver");
   if (admin && actions.returned_to_sender) more.push("returned_to_sender");
-  if (admin && actions.refund) more.push("refund");
+  if (admin && actions.refund && next !== "refund") more.push("refund");
   if (admin && actions.cancel) more.push("cancel");
   return { returning, next, cash: cash === next ? undefined : cash, more };
 }
@@ -147,17 +116,6 @@ export const daysLate = (iso: string, now = new Date()) => Math.max(0, -daysLeft
 
 export const returnTone = (facts: { overdue: boolean; to_refund: boolean }): Tone =>
   facts.overdue ? "error" : facts.to_refund ? "turn" : "neutral";
-
-export function openReturn(
-  order: Pick<Schemas["AdminOrderSummary"], "open_return" | "return_to_refund" | "return_due_at">,
-  now = new Date(),
-): { key: "open"; tone: Tone } | { key: "late"; days: number; tone: Tone } | undefined {
-  if (!order.open_return) return undefined;
-  const { return_due_at: due, return_to_refund: to_refund } = order;
-  const overdue = Boolean(due && new Date(due) < now);
-  const tone = returnTone({ overdue, to_refund });
-  return due && overdue ? { key: "late", days: daysLate(due, now), tone } : { key: "open", tone };
-}
 
 export function archivedLines(lines: unknown): { name: string; quantity: number }[] {
   if (!Array.isArray(lines)) return [];

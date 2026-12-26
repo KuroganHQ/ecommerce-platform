@@ -1108,6 +1108,15 @@ pub struct AdminOrderSummary {
     pub customer_name: Option<String>,
     /// Pieces, not lines.
     pub item_count: i64,
+    pub line_count: i64,
+    /// Public-bucket keys of small pictures, one for each of its first three lines; `null` for a
+    /// line without one.
+    pub pictures: Vec<Option<String>>,
+    pub carrier: Carrier,
+    /// Added goods wait for the customer's payment; nothing can be sent until then.
+    pub change_waits: bool,
+    /// A refund the card processor has not confirmed yet.
+    pub refund_on_its_way: bool,
     /// A withdrawal of it is not settled yet.
     pub open_return: bool,
     /// The goods of such a withdrawal, or a proof of dispatch, are here: the merchant refunds now.
@@ -1142,32 +1151,56 @@ pub async fn admin_list(
                 (SELECT a.name FROM order_addresses a WHERE a.order_id = o.id
                  ORDER BY a.kind LIMIT 1) AS customer_name,
                 (SELECT coalesce(sum(l.quantity), 0) FROM order_lines l
-                 WHERE l.order_id = o.id) AS \"item_count!\"
+                 WHERE l.order_id = o.id) AS \"item_count!\",
+                (SELECT count(*) FROM order_lines l WHERE l.order_id = o.id) AS \"line_count!\",
+                ARRAY(SELECT l.id FROM order_lines l WHERE l.order_id = o.id
+                      ORDER BY l.position LIMIT 3) AS \"first_lines!\",
+                o.shipping_method_snapshot->>'carrier' AS \"carrier!\",
+                EXISTS (SELECT FROM order_edits e
+                        WHERE e.order_id = o.id AND e.status = 'waiting') AS \"change_waits!\",
+                EXISTS (SELECT FROM refunds r
+                        WHERE r.order_id = o.id AND r.status = 'pending')
+                    AS \"refund_on_its_way!\"
          FROM orders o WHERE o.id = ANY($1)",
         &ids
     )
     .fetch_all(&mut **tx)
     .await?
     .into_iter()
-    .map(|r| (r.id, (r.customer_name, r.item_count)))
+    .map(|r| (r.id, r))
     .collect();
+    let shown: Vec<Uuid> = facts.values().flat_map(|f| f.first_lines.clone()).collect();
+    let mut pictures: HashMap<Uuid, Option<String>> = line_products(tx, &shown)
+        .await?
+        .into_iter()
+        .map(|line| (line.order_line_id, line.image))
+        .collect();
     let items = page
         .items
         .into_iter()
         .map(|order| {
-            let (customer_name, item_count) = facts.remove(&order.id).unwrap_or_default();
+            let f = facts.remove(&order.id).ok_or(Error::NotFound)?;
             let of_order = || returns.iter().filter(|r| r.order_id == order.id);
-            AdminOrderSummary {
-                customer_name,
-                item_count,
+            Ok(AdminOrderSummary {
+                customer_name: f.customer_name,
+                item_count: f.item_count,
+                line_count: f.line_count,
+                pictures: f
+                    .first_lines
+                    .iter()
+                    .map(|line| pictures.remove(line).flatten())
+                    .collect(),
+                carrier: Carrier::parse(&f.carrier)?,
+                change_waits: f.change_waits,
+                refund_on_its_way: f.refund_on_its_way,
                 open_return: of_order().next().is_some(),
                 return_to_refund: of_order().any(|r| r.to_refund),
                 return_due_at: of_order().filter_map(|r| r.refund_due_at).min(),
                 exception_money: money.remove(&order.id),
                 order,
-            }
+            })
         })
-        .collect();
+        .collect::<Result<_, Error>>()?;
     Ok((items, page.next_cursor))
 }
 

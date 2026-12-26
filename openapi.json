@@ -29279,10 +29279,22 @@
             "type": "object",
             "required": [
               "item_count",
+              "line_count",
+              "pictures",
+              "carrier",
+              "change_waits",
+              "refund_on_its_way",
               "open_return",
               "return_to_refund"
             ],
             "properties": {
+              "carrier": {
+                "$ref": "#/components/schemas/Carrier"
+              },
+              "change_waits": {
+                "type": "boolean",
+                "description": "Added goods wait for the customer's payment; nothing can be sent until then."
+              },
               "customer_name": {
                 "type": [
                   "string",
@@ -29306,9 +29318,27 @@
                 "format": "int64",
                 "description": "Pieces, not lines."
               },
+              "line_count": {
+                "type": "integer",
+                "format": "int64"
+              },
               "open_return": {
                 "type": "boolean",
                 "description": "A withdrawal of it is not settled yet."
+              },
+              "pictures": {
+                "type": "array",
+                "items": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "description": "Public-bucket keys of small pictures, one for each of its first three lines; `null` for a\nline without one."
+              },
+              "refund_on_its_way": {
+                "type": "boolean",
+                "description": "A refund the card processor has not confirmed yet."
               },
               "return_due_at": {
                 "type": [

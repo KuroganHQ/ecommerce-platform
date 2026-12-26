@@ -320,7 +320,7 @@ impl Ctx {
                      payment_method)
                  SELECT '{tenant}', 1000 + row_number() OVER (), '{market}', id, 'many@example.test',
                      'cs', 'CZK', 'confirmed', 'paid', 'unfulfilled', 'CZ', true, 100, 0, 0, 0, 0,
-                     0, 100, '[]', '{{}}', 'cod'
+                     0, 100, '[]', jsonb_build_object('carrier', 'ppl'), 'cod'
                  FROM c",
                 tenant = self.shop.tenant,
                 market = self.shop.cz,
@@ -515,4 +515,83 @@ async fn an_export_is_refused_rather_than_cut(db: PgPool) {
         .await
         .len();
     assert_eq!(rows, 50_000);
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_row_of_the_list_shows_the_goods_the_carrier_and_what_the_order_waits_for(db: PgPool) {
+    let c = setup(db).await;
+    let shipped_by = |carrier: &str, number: i32| {
+        format!(
+            "number = {number}, payment_method = 'fake', payment_status = 'paid',
+             shipping_method_snapshot = jsonb_build_object('carrier', '{carrier}')"
+        )
+    };
+    let shop = &c.shop;
+    let money = ("CZK", 100_000);
+    let big = c.order(shop, shop.cz, money, &shipped_by("ppl", 1)).await;
+    let small = c
+        .order(shop, shop.cz, money, &shipped_by("personal_pickup", 2))
+        .await;
+    c.run(
+        shop,
+        format!(
+            "WITH a AS (INSERT INTO assets (tenant_id, status, key, variants)
+                 VALUES ('{}', 'ready', 'tee', '[{{\"width\": 320, \"height\": 320,
+                     \"format\": \"webp\", \"key\": \"media/tee-320.webp\", \"bytes\": 1}}]')
+                 RETURNING id, tenant_id)
+             INSERT INTO product_media (tenant_id, product_id, asset_id, position)
+             SELECT tenant_id, '{}', id, 0 FROM a",
+            shop.tenant, shop.product
+        ),
+    )
+    .await;
+    c.run(
+        shop,
+        format!(
+            "INSERT INTO order_lines (tenant_id, order_id, position, variant_id, product_id, sku,
+                 name, quantity, unit_gross_minor, base_minor, discount_minor, total_minor,
+                 tax_rate, tax_minor, net_minor)
+             SELECT tenant_id, order_id, position + n, NULL,
+                 CASE WHEN n <> 1 THEN product_id END, sku, name, 1, unit_gross_minor, base_minor,
+                 discount_minor, total_minor, tax_rate, tax_minor, net_minor
+             FROM order_lines, generate_series(1, 4) n WHERE order_id = '{big}'"
+        ),
+    )
+    .await;
+
+    let row = async |id: Uuid| {
+        let (status, body) = c.list("").await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        let items = body["items"].as_array().unwrap().clone();
+        let id = id.to_string();
+        items.into_iter().find(|o| o["id"] == id).unwrap()
+    };
+    let picture = "media/tee-320.webp";
+    let first = row(big).await;
+    assert_eq!(first["pictures"], json!([picture, null, picture]));
+    assert_eq!(first["line_count"], 5);
+    assert_eq!(first["carrier"], "ppl");
+    assert_eq!(first["change_waits"], false);
+    assert_eq!(first["refund_on_its_way"], false);
+    let second = row(small).await;
+    assert_eq!(second["pictures"], json!([picture]));
+    assert_eq!(second["line_count"], 1);
+    assert_eq!(second["carrier"], "personal_pickup");
+
+    c.run(
+        shop,
+        format!(
+            "WITH a AS (INSERT INTO payment_attempts (tenant_id, order_id, method, status,
+                            amount_minor, currency)
+                        VALUES ('{}', '{big}', 'fake', 'succeeded', 100000, 'CZK')
+                        RETURNING id, tenant_id, order_id)
+             INSERT INTO refunds (tenant_id, order_id, attempt_id, amount_minor, currency, status,
+                                  created_by)
+             SELECT tenant_id, order_id, id, 100, 'CZK', 'pending', 't' FROM a",
+            shop.tenant
+        ),
+    )
+    .await;
+    assert_eq!(row(big).await["refund_on_its_way"], true);
+    assert_eq!(row(small).await["refund_on_its_way"], false);
 }
