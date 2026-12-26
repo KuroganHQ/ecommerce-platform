@@ -78,6 +78,9 @@ admin ─ POST /admin/v1/themes/revisions/preset {preset} ─► the LIVE versio
   the variant is back. Edits of shared files need nothing: their checks run as always and still have to
   pass. The requests of one conversation are told apart by the versions between them. Without one of
   those, every request of the conversation is named.
+- **A colour is judged only against the colours it meets in the shown theme.** The pairs of every theme are
+  checked everywhere; text on the sale tint only in Trh, on the coloured tiles only in Škôlka (`ONLY_IN` in
+  `look.rs`). The shown theme is the last preset in the line of versions, so an AI edit or an upload keeps it.
 - **A preset is made from the version that was live then.** When something else was published since, its
   first publishing is refused (`preset_outdated`), also as the winner of an A/B test, and the admin offers
   to prepare it again from the live version. A version that was live before can always come back.
@@ -212,7 +215,9 @@ beside the photo. Champagne is the money button alone, other buttons are ivory.
 
 - **`panel-ink`**, one more colour: headings, icons and the focus ring on dark chrome. They used `card`, which
   a dark theme turns dark. In the light themes it has the value of `card`, so nothing changed there. A shop
-  whose theme is older has no such colour, and the contrast rules keep checking `card` for it.
+  whose theme is older has no such colour, and the contrast rules keep checking `card` for it. When that shop
+  gets a newer theme, its saved look takes its own `card` for `panel-ink`, so its footer stays as it was. A
+  reset or a copy of the standard theme always has every value of the new source.
 - **`color-scheme`** follows the `background` (`tokensToCss`): fields, lists, scrollbars and what the browser
   fills in are dark on a dark ground, in the shop, in the checkout, and when a merchant changes the colour.
 - **Photos** keep a light mat (`photo-mat`), so a dark product on a transparent ground can be seen.
@@ -245,7 +250,8 @@ beside the photo. Champagne is the money button alone, other buttons are ivory.
 - Markup counts too. The swipe photos of a card are in the page five times over: with them in its rows and
   grid Trh took 1952 to 2102 ms, without them 1803. Štart and Škôlka went from 2103 to 1803 the same way: a
   page over about 30.5 kB (gzip) needs one more round trip. The homes `shelves` and `poster` leave them out of
-  their small cards, and so does `panels` with the `quiet` card (Rosa).
+  their small cards, and so does `panels` with the `quiet` card (Rosa). Drevo's
+  larger cards keep them: its page is light enough.
 - **Measure Základ after a change for another theme.** Every class of a card is in the page once per card. Three
   values of `style` written as classes made Základ 1 kB heavier and took it from 1803 to 2103 ms. As two
   classes in `global.css` (`card-box`, `card-body`) they cost nothing.
