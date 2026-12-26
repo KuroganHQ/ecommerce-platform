@@ -8769,6 +8769,8 @@ export interface components {
              *     cancelled and refunded orders.
              */
             buyers: number;
+            /** @description The published cookie page covers testing page variants; without it no experiment starts. */
+            cookie_page_ready: boolean;
             /**
              * Format: int64
              * @description 56, or the days since the shop's first purchase by such a visitor, at least 14.

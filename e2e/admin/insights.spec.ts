@@ -454,14 +454,14 @@ test("an accepted AI revision from an insight is tested instead of published", a
   const status = admin.getByRole("main").getByText(/^(Not started|Running)$/);
   await expect(status).toHaveText("Not started");
   const start = admin.getByRole("button", { name: "Start the test", exact: true });
-  await start.click();
   await expect(
-    admin.getByRole("alert").filter({ hasText: "Another test is running. End it first." }),
+    admin.getByRole("main").getByText("Another test is running. Only one can run at a time."),
   ).toBeVisible();
-  await expect(status).toHaveText("Not started");
+  await expect(start).toBeDisabled();
 
   sql(`UPDATE experiments SET status = 'stopped', stop_reason = 'manual'
        WHERE tenant_id = ${DEMO} AND name = '${OTHER}'`);
+  await admin.reload();
   await start.click();
   await expect(status).toHaveText("Running");
   const readout = admin

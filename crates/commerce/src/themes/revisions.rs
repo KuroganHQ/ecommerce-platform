@@ -817,7 +817,8 @@ pub async fn home_draft_link(
          FROM platform.domains d JOIN markets m ON m.id = d.market_id
          WHERE d.tenant_id = $1 AND d.verified_at IS NOT NULL AND $2 = ANY (m.locales)
            AND ($3::uuid IS NULL OR m.id = $3)
-         ORDER BY m.default_locale = $2 DESC, d.is_primary DESC, m.created_at, d.hostname LIMIT 1",
+         ORDER BY platform.is_platform_hostname(d.hostname) DESC, m.default_locale = $2 DESC,
+                  d.is_primary DESC, m.created_at, d.hostname LIMIT 1",
         tx.tenant_id(),
         locale,
         market

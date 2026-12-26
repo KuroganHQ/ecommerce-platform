@@ -5002,7 +5002,7 @@ export const en = {
   experiments: {
     title: "A/B tests",
     intro:
-      "Half of the visitors see one version, half see the other. You see which one sells better.",
+      "Of the visitors who agreed to statistics, half see one version and half the other. Everybody else sees version A. You see which one sells better.",
     new: "New test",
     emptyTitle: "No tests yet",
     emptyBody:
@@ -5042,31 +5042,17 @@ export const en = {
       home: "Home page",
     },
     named: "Text “{{text}}”",
-    setup: {
-      consent:
-        "Only visitors who agreed to statistics in the cookie bar take part. Everyone else sees version A.",
-    },
     changeTitle: "What the new version changes",
     startedOn: "Started on {{date}}",
     promotedOn: "The new version was published on {{date}}.",
     form: {
-      title: "New test",
-      name: "Name",
-      nameHint:
-        "Only you see it, for example summer-headline. Lowercase letters, digits, - and _. The same name again makes its next round.",
-      kind: "What do you want to test?",
-      hero: "Text on the home page",
-      theme: "A version of the theme",
       heroTitle: "Headline",
       heroSubtitle: "Text under the headline",
       heroCta: "Button",
       heroHint:
         "Fill in every language of the shop for each field you change. What you leave empty everywhere stays as it is.",
       heroMissing: "Fill in this text too, or leave it empty in every language.",
-      revision: "Version",
-      noRevisions: "No version of the theme has passed its checks yet.",
       themesLink: "Open the theme",
-      submit: "Prepare the test",
       created: "Test prepared",
       languages: "Languages of the shop",
     },
@@ -5223,14 +5209,79 @@ export const en = {
     },
     stoppedOn: "Ended on {{date}}",
     estimate: {
-      none: "No estimate is possible yet: in the last 56 days, nobody who agreed to statistics bought anything.",
-      fits: "Estimate: the first result is possible after about {{weeks}} weeks.",
-      tooLong:
-        "Estimate: the first result would take about {{weeks}} weeks, but every test stops after 56 days. It would most likely end without a result. You can still start it.",
-      how: "Counted from your recent orders by visitors who agreed to statistics. Each version needs at least 100 buyers. A small difference can stay unclear even then.",
+      none: {
+        title: "We cannot say yet how long it would take",
+        body: "In the last 8 weeks, nobody who agreed to statistics bought anything. A test would most likely show nothing. Bring more visitors first.",
+      },
+      fits: {
+        title: "The first result is possible in about {{weeks}}",
+        body: "You will see it here. Until then you do not have to do anything.",
+      },
+      tooLong: {
+        title: "Too few people buy for a test now",
+        body: "The first result would come in about {{weeks}}, but every test ends after 8 weeks. It would most likely show nothing. If you are sure about the change, use it without a test. Otherwise wait until more people buy.",
+      },
+      how: "Counted from your buyers who agreed to statistics: {{buyers}} in the last {{days}} days. Each version needs at least 100. A small difference can stay unclear even then.",
+    },
+    setup: {
+      today: "Now: {{text}}",
+      title: "New test",
+      lead: "Put the test together as one sentence.",
+      compare: "Compare",
+      now: { page: "today's home page", theme: "today's look of the shop" },
+      with: "with",
+      b: "What version A is compared with",
+      version: "Version of the theme",
+      choices: {
+        home: "the draft of the home page",
+        hero: "a different text in the main banner",
+        theme: "another version of the theme",
+        ai: "a version AI prepares",
+        look: "different colours and fonts",
+        component: "a changed part of the theme",
+      },
+      themeVersion: "theme version {{number}}",
+      show: ", show it to",
+      who: "every second visitor",
+      wins: ". The version wins after which",
+      what: "more people buy",
+      end: ".",
+      lookHow:
+        "Choose the colours, fonts and corners on their own page and press “Test these changes” there. You come back here with the test prepared.",
+      lookLink: "Open Colours, fonts and corners",
+      texts: "Text of version B",
+      noMarket: "No market with this language has a verified domain, so there is no preview here.",
+      before: "Before the start",
+      needsTitle: "The test cannot start yet",
+      needs: {
+        running: "Another test is running. Only one can run at a time.",
+        cookies: "The cookie page does not mention tests yet, so visitors could not agree to them.",
+        noDraft:
+          "The home page has no draft. Change something on it first, the draft saves by itself.",
+        sameHome: "The draft looks the same as today's home page.",
+        homeChanged:
+          "The live home page changed after this test was prepared. Prepare the test again.",
+        noText: "Version B has no text yet.",
+        missingText: "A text is missing in one of the languages of the shop.",
+        noVersion: "There is no other version of the theme to compare with.",
+      },
+      fix: {
+        running: "Open the running test",
+        cookies: "Open legal pages",
+        noDraft: "Edit the home page",
+        sameHome: "Edit the home page",
+        homeChanged: "Edit the home page",
+        noText: "Write the text",
+        missingText: "Fill in the text",
+        noVersion: "Open the theme",
+      },
+      consent:
+        "Only visitors who agreed to statistics in the cookie bar take part. Everyone else sees version A.",
+      later: "Prepare for later",
+      fromInsight: "Test it",
+      change: "Compare something else",
     },
     goal: {
-      start: "Start from a goal",
       intro:
         "Say what should improve. AI prepares a new version of your theme, and you compare it with your shop before anybody else sees it.",
       question: "What should the test improve?",

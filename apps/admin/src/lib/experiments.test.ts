@@ -212,27 +212,35 @@ describe("hero copy from the form", () => {
 });
 
 describe("estimateMessage", () => {
-  const estimate = (weeks: number | null, fits: boolean) =>
-    sentences((locale) =>
-      estimateMessage({ buyers: weeks ? 100 : 0, days: 56, weeks, fits }, locale),
+  const estimate = (weeks: number | null, fits: boolean) => (part: "title" | "body") =>
+    sentences(
+      (locale) =>
+        estimateMessage(
+          { buyers: weeks ? 100 : 0, days: 56, weeks, fits, cookie_page_ready: true },
+          locale,
+        )[part],
     );
 
-  it("names the weeks to the first possible result", () => {
-    expect(estimate(4, true)).toEqual({
-      en: "Estimate: the first result is possible after about 4 weeks.",
-      cs: "Odhad: první výsledek je možný asi po 4 týdnech.",
-      sk: "Odhad: prvý výsledok je možný asi po 4 týždňoch.",
+  it("names the time to the first possible result, in the right word form", () => {
+    expect(estimate(4, true)("title")).toEqual({
+      en: "The first result is possible in about 4 weeks",
+      cs: "První výsledek může být asi za 4 týdny",
+      sk: "Prvý výsledok môže byť asi za 4 týždne",
     });
+    expect(estimate(8, true)("title").sk).toBe("Prvý výsledok môže byť asi za 8 týždňov");
   });
 
-  it("says when the 56-day limit comes first, and that the test may still start", () => {
-    const { en } = estimate(17, false);
-    expect(en).toContain("about 17 weeks, but every test stops after 56 days");
-    expect(en).toContain("You can still start it.");
+  it("says honestly that the shop is too small for a test, and what to do", () => {
+    const long = estimate(41, false);
+    expect(long("title").en).toBe("Too few people buy for a test now");
+    expect(long("body").en).toContain("in about 41 weeks, but every test ends after 8 weeks");
+    expect(long("body").en).toContain("use it without a test");
   });
 
   it("gives no number to a shop without buyers", () => {
-    expect(estimate(null, false).en).toMatch(/^No estimate is possible yet/);
+    const none = estimate(null, false);
+    expect(none("title").en).toBe("We cannot say yet how long it would take");
+    expect(none("body").en).not.toMatch(/week.*0|0 weeks/);
   });
 });
 

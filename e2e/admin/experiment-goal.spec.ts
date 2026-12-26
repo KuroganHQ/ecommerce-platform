@@ -16,6 +16,7 @@ import { expectAccessible, openPage, tooWide } from "./support.ts";
 
 const main = (page: Page) => page.getByRole("main");
 const button = (page: Page, name: string) => main(page).getByRole("button", { name, exact: true });
+const GOAL = "/experiments/new?with=ai";
 const describe = (page: Page) => page.getByRole("textbox", { name: "What should be different?" });
 
 test("a goal and a description start a version for a test", async ({ page }) => {
@@ -26,11 +27,10 @@ test("a goal and a description start a version for a test", async ({ page }) => 
     return { status: 201, json: shop.runs[0] ?? {} };
   };
   await page.goto("/experiments");
-  await main(page).getByRole("link", { name: "Start from a goal" }).first().click();
-  await expect(page).toHaveURL(/\/experiments\/new$/);
-  await expect(
-    main(page).getByText("Estimate: the first result is possible after about 8 weeks."),
-  ).toBeVisible();
+  await main(page).getByRole("link", { name: "New test" }).first().click();
+  await page.getByLabel("What version A is compared with").selectOption("ai");
+  await expect(page).toHaveURL(/\/experiments\/new\?with=ai$/);
+  await expect(main(page).getByText("The first result is possible in about 8 weeks")).toBeVisible();
   await page.getByRole("radio", { name: "People find a product faster" }).check();
   await describe(page).fill("Show the categories with pictures");
   await button(page, "Prepare the new version").click();
@@ -345,12 +345,12 @@ const leave = {
 
 for (const [where, go] of Object.entries(leave)) {
   for (const [what, path, press] of [
-    ["the goal form", "/experiments/new", "Prepare the new version"],
+    ["the goal form", GOAL, "Prepare the new version"],
     ["the comparison", comparison, "Use this version in the test"],
   ] as const) {
     test(`a late answer to ${what} changes nothing in ${where}`, async ({ page }) => {
       const shop = await admin(page, ready());
-      const form = path === "/experiments/new";
+      const form = path === GOAL;
       let answer = () => {};
       const late = new Promise<void>((resolve) => (answer = resolve));
       let answered = () => {};
@@ -367,11 +367,12 @@ for (const [where, go] of Object.entries(leave)) {
       await expect.poll(() => shop.sent.length).toBe(1);
       await go(page);
       await expect(page).toHaveURL(/\/experiments$/);
-      await main(page).getByRole("link", { name: "Start from a goal" }).first().click();
+      await main(page).getByRole("link", { name: "New test" }).first().click();
+      await page.getByLabel("What version A is compared with").selectOption("ai");
       await describe(page).fill("Typed later");
       answer();
       await done;
-      await expect(page).toHaveURL(/\/experiments\/new$/);
+      await expect(page).toHaveURL(/\/experiments\/new\?with=ai$/);
       await expect(describe(page)).toHaveValue("Typed later");
       expect(shop.sent.map((s) => s.shop)).toEqual([DEMO]);
     });
@@ -380,7 +381,7 @@ for (const [where, go] of Object.entries(leave)) {
 
 test("a refusal and fresh lists keep what the merchant typed", async ({ page }) => {
   const shop = await admin(page, { runs: [run(1, { status: "running" })] });
-  await page.goto("/experiments/new");
+  await page.goto(GOAL);
   await expect(button(page, "Prepare the new version")).toBeDisabled();
   await page.getByRole("radio", { name: "Something else" }).check();
   await describe(page).fill("Bigger button");
@@ -403,7 +404,7 @@ test("a lost answer still tells the form that AI is working", async ({ page }) =
     shop.runs = [run(1, { status: "running", revision_id: null, revision_number: null })];
     return "lost";
   };
-  await page.goto("/experiments/new");
+  await page.goto(GOAL);
   await describe(page).fill("Bigger button");
   await button(page, "Prepare the new version").click();
   await expect(main(page).getByRole("alert")).toBeVisible();
@@ -416,13 +417,19 @@ test("a lost answer still tells the form that AI is working", async ({ page }) =
 });
 
 const estimates = [
-  [{ buyers: 0, days: 56, weeks: null, fits: false }, /^No estimate is possible yet/],
-  [{ buyers: 40, days: 56, weeks: 41, fits: false }, /about 41 weeks, but every test stops after/],
+  [
+    { buyers: 0, days: 56, weeks: null, fits: false, cookie_page_ready: true },
+    /^We cannot say yet how long it would take/,
+  ],
+  [
+    { buyers: 40, days: 56, weeks: 41, fits: false, cookie_page_ready: true },
+    /in about 41 weeks, but every test ends after 8 weeks/,
+  ],
 ] as const;
 for (const [estimate, text] of estimates) {
   test(`the goal form says it before AI is used: ${estimate.buyers} buyers`, async ({ page }) => {
     await admin(page, { estimate });
-    await page.goto("/experiments/new");
+    await page.goto(GOAL);
     await expect(main(page).getByText(text)).toBeVisible();
     await describe(page).fill("Bigger button");
     await expect(button(page, "Prepare the new version")).toBeEnabled();
@@ -435,18 +442,18 @@ test("staff without the right see the versions and cannot start or use anything"
   await admin(page, { ...ready(), role: "staff" });
   await page.goto("/experiments");
   await expect(main(page).getByRole("link", { name: "Request 1" })).toBeVisible();
-  await expect(main(page).getByRole("link", { name: "Start from a goal" })).toHaveCount(0);
+  await expect(main(page).getByRole("link", { name: "New test" })).toHaveCount(0);
   await main(page).getByRole("link", { name: "Request 1" }).click();
   await shows(page, "New version", 2, "/");
   for (const name of ["Use this version in the test", "Discard", "Continue from here"])
     await expect(button(page, name)).toHaveCount(0);
-  await page.goto("/experiments/new");
+  await page.goto(GOAL);
   await expect(main(page).getByRole("textbox")).toHaveCount(0);
 });
 
 test("a shop without AI is told so", async ({ page }) => {
   await admin(page, { provider: "disabled" });
-  await page.goto("/experiments/new");
+  await page.goto(GOAL);
   await expect(main(page).getByText(/^AI is switched off in this shop/)).toBeVisible();
   await expect(main(page).getByRole("textbox")).toHaveCount(0);
 });
@@ -462,7 +469,7 @@ for (const [locale, form, group, tabs] of [
     await page.goto("/experiments");
     await expect(main(page).getByRole("link", { name: "Request 1" })).toBeVisible();
     expect(await tooWide(page)).toEqual([]);
-    await page.goto("/experiments/new");
+    await page.goto(GOAL);
     await expect(page.getByRole("textbox", { name: form })).toBeVisible();
     expect(await tooWide(page)).toEqual([]);
     await expectAccessible(page, `goal form, ${locale}`);

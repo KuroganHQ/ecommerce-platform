@@ -1067,9 +1067,9 @@ test("a start beside a page that changed leads back to the draft", async ({ page
   s.made = homeTest(differing());
   s.liveChanged = true;
   await open(page, [s], "en", `/experiments/${HOME_TEST}`);
-  await button(page, "Start the test").click();
-  const refusal = page.getByRole("alert").filter({ hasText: "The live home page changed" });
-  await refusal.getByRole("link", { name: "Home page" }).press("Enter");
+  const needs = page.getByRole("alert").filter({ hasText: "The live home page changed" });
+  await expect(button(page, "Start the test")).toBeDisabled();
+  await needs.getByRole("link", { name: "Edit the home page" }).press("Enter");
   await expect(page).toHaveURL(/\/home-page$/);
   await expect(button(page, TEST_IT)).toBeVisible();
 });
