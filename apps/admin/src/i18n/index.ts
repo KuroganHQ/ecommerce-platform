@@ -11,8 +11,10 @@ import { pluralForm } from "./plural.ts";
 
 export { LOCALES, type Locale, locale } from "./locale.ts";
 
-type Flat = i18n.Flatten<Dictionary>;
-export type TextKey = { [K in keyof Flat]: Flat[K] extends string ? K : never }[keyof Flat];
+type Paths<T> = {
+  [K in keyof T & string]: T[K] extends string ? K : `${K}.${Paths<T[K]>}`;
+}[keyof T & string];
+export type TextKey = Paths<Dictionary>;
 
 export type PluralKey = { [K in TextKey]: K extends `${infer P}.few` ? P : never }[TextKey];
 
