@@ -1,22 +1,3 @@
-/*
- * The admin's look before December 2026, kept as a backup. To bring it back, change one line in
- * apps/admin/src/styles.css: import "@platform/config/tailwind/theme-pajamas.css" instead of
- * "@platform/config/tailwind/theme.css". Colours, fonts, type and sizes return; see
- * docs/design/admin.md.
- *
- * Direction: GitLab's Pajamas design system (design.gitlab.com, values from @gitlab/ui 137 /
- * @gitlab/svgs tokens). Light neutral chrome (#f7f7f5 sidebar and top bar) around a white
- * content panel; warm neutrals for text; near-black primary actions and selected controls;
- * blue only for links, focus and "info"; four status hues with one meaning each
- * (success = complete/active, warning = needs attention, error = broken/failed,
- * info = in progress, neutral = inactive/draft). 1px borders, 8px control radius,
- * 12px cards, 16px modals, shadows only on overlays. 4px/8px grid, 32px medium and 24px small
- * controls, 14px body text. See docs/design/pajamas-backup.md.
- * Light and dark are peers: `.dark` on <html> re-points the semantic tokens.
- * Contrast (WCAG 2.x) is noted against --background, and against --subtle where the token
- * also sits on the chrome. Verified with scripts in the design doc.
- */
-
 /* GitLab Sans (Inter-based) and GitLab Mono, variable fonts from @gitlab/fonts (OFL-1.1). */
 @font-face {
   font-family: "GitLab Sans";
@@ -41,14 +22,11 @@
 }
 
 :root {
-  /* Rhythm (4px grid). */
   --control-h: 2rem; /* 32px medium buttons, inputs; >= 24px target size (WCAG 2.2 SC 2.5.8) */
   --control-h-sm: 1.5rem; /* 24px small buttons */
   --row-h: 2.5rem; /* 40px table rows */
   --sidebar-w: 16rem; /* super sidebar */
 
-  /* Surfaces (light). Pajamas neutral scale: 0 #fff, 10 #f7f7f5, 50 #ecebea, 100 #dcdbd9,
-   * 200 #c1bfbe, 400 #8a8888, 500 #747273, 600 #646163, 700 #4d4b4e, 800 #3a383d, 950 #18171d */
   --background: #fff; /* content panel, cards */
   --subtle: #f7f7f5; /* chrome: sidebar, top bar, card headers, table heads */
   --card: #fff; /* raised surfaces: dropdowns, modals, popovers */
@@ -64,20 +42,16 @@
   --input: #8a8888; /* control outline, 3.5:1 (SC 1.4.11) */
   --input-hover: #646163;
 
-  /* Primary actions and selected controls (Pajamas "confirm"). */
   --primary: #3a383d; /* white label 11.6:1 */
   --primary-hover: #18171d;
   --primary-foreground: #fff;
 
-  /* Blue: links, focus, info. */
   --accent-50: #e9f3fc;
   --accent-100: #cbe2f9;
   --accent-600: #1f75cb; /* focus ring 4.7:1, rare fills */
   --accent-700: #2f5ca0; /* link text, 6.7:1 (6.2:1 on subtle) */
   --ring: #1f75cb;
 
-  /* Status: 700 text on 50 fill (alerts, inline notes, >= 5.9:1), 200 alert borders,
-   * 600 solid fills / icons. */
   --success-50: #ecf4ee;
   --success-200: #91d4a8;
   --success-600: #108548;
@@ -100,7 +74,6 @@
   --neutral-600: #646163;
   --neutral-700: #4d4b4e;
 
-  /* Badges (Pajamas): 100 fill with 700 text in light, >= 5.0:1. */
   --badge-success-bg: #c3e6cd;
   --badge-success-fg: #306440;
   --badge-warning-bg: #f5d9a8;
@@ -112,11 +85,9 @@
   --badge-neutral-bg: #dcdbd9;
   --badge-neutral-fg: #4d4b4e;
 
-  /* Toasts are always dark (Pajamas). */
   --toast-bg: #28272d;
   --toast-fg: #fff;
 
-  /* Names the current components use, answered with the old colours. */
   --ground: #f7f7f5;
   --nav-current: #dcdbd9;
   --track: #ecebea;
@@ -183,7 +154,6 @@
   --neutral-600: #a5a3a3;
   --neutral-700: #c1bfbe;
 
-  /* Badges: bright 300 fill with 950 text in dark, >= 5.7:1. */
   --badge-success-bg: #52b87a;
   --badge-success-fg: #17291c;
   --badge-warning-bg: #d99530;
@@ -270,7 +240,6 @@
     sans-serif;
   --font-mono: "GitLab Mono", "JetBrains Mono", Menlo, "DejaVu Sans Mono", Consolas, monospace;
 
-  /* Pajamas type scale: 14px body; 12px metadata; 16px h4 / modal titles; 24px page title. */
   --text-xs: 0.75rem;
   --text-xs--line-height: 1rem;
   --text-sm: 0.875rem;
@@ -284,7 +253,6 @@
   --text-2xl: 1.5rem;
   --text-2xl--line-height: 2rem;
 
-  /* 4px chips, 8px controls/buttons/alerts/dropdowns, 12px cards, 16px modals. */
   --radius-sm: 0.25rem;
   --radius-md: 0.5rem;
   --radius-lg: 0.75rem;
@@ -326,7 +294,6 @@
     outline-offset: 1px;
   }
 
-  /* The one place !important is right: user preference beats every component transition. */
   @media (prefers-reduced-motion: reduce) {
     *,
     *::before,
@@ -343,12 +310,10 @@
   }
 }
 
-/* Numbers that line up in columns (prices, counts, dates). Pajamas keeps them in the text face. */
 @utility figures {
   font-variant-numeric: tabular-nums;
 }
 
-/* Small group label (sidebar sections, stat captions). */
 @utility col-label {
   font-size: 0.75rem;
   line-height: 1rem;

@@ -1,5 +1,3 @@
-// Shared accessible UI primitives (Kobalte + the tokens in
-// @platform/config/tailwind/theme.css). Guide: docs/design/admin.md.
 // Apps must let Tailwind scan this package: `@source "<path>/packages/ui/src";`.
 export { Badge, type Tone } from "./badge.tsx";
 export {
