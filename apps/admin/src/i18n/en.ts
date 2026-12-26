@@ -753,11 +753,15 @@ export const en = {
     description: "Description",
     nameHint: "Enter a name in at least one language.",
     freeHint: "Leave empty for no free-shipping threshold.",
+    deliveryFrom: "Delivery from (working days)",
+    deliveryTo: "Delivery to (working days)",
+    deliveryHint:
+      "From the order to the handover, your packing included. Customers see the dates at checkout. Weekends are skipped, public holidays are not, so add days before them. Empty fields promise nothing.",
     tierHint: "Heavier parcels than the last limit cannot use this method.",
     addTier: "Add a weight",
     upTo: "Up to {{weight}}",
     invalid:
-      "Enter a name in at least one language and prices of 0 or more. Weights must grow and the place in the list must be a whole number.",
+      "Enter a name in at least one language and prices of 0 or more. Weights must grow and the place in the list must be a whole number. Fill in both delivery days, 0 to 60, the lower one first.",
     deleteTitle: "Delete “{{name}}”?",
     deleteDesc: "This shipping method will no longer be offered at checkout.",
     lead: "What customers can choose at checkout and what it costs, for each market.",

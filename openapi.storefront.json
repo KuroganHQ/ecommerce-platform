@@ -13660,6 +13660,17 @@
           "cod_fee": {
             "$ref": "#/components/schemas/MoneyView"
           },
+          "delivery": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/DeliveryEstimate",
+                "description": "When an order placed now arrives (or is ready to collect). `null` when the shop entered no\ndays for the method, or when an item still has to come from the supplier."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "description": {
             "type": [
               "string",

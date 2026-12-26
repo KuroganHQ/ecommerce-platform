@@ -55,6 +55,7 @@ use crate::pricing::cart::{CartInput, ChargeKind, PricedCart, price_cart};
 use crate::promotions::coupons;
 use crate::shipping::{self, Carrier, PointList, ShippingMethod};
 use crate::staff::normalize_email;
+use crate::storefront::product::DeliveryEstimate;
 use crate::storefront::{self, Context, PlatformLink, messages};
 use crate::tax;
 use crate::tenancy::CheckoutMode;
@@ -748,6 +749,9 @@ pub struct ShippingOption {
     pub needs_pickup_point: bool,
     /// The points are searched with `/checkout/pickup-points`.
     pub has_point_list: bool,
+    /// When an order placed now arrives (or is ready to collect). `null` when the shop entered no
+    /// days for the method, or when an item still has to come from the supplier.
+    pub delivery: Option<DeliveryEstimate>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
@@ -919,6 +923,8 @@ pub async fn view(
     let st = state(tx, cart.id).await?;
     let c = compute(tx, ctx, cart.id, &st).await?;
     let methods = offered(tx, ctx, st.ship_to()).await?;
+    let promises =
+        methods.iter().any(|m| m.delivery_days.is_some()) && cart::all_on_hand(tx, cart.id).await?;
     let shipping_methods = methods
         .iter()
         .map(|m| {
@@ -935,6 +941,10 @@ pub async fn view(
                 cod_fee: ctx.money(c.fee(m.cod_fee_minor)?),
                 needs_pickup_point: m.carrier.needs_pickup_point(),
                 has_point_list: m.carrier.point_list().is_some(),
+                delivery: m
+                    .delivery_days
+                    .filter(|_| promises)
+                    .map(|d| d.ordered_at(ctx.now)),
             })
         })
         .collect::<Result<_, Error>>()?;

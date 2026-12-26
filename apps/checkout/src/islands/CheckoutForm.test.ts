@@ -43,6 +43,21 @@ const shown = (change: object = {}) =>
 const discount = (html: string) =>
   html.match(/<details[^>]*>(?:(?!<\/details>).)*Mám zľavový kód.*?<\/details>/s)?.[0] ?? "";
 
+test("a delivery option shows its dates only when the shop entered days", () => {
+  const option = (id: string, delivery: object | null) => ({
+    id,
+    name: `Kuriér ${id}`,
+    carrier: "ppl",
+    price: eur(290),
+    delivery,
+  });
+  const html = shown({
+    shipping_methods: [option("1", { from: "2027-01-05", to: "2027-01-07" }), option("2", null)],
+  }).replaceAll("\u00a0", " ");
+  expect(html).toContain("Doručenie medzi ut 5. 1. a št 7. 1.");
+  expect(html.match(/Doručenie medzi/g)).toHaveLength(1);
+});
+
 test("the discount code stays folded until there is one", () => {
   const html = discount(shown());
   expect(html).toContain("Uplatniť");

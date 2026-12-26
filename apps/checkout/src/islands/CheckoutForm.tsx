@@ -21,6 +21,7 @@ import {
 } from "../lib/checkout-steps";
 import { call } from "../lib/client";
 import { couponProblem } from "../lib/coupon";
+import { deliveryText } from "../lib/delivery";
 import { loadPacketa, toPickupPoint } from "../lib/packeta";
 import {
   forgetPlacement,
@@ -654,6 +655,9 @@ export default function CheckoutForm(
                               : s.price.formatted}
                         </span>
                       </span>
+                      <Show when={deliveryText(m, props.locale, s)}>
+                        {(dates) => <span class="text-sm">{dates()}</span>}
+                      </Show>
                       <Show when={s.description}>
                         <span class="text-sm text-muted-foreground">{s.description}</span>
                       </Show>

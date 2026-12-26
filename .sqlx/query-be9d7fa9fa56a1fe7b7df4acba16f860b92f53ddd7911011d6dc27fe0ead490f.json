@@ -1,0 +1,29 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE shipping_methods SET carrier = $2, name_i18n = $3, description_i18n = $4,\n             price_minor = $5, free_over_minor = $6, weight_tiers = $7, cod_allowed = $8,\n             cod_fee_minor = $9, active = $10, position = $11, updated_at = now(),\n             counter_recording_confirmed_at = CASE WHEN $12 THEN now()\n                 WHEN $13 THEN counter_recording_confirmed_at END,\n             counter_recording_confirmed_by = CASE WHEN $12 THEN $14\n                 WHEN $13 THEN counter_recording_confirmed_by END,\n             delivery_days_from = $15, delivery_days_to = $16\n         WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Jsonb",
+        "Jsonb",
+        "Int8",
+        "Int8",
+        "Jsonb",
+        "Bool",
+        "Int8",
+        "Bool",
+        "Int4",
+        "Bool",
+        "Bool",
+        "Text",
+        "Int2",
+        "Int2"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "be9d7fa9fa56a1fe7b7df4acba16f860b92f53ddd7911011d6dc27fe0ead490f"
+}

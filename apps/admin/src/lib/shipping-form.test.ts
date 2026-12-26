@@ -74,6 +74,7 @@ describe("shipping form", () => {
       weight_tiers: [{ up_to_g: 1001, price_minor: 345 }],
       active: false,
       position: -2,
+      delivery_days: { from: 0, to: 2 },
       created_at: "2026-09-25T00:00:00Z",
       updated_at: "2026-09-25T00:00:00Z",
     };
@@ -83,6 +84,20 @@ describe("shipping form", () => {
       sk: "Dobierka",
       de: "Nachnahme",
     });
+  });
+  it("takes both delivery days in order, or none", () => {
+    const days = (deliveryFrom: string, deliveryTo: string) =>
+      shippingInput({ ...valid(), deliveryFrom, deliveryTo }, "m")?.delivery_days;
+    expect(days("", " ")).toBeNull();
+    expect(days("1", " 3 ")).toEqual({ from: 1, to: 3 });
+    for (const [from, to] of [
+      ["2", ""],
+      ["", "2"],
+      ["3", "2"],
+      ["1", "61"],
+      ["1.5", "2"],
+    ] as const)
+      expect(days(from, to), `${from}-${to}`).toBeUndefined();
   });
   it("rejects blank names, malformed amounts and non-integer positions", () => {
     expect(shippingInput(shippingForm(), "m")).toBeNull();

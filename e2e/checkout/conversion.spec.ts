@@ -78,3 +78,15 @@ test("same-origin checkout: a typed code waits, an applied one reaches the order
   ).toBe("VITEJTE10|true|Zvonit dvakrát");
   await context.close();
 });
+
+test("each delivery option says when it arrives, in the shop's own days", async ({ browser }) => {
+  const page = await newPage(browser);
+  await toCheckout(page, CZ, "tricko-henley");
+  const weekday = "(po|út|st|čt|pá)";
+  const dates = new RegExp(
+    `Doručení (mezi ${weekday} \\d+\\. \\d+\\. a )?${weekday} \\d+\\. \\d+\\.`,
+  );
+  await expect(page.locator("label", { hasText: "PPL – kurýr" })).toContainText(dates);
+  await expect(page.locator("label", { hasText: "Osobní odběr" })).toContainText("K vyzvednutí");
+  await page.context().close();
+});

@@ -107,6 +107,7 @@ async fn setup(runtime: &PgPool, slug: &str) -> Setup {
             cod_fee_minor: 2_000,
             active: true,
             position: 0,
+            delivery_days: None,
             counter_recording_confirmed: true,
         },
     )

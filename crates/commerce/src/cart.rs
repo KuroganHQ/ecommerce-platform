@@ -296,6 +296,21 @@ pub(crate) async fn sellable(tx: &mut TenantTx, variant_id: Uuid) -> Result<Opti
     })
 }
 
+/// Whether the shop holds every piece in the cart, so nothing waits for a supplier.
+pub(crate) async fn all_on_hand(tx: &mut TenantTx, cart_id: Uuid) -> Result<bool, Error> {
+    Ok(sqlx::query_scalar!(
+        r#"SELECT NOT EXISTS (
+               SELECT FROM cart_lines cl
+               LEFT JOIN inventory_levels l ON l.variant_id = cl.variant_id
+               WHERE cl.cart_id = $1 AND COALESCE(l.track, true)
+                 AND COALESCE(l.on_hand - l.reserved, 0) < cl.quantity
+           ) AS "all!""#,
+        cart_id
+    )
+    .fetch_one(&mut **tx)
+    .await?)
+}
+
 pub(crate) fn check_quantity(q: i32, allow_zero: bool) -> Result<(), Error> {
     let min = i32::from(!allow_zero);
     if (min..=MAX_LINE_QUANTITY).contains(&q) {

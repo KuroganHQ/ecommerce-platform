@@ -51,6 +51,7 @@ async fn setup(db: PgPool) -> Ctx {
             cod_fee_minor: 3900,
             active: true,
             position: 0,
+            delivery_days: None,
             counter_recording_confirmed: false,
         },
     )
@@ -2208,4 +2209,52 @@ async fn discount_codes_cannot_be_guessed_in_bulk(db: PgPool) {
     let guess = Call::post("/storefront/v1/cart/coupons", json!({"code": "GUESS"}));
     let (status, _, _) = c.checkout(&shop_cart, guess).await;
     assert_eq!(status, StatusCode::TOO_MANY_REQUESTS, "one count for both");
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_delivery_date_is_shown_only_when_the_shop_entered_days(db: PgPool) {
+    let c = setup(db).await;
+    let cart = c.checkout_cart().await;
+    let delivery = async || {
+        let call = Call::get("/storefront/v1/checkout");
+        let (_, view, _) = c.checkout(&cart, call).await;
+        view["shipping_methods"][0]["delivery"].clone()
+    };
+    assert_eq!(delivery().await, Value::Null, "nothing entered");
+
+    let path = format!("{METHODS}/{}", c.pickup);
+    let save = async |days: Value| {
+        let body = json!({"market_id": c.shop.cz, "carrier": "packeta_pickup",
+            "name_i18n": {"cs": "Zásilkovna"}, "price_minor": 7900, "delivery_days": days});
+        c.owner(Call::put(&path, body)).await
+    };
+    let (status, saved) = save(json!({"from": 2, "to": 4})).await;
+    assert_eq!(status, StatusCode::OK, "{saved}");
+    assert_eq!(saved["delivery_days"], json!({"from": 2, "to": 4}));
+    let promised = delivery().await;
+    let date =
+        |key: &str| -> chrono::NaiveDate { promised[key].as_str().unwrap().parse().unwrap() };
+    let today = commerce::invoicing::prague::date(Utc::now());
+    assert!(date("from") >= today + chrono::Duration::days(2));
+    assert!(date("to") >= date("from") + chrono::Duration::days(2));
+
+    let stock = async |sql: &'static str| {
+        let mut tx = platform::db::tenant_tx(&c.runtime, c.shop.tenant)
+            .await
+            .unwrap();
+        let change = sqlx::query(sql).bind(c.shop.variants[0]);
+        change.execute(&mut *tx).await.unwrap();
+        tx.commit().await.unwrap();
+    };
+    stock("UPDATE inventory_levels SET on_hand = 0, allow_backorder = true WHERE variant_id = $1")
+        .await;
+    assert_eq!(delivery().await, Value::Null, "waits for the supplier");
+    stock("UPDATE inventory_levels SET track = false WHERE variant_id = $1").await;
+    assert_eq!(delivery().await, promised);
+
+    let (status, refused) = save(json!({"from": 4, "to": 2})).await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{refused}");
+    let (_, cleared) = save(Value::Null).await;
+    assert_eq!(cleared["delivery_days"], Value::Null);
+    assert_eq!(delivery().await, Value::Null);
 }
