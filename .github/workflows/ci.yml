@@ -45,18 +45,16 @@ jobs:
           echo "::notice::Commit came from PR #$number."
 
   rust:
-    name: Rust (fmt, clippy) + OpenAPI drift
+    name: Rust (fmt, clippy)
     runs-on: ubuntu-latest
     steps:
-      # The workspace's debug build (clippy + the OpenAPI drift build) is large; drop
-      # preinstalled SDKs this job never uses (~25 GB).
-      - name: Free disk space
-        run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@1.98.1
         with:
           components: rustfmt, clippy
       - uses: Swatinem/rust-cache@v2
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       - run: cargo fmt --all --check
       - uses: taiki-e/install-action@v2
         with:
@@ -66,6 +64,29 @@ jobs:
       - run: cargo hakari verify
       # SQLX_OFFLINE=true (.cargo/config.toml): query macros check against .sqlx/, no database.
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
+
+  rust-tests:
+    name: Rust tests + OpenAPI drift
+    runs-on: ubuntu-latest
+    env:
+      CARGO_BUILD_JOBS: "4"
+      NEXTEST_PROFILE: ci
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@1.98.1
+      - uses: Swatinem/rust-cache@v2
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-nextest@0.9.148
+      - run: cargo nextest run --workspace --locked --no-run
+      - name: Start stripe-mock and Meilisearch
+        run: |
+          docker compose up --detach --wait stripe-mock meilisearch
+          docker compose run --rm meili-init
+      - run: make test-rust
+      - run: make test-search
       # Static and deterministic: committed OpenAPI snapshot + generated TS clients match the API.
       - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v7
