@@ -207,6 +207,18 @@ pages["/pages/product/mikina"] = {
   },
 };
 
+const luminance = (hex: string) => {
+  const [r = 0, g = 0, b = 0] = [1, 3, 5].map((i) => {
+    const v = Number.parseInt(hex.slice(i, i + 2), 16) / 255;
+    return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+};
+const contrast = (a: string, b: string) => {
+  const [dark = 0, light = 0] = [luminance(a), luminance(b)].sort((x, y) => x - y);
+  return (light + 0.05) / (dark + 0.05);
+};
+
 const order = (html: string, texts: string[]) => {
   const at = texts.map((text) => html.indexOf(text));
   expect(at, texts.join(" · ")).not.toContain(-1);
@@ -256,6 +268,22 @@ describe.each(presets)("preset $key", (preset) => {
       expect(html).toContain(text);
     expect(html.match(/<img[^>]*fetchpriority="high"/g)).toHaveLength(1);
     expect(html).toContain('<section id="row"');
+  });
+
+  test("the focus ring on a coloured first section stands out from it", async () => {
+    const html = await main(await import("../src/pages/index.astro"));
+    const [, ground, ring] =
+      html.match(/bg-\[(var\(--hero-ground.*?)\] .*?\[--focus-ring:(.*?)\]/) ?? [];
+    expect(Boolean(ground && ring)).toBe(preset.variants.home === "shelves");
+    if (!ground || !ring) return;
+    const values: Record<string, string> = { ...preset.style };
+    for (const [name, color] of Object.entries(preset.tokens.colors))
+      values[`color-${name}`] = color;
+    const color = (value: string): string => {
+      const [, name = "", fallback = ""] = value.match(/^var\(--([\w-]+),?(.*)\)$/) ?? [];
+      return name ? color(values[name] ?? fallback) : value;
+    };
+    expect(contrast(color(ground), color(ring))).toBeGreaterThanOrEqual(3);
   });
 
   test("goods sold by weight show the price of a kilogram on the card", async () => {

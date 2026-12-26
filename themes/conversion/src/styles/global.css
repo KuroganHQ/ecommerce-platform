@@ -178,6 +178,10 @@
   overflow-wrap: normal;
 }
 
+@utility price-fit {
+  font-size: min(1em, 100cqi / (var(--chars) * var(--price-advance, 0.56)));
+}
+
 /* Uppercase micro-label (section eyebrows). 12px is the floor and only here, always bold. */
 @utility eyebrow {
   font-size: 0.75rem;
