@@ -242,7 +242,7 @@ export async function admin(page: Page, more: Partial<Shop> = {}, locale = "en")
     return route.fulfill({
       contentType: "text/html",
       body: `<!doctype html><html lang="en"><title>Shop</title><main>
-        <h1>Version ${url.searchParams.get("preview_token") === "draft" ? 100 : url.host.match(/^preview-(\d+)--/)?.[1]}</h1><p>${url.pathname}</p></main>
+        <h1>Version ${url.searchParams.get("preview_token") === "draft" ? 100 : url.host.match(/^preview-(\d+)/)?.[1]}</h1><p>${url.pathname}</p></main>
         <script>
           addEventListener("message", ({ data }) => {
             const spoken = (/^\\/([a-z]{2})(?=\\/|$)/.exec(location.pathname) ?? [])[1];
