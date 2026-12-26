@@ -823,6 +823,7 @@ export const en = {
       "Card and bank payments on PayU's page. Which banks and methods it offers depends on your contract with PayU.",
     about_besteron:
       "Payment with the buttons of Slovak and Czech banks or by card, on Besteron's page.",
+    about_gopay: "Payment by card, wallet, QR code or from a bank account, on GoPay's page.",
     about_tatrapay:
       "Payment from a bank account on the page of Tatra banka, also from other Slovak banks.",
     about_paypal: "Payment with a PayPal account or by card on PayPal's page.",
@@ -947,6 +948,9 @@ export const en = {
     unavailable_besteron_off: "It needs Besteron switched on among carriers and payments first.",
     unavailable_besteron_currency:
       "None of the methods ticked for Besteron takes the currency of this market.",
+    unavailable_gopay_off: "It needs GoPay switched on among carriers and payments first.",
+    unavailable_gopay_currency:
+      "GoPay takes Czech korunas and euros here, and this market has another currency.",
     unavailable_tatrapay_off: "It needs TatraPay switched on among carriers and payments first.",
     unavailable_tatrapay_currency:
       "TatraPay takes euros only, and this market has another currency.",
@@ -1114,6 +1118,7 @@ export const en = {
     stripe: "Online payment (Stripe)",
     payu: "PayU",
     besteron: "Besteron",
+    gopay: "GoPay",
     tatrapay: "TatraPay",
     paypal: "PayPal",
     bank_transfer: "Bank transfer",
@@ -2295,6 +2300,8 @@ export const en = {
       "A payment or refund through this PayU account may still be on its way. You can change or remove the account or currency when PayU has the result, {{until}} at the latest.",
     besteron_open_payments:
       "A payment through this Besteron account may still be on its way. You can change or remove the account when Besteron has the result, in 8 days at the latest.",
+    gopay_open_payments:
+      "A payment through this GoPay account may still be on its way. You can change or remove the account when GoPay has the result, in 8 days at the latest.",
     tatrapay_open_payments:
       "A payment through this TatraPay account may still be on its way. You can change or remove the account when Tatra banka has the result, in 8 days at the latest.",
     paypal_open_payments:
@@ -2312,6 +2319,12 @@ export const en = {
       "There is an open dispute about this payment at the provider, so a part of the money cannot be returned now. Settle the dispute in your account there first.",
     refund_look_there:
       "The payment provider no longer shows this old payment, so we do not know whether the money was returned. Look into your account there. If it was not sent, pay the customer back another way.",
+    refund_not_there:
+      "GoPay refused it: this payment cannot be returned there now. Return the money from your bank.",
+    refund_part_too_early:
+      "GoPay refused it. A card payment can at first be returned only whole; a part works some time later. Try it again in a day or two, or return the whole payment.",
+    refund_sent_just_now:
+      "GoPay was asked a moment ago and has not answered. So that the money does not go out twice, nothing is sent again for 10 minutes. Then try it again.",
     nothing_to_refund: "There is nothing left to refund.",
     goods_not_back: "Receive the goods or record proof of dispatch first.",
     already_received: "These goods have already been received.",
@@ -5324,6 +5337,7 @@ export const en = {
       stripe: "The customer gets a payment link and has 7 days to pay.",
       payu: "The customer gets a payment link and has 7 days to pay.",
       besteron: "The customer gets a payment link and has 7 days to pay.",
+      gopay: "The customer gets a payment link and has 7 days to pay.",
       tatrapay: "The customer gets a payment link and has 7 days to pay.",
       paypal: "The customer gets a payment link and has 7 days to pay.",
       bank_transfer: "The customer gets a QR code and has 7 days to pay.",
@@ -5361,6 +5375,7 @@ export const en = {
       stripe: "We emailed {{email}} the order with a payment link.",
       payu: "We emailed {{email}} the order with a payment link.",
       besteron: "We emailed {{email}} the order with a payment link.",
+      gopay: "We emailed {{email}} the order with a payment link.",
       tatrapay: "We emailed {{email}} the order with a payment link.",
       paypal: "We emailed {{email}} the order with a payment link.",
       bank_transfer: "We emailed {{email}} the order with a QR code for the payment.",
@@ -5479,12 +5494,12 @@ export const en = {
     title: "Carriers and payments",
     description: "What the shop can offer at checkout, and whether each part is running.",
     adminOnly:
-      "Only owners and admins can set up carriers, PayU, TatraPay, PayPal and Besteron and switch them on or off.",
+      "Only owners and admins can set up carriers, PayU, TatraPay, PayPal, Besteron and GoPay and switch them on or off.",
     carriers: "Carriers",
     carriersDesc: "Set up your account with the carrier, check it and switch the carrier on.",
     payments: "Payment methods",
     paymentsDesc:
-      "Stripe, bank transfer and cash on delivery are set up in the payment settings, PayU, TatraPay, PayPal and Besteron right here.",
+      "Stripe, bank transfer and cash on delivery are set up in the payment settings, PayU, TatraPay, PayPal, Besteron and GoPay right here.",
     paymentSettings: "Payment settings",
     stripeOffers: "What your Stripe account offers",
     offer_offered: "Offered",
@@ -5677,6 +5692,33 @@ export const en = {
       "PayPal tells us about payments at an address it keeps in your app. One app takes 10 and yours is full. Delete one you do not need under Webhooks in the app, or create a new app for this shop. Then check the connection again.",
     paypal_address_left:
       "The account is deleted here. PayPal did not confirm that it removed our address, so it may still be in your app at PayPal under Webhooks. It does no harm, and you can delete it there.",
+    gopay_name: "GoPay",
+    gopay_about:
+      "Payment by card, wallet, QR code or from a bank account, on GoPay's page. Customers see there exactly the payment methods you have enabled at GoPay. You need a contract with GoPay. Customers cannot choose GoPay yet: for now you can set up your account here and check it. It was built from GoPay's documents and no payment was ever made with it.",
+    gopay_open_about:
+      "Payment by card, wallet, QR code or from a bank account, on GoPay's page. Customers see there exactly the payment methods you have enabled at GoPay. You need a contract with GoPay. It was built from GoPay's documents and was never tried with a real account: before you rely on it, make one real payment and return it.",
+    gopay_open_notes:
+      "An order nobody paid keeps its goods until GoPay ends the payment, usually within an hour. If a customer had a QR code shown, the order waits a day after its deadline, because a bank transfer can still come. Money that comes after the order was cancelled is a late payment and you return it. When you import bank statements, money from GoPay stays among the unmatched payments.",
+    gopay_goid_label: "GoID",
+    gopay_goid_help:
+      "Digits only. The number of your e-shop at GoPay. You got it from GoPay together with the two values below.",
+    gopay_client_id_label: "Client ID",
+    gopay_client_id_help: "You got it from GoPay. It has to be enabled for GoPay's API v4.",
+    gopay_client_secret_label: "Client Secret",
+    gopay_client_secret_help: "You got it from GoPay together with the Client ID.",
+    gopay_result_passed:
+      "{{carrier}} accepts this account (checked {{date}}). It does not tell us which payment methods and currencies you have enabled there.",
+    gopay_result_goid_not_proved:
+      "{{carrier}} accepts the Client ID and the Client Secret (checked {{date}}). Whether the GoID is right could not be found out, so compare it with what GoPay sent you.",
+    gopay_result_refused: "{{carrier}} refused the Client ID or the Client Secret ({{date}})",
+    gopay_advice_refused:
+      "Choose Change the account, copy both values again exactly as GoPay sent them, and save. If they are right, ask GoPay whether they work with its API v4: older keys may not.",
+    gopay_result_wrong_goid: "{{carrier}} does not know this GoID under your Client ID ({{date}})",
+    gopay_advice_wrong_goid:
+      "Choose Change the account, copy the GoID again exactly as GoPay sent it, and save.",
+    gopay_result_no_rights: "{{carrier}} accepts the keys, but not for payments ({{date}})",
+    gopay_advice_no_rights:
+      "Ask GoPay to allow your Client ID to create and read payments in its API v4. Then check the connection again.",
     pay_result_none: "Nobody has checked this account with {{carrier}} yet.",
     payu_result_refused: "{{carrier}} refused the point of sale for {{part}} ({{date}})",
     pay_result_unreachable: "{{carrier}} could not be reached ({{date}})",

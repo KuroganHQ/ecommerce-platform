@@ -1,3 +1,4 @@
+use chrono::{DateTime, Utc};
 use platform::Error;
 use platform::db::TenantTx;
 use reqwest::Method;
@@ -34,7 +35,7 @@ pub(crate) struct Answer {
 impl Asked for Connection {
     const PROVIDER: ProviderKind = ProviderKind::Tatrapay;
 
-    async fn status(&self, payment: &str) -> Result<Answer, Error> {
+    async fn status(&self, payment: &str, _: Option<DateTime<Utc>>) -> Result<Answer, Error> {
         Connection::status(self, payment).await
     }
 

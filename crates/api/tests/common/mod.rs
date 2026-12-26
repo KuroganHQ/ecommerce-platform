@@ -171,6 +171,7 @@ pub fn state(db: PgPool, jwks: &Jwks, forced_interval: Duration) -> AppState {
                 tatrapay: None,
                 paypal: None,
                 besteron: None,
+                gopay: None,
                 secrets: None,
             },
             packeta: None,

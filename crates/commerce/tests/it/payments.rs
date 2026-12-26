@@ -66,6 +66,7 @@ fn settings() -> Settings {
             tatrapay: None,
             paypal: None,
             besteron: None,
+            gopay: None,
             stripe: Some(stripe_client()),
             secrets: Some(Arc::new(SecretBox::new(&KEY))),
         },

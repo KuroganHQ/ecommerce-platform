@@ -815,6 +815,7 @@ export const cs: Dictionary = {
     about_payu:
       "Platby kartou a přes banku na stránce PayU. Které banky a způsoby platby PayU nabídne, záleží na vaší smlouvě s PayU.",
     about_besteron: "Platba tlačítkem slovenské nebo české banky či kartou, na stránce Besteronu.",
+    about_gopay: "Platba kartou, peněženkou, QR kódem nebo z bankovního účtu, na stránce GoPay.",
     about_tatrapay:
       "Platba z bankovního účtu na stránce Tatra banky, i z dalších slovenských bank.",
     about_paypal: "Platba účtem PayPal nebo kartou na stránce PayPalu.",
@@ -935,6 +936,8 @@ export const cs: Dictionary = {
     unavailable_besteron_off: "Nejdřív je třeba zapnout Besteron mezi dopravci a platbami.",
     unavailable_besteron_currency:
       "Žádná z metod zaškrtnutých u Besteronu nepřijímá měnu tohoto trhu.",
+    unavailable_gopay_off: "Nejdřív je třeba zapnout GoPay mezi dopravci a platbami.",
+    unavailable_gopay_currency: "GoPay tady přijímá české koruny a eura, tento trh má jinou měnu.",
     unavailable_tatrapay_off: "Nejdřív je třeba zapnout TatraPay mezi dopravci a platbami.",
     unavailable_tatrapay_currency: "TatraPay přijímá jen eura a tento trh má jinou měnu.",
     unavailable_paypal_off: "Nejdřív je třeba zapnout PayPal mezi dopravci a platbami.",
@@ -1102,6 +1105,7 @@ export const cs: Dictionary = {
     stripe: "Online platba (Stripe)",
     payu: "PayU",
     besteron: "Besteron",
+    gopay: "GoPay",
     tatrapay: "TatraPay",
     paypal: "PayPal",
     bank_transfer: "Bankovní převod",
@@ -2278,6 +2282,8 @@ export const cs: Dictionary = {
       "Platba nebo vrácení peněz přes tento účet PayU může být ještě na cestě. Účet nebo měnu půjde změnit, až PayU oznámí výsledek, nejpozději {{until}}.",
     besteron_open_payments:
       "Platba přes tento účet Besteron může být ještě na cestě. Účet půjde změnit nebo odpojit, až Besteron oznámí výsledek, nejpozději za 8 dní.",
+    gopay_open_payments:
+      "Platba přes tento účet GoPay může být ještě na cestě. Účet půjde změnit nebo odpojit, až GoPay oznámí výsledek, nejpozději za 8 dní.",
     tatrapay_open_payments:
       "Platba přes tento účet TatraPay může být ještě na cestě. Účet půjde změnit nebo odpojit, až Tatra banka oznámí výsledek, nejpozději za 8 dní.",
     paypal_open_payments:
@@ -2295,6 +2301,12 @@ export const cs: Dictionary = {
       "U této platby je u poskytovatele otevřený spor, takže část peněz teď vrátit nejde. Vyřešte nejdřív spor v účtu u něj.",
     refund_look_there:
       "Poskytovatel platby už tuto starou platbu neukazuje, a tak nevíme, jestli peníze vrátil. Podívejte se do svého účtu u něj. Pokud neodešly, vraťte je zákazníkovi jiným způsobem.",
+    refund_not_there:
+      "GoPay to odmítla: tuto platbu tam teď vrátit nejde. Pošlete peníze ze své banky.",
+    refund_part_too_early:
+      "GoPay to odmítla. Platbu kartou jde zpočátku vrátit jen celou, část až po nějaké době. Zkuste to znovu za den nebo dva, nebo vraťte celou platbu.",
+    refund_sent_just_now:
+      "GoPay jsme se zeptali před chvílí a ještě neodpověděla. Aby peníze neodešly dvakrát, 10 minut nic znovu neposíláme. Potom to zkuste znovu.",
     nothing_to_refund: "Již není co vrátit.",
     goods_not_back: "Nejprve přijměte zboží nebo zaznamenejte doklad o odeslání.",
     already_received: "Toto zboží již bylo přijato.",
@@ -5284,6 +5296,7 @@ export const cs: Dictionary = {
       stripe: "Zákazník dostane odkaz k platbě a na zaplacení má 7 dní.",
       payu: "Zákazník dostane platební odkaz a na zaplacení má 7 dní.",
       besteron: "Zákazník dostane platební odkaz a na zaplacení má 7 dní.",
+      gopay: "Zákazník dostane platební odkaz a na zaplacení má 7 dní.",
       tatrapay: "Zákazník dostane platební odkaz a na zaplacení má 7 dní.",
       paypal: "Zákazník dostane platební odkaz a na zaplacení má 7 dní.",
       bank_transfer: "Zákazník dostane QR kód a na zaplacení má 7 dní.",
@@ -5322,6 +5335,7 @@ export const cs: Dictionary = {
       stripe: "Na {{email}} jsme poslali objednávku s odkazem k platbě.",
       payu: "Na {{email}} jsme poslali objednávku s odkazem k platbě.",
       besteron: "Na {{email}} jsme poslali objednávku s odkazem k platbě.",
+      gopay: "Na {{email}} jsme poslali objednávku s odkazem k platbě.",
       tatrapay: "Na {{email}} jsme poslali objednávku s odkazem k platbě.",
       paypal: "Na {{email}} jsme poslali objednávku s odkazem k platbě.",
       bank_transfer: "Na {{email}} jsme poslali objednávku s QR kódem k platbě.",
@@ -5438,12 +5452,12 @@ export const cs: Dictionary = {
     title: "Dopravci a platby",
     description: "Co může obchod nabídnout v pokladně a jestli to běží.",
     adminOnly:
-      "Nastavit, zapnout a vypnout dopravce, PayU, TatraPay, PayPal a Besteron může jen vlastník nebo administrátor.",
+      "Nastavit, zapnout a vypnout dopravce, PayU, TatraPay, PayPal, Besteron a GoPay může jen vlastník nebo administrátor.",
     carriers: "Dopravci",
     carriersDesc: "Nastavte svůj účet u dopravce, ověřte ho a dopravce zapněte.",
     payments: "Platební metody",
     paymentsDesc:
-      "Stripe, bankovní převod a dobírku nastavíte v nastavení plateb, PayU, TatraPay, PayPal a Besteron přímo tady.",
+      "Stripe, bankovní převod a dobírku nastavíte v nastavení plateb, PayU, TatraPay, PayPal, Besteron a GoPay přímo tady.",
     paymentSettings: "Nastavení plateb",
     stripeOffers: "Co nabízí váš účet Stripe",
     offer_offered: "Nabízí se",
@@ -5633,6 +5647,33 @@ export const cs: Dictionary = {
       "O platbách nám PayPal píše na adresu, kterou má uloženou ve vaší aplikaci. Do jedné se jich vejde 10 a ta vaše je plná. Smažte v ní v části Webhooks adresu, kterou nepotřebujete, nebo pro tento obchod vytvořte novou aplikaci. Pak připojení ověřte znovu.",
     paypal_address_left:
       "Tady je účet smazaný. PayPal nepotvrdil, že odebral naši adresu, takže možná zůstala ve vaší aplikaci v PayPalu v části Webhooks. Ničemu nevadí a můžete ji tam smazat.",
+    gopay_name: "GoPay",
+    gopay_about:
+      "Platba kartou, peněženkou, QR kódem nebo z bankovního účtu na stránce GoPay. Zákazníci tam uvidí přesně ty platební metody, které máte u GoPay povolené. Potřebujete smlouvu s GoPay. Zákazníci si GoPay zatím nemohou vybrat: účet tu zatím můžete nastavit a ověřit. Napojení vzniklo podle dokumentace GoPay a žádná platba přes něj ještě neproběhla.",
+    gopay_open_about:
+      "Platba kartou, peněženkou, QR kódem nebo z bankovního účtu na stránce GoPay. Zákazníci tam uvidí přesně ty platební metody, které máte u GoPay povolené. Potřebujete smlouvu s GoPay. Napojení vzniklo podle dokumentace GoPay a na skutečném účtu ho nikdo nezkusil: než se na něj spolehnete, udělejte jednu skutečnou platbu a vraťte ji.",
+    gopay_open_notes:
+      "Objednávka, kterou nikdo nezaplatil, drží zboží, dokud GoPay platbu neukončí, obvykle do hodiny. Pokud si zákazník nechal zobrazit QR kód, čeká objednávka ještě den po termínu, protože převod může teprve přijít. Peníze, které přijdou až po zrušení objednávky, uvidíte jako pozdní platbu a vrátíte je. Při importu bankovních výpisů zůstanou peníze z GoPay mezi nespárovanými platbami.",
+    gopay_goid_label: "GoID",
+    gopay_goid_help:
+      "Jen číslice. Číslo vašeho e-shopu u GoPay. Dostali jste ho od GoPay spolu se dvěma hodnotami níže.",
+    gopay_client_id_label: "ID klienta (Client ID)",
+    gopay_client_id_help: "Dostali jste ho od GoPay. Musí být povolené pro GoPay API v4.",
+    gopay_client_secret_label: "Tajný klíč klienta (Client Secret)",
+    gopay_client_secret_help: "Dostali jste ho od GoPay spolu s Client ID.",
+    gopay_result_passed:
+      "{{carrier}} tento účet přijímá (ověřeno {{date}}). Neřekne nám, které platební metody a měny tam máte povolené.",
+    gopay_result_goid_not_proved:
+      "{{carrier}} přijímá Client ID i Client Secret (ověřeno {{date}}). Jestli je správné i GoID, se zjistit nedalo, proto ho porovnejte s tím, co vám GoPay poslala.",
+    gopay_result_refused: "{{carrier}}: Client ID nebo Client Secret byl odmítnut ({{date}})",
+    gopay_advice_refused:
+      "Zvolte Změnit účet, zkopírujte obě hodnoty znovu přesně tak, jak vám je GoPay poslala, a uložte. Pokud jsou správné, zeptejte se GoPay, jestli fungují v API v4: starší klíče nemusí.",
+    gopay_result_wrong_goid: "{{carrier}} pod vaším Client ID toto GoID nezná ({{date}})",
+    gopay_advice_wrong_goid:
+      "Zvolte Změnit účet, zkopírujte GoID znovu přesně tak, jak vám ho GoPay poslala, a uložte.",
+    gopay_result_no_rights: "{{carrier}}: klíče jsou platné, ale ne pro platby ({{date}})",
+    gopay_advice_no_rights:
+      "Požádejte GoPay, aby vašemu Client ID povolila zakládat a číst platby v API v4. Potom ověřte připojení znovu.",
     pay_result_none: "{{carrier}}: účet zatím nikdo neověřil",
     payu_result_refused: "{{carrier}}: platební místo pro {{part}} bylo odmítnuto ({{date}})",
     pay_result_unreachable: "{{carrier}} neodpovídá ({{date}})",

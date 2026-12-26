@@ -383,6 +383,7 @@
   "payment.tatrapay": "TatraPay",
   "payment.paypal": "PayPal",
   "payment.besteron": "Besteron",
+  "payment.gopay": "GoPay",
   "price.current": "Current price",
   "price.discount": "{percent}% off",
   "price.lowest_30_days": "Lowest price in the 30 days before the discount: {price}",

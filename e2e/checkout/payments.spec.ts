@@ -360,6 +360,56 @@ test("Besteron: declined, continued by the same link, on its way from the bank, 
   await adminApi(admin, "PUT", offer, { enabled: false });
 });
 
+test("GoPay: declined, a QR code and the same link again, paid later from a bank", async ({
+  browser,
+}) => {
+  test.setTimeout(300_000);
+  const settings = { goid: "8123456789", client_id: "1000000001", client_secret: "cs_good" };
+  const { items } = await adminApi<{ items: { id: string; code: string }[] }>(
+    admin,
+    "GET",
+    "/markets",
+  );
+  const offer = `/markets/${items.find((m) => m.code === "cz")?.id}/payment-methods/gopay`;
+  await adminApi(admin, "PUT", "/modules/gopay/account", { settings });
+  await adminApi(admin, "POST", "/modules/gopay/check");
+  await adminApi(admin, "PUT", "/modules/gopay/enabled", { enabled: true });
+  await adminApi(admin, "PUT", offer, { enabled: true });
+
+  const page = await newPage(browser);
+  await toCheckout(page, CZ, "tricko-henley");
+  await fillContactAndAddress(page, `gopay-${run}@example.test`);
+  await page.getByRole("radio", { name: /na adresu/ }).check();
+  await page.getByRole("radio", { name: "GoPay", exact: true }).check();
+  await acceptAndPlace(page);
+  const atGopay = page.getByRole("heading", { name: "GoPay (test)" });
+  await expect(atGopay).toBeVisible();
+  await page.getByRole("button", { name: "Decline" }).click();
+  await page.waitForURL(/\/o\/[0-9a-f]{64}$/);
+  const status = page.getByTestId("payment-status");
+  await expect(status).toHaveText("Platba se nezdařila", { timeout: 90_000 });
+
+  const asks = page.waitForRequest(
+    (r) => r.isNavigationRequest() && r.url().includes("/gopay/gw/"),
+  );
+  await page.getByRole("button", { name: "Zaplatit znovu" }).click();
+  expect((await (await asks).allHeaders()).referer).toBe(`${checkoutOf(CZ)}/`);
+  await expect(atGopay).toBeVisible();
+  const link = page.url();
+  await page.getByRole("button", { name: "Show a QR code" }).click();
+  await page.getByRole("button", { name: "Pokračovat k platbě" }).click();
+  await expect(atGopay).toBeVisible();
+  expect(page.url()).toBe(link);
+  await page.getByRole("button", { name: "Pay from a bank, the money comes later" }).click();
+  await expect(
+    page.getByRole("status").filter({ hasText: /Platba může v bance ještě probíhat/ }),
+  ).toBeVisible({ timeout: 90_000 });
+  await expectAccessible(page, "an order being paid at GoPay");
+  await page.request.post(link, { form: { does: "card" } });
+  await expect(status).toHaveText("Zaplaceno", { timeout: 150_000 });
+  await adminApi(admin, "PUT", offer, { enabled: false });
+});
+
 test("Stripe simulator: declined, retried, paid; a redelivered event changes nothing", async ({
   browser,
 }) => {

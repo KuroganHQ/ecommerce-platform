@@ -252,6 +252,14 @@ describe("WP12 withdrawal routes", () => {
       expect(response.headers.get("referrer-policy")).toBe("no-referrer");
     },
   );
+
+  test("an order page names its shop to a payment page, never the order", async () => {
+    const response = await get(`${checkout}/o/${token}`);
+    expect(response.status).toBe(200);
+    expect(response.headers.get("referrer-policy")).toBe("strict-origin");
+    const unknown = await get(`${checkout}/o/short`);
+    expect(unknown.headers.get("referrer-policy")).toBe("no-referrer");
+  });
 });
 
 describe("restricted theme binding (A7)", () => {

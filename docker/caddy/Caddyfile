@@ -71,6 +71,9 @@ http://mocks.localhost {
 	handle /besteron/widget* {
 		reverse_proxy mocks:4010
 	}
+	handle /gopay/gw/* {
+		reverse_proxy mocks:4010
+	}
 	respond "not found" 404
 }
 

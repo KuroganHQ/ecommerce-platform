@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE payment_attempts SET asked_since = coalesce($2, asked_since), ask_at = $3\n         WHERE id = $1 AND final_at IS NOT NULL",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Timestamptz",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "1a35e822a984916f686f8f13ec848c87f6052f8d67e9e744835846308f3e588b"
+}

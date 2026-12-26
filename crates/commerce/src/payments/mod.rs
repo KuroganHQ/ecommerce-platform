@@ -19,6 +19,7 @@ pub mod besteron;
 pub mod cod;
 pub(crate) mod deadline;
 pub mod events;
+pub mod gopay;
 mod lzma;
 pub mod paypal;
 pub mod payu;
@@ -63,6 +64,7 @@ pub enum MethodKind {
     Tatrapay,
     Paypal,
     Besteron,
+    Gopay,
     BankTransfer,
     /// Cash on delivery: the fee comes from the shipping method, the order is confirmed on
     /// placement (A16).
@@ -72,13 +74,14 @@ pub enum MethodKind {
 }
 
 impl MethodKind {
-    pub const ALL: [Self; 8] = [
+    pub const ALL: [Self; 9] = [
         Self::Fake,
         Self::Stripe,
         Self::Payu,
         Self::Tatrapay,
         Self::Paypal,
         Self::Besteron,
+        Self::Gopay,
         Self::BankTransfer,
         Self::Cod,
     ];
@@ -90,6 +93,7 @@ impl MethodKind {
             Self::Tatrapay => "tatrapay",
             Self::Paypal => "paypal",
             Self::Besteron => "besteron",
+            Self::Gopay => "gopay",
             Self::BankTransfer => "bank_transfer",
             Self::Cod => "cod",
             Self::Fake => "fake",
@@ -112,6 +116,7 @@ impl MethodKind {
             | Self::Tatrapay
             | Self::Paypal
             | Self::Besteron
+            | Self::Gopay
             | Self::Fake => Some(60),
             Self::BankTransfer => Some(7 * 24 * 60),
             Self::Cod => None,
@@ -125,6 +130,7 @@ impl MethodKind {
             | Self::Tatrapay
             | Self::Paypal
             | Self::Besteron
+            | Self::Gopay
             | Self::Fake => true,
             Self::BankTransfer | Self::Cod => false,
         }
@@ -133,7 +139,7 @@ impl MethodKind {
     pub fn returned_by_hand(self) -> bool {
         match self {
             Self::BankTransfer | Self::Cod | Self::Fake | Self::Tatrapay | Self::Besteron => true,
-            Self::Stripe | Self::Payu | Self::Paypal => false,
+            Self::Stripe | Self::Payu | Self::Paypal | Self::Gopay => false,
         }
     }
 
@@ -144,7 +150,7 @@ impl MethodKind {
     fn is_set_up_in_modules(self) -> bool {
         matches!(
             self,
-            Self::Payu | Self::Tatrapay | Self::Paypal | Self::Besteron
+            Self::Payu | Self::Tatrapay | Self::Paypal | Self::Besteron | Self::Gopay
         )
     }
 
@@ -173,6 +179,7 @@ pub struct Payments {
     pub tatrapay: Option<tatrapay::TatraPay>,
     pub paypal: Option<paypal::PayPal>,
     pub besteron: Option<besteron::Besteron>,
+    pub gopay: Option<gopay::GoPay>,
     /// `SECRETS_KEY`: encrypts stored provider credentials (Fio API tokens).
     pub secrets: Option<Arc<SecretBox>>,
 }
@@ -186,6 +193,7 @@ impl std::fmt::Debug for Payments {
             .field("tatrapay", &self.tatrapay)
             .field("paypal", &self.paypal)
             .field("besteron", &self.besteron)
+            .field("gopay", &self.gopay)
             .field("secrets", &self.secrets.is_some())
             .finish()
     }
@@ -211,6 +219,10 @@ impl Payments {
             MethodKind::Besteron => {
                 let besteron = self.besteron.as_ref();
                 besteron.is_some_and(besteron::Besteron::takes_payments)
+            }
+            MethodKind::Gopay => {
+                let gopay = self.gopay.as_ref();
+                gopay.is_some_and(gopay::GoPay::takes_payments)
             }
         }
     }
@@ -489,6 +501,7 @@ pub async fn methods(
                 MethodKind::Besteron => {
                     besteron::connection::not_ready(tx, payments, market_id).await?
                 }
+                MethodKind::Gopay => gopay::connection::not_ready(tx, payments, market_id).await?,
                 MethodKind::Cod | MethodKind::Fake => None,
             }
         };
@@ -802,7 +815,8 @@ pub async fn init(
         | MethodKind::Payu
         | MethodKind::Tatrapay
         | MethodKind::Paypal
-        | MethodKind::Besteron => {
+        | MethodKind::Besteron
+        | MethodKind::Gopay => {
             let start = Start {
                 tenant_id,
                 order_id: a.order_id,
@@ -825,6 +839,7 @@ pub async fn init(
                 Connection::Tatrapay(c) => return c.start(db, &start).await,
                 Connection::Paypal(c) => return c.start(db, &start).await,
                 Connection::Besteron(c) => return c.start(db, &start).await,
+                Connection::Gopay(c) => return c.start(db, &start).await,
             }
         }
     };
@@ -1609,7 +1624,7 @@ async fn settle_with_provider(
             let mut tx = platform::db::tenant_tx(db, tenant_id).await?;
             return refund_row(&mut tx, refund_id).await;
         }
-        None => connection.refund(&repay).await,
+        None => connection.refund(db, tenant_id, &repay).await,
     };
     let name = provider.name();
     let (status, provider_ref, outcome) = match result {
@@ -1649,6 +1664,13 @@ async fn settle_with_provider(
             };
             (RefundStatus::Pending, None, Err(ask))
         }
+        Ok(Sent::JustAsked) => {
+            let wait = Error::Conflict {
+                code: "refund_sent_just_now",
+                detail: format!("{name} was asked a moment ago and has not answered yet"),
+            };
+            (RefundStatus::Pending, None, Err(wait))
+        }
         Err(e) => {
             tracing::warn!(refund = %refund_id, name, error = %e, "refund outcome unknown");
             (
@@ -1674,6 +1696,9 @@ async fn settle_with_provider(
     .execute(&mut *tx)
     .await?;
     settle_refunds(&mut tx, &mut order, provider.as_str()).await?;
+    if provider == ProviderKind::Gopay {
+        gopay::refunds::plan_questions(&mut tx, r.attempt_id).await?;
+    }
     let out = refund_row(&mut tx, refund_id).await?;
     tx.commit().await?;
     outcome.map(|()| out)

@@ -1313,11 +1313,14 @@ pub(crate) async fn exception_money(
         .collect()
 }
 
-const FOR_STAFF: [&str; 4] = [
+const FOR_STAFF: [&str; 7] = [
     "refund_no_balance",
     "refund_too_late",
     "refund_disputed",
     "refund_look_there",
+    "refund_not_there",
+    "refund_part_too_early",
+    "refund_sent_just_now",
 ];
 
 /// Returns late or duplicate payments of an order (amount-only refunds, no credit note: none of

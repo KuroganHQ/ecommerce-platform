@@ -42,6 +42,8 @@ pub fn routes() -> OpenApiRouter<AppState> {
         .route(PAYPAL, paypal_hints())
         .route(BESTERON, get(besteron_message))
         .route(BESTERON_RETURN, get(back_from_besteron))
+        .route(GOPAY, get(gopay_message))
+        .route(GOPAY_RETURN, get(back_from_gopay))
         .routes(routes!(ses_webhook))
 }
 
@@ -130,6 +132,8 @@ async fn payu_webhook(
 const TATRAPAY_RETURN: &str = "/webhooks/tatrapay/return";
 const BESTERON: &str = "/webhooks/besteron";
 const BESTERON_RETURN: &str = "/webhooks/besteron/return";
+const GOPAY: &str = "/webhooks/gopay";
+const GOPAY_RETURN: &str = "/webhooks/gopay/return";
 
 #[derive(Deserialize)]
 struct FromTheBank {
@@ -170,6 +174,29 @@ async fn back_from_besteron(
 ) -> Result<Response, Error> {
     let payment = query.map(|Query(q)| q.transaction_id).unwrap_or_default();
     back_to_the_shop(&s, ProviderKind::Besteron, &payment).await
+}
+
+#[derive(Deserialize)]
+struct FromGopay {
+    #[serde(default)]
+    id: String,
+}
+
+async fn back_from_gopay(
+    State(s): State<AppState>,
+    query: Result<Query<FromGopay>, QueryRejection>,
+) -> Result<Response, Error> {
+    let payment = query.map(|Query(q)| q.id).unwrap_or_default();
+    back_to_the_shop(&s, ProviderKind::Gopay, &payment).await
+}
+
+async fn gopay_message(
+    State(s): State<AppState>,
+    query: Result<Query<FromGopay>, QueryRejection>,
+) -> Result<StatusCode, Error> {
+    let payment = query.map(|Query(q)| q.id).unwrap_or_default();
+    tatrapay::questions::came_back(&s.db, ProviderKind::Gopay, &payment).await?;
+    Ok(StatusCode::OK)
 }
 
 /// The message has no signature: it only makes us ask sooner, and its answer tells nothing.

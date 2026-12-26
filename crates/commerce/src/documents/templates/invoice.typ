@@ -51,6 +51,7 @@
   tatrapay: "TatraPay",
   paypal: "PayPal",
   besteron: "Besteron",
+  gopay: "GoPay",
   cod: tr("Dobírka", "Dobierka", "Cash on delivery"),
   fake: tr("Testovací platba", "Testovacia platba", "Test payment"),
 ).at(d.payment_method)

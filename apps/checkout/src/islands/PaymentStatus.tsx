@@ -186,7 +186,7 @@ export default function PaymentStatus(props: { m: M; order: string; initial: Ord
 }
 
 const leavesThePage = (method: OrderPayment["method"]) =>
-  ["fake", "payu", "tatrapay", "paypal", "besteron"].includes(method);
+  ["fake", "payu", "tatrapay", "paypal", "besteron", "gopay"].includes(method);
 
 /** PayPal names the payer on the way back only when they agreed; we still have to take the money. */
 const agreedAtPayPal = (method: OrderPayment["method"], search: string) =>

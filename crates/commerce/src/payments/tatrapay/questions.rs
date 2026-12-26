@@ -13,6 +13,7 @@ use super::state::{State, state};
 use crate::orders::{self, status::PaymentCommand};
 use crate::payments::besteron;
 use crate::payments::events::{self, Amount, Message, PaymentReport, Processed, payment_reported};
+use crate::payments::gopay;
 use crate::payments::paypal::{self, settle::settle};
 use crate::payments::provider::{ProviderKind, Start};
 use crate::payments::{
@@ -30,7 +31,10 @@ pub(crate) fn again_from(chosen_at: DateTime<Utc>) -> DateTime<Utc> {
     chosen_at + NEW_PAYMENT_AFTER
 }
 
-fn next_question(started: DateTime<Utc>, chosen_at: Option<DateTime<Utc>>) -> Option<Duration> {
+pub(crate) fn next_question(
+    started: DateTime<Utc>,
+    chosen_at: Option<DateTime<Utc>>,
+) -> Option<Duration> {
     let now = Utc::now();
     let just_chosen = chosen_at.is_some_and(|at| now - at < Duration::minutes(2));
     match now - started {
@@ -44,7 +48,11 @@ fn next_question(started: DateTime<Utc>, chosen_at: Option<DateTime<Utc>>) -> Op
 
 pub(crate) trait Asked {
     const PROVIDER: ProviderKind;
-    async fn status(&self, payment: &str) -> Result<Answer, Error>;
+    async fn status(
+        &self,
+        payment: &str,
+        chosen_at: Option<DateTime<Utc>>,
+    ) -> Result<Answer, Error>;
     fn message(&self, tenant: Uuid, payment: &str, answer: Answer) -> Message;
 }
 
@@ -82,10 +90,11 @@ async fn look<B: Asked>(
     bank: &B,
 ) -> Result<State, Error> {
     let mut tx = platform::db::tenant_tx(db, tenant).await?;
-    let payment = attempt(&mut tx, attempt_id).await?.provider_ref;
+    let a = attempt(&mut tx, attempt_id).await?;
     tx.commit().await?;
+    let payment = a.provider_ref;
     let payment = payment.ok_or_else(|| Error::Internal("no payment to ask about".into()))?;
-    let answer = bank.status(&payment).await?;
+    let answer = bank.status(&payment, a.chosen_at).await?;
     let seen = answer.state;
     if matches!(seen, State::Paid | State::Refused) {
         let message = bank.message(tenant, &payment, answer);
@@ -251,6 +260,15 @@ pub async fn ask_now(
         }
         return Ok(());
     }
+    if attempt(&mut tx, attempt_id).await?.method == MethodKind::Gopay {
+        let gopay = gopay::connection::Connection::open(&mut tx, payments).await?;
+        tx.commit().await?;
+        if let Some(gopay) = gopay {
+            look(db, tenant, attempt_id, &gopay).await?;
+            gopay::refunds::catch_up(db, &gopay, tenant, attempt_id).await?;
+        }
+        return Ok(());
+    }
     let bank = Connection::open(&mut tx, payments).await?;
     tx.commit().await?;
     let Some(bank) = bank else {
@@ -295,14 +313,26 @@ pub async fn came_back(
     provider: ProviderKind,
     payment: &str,
 ) -> Result<Option<String>, Error> {
-    let Ok(payment) = payment.parse::<Uuid>() else {
+    let id = match provider {
+        ProviderKind::Gopay => Some(payment.to_owned()).filter(|id| gopay::connection::is_id(id)),
+        _ => payment.parse::<Uuid>().ok().map(|id| id.to_string()),
+    };
+    let Some(payment) = id else {
         return Ok(None);
     };
     let known = if provider == ProviderKind::Besteron {
         let known = sqlx::query!(
             r#"SELECT tenant_id AS "tenant!", attempt_id AS "attempt!"
                FROM platform.besteron_payment($1)"#,
-            payment.to_string()
+            payment
+        );
+        let known = known.fetch_optional(db).await?;
+        known.map(|k| (k.tenant, k.attempt))
+    } else if provider == ProviderKind::Gopay {
+        let known = sqlx::query!(
+            r#"SELECT tenant_id AS "tenant!", attempt_id AS "attempt!"
+               FROM platform.gopay_payment($1)"#,
+            payment
         );
         let known = known.fetch_optional(db).await?;
         known.map(|k| (k.tenant, k.attempt))
@@ -310,7 +340,7 @@ pub async fn came_back(
         let known = sqlx::query!(
             r#"SELECT tenant_id AS "tenant!", attempt_id AS "attempt!"
                FROM platform.tatrapay_payment($1)"#,
-            payment.to_string()
+            payment
         );
         let known = known.fetch_optional(db).await?;
         known.map(|k| (k.tenant, k.attempt))
@@ -321,10 +351,15 @@ pub async fn came_back(
     let mut tx = platform::db::tenant_tx(db, tenant).await?;
     let due = sqlx::query_scalar!(
         r#"UPDATE payment_attempts
-           SET ask_at = greatest(now(), asked_at + interval '20 seconds')
-           WHERE id = $1 AND ask_at > greatest(now(), asked_at + interval '20 seconds')
+           SET ask_at = greatest(now(), asked_at + interval '20 seconds'),
+               asked_since = CASE WHEN ask_at IS NULL AND final_at IS NOT NULL THEN now()
+                                  ELSE asked_since END
+           WHERE id = $1
+             AND (ask_at > greatest(now(), asked_at + interval '20 seconds')
+                  OR (ask_at IS NULL AND $2))
            RETURNING ask_at <= now() AS "due!""#,
-        attempt
+        attempt,
+        provider == ProviderKind::Gopay
     )
     .fetch_optional(&mut *tx)
     .await?;
@@ -353,7 +388,7 @@ pub async fn give_up_left(
     let mut tx = platform::db::tenant_tx(db, tenant).await?;
     let left = sqlx::query!(
         "SELECT id, method, chosen_at FROM payment_attempts
-         WHERE order_id = $1 AND method IN ('tatrapay', 'besteron') AND status = 'pending'
+         WHERE order_id = $1 AND method IN ('tatrapay', 'besteron', 'gopay') AND status = 'pending'
            AND provider_ref IS NOT NULL",
         order_id
     )
@@ -361,6 +396,7 @@ pub async fn give_up_left(
     .await?;
     let bank = Connection::open(&mut tx, payments).await?;
     let besteron = besteron::connection::Connection::open(&mut tx, payments).await?;
+    let gopay = gopay::connection::Connection::open(&mut tx, payments).await?;
     tx.commit().await?;
     let Some(left) = left else {
         return Ok(());
@@ -371,6 +407,8 @@ pub async fn give_up_left(
     let gone = || Error::Unavailable("the provider has no account".into());
     let seen = if left.method == ProviderKind::Besteron.as_str() {
         look(db, tenant, left.id, &besteron.ok_or_else(gone)?).await?
+    } else if left.method == ProviderKind::Gopay.as_str() {
+        look(db, tenant, left.id, &gopay.ok_or_else(gone)?).await?
     } else {
         look(db, tenant, left.id, &bank.ok_or_else(gone)?).await?
     };

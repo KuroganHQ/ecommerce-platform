@@ -100,6 +100,11 @@ const payuFields = ["EUR", "CZK", "PLN"].flatMap((group) => {
     field("second_key", {}),
   ];
 });
+const GOPAY_ANSWERS: Record<string, { result: Result; part: string }> = {
+  "8000000000": { result: "refused", part: "GOID" },
+  "8000000403": { result: "refused", part: "API_RIGHTS" },
+  "8000000404": { result: "passed", part: "GOID_NOT_PROVED" },
+};
 const newShop = () => ({
   packeta: carrier("packeta", {
     services: ["packeta_pickup", "packeta_home"],
@@ -188,6 +193,17 @@ const newShop = () => ({
       { ...secret("methods", "text", 1, 200), kind: "payment_methods", secret: false },
     ],
   }),
+  gopay: carrier("gopay", {
+    group: "payment",
+    services: [],
+    countries: ["CZ", "SK"],
+    currencies: ["CZK", "EUR"],
+    fields: [
+      { ...secret("goid", "text", 1, 200), secret: false },
+      { ...secret("client_id", "text", 1, 200), secret: false },
+      secret("client_secret", "password", 1, 200),
+    ],
+  }),
 });
 type Shop = ReturnType<typeof newShop>;
 
@@ -262,12 +278,13 @@ async function open(
       );
       const cardsOnly = module.settings.client_id === CARDS_ONLY;
       const full = module.settings.client_id === FULL_APP;
+      const answer = GOPAY_ANSWERS[module.settings.goid ?? ""];
       const field = module.fields.find((f) => wrong?.[0].endsWith(` ${f.key}`));
       const key = module.key === "besteron" ? field?.key.toUpperCase() : field?.group;
       const part = cardsOnly ? "BANK_TRANSFER" : full ? "ADDRESSES" : key;
       const result = state.answers || (wrong || cardsOnly || full ? "refused" : "passed");
       const banks = module.key === "tatrapay" && result === "passed" ? BANKS : [];
-      module.check = { result, at: "2026-12-25T09:30:00Z", part, banks };
+      module.check = { result, at: "2026-12-25T09:30:00Z", part, banks, ...answer };
     }
     if (call === "PUT enabled") {
       const { enabled } = body as { enabled: boolean };
@@ -666,7 +683,7 @@ test("payment methods show what they cover and their state, and lead to their se
 }) => {
   await open(page);
   const payments = page.getByRole("region", { name: "Payment methods" });
-  await expect(payments.getByRole("listitem")).toHaveCount(7);
+  await expect(payments.getByRole("listitem")).toHaveCount(8);
   await expect(row(page, "Online payment (Stripe)")).toContainText("On");
   await expect(row(page, "Bank transfer")).toContainText("Off");
   await expect(row(page, "Cash on delivery")).toContainText("Not set up");
@@ -675,11 +692,11 @@ test("payment methods show what they cover and their state, and lead to their se
   );
   await expect(row(page, "Packeta")).toContainText("Countries: Czechia, Slovakia.");
   const setUps = payments.getByRole("button", { name: /^Set up: / });
-  await expect(setUps).toHaveCount(4);
+  await expect(setUps).toHaveCount(5);
   await expect(setUps.first()).toHaveAccessibleName("Set up: PayU");
   await expect(setUps.nth(1)).toHaveAccessibleName("Set up: TatraPay");
   await expect(setUps.nth(2)).toHaveAccessibleName("Set up: PayPal");
-  await expect(setUps.last()).toHaveAccessibleName("Set up: Besteron");
+  await expect(setUps.last()).toHaveAccessibleName("Set up: GoPay");
   await expect(
     payments.getByRole("link", { name: /Payment settings.*Bank transfer/ }),
   ).toHaveAttribute("href", "/settings/payments");
@@ -1461,4 +1478,82 @@ for (const [lang, change, notes] of [
     );
     expect(wide).toBeLessThanOrEqual(0);
     await expectAccessible(page, `Besteron on a phone, ${lang}`);
+  });
+
+test("a shop sets up GoPay by keyboard and reads what the check could not find out", async ({
+  page,
+}) => {
+  const state = await open(page);
+  const gopay = row(page, "GoPay");
+  await expect(gopay).toContainText("Customers cannot choose GoPay yet");
+  await expect(gopay).toContainText("no payment was ever made with it");
+  await expect(gopay).toContainText("Countries: Czechia, Slovakia. Currencies: CZK, EUR.");
+  await button(page, "Set up", "GoPay").focus();
+  await page.keyboard.press("Enter");
+  await expect(gopay.getByLabel("GoID")).toBeFocused();
+  for (const value of ["8123456789", "1000000001", GOOD]) {
+    await page.keyboard.type(value);
+    if (value !== GOOD) await page.keyboard.press("Tab");
+  }
+  await page.keyboard.press("Enter");
+  await expect(gopay.getByRole("status")).toContainText(
+    "It does not tell us which payment methods and currencies you have enabled there.",
+  );
+  await expect(button(page, "Switch on", "GoPay")).toBeFocused();
+  expect(state.shop.gopay.settings).toEqual({ goid: "8123456789", client_id: "1000000001" });
+});
+
+test("once customers can pay with GoPay, the merchant reads what to expect", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await open(page, {
+    before: ({ gopay }) => {
+      gopay.open_to_customers = true;
+    },
+  });
+  const gopay = row(page, "GoPay");
+  await expect(gopay).toContainText("make one real payment and return it");
+  await expect(gopay).toContainText("the order waits a day after its deadline");
+  await expect(gopay).not.toContainText("cannot choose GoPay yet");
+  await expectAccessible(page, "GoPay open to customers on a phone");
+});
+
+test("GoPay tells wrong keys, a wrong GoID, missing rights and an unproved GoID apart", async ({
+  page,
+}) => {
+  await open(page);
+  const gopay = row(page, "GoPay");
+  for (const [goid, secret, says, advice] of [
+    ["8123456789", WRONG, "refused the Client ID or the Client Secret", "older keys may not"],
+    ["8000000000", GOOD, "does not know this GoID", "copy the GoID again"],
+    ["8000000403", GOOD, "but not for payments", "create and read payments in its API v4"],
+    ["8000000404", GOOD, "Whether the GoID is right could not be found out", ""],
+  ] as const) {
+    await gopay.getByRole("button", { name: /^(Set up|Change the account): / }).click();
+    await gopay.getByLabel("GoID").fill(goid);
+    await gopay.getByLabel("Client ID").fill("1000000001");
+    await gopay.getByLabel("Client Secret").fill(secret);
+    await gopay.getByRole("button", { name: "Save and check" }).click();
+    await expect(gopay).toContainText(says);
+    await expect(gopay).toContainText(advice);
+    await expect(button(page, "Switch on", "GoPay")).toHaveCount(advice ? 0 : 1);
+  }
+});
+
+for (const [lang, setUp, unavailable] of [
+  ["cs", "Nastavit", "zatím nemohou vybrat"],
+  ["sk", "Nastaviť", "zatiaľ nemôžu vybrať"],
+  ["en", "Set up", "cannot choose GoPay yet"],
+] as const)
+  test(`GoPay's form fits a phone and passes axe in ${lang}`, async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await open(page, { lang });
+    await expect(row(page, "GoPay")).toContainText(unavailable);
+    await button(page, setUp, "GoPay").click();
+    await expect(row(page, "GoPay").getByRole("textbox")).toHaveCount(3);
+    await expect(page.getByRole("main")).not.toContainText(/undefined|modules\.|{{/);
+    const wide = await page.evaluate(
+      () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+    );
+    expect(wide).toBeLessThanOrEqual(0);
+    await expectAccessible(page, `GoPay on a phone, ${lang}`);
   });

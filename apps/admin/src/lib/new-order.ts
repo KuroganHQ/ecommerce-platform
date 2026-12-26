@@ -207,7 +207,16 @@ export function people(
 
 export function paymentEmail(
   data: Pick<Schemas["AdminOrder"], "events" | "order">,
-): "stripe" | "payu" | "tatrapay" | "paypal" | "besteron" | "bank_transfer" | "cod" | undefined {
+):
+  | "stripe"
+  | "payu"
+  | "tatrapay"
+  | "paypal"
+  | "besteron"
+  | "gopay"
+  | "bank_transfer"
+  | "cod"
+  | undefined {
   const { email, status, payment } = data.order;
   if (isErased(email) || !data.events.some((e) => e.kind === "terms_sent")) return undefined;
   if (payment.method === "cod") return status === "confirmed" ? "cod" : undefined;

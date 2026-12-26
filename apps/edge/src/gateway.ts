@@ -2755,9 +2755,10 @@ ${
       url.searchParams.has("token") ||
       url.searchParams.has("t") ||
       url.pathname === "/withdraw" ||
-      url.pathname.startsWith("/o/")
+      (url.pathname.startsWith("/o/") && !pays)
     )
       headers.set("referrer-policy", "no-referrer");
+    else if (pays) headers.set("referrer-policy", PLATFORM_REFERRER_POLICY);
     if (url.searchParams.has(LANGUAGE_PARAM)) rememberLanguage(site, headers);
     return new Response(req.method === "HEAD" ? null : r.body, { status: r.status, headers });
   }

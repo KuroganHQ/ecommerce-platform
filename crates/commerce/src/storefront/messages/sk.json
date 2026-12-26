@@ -383,6 +383,7 @@
   "payment.tatrapay": "TatraPay",
   "payment.paypal": "PayPal",
   "payment.besteron": "Besteron",
+  "payment.gopay": "GoPay",
   "price.current": "Aktuálna cena",
   "price.discount": "Zľava {percent} %",
   "price.lowest_30_days": "Najnižšia cena za 30 dní pred zľavou: {price}",

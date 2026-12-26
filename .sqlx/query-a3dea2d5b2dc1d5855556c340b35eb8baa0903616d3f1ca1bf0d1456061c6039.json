@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT max(e.received_at) FROM payment_attempts a\n         JOIN platform.provider_events e ON e.provider = 'gopay'\n              AND e.event_id IN (a.provider_ref || ':REFUNDED',\n                                 a.provider_ref || ':PARTIALLY_REFUNDED')\n         WHERE a.id = $1 AND a.status = 'succeeded'\n           AND (SELECT coalesce(sum(amount_minor), 0) FROM refunds\n                WHERE attempt_id = a.id AND provider_ref IS NOT NULL AND status <> 'failed')\n               < CASE e.type WHEN 'payment.refunded' THEN a.amount_minor ELSE 1 END",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "max",
+        "type_info": "Timestamptz",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "a3dea2d5b2dc1d5855556c340b35eb8baa0903616d3f1ca1bf0d1456061c6039"
+}

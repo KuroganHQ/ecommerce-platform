@@ -14,7 +14,7 @@ use crate::audit;
 use crate::carriers::{Carriers, Field, Module, SENDER_LABEL, Settings};
 use crate::markets::invalid;
 use crate::payments::Payments;
-use crate::payments::{besteron, paypal, payu, tatrapay};
+use crate::payments::{besteron, gopay, paypal, payu, tatrapay};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
@@ -49,7 +49,8 @@ pub struct AccountCheck {
     pub result: CheckResult,
     /// The part of the account that was refused: the currency of a point of sale, `BANK_TRANSFER`
     /// when the contract has no bank transfers, `ADDRESSES` when the PayPal app has no room for
-    /// ours, or one of Besteron's keys.
+    /// ours, one of Besteron's keys. GoPay: `API_RIGHTS`, `GOID`, or `GOID_NOT_PROVED` when the
+    /// rest passed.
     pub part: Option<String>,
     /// The banks customers can pay from under the contract (TatraPay), or the codes of the ticked
     /// methods (Besteron).
@@ -101,7 +102,7 @@ fn settings_from(
 fn has_client_id(kind: ModuleKind) -> bool {
     matches!(
         kind,
-        ModuleKind::Tatrapay | ModuleKind::Paypal | ModuleKind::Besteron
+        ModuleKind::Tatrapay | ModuleKind::Paypal | ModuleKind::Besteron | ModuleKind::Gopay
     )
 }
 
@@ -110,6 +111,7 @@ async fn every_payment_is_final(tx: &mut TenantTx, kind: ModuleKind) -> Result<(
         ModuleKind::Tatrapay => tatrapay::connection::every_payment_is_final(tx).await,
         ModuleKind::Paypal => paypal::connection::every_payment_is_final(tx).await,
         ModuleKind::Besteron => besteron::connection::every_payment_is_final(tx).await,
+        ModuleKind::Gopay => gopay::connection::every_payment_is_final(tx).await,
         ModuleKind::Carrier(_) | ModuleKind::Payu => Ok(()),
     }
 }
@@ -121,6 +123,7 @@ fn sealed_name(kind: ModuleKind) -> String {
         ModuleKind::Tatrapay => "Tatrapay".into(),
         ModuleKind::Paypal => "Paypal".into(),
         ModuleKind::Besteron => "Besteron".into(),
+        ModuleKind::Gopay => "Gopay".into(),
     }
 }
 
@@ -151,7 +154,8 @@ pub async fn configure(
         ModuleKind::Carrier(_)
         | ModuleKind::Tatrapay
         | ModuleKind::Paypal
-        | ModuleKind::Besteron => Vec::new(),
+        | ModuleKind::Besteron
+        | ModuleKind::Gopay => Vec::new(),
         ModuleKind::Payu => payu::connection::awaited(tx).await?,
     };
     let stored = match stored {
@@ -164,7 +168,8 @@ pub async fn configure(
         ModuleKind::Carrier(_)
         | ModuleKind::Tatrapay
         | ModuleKind::Paypal
-        | ModuleKind::Besteron => settings_from(module, values, &stored)?,
+        | ModuleKind::Besteron
+        | ModuleKind::Gopay => settings_from(module, values, &stored)?,
         ModuleKind::Payu => Settings(payu::account(values, &stored.0)?),
     };
     let moved = |p: &&payu::connection::Awaited| {
@@ -442,6 +447,19 @@ pub async fn check(
                 }
                 besteron::Checked::Refused(field) => (CheckResult::Refused, Some(field)),
                 besteron::Checked::Unreachable => (CheckResult::Unreachable, None),
+            }
+        }
+        ModuleKind::Gopay => {
+            let gopay = payments.gopay.as_ref();
+            let gopay =
+                gopay.ok_or_else(|| Error::Unavailable("GoPay is not configured".into()))?;
+            match gopay.check(&settings.0).await {
+                gopay::Checked::Passed => (CheckResult::Passed, None),
+                gopay::Checked::GoidNotProved => (CheckResult::Passed, Some("GOID_NOT_PROVED")),
+                gopay::Checked::WrongKeys => (CheckResult::Refused, None),
+                gopay::Checked::NoPayments => (CheckResult::Refused, Some("API_RIGHTS")),
+                gopay::Checked::WrongGoid => (CheckResult::Refused, Some("GOID")),
+                gopay::Checked::Unreachable => (CheckResult::Unreachable, None),
             }
         }
     };

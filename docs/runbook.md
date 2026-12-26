@@ -336,6 +336,13 @@ M1 is verified locally against mocks (spec §17). Before a real shop launches:
       from Besteron's public documents and only tried against `apps/mocks`. Verify with a real
       account before a shop launches: both keys, one payment by bank and one by card, a payment left
       to run out, and the message that arrives without the shopper's return. Refunds are sent by hand.
+- [ ] **GoPay**: set `GOPAY_NOTIFY_URL` to the public https address of the API plus
+      `/webhooks/gopay`. With `docker-compose.yml` an empty value keeps GoPay off; left out, it
+      falls back to a local address and the API does not start in production. Built from GoPay's
+      public documents (API v4) and only tried against `apps/mocks`. Verify with a real account
+      before a shop launches: whether the merchant's keys work with v4, one payment by card, one by
+      bank and one by QR code, an untouched payment that has to end after an hour, a part of a card
+      payment returned on the same day and some days later.
 - [ ] **Packeta + PPL**: sandbox labels and tracking; the real Packeta widget (`library.js` +
       callback) in the checkout CSP; the chosen pickup point verified against the API. Verify:
       test order end to end, label PDF, tracking status. WP12 specifics: the request shapes of

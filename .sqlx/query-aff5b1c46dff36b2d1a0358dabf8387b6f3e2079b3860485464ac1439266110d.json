@@ -1,0 +1,21 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT EXISTS (SELECT 1 FROM payment_attempts\n               WHERE method = 'gopay' AND provider_ref IS NOT NULL\n                 AND ask_at IS NOT NULL)\n           OR EXISTS (SELECT 1 FROM refunds r JOIN payment_attempts a ON a.id = r.attempt_id\n               WHERE a.method = 'gopay' AND r.status = 'pending'\n                 AND r.created_at > now() - interval '8 days') AS \"open!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "open!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "aff5b1c46dff36b2d1a0358dabf8387b6f3e2079b3860485464ac1439266110d"
+}

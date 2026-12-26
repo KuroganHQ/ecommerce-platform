@@ -6144,7 +6144,8 @@ export interface components {
             /**
              * @description The part of the account that was refused: the currency of a point of sale, `BANK_TRANSFER`
              *     when the contract has no bank transfers, `ADDRESSES` when the PayPal app has no room for
-             *     ours, or one of Besteron's keys.
+             *     ours, one of Besteron's keys. GoPay: `API_RIGHTS`, `GOID`, or `GOID_NOT_PROVED` when the
+             *     rest passed.
              */
             part?: string | null;
             result: components["schemas"]["CheckResult"];
@@ -10049,7 +10050,7 @@ export interface components {
             to_email: string;
         };
         /** @enum {string} */
-        MethodKind: "stripe" | "payu" | "tatrapay" | "paypal" | "besteron" | "bank_transfer" | "cod" | "fake";
+        MethodKind: "stripe" | "payu" | "tatrapay" | "paypal" | "besteron" | "gopay" | "bank_transfer" | "cod" | "fake";
         /**
          * @description What the file needs and the document lacks.
          * @enum {string}
@@ -19545,7 +19546,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description invalid_transition | already_shipped | invoice_pending | payment_in_progress | refund_part_failed | refund_rejected | refund_no_balance | refund_too_late | refund_disputed | refund_look_there | parcel_left_at_carrier | paid_label_left_at_carrier | carrier_state_unknown | cancelled_label_still_valid (these four: the order is cancelled) */
+            /** @description invalid_transition | already_shipped | invoice_pending | payment_in_progress | refund_part_failed | refund_rejected | refund_no_balance | refund_too_late | refund_disputed | refund_look_there | refund_not_there | refund_part_too_early | refund_sent_just_now | parcel_left_at_carrier | paid_label_left_at_carrier | carrier_state_unknown | cancelled_label_still_valid (these four: the order is cancelled) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -19916,7 +19917,7 @@ export interface operations {
                     "application/json": components["schemas"]["Refund"][];
                 };
             };
-            /** @description no_open_exception | refund_no_balance | refund_too_late | refund_disputed | refund_look_there */
+            /** @description no_open_exception | refund_no_balance | refund_too_late | refund_disputed | refund_look_there | refund_not_there | refund_part_too_early | refund_sent_just_now */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -20085,7 +20086,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description nothing_to_refund | invoice_pending | change_waiting | refund_part_failed | refund_rejected | refund_no_balance | refund_too_late | refund_disputed | refund_look_there */
+            /** @description nothing_to_refund | invoice_pending | change_waiting | refund_part_failed | refund_rejected | refund_no_balance | refund_too_late | refund_disputed | refund_look_there | refund_not_there | refund_part_too_early | refund_sent_just_now */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -22062,7 +22063,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description not_retryable | retry_in_progress | refund_look_there */
+            /** @description not_retryable | retry_in_progress | refund_look_there | refund_not_there | refund_part_too_early | refund_sent_just_now */
             409: {
                 headers: {
                     [name: string]: unknown;

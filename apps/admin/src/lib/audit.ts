@@ -105,7 +105,17 @@ function nameInChange(e: Entry): string | undefined {
   switch (e.entity) {
     case "payment_method": {
       const kind = pick(
-        ["fake", "stripe", "payu", "tatrapay", "paypal", "besteron", "bank_transfer", "cod"],
+        [
+          "fake",
+          "stripe",
+          "payu",
+          "tatrapay",
+          "paypal",
+          "besteron",
+          "gopay",
+          "bank_transfer",
+          "cod",
+        ],
         diff.kind,
       );
       return kind && t(`paymentKinds.${kind}`);
@@ -215,7 +225,7 @@ export interface Sentence {
   detail: string | undefined;
 }
 
-const PAYMENT_PROVIDERS = ["payu", "tatrapay", "paypal", "besteron"];
+const PAYMENT_PROVIDERS = ["payu", "tatrapay", "paypal", "besteron", "gopay"];
 
 function deed(e: Entry): string | undefined {
   const diff = fields(e.diff);

@@ -26,6 +26,7 @@ pub(crate) enum StandIn {
     Tatrapay,
     Paypal,
     Besteron,
+    Gopay,
 }
 
 #[derive(Clone, Copy)]
@@ -55,6 +56,7 @@ impl StandIn {
             MethodKind::Tatrapay => Some(Self::Tatrapay),
             MethodKind::Paypal => Some(Self::Paypal),
             MethodKind::Besteron => Some(Self::Besteron),
+            MethodKind::Gopay => Some(Self::Gopay),
             MethodKind::BankTransfer | MethodKind::Cod | MethodKind::Fake => None,
         }
     }
@@ -98,6 +100,7 @@ impl StandIn {
             Self::Tatrapay => c.has_tatrapay().await,
             Self::Paypal => c.has_paypal().await,
             Self::Besteron => c.has_besteron().await,
+            Self::Gopay => c.has_gopay().await,
         }
         c.offers(method, true).await;
         self.answers_refunds_with(&c, DONE);
@@ -116,6 +119,14 @@ impl StandIn {
                 }
             }
             Self::Tatrapay | Self::Besteron => {}
+            Self::Gopay => {
+                *c.gopay.refunds_are.lock().unwrap() = match answer {
+                    DONE => "SUCCESS",
+                    ACCEPTED => "REQUESTED",
+                    REFUSED => "409",
+                    other => other,
+                }
+            }
             Self::Paypal => {
                 *c.paypal.refunds_are.lock().unwrap() = match answer {
                     DONE => "COMPLETED",
@@ -146,6 +157,7 @@ impl StandIn {
                 "TRANS_TOO_OLD",
             ],
             Self::Tatrapay | Self::Besteron => &[],
+            Self::Gopay => &["FAILED", "400", "409"],
             Self::Paypal => &[
                 "FAILED",
                 "CAPTURE_FULLY_REFUNDED",
@@ -180,6 +192,7 @@ impl StandIn {
                 "",
             ],
             Self::Tatrapay | Self::Besteron => &[],
+            Self::Gopay => &["REQUESTED", "401", "403", "404", "429", "500", "503", ""],
             Self::Paypal => &[
                 "PENDING",
                 "A_NEW_REASON",
@@ -204,6 +217,7 @@ impl StandIn {
             }
             Self::Payu => c.payu.took_the_refund(payment, refund, amount, "FINALIZED"),
             Self::Tatrapay | Self::Besteron => {}
+            Self::Gopay => c.gopay.has_refunded(payment, amount, "SUCCESS", 0),
             Self::Paypal => c
                 .paypal
                 .has_refunded(payment, Some(refund), amount, "COMPLETED"),
@@ -219,6 +233,11 @@ impl StandIn {
                 amounts.map(|a| a.parse().unwrap()).collect()
             }
             Self::Tatrapay | Self::Besteron => Vec::new(),
+            Self::Gopay => {
+                let refunds = c.gopay.refunds.lock().unwrap();
+                let amounts = refunds.values().flatten();
+                amounts.map(|r| r["amount"].as_i64().unwrap()).collect()
+            }
             Self::Paypal => {
                 let orders: Vec<_> = c.paypal.orders.lock().unwrap().keys().cloned().collect();
                 let refunds = orders.iter().flat_map(|id| c.paypal.refunds_of(id));
@@ -232,19 +251,21 @@ impl StandIn {
     fn first_starts_that_arrive(self) -> usize {
         match self {
             Self::Stripe => 2,
-            Self::Payu | Self::Tatrapay | Self::Paypal | Self::Besteron => 1,
+            Self::Payu | Self::Tatrapay | Self::Paypal | Self::Besteron | Self::Gopay => 1,
         }
     }
 
     /// Runs `starts` while no start gets its answer before `n` more have arrived.
     async fn answers_after<T>(self, c: &Ctx, n: usize, starts: impl Future<Output = T>) -> T {
         *c.besteron.stays_open.lock().unwrap() = true;
+        *c.gopay.stays_open.lock().unwrap() = true;
         let held = match self {
             Self::Stripe => c.stripe.held.write().await,
             Self::Payu => c.payu.held.write().await,
             Self::Tatrapay => c.tatra.held.write().await,
             Self::Paypal => c.paypal.held.write().await,
             Self::Besteron => c.besteron.held.write().await,
+            Self::Gopay => c.gopay.held.write().await,
         };
         let all = self.starts(c) + n;
         let answer = async {
@@ -267,6 +288,7 @@ impl StandIn {
             Self::Tatrapay => c.tatra.payments.lock().unwrap().len(),
             Self::Paypal => c.paypal.orders.lock().unwrap().len(),
             Self::Besteron => c.besteron.payments.lock().unwrap().len(),
+            Self::Gopay => c.gopay.payments.lock().unwrap().len(),
         }
     }
 
@@ -287,6 +309,8 @@ impl StandIn {
                     .becomes(payment, "WaitingForConfirmation", json!("CARD"));
             }
             Self::Besteron => c.besteron.becomes(payment, "Created", Value::Null),
+            Self::Gopay if paying => c.gopay.becomes(payment, "PAYMENT_METHOD_CHOSEN"),
+            Self::Gopay => c.gopay.becomes(payment, "CREATED"),
         }
     }
 
@@ -297,6 +321,7 @@ impl StandIn {
             Self::Tatrapay => c.tatra.becomes(payment, ("AUTH_DONE", "ACCC")),
             Self::Paypal => c.paypal.ends(payment, "COMPLETED"),
             Self::Besteron => c.besteron.becomes(payment, "Completed", json!("CARD")),
+            Self::Gopay => c.gopay.becomes(payment, "PAID"),
         }
     }
 
@@ -307,6 +332,7 @@ impl StandIn {
             Self::Tatrapay => c.tatra.started.lock().unwrap().len(),
             Self::Paypal => c.paypal.sent.lock().unwrap().len(),
             Self::Besteron => c.besteron.started.lock().unwrap().len(),
+            Self::Gopay => c.gopay.started.lock().unwrap().len(),
         }
     }
 
@@ -317,6 +343,7 @@ impl StandIn {
             Self::Tatrapay => *c.tatra.unexpected_reads.lock().unwrap(),
             Self::Paypal => c.paypal.asked()[0],
             Self::Besteron => *c.besteron.unexpected_reads.lock().unwrap(),
+            Self::Gopay => *c.gopay.unexpected_reads.lock().unwrap(),
         }
     }
 
@@ -333,6 +360,7 @@ impl StandIn {
             Self::Tatrapay => c.tatra.authorisation(payment) == "CANCELLED_BY_TPP",
             Self::Paypal => unreachable!("PayPal cancels nothing"),
             Self::Besteron => c.besteron.status(payment) == "Timeouted",
+            Self::Gopay => c.gopay.state(payment) == "TIMEOUTED",
         };
         let release = async {
             for _ in 0..1_000 {
@@ -354,6 +382,7 @@ impl StandIn {
             Self::Tatrapay => *c.tatra.refuses_starts.lock().unwrap() = refuses,
             Self::Paypal => *c.paypal.refuses_starts.lock().unwrap() = refuses,
             Self::Besteron => *c.besteron.refuses_starts.lock().unwrap() = refuses,
+            Self::Gopay => *c.gopay.refuses_starts.lock().unwrap() = refuses,
         }
     }
 
@@ -368,6 +397,7 @@ impl StandIn {
             Self::Tatrapay => &c.tatra.trouble,
             Self::Paypal => &c.paypal.trouble,
             Self::Besteron => &c.besteron.trouble,
+            Self::Gopay => &c.gopay.trouble,
         };
         *trouble.lock().unwrap() = how.map(|how| match how {
             Cancelling::Down => Trouble::Down,
@@ -388,6 +418,7 @@ impl StandIn {
             Self::Tatrapay => c.tatra.held.write().await,
             Self::Paypal => c.paypal.held.write().await,
             Self::Besteron => c.besteron.held.write().await,
+            Self::Gopay => c.gopay.held.write().await,
         };
         let answer = async {
             release.await;
@@ -402,9 +433,13 @@ impl StandIn {
                 "GRANT DELETE ON stripe_accounts TO app_runtime",
                 "DELETE FROM stripe_accounts",
             ),
-            Self::Payu | Self::Paypal => {
-                let payu = matches!(self, Self::Payu);
-                let module = if payu { "payu" } else { "paypal" };
+            Self::Payu | Self::Paypal | Self::Gopay => {
+                let module = match self {
+                    Self::Payu => "payu",
+                    Self::Paypal => "paypal",
+                    _ => "gopay",
+                };
+                c.gopay_has_said_its_last_word().await;
                 let account = format!("/admin/v1/modules/{module}/account");
                 let gone = Call::delete(&account);
                 let (status, body) = c.pay.admin(gone, &c.pay.owner).await;
@@ -423,7 +458,9 @@ impl StandIn {
     async fn account_is_not_ready(self, c: &Ctx) {
         let sql = match self {
             Self::Stripe => "UPDATE stripe_accounts SET charges_enabled = false",
-            Self::Payu | Self::Paypal => unreachable!("an account is either there or not"),
+            Self::Payu | Self::Paypal | Self::Gopay => {
+                unreachable!("an account is either there or not")
+            }
             Self::Tatrapay | Self::Besteron => unreachable!("only refunds ask"),
         };
         let mut tx = c.tx().await;
@@ -443,6 +480,10 @@ impl StandIn {
             },
             Self::Paypal => Payments {
                 paypal: None,
+                ..payments.clone()
+            },
+            Self::Gopay => Payments {
+                gopay: None,
                 ..payments.clone()
             },
             Self::Tatrapay | Self::Besteron => unreachable!("only refunds ask"),
@@ -576,6 +617,35 @@ impl StandIn {
                 let event = Said::recorded(c, &message).await;
                 return Said { new, event };
             }
+            Self::Gopay => {
+                let id = attempt["provider_ref"].as_str().unwrap();
+                let state = match news {
+                    News::Paid => "PAID",
+                    News::Declined => "CANCELED",
+                    News::Refund(refund, status) => {
+                        let state = match status {
+                            DONE => "SUCCESS",
+                            REFUSED => "FAILED",
+                            _ => "REQUESTED",
+                        };
+                        c.gopay.refund_becomes(id, state);
+                        let before = c.refund_state(refund).await;
+                        c.gopay_writes(attempt).await;
+                        let new = c.refund_state(refund).await != before;
+                        return Said { new, event: None };
+                    }
+                };
+                c.gopay.becomes(id, state);
+                message = format!("{id}:{state}");
+                let new = Said::recorded(c, &message).await.is_none();
+                if new {
+                    c.gopay.expected_reads.lock().unwrap().push(id.into());
+                }
+                c.bank_is_asked(attempt["id"].as_str().unwrap().parse().unwrap())
+                    .await;
+                let event = Said::recorded(c, &message).await;
+                return Said { new, event };
+            }
         };
         Said::of(c, &message, new).await
     }
@@ -652,6 +722,10 @@ async fn a_provider_that_names_amounts_pays_nothing_without_one(db: PgPool) {
             let id = attempt["provider_ref"].as_str().unwrap();
             c.besteron
                 .change(id, "paymentIntent", json!({"currencyCode": "CZK"}));
+        }
+        if matches!(provider, StandIn::Gopay) {
+            let id = attempt["provider_ref"].as_str().unwrap();
+            c.gopay.change(id, "amount", Value::Null);
         }
         let said = provider.says(&c, "no_amount", &attempt, News::Paid).await;
         c.pay.process_events().await;
@@ -984,6 +1058,7 @@ async fn each_part_of_a_refund_goes_back_the_way_its_payment_came(db: PgPool) {
         assert_eq!(c.paid_back(id).await, [35_700, 0]);
         assert_eq!(c.told_about_refunds().await, [""; 0]);
         provider.answers_refunds_with(&c, DONE);
+        c.last_refund_was_sent(id, 11).await;
         for refund in c.refund_ids(id).await {
             c.job(refund).await.unwrap();
         }

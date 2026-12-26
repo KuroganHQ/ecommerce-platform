@@ -12,7 +12,7 @@ use accounts::AccountCheck;
 
 use crate::carriers::{CarrierKind, Carriers, Field, Module};
 use crate::money::Currency;
-use crate::payments::{self, MethodKind, Payments, besteron, paypal, payu, tatrapay};
+use crate::payments::{self, MethodKind, Payments, besteron, gopay, paypal, payu, tatrapay};
 use crate::tax::EU_COUNTRIES;
 
 const PAYMENT_CURRENCIES: &[Currency] = &[
@@ -38,6 +38,7 @@ pub enum ModuleKind {
     Tatrapay,
     Paypal,
     Besteron,
+    Gopay,
 }
 
 impl From<CarrierKind> for ModuleKind {
@@ -49,7 +50,13 @@ impl From<CarrierKind> for ModuleKind {
 impl ModuleKind {
     pub fn all() -> impl Iterator<Item = Self> {
         let carriers = CarrierKind::ALL.into_iter().map(Self::Carrier);
-        carriers.chain([Self::Payu, Self::Tatrapay, Self::Paypal, Self::Besteron])
+        carriers.chain([
+            Self::Payu,
+            Self::Tatrapay,
+            Self::Paypal,
+            Self::Besteron,
+            Self::Gopay,
+        ])
     }
 
     pub fn module(self) -> &'static Module {
@@ -59,13 +66,16 @@ impl ModuleKind {
             Self::Tatrapay => &tatrapay::MODULE,
             Self::Paypal => &paypal::MODULE,
             Self::Besteron => &besteron::MODULE,
+            Self::Gopay => &gopay::MODULE,
         }
     }
 
     fn group(self) -> ModuleGroup {
         match self {
             Self::Carrier(_) => ModuleGroup::Delivery,
-            Self::Payu | Self::Tatrapay | Self::Paypal | Self::Besteron => ModuleGroup::Payment,
+            Self::Payu | Self::Tatrapay | Self::Paypal | Self::Besteron | Self::Gopay => {
+                ModuleGroup::Payment
+            }
         }
     }
 
@@ -149,6 +159,7 @@ pub async fn list(
                 ModuleKind::Tatrapay => payments.available(MethodKind::Tatrapay),
                 ModuleKind::Paypal => payments.available(MethodKind::Paypal),
                 ModuleKind::Besteron => payments.available(MethodKind::Besteron),
+                ModuleKind::Gopay => payments.available(MethodKind::Gopay),
             },
             account_version,
             settings,
@@ -160,7 +171,8 @@ pub async fn list(
                 ModuleKind::Carrier(_)
                 | ModuleKind::Payu
                 | ModuleKind::Paypal
-                | ModuleKind::Besteron => None,
+                | ModuleKind::Besteron
+                | ModuleKind::Gopay => None,
             }
             .map(str::to_owned),
         });

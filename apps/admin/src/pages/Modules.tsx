@@ -147,6 +147,9 @@ function Row(props: {
       <Show when={props.module.key === "besteron" && props.module.open_to_customers}>
         <p class="text-sm">{t("modules.besteron_open_notes")}</p>
       </Show>
+      <Show when={props.module.key === "gopay" && props.module.open_to_customers}>
+        <p class="text-sm">{t("modules.gopay_open_notes")}</p>
+      </Show>
       <Show when={props.module.return_url}>
         {(address) => (
           <>

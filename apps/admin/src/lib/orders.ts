@@ -401,6 +401,7 @@ const methods: readonly Schemas["MethodKind"][] = [
   "tatrapay",
   "paypal",
   "besteron",
+  "gopay",
   "bank_transfer",
   "cod",
   "fake",

@@ -41,6 +41,8 @@ impl Ctx {
         }
         self.besteron
             .expects_the_question_of_an_opened_link(payment(&order));
+        self.gopay
+            .expects_the_question_of_an_opened_link(payment(&order));
         let (status, body) = self.open_form(&placed, last_attempt(&order)).await;
         assert_eq!(status, StatusCode::OK, "{body}");
         let order = self.order(placed.id).await;
