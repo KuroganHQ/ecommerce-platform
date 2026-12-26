@@ -222,7 +222,7 @@ pub async fn raw_order(
                              tax_minor, rounding_minor, total_minor, vat_recap,
                              shipping_method_snapshot, payment_method)
          VALUES ($1, $2, $3, $4, 'buyer@example.com', 'cs', $5, $6, 'unpaid', 'unfulfilled', 'CZ',
-                 true, $7, 0, 0, 0, 0, 0, $7, '[]', '{}', 'cod')
+                 true, $7, 0, 0, 0, 0, 0, $7, '[]', jsonb_build_object('carrier', 'ppl'), 'cod')
          RETURNING id",
     )
     .bind(shop.tenant)

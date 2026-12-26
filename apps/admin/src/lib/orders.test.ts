@@ -17,7 +17,6 @@ import {
   labelCashAdvice,
   labelProblems,
   labelTask,
-  openReturn,
   orderSteps,
   paidBy,
   paidLabel,
@@ -25,7 +24,6 @@ import {
   problemState,
   refundAction,
   refundReason,
-  shippingState,
   timeline,
   transferGap,
   vatReasonKey,
@@ -159,30 +157,6 @@ describe("payment state", () => {
   });
 });
 
-describe("shipping state", () => {
-  it("names what happens with the parcel", () => {
-    const state = (o: Partial<Parameters<typeof shippingState>[0]>) =>
-      shippingState({ ...facts, ...o });
-    expect(state({ status: "pending", payment_status: "unpaid" }).key).toBe("waiting");
-    expect(state({})).toEqual({ key: "to_ship", tone: "turn" });
-    expect(state({ status: "processing" })).toEqual({ key: "preparing", tone: "info" });
-    expect(state({ status: "processing", fulfillment_status: "label_created" }).key).toBe(
-      "label_created",
-    );
-    expect(state({ status: "shipped", fulfillment_status: "shipped" }).tone).toBe("info");
-    expect(state({ status: "shipped" }).key).toBe("shipped");
-    expect(state({ status: "delivered" }).tone).toBe("success");
-    expect(state({ status: "returned", fulfillment_status: "delivered" }).key).toBe("returned");
-    expect(state({ status: "cancelled" }).tone).toBe("neutral");
-  });
-  it("a refunded order is not to ship", () => {
-    expect(shippingState({ ...facts, payment_status: "refunded" })).toEqual({
-      key: "nothing",
-      tone: "neutral",
-    });
-  });
-});
-
 const none: Schemas["OrderActions"] = {
   start_processing: false,
   create_label: false,
@@ -211,7 +185,13 @@ describe("next step", () => {
     status: Schemas["OrderStatus"],
     actions: Partial<Schemas["OrderActions"]>,
     attempts: Schemas["Attempt"][] = [],
-    { admin = true, returning = false, payment = "paid" as Schemas["PaymentStatus"] } = {},
+    {
+      admin = true,
+      returning = false,
+      payment = "paid" as Schemas["PaymentStatus"],
+      refunds = [] as Pick<Schemas["RefundView"], "status" | "owed">[],
+      problem = undefined as Schemas["ExceptionMoney"] | undefined,
+    } = {},
   ) =>
     orderSteps(
       {
@@ -219,6 +199,8 @@ describe("next step", () => {
         actions: { ...none, ...actions },
         attempts,
         withdrawals: returning ? [{ id: "w1", status: "open", refund: "due" }] : [],
+        refunds,
+        exception_money: problem,
       },
       admin,
     );
@@ -284,6 +266,33 @@ describe("next step", () => {
       more: [],
     });
   });
+  it("refunds a closed order whose money is still with the shop", () => {
+    const refund = { refund: true };
+    expect(steps("cancelled", refund)).toEqual({ next: "refund", more: [] });
+    expect(steps("returned", refund)).toEqual({ next: "refund", more: [] });
+    const left = { more: ["refund"] };
+    for (const status of ["returned", "cancelled"] as const)
+      expect(steps(status, refund, [], { payment: "partially_refunded" })).toEqual({
+        next: "refund",
+        more: [],
+      });
+    for (const last of [
+      { status: "pending", owed: false },
+      { status: "failed", owed: true },
+    ])
+      expect(steps("cancelled", refund, [], { refunds: [last] })).toEqual(left);
+    const paidAgain = [
+      { status: "failed", owed: false },
+      { status: "succeeded", owed: false },
+    ];
+    expect(
+      steps("returned", refund, [], { payment: "partially_refunded", refunds: paidAgain }),
+    ).toEqual({ next: "refund", more: [] });
+    const amount = { amount_minor: 500, currency: "CZK", formatted: "" } as const;
+    const problem = { amount, to_return: amount, on_its_way: amount, by_hand: false };
+    expect(steps("cancelled", refund, [], { problem })).toEqual(left);
+    expect(steps("cancelled", refund, [], { admin: false })).toEqual({ more: [] });
+  });
   it("offers staff only what their role may do", () => {
     const all = { refund: true, cancel: true, returned_to_sender: true, deliver: true };
     expect(steps("shipped", all, cod("pending"), { admin: false })).toEqual({
@@ -324,39 +333,6 @@ it("days left count calendar days", () => {
   expect(daysLeft("2026-12-23T23:00:00", now)).toBe(0);
   expect(daysLeft("2026-12-21T23:00:00", now)).toBe(-2);
 });
-
-it.each([
-  ["none is open", false, false, null, undefined],
-  [
-    "the goods are on their way",
-    true,
-    false,
-    "2026-12-23T19:00:00",
-    { key: "open", tone: "neutral" },
-  ],
-  ["the goods are back", true, true, "2026-12-23T19:00:00", { key: "open", tone: "turn" }],
-  [
-    "past the deadline the same day",
-    true,
-    true,
-    "2026-12-23T17:00:00",
-    { key: "late", days: 0, tone: "error" },
-  ],
-  [
-    "past the deadline",
-    true,
-    false,
-    "2026-12-21T17:00:00",
-    { key: "late", days: 2, tone: "error" },
-  ],
-  ["no money is owed for it", true, false, null, { key: "open", tone: "neutral" }],
-] as const)(
-  "the return of an order in a list: %s",
-  (_, open_return, return_to_refund, return_due_at, said) => {
-    const now = new Date("2026-12-23T18:00:00");
-    expect(openReturn({ open_return, return_to_refund, return_due_at }, now)).toEqual(said);
-  },
-);
 
 describe("payment problem", () => {
   const money = (minor: number) => ({
