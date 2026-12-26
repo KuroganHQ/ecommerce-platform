@@ -2252,6 +2252,15 @@ async fn a_delivery_date_is_shown_only_when_the_shop_entered_days(db: PgPool) {
     stock("UPDATE inventory_levels SET track = false WHERE variant_id = $1").await;
     assert_eq!(delivery().await, promised);
 
+    stock("UPDATE variants SET weight_g = 5000 WHERE id = $1").await;
+    let light = json!({"market_id": c.shop.cz, "carrier": "packeta_pickup",
+        "name_i18n": {"cs": "Zásilkovna"}, "price_minor": 7900,
+        "weight_tiers": [{"up_to_g": 1000, "price_minor": 7900}],
+        "delivery_days": {"from": 2, "to": 4}});
+    let (status, _) = c.owner(Call::put(&path, light)).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(delivery().await, Value::Null, "too heavy for this method");
+
     let (status, refused) = save(json!({"from": 4, "to": 2})).await;
     assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{refused}");
     let (_, cleared) = save(Value::Null).await;

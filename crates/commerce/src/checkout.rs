@@ -928,22 +928,20 @@ pub async fn view(
     let shipping_methods = methods
         .iter()
         .map(|m| {
+            let quote = m.quote(c.priced.goods_minor, c.priced.weight_g);
             Ok(ShippingOption {
                 id: m.id,
                 carrier: m.carrier,
                 name: i18n_text(ctx, &m.name_i18n).unwrap_or_default(),
                 description: i18n_text(ctx, &m.description_i18n),
-                price: m
-                    .quote(c.priced.goods_minor, c.priced.weight_g)
-                    .map(|p| c.fee(p).map(|p| ctx.money(p)))
-                    .transpose()?,
+                price: quote.map(|p| c.fee(p).map(|p| ctx.money(p))).transpose()?,
                 cod_allowed: m.cod_allowed,
                 cod_fee: ctx.money(c.fee(m.cod_fee_minor)?),
                 needs_pickup_point: m.carrier.needs_pickup_point(),
                 has_point_list: m.carrier.point_list().is_some(),
                 delivery: m
                     .delivery_days
-                    .filter(|_| promises)
+                    .filter(|_| promises && quote.is_some())
                     .map(|d| d.ordered_at(ctx.now)),
             })
         })

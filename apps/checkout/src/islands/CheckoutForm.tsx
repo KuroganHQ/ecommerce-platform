@@ -378,7 +378,7 @@ export default function CheckoutForm(
     const problem = unplaceable(view());
     if (problem) {
       setError(problem);
-      form.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
+      form.querySelector<HTMLElement>('[aria-invalid="true"]:not(details *)')?.focus();
       return;
     }
     setPlacing(true);

@@ -39,8 +39,13 @@ test("a discount code is entered, refused, applied and removed without losing th
   await expect(codeField(page)).toBeFocused();
   await expectAccessible(page, "refused discount code");
 
+  const order = page.getByRole("button", { name: "Objednat s povinností platby" });
+  await order.click();
+  await expect(page.getByRole("alert")).toBeVisible();
+  await expect(order, "a refused code is not what blocks the order").toBeFocused();
+
   await codeField(page).fill("vitejte10");
-  await page.getByRole("button", { name: "Objednat s povinností platby" }).click();
+  await order.click();
   await expect(page.getByRole("alert")).toBeVisible();
   expect(await total(page), "a typed code changes nothing by itself").toBe(full);
 
@@ -83,10 +88,10 @@ test("same-origin checkout: an applied code reaches the order", async ({ browser
 test("each delivery option says when it arrives, in the shop's own days", async ({ browser }) => {
   const page = await newPage(browser);
   await toCheckout(page, CZ, "tricko-henley");
-  const dates = /Doručení mezi (po|út|st|čt|pá) \d+\. \d+\. a (po|út|st|čt|pá) \d+\. \d+\./;
+  const dates = /Doručení mezi (po|út|st|čt|pá)\s\d+\.\s\d+\. a (po|út|st|čt|pá)\s\d+\.\s\d+\./;
   await expect(page.locator("label", { hasText: "PPL – kurýr" })).toContainText(dates);
   await expect(page.locator("label", { hasText: "Osobní odběr" })).toContainText(
-    /K vyzvednutí: (pondělí|úterý|středa|čtvrtek|pátek) \d+\. \d+\./,
+    /K vyzvednutí: (pondělí|úterý|středa|čtvrtek|pátek)\s\d+\.\s\d+\./,
   );
   await page.context().close();
 });
