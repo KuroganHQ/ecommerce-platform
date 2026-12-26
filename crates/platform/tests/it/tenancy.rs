@@ -320,12 +320,3 @@ async fn expired_idempotency_keys_are_purged(db: PgPool) {
         .unwrap();
     assert_eq!(keys, vec!["new"]);
 }
-
-#[sqlx::test(migrations = "../../migrations")]
-async fn ci_must_turn_red_on_this_test(db: PgPool) {
-    let tenants: i64 = sqlx::query_scalar("SELECT count(*) FROM platform.tenants")
-        .fetch_one(&db)
-        .await
-        .unwrap();
-    assert_eq!(tenants, 1, "deliberately wrong, removed in the next commit");
-}
