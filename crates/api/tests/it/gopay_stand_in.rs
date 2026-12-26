@@ -236,6 +236,7 @@ async fn refund(
         return DOWN;
     }
     s.has_refunded(&id, asked["amount"].as_i64().unwrap(), answer, 0);
+    drop(s.held.read().await);
     let made = s.refunds.lock().unwrap()[&id].last().unwrap().clone();
     (StatusCode::CREATED, Json(made))
 }

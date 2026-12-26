@@ -31,7 +31,10 @@ pub(crate) fn again_from(chosen_at: DateTime<Utc>) -> DateTime<Utc> {
     chosen_at + NEW_PAYMENT_AFTER
 }
 
-fn next_question(started: DateTime<Utc>, chosen_at: Option<DateTime<Utc>>) -> Option<Duration> {
+pub(crate) fn next_question(
+    started: DateTime<Utc>,
+    chosen_at: Option<DateTime<Utc>>,
+) -> Option<Duration> {
     let now = Utc::now();
     let just_chosen = chosen_at.is_some_and(|at| now - at < Duration::minutes(2));
     match now - started {
@@ -217,11 +220,7 @@ pub async fn ask_now(
 ) -> Result<(), Error> {
     let mut tx = platform::db::tenant_tx(db, tenant).await?;
     let due = sqlx::query!(
-        r#"SELECT coalesce(asked_since, created_at) AS "started!", chosen_at,
-                  final_at IS NOT NULL AND NOT EXISTS (
-                      SELECT 1 FROM refunds r
-                      WHERE r.attempt_id = payment_attempts.id AND r.status = 'pending'
-                  ) AS "over!"
+        r#"SELECT coalesce(asked_since, created_at) AS "started!", chosen_at
            FROM payment_attempts WHERE id = $1 AND ask_at <= now() FOR UPDATE"#,
         attempt_id
     )
@@ -245,8 +244,7 @@ pub async fn ask_now(
         }
         return Ok(());
     }
-    let next = next_question(due.started, due.chosen_at).filter(|_| !due.over);
-    let next = next.map(|wait| Utc::now() + wait);
+    let next = next_question(due.started, due.chosen_at).map(|wait| Utc::now() + wait);
     sqlx::query!(
         "UPDATE payment_attempts SET ask_at = $2, asked_at = now() WHERE id = $1",
         attempt_id,
@@ -353,7 +351,9 @@ pub async fn came_back(
     let mut tx = platform::db::tenant_tx(db, tenant).await?;
     let due = sqlx::query_scalar!(
         r#"UPDATE payment_attempts
-           SET ask_at = greatest(now(), asked_at + interval '20 seconds')
+           SET ask_at = greatest(now(), asked_at + interval '20 seconds'),
+               asked_since = CASE WHEN ask_at IS NULL AND final_at IS NOT NULL THEN now()
+                                  ELSE asked_since END
            WHERE id = $1
              AND (ask_at > greatest(now(), asked_at + interval '20 seconds')
                   OR (ask_at IS NULL AND $2))

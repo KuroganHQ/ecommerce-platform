@@ -10,6 +10,7 @@ use super::unavailable;
 use crate::orders;
 use crate::payments::events::{Processed, RefundReport, refund_reported};
 use crate::payments::provider::{Payout, ProviderKind, Repay, Sent};
+use crate::payments::tatrapay::questions::next_question;
 use crate::payments::{AttemptStatus, RefundStatus, attempt};
 
 fn status(refund: &Value) -> RefundStatus {
@@ -37,17 +38,11 @@ impl Connection {
         let Some(paid) = sends else {
             return Ok(Sent::JustAsked);
         };
+        plan_questions(&mut tx, paid.attempt_id).await?;
         tx.commit().await?;
         let asked = json!({ "amount": r.amount_minor });
         let to = format!("{}/refunds", path(&r.payment)?);
-        let answer = self.call(Method::POST, &to, Some(&asked)).await;
-        let is_settled = answer.as_ref().is_ok_and(|(code, made)| {
-            matches!(code, 400 | 409) || (*code == 201 && status(made) != RefundStatus::Pending)
-        });
-        if !is_settled {
-            will_be_asked(db, tenant, paid.attempt_id).await?;
-        }
-        let (code, made) = answer?;
+        let (code, made) = self.call(Method::POST, &to, Some(&asked)).await?;
         match (code, made["id"].as_str()) {
             (201, Some(id)) => Ok(Sent::Accepted(Payout {
                 reference: id.to_owned(),
@@ -90,31 +85,50 @@ impl Connection {
         };
         refunds.sort_by_key(made_at);
         let mut tx = platform::db::tenant_tx(db, tenant).await?;
-        let order = sqlx::query_scalar!(
-            "SELECT order_id FROM payment_attempts WHERE method = 'gopay' AND provider_ref = $1",
+        let paid = sqlx::query!(
+            "SELECT id, order_id FROM payment_attempts
+             WHERE method = 'gopay' AND provider_ref = $1",
             payment
         );
-        let order = order.fetch_one(&mut *tx).await?;
-        orders::lock(&mut tx, order).await?;
+        let paid = paid.fetch_one(&mut *tx).await?;
+        orders::lock(&mut tx, paid.order_id).await?;
         for refund in &refunds {
             apply(&mut tx, payment, refund).await?;
         }
+        plan_questions(&mut tx, paid.id).await?;
         tx.commit().await?;
         Ok(())
     }
 }
 
-/// GoPay tells nobody that a refund failed, so an open one is asked about like a payment.
-async fn will_be_asked(db: &sqlx::PgPool, tenant: Uuid, attempt_id: Uuid) -> Result<(), Error> {
-    let mut tx = platform::db::tenant_tx(db, tenant).await?;
-    sqlx::query!(
-        "UPDATE payment_attempts SET asked_since = now(), ask_at = now() + interval '5 minutes'
-         WHERE id = $1",
+/// The questions about a payment that is final: only while a refund at GoPay is open, which GoPay
+/// tells nobody about, or while GoPay calls the payment refunded and its list lacks the refunds.
+pub(crate) async fn plan_questions(tx: &mut TenantTx, attempt_id: Uuid) -> Result<(), Error> {
+    let since = sqlx::query_scalar!(
+        "SELECT greatest(
+             (SELECT max(sent_at) FROM refunds WHERE attempt_id = a.id AND status = 'pending'),
+             (SELECT max(e.received_at) FROM platform.provider_events e
+              WHERE e.provider = 'gopay' AND a.status = 'succeeded'
+                AND e.event_id IN (a.provider_ref || ':REFUNDED',
+                                   a.provider_ref || ':PARTIALLY_REFUNDED')
+                AND (SELECT coalesce(sum(amount_minor), 0) FROM refunds
+                     WHERE attempt_id = a.id AND provider_ref IS NOT NULL AND status <> 'failed')
+                    < CASE e.type WHEN 'payment.refunded' THEN a.amount_minor ELSE 1 END))
+         FROM payment_attempts a WHERE a.id = $1",
         attempt_id
     )
-    .execute(&mut *tx)
+    .fetch_one(&mut **tx)
     .await?;
-    tx.commit().await?;
+    let next = since.and_then(|since| next_question(since, None));
+    sqlx::query!(
+        "UPDATE payment_attempts SET asked_since = coalesce($2, asked_since), ask_at = $3
+         WHERE id = $1 AND final_at IS NOT NULL",
+        attempt_id,
+        since,
+        next.map(|wait| Utc::now() + wait)
+    )
+    .execute(&mut **tx)
+    .await?;
     Ok(())
 }
 
@@ -186,11 +200,13 @@ pub(crate) async fn catch_up(
 ) -> Result<(), Error> {
     let mut tx = platform::db::tenant_tx(db, tenant).await?;
     let paid = attempt(&mut tx, attempt_id).await?;
-    tx.commit().await?;
-    match paid.provider_ref {
-        Some(payment) if paid.status == AttemptStatus::Succeeded => {
-            gopay.brings_refunds(db, tenant, &payment).await
-        }
-        _ => Ok(()),
+    if let Some(payment) = paid.provider_ref
+        && paid.status == AttemptStatus::Succeeded
+    {
+        tx.commit().await?;
+        return gopay.brings_refunds(db, tenant, &payment).await;
     }
+    plan_questions(&mut tx, attempt_id).await?;
+    tx.commit().await?;
+    Ok(())
 }

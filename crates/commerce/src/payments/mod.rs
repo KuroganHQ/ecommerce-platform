@@ -1698,6 +1698,9 @@ async fn settle_with_provider(
     .execute(&mut *tx)
     .await?;
     settle_refunds(&mut tx, &mut order, provider.as_str()).await?;
+    if provider == ProviderKind::Gopay {
+        gopay::refunds::plan_questions(&mut tx, r.attempt_id).await?;
+    }
     let out = refund_row(&mut tx, refund_id).await?;
     tx.commit().await?;
     outcome.map(|()| out)

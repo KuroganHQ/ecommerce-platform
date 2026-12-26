@@ -1,11 +1,12 @@
 use axum::http::StatusCode;
-use commerce::payments;
+use commerce::payments::{self, tatrapay::questions};
 use serde_json::{Value, json};
 use sqlx::PgPool;
 use uuid::Uuid;
 
 use crate::common::*;
-use crate::order_edits::{Ctx, last_attempt};
+use crate::gopay_payments::started;
+use crate::order_edits::{Ctx, Trouble, last_attempt};
 use crate::payment_providers::{ACCEPTED, CONFLICT, DONE, NOTHING, SILENT, StandIn, payment};
 
 const GOPAY: StandIn = StandIn::Gopay;
@@ -59,6 +60,12 @@ impl Ctx {
 
     fn sent_to_gopay(&self) -> Vec<Value> {
         std::mem::take(&mut *self.gopay.refunds_asked.lock().unwrap())
+    }
+
+    async fn will_ask(&self, attempt: Uuid) -> bool {
+        let planned = "SELECT ask_at IS NOT NULL FROM payment_attempts WHERE id = $1";
+        let planned = sqlx::query_scalar(planned).bind(attempt);
+        planned.fetch_one(&mut *self.tx().await).await.unwrap()
     }
 
     async fn made_at_gopay(&self, order: Uuid) -> Vec<(i64, String)> {
@@ -187,16 +194,11 @@ async fn a_card_refund_that_fails_after_days_is_found_without_a_message(db: PgPo
         (status, &body["code"]),
         (CONFLICT, &json!("gopay_open_payments"))
     );
-    for days in [0, 3] {
-        let mut tx = c.tx().await;
-        let since = "UPDATE payment_attempts SET asked_since = now() - make_interval(days => $2)
-                     WHERE id = $1 AND ask_at IS NOT NULL";
-        let since = sqlx::query(since).bind(attempt).bind(days);
-        let asked = since.execute(&mut *tx).await.unwrap().rows_affected();
-        tx.commit().await.unwrap();
-        assert_eq!(asked, 1, "day {days}: still asked");
+    for days in [0, 3, 7] {
+        c.last_refund_was_sent(id, days * 24 * 60).await;
         c.bank_is_asked(attempt).await;
         assert_eq!(c.refund_state(refund).await, "pending");
+        assert!(c.will_ask(attempt).await, "day {days}: still asked");
     }
     c.gopay.refund_becomes(&reference, "FAILED");
     c.bank_is_asked(attempt).await;
@@ -249,4 +251,123 @@ async fn staff_read_whether_a_part_or_the_whole_was_refused(db: PgPool) {
         "{states:?}"
     );
     assert_eq!(c.payment_status(id).await, "paid");
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn refunds_made_before_we_heard_of_the_payment_are_recorded(db: PgPool) {
+    let c = GOPAY.shop(&db, "gopay").await;
+    for staff_cancel in [false, true] {
+        let (placed, attempt, reference) = started(&c).await;
+        c.gopay.has_refunded(&reference, 1_000, "SUCCESS", 0);
+        c.gopay.becomes(&reference, "PARTIALLY_REFUNDED");
+        if staff_cancel {
+            assert_eq!(c.cancel(placed.id).await.0, StatusCode::OK);
+        }
+        for _ in 0..2 {
+            c.bank_is_asked(attempt).await;
+            c.pay.process_events().await;
+        }
+        let there = c.made_at_gopay(placed.id).await;
+        assert_eq!(there, [(1_000, "succeeded".into())], "{staff_cancel}");
+        c.bank_is_asked(attempt).await;
+        assert!(!c.will_ask(attempt).await, "{staff_cancel}");
+    }
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_refund_open_at_gopay_is_followed_when_ours_beside_it_is_refused(db: PgPool) {
+    let c = GOPAY.shop(&db, "gopay").await;
+    let (id, _, reference) = c.sold_through_gopay().await;
+    let attempt = last_attempt(&c.order(id).await);
+    c.gopay.has_refunded(&reference, 1_000, "REQUESTED", 0);
+    GOPAY.answers_refunds_with(&c, "409");
+    let (status, ours) = c.return_shipping(id).await;
+    assert_eq!(status, CONFLICT);
+    assert_eq!(c.refund_state(ours).await, "failed");
+    assert_eq!(c.made_at_gopay(id).await, [(1_000, "pending".into())]);
+    c.gopay.refund_becomes(&reference, "FAILED");
+    c.bank_is_asked(attempt).await;
+    assert_eq!(c.made_at_gopay(id).await, [(1_000, "failed".into())]);
+    assert!(!c.will_ask(attempt).await);
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_refund_is_followed_when_we_stop_while_sending_it(db: PgPool) {
+    let c = GOPAY.shop(&db, "gopay").await;
+    let (id, _, reference) = c.sold_through_gopay().await;
+    let attempt = last_attempt(&c.order(id).await);
+    GOPAY.answers_refunds_with(&c, ACCEPTED);
+    let no_answer = c.gopay.held.write().await;
+    let sent = async {
+        while c.gopay.refunds.lock().unwrap().is_empty() {
+            tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+        }
+    };
+    tokio::select! {
+        _ = c.return_shipping(id) => panic!("GoPay has not answered"),
+        () = sent => {}
+    }
+    drop(no_answer);
+    c.bank_is_asked(attempt).await;
+    assert_eq!(c.refunds(id).await, [(7_900, "pending".into())]);
+    c.gopay.refund_becomes(&reference, "FAILED");
+    c.bank_is_asked(attempt).await;
+    assert_eq!(c.refunds(id).await, [(7_900, "failed".into())]);
+    assert!(!c.will_ask(attempt).await);
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn reading_an_open_refund_again_does_not_lengthen_its_8_days(db: PgPool) {
+    let c = GOPAY.shop(&db, "gopay").await;
+    let (id, paid, reference) = c.sold_through_gopay().await;
+    let attempt = last_attempt(&c.order(id).await);
+    c.gopay.has_refunded(&reference, 1_000, "REQUESTED", 0);
+    c.gopay_writes(&paid).await;
+    assert!(c.will_ask(attempt).await, "first seen now");
+    c.last_refund_was_sent(id, 8 * 24 * 60 + 1).await;
+    for _ in 0..2 {
+        c.gopay_writes(&paid).await;
+        assert_eq!(c.made_at_gopay(id).await, [(1_000, "pending".into())]);
+        assert!(!c.will_ask(attempt).await);
+    }
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_message_about_an_old_payment_is_not_lost_while_gopay_is_down(db: PgPool) {
+    let c = GOPAY.shop(&db, "gopay").await;
+    let (id, _, reference) = c.sold_through_gopay().await;
+    let attempt = last_attempt(&c.order(id).await);
+    let long_ago = "UPDATE payment_attempts SET asked_at = now() - interval '30 days',
+                    asked_since = now() - interval '30 days' WHERE id = $1";
+    c.sql(long_ago, attempt).await;
+    c.gopay.has_refunded(&reference, 1_000, "SUCCESS", 0);
+    c.gopay.becomes(&reference, "PARTIALLY_REFUNDED");
+    *c.gopay.trouble.lock().unwrap() = Some(Trouble::Down);
+    let message = format!("/webhooks/gopay?id={reference}");
+    Call::get(&message).send_text(&c.pay.s).await;
+    let (db, cfg) = (&c.pay.runtime, &c.pay.s.checkout.payments);
+    let asked = questions::ask_now(db, cfg, c.pay.shop.tenant, attempt).await;
+    assert!(asked.is_err());
+    *c.gopay.trouble.lock().unwrap() = None;
+    c.bank_is_asked(attempt).await;
+    assert_eq!(c.made_at_gopay(id).await, [(1_000, "succeeded".into())]);
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_refund_gopay_lists_later_than_it_says_so_is_waited_for(db: PgPool) {
+    let c = GOPAY.shop(&db, "gopay").await;
+    let (id, paid, reference) = c.sold_through_gopay().await;
+    let attempt = last_attempt(&c.order(id).await);
+    c.gopay.becomes(&reference, "PARTIALLY_REFUNDED");
+    for _ in 0..2 {
+        c.gopay_writes(&paid).await;
+        assert!(c.will_ask(attempt).await);
+    }
+    GOPAY.answers_refunds_with(&c, "409");
+    assert_eq!(c.return_shipping(id).await.0, CONFLICT);
+    assert!(c.will_ask(attempt).await, "staff look in between");
+    c.gopay.has_refunded(&reference, 1_000, "SUCCESS", 0);
+    c.bank_is_asked(attempt).await;
+    assert_eq!(c.made_at_gopay(id).await, [(1_000, "succeeded".into())]);
+    assert!(!c.will_ask(attempt).await);
 }

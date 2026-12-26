@@ -12,6 +12,7 @@ use crate::payments::{self, AttemptStatus, Outcome, Payments, RefundStatus};
 /// Processes one stored provider event (payload `{"id": <provider_events.id>}`).
 pub const EVENT_JOB: &str = "payments.provider_event";
 
+#[derive(Clone)]
 pub(crate) struct Message {
     pub id: String,
     pub kind: String,
@@ -285,8 +286,8 @@ pub(crate) async fn refund_reported(
             let id = crate::id::new_id();
             sqlx::query!(
                 "INSERT INTO refunds (id, tenant_id, order_id, attempt_id, amount_minor, currency,
-                     reason, status, provider_ref, created_by, created_at)
-                 VALUES ($1, $2, $3, $4, $5, $6, $10, $7, $8, $11, $9)",
+                     reason, status, provider_ref, created_by, created_at, sent_at)
+                 VALUES ($1, $2, $3, $4, $5, $6, $10, $7, $8, $11, $9, now())",
                 id,
                 tx.tenant_id(),
                 a.order_id,

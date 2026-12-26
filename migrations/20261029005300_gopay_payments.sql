@@ -37,4 +37,4 @@ GRANT EXECUTE ON FUNCTION platform.gopay_payment(text) TO app_runtime;
 
 ALTER TABLE refunds ADD COLUMN sent_at timestamptz;
 COMMENT ON COLUMN refunds.sent_at IS
-    'When the refund was last sent to GoPay, which takes no number of ours and pays a repeat twice.';
+    'When we last sent the refund to GoPay, which takes no number of ours and pays a repeat twice, or first saw one made at a provider.';

@@ -7,10 +7,11 @@ use reqwest::Method;
 use serde_json::{Value, json};
 use uuid::Uuid;
 
+use super::refunds::plan_questions;
 use super::state::{TIMEOUTED, state};
 use super::{GOID, GoPay, MODULE, unavailable};
 use crate::modules::{ModuleKind, accounts};
-use crate::payments::events::{Amount, Message, PaymentReport, Processed, payment_reported};
+use crate::payments::events::{self, Amount, Message, PaymentReport, Processed, payment_reported};
 use crate::payments::provider::{Cancel, EndedBy, ProviderKind, Start};
 use crate::payments::start::{self, Made, Turn};
 use crate::payments::tatrapay::connection::Answer;
@@ -184,9 +185,11 @@ impl Connection {
         Ok(match answer.state {
             State::Refused if answer.said["state"] == TIMEOUTED => Cancel::RanOut,
             State::Refused => Cancel::Cancelled,
-            State::Paid => Cancel::AlreadyPaid {
-                success: self.message(tenant, payment, answer),
-            },
+            State::Paid => {
+                let success = self.message(tenant, payment, answer);
+                events::store(db, Self::PROVIDER, success.clone()).await?;
+                Cancel::AlreadyPaid { success }
+            }
             State::New | State::Waiting | State::Authorised => Cancel::TooLate,
         })
     }
@@ -224,6 +227,7 @@ pub(crate) async fn apply(tx: &mut TenantTx, message: &Message) -> Result<Proces
         questions::over_for_now(tx, ProviderKind::Gopay, payment, Utc::now()).await?;
     } else {
         is_final(tx, ProviderKind::Gopay, payment).await?;
+        plan_questions(tx, attempt_id).await?;
     }
     Ok(processed)
 }
