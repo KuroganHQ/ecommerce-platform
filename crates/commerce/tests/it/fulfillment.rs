@@ -1731,7 +1731,8 @@ async fn a_withdrawal_names_the_goods_no_money_is_left_for(db: PgPool) {
     .unwrap();
     let due = async || {
         run(&runtime, t, async |tx| {
-            let home = commerce::todo::todo(tx).await?;
+            let domains = platform::config::DomainConfig::from_env(platform::config::AppEnv::Dev);
+            let home = commerce::todo::todo(tx, &settings().payments, &domains.unwrap()).await?;
             let filter = orders::OrderFilter::default();
             let (listed, _) = orders::admin_list(tx, &filter, None, 50).await?;
             let row = listed.into_iter().find(|o| o.order.id == order).unwrap();

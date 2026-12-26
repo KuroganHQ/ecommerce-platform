@@ -71,7 +71,7 @@ const waiting = {
   products_to_restock: 5,
   reviews: 2,
   oldest_review_at: "2026-12-19T09:00:00Z",
-  new_shop: false,
+  first_steps: [],
 };
 const answer = (body: Partial<typeof waiting>) => (p: Page) =>
   p.route(TODO, (route) => route.fulfill({ json: { ...waiting, ...body } }));
@@ -288,7 +288,7 @@ test("on a phone Home fits the screen and works by keyboard", async () => {
   await page.setViewportSize({ width: 1280, height: 860 });
 });
 
-test("a new shop starts with its next steps; staff see only their pages", async ({ browser }) => {
+test("a new shop starts with its first steps; staff see only theirs", async ({ browser }) => {
   const owner = `home-owner-${run}@example.test`;
   const clerk = `home-clerk-${run}@example.test`;
   createTenant(`home-${run}`, `Home ${run}`, owner);
@@ -303,14 +303,15 @@ test("a new shop starts with its next steps; staff see only their pages", async 
     await expect(p.getByRole("heading", { name: "Home", level: 1 })).toBeVisible();
     return p;
   };
-  const steps = (p: Page) => p.getByRole("region", { name: "Next steps" }).getByRole("link");
+  const steps = (p: Page) => p.getByRole("region", { name: "Before your first order" });
 
   const shop = await signIn(owner);
-  await expect(steps(shop)).toHaveCount(4);
+  await expect(steps(shop).getByText("0 of 5 done")).toBeVisible();
+  await expect(steps(shop).getByRole("link", { name: "Create a price list" })).toBeVisible();
   await expect(todo(shop)).toHaveCount(0);
   await expect(numbers(shop).getByText("0", { exact: true })).toBeVisible();
   await expectAccessible(shop, "home of a new shop");
-  await steps(shop).filter({ hasText: "Invite your team" }).click();
+  await shop.goto("/staff");
   await shop.getByRole("button", { name: "Invite member" }).click();
   const dialog = shop.getByRole("dialog");
   await dialog.getByLabel("Email").fill(clerk);
@@ -320,8 +321,8 @@ test("a new shop starts with its next steps; staff see only their pages", async 
   await shop.context().close();
 
   const staff = await signIn(clerk);
-  await expect(steps(staff)).toHaveCount(3);
-  await expect(steps(staff).filter({ hasText: "Invite your team" })).toHaveCount(0);
+  await expect(steps(staff)).toContainText("The owner or an admin is getting the shop ready.");
+  await expect(steps(staff).getByRole("link")).toHaveCount(0);
   await answer({})(staff);
   await staff.reload();
   await expect(todo(staff).getByRole("link")).toHaveCount(5);

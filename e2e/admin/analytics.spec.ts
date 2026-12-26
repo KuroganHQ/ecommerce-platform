@@ -192,7 +192,7 @@ test("a new shop shows the empty state; the range controls drive the URL", async
   createTenant(`an-${run}`, `Analytics ${run}`, owner);
   await signIn(page, owner);
   await expect(page.getByText("No data in this range")).toBeVisible();
-  await expect(page.getByRole("link", { name: "Invite your team" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Finish setting up the shop" })).toBeVisible();
   await expectAccessible(page, "dashboard empty");
 
   const period = page.getByLabel("Period");

@@ -15,7 +15,8 @@ pub fn routes() -> OpenApiRouter<AppState> {
 
 /// How many orders, payments, withdrawals, products to restock and reviews wait for staff. Each count uses the
 /// condition of the list its field names; the payment exceptions show at most 100 bank
-/// transactions and 100 orders and the withdrawals at most 200, the counts have no limit.
+/// transactions and 100 orders and the withdrawals at most 200, the counts have no limit. A shop
+/// without a real order also gets its first steps.
 #[utoipa::path(
     get,
     path = "/admin/v1/todo",
@@ -25,5 +26,8 @@ pub fn routes() -> OpenApiRouter<AppState> {
     responses((status = 200, body = Todo))
 )]
 async fn get_todo(staff: TenantStaff, State(s): State<AppState>) -> Result<Json<Todo>, Error> {
-    Ok(Json(in_tx(&s, staff.tenant_id, todo::todo).await?))
+    let todo = in_tx(&s, staff.tenant_id, async |tx| {
+        todo::todo(tx, &s.checkout.payments, &s.domains).await
+    });
+    Ok(Json(todo.await?))
 }

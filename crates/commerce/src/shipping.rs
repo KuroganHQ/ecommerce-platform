@@ -17,6 +17,7 @@ use crate::catalog::{I18n, check_i18n};
 use crate::invoicing::prague;
 use crate::markets::invalid;
 use crate::modules::accounts;
+use crate::money::Currency;
 use crate::storefront::MarketCtx;
 use crate::storefront::product::{DeliveryEstimate, add_business_days};
 use crate::tax;
@@ -439,15 +440,24 @@ pub async fn offered(
     market: &MarketCtx,
     country: Option<&str>,
 ) -> Result<Vec<ShippingMethod>, Error> {
+    offered_in(tx, market.id, market.currency, country).await
+}
+
+pub(crate) async fn offered_in(
+    tx: &mut TenantTx,
+    market: Uuid,
+    currency: Currency,
+    country: Option<&str>,
+) -> Result<Vec<ShippingMethod>, Error> {
     let on = accounts::enabled(tx).await?;
-    Ok(list(tx, Some(market.id))
+    Ok(list(tx, Some(market))
         .await?
         .into_iter()
         .filter(|m| {
             m.active
                 && CarrierKind::of(m.carrier).is_none_or(|c| {
                     on.contains(&c.into())
-                        && c.sells_in(market.currency)
+                        && c.sells_in(currency)
                         && country.is_none_or(|to| c.delivers_to(to))
                 })
         })

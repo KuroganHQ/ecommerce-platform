@@ -17,7 +17,7 @@ const waiting = {
   products_to_restock: 4,
   reviews: 5,
   oldest_review_at: "2026-12-19T09:00:00Z",
-  new_shop: false,
+  first_steps: [],
 };
 
 describe("what waits for staff", () => {

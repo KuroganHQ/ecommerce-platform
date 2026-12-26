@@ -1,13 +1,15 @@
 use chrono::{DateTime, Utc};
 use platform::Error;
+use platform::config::DomainConfig;
 use platform::db::TenantTx;
 use serde::Serialize;
 use utoipa::ToSchema;
 
 use crate::catalog::products::{self, ProductFilter, ProductStatus};
+use crate::first_steps::{FirstStep, first_steps};
 use crate::inventory::StockFilter;
 use crate::orders::{self, OrderFilter};
-use crate::payments::bank;
+use crate::payments::{Payments, bank};
 use crate::{reviews, withdrawals};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
@@ -32,11 +34,16 @@ pub struct Todo {
     pub reviews: i64,
     /// When the oldest waiting review was written.
     pub oldest_review_at: Option<DateTime<Utc>>,
-    /// The shop has no product or no order yet.
-    pub new_shop: bool,
+    /// What the shop still needs before its first order, in the order to do it. Empty once it has a
+    /// real order: one placed with a method that takes real money, whatever became of it.
+    pub first_steps: Vec<FirstStep>,
 }
 
-pub async fn todo(tx: &mut TenantTx) -> Result<Todo, Error> {
+pub async fn todo(
+    tx: &mut TenantTx,
+    payments: &Payments,
+    domains: &DomainConfig,
+) -> Result<Todo, Error> {
     let to_ship = OrderFilter {
         to_ship: true,
         ..OrderFilter::default()
@@ -53,12 +60,6 @@ pub async fn todo(tx: &mut TenantTx) -> Result<Todo, Error> {
     };
     let products_to_restock = products::count(tx, &to_restock).await?;
     let (reviews, oldest_review_at) = reviews::count_pending(tx).await?;
-    let new_shop = sqlx::query_scalar!(
-        r#"SELECT NOT (EXISTS (SELECT FROM products) AND EXISTS (SELECT FROM orders))
-               AS "new_shop!""#
-    )
-    .fetch_one(&mut **tx)
-    .await?;
     Ok(Todo {
         orders_to_ship,
         oldest_order_at,
@@ -68,6 +69,6 @@ pub async fn todo(tx: &mut TenantTx) -> Result<Todo, Error> {
         products_to_restock,
         reviews,
         oldest_review_at,
-        new_shop,
+        first_steps: first_steps(tx, payments, domains).await?,
     })
 }

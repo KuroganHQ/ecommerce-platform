@@ -2,6 +2,7 @@ import {
   Alert,
   Badge,
   Button,
+  buttonClass,
   Card,
   EmptyState,
   linkClass,
@@ -14,7 +15,6 @@ import { createEffect, createMemo, createSignal, For, type JSX, on, Show } from 
 import { ColumnChart } from "../components/ColumnChart.tsx";
 import { DateInput } from "../components/DateInput.tsx";
 import { Jumps } from "../components/Jumps.tsx";
-import { NextSteps } from "../components/NextSteps.tsx";
 import { useHashTarget } from "../components/order/shared.tsx";
 import { PageHeader, QueryState, Th, tableClass, tdClass } from "../components/Page.tsx";
 import { locale, t } from "../i18n/index.ts";
@@ -227,15 +227,20 @@ function EmptyDashboard(props: {
   onLonger: (range: NonNullable<ReturnType<typeof longerRange>>) => void;
 }) {
   const todo = useTodo();
-  const newShop = () => Boolean(todo.data?.new_shop);
+  const newShop = () => Boolean(todo.data?.first_steps.length);
   return (
-    <div class="grid items-start gap-4" classList={{ "@4xl:grid-cols-2": newShop() }}>
-      <Card>
-        <EmptyState
-          icon="list-task"
-          title={t("dashboard.emptyTitle")}
-          description={t("dashboard.emptyDesc")}
-          action={
+    <Card>
+      <EmptyState
+        icon="list-task"
+        title={t("dashboard.emptyTitle")}
+        description={t("dashboard.emptyDesc")}
+        action={
+          <div class="flex flex-wrap justify-center gap-2">
+            <Show when={newShop()}>
+              <A href="/" class={buttonClass({ variant: "confirm" })}>
+                {t("firstSteps.goOn")}
+              </A>
+            </Show>
             <Show when={props.longer}>
               {(longer) => (
                 <Button
@@ -246,13 +251,10 @@ function EmptyDashboard(props: {
                 </Button>
               )}
             </Show>
-          }
-        />
-      </Card>
-      <Show when={newShop()}>
-        <NextSteps />
-      </Show>
-    </div>
+          </div>
+        }
+      />
+    </Card>
   );
 }
 

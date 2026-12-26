@@ -149,7 +149,7 @@ impl PayPal {
         self.notify_url.is_some()
     }
 
-    fn livemode(&self) -> bool {
+    pub(super) fn livemode(&self) -> bool {
         self.api == "https://api-m.paypal.com"
     }
 

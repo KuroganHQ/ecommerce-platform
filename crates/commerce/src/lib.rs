@@ -25,6 +25,7 @@ pub mod documents;
 pub mod domain_checks;
 pub mod experiments;
 pub mod feeds;
+pub mod first_steps;
 pub mod flows;
 pub mod fulfillment;
 pub mod home;
