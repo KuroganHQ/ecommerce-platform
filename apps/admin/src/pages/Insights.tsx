@@ -7,9 +7,10 @@ import { errorMessage, locale, say, t } from "../i18n/index.ts";
 import { templateLabel } from "../lib/analytics.ts";
 import { api, type Schemas, tenantHeader, unwrap } from "../lib/api.ts";
 import { prepareRequest } from "../lib/assistant.ts";
-import { readoutMessage, STATUS_TONE, stopMessage } from "../lib/experiments.ts";
+import { STATUS_TONE, stopMessage } from "../lib/experiments.ts";
 import { detectionParams, measureText, reportLink, sentenceKey } from "../lib/insights.ts";
 import { tenantKey, useMembership } from "../lib/me.ts";
+import { verdictOf } from "../lib/verdict.ts";
 
 type Insight = Schemas["Insight"];
 
@@ -83,7 +84,8 @@ function InsightExperiment(props: { id: string; labelId: string }) {
         {(d) => (
           <>
             <p aria-live="polite" class="text-sm text-foreground">
-              {say(readoutMessage(d(), locale()))}
+              <strong>{say(verdictOf(d(), locale()).title)}.</strong>{" "}
+              {say(verdictOf(d(), locale()).body)}
             </p>
             <Show when={stopMessage(d().experiment, locale())}>
               {(m) => <p class="text-xs text-muted-foreground">{say(m())}</p>}
@@ -104,6 +106,7 @@ function InsightCard(props: {
   dismissing: boolean;
   onDismiss: () => void;
   onOpenEditor?: (prompt: string, insightId: string) => void;
+  onTest?: (prompt: string, insightId: string) => void;
 }) {
   const headingId = () => `insight-${props.insight.id}`;
   const d = () => props.insight.detection;
@@ -122,6 +125,17 @@ function InsightCard(props: {
             >
               {t("dashboard.addSynonyms")}
             </A>
+          </Show>
+          <Show when={props.onTest && props.insight.hypothesis}>
+            {(h) => (
+              <Button
+                size="small"
+                aria-describedby={headingId()}
+                onClick={() => props.onTest?.(h().theme_prompt, props.insight.id)}
+              >
+                {t("experiments.setup.fromInsight")}
+              </Button>
+            )}
           </Show>
           <Show when={props.onOpenEditor && props.insight.hypothesis}>
             {(h) => (
@@ -306,6 +320,8 @@ export default function Insights() {
   }));
   const openEditor = (aiPrompt: string, insightId: string) =>
     navigate("/themes", { state: { aiPrompt, insightId } });
+  const openTest = (aiPrompt: string, insightId: string) =>
+    navigate("/experiments/new?with=ai", { state: { aiPrompt, insightId } });
 
   return (
     <>
@@ -334,6 +350,7 @@ export default function Insights() {
                       dismissing={dismiss.isPending && dismiss.variables === insight.id}
                       onDismiss={() => dismiss.mutate(insight.id)}
                       onOpenEditor={can("admin") ? openEditor : undefined}
+                      onTest={can("admin") ? openTest : undefined}
                     />
                   </li>
                 )}

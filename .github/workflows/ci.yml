@@ -45,18 +45,17 @@ jobs:
           echo "::notice::Commit came from PR #$number."
 
   rust:
-    name: Rust (fmt, clippy) + OpenAPI drift
+    name: Rust (fmt, clippy)
     runs-on: ubuntu-latest
     steps:
-      # The workspace's debug build (clippy + the OpenAPI drift build) is large; drop
-      # preinstalled SDKs this job never uses (~25 GB).
-      - name: Free disk space
-        run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@1.98.1
         with:
           components: rustfmt, clippy
       - uses: Swatinem/rust-cache@v2
+        with:
+          key: opt-1
+          save-if: ${{ github.event_name != 'pull_request' }}
       - run: cargo fmt --all --check
       - uses: taiki-e/install-action@v2
         with:
@@ -66,15 +65,61 @@ jobs:
       - run: cargo hakari verify
       # SQLX_OFFLINE=true (.cargo/config.toml): query macros check against .sqlx/, no database.
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
+
+  rust-tests:
+    name: Rust tests (${{ matrix.name }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: api 1/4, crates: --package api, slice: 1/4, search: true }
+          - { name: api 2/4, crates: --package api, slice: 2/4 }
+          - { name: api 3/4, crates: --package api, slice: 3/4 }
+          - { name: api 4/4, crates: --package api, slice: 4/4, openapi: true }
+          - { name: other crates, crates: --workspace --exclude api, slice: 1/1, search: true }
+    env:
+      TEST_CRATES: ${{ matrix.crates }}
+      CARGO_BUILD_JOBS: "4"
+      CARGO_PROFILE_DEV_CODEGEN_UNITS: "256"
+      CARGO_PROFILE_DEV_DEBUG: "0"
+      NEXTEST_PROFILE: ci
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@1.98.1
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: ${{ matrix.crates }}
+          save-if: ${{ github.event_name != 'pull_request' && matrix.search }}
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-nextest@0.9.148
+      - name: Build the tests, get Typst and start the services
+        run: |
+          {
+            image="$(docker build --quiet --target typst --file docker/rust.Dockerfile .)"
+            docker run --rm --volume "$HOME/.cargo/bin:/out" "$image" cp /usr/local/bin/typst /out/
+            docker compose up --detach --wait stripe-mock meilisearch
+            docker compose run --rm meili-init
+          } &
+          cargo nextest run $TEST_CRATES --locked --no-run
+          wait $!
+      - run: make test-rust NEXTEST_ARGS="--partition slice:${{ matrix.slice }}"
+      - if: matrix.search
+        run: make test-search
       # Static and deterministic: committed OpenAPI snapshot + generated TS clients match the API.
-      - uses: pnpm/action-setup@v6
-      - uses: actions/setup-node@v7
+      - if: matrix.openapi
+        uses: pnpm/action-setup@v6
+      - if: matrix.openapi
+        uses: actions/setup-node@v7
         with:
           node-version: 24
           cache: pnpm
-      - run: pnpm install --frozen-lockfile
-      - name: OpenAPI clients are up to date
-        run: scripts/openapi-drift.sh
+      - if: matrix.openapi
+        name: OpenAPI clients are up to date
+        run: |
+          pnpm install --frozen-lockfile
+          scripts/openapi-drift.sh
 
   ts:
     name: TypeScript (Biome, typecheck)

@@ -10,7 +10,7 @@ pub mod status;
 use std::collections::HashMap;
 use std::str::FromStr;
 
-use chrono::{DateTime, Duration, NaiveDate, NaiveTime, Utc};
+use chrono::{DateTime, Duration, NaiveDate, Utc};
 use platform::Error;
 use platform::db::TenantTx;
 use serde::{Deserialize, Serialize};
@@ -22,7 +22,7 @@ use crate::capability;
 use crate::cart::VatRow;
 use crate::company::{Company, VatDecision};
 use crate::inventory::{self, MovementRef};
-use crate::invoicing::prague;
+use crate::list_filter::{check_amounts, check_text, check_values, days, names};
 use crate::markets::invalid;
 use crate::money::{Currency, Locale, Money, MoneyView};
 use crate::order_edits::{self, WaitingChange};
@@ -861,7 +861,22 @@ pub struct OrderPage {
     pub next_cursor: Option<Uuid>,
 }
 
-const MAX_VALUES: usize = 50;
+/// Money an order cannot keep.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum OrderException {
+    LatePayment,
+    DuplicatePayment,
+}
+
+impl OrderException {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::LatePayment => "late_payment",
+            Self::DuplicatePayment => "duplicate_payment",
+        }
+    }
+}
 
 /// Which orders to list or export. Different fields combine with AND, the values of one field
 /// with OR.
@@ -878,6 +893,9 @@ pub struct OrderFilter {
     /// refund (A10).
     #[serde(default)]
     pub exception: bool,
+    #[serde(skip)]
+    #[param(ignore)]
+    pub exception_kind: Vec<OrderException>,
     /// Only orders staff still have to send or hand over: status `confirmed` (paid, or cash on delivery) or
     /// `processing`, and not fully refunded.
     #[serde(default)]
@@ -917,40 +935,15 @@ pub struct OrderFilter {
 
 impl OrderFilter {
     fn check(&self) -> Result<(), Error> {
-        let q = self.q.as_deref();
-        if q.is_some_and(|q| q.trim().chars().count() > 100) {
-            return Err(invalid("invalid_query", "q is at most 100 characters"));
-        }
-        let lengths = [
+        check_text(self.q.as_deref())?;
+        check_values(&[
             self.status.len(),
             self.market_id.len(),
             self.payment_status.len(),
             self.payment_method.len(),
-        ];
-        if lengths.into_iter().any(|len| len > MAX_VALUES) {
-            return Err(invalid(
-                "too_many_values",
-                format!("a filter takes at most {MAX_VALUES} values"),
-            ));
-        }
-        if self.currency.is_none() && (self.total_min.is_some() || self.total_max.is_some()) {
-            return Err(invalid(
-                "currency_required",
-                "total_min and total_max need a currency",
-            ));
-        }
-        Ok(())
+        ])?;
+        check_amounts(self.currency, self.total_min, self.total_max)
     }
-
-    fn placed_between(&self) -> (Option<DateTime<Utc>>, Option<DateTime<Utc>>) {
-        let midnight = |day: NaiveDate| prague::from_local(day.and_time(NaiveTime::MIN));
-        let after = self.placed_to.and_then(|day| day.succ_opt());
-        (self.placed_from.map(midnight), after.map(midnight))
-    }
-}
-
-fn names<T: Copy>(values: &[T], name: fn(T) -> &'static str) -> Vec<&'static str> {
-    values.iter().map(|value| name(*value)).collect()
 }
 
 macro_rules! matching_orders {
@@ -958,7 +951,7 @@ macro_rules! matching_orders {
         let filter: &OrderFilter = $filter;
         let contains = crate::marketing::subscribers::like_pattern(filter.q.as_deref());
         let starts_with = contains.as_deref().and_then(|p| p.strip_prefix('%'));
-        let (placed_from, placed_before) = filter.placed_between();
+        let (placed_from, placed_before) = days(filter.placed_from, filter.placed_to);
         sqlx::query!(
             $select
                 + " FROM orders
@@ -981,7 +974,8 @@ macro_rules! matching_orders {
            AND (cardinality($12::text[]) = 0 OR payment_method = ANY($12))
            AND ($13::text IS NULL OR currency = $13)
            AND ($14::bigint IS NULL OR total_minor >= $14)
-           AND ($15::bigint IS NULL OR total_minor <= $15) "
+           AND ($15::bigint IS NULL OR total_minor <= $15)
+           AND (cardinality($16::text[]) = 0 OR exception = ANY($16)) "
                 + $tail,
             filter.customer_id,
             names(&filter.status, OrderStatus::as_str) as Vec<&str>,
@@ -997,7 +991,8 @@ macro_rules! matching_orders {
             names(&filter.payment_method, MethodKind::as_str) as Vec<&str>,
             filter.currency.map(Currency::code),
             filter.total_min,
-            filter.total_max
+            filter.total_max,
+            names(&filter.exception_kind, OrderException::as_str) as Vec<&str>
             $(, $arg)*
         )
     }};
@@ -1030,7 +1025,7 @@ pub async fn list(
         "SELECT id, number, placed_at, email, status, payment_status, fulfillment_status,
                 exception, payment_method, total_minor, currency, locale",
         filter,
-        "AND ($16::uuid IS NULL OR id < $16) ORDER BY id DESC LIMIT $17",
+        "AND ($17::uuid IS NULL OR id < $17) ORDER BY id DESC LIMIT $18",
         cursor,
         limit + 1
     )
@@ -1077,7 +1072,7 @@ async fn matching_ids(
     let rows = matching_orders!(
         "SELECT id",
         filter,
-        "AND ($16::uuid[] IS NULL OR id = ANY($16)) ORDER BY id DESC LIMIT $17",
+        "AND ($17::uuid[] IS NULL OR id = ANY($17)) ORDER BY id DESC LIMIT $18",
         only,
         i64::try_from(limit).unwrap_or(i64::MAX)
     )

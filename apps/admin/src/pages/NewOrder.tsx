@@ -436,7 +436,7 @@ function OrderForm(props: { markets: Schemas["Market"][]; first: Schemas["Market
           </div>
         </Card>
 
-        <Card title={t("orders.items")}>
+        <Card title={t("nav.products")}>
           <div class="flex flex-col gap-4">
             <ItemSearch
               onPick={(line) => {

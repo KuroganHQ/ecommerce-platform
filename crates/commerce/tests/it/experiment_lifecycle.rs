@@ -188,6 +188,7 @@ async fn an_experiment_has_exactly_two_arms(db: PgPool) {
 
 #[sqlx::test(migrations = false)]
 async fn experiments_stopped_before_the_migration_count_as_stopped_manually(db: PgPool) {
+    testkit::unmigrated(&db).await;
     let migrator = sqlx::migrate!("../../migrations");
     migrator.run_to(MIGRATION - 1, &db).await.unwrap();
     let (runtime, tenant) = setup(&db, "life-backfill").await;
@@ -268,6 +269,7 @@ async fn the_home_page_shows_the_stored_hero_copy(db: PgPool) {
 
 #[sqlx::test(migrations = false)]
 async fn a_hero_from_before_the_versions_becomes_the_first_one(db: PgPool) {
+    testkit::unmigrated(&db).await;
     let migrator = sqlx::migrate!("../../migrations");
     migrator.run_to(HOME_VERSIONS - 1, &db).await.unwrap();
     let (runtime, tenant) = setup(&db, "life-home-move").await;

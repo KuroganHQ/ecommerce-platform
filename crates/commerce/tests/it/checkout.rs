@@ -1541,7 +1541,7 @@ async fn a_checkout_opened_in_the_old_currency_ends_in_a_fresh_price(db: PgPool)
     shipping::delete(&mut tx, ACTOR, m.home).await.unwrap();
     pickup_costs(&mut tx, &shop, &m, 0).await;
     change_market(&mut tx, shop.cz, euro()).await.unwrap();
-    let log = commerce::audit::list(&mut tx, &Default::default())
+    let log = commerce::audit::list(&mut tx, &Default::default(), None, None, false)
         .await
         .unwrap();
     let account_change = log

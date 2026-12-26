@@ -1,0 +1,29 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT count(*) AS \"n!\" FROM reviews r WHERE ($1::text IS NULL OR lower(r.customer_name) LIKE $1\n                    OR lower(r.title) LIKE $1 OR lower(r.body) LIKE $1\n                    OR r.product_id IN (SELECT pt.product_id FROM product_translations pt\n                                        WHERE lower(pt.name) LIKE $1))\n               AND (cardinality($2::text[]) = 0 OR r.status = ANY($2))\n               AND ($3::uuid IS NULL OR r.product_id = $3)\n               AND (cardinality($4::smallint[]) = 0 OR r.rating = ANY($4))\n               AND ($5::boolean IS NULL OR (r.reply IS NOT NULL) = $5)\n               AND ($6::timestamptz IS NULL OR r.created_at >= $6)\n               AND ($7::timestamptz IS NULL OR r.created_at < $7) ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "n!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "TextArray",
+        "Uuid",
+        "Int2Array",
+        "Bool",
+        "Timestamptz",
+        "Timestamptz"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "5ec0d88524997a067fbeb06031676247c6207afa248297ee12e7404026ce17da"
+}

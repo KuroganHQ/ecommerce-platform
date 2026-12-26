@@ -10,6 +10,8 @@
 //! - Staff publish, reject or hide reviews and may reply. Only `published` reviews leave the
 //!   admin API: product page model, rating summary and JSON-LD.
 
+pub mod export;
+
 use std::collections::HashMap;
 
 use chrono::{DateTime, Duration, NaiveDate, Utc};
@@ -17,13 +19,15 @@ use platform::Error;
 use platform::db::TenantTx;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use utoipa::ToSchema;
+use utoipa::{IntoParams, ToSchema};
 use uuid::Uuid;
 
 use crate::ai::review_summary::{self, ReviewSummary};
 use crate::audit;
 use crate::capability;
 use crate::link_access::{self, Scope};
+use crate::list_filter::{check_text, check_values, days, names, page, page_size};
+use crate::marketing::subscribers::like_pattern;
 use crate::markets::invalid;
 use crate::storefront::Context;
 
@@ -482,6 +486,8 @@ pub struct ReviewPage {
     pub items: Vec<Review>,
     /// Pass as `cursor` for the next (older) page; absent on the last page.
     pub next_cursor: Option<Uuid>,
+    /// Matching reviews in total (all pages).
+    pub total: i64,
 }
 
 struct Row {
@@ -543,49 +549,131 @@ pub async fn count_pending(tx: &mut TenantTx) -> Result<(i64, Option<DateTime<Ut
     Ok((r.count, r.oldest))
 }
 
-/// The moderation queue, newest first; optionally one status and/or one product.
-pub async fn list(
+/// Which reviews to list or export. Different fields combine with AND, the values of one field
+/// with OR.
+#[derive(Debug, Clone, Default, Deserialize, IntoParams, ToSchema)]
+#[into_params(parameter_in = Query)]
+pub struct ReviewFilter {
+    /// Part of the product's or the customer's name, the title or the text (case-insensitive), at
+    /// most 100 characters.
+    pub q: Option<String>,
+    /// Any of these (the queue is `pending`). In the query, repeat the key for each value.
+    #[serde(default)]
+    #[param(max_items = 50)]
+    #[schema(max_items = 50)]
+    pub status: Vec<Status>,
+    pub product_id: Option<Uuid>,
+    /// Any of these numbers of stars. In the query, repeat the key for each value.
+    #[serde(default)]
+    #[param(max_items = 50)]
+    #[schema(max_items = 50)]
+    pub rating: Vec<i16>,
+    /// Whether the shop replied.
+    pub replied: Option<bool>,
+    /// The first day the review was written on, in Czech/Slovak time.
+    pub written_from: Option<NaiveDate>,
+    /// The last day the review was written on (included), in Czech/Slovak time.
+    pub written_to: Option<NaiveDate>,
+}
+
+impl ReviewFilter {
+    fn check(&self) -> Result<(), Error> {
+        check_text(self.q.as_deref())?;
+        check_values(&[self.status.len(), self.rating.len()])
+    }
+}
+
+macro_rules! matching_reviews {
+    ($row:ty, $select:literal, $filter:expr, $tail:literal $(, $arg:expr)*) => {{
+        let filter: &ReviewFilter = $filter;
+        let (written_from, written_before) = days(filter.written_from, filter.written_to);
+        sqlx::query_as!(
+            $row,
+            $select
+                + " WHERE ($1::text IS NULL OR lower(r.customer_name) LIKE $1
+                    OR lower(r.title) LIKE $1 OR lower(r.body) LIKE $1
+                    OR r.product_id IN (SELECT pt.product_id FROM product_translations pt
+                                        WHERE lower(pt.name) LIKE $1))
+               AND (cardinality($2::text[]) = 0 OR r.status = ANY($2))
+               AND ($3::uuid IS NULL OR r.product_id = $3)
+               AND (cardinality($4::smallint[]) = 0 OR r.rating = ANY($4))
+               AND ($5::boolean IS NULL OR (r.reply IS NOT NULL) = $5)
+               AND ($6::timestamptz IS NULL OR r.created_at >= $6)
+               AND ($7::timestamptz IS NULL OR r.created_at < $7) "
+                + $tail,
+            like_pattern(filter.q.as_deref()),
+            names(&filter.status, Status::as_str) as Vec<&str>,
+            filter.product_id,
+            &filter.rating,
+            filter.replied,
+            written_from,
+            written_before
+            $(, $arg)*
+        )
+    }};
+}
+
+struct Matching {
+    n: i64,
+}
+
+async fn count(tx: &mut TenantTx, filter: &ReviewFilter) -> Result<i64, Error> {
+    let counted = matching_reviews!(
+        Matching,
+        "SELECT count(*) AS \"n!\" FROM reviews r",
+        filter,
+        ""
+    );
+    Ok(counted.fetch_one(&mut **tx).await?.n)
+}
+
+async fn rows(
     tx: &mut TenantTx,
-    status: Option<Status>,
-    product_id: Option<Uuid>,
+    filter: &ReviewFilter,
     cursor: Option<Uuid>,
     limit: i64,
-) -> Result<ReviewPage, Error> {
-    if !(1..=100).contains(&limit) {
-        return Err(invalid("invalid_limit", "limit must be between 1 and 100"));
-    }
-    let rows = sqlx::query_as!(
+) -> Result<Vec<Review>, Error> {
+    let rows = matching_reviews!(
         Row,
-        r#"SELECT r.id, r.product_id,
-                  (SELECT pt.name FROM product_translations pt WHERE pt.product_id = r.product_id
-                   ORDER BY (pt.locale = r.locale) DESC, pt.locale LIMIT 1) AS product_name,
-                  (SELECT a.variants FROM product_media pm
-                       JOIN assets a ON a.id = pm.asset_id AND a.status = 'ready'
-                   WHERE pm.product_id = r.product_id
-                   ORDER BY pm.variant_id IS NOT NULL, pm.position LIMIT 1) AS product_picture,
-                  o.id AS "order_id?", o.number AS "order_number?",
-                  r.customer_name, r.rating, r.title, r.body, r.status, r.verified, r.locale,
-                  r.reply, r.replied_at, r.moderated_at, r.moderated_by, r.published_at,
-                  r.created_at
-           FROM reviews r
-           LEFT JOIN order_lines l ON l.id = r.order_line_id
-           LEFT JOIN orders o ON o.id = l.order_id
-           WHERE ($1::text IS NULL OR r.status = $1)
-             AND ($2::uuid IS NULL OR r.product_id = $2)
-             AND ($3::uuid IS NULL OR r.id < $3)
-           ORDER BY r.id DESC LIMIT $4"#,
-        status.map(Status::as_str),
-        product_id,
+        "SELECT r.id, r.product_id,
+                (SELECT pt.name FROM product_translations pt WHERE pt.product_id = r.product_id
+                 ORDER BY (pt.locale = r.locale) DESC, pt.locale LIMIT 1) AS product_name,
+                (SELECT a.variants FROM product_media pm
+                     JOIN assets a ON a.id = pm.asset_id AND a.status = 'ready'
+                 WHERE pm.product_id = r.product_id
+                 ORDER BY pm.variant_id IS NOT NULL, pm.position LIMIT 1) AS product_picture,
+                o.id AS \"order_id?\", o.number AS \"order_number?\",
+                r.customer_name, r.rating, r.title, r.body, r.status, r.verified, r.locale,
+                r.reply, r.replied_at, r.moderated_at, r.moderated_by, r.published_at,
+                r.created_at
+         FROM reviews r
+         LEFT JOIN order_lines l ON l.id = r.order_line_id
+         LEFT JOIN orders o ON o.id = l.order_id",
+        filter,
+        "AND ($8::uuid IS NULL OR r.id < $8) ORDER BY r.id DESC LIMIT $9",
         cursor,
-        limit + 1
-    )
-    .fetch_all(&mut **tx)
-    .await?;
-    let mut items: Vec<Review> = rows.into_iter().map(Review::from).collect();
-    let limit = usize::try_from(limit).unwrap_or(100);
-    let next_cursor = (items.len() > limit).then(|| items[limit - 1].id);
-    items.truncate(limit);
-    Ok(ReviewPage { items, next_cursor })
+        limit
+    );
+    let rows = rows.fetch_all(&mut **tx).await?;
+    Ok(rows.into_iter().map(Review::from).collect())
+}
+
+/// Reviews, newest first.
+pub async fn list(
+    tx: &mut TenantTx,
+    filter: &ReviewFilter,
+    cursor: Option<Uuid>,
+    limit: Option<i64>,
+) -> Result<ReviewPage, Error> {
+    let limit = page_size(limit)?;
+    filter.check()?;
+    let found = rows(tx, filter, cursor, limit + 1).await?;
+    let (items, next_cursor) = page(found, limit, |r| r.id);
+    Ok(ReviewPage {
+        items,
+        next_cursor,
+        total: count(tx, filter).await?,
+    })
 }
 
 pub async fn get(tx: &mut TenantTx, id: Uuid) -> Result<Review, Error> {

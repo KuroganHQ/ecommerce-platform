@@ -453,32 +453,33 @@ test("an accepted AI revision from an insight is tested instead of published", a
   ).toBe(`draft|${revision}`);
   const status = admin.getByRole("main").getByText(/^(Not started|Running)$/);
   await expect(status).toHaveText("Not started");
-  const start = admin.getByRole("button", { name: "Start", exact: true });
-  await start.click();
+  const start = admin.getByRole("button", { name: "Start the test", exact: true });
   await expect(
-    admin.getByRole("alert").filter({ hasText: "Another experiment is running. Stop it first." }),
+    admin.getByRole("main").getByText("Another test is running. Only one can run at a time."),
   ).toBeVisible();
-  await expect(status).toHaveText("Not started");
+  await expect(start).toBeDisabled();
 
   sql(`UPDATE experiments SET status = 'stopped', stop_reason = 'manual'
        WHERE tenant_id = ${DEMO} AND name = '${OTHER}'`);
+  await admin.reload();
   await start.click();
   await expect(status).toHaveText("Running");
   const readout = admin
     .getByRole("region", { name: "Result" })
     .locator("[aria-live=polite]")
     .first();
-  await expect(readout).toHaveText(/^Look again on .+still collecting data/);
-  const sentence = (await readout.textContent()) ?? "";
-  const early = admin.getByRole("region", { name: "End the test early" });
-  await expect(early.getByRole("button", { name: "Stop" })).toBeVisible();
+  await expect(readout).toHaveText("It is too early for a result");
+  await admin.getByRole("main").getByRole("button", { name: "More actions" }).click();
+  await expect(
+    admin.getByRole("menuitem", { name: "End the test and keep version A" }),
+  ).toBeVisible();
 
   await admin.goto("/insights");
   const card = admin.getByRole("list", { name: "Insights" }).getByRole("region", { name: SLOW });
-  const latest = card.getByRole("region", { name: "Latest experiment" });
+  const latest = card.getByRole("region", { name: "Latest test" });
   await expect(latest.getByText("Running", { exact: true })).toBeVisible();
-  await expect(latest.getByText(sentence, { exact: true })).toBeVisible();
-  await expect(latest.getByRole("link", { name: "Open experiment" })).toHaveAttribute(
+  await expect(latest.getByText("It is too early for a result.", { exact: true })).toBeVisible();
+  await expect(latest.getByRole("link", { name: "Open the test" })).toHaveAttribute(
     "href",
     `/experiments/${experiment}`,
   );

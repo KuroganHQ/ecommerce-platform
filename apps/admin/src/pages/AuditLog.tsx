@@ -1,33 +1,27 @@
-import type { paths } from "@platform/admin-client";
 import {
   Button,
-  Card,
   Collapse,
   Dialog,
   EmptyState,
+  type FilterField,
   linkClass,
   PermissionDenied,
-  SearchBox,
-  SelectField,
 } from "@platform/ui";
-import { A, useSearchParams } from "@solidjs/router";
-import { createInfiniteQuery, createQuery } from "@tanstack/solid-query";
-import { createSignal, For, Show } from "solid-js";
-import { DateInput } from "../components/DateInput.tsx";
-import { PageHeader, QueryState, Th, tableClass, tdClass } from "../components/Page.tsx";
-import { formatDateTime, type TextKey, t } from "../i18n/index.ts";
+import { A } from "@solidjs/router";
+import { createQuery } from "@tanstack/solid-query";
+import { createMemo, createSignal, For, Show } from "solid-js";
+import { createFilteredList, FilteredList } from "../components/FilteredList.tsx";
+import { daysField, optionsField } from "../components/filter-fields.tsx";
+import { PageHeader, Th, tableClass, tdClass } from "../components/Page.tsx";
+import { formatDateTime, locale, plural, type TextKey, t } from "../i18n/index.ts";
 import { api, type Schemas, tenantHeader, unwrap } from "../lib/api.ts";
-import { actorName, dayBounds, peopleOptions, sentence } from "../lib/audit.ts";
+import { actorName, peopleOptions, sentence } from "../lib/audit.ts";
+import { AREAS, logAsked, logFilter } from "../lib/log-filter.ts";
 import { tenantKey, useMembership } from "../lib/me.ts";
-import { useSearchText } from "../lib/search-text.ts";
 import { claims } from "../lib/session.ts";
 
 type Entry = Schemas["AuditEntry"];
-type Area = NonNullable<
-  NonNullable<paths["/admin/v1/audit-log"]["get"]["parameters"]["query"]>["area"]
->;
-
-const AREAS: Record<Area, TextKey> = {
+const AREA_NAMES: Record<Schemas["AuditArea"], TextKey> = {
   orders: "orders.title",
   products: "nav.products",
   customers: "customers.title",
@@ -40,7 +34,6 @@ const AREAS: Record<Area, TextKey> = {
   data: "audit.data",
   assistant: "nav.topics.assistant",
 };
-const isArea = (v: unknown): v is Area => typeof v === "string" && v in AREAS;
 
 function Sentence(props: { entry: Entry }) {
   const s = () => sentence(props.entry);
@@ -71,22 +64,7 @@ function Sentence(props: { entry: Entry }) {
 
 export default function AuditLog() {
   const { can } = useMembership();
-  const [params, setParams] = useSearchParams();
   const [open, setOpen] = createSignal<Entry>();
-  const who = () => (typeof params.who === "string" ? params.who : "");
-  const area = () => [params.area].find(isArea);
-  const day = (v: unknown) => (typeof v === "string" ? v : "");
-  const from = () => day(params.from);
-  const to = () => day(params.to);
-  const search = useSearchText();
-  const filters = () => ({
-    q: search.q() || undefined,
-    actor: who() || undefined,
-    area: area(),
-    ...dayBounds(from(), to()),
-  });
-  const filtered = () => Object.values(filters()).some(Boolean);
-
   const everyone = createQuery(() => ({
     queryKey: tenantKey("audit-log-people"),
     queryFn: () =>
@@ -97,27 +75,38 @@ export default function AuditLog() {
       ),
     enabled: can("admin"),
   }));
-  const log = createInfiniteQuery(() => ({
-    queryKey: tenantKey("audit-log", filters()),
-    queryFn: ({ pageParam }) =>
+  const list = createFilteredList({
+    name: "audit-log",
+    read: logFilter,
+    load: (filter, cursor) =>
       unwrap(
         api.GET("/admin/v1/audit-log", {
-          params: {
-            header: tenantHeader(),
-            query: { limit: 50, cursor: pageParam, ...filters() },
-          },
+          params: { header: tenantHeader(), query: { ...logAsked(filter), limit: 50, cursor } },
         }),
       ),
-    initialPageParam: undefined as string | undefined,
-    getNextPageParam: (last) => last.next_cursor ?? undefined,
-    enabled: can("admin"),
-  }));
-  const rows = () => log.data?.pages.flatMap((p) => p.items) ?? [];
-  const actor = (e: Entry) => actorName(e, claims()?.sub);
-  const people = () => [
-    { value: "", label: t("audit.everyone") },
-    ...peopleOptions(everyone.data?.people ?? [], claims()?.sub),
+  });
+  const { filter, change } = list;
+  const people = createMemo(() => peopleOptions(everyone.data?.people ?? [], claims()?.sub));
+  const fields: readonly FilterField[] = [
+    optionsField(
+      { id: "who", label: "audit.actor" },
+      people,
+      () => filter().who,
+      (who) => change({ who }),
+    ),
+    optionsField(
+      { id: "area", label: "audit.area" },
+      () => AREAS.map((value) => ({ value, label: t(AREA_NAMES[value]) })),
+      () => filter().area,
+      (area) => change({ area }),
+    ),
+    daysField(
+      { id: "day", label: "audit.day" },
+      () => [filter().from, filter().to],
+      (from, to) => change({ from, to }),
+    ),
   ];
+  const actor = (e: Entry) => actorName(e, claims()?.sub);
   const wide = "hidden @2xl:table-cell";
 
   return (
@@ -132,142 +121,72 @@ export default function AuditLog() {
           />
         }
       >
-        <div class="mb-4 flex flex-wrap items-end gap-2">
-          <SearchBox
-            class="w-full @4xl:w-auto @4xl:min-w-72 @4xl:flex-1"
-            label={t("audit.search")}
-            placeholder={t("audit.search")}
-            clearLabel={t("common.clearSearch")}
-            value={search.text()}
-            onChange={search.setText}
-          />
-          <SelectField
-            hideLabel
-            class="min-w-36 flex-1 sm:max-w-64"
-            label={t("audit.actor")}
-            value={who()}
-            options={people()}
-            onChange={(v) => setParams({ who: v || undefined })}
-          />
-          <SelectField
-            hideLabel
-            class="min-w-36 flex-1 sm:max-w-48"
-            label={t("audit.area")}
-            value={area() ?? ""}
-            options={[
-              { value: "", label: t("audit.allAreas") },
-              ...Object.entries(AREAS).map(([value, label]) => ({ value, label: t(label) })),
-            ]}
-            onChange={(v) => setParams({ area: v || undefined })}
-          />
-          <div class="flex w-full gap-2 sm:w-auto">
-            <DateInput
-              class="min-w-0 flex-1 sm:w-38"
-              label={t("audit.from")}
-              value={from()}
-              max={to() || undefined}
-              onChange={(v) => setParams({ from: v || undefined })}
+        <FilteredList
+          list={list}
+          search={t("audit.search")}
+          fields={fields}
+          total={list.first()?.total}
+          count={(n) => plural("audit.count", n)}
+          file="activity-log.csv"
+          save={() =>
+            api.POST("/admin/v1/audit-log/export", {
+              params: { header: tenantHeader() },
+              body: { locale: locale(), filter: logAsked(filter()) },
+              parseAs: "blob",
+            })
+          }
+          empty={
+            <EmptyState
+              icon="list-task"
+              title={t("audit.emptyTitle")}
+              description={t("audit.emptyDesc")}
             />
-            <DateInput
-              class="min-w-0 flex-1 sm:w-38"
-              label={t("audit.to")}
-              value={to()}
-              min={from() || undefined}
-              onChange={(v) => setParams({ to: v || undefined })}
-            />
-          </div>
-          <Show when={filtered()}>
-            <Button
-              category="tertiary"
-              onClick={() => {
-                search.setText("");
-                setParams({
-                  q: undefined,
-                  who: undefined,
-                  area: undefined,
-                  from: undefined,
-                  to: undefined,
-                });
-              }}
-            >
-              {t("audit.clearFilters")}
-            </Button>
-          </Show>
-        </div>
-        <QueryState query={log}>
-          {() => (
-            <Show
-              when={rows().length > 0}
-              fallback={
-                <EmptyState
-                  icon={filtered() ? "search" : "list-task"}
-                  title={filtered() ? t("audit.noMatches") : t("audit.emptyTitle")}
-                  description={
-                    filtered()
-                      ? search.q()
-                        ? t("audit.noMatchesDesc")
-                        : undefined
-                      : t("audit.emptyDesc")
-                  }
-                />
-              }
-            >
-              <Card
-                padding="none"
-                footer={
-                  log.hasNextPage ? (
-                    <Button
-                      loading={log.isFetchingNextPage}
-                      onClick={() => void log.fetchNextPage()}
+          }
+          noMatch={{
+            title: t("audit.noMatches"),
+            description: filter().q ? t("audit.noMatchesDesc") : undefined,
+          }}
+        >
+          <table class={tableClass} aria-label={t("audit.title")}>
+            <thead>
+              <tr>
+                <Th>{t("audit.what")}</Th>
+                <Th class={wide}>{t("audit.actor")}</Th>
+                <Th class={wide}>{t("audit.time")}</Th>
+                <Th srOnly>{t("common.actions")}</Th>
+              </tr>
+            </thead>
+            <tbody>
+              <For each={list.rows()}>
+                {(e) => (
+                  <tr class="hover:bg-subtle">
+                    <td class={tdClass}>
+                      <Sentence entry={e} />
+                      <p class="figures mt-0.5 flex flex-wrap gap-x-3 text-xs text-muted-foreground @2xl:hidden">
+                        <span class="wrap-anywhere">{actor(e)}</span>
+                        <span class="whitespace-nowrap">{formatDateTime(e.at)}</span>
+                      </p>
+                    </td>
+                    <td class={`${tdClass} wrap-anywhere ${wide}`}>{actor(e)}</td>
+                    <td
+                      class={`${tdClass} figures whitespace-nowrap text-muted-foreground ${wide}`}
                     >
-                      {t("common.loadMore")}
-                    </Button>
-                  ) : undefined
-                }
-              >
-                <table class={tableClass} aria-label={t("audit.title")}>
-                  <thead>
-                    <tr>
-                      <Th>{t("audit.what")}</Th>
-                      <Th class={wide}>{t("audit.actor")}</Th>
-                      <Th class={wide}>{t("audit.time")}</Th>
-                      <Th srOnly>{t("common.actions")}</Th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    <For each={rows()}>
-                      {(e) => (
-                        <tr class="hover:bg-subtle">
-                          <td class={tdClass}>
-                            <Sentence entry={e} />
-                            <p class="figures mt-0.5 flex flex-wrap gap-x-3 text-xs text-muted-foreground @2xl:hidden">
-                              <span class="wrap-anywhere">{actor(e)}</span>
-                              <span class="whitespace-nowrap">{formatDateTime(e.at)}</span>
-                            </p>
-                          </td>
-                          <td class={`${tdClass} wrap-anywhere ${wide}`}>{actor(e)}</td>
-                          <td
-                            class={`${tdClass} figures whitespace-nowrap text-muted-foreground ${wide}`}
-                          >
-                            {formatDateTime(e.at)}
-                          </td>
-                          <td class={`${tdClass} text-right`}>
-                            <Button category="tertiary" size="small" onClick={() => setOpen(e)}>
-                              {t("audit.details")}
-                              <span class="sr-only">
-                                : {sentence(e).did} {sentence(e).record}
-                              </span>
-                            </Button>
-                          </td>
-                        </tr>
-                      )}
-                    </For>
-                  </tbody>
-                </table>
-              </Card>
-            </Show>
-          )}
-        </QueryState>
+                      {formatDateTime(e.at)}
+                    </td>
+                    <td class={`${tdClass} text-right`}>
+                      <Button category="tertiary" size="small" onClick={() => setOpen(e)}>
+                        {t("audit.details")}
+                        <span class="sr-only">
+                          : {sentence(e).did} {sentence(e).record}
+                        </span>
+                      </Button>
+                    </td>
+                  </tr>
+                )}
+              </For>
+            </tbody>
+          </table>
+        </FilteredList>
       </Show>
 
       <Dialog
