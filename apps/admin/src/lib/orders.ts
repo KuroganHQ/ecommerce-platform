@@ -42,6 +42,41 @@ export type CashStep = "collect" | "remit";
 export type MainStep = (typeof parcelSteps)[number] | CashStep | "refund";
 export type OrderStep = MainStep | "cod_deliver" | "cancel_label" | "returned_to_sender" | "cancel";
 
+const handoverSteps = [
+  "create_label",
+  "cancel_label",
+  "ship",
+  "deliver",
+  "cod_deliver",
+  "returned_to_sender",
+] as const;
+const handoverStates = ["label_created", "shipped", "delivered"] as const;
+const handoverEvents = [
+  "label_created",
+  "label_cancelled",
+  "shipped",
+  "delivered",
+  "cod_delivered",
+  "returned_to_sender",
+] as const;
+
+export const inPerson = (carrier: Schemas["Carrier"]) => carrier === "personal_pickup";
+
+export function stepKey(step: OrderStep, carrier: Schemas["Carrier"]) {
+  const own = inPerson(carrier) && handoverSteps.find((s) => s === step);
+  return own ? (`handover.steps.${own}` as const) : (`orders.steps.${step}` as const);
+}
+
+export function shipmentKey(status: Schemas["ShipmentStatus"], carrier: Schemas["Carrier"]) {
+  const own = inPerson(carrier) && handoverStates.find((s) => s === status);
+  return own ? (`handover.states.${own}` as const) : (`fulfillment.states.${status}` as const);
+}
+
+export function eventKey(event: EntryKey, carrier: Schemas["Carrier"]) {
+  const own = inPerson(carrier) && handoverEvents.find((e) => e === event);
+  return own ? (`handover.events.${own}` as const) : (`orderEvents.${event}` as const);
+}
+
 export const owesMoney = (status: Schemas["OrderStatus"], payment: Schemas["PaymentStatus"]) =>
   (status === "returned" || status === "cancelled") &&
   (payment === "paid" || payment === "partially_refunded");

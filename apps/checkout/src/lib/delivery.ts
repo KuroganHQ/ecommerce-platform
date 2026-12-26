@@ -1,5 +1,5 @@
 import { t } from "@platform/storefront-sdk/format";
-import type { ShippingOption } from "@platform/storefront-sdk/types";
+import type { OrderSummary, ShippingOption } from "@platform/storefront-sdk/types";
 
 export function deliveryText(
   m: Record<string, string>,
@@ -23,4 +23,14 @@ export function deliveryText(
     from: day(from),
     to: day(to),
   });
+}
+
+export function statusText(
+  m: Record<string, string>,
+  status: OrderSummary["status"],
+  carrier: OrderSummary["carrier"],
+): string {
+  const collected =
+    carrier === "personal_pickup" && (status === "shipped" || status === "delivered");
+  return t(m, `order.status.${collected ? "pickup." : ""}${status}`);
 }

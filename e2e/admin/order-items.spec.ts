@@ -1632,7 +1632,9 @@ test("a slow check holds up nothing and does not land on another order", async (
   const second = server.orders[1];
   if (second) second.locked = "order_shipped";
   await follow(page, "/orders/o2");
-  await expect(page.getByRole("main")).toContainText("The parcel has already left.");
+  await expect(page.getByRole("main")).toContainText(
+    "The goods have already left or are ready for pickup.",
+  );
   const answered = page.waitForResponse(/\/orders\/o1\/edits\/preview$/);
   slow.release();
   await answered;

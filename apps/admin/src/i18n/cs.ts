@@ -1333,13 +1333,12 @@ export const cs: Dictionary = {
     },
     nextHint: {
       create_label: "Dopravce: {{carrier}}. Štítek se připraví z adresy zákazníka.",
-      prepare:
-        "Zákazník si přijde osobně. Vytvořením štítku označíte zboží jako zabalené, nic se netiskne.",
+      prepare: "Zákazník si přijde osobně, štítek není potřeba.",
       start_processing: "Kolegové uvidí, že ji už někdo připravuje.",
       ship: "Vytiskněte štítek, nalepte ho a po předání označte objednávku jako odeslanou. Zákazník dostane e-mail.",
-      announce: "Když objednávku označíte jako odeslanou, zákazník dostane e-mail.",
+      announce: "Když objednávku označíte jako připravenou k vyzvednutí, zákazník dostane e-mail.",
       deliver: "Pokud doručení hlásí dopravce sám, nemusíte dělat nic.",
-      hand_out: "Označte objednávku jako doručenou.",
+      hand_out: "Potom označte objednávku jako předanou.",
       collect: "Zboží je u zákazníka. Vyberte, jak zaplatil a kdo má peníze.",
       remit: "Zákazník zaplatil dopravci.",
       refund: "Objednávka je uzavřená, ale peníze jsou stále u vás.",
@@ -1543,6 +1542,35 @@ export const cs: Dictionary = {
         "DPH se neúčtovala. Evropský registr VIES potvrdil číslo plátce DPH a zboží jde do jiné země EU.",
     },
     viesCheck: "Kontrola ve VIES: {{date}}.",
+  },
+  handover: {
+    title: "Předání",
+    steps: {
+      create_label: "Označit jako zabalené",
+      cancel_label: "Označit jako nezabalené",
+      ship: "Označit jako připravené k vyzvednutí",
+      deliver: "Označit jako předané",
+      cod_deliver: "Označit jako předané",
+      returned_to_sender: "Zákazník nepřišel",
+    },
+    states: {
+      label_created: "Zabaleno",
+      shipped: "Připraveno k vyzvednutí",
+      delivered: "Předáno",
+    },
+    events: {
+      label_created: "Zboží zabaleno",
+      label_cancelled: "Zboží už není zabalené",
+      shipped: "Připraveno k vyzvednutí",
+      delivered: "Předáno",
+      cod_delivered: "Předáno, platba zatím není zaznamenaná",
+      returned_to_sender: "Zákazník nepřišel",
+    },
+    labelOn: "Zabaleno {{date}}",
+    shippedOn: "Připraveno k vyzvednutí od {{date}}",
+    deliveredOn: "Předáno {{date}}",
+    returnedConfirm: "Zákazník si zboží nepřevzal. Zboží se vrátí na sklad.",
+    bulk: "Objednávky k osobnímu odběru štítek nemají, Tisk štítků je jen označí jako zabalené: {{numbers}}.",
   },
   orderEvents: {
     placed: "Objednávka vytvořena",
@@ -5993,7 +6021,7 @@ export const cs: Dictionary = {
       order_changed:
         "Objednávka nebo cena se mezitím změnila. Vaše změna se zatím neprovedla. Zkontrolujte nový výsledek a potvrďte ho znovu.",
       order_cancelled: "Objednávka je zrušená.",
-      order_shipped: "Zásilka už odešla.",
+      order_shipped: "Zboží už odešlo nebo čeká na vyzvednutí.",
       order_refunded: "Peníze se už zákazníkovi vrátily.",
       payment_on_its_way:
         "Peníze od zákazníka jsou na cestě. Počkejte, až bude objednávka zaplacená nebo platba selže.",

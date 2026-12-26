@@ -852,6 +852,7 @@ pub struct OrderSummary {
     pub exception: Option<String>,
     pub payment_method: MethodKind,
     pub total: MoneyView,
+    pub carrier: Carrier,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
@@ -1032,6 +1033,7 @@ macro_rules! page_of {
                     exception: r.exception,
                     payment_method: MethodKind::parse(&r.payment_method)?,
                     total: money(r.total_minor, currency, Locale::from_tag(&r.locale)),
+                    carrier: Carrier::parse(&r.carrier)?,
                 })
             })
             .collect::<Result<Vec<_>, Error>>()?;
@@ -1057,7 +1059,8 @@ pub async fn list(
     filter.check()?;
     let rows = matching_orders!(
         "SELECT id, number, placed_at, email, status, payment_status, fulfillment_status,
-                exception, payment_method, total_minor, currency, locale",
+                exception, payment_method, total_minor, currency, locale,
+                shipping_method_snapshot->>'carrier' AS \"carrier!\"",
         filter,
         "AND ($17::uuid IS NULL OR id < $17) ORDER BY id DESC LIMIT $18",
         cursor,
@@ -1072,7 +1075,8 @@ pub async fn of_customer(tx: &mut TenantTx, customer_id: Uuid) -> Result<OrderPa
     const LIMIT: i64 = 50;
     let rows = sqlx::query!(
         "SELECT id, number, placed_at, email, status, payment_status, fulfillment_status,
-                exception, payment_method, total_minor, currency, locale
+                exception, payment_method, total_minor, currency, locale,
+                shipping_method_snapshot->>'carrier' AS \"carrier!\"
          FROM orders WHERE customer_id = $1 ORDER BY id DESC LIMIT $2",
         customer_id,
         LIMIT + 1
@@ -1127,7 +1131,6 @@ pub struct AdminOrderSummary {
     /// Public-bucket keys of small pictures, one for each of its first three lines; `null` for a
     /// line without one.
     pub pictures: Vec<Option<String>>,
-    pub carrier: Carrier,
     /// Added goods wait for the customer's payment; nothing can be sent until then.
     pub change_waits: bool,
     /// A refund the card processor has not confirmed yet.
@@ -1172,7 +1175,6 @@ pub async fn admin_list(
                 (SELECT count(*) FROM order_lines l WHERE l.order_id = o.id) AS \"line_count!\",
                 ARRAY(SELECT l.id FROM order_lines l WHERE l.order_id = o.id
                       ORDER BY l.position LIMIT 3) AS \"first_lines!\",
-                o.shipping_method_snapshot->>'carrier' AS \"carrier!\",
                 EXISTS (SELECT FROM order_edits e
                         WHERE e.order_id = o.id AND e.status = 'waiting') AS \"change_waits!\",
                 EXISTS (SELECT FROM refunds r
@@ -1210,7 +1212,6 @@ pub async fn admin_list(
                     .iter()
                     .map(|line| pictures.remove(line).flatten())
                     .collect(),
-                carrier: Carrier::parse(&f.carrier)?,
                 change_waits: f.change_waits,
                 refund_on_its_way: f.refund_on_its_way,
                 open_return: of_order().next().is_some(),

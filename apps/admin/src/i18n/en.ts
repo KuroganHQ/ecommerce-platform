@@ -1346,13 +1346,12 @@ export const en = {
     },
     nextHint: {
       create_label: "Carrier: {{carrier}}. The label is made from the customer's address.",
-      prepare:
-        "The customer comes in person. Creating the label marks the goods as packed, nothing is printed.",
+      prepare: "The customer comes in person, no label is needed.",
       start_processing: "Your colleagues will see that somebody is preparing it.",
       ship: "Print the label, stick it on, and mark the order as shipped once the carrier has it. The customer gets an email.",
-      announce: "When you mark the order as shipped, the customer gets an email.",
+      announce: "When you mark the order as ready for pickup, the customer gets an email.",
       deliver: "If the carrier reports the delivery, you do not have to do anything.",
-      hand_out: "Mark the order as delivered.",
+      hand_out: "Then mark the order as handed over.",
       collect: "The customer has the goods. Choose how they paid and who has the money.",
       remit: "The customer paid the carrier.",
       refund: "The order is closed, but you still have the money.",
@@ -1556,6 +1555,35 @@ export const en = {
         "No VAT was charged. The EU register VIES confirmed the VAT number and the goods go to another EU country.",
     },
     viesCheck: "VIES check: {{date}}.",
+  },
+  handover: {
+    title: "Handover",
+    steps: {
+      create_label: "Mark as packed",
+      cancel_label: "Mark as not packed",
+      ship: "Mark as ready for pickup",
+      deliver: "Mark as handed over",
+      cod_deliver: "Mark as handed over",
+      returned_to_sender: "The customer did not come",
+    },
+    states: {
+      label_created: "Packed",
+      shipped: "Ready for pickup",
+      delivered: "Handed over",
+    },
+    events: {
+      label_created: "Goods packed",
+      label_cancelled: "Goods no longer packed",
+      shipped: "Ready for pickup",
+      delivered: "Handed over",
+      cod_delivered: "Handed over, payment not recorded yet",
+      returned_to_sender: "The customer did not come",
+    },
+    labelOn: "Packed on {{date}}",
+    shippedOn: "Ready for pickup since {{date}}",
+    deliveredOn: "Handed over on {{date}}",
+    returnedConfirm: "The customer did not take the goods. They will be returned to stock.",
+    bulk: "Orders for personal pickup get no label, Print labels only marks them as packed: {{numbers}}.",
   },
   orderEvents: {
     placed: "Order placed",
@@ -6039,7 +6067,7 @@ export const en = {
       order_changed:
         "The order or a price changed meanwhile. Nothing was changed by you yet. Check the new result and confirm again.",
       order_cancelled: "The order is cancelled.",
-      order_shipped: "The parcel has already left.",
+      order_shipped: "The goods have already left or are ready for pickup.",
       order_refunded: "The money already went back to the customer.",
       payment_on_its_way:
         "The customer's money is on its way. Wait until the order is paid or the payment fails.",

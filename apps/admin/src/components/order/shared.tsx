@@ -49,8 +49,9 @@ export function Picture(props: { image?: string | null }) {
   );
 }
 
-export function FulfillmentState(props: { value: string }) {
+export function FulfillmentState(props: { value: string; label?: string }) {
   const label = () => {
+    if (props.label) return props.label;
     const values = [
       "pending",
       "succeeded",

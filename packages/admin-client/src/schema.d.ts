@@ -6853,7 +6853,6 @@ export interface components {
         };
         /** @description One row of the admin's order lists. */
         AdminOrderSummary: components["schemas"]["OrderSummary"] & {
-            carrier: components["schemas"]["Carrier"];
             /** @description Added goods wait for the customer's payment; nothing can be sent until then. */
             change_waits: boolean;
             /** @description The name on the billing address. */
@@ -11543,6 +11542,7 @@ export interface components {
         OrderStatus: "pending" | "confirmed" | "processing" | "shipped" | "delivered" | "cancelled" | "returned";
         /** @description One row of an order list. */
         OrderSummary: {
+            carrier: components["schemas"]["Carrier"];
             email: string;
             exception?: string | null;
             fulfillment_status: components["schemas"]["FulfillmentStatus"];

@@ -31624,7 +31624,6 @@
               "item_count",
               "line_count",
               "pictures",
-              "carrier",
               "change_waits",
               "refund_on_its_way",
               "open_return",
@@ -31632,9 +31631,6 @@
               "return_awaited"
             ],
             "properties": {
-              "carrier": {
-                "$ref": "#/components/schemas/Carrier"
-              },
               "change_waits": {
                 "type": "boolean",
                 "description": "Added goods wait for the customer's payment; nothing can be sent until then."
@@ -46377,9 +46373,13 @@
           "payment_status",
           "fulfillment_status",
           "payment_method",
-          "total"
+          "total",
+          "carrier"
         ],
         "properties": {
+          "carrier": {
+            "$ref": "#/components/schemas/Carrier"
+          },
           "email": {
             "type": "string"
           },

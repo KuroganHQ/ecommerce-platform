@@ -19,6 +19,7 @@ import { journeyFacts, nextAction } from "../../lib/order-journey.ts";
 import {
   type CashStep,
   dpdLabel,
+  inPerson,
   labelProblemOf,
   lockOf,
   type OrderStep,
@@ -26,6 +27,7 @@ import {
   PARCEL_SIZES,
   type ParcelSize,
   paidLabel,
+  stepKey,
   waitsFor,
 } from "../../lib/orders.ts";
 import { ApiProblem } from "../CheckoutSettings.tsx";
@@ -39,8 +41,6 @@ import { WithdrawalActions } from "./WithdrawalList.tsx";
 const asks = ["create_label", "cancel_label", "returned_to_sender", "cancel"] as const;
 type Question = (typeof asks)[number];
 const question = (step: OrderStep): Question | undefined => asks.find((ask) => ask === step);
-
-const stepLabel = (step: OrderStep) => t(`orders.steps.${step}`);
 
 const isCash = (step: OrderStep): step is CashStep => step === "collect" || step === "remit";
 
@@ -61,6 +61,7 @@ export function OrderHeader(props: { data: Schemas["AdminOrder"]; onRefresh: () 
     return made && unconfirmed(made) && now && now.status !== "pending" ? undefined : made;
   };
   const order = () => props.data.order;
+  const stepLabel = (step: OrderStep) => t(stepKey(step, order().shipping.carrier));
   const steps = createMemo(() => orderSteps(props.data, can("admin")));
   const cashStep = () => {
     const { next } = steps();
@@ -179,7 +180,11 @@ export function OrderHeader(props: { data: Schemas["AdminOrder"]; onRefresh: () 
           .filter(Boolean)
           .join(" ");
       case "returned_to_sender":
-        return t("fulfillment.returnedConfirm");
+        return t(
+          inPerson(order().shipping.carrier)
+            ? "handover.returnedConfirm"
+            : "fulfillment.returnedConfirm",
+        );
       default:
         return undefined;
     }

@@ -569,7 +569,7 @@ async fn a_shoppers_order_list_reads_only_their_orders(db: PgPool) {
              subtotal_minor, discount_minor, shipping_minor, payment_fee_minor, tax_minor,
              rounding_minor, total_minor, vat_recap, shipping_method_snapshot, payment_method)
          SELECT id, '{tenant}', number, '{cz}', id, customer_id, email, 'cs', 'CZK', 'delivered',
-             'paid', 'delivered', 'CZ', true, 100, 0, 0, 0, 0, 0, 100, '[]', '{{}}', 'fake'
+             'paid', 'delivered', 'CZ', true, 100, 0, 0, 0, 0, 0, 100, '[]', '{{\"carrier\": \"personal_pickup\"}}', 'fake'
          FROM bought",
         tenant = c.shop.tenant,
         cz = c.shop.cz,
@@ -605,6 +605,7 @@ async fn a_shoppers_order_list_reads_only_their_orders(db: PgPool) {
     assert_eq!(status, StatusCode::OK, "{list}");
     let items = list["items"].as_array().unwrap();
     assert!(items.iter().all(|o| o["email"] == "jana@example.test"));
+    assert!(items.iter().all(|o| o["carrier"] == "personal_pickup"));
     assert_eq!(items.len(), 3);
     assert!(items[0]["id"].as_str() > items[1]["id"].as_str());
     assert!(items[1]["id"].as_str() > items[2]["id"].as_str());
@@ -643,6 +644,7 @@ async fn signed_in_customers_see_their_orders_only(db: PgPool) {
     assert_eq!(
         keys(&list["items"][0]),
         [
+            "carrier",
             "email",
             "exception",
             "fulfillment_status",
