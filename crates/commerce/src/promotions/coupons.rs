@@ -6,15 +6,20 @@
 //! reference (A18). Its terms therefore cannot change once it has started: only its end, its
 //! usage limits and its per-customer limit remain editable.
 
+pub mod export;
+
 use chrono::{DateTime, Utc};
 use platform::Error;
 use platform::db::TenantTx;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
-use utoipa::ToSchema;
+use utoipa::{IntoParams, ToSchema};
 use uuid::Uuid;
 
+use super::{DiscountKind, DiscountState};
 use crate::audit;
+use crate::list_filter::{check_text, check_values, names, page, page_size};
+use crate::marketing::subscribers::like_pattern;
 use crate::markets::invalid;
 use crate::money::Currency;
 use crate::pricing::cart::{AppliedCoupon, CouponDiscount, MAX_AMOUNT};
@@ -291,40 +296,108 @@ pub async fn find_by_code(tx: &mut TenantTx, code: &str) -> Result<Option<Coupon
     .transpose()
 }
 
+/// Which coupons to list or export. Different fields combine with AND, the values of one field
+/// with OR.
+#[derive(Debug, Clone, Default, Deserialize, IntoParams, ToSchema)]
+#[into_params(parameter_in = Query)]
+pub struct CouponFilter {
+    /// Part of the code (case-insensitive), at most 100 characters.
+    pub q: Option<String>,
+    /// Any of these. In the query, repeat the key for each value.
+    #[serde(default)]
+    #[param(max_items = 50)]
+    #[schema(max_items = 50)]
+    pub kind: Vec<DiscountKind>,
+    /// Any of these. In the query, repeat the key for each value.
+    #[serde(default)]
+    #[param(max_items = 50)]
+    #[schema(max_items = 50)]
+    pub state: Vec<DiscountState>,
+}
+
+impl CouponFilter {
+    fn check(&self) -> Result<(), Error> {
+        check_text(self.q.as_deref())?;
+        check_values(&[self.kind.len(), self.state.len()])
+    }
+}
+
+macro_rules! matching_coupons {
+    ($row:ty, $select:literal, $filter:expr, $tail:literal $(, $arg:expr)*) => {{
+        let filter: &CouponFilter = $filter;
+        sqlx::query_as!(
+            $row,
+            $select
+                + " FROM coupons
+             WHERE ($1::text IS NULL OR lower(code) LIKE $1)
+               AND (cardinality($2::text[]) = 0 OR kind = ANY($2))
+               AND (cardinality($3::text[]) = 0 OR CASE
+                        WHEN starts_at > now() THEN 'scheduled'
+                        WHEN ends_at <= now() THEN 'ended'
+                        WHEN used_count >= usage_limit THEN 'used_up'
+                        ELSE 'running' END = ANY($3)) "
+                + $tail,
+            like_pattern(filter.q.as_deref()),
+            names(&filter.kind, DiscountKind::as_str) as Vec<&str>,
+            names(&filter.state, DiscountState::as_str) as Vec<&str>
+            $(, $arg)*
+        )
+    }};
+}
+
+struct Matching {
+    n: i64,
+}
+
+async fn count(tx: &mut TenantTx, filter: &CouponFilter) -> Result<i64, Error> {
+    let counted = matching_coupons!(Matching, "SELECT count(*) AS \"n!\"", filter, "");
+    Ok(counted.fetch_one(&mut **tx).await?.n)
+}
+
+async fn rows(
+    tx: &mut TenantTx,
+    filter: &CouponFilter,
+    cursor: Option<Uuid>,
+    limit: i64,
+) -> Result<Vec<Coupon>, Error> {
+    let rows = matching_coupons!(
+        Row,
+        "SELECT id, code, kind, value, currency, min_subtotal_minor, starts_at, ends_at,
+                usage_limit, per_customer_limit, used_count, published, created_at, updated_at",
+        filter,
+        "AND ($4::uuid IS NULL OR id < $4) ORDER BY id DESC LIMIT $5",
+        cursor,
+        limit
+    );
+    let rows = rows.fetch_all(&mut **tx).await?;
+    rows.into_iter().map(Row::into_coupon).collect()
+}
+
 #[derive(Debug, Clone, Serialize, ToSchema)]
 pub struct CouponPage {
     pub items: Vec<Coupon>,
     /// Pass as `cursor` for the next (older) page; absent on the last page.
     pub next_cursor: Option<Uuid>,
+    /// Matching coupons in total (all pages).
+    pub total: i64,
 }
 
 /// Newest first.
 pub async fn list(
     tx: &mut TenantTx,
+    filter: &CouponFilter,
     cursor: Option<Uuid>,
-    limit: i64,
+    limit: Option<i64>,
 ) -> Result<CouponPage, Error> {
-    if !(1..=100).contains(&limit) {
-        return Err(invalid("invalid_limit", "limit must be between 1 and 100"));
-    }
-    let rows = sqlx::query_as!(
-        Row,
-        "SELECT id, code, kind, value, currency, min_subtotal_minor, starts_at, ends_at,
-                usage_limit, per_customer_limit, used_count, published, created_at, updated_at
-         FROM coupons WHERE $1::uuid IS NULL OR id < $1 ORDER BY id DESC LIMIT $2",
-        cursor,
-        limit + 1
-    )
-    .fetch_all(&mut **tx)
-    .await?;
-    let mut items = rows
-        .into_iter()
-        .map(Row::into_coupon)
-        .collect::<Result<Vec<_>, _>>()?;
-    let limit = usize::try_from(limit).unwrap_or(100);
-    let next_cursor = (items.len() > limit).then(|| items[limit - 1].id);
-    items.truncate(limit);
-    Ok(CouponPage { items, next_cursor })
+    let limit = page_size(limit)?;
+    filter.check()?;
+    let found = rows(tx, filter, cursor, limit + 1).await?;
+    let (items, next_cursor) = page(found, limit, |c| c.id);
+    Ok(CouponPage {
+        items,
+        next_cursor,
+        total: count(tx, filter).await?,
+    })
 }
 
 pub async fn create(tx: &mut TenantTx, actor: &str, input: &CouponInput) -> Result<Coupon, Error> {

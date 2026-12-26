@@ -7,6 +7,7 @@ use axum::extract::rejection::{PathRejection, QueryRejection};
 use axum::extract::{Path, Query, RawQuery, State};
 use axum::http::{HeaderMap, HeaderName, HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
+use commerce::audit::export::ActivityExport;
 use commerce::audit::{self, AuditFilter, AuditPage};
 use commerce::idempotency::{self, Stored};
 use commerce::markets::{self, Market, MarketUpdate, NewMarket};
@@ -31,6 +32,7 @@ pub fn routes() -> OpenApiRouter<AppState> {
         .routes(routes!(list_markets, create_market))
         .routes(routes!(update_market))
         .routes(routes!(audit_log))
+        .routes(routes!(export_audit_log))
 }
 
 #[derive(Serialize, ToSchema)]
@@ -176,7 +178,7 @@ async fn update_market(
     path = "/admin/v1/audit-log",
     tag = "admin",
     security(("staff_jwt" = [])),
-    params(TenantHeader, AuditFilter),
+    params(TenantHeader, AuditFilter, PeopleQuery, Paging),
     responses(
         (status = 200, body = AuditPage),
         (status = 401, body = platform::Problem, content_type = "application/problem+json"),
@@ -186,12 +188,60 @@ async fn update_market(
 async fn audit_log(
     staff: TenantStaff,
     State(s): State<AppState>,
-    query: Result<Query<AuditFilter>, QueryRejection>,
+    filter: RawQuery,
+    people: Result<Query<PeopleQuery>, QueryRejection>,
+    paging: Result<Query<Paging>, QueryRejection>,
 ) -> Result<Json<AuditPage>, Error> {
     staff.require(Role::Admin)?;
-    let q = query_params(query)?;
-    let page = in_tx(&s, staff.tenant_id, async |tx| audit::list(tx, &q).await).await?;
-    Ok(Json(page))
+    let filter: AuditFilter = filter_params(filter)?;
+    let with_people = query_params(people)?.with_people;
+    let paging = query_params(paging)?;
+    Ok(Json(
+        in_tx(&s, staff.tenant_id, async |tx| {
+            audit::list(tx, &filter, paging.cursor, paging.limit, with_people).await
+        })
+        .await?,
+    ))
+}
+
+#[derive(Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
+struct PeopleQuery {
+    /// Also return `people`.
+    #[serde(default)]
+    with_people: bool,
+}
+
+/// Every change the filter matches as a CSV file (UTF-8), in the words of the admin in
+/// `locale`. `Content-Disposition` names the file.
+/// Owner or admin, signed in within the last 15 minutes (A9); audited. More than 50 000 rows are refused with
+/// `422 too_many_rows`.
+#[utoipa::path(
+    post,
+    path = "/admin/v1/audit-log/export",
+    tag = "admin",
+    security(("staff_jwt" = [])),
+    params(TenantHeader),
+    request_body = ActivityExport,
+    responses(
+        (status = 200, content_type = "text/csv", body = String),
+        (status = 401, description = "reauth_required", body = platform::Problem, content_type = "application/problem+json"),
+        (status = 403, body = platform::Problem, content_type = "application/problem+json"),
+        (status = 422, body = platform::Problem, content_type = "application/problem+json"),
+    )
+)]
+async fn export_audit_log(
+    staff: TenantStaff,
+    State(s): State<AppState>,
+    body: Bytes,
+) -> Result<Response, Error> {
+    staff.require(Role::Admin)?;
+    staff.require_fresh_auth()?;
+    let request: ActivityExport = parse_json(&body)?;
+    let file = audit::export::file_name(request.locale);
+    let actor = &staff.user.user_id;
+    let csv = audit::export::export(&s.db, staff.tenant_id, actor, &request).await?;
+    csv_file(&file, csv)
 }
 
 /// `X-Tenant-Id` (documentation only; `TenantStaff` reads it).

@@ -1,6 +1,9 @@
 //! Audit log (spec §5.3): every mutating Admin API call records who changed what, in the same
 //! transaction as the change. Append-only for the application role.
 
+pub mod export;
+mod words;
+
 use std::collections::BTreeMap;
 
 use chrono::{DateTime, Utc};
@@ -14,6 +17,7 @@ use uuid::Uuid;
 
 use crate::catalog::products::search_pattern;
 use crate::content::PageKind;
+use crate::list_filter::{check_values, page, page_size};
 
 /// Actor recorded for superadmin (CLI) operations.
 pub const PLATFORM_ACTOR: &str = "platform";
@@ -144,6 +148,7 @@ pub const ACTIONS: &[(AuditArea, &[&str])] = &[
             "flows.configured",
             "flows.run_cancelled",
             "review.moderated",
+            "review.exported",
             "review.replied",
             "review.reply_removed",
         ],
@@ -152,9 +157,11 @@ pub const ACTIONS: &[(AuditArea, &[&str])] = &[
         AuditArea::Discounts,
         &[
             "coupon.created",
+            "coupon.exported",
             "coupon.updated",
             "coupon.deleted",
             "sale.created",
+            "sale.exported",
             "sale.updated",
             "sale.deleted",
             "price_list.created",
@@ -262,6 +269,8 @@ pub const ACTIONS: &[(AuditArea, &[&str])] = &[
             "data_import.analyze",
             "data_import.apply",
             "data_export.created",
+            "activity.exported",
+            "email.exported",
             "data_export.downloaded",
         ],
     ),
@@ -328,15 +337,25 @@ pub struct AuditPage {
     pub people: Option<Vec<AuditPerson>>,
     /// Pass as `cursor` for the next (older) page; absent on the last page.
     pub next_cursor: Option<Uuid>,
+    /// All matching entries; only on the first page.
+    pub total: Option<i64>,
 }
 
-#[derive(Debug, Clone, Default, Deserialize, IntoParams)]
+/// Which entries to list or export. Different fields combine with AND, the values of one field with
+/// OR.
+#[derive(Debug, Clone, Default, Deserialize, IntoParams, ToSchema)]
 #[into_params(parameter_in = Query)]
 pub struct AuditFilter {
-    /// Only changes by this `actor`.
-    pub actor: Option<String>,
-    #[param(inline)]
-    pub area: Option<AuditArea>,
+    /// Only changes by any of these. In the query, repeat the key for each value.
+    #[serde(default)]
+    #[param(max_items = 50)]
+    #[schema(max_items = 50)]
+    pub actor: Vec<String>,
+    /// Any of these. In the query, repeat the key for each value.
+    #[serde(default)]
+    #[param(max_items = 50)]
+    #[schema(max_items = 50)]
+    pub area: Vec<AuditArea>,
     /// Text in the change or in the name of its record: an order number, a product name, a SKU
     /// (a whole one finds only its variant), a page title, an email address, a code.
     #[param(max_length = 100)]
@@ -345,106 +364,150 @@ pub struct AuditFilter {
     pub from: Option<DateTime<Utc>>,
     /// Only changes before this moment.
     pub to: Option<DateTime<Utc>>,
-    /// Also return `people`.
-    #[serde(default)]
-    pub with_people: bool,
-    /// `next_cursor` from the previous page.
-    pub cursor: Option<Uuid>,
-    /// Page size, 1-100 (default 50).
-    pub limit: Option<i64>,
 }
 
-pub const MAX_PAGE: i64 = 100;
+struct Matching {
+    actors: Vec<String>,
+    actions: Vec<String>,
+    pattern: Option<String>,
+    exact: Option<String>,
+    in_json: Option<String>,
+    from: Option<DateTime<Utc>>,
+    to: Option<DateTime<Utc>>,
+}
 
-/// Newest first. Ids are UUIDv7, so id order is time order and the last id is the cursor.
-pub async fn list(tx: &mut TenantTx, f: &AuditFilter) -> Result<AuditPage, Error> {
-    let limit = f.limit.unwrap_or(50);
-    if !(1..=MAX_PAGE).contains(&limit) {
-        return Err(Error::Validation {
-            code: "invalid_limit",
-            detail: format!("limit must be between 1 and {MAX_PAGE}"),
-        });
-    }
-    let actions: Option<Vec<String>> = f.area.map(|area| {
-        ACTIONS
-            .iter()
-            .filter(|(a, _)| *a == area)
-            .flat_map(|(_, actions)| actions.iter().map(|a| (*a).to_owned()))
-            .collect()
-    });
+fn matching(f: &AuditFilter) -> Result<Matching, Error> {
+    check_values(&[f.actor.len(), f.area.len()])?;
     let pattern = search_pattern(f.q.as_deref())?;
-    let mut rows = sqlx::query!(
-        r#"SELECT a.id, a.actor, s.email AS "email?", a.action, a.entity, a.entity_id, a.diff, a.at
-         FROM audit_log a LEFT JOIN staff_members s ON s.user_id = a.actor
-         WHERE ($1::uuid IS NULL OR a.id < $1) AND ($2::text IS NULL OR a.actor = $2)
-           AND ($3::text[] IS NULL OR a.action = ANY($3))
-           AND ($5::timestamptz IS NULL OR a.at >= $5) AND ($6::timestamptz IS NULL OR a.at < $6)
-           AND ($7::text IS NULL OR EXISTS (
-                SELECT 1 FROM (
-                    SELECT a.entity_id AS value
-                    UNION ALL
-                    SELECT v #>> '{}' FROM jsonb_path_query(
-                        a.diff, 'strict $.** ? (@.type() == "string")') v) texts
-                WHERE value ILIKE $7 AND value !~ '^[0-9a-f-]{32,}$')
+    let in_json = |p: &str| {
+        let q = f.q.as_deref().unwrap_or_default();
+        let escaped = q.chars().any(|c| matches!(c, '"' | '\\') || c.is_control());
+        if escaped {
+            "%".to_owned()
+        } else {
+            p.to_owned()
+        }
+    };
+    let asked = ACTIONS.iter().filter(|(area, _)| f.area.contains(area));
+    Ok(Matching {
+        actors: f.actor.clone(),
+        actions: asked
+            .flat_map(|(_, actions)| actions.iter().map(|a| (*a).to_owned()))
+            .collect(),
+        in_json: pattern.as_deref().map(in_json),
+        pattern,
+        exact: f.q.as_deref().map(|q| q.trim().to_owned()),
+        from: f.from,
+        to: f.to,
+    })
+}
+
+macro_rules! matching_entries {
+    ($row:ty, $select:literal, $matching:expr, $tail:literal $(, $arg:expr)*) => {{
+        let m: &Matching = $matching;
+        sqlx::query_as!(
+            $row,
+            $select
+                + r#" WHERE (cardinality($1::text[]) = 0 OR a.actor = ANY($1))
+           AND (cardinality($2::text[]) = 0 OR a.action = ANY($2))
+           AND ($3::timestamptz IS NULL OR a.at >= $3) AND ($4::timestamptz IS NULL OR a.at < $4)
+           AND ($5::text IS NULL
+             OR (a.entity_id ILIKE $5 AND a.entity_id !~ '^[0-9a-f-]{32,}$')
+             OR (a.diff::text ILIKE $7 AND EXISTS (
+                SELECT FROM jsonb_path_query(a.diff, 'strict $.** ? (@.type() == "string")') v
+                WHERE v #>> '{}' ILIKE $5 AND v #>> '{}' !~ '^[0-9a-f-]{32,}$'))
              OR a.entity_id IN (
                 WITH products AS (
-                    SELECT product_id AS id FROM product_translations WHERE name ILIKE $7),
+                    SELECT product_id AS id FROM product_translations WHERE name ILIKE $5),
                 skus AS (
                     SELECT id, product_id FROM variants
-                    WHERE sku ILIKE $7 AND (lower(sku) = lower($8) OR NOT EXISTS (
-                        SELECT 1 FROM variants WHERE lower(sku) = lower($8))))
+                    WHERE sku ILIKE $5 AND (lower(sku) = lower($6) OR NOT EXISTS (
+                        SELECT 1 FROM variants WHERE lower(sku) = lower($6))))
                 SELECT id::text FROM (
-                    SELECT id FROM orders WHERE number::text LIKE $7
+                    SELECT id FROM orders WHERE number::text LIKE $5
                     UNION ALL SELECT id FROM products
                     UNION ALL SELECT id FROM variants
                               WHERE product_id IN (SELECT id FROM products)
                     UNION ALL SELECT id FROM reviews WHERE product_id IN (SELECT id FROM products)
                     UNION ALL SELECT id FROM skus
                     UNION ALL SELECT product_id FROM skus
-                    UNION ALL SELECT id FROM price_lists WHERE name ILIKE $7
-                    UNION ALL SELECT id FROM segments WHERE name ILIKE $7
-                    UNION ALL SELECT id FROM campaigns WHERE name ILIKE $7
-                    UNION ALL SELECT id FROM experiments WHERE name ILIKE $7
-                    UNION ALL SELECT id FROM staff_members WHERE email ILIKE $7
-                    UNION ALL SELECT id FROM webhook_subscriptions WHERE url ILIKE $7
-                    UNION ALL SELECT page_id FROM page_translations WHERE title ILIKE $7
+                    UNION ALL SELECT id FROM price_lists WHERE name ILIKE $5
+                    UNION ALL SELECT id FROM segments WHERE name ILIKE $5
+                    UNION ALL SELECT id FROM campaigns WHERE name ILIKE $5
+                    UNION ALL SELECT id FROM experiments WHERE name ILIKE $5
+                    UNION ALL SELECT id FROM staff_members WHERE email ILIKE $5
+                    UNION ALL SELECT id FROM webhook_subscriptions WHERE url ILIKE $5
+                    UNION ALL SELECT page_id FROM page_translations WHERE title ILIKE $5
                     UNION ALL SELECT category_id FROM category_translations
-                              WHERE name ILIKE $7) named))
-         ORDER BY a.id DESC
-         LIMIT $4"#,
-        f.cursor,
-        f.actor,
-        actions.as_deref(),
-        limit + 1,
-        f.from,
-        f.to,
-        pattern,
-        f.q.as_deref().map(str::trim)
+                              WHERE name ILIKE $5) named)) "#
+                + $tail,
+            &m.actors,
+            &m.actions,
+            m.from,
+            m.to,
+            m.pattern.as_deref(),
+            m.exact.as_deref(),
+            m.in_json.as_deref()
+            $(, $arg)*
+        )
+    }};
+}
+
+struct Total {
+    n: i64,
+}
+
+async fn count(tx: &mut TenantTx, matching: &Matching) -> Result<i64, Error> {
+    let counted = matching_entries!(
+        Total,
+        r#"SELECT count(*) AS "n!" FROM audit_log a"#,
+        matching,
+        ""
+    );
+    Ok(counted.fetch_one(&mut **tx).await?.n)
+}
+
+struct Row {
+    id: Uuid,
+    actor: String,
+    email: Option<String>,
+    action: String,
+    entity: String,
+    entity_id: Option<String>,
+    diff: Value,
+    at: DateTime<Utc>,
+}
+
+async fn entries(
+    tx: &mut TenantTx,
+    matching: &Matching,
+    cursor: Option<Uuid>,
+    limit: i64,
+) -> Result<Vec<AuditEntry>, Error> {
+    let rows = matching_entries!(
+        Row,
+        r#"SELECT a.id, a.actor, s.email AS "email?", a.action, a.entity, a.entity_id, a.diff, a.at
+           FROM audit_log a LEFT JOIN staff_members s ON s.user_id = a.actor"#,
+        matching,
+        "AND ($8::uuid IS NULL OR a.id < $8) ORDER BY a.id DESC LIMIT $9",
+        cursor,
+        limit
     )
     .fetch_all(&mut **tx)
     .await?;
-    let limit = usize::try_from(limit).unwrap_or(usize::MAX);
-    let more = rows.len() > limit;
-    rows.truncate(limit);
-    let next_cursor = if more {
-        rows.last().map(|e| e.id)
-    } else {
-        None
-    };
-
     let ids: Vec<Uuid> = rows
         .iter()
         .filter_map(|r| r.entity_id.as_deref()?.parse().ok())
         .collect();
     let records = records(tx, &ids).await?;
-    let items = rows
+    let named = |r: &Row| {
+        let id: Uuid = r.entity_id.as_deref()?.parse().ok()?;
+        records.get(&id).cloned()
+    };
+    Ok(rows
         .into_iter()
         .map(|r| AuditEntry {
-            record: r
-                .entity_id
-                .as_deref()
-                .and_then(|id| id.parse().ok())
-                .and_then(|id: Uuid| records.get(&id).cloned()),
+            record: named(&r),
             id: r.id,
             actor: r.actor,
             actor_email: r.email,
@@ -454,16 +517,35 @@ pub async fn list(tx: &mut TenantTx, f: &AuditFilter) -> Result<AuditPage, Error
             diff: r.diff,
             at: r.at,
         })
-        .collect();
-    let people = if f.with_people {
-        Some(people(tx).await?)
-    } else {
-        None
+        .collect())
+}
+
+/// Newest first. Ids are UUIDv7, so id order is time order and the last id is the cursor.
+pub async fn list(
+    tx: &mut TenantTx,
+    filter: &AuditFilter,
+    cursor: Option<Uuid>,
+    limit: Option<i64>,
+    with_people: bool,
+) -> Result<AuditPage, Error> {
+    let limit = page_size(limit)?;
+    let matching = matching(filter)?;
+    let found = entries(tx, &matching, cursor, limit + 1).await?;
+    let (items, next_cursor) = page(found, limit, |e| e.id);
+    let total = match (cursor, next_cursor) {
+        (Some(_), _) => None,
+        (None, None) => i64::try_from(items.len()).ok(),
+        (None, Some(_)) => Some(count(tx, &matching).await?),
     };
     Ok(AuditPage {
         items,
-        people,
+        people: if with_people {
+            Some(people(tx).await?)
+        } else {
+            None
+        },
         next_cursor,
+        total,
     })
 }
 

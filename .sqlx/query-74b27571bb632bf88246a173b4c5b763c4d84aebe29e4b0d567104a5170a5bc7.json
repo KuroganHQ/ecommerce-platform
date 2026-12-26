@@ -1,0 +1,29 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT count(*) AS \"n!\" FROM audit_log a WHERE (cardinality($1::text[]) = 0 OR a.actor = ANY($1))\n           AND (cardinality($2::text[]) = 0 OR a.action = ANY($2))\n           AND ($3::timestamptz IS NULL OR a.at >= $3) AND ($4::timestamptz IS NULL OR a.at < $4)\n           AND ($5::text IS NULL\n             OR (a.entity_id ILIKE $5 AND a.entity_id !~ '^[0-9a-f-]{32,}$')\n             OR (a.diff::text ILIKE $7 AND EXISTS (\n                SELECT FROM jsonb_path_query(a.diff, 'strict $.** ? (@.type() == \"string\")') v\n                WHERE v #>> '{}' ILIKE $5 AND v #>> '{}' !~ '^[0-9a-f-]{32,}$'))\n             OR a.entity_id IN (\n                WITH products AS (\n                    SELECT product_id AS id FROM product_translations WHERE name ILIKE $5),\n                skus AS (\n                    SELECT id, product_id FROM variants\n                    WHERE sku ILIKE $5 AND (lower(sku) = lower($6) OR NOT EXISTS (\n                        SELECT 1 FROM variants WHERE lower(sku) = lower($6))))\n                SELECT id::text FROM (\n                    SELECT id FROM orders WHERE number::text LIKE $5\n                    UNION ALL SELECT id FROM products\n                    UNION ALL SELECT id FROM variants\n                              WHERE product_id IN (SELECT id FROM products)\n                    UNION ALL SELECT id FROM reviews WHERE product_id IN (SELECT id FROM products)\n                    UNION ALL SELECT id FROM skus\n                    UNION ALL SELECT product_id FROM skus\n                    UNION ALL SELECT id FROM price_lists WHERE name ILIKE $5\n                    UNION ALL SELECT id FROM segments WHERE name ILIKE $5\n                    UNION ALL SELECT id FROM campaigns WHERE name ILIKE $5\n                    UNION ALL SELECT id FROM experiments WHERE name ILIKE $5\n                    UNION ALL SELECT id FROM staff_members WHERE email ILIKE $5\n                    UNION ALL SELECT id FROM webhook_subscriptions WHERE url ILIKE $5\n                    UNION ALL SELECT page_id FROM page_translations WHERE title ILIKE $5\n                    UNION ALL SELECT category_id FROM category_translations\n                              WHERE name ILIKE $5) named)) ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "n!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "TextArray",
+        "TextArray",
+        "Timestamptz",
+        "Timestamptz",
+        "Text",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "74b27571bb632bf88246a173b4c5b763c4d84aebe29e4b0d567104a5170a5bc7"
+}

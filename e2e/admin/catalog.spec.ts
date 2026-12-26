@@ -360,7 +360,11 @@ test("invites a staff member by email", async () => {
   await openPage(page, "Settings", "Team and security", "Activity log");
   const log = page.getByRole("table", { name: "Activity log" });
   await expect(log.getByRole("row", { name: `Invited team member ${clerk}` })).toContainText("You");
-  await page.getByLabel("Area").selectOption("products");
+  await page.getByRole("button", { name: "Add filter" }).click();
+  const panel = page.getByRole("dialog", { name: "Filter the list" });
+  await panel.getByRole("tab", { name: "Area" }).click();
+  await panel.getByText("Products", { exact: true }).click();
+  await panel.getByRole("button", { name: "Done" }).click();
   await expect(log.getByRole("row", { name: "Invited team member" })).toHaveCount(0);
   await log
     .getByRole("row", { name: `Created product ${productName}` })
