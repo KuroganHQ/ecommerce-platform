@@ -945,6 +945,11 @@ const differing = (): Content => {
     sections: [blog, categories, more, { ...story("Naše dílna") }, { ...forYou, hidden: true }],
   };
 };
+const openDetails = (page: Page) => page.getByText("Details", { exact: true }).click();
+const askToUse = async (page: Page) => {
+  await button(page, "More actions").click();
+  await page.getByRole("menuitem", { name: "Use version B for everyone" }).click();
+};
 const compared = (page: Page, name = "Home page") => page.getByRole("table", { name });
 
 for (const [locale, send, table, rowsShown] of [
@@ -982,16 +987,8 @@ for (const [locale, send, table, rowsShown] of [
 
     s.made = { ...s.made, status: "running", started_at: WHEN };
     await page.reload();
-    const buttons = page.getByRole("main").getByRole("button");
-    await expect(buttons).toHaveCount(2);
-    for (const b of await buttons.all())
-      expect(
-        await b.evaluate((el) => {
-          const card = el.closest("section")?.getBoundingClientRect().right ?? 0;
-          return el.getBoundingClientRect().right < card;
-        }),
-        await b.innerText(),
-      ).toBe(true);
+    await expect(page.getByRole("main").getByRole("button")).toHaveCount(1);
+    expect(await tooWide(page)).toEqual([]);
   });
 
 test("a draft that cannot be tested says why and stays", async ({ page }) => {
@@ -1032,7 +1029,7 @@ test("what is typed last is in the test, and a late answer leaves another page a
   await answered;
   await page.waitForTimeout(500);
   await expect(page).toHaveURL(/\/products$/);
-  await expect(page.getByText("Experiment prepared")).toHaveCount(0);
+  await expect(page.getByText("Test prepared")).toHaveCount(0);
 });
 
 test("a running test of the page locks publishing, not the draft", async ({ page }) => {
@@ -1070,7 +1067,7 @@ test("a start beside a page that changed leads back to the draft", async ({ page
   s.made = homeTest(differing());
   s.liveChanged = true;
   await open(page, [s], "en", `/experiments/${HOME_TEST}`);
-  await button(page, "Start").click();
+  await button(page, "Start the test").click();
   const refusal = page.getByRole("alert").filter({ hasText: "The live home page changed" });
   await refusal.getByRole("link", { name: "Home page" }).press("Enter");
   await expect(page).toHaveURL(/\/home-page$/);
@@ -1085,7 +1082,8 @@ for (const changed of [false, true])
     s.made = homeTest(differing(), { status: "running", started_at: WHEN });
     s.liveChanged = changed;
     await open(page, [s], "en", `/experiments/${HOME_TEST}`);
-    await button(page, "Publish it for everyone").click();
+    await openDetails(page);
+    await askToUse(page);
     const dialog = page.getByRole("dialog");
     await expect(dialog).toContainText("It replaces the whole home page.");
     await expect(dialog).toContainText("under Earlier versions on the page Home page");
@@ -1112,13 +1110,15 @@ test("a stopped test knows a page published or put back since", async ({ page })
   ];
   const warns = async (rows: number) => {
     await page.evaluate(() => history.go(-2));
+    await openDetails(page);
     await expect(compared(page).getByRole("row")).toHaveCount(rows);
-    await button(page, "Publish it for everyone").click();
+    await askToUse(page);
     const dialog = page.getByRole("dialog");
     await expect(dialog).toContainText("Publishing takes those changes back");
     await dialog.getByRole("button", { name: "Cancel" }).click();
   };
   await open(page, [s], "en", `/experiments/${HOME_TEST}`);
+  await openDetails(page);
   await expect(compared(page).getByRole("row")).toHaveCount(2);
   await openPage(page, "Online store", "Home page");
   await button(page, "Publish").click();
@@ -1143,6 +1143,7 @@ test("the question about the winner reads the test again before it can be answer
     stopped_at: WHEN,
   });
   await open(page, [s], "en", `/experiments/${HOME_TEST}`);
+  await openDetails(page);
   await expect(compared(page).getByRole("row")).toHaveCount(2);
 
   s.live = differing();
@@ -1152,7 +1153,7 @@ test("the question about the winner reads the test again before it can be answer
     s.reading = new Promise((done) => (answer = done));
   };
   held();
-  await button(page, "Publish it for everyone").click();
+  await askToUse(page);
   const dialog = page.getByRole("dialog");
   const yes = dialog.getByRole("button", { name: "Publish it for everyone" });
   await expect(yes).toBeDisabled();
@@ -1164,7 +1165,7 @@ test("the question about the winner reads the test again before it can be answer
   await expect(compared(page).getByRole("row")).toHaveCount(7);
 
   held();
-  await button(page, "Publish it for everyone").click();
+  await askToUse(page);
   await expect(yes).toBeDisabled();
   answer("lost");
   await expect(dialog).toContainText("It could not be checked whether anything changed");
@@ -1186,6 +1187,7 @@ test("the finished check of the question about the winner is announced, the focu
   });
   s.liveChanged = true;
   await open(page, [s], "en", `/experiments/${HOME_TEST}`);
+  await openDetails(page);
   const dialog = page.getByRole("dialog");
   const cancel = dialog.getByRole("button", { name: "Cancel" });
   await expect(compared(page)).toBeVisible();
@@ -1195,7 +1197,7 @@ test("the finished check of the question about the winner is announced, the focu
   ] as const) {
     let answer = (_?: "lost") => {};
     s.reading = new Promise((done) => (answer = done));
-    await button(page, "Publish it for everyone").click();
+    await askToUse(page);
     const region = await dialog.getByText("Loading…").elementHandle();
     expect(await region?.getAttribute("aria-live")).toBe("polite");
     await expect(cancel).toBeFocused();
@@ -1211,12 +1213,11 @@ test("the question about another kind of test does not read the test or the home
   page,
 }) => {
   await open(page, [shop("Demo")], "en", `/experiments/${TEST}`);
-  const publish = button(page, "Publish version 2 for everyone");
-  await expect(publish).toBeVisible();
+  await expect(button(page, "More actions")).toBeVisible();
   await page.waitForLoadState("networkidle");
   const read: string[] = [];
   page.on("request", (r) => read.push(new URL(r.url()).pathname));
-  await publish.click();
+  await askToUse(page);
   const dialog = page.getByRole("dialog");
   await expect(
     dialog.getByRole("button", { name: "Publish version 2 for everyone" }),
@@ -1229,6 +1230,7 @@ test("a test of the page the shop already has says so", async ({ page }) => {
   const s = withDraft(differing());
   s.made = homeTest(s.live, { status: "stopped", stop_reason: "manual", stopped_at: WHEN });
   await open(page, [s], "en", `/experiments/${HOME_TEST}`);
+  await openDetails(page);
   await expect(page.getByText("Both versions look the same")).toBeVisible();
 });
 
@@ -1440,7 +1442,7 @@ test("whoever puts a theme version live hears which sections it drops", async ({
   await dialog.getByRole("button", { name: "Cancel" }).click();
 
   await page.goto(`/experiments/${TEST}`);
-  await button(page, "Publish version 2 for everyone").click();
+  await askToUse(page);
   await expect(dialog).toContainText(sentence);
   await dialog.getByRole("button", { name: "Cancel" }).click();
 
@@ -1478,7 +1480,7 @@ test("a dialog that cannot learn which sections a version drops says so", async 
   await dialog.getByRole("button", { name: "Cancel" }).click();
 
   await page.goto(`/experiments/${TEST}`);
-  await button(page, "Publish version 2 for everyone").click();
+  await askToUse(page);
   await expect(dialog).toContainText(unknown, { timeout: 15_000 });
   await expect(
     dialog.getByRole("button", { name: "Publish version 2 for everyone" }),

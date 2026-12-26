@@ -1907,7 +1907,7 @@ export const en = {
     more: "More",
     design: "Design",
     themes: "Theme",
-    experiments: "Experiments",
+    experiments: "A/B tests",
     collections: "Collections",
     recommendations: "Recommendations",
     exceptions: "Payment exceptions",
@@ -2578,13 +2578,13 @@ export const en = {
     service_unavailable: "The service is temporarily unavailable.",
     cookie_policy_outdated:
       "Publish the cookie page from the current legal template in every market language first.",
-    experiment_running: "Another experiment is running. Stop it first.",
-    experiment_not_draft: "This experiment has already started.",
-    experiment_not_running: "The experiment is not running any more.",
-    experiment_not_started: "Start the experiment first.",
+    experiment_running: "Another test is running. End it first.",
+    experiment_not_draft: "This test has already started.",
+    experiment_not_running: "The test is not running any more.",
+    experiment_not_started: "Start the test first.",
     experiment_not_promotable:
       "This variant is part of the theme code and cannot be published from here.",
-    experiment_exists: "Someone created this experiment at the same moment. Try again.",
+    experiment_exists: "Someone prepared the same test at this moment. Try again.",
     invalid_experiment_name:
       "Use lowercase letters, digits, - and _ (at most 64 characters, starting with a letter or digit).",
     invalid_experiment_config:
@@ -3474,10 +3474,10 @@ export const en = {
         settings_updated: "Changed the product recommendations",
       },
       experiment: {
-        created: "Created experiment",
-        started: "Started experiment",
-        stopped: "Stopped experiment",
-        promoted: "Took over the tested version from experiment",
+        created: "Prepared A/B test",
+        started: "Started A/B test",
+        stopped: "Ended A/B test",
+        promoted: "Took over the new version from A/B test",
       },
       insight: {
         dismissed: "Dismissed an insight",
@@ -4877,8 +4877,8 @@ export const en = {
     dismissed: "Insight hidden",
     openInEditor: "Open the suggestion in Theme",
     experiment: {
-      title: "Latest experiment",
-      open: "Open experiment",
+      title: "Latest test",
+      open: "Open the test",
     },
     change: {
       title: "Before and after the theme change",
@@ -4919,22 +4919,40 @@ export const en = {
     openProduct: "Open the product",
   },
   experiments: {
-    title: "Experiments",
+    title: "A/B tests",
     intro:
-      "Show a change to half of the visitors who agreed to experiments and see which version sells better. They agree to it together with statistics in the cookie bar.",
-    new: "New experiment",
-    emptyTitle: "No experiments yet",
+      "Half of the visitors see one version, half see the other. You see which one sells better.",
+    new: "New test",
+    emptyTitle: "No tests yet",
     emptyBody:
-      "Try a different headline on the home page or a new version of the theme. You prepare the experiment first and start it when you are ready.",
-    name: "{{name}}, round {{version}}",
-    columns: {
-      name: "Name",
-      change: "What is tested",
-      status: "Status",
-      started: "Started",
-      stopped: "Stopped",
+      "Try a different headline on the home page or a new version of the theme. You prepare the test first and start it when you are ready.",
+    name: "Internal name: {{name}}, round {{version}}",
+    details: "Details",
+    versions: {
+      control: "A, current version",
+      variant: "B, new version",
+      short: { control: "Version A", variant: "Version B" },
+      after: { control: "A, previous version", variant: "B, now in the shop" },
+      better: "Sells better",
+      replaced: "Version B replaced this one.",
+      noPicture: "There is no picture of this version any more. What it changes is in the details.",
+      inTheme: "The theme itself shows this change, so there is no picture of it.",
     },
-    status: { draft: "Not started", running: "Running", stopped: "Stopped" },
+    result: {
+      showed: "The test showed: {{result}}.",
+      bought: "of visitors bought ({{buyers}} of {{visitors}})",
+      notYet: "Visitors so far: {{visitors}}. We count them 7 days after their first visit.",
+      runs: "running for {{time}}",
+      ran: "ran for {{time}}",
+    },
+    list: {
+      prepared: "Prepared tests",
+      preparedOn: "Prepared on {{date}}",
+      finished: "What the tests have shown",
+      usedA: "Version A stayed in the shop.",
+      usedB: "Version B is in the shop.",
+    },
+    status: { draft: "Not started", running: "Running", stopped: "Ended" },
     change: {
       hero: "Text on the home page",
       theme: "Theme version {{number}}",
@@ -4942,18 +4960,11 @@ export const en = {
       look: "Colours, fonts and corners",
       home: "Home page",
     },
-    stopShort: {
-      manual: "Stopped by you",
-      promoted: "New version published",
-      srm: "Uneven groups",
-      harm: "New version sold less",
-      max_duration: "56-day limit",
-    },
     changeTitle: "What the new version changes",
     startedOn: "Started on {{date}}",
     promotedOn: "The new version was published on {{date}}.",
     form: {
-      title: "New experiment",
+      title: "New test",
       name: "Name",
       nameHint:
         "Only you see it, for example summer-headline. Lowercase letters, digits, - and _. The same name again makes its next round.",
@@ -4969,52 +4980,100 @@ export const en = {
       revision: "Version",
       noRevisions: "No version of the theme has passed its checks yet.",
       themesLink: "Open the theme",
-      submit: "Prepare the experiment",
-      created: "Experiment prepared",
+      submit: "Prepare the test",
+      created: "Test prepared",
       languages: "Languages of the shop",
     },
     readout: {
+      control: "Current version",
+      variant: "New version",
       title: "Result",
       asOf: "Data up to {{date}}.",
       countedHint:
         "A visitor counts 7 days after their first visit, together with what they bought in that time.",
       caption: "Visitors and buyers of each version",
-      control: "Current version",
-      variant: "New version",
       columns: {
         assigned: "Visitors so far",
         counted: "Counted visitors",
         buyers: "Bought something",
-        rate: "Conversion rate",
+        rate: "Share who bought",
         best: "Chance to be the better one",
       },
       measure: "Number",
-      draftHint:
-        "After you start it, half of the visitors who agreed to experiments will see the new version.",
       risk: "Estimated risk if you publish now",
       riskValue: "about {{loss}} lost purchases per 1,000 visitors",
       riskNone: "almost none",
       riskWhy:
         "It covers only the case that the current version turns out better after all. What the new version could add is not in it.",
-      riskHow: "How the risk is calculated",
       riskMethod:
-        "We go through every outcome that still fits the numbers above. Where the other version is better, we count the purchases you would lose; where it is not, we count zero. The risk is the average: {{control}} per 1,000 visitors if you keep the current version, {{variant}} if you publish the new one.",
+        "How we count it: we go through every outcome that still fits the numbers above. Where the other version is better, we count the purchases you would lose; where it is not, we count zero. The risk is the average: {{control}} per 1,000 visitors if you keep the current version, {{variant}} if you publish the new one.",
       preliminary: "Preliminary figures: they still change while the test runs.",
     },
-    state: {
-      draft: "Not started yet.",
-      tooEarly:
-        "Look again on {{date}}. The test is still collecting data, there is no result before that.",
-      fewBuyers:
-        "Collecting data. Each version needs at least {{min}} buyers; so far the current version has {{control}} and the new one {{variant}}.",
-      unclear: "Collecting data. Neither version is clearly ahead yet.",
-      winnerVariant: "The new version sells better: {{chance}} chance it is the better version.",
-      winnerControl:
-        "The current version sells better: {{chance}} chance it is the better version. Keep it.",
-      same: "Both versions sell about the same. Keeping the current version costs nothing.",
-      noWinner: "The experiment ended without a clear difference. Keep the current version.",
-      notEnough: "The experiment stopped before there was enough data for a decision.",
-      untrusted: "Visitors were not split as planned, so these results cannot be trusted.",
+    verdict: {
+      draft: {
+        title: "The test is not running yet",
+        body: "After you start it, every second visitor sees version B.",
+      },
+      tooEarly: {
+        title: "It is too early for a result",
+        body: "The first result is possible on {{date}}. Let the test run until then, there is nothing to do.",
+      },
+      fewBuyers: {
+        title: "Too few people have bought so far",
+        body: "Each version needs at least {{min}} buyers: A has {{a}}, B has {{b}}. Let the test run, there is nothing to do.",
+      },
+      unclear: {
+        title: "It is not clear yet which version sells better",
+        body: "The difference can still be a coincidence. Let the test run. It ends by itself after 8 weeks at the latest.",
+      },
+      betterB: {
+        title: "Version B sells better",
+        body: "The difference is so big that it is almost certainly no coincidence. We recommend showing B to everyone.",
+      },
+      betterInTheme: {
+        title: "Version B sells better",
+        body: "The difference is almost certainly no coincidence. This change is part of the theme itself: change the theme to keep it.",
+      },
+      worseB: {
+        title: "Version B sells worse",
+        body: "The difference is almost certainly no coincidence. End the test, so that everyone sees version A.",
+      },
+      same: {
+        title: "Both versions sell the same",
+        body: "A longer test would not show anything important. End it and keep version A.",
+      },
+      counting: {
+        title: "The test has ended, we are counting the last purchases",
+        body: "Everyone sees version A again. The final result comes on {{date}}.",
+      },
+      notEnough: {
+        title: "The test ended before it could show anything",
+        body: "It ran for too short a time or too few people bought. The shop kept version A.",
+      },
+      wonB: {
+        title: "Version B sold better",
+        body: "The difference was almost certainly no coincidence.",
+      },
+      keptA: {
+        title: "Version B sold worse",
+        body: "The shop kept version A and everyone sees it. Try a different change.",
+      },
+      noDifference: {
+        title: "There was no clear difference",
+        body: "The shop kept version A. Try a bigger change that people notice.",
+      },
+      harm: {
+        title: "We stopped the test, version B was selling worse",
+        body: "Everyone sees version A again. There is nothing to do.",
+      },
+      uneven: {
+        title: "The result cannot be trusted",
+        body: "Both versions should have had the same number of visitors, but they did not. We stopped the test and everyone sees version A again. Prepare it once more.",
+      },
+      used: {
+        title: "Version B is in the shop for everyone",
+        body: "All visitors have seen it since {{date}}.",
+      },
     },
     home: {
       section: "Section",
@@ -5027,20 +5086,22 @@ export const en = {
       same: "Both versions look the same: the live page already matches this one.",
     },
     stopReason: {
-      manual: "Stopped manually on {{date}}.",
-      promoted: "Stopped on {{date}} when the new version was published.",
-      srm: "Stopped automatically on {{date}} because the two groups of visitors were not equally large.",
-      harm: "Stopped automatically on {{date}} because the new version was very likely reducing purchases.",
-      max_duration: "Stopped automatically on {{date}} at the 56-day limit.",
+      manual: "Ended by hand on {{date}}.",
+      promoted: "Ended on {{date}} when the new version was published.",
+      srm: "Ended automatically on {{date}} because the two groups of visitors were not equally large.",
+      harm: "Ended automatically on {{date}} because the new version was very likely reducing purchases.",
+      max_duration: "Ended automatically on {{date}} at the 56-day limit.",
     },
     actions: {
-      start: "Start",
-      stop: "Stop",
+      useB: "Use version B for everyone",
+      keepA: "End the test and keep version A",
+      again: "Prepare another test",
+      start: "Start the test",
+      stop: "End the test",
       promoteTheme: "Publish version {{number}} for everyone",
       promoteHero: "Publish the new text for everyone",
-      stopTitle: "Stop the experiment?",
-      stopBody:
-        "Every visitor sees the current version again. A stopped experiment cannot start again.",
+      stopTitle: "End the test?",
+      stopBody: "Everyone sees version A again. A test that has ended cannot start again.",
       promoteThemeTitle: "Publish theme version {{number}}?",
       promoteHeroTitle: "Publish the new text for everyone?",
       promoteThemeBody: "Every visitor will see theme version {{number}} from now on.",
@@ -5057,15 +5118,13 @@ export const en = {
         "It replaces the whole home page. You can take it back under Earlier versions on the page Home page.",
       promoteUnchecked:
         "It could not be checked whether anything changed since you opened this test.",
-      promoteStops: "The experiment stops.",
+      promoteStops: "The test ends.",
       componentNote:
         "This change is part of the theme itself, so it cannot be published from here. Change the theme to keep it.",
-      started: "Experiment started",
-      stopped: "Experiment stopped",
+      started: "The test is running",
+      stopped: "The test has ended",
       promoted: "New version published",
-      endsTest: "Ends the test",
-      endsUndecided: "Publishing now ends the test before there is a result.",
-      endEarly: "End the test early",
+      endsUndecided: "There is no result yet and the test ends.",
     },
     cookieLink: "Open legal pages",
     textNow: "Now",
@@ -5076,7 +5135,7 @@ export const en = {
       gone: "not in this version",
       same: "Both versions look the same: your shop already has these values, or its theme no longer uses them.",
     },
-    stoppedOn: "Stopped on {{date}}",
+    stoppedOn: "Ended on {{date}}",
     estimate: {
       none: "No estimate is possible yet: in the last 56 days, nobody who agreed to statistics bought anything.",
       fits: "Estimate: the first result is possible after about {{weeks}} weeks.",

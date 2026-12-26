@@ -33,6 +33,15 @@ sentence that says the same without colour. Never show the order, payment and pa
   no steps, only sentences, the most urgent first. Goods and money each have their own sentence: a refund says nothing
   about where the parcel is. A new state is one row of the table and one text in `journey.said`.
 
+## What an A/B test says
+
+`lib/verdict.ts` holds one table of the states of a test: the colour, the next step and which version may be named as the
+better one. The server decides (`readout.state`, `stop_reason`); the table only says it, with one title and one sentence in
+`experiments.verdict`. A state in which the server names no winner has no `better`, so nothing on the page hints at one.
+`ResultPanel` (`components/experiment/Result.tsx`) draws it: `VersionPair` with both versions as pictures, the share of
+buyers under each, the sentence and one button; every other action is in the card's "more" menu. The numbers behind the
+decision are in `Details`, closed. A new state is one row and one pair of texts.
+
 ## Bringing the old look back
 
 `packages/config/tailwind/theme-pajamas.css` keeps the previous colours, fonts, type and sizes. Change

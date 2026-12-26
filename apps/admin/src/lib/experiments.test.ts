@@ -7,11 +7,11 @@ import type { Schemas } from "./api.ts";
 import {
   changeMessage,
   estimateMessage,
+  flooredChance,
   heroCopy,
   inPreparation,
   type Message,
   perThousand,
-  readoutMessage,
   stopMessage,
   testableVersions,
 } from "./experiments.ts";
@@ -65,94 +65,6 @@ const readout: Schemas["Readout"] = {
   variant: arm(150, 0.6),
 };
 
-const running = (state: Schemas["ReadoutState"], r: Partial<Schemas["Readout"]> = {}) => ({
-  experiment,
-  readout: { ...readout, ...r, state },
-});
-
-describe("readout sentences", () => {
-  it("says a draft has not started", () => {
-    const draft = { ...experiment, status: "draft" as const, started_at: null };
-    expect(sentences((l) => readoutMessage({ experiment: draft, readout: null }, l))).toEqual({
-      en: "Not started yet.",
-      cs: "Experiment ještě neběží.",
-      sk: "Experiment ešte nebeží.",
-    });
-  });
-
-  it("names the first day a result is possible while it is too early", () => {
-    const d = running({ state: "collecting", need: "time" });
-    expect(sentences((l) => readoutMessage(d, l))).toEqual({
-      en: "Look again on Oct 23, 2026. The test is still collecting data, there is no result before that.",
-      cs: "Podívejte se znovu 23. 10. 2026. Data se ještě sbírají, dřív výsledek nebude.",
-      sk: "Pozrite sa znova 23. 10. 2026. Údaje sa ešte zbierajú, skôr výsledok nebude.",
-    });
-  });
-
-  it("quotes the buyers each version needs and has so far", () => {
-    const d = running(
-      { state: "collecting", need: "converters" },
-      { control: arm(87, 0.3), variant: arm(112, 0.7) },
-    );
-    expect(sentences((l) => readoutMessage(d, l))).toEqual({
-      en: "Collecting data. Each version needs at least 100 buyers; so far the current version has 87 and the new one 112.",
-      cs: "Sbírají se data. Každá verze potřebuje alespoň 100 kupujících, zatím jich má současná verze 87 a nová 112.",
-      sk: "Zbierajú sa údaje. Každá verzia potrebuje aspoň 100 kupujúcich, zatiaľ ich má súčasná verzia 87 a nová 112.",
-    });
-  });
-
-  it("says neither version leads while the evidence is unclear", () => {
-    const d = running({ state: "collecting", need: "evidence" });
-    expect(sentences((l) => readoutMessage(d, l))).toEqual({
-      en: "Collecting data. Neither version is clearly ahead yet.",
-      cs: "Sbírají se data. Zatím není jasné, která verze je lepší.",
-      sk: "Zbierajú sa údaje. Zatiaľ nie je jasné, ktorá verzia je lepšia.",
-    });
-  });
-
-  it("names a winning variant with its chance to be better", () => {
-    const d = running(
-      { state: "winner", arm: "variant" },
-      { control: arm(140, 0.0029), variant: arm(190, 0.9971) },
-    );
-    expect(sentences((l) => readoutMessage(d, l))).toEqual({
-      en: "The new version sells better: 99.7% chance it is the better version.",
-      cs: "Nová verze prodává lépe: s pravděpodobností 99,7 % je to lepší verze.",
-      sk: "Nová verzia predáva lepšie: s pravdepodobnosťou 99,7 % je to lepšia verzia.",
-    });
-  });
-
-  it("tells the merchant to keep a winning current version, never rounding up to certainty", () => {
-    const d = running(
-      { state: "winner", arm: "control" },
-      { control: arm(190, 0.99981), variant: arm(140, 0.00019) },
-    );
-    expect(sentences((l) => readoutMessage(d, l))).toEqual({
-      en: "The current version sells better: 99.9% chance it is the better version. Keep it.",
-      cs: "Současná verze prodává lépe: s pravděpodobností 99,9 % je to lepší verze. Ponechte ji.",
-      sk: "Súčasná verzia predáva lepšie: s pravdepodobnosťou 99,9 % je to lepšia verzia. Ponechajte ju.",
-    });
-  });
-
-  it("says equivalent versions cost nothing to keep", () => {
-    const d = running({ state: "no_difference", basis: "equivalent" });
-    expect(sentences((l) => readoutMessage(d, l))).toEqual({
-      en: "Both versions sell about the same. Keeping the current version costs nothing.",
-      cs: "Obě verze prodávají zhruba stejně. Ponechat současnou verzi nic nestojí.",
-      sk: "Obe verzie predávajú približne rovnako. Ponechať súčasnú verziu nič nestojí.",
-    });
-  });
-
-  it("says an ended experiment found no clear difference", () => {
-    const d = running({ state: "no_difference", basis: "ended" }, { final: true });
-    expect(sentences((l) => readoutMessage(d, l))).toEqual({
-      en: "The experiment ended without a clear difference. Keep the current version.",
-      cs: "Experiment skončil bez jasného rozdílu. Ponechte současnou verzi.",
-      sk: "Experiment sa skončil bez jasného rozdielu. Ponechajte súčasnú verziu.",
-    });
-  });
-});
-
 const stopped = (
   reason: Schemas["StopReason"],
   state: Schemas["ReadoutState"],
@@ -167,68 +79,6 @@ const stopped = (
   readout: { ...readout, ...r, state },
 });
 
-describe("readout sentences of a stopped experiment", () => {
-  it("distrusts an experiment stopped for an uneven split before anything else", () => {
-    const d = stopped("srm", { state: "collecting", need: "evidence" }, { final: true });
-    expect(sentences((l) => readoutMessage(d, l))).toEqual({
-      en: "Visitors were not split as planned, so these results cannot be trusted.",
-      cs: "Návštěvníci nebyli rozděleni podle plánu, výsledkům proto nelze věřit.",
-      sk: "Návštevníci neboli rozdelení podľa plánu, výsledkom preto nemožno veriť.",
-    });
-  });
-
-  it("says it stopped before there was enough data once every purchase window closed", () => {
-    for (const need of ["time", "converters", "evidence"] as const) {
-      const d = stopped("manual", { state: "collecting", need }, { final: true });
-      expect(sentences((l) => readoutMessage(d, l))).toEqual({
-        en: "The experiment stopped before there was enough data for a decision.",
-        cs: "Experiment skončil bez dostatku dat pro rozhodnutí.",
-        sk: "Experiment sa skončil bez dostatku údajov na rozhodnutie.",
-      });
-    }
-  });
-
-  it("still names the first possible result of an experiment stopped after two weeks", () => {
-    const d = stopped("manual", { state: "collecting", need: "time" });
-    expect(sentences((l) => readoutMessage(d, l))).toEqual({
-      en: "Look again on Oct 23, 2026. The test is still collecting data, there is no result before that.",
-      cs: "Podívejte se znovu 23. 10. 2026. Data se ještě sbírají, dřív výsledek nebude.",
-      sk: "Pozrite sa znova 23. 10. 2026. Údaje sa ešte zbierajú, skôr výsledok nebude.",
-    });
-  });
-
-  it("says at once that it stopped too early for any result", () => {
-    const d = stopped("manual", { state: "collecting", need: "time" }, { decides_from: null });
-    expect(sentences((l) => readoutMessage(d, l))).toEqual({
-      en: "The experiment stopped before there was enough data for a decision.",
-      cs: "Experiment skončil bez dostatku dat pro rozhodnutí.",
-      sk: "Experiment sa skončil bez dostatku údajov na rozhodnutie.",
-    });
-  });
-
-  it("keeps counting the last week of visitors after the stop", () => {
-    const d = stopped(
-      "manual",
-      { state: "collecting", need: "converters" },
-      { control: arm(98, 0.4), variant: arm(99, 0.6) },
-    );
-    expect(say((l) => readoutMessage(d, l), "en")).toBe(
-      "Collecting data. Each version needs at least 100 buyers; so far the current version has 98 and the new one 99.",
-    );
-  });
-
-  it("names a winner that appeared after the stop", () => {
-    const d = stopped(
-      "max_duration",
-      { state: "winner", arm: "variant" },
-      { final: true, control: arm(140, 0.003), variant: arm(190, 0.997) },
-    );
-    expect(say((l) => readoutMessage(d, l), "en")).toBe(
-      "The new version sells better: 99.7% chance it is the better version.",
-    );
-  });
-});
-
 describe("stop sentences", () => {
   const at = (reason: Schemas["StopReason"]) => (l: Locale) =>
     stopMessage(stopped(reason, readout.state).experiment, l);
@@ -238,29 +88,29 @@ describe("stop sentences", () => {
       (["manual", "promoted", "srm", "harm", "max_duration"] as const).map((r) => sentences(at(r))),
     ).toEqual([
       {
-        en: "Stopped manually on Oct 21, 2026.",
-        cs: "Zastaveno ručně 21. 10. 2026.",
-        sk: "Zastavené ručne 21. 10. 2026.",
+        en: "Ended by hand on Oct 21, 2026.",
+        cs: "Ukončen ručně 21. 10. 2026.",
+        sk: "Ukončený ručne 21. 10. 2026.",
       },
       {
-        en: "Stopped on Oct 21, 2026 when the new version was published.",
-        cs: "Zastaveno 21. 10. 2026 při zveřejnění nové verze.",
-        sk: "Zastavené 21. 10. 2026 pri zverejnení novej verzie.",
+        en: "Ended on Oct 21, 2026 when the new version was published.",
+        cs: "Skončil 21. 10. 2026 při zveřejnění nové verze.",
+        sk: "Skončil 21. 10. 2026 pri zverejnení novej verzie.",
       },
       {
-        en: "Stopped automatically on Oct 21, 2026 because the two groups of visitors were not equally large.",
-        cs: "Automaticky zastaveno 21. 10. 2026, protože skupiny návštěvníků nebyly stejně velké.",
-        sk: "Automaticky zastavené 21. 10. 2026, pretože skupiny návštevníkov neboli rovnako veľké.",
+        en: "Ended automatically on Oct 21, 2026 because the two groups of visitors were not equally large.",
+        cs: "Automaticky ukončen 21. 10. 2026, protože skupiny návštěvníků nebyly stejně velké.",
+        sk: "Automaticky ukončený 21. 10. 2026, pretože skupiny návštevníkov neboli rovnako veľké.",
       },
       {
-        en: "Stopped automatically on Oct 21, 2026 because the new version was very likely reducing purchases.",
-        cs: "Automaticky zastaveno 21. 10. 2026, protože nová verze s vysokou pravděpodobností snižovala počet nákupů.",
-        sk: "Automaticky zastavené 21. 10. 2026, pretože nová verzia s vysokou pravdepodobnosťou znižovala počet nákupov.",
+        en: "Ended automatically on Oct 21, 2026 because the new version was very likely reducing purchases.",
+        cs: "Automaticky ukončen 21. 10. 2026, protože nová verze s vysokou pravděpodobností snižovala počet nákupů.",
+        sk: "Automaticky ukončený 21. 10. 2026, pretože nová verzia s vysokou pravdepodobnosťou znižovala počet nákupov.",
       },
       {
-        en: "Stopped automatically on Oct 21, 2026 at the 56-day limit.",
-        cs: "Automaticky zastaveno 21. 10. 2026 po dosažení limitu 56 dní.",
-        sk: "Automaticky zastavené 21. 10. 2026 po dosiahnutí limitu 56 dní.",
+        en: "Ended automatically on Oct 21, 2026 at the 56-day limit.",
+        cs: "Automaticky ukončen 21. 10. 2026 po dosažení limitu 56 dní.",
+        sk: "Automaticky ukončený 21. 10. 2026 po dosiahnutí limitu 56 dní.",
       },
     ]);
   });
@@ -294,6 +144,13 @@ describe("what the variant changes", () => {
       cs: "Barvy, písma a zaoblení",
       sk: "Farby, písma a zaoblenie",
     });
+  });
+});
+
+describe("the chance to be the better version", () => {
+  it("never rounds up to certainty", () => {
+    expect(flooredChance(0.99981, "en")).toBe("99.9%");
+    expect(flooredChance(0.9971, "en")).toBe("99.7%");
   });
 });
 

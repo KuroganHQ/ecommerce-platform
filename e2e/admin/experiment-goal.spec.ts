@@ -1,205 +1,18 @@
-import { expect, type Page, type Route, test } from "@playwright/test";
+import { expect, type Page, test } from "@playwright/test";
 import { tabTo } from "../keyboard";
+import {
+  admin,
+  at,
+  DEMO,
+  id,
+  type Json,
+  live,
+  liveLook,
+  run,
+  type Shop,
+  version,
+} from "./mock-shop.ts";
 import { expectAccessible, openPage, tooWide } from "./support.ts";
-
-const SHOPS = {
-  "0193d1f0-0000-7000-8000-000000000001": "Demo",
-  "0193d1f0-0000-7000-8000-000000000002": "Other",
-};
-const [DEMO = ""] = Object.keys(SHOPS);
-const at = (minutes: number) => new Date(Date.now() + minutes * 60_000).toISOString();
-const id = (kind: "a" | "b" | "c", n: number) => `0193d1f0-0000-7000-8000-0000000${kind}00${n}`;
-
-type Json = Record<string, unknown>;
-
-const version = (number: number, more: Json = {}) => ({
-  id: id("a", number),
-  number,
-  origin: "custom",
-  change: "ai",
-  status: "ready",
-  artifact_id: `a${number}`,
-  created_by: "owner",
-  created_at: at(number - 60),
-  status_changed_at: at(number - 60),
-  published_at: null,
-  active: false,
-  has_source: true,
-  failures: [],
-  ...more,
-});
-const live = version(1, { change: "default", status: "published", active: true });
-
-const run = (n: number, more: Json = {}) => ({
-  id: id("b", n),
-  prompt: `Request ${n}`,
-  status: "succeeded",
-  cancel_requested: false,
-  base_revision_id: live.id,
-  revision_id: id("a", n + 1),
-  revision_number: n + 1,
-  turns: 1,
-  checks_run: 1,
-  tokens: 1,
-  cost_micros: 1,
-  error: null,
-  created_by: "owner",
-  created_at: at(n - 59.5),
-  updated_at: at(n - 58),
-  insight_id: null,
-  test_goal: "add_to_cart",
-  continues_run_id: null,
-  chain_id: id("b", 1),
-  pictures: [],
-  ...more,
-});
-
-const liveLook = (colors: Json = { buy: "#2448c9", card: "#ffffff" }): Json => ({
-  revision_id: live.id,
-  version: null,
-  tokens: { colors, fonts: { sans: "Georgia, serif" }, radius: { md: "8px" } },
-  fonts: ["Georgia, serif", "Verdana, sans-serif"],
-  contrast: [],
-  theme_test: null,
-});
-
-interface Shop {
-  role: string;
-  provider: string;
-  estimate: Json;
-  runs: Json[];
-  versions: Json[];
-  experiments: Json[];
-  looks: Json[];
-  look: Json;
-  sent: { path: string; shop: string | undefined; body: unknown }[];
-  answer: (path: string) => Promise<{ status: number; json: Json } | "lost" | undefined>;
-}
-
-const cors = {
-  "access-control-allow-origin": "*",
-  "access-control-allow-headers": "*",
-  "access-control-allow-methods": "*",
-};
-
-async function admin(page: Page, more: Partial<Shop> = {}, locale = "en"): Promise<Shop> {
-  const shop: Shop = {
-    role: "owner",
-    provider: "fake",
-    estimate: { buyers: 229, days: 56, weeks: 8, fits: true },
-    runs: [],
-    versions: [live],
-    experiments: [],
-    looks: [],
-    look: liveLook(),
-    sent: [],
-    answer: async () => undefined,
-    ...more,
-  };
-  const claims = {
-    sub: "owner",
-    email: "owner@lnen.example",
-    exp: Math.floor(Date.now() / 1000) + 3600,
-    iat: Math.floor(Date.now() / 1000),
-  };
-  const part = (v: object) => Buffer.from(JSON.stringify(v)).toString("base64url");
-  const reads = (path: string, tenant: string | undefined): Json | undefined => {
-    const mine = tenant === DEMO;
-    const list = (items: Json[]) => ({ items: mine ? items : [] });
-    const wanted = path.split("/").at(-1);
-    if (path.endsWith("/v1/me"))
-      return {
-        user_id: "owner",
-        email: claims.email,
-        is_superadmin: false,
-        memberships: Object.entries(SHOPS).map(([tenant_id, name]) => ({
-          tenant_id,
-          name,
-          slug: name.toLowerCase(),
-          role: shop.role,
-        })),
-      };
-    if (path.endsWith("/experiments/estimate")) return shop.estimate;
-    if (path.endsWith("/themes/revisions")) return list(shop.versions);
-    if (path.endsWith("/look/versions")) return list(shop.looks);
-    if (path.endsWith("/look/usage")) return { usage: { unused: [], fixed_buy_label: false } };
-    if (path.endsWith("/themes/look")) return shop.look;
-    if (path.endsWith("/ai-runs")) return { ...list(shop.runs), provider: shop.provider };
-    if (path.includes("/ai-runs/"))
-      return {
-        run: shop.runs.find((r) => r.id === wanted),
-        steps: [],
-        summary: "The button is bigger.",
-        diff: null,
-        report: {
-          failures: [],
-          steps: [
-            {
-              name: "budget",
-              status: "passed",
-              pages: [
-                { path: "/", kind: "home" },
-                { path: "/c/bags", kind: "category" },
-                { path: "/p/yoga", kind: "product" },
-              ],
-            },
-          ],
-        },
-        limits: { max_turns: 25, max_checks: 4 },
-      };
-    if (path.endsWith("/experiments")) return list(shop.experiments);
-    if (path.includes("/experiments/"))
-      return { experiment: shop.experiments.find((e) => e.id === wanted), readout: null };
-    return undefined;
-  };
-  const api = async (route: Route) => {
-    const request = route.request();
-    const { pathname, port, protocol } = new URL(request.url());
-    const tenant = request.headers()["x-tenant-id"];
-    if (request.method() === "OPTIONS") return route.fulfill({ headers: cors, status: 204 });
-    const link = pathname.match(/\/revisions\/([^/]+)\/preview$/)?.[1];
-    if (link) {
-      const number = shop.versions.find((v) => v.id === link)?.number;
-      const url = `${protocol}//preview-${number}--demo.localhost:${port}/?preview_token=t`;
-      return route.fulfill({ headers: cors, json: { url, expires_at: at(60) } });
-    }
-    if (request.method() === "POST")
-      shop.sent.push({ path: pathname, shop: tenant, body: request.postDataJSON() });
-    const special = await shop.answer(`${request.method()} ${pathname}`);
-    if (special === "lost") return route.abort();
-    if (special)
-      return route.fulfill({
-        headers: cors,
-        status: special.status,
-        contentType: special.status < 400 ? "application/json" : "application/problem+json",
-        body: JSON.stringify(special.json),
-      });
-    const json = reads(pathname, tenant);
-    return route.fulfill(
-      json ? { headers: cors, json } : { headers: cors, status: 404, json: { code: "not_found" } },
-    );
-  };
-  await page.addInitScript(
-    ([l, t]) => {
-      localStorage.setItem("admin.locale", l);
-      if (!localStorage.getItem("admin.tenant")) localStorage.setItem("admin.tenant", t);
-    },
-    [locale, DEMO] as const,
-  );
-  await page.route("**/api/auth/token", (route) =>
-    route.fulfill({ json: { token: `${part({ alg: "EdDSA" })}.${part(claims)}.x` } }),
-  );
-  await page.route(/\/\/api\.[^/]+\//, api);
-  await page.route(/\/\/preview-\d+--/, (route) => {
-    const url = new URL(route.request().url());
-    return route.fulfill({
-      contentType: "text/html",
-      body: `<!doctype html><html lang="en"><title>Shop</title><main>
-        <h1>Version ${url.host.match(/^preview-(\d+)--/)?.[1]}</h1><p>${url.pathname}</p></main></html>`,
-    });
-  });
-  return shop;
-}
 
 const main = (page: Page) => page.getByRole("main");
 const button = (page: Page, name: string) => main(page).getByRole("button", { name, exact: true });
@@ -389,7 +202,7 @@ test("a version that failed says why and can be continued", async ({ page }) => 
     runs: [run(1, { status: "failed", error: "checks_failed: the button is too small" })],
   });
   await page.goto("/experiments");
-  const row = main(page).getByRole("row").filter({ hasText: "Request 1" });
+  const row = main(page).getByRole("listitem").filter({ hasText: "Request 1" });
   await expect(row).toContainText("Failed");
   await row.getByRole("link").click();
   await expect(main(page).getByRole("alert")).toContainText("the button is too small");
@@ -407,13 +220,13 @@ test("a merchant who comes back finds the test in preparation", async ({ page })
     experiments: [prepared],
   });
   await page.goto("/experiments");
-  const table = main(page).getByRole("table", { name: "Experiments" });
-  await expect(table.getByRole("row")).toHaveCount(3);
-  await expect(table.getByRole("row").nth(1)).toContainText("Bigger button");
-  await expect(table.getByRole("row").nth(1)).toContainText("Ready for review");
-  await expect(table.getByRole("row").nth(2)).toContainText("add-to-cart-r2");
+  const list = main(page).getByRole("region", { name: "Prepared tests" });
+  await expect(list.getByRole("listitem")).toHaveCount(2);
+  await expect(list.getByRole("listitem").nth(0)).toContainText("Bigger button");
+  await expect(list.getByRole("listitem").nth(0)).toContainText("Ready for review");
+  await expect(list.getByRole("listitem").nth(1)).toContainText("Theme version 2");
   await expectAccessible(page, "tests in preparation");
-  await table.getByRole("link", { name: "Bigger button" }).click();
+  await list.getByRole("link", { name: "Bigger button" }).click();
   await expect(page).toHaveURL(new RegExp(`/experiments/new/${id("b", 3)}$`));
   await page.goto(`/experiments/new/${id("b", 8)}`);
   await expect(main(page).getByText("This test is not here")).toBeVisible();
@@ -460,10 +273,10 @@ const leave = {
     await page.getByRole("button", { name: /^Shop: / }).click();
     await page.getByRole("menuitem", { name: "Other" }).click();
     await expect(page.getByRole("button", { name: "Shop: Other" })).toBeVisible();
-    await openPage(page, "Analytics", "Experiments");
+    await openPage(page, "Analytics", "A/B tests");
   },
   "another page": async (page: Page) => {
-    await main(page).getByRole("link", { name: "← Experiments" }).click();
+    await main(page).getByRole("link", { name: "← A/B tests" }).click();
   },
 };
 
@@ -629,6 +442,7 @@ const lookTest = (more: Json = {}) => ({
 });
 const LOOK = "/themes/look";
 const TEST = "Test these changes";
+const openDetails = (page: Page) => main(page).getByText("Details", { exact: true }).click();
 const changes = (page: Page) =>
   main(page).getByRole("table", { name: "Colours, fonts and corners" });
 
@@ -671,7 +485,7 @@ test("typed colours become a test instead of going live", async ({ page }) => {
     /Buy button\s*#2448c9\s*#7a1f1f/,
     /Fields and small pictures\s*8px\s*2px/,
   ]);
-  await expect(button(page, "Start")).toBeVisible();
+  await expect(button(page, "Start the test")).toBeVisible();
   await expectAccessible(page, "a prepared test of a look");
 });
 
@@ -709,13 +523,15 @@ test("a running look test can be ended with its look for everyone", async ({ pag
     return { status: 200, json: shop.experiments[0] ?? {} };
   };
   await page.goto(`/experiments/${running.id}`);
-  await button(page, "Publish the new look for everyone").click();
+  await button(page, "More actions").click();
+  await page.getByRole("menuitem", { name: "Use version B for everyone" }).click();
   const dialog = page.getByRole("dialog", { name: "Publish the new look for everyone?" });
   await expect(dialog).toContainText("This becomes the normal look of your shop.");
   await expect(dialog).toContainText(
     "You can take it back under Earlier versions on the page Colours, fonts and corners.",
   );
   await dialog.getByRole("button", { name: "Publish the new look for everyone" }).click();
+  await openDetails(page);
   await expect(changes(page).getByRole("columnheader")).toHaveText(["Value", "New"]);
 });
 
@@ -803,23 +619,27 @@ test("a test made in one shop does not lead away from another", async ({ page })
   await page.getByRole("button", { name: "Shop: Demo" }).click();
   await page.getByRole("menuitem", { name: "Other" }).click();
   await expect(page).toHaveURL("/");
-  await openPage(page, "Analytics", "Experiments");
+  await openPage(page, "Analytics", "A/B tests");
   await answer();
   await page.waitForTimeout(500);
   await expect(page).toHaveURL(/\/experiments$/);
-  await expect(page.getByText("Experiment prepared")).toHaveCount(0);
+  await expect(page.getByText("Test prepared")).toHaveCount(0);
 
   await page.getByRole("button", { name: "Shop: Other" }).click();
   await page.getByRole("menuitem", { name: "Demo" }).click();
-  await openPage(page, "Analytics", "Experiments");
-  await expect(main(page).getByRole("link", { name: "look", exact: true })).toBeVisible();
+  await openPage(page, "Analytics", "A/B tests");
+  await expect(
+    main(page).getByRole("link", { name: "Colours, fonts and corners", exact: true }),
+  ).toBeVisible();
 });
 
 test("a test does not lead away from another page of the same shop", async ({ page }) => {
   const answer = await heldTest(page);
-  await openPage(page, "Analytics", "Experiments");
+  await openPage(page, "Analytics", "A/B tests");
   await answer();
-  await expect(main(page).getByRole("link", { name: "look", exact: true })).toBeVisible();
+  await expect(
+    main(page).getByRole("link", { name: "Colours, fonts and corners", exact: true }),
+  ).toBeVisible();
   await expect(page).toHaveURL(/\/experiments$/);
 });
 
@@ -850,11 +670,13 @@ test("an old test says when the live look already has its values", async ({ page
   ];
   const shop = await admin(page, { experiments, look });
   await page.goto(`/experiments/${id("c", 2)}`);
+  await openDetails(page);
   await expect(changes(page).getByRole("row", { name: /Fields and small/ })).toContainText("8px");
   await expect(main(page).getByText("Both versions look the same")).toHaveCount(0);
 
   shop.look = { ...look, tokens: { ...look.tokens, radius: { md: "2px" } } };
   await page.reload();
+  await openDetails(page);
   await expect(main(page).getByText("Both versions look the same")).toBeVisible();
 });
 
@@ -865,6 +687,7 @@ test("a test says when the live theme has none of its values left", async ({ pag
     look: liveLook({ accent: "#111111" }),
   });
   await page.goto(`/experiments/${id("c", 2)}`);
+  await openDetails(page);
   await expect(changes(page).getByRole("row", { name: /Buy button/ })).toContainText(
     "not in this version",
   );
@@ -875,5 +698,6 @@ test("a test says when the live theme has none of its values left", async ({ pag
     tokens: { colors: { accent: "#111111" }, fonts: {}, radius: {} },
   };
   await page.reload();
+  await openDetails(page);
   await expect(main(page).getByText(SAME)).toBeVisible();
 });

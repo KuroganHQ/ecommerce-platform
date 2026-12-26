@@ -220,7 +220,8 @@ test("a running A/B test of the hero locks only the hero, and its winner is anno
   const other = await page.context().newPage();
   await other.goto(`/experiments/${id}`);
   const publishText = { name: "Publish the new text for everyone", exact: true };
-  await other.getByRole("button", publishText).click();
+  await other.getByRole("main").getByRole("button", { name: "More actions" }).click();
+  await other.getByRole("menuitem", { name: "Use version B for everyone" }).click();
   await other.getByRole("dialog").getByRole("button", publishText).click();
   await live("Vítěz");
   await other.close();

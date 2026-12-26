@@ -7,9 +7,10 @@ import { errorMessage, locale, say, t } from "../i18n/index.ts";
 import { templateLabel } from "../lib/analytics.ts";
 import { api, type Schemas, tenantHeader, unwrap } from "../lib/api.ts";
 import { prepareRequest } from "../lib/assistant.ts";
-import { readoutMessage, STATUS_TONE, stopMessage } from "../lib/experiments.ts";
+import { STATUS_TONE, stopMessage } from "../lib/experiments.ts";
 import { detectionParams, measureText, reportLink, sentenceKey } from "../lib/insights.ts";
 import { tenantKey, useMembership } from "../lib/me.ts";
+import { verdictOf } from "../lib/verdict.ts";
 
 type Insight = Schemas["Insight"];
 
@@ -83,7 +84,8 @@ function InsightExperiment(props: { id: string; labelId: string }) {
         {(d) => (
           <>
             <p aria-live="polite" class="text-sm text-foreground">
-              {say(readoutMessage(d(), locale()))}
+              <strong>{say(verdictOf(d(), locale()).title)}.</strong>{" "}
+              {say(verdictOf(d(), locale()).body)}
             </p>
             <Show when={stopMessage(d().experiment, locale())}>
               {(m) => <p class="text-xs text-muted-foreground">{say(m())}</p>}
