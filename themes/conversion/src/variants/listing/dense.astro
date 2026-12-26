@@ -17,7 +17,8 @@ const { t, tn } = i18n(shop);
 const filters = filtersOf(page, action);
 const chosen = filters.selected.length;
 const hasFacets = page.facets.length > 0;
-const GRID = "grid gap-2 sm:grid-cols-2 md:gap-3 lg:grid-cols-3 xl:grid-cols-4";
+const GRID =
+  "grid gap-2 max-md:*:@container/rows sm:grid-cols-2 md:gap-3 lg:grid-cols-3 xl:grid-cols-4";
 const LOOK = {
   sheet: "md:rounded-lg md:border md:border-border",
   title: "sr-only",

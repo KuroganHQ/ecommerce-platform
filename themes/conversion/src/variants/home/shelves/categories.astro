@@ -17,20 +17,20 @@ const List = large ? "div" : "nav";
 
 {
   tiles.length > 0 && (
-    <section id={section.id} {...label} class="container-shop mt-8 md:mt-12">
+    <section id={section.id} {...label} class="container-shop mt-5 md:mt-6">
       {title && <SectionHeading id={headingId} title={title} />}
       <List aria-label={large ? undefined : t("home.categories")}>
-        <ul class:list={["grid gap-2 md:gap-3", large ? "md:grid-cols-2" : "grid-cols-2 md:grid-cols-3 lg:grid-cols-4"]}>
+        <ul class:list={["grid gap-2 md:gap-3", large ? ["grid-cols-2", tiles.length > 2 && "lg:grid-cols-3"] : "max-md:-mx-4 max-md:grid-flow-col max-md:auto-cols-max max-md:overflow-x-auto max-md:px-4 max-md:[scrollbar-width:none] md:grid-cols-4 lg:grid-cols-6"]}>
           {tiles.map((c, i) => (
             <li class="flex">
               <a href={c.href} class="group flex w-full items-center gap-3 rounded-lg border border-border bg-card p-2 hover:border-input">
-                {c.image && <img {...imageAttrs(c.image, { sizes: large ? PROMO_SIZES : TILE_SIZES, width: 96, priority: large && holdsLargestImage && i === 0 })} class:list={["shrink-0 rounded-md bg-muted object-cover", large ? "size-24" : "size-14 md:size-16"]} />}
+                {c.image && <img {...imageAttrs(c.image, { sizes: large ? PROMO_SIZES : TILE_SIZES, width: 96, priority: large && holdsLargestImage && i === 0 })} class:list={["shrink-0 rounded-md bg-muted object-cover", large ? "size-14 md:size-20" : "size-10 md:size-12"]} />}
                 <span class="grid min-w-0 flex-1 gap-0.5">
-                  <span class:list={["font-bold leading-tight group-hover:underline", large ? "text-xl md:text-2xl" : "text-base md:text-lg"]}>{c.label}</span>
+                  <span class:list={["font-bold leading-tight group-hover:underline", large ? "text-lg md:text-2xl" : "text-base max-md:pr-1"]}>{c.label}</span>
                   {large && i === 0 && count ? <span class="text-sm text-muted-foreground">{tn("listing.count", count)}</span> : null}
-                  {large && <span class="text-[0.9375rem] font-semibold text-identity-ink">{t("home.view_all")}</span>}
+                  {large && <span class="text-[0.9375rem] font-semibold text-identity-ink max-md:hidden">{t("home.view_all")}</span>}
                 </span>
-                {large && <Icon name="chevronRight" class="mr-2 size-5 text-subtle" />}
+                {large && <Icon name="chevronRight" class="mr-2 size-5 shrink-0 text-subtle max-md:hidden" />}
               </a>
             </li>
           ))}

@@ -11,14 +11,14 @@ const { t } = i18n(shop);
 const { reduced, before } = reduction(p);
 ---
 
-<article class="group @container relative flex w-full rounded-lg border border-border bg-card outline-identity hover:border-input has-[h3_a:focus-visible]:outline-2">
-  <div class="flex w-full flex-col gap-3 p-2 @min-[20rem]:flex-row">
-    <div class="relative @min-[20rem]:w-32 @min-[20rem]:shrink-0">
+<article class="group relative flex w-full rounded-lg border border-border bg-card outline-identity hover:border-input has-[h3_a:focus-visible]:outline-2">
+  <div class="flex w-full flex-col gap-3 p-2 @min-[16rem]/rows:flex-row">
+    <div class="relative @min-[16rem]/rows:w-32 @min-[16rem]/rows:shrink-0">
       <CardPhotos {...Astro.props} photoRail={false} class="aspect-square bg-card! [&_img]:object-contain [&_ul]:top-1.5 [&_ul]:left-1.5 [&_li.bg-card]:bg-muted [&_ul>li]:rounded-sm [&_ul>li]:px-1.5 [&_ul>li]:py-0.5" />
       {!p.images?.length && <span aria-hidden="true" class="absolute inset-0 grid place-items-center rounded-lg bg-muted px-2 text-center text-lg font-bold text-subtle">{shop.name}</span>}
     </div>
-    <div class="flex min-w-0 flex-1 flex-col gap-1 px-1 pb-1 @min-[20rem]:pt-1">
-      <h3 class="line-clamp-3 text-base leading-snug font-semibold">
+    <div class="flex min-w-0 flex-1 flex-col gap-1 px-1 pb-1 @min-[16rem]/rows:pt-1">
+      <h3 class="text-base leading-snug font-semibold">
         <a href={productHref(shop, p.slug)} class="outline-none after:absolute after:inset-0 group-hover:underline">{p.name}</a>
       </h3>
       {p.brand && p.brand !== shop.name && <p class="truncate text-sm text-muted-foreground">{p.brand}</p>}

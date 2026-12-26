@@ -3,6 +3,7 @@ import Icon from "../../components/Icon.astro";
 import Gallery from "../../islands/Gallery";
 import type { ProductTopProps } from "../../lib/gallery";
 import { i18n } from "../../lib/i18n";
+import { firstPhotoSizes } from "../../lib/images";
 
 type Props = ProductTopProps;
 const { product: p, shop } = Astro.props;
@@ -17,7 +18,7 @@ const facts = p.parameters.slice(0, 7);
   <div class="photo-rail min-w-0 [grid-area:photos]">
     {
       p.images.length > 0 ? (
-        <Gallery client:idle images={p.images} labels={pick(["product.gallery", "product.image", "product.prev_image", "product.next_image"])} />
+        <Gallery client:idle images={p.images} sizes={firstPhotoSizes(p.images.length)} labels={pick(["product.gallery", "product.image", "product.prev_image", "product.next_image"])} />
       ) : (
         <p aria-hidden="true" class="grid aspect-square place-items-center rounded-lg bg-muted text-3xl font-bold text-subtle">{shop.name}</p>
       )
