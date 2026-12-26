@@ -1,7 +1,10 @@
 //! Analytics (A20): counters without identifiers, consent-gated events, purchases, rollups,
 //! dashboard numbers and tenant isolation.
 
-use chrono::{Duration, Utc};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
+
+use chrono::{DateTime, Duration, NaiveDate, Utc};
 use commerce::analytics::{self, CounterBatch, DashboardQuery, PageCounter, SalesTotals};
 use commerce::consent::{self, ConsentChoice, Purposes, Source, Subject, new_anon_id};
 use platform::db::tenant_tx;
@@ -640,4 +643,340 @@ async fn a_fully_refunded_short_paid_order_brought_nothing_in_either_period(db: 
     assert_eq!(money(&week.sales), (5_000, 2), "this period");
     assert_eq!(money(&week.previous.sales), (5_000, 2), "the period before");
     assert_eq!(week.daily_sales[0].revenue_minor, 5_000, "by day");
+}
+
+struct StatementCounter(Arc<AtomicUsize>);
+
+impl tracing::Subscriber for StatementCounter {
+    fn enabled(&self, metadata: &tracing::Metadata<'_>) -> bool {
+        metadata.target() == "sqlx::query"
+    }
+    fn event(&self, _: &tracing::Event<'_>) {
+        self.0.fetch_add(1, Ordering::Relaxed);
+    }
+    fn new_span(&self, _: &tracing::span::Attributes<'_>) -> tracing::span::Id {
+        tracing::span::Id::from_u64(1)
+    }
+    fn record(&self, _: &tracing::span::Id, _: &tracing::span::Record<'_>) {}
+    fn record_follows_from(&self, _: &tracing::span::Id, _: &tracing::span::Id) {}
+    fn enter(&self, _: &tracing::span::Id) {}
+    fn exit(&self, _: &tracing::span::Id) {}
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_full_beacon_costs_as_many_statements_as_one_event(db: PgPool) {
+    let runtime = testkit::runtime_pool(&db, 1).await;
+    let shop = shop(&runtime, "an").await;
+    let subject = new_anon_id();
+    consent(&runtime, &shop, &subject, true).await;
+    let mut tx = tenant_tx(&runtime, shop.tenant).await.unwrap();
+    let mut statements = async |events: usize| {
+        let add = |i: usize| json!({ "type": "add_to_cart", "variant_id": shop.variants[i % shop.variants.len()] });
+        let body = json!({ "events": (0..events).map(add).collect::<Vec<_>>() }).to_string();
+        let count = Arc::new(AtomicUsize::new(0));
+        let counting = tracing::subscriber::set_default(StatementCounter(count.clone()));
+        let stored = analytics::ingest(
+            &mut tx,
+            shop.cz,
+            Some(&subject),
+            body.as_bytes(),
+            Utc::now(),
+        )
+        .await
+        .unwrap();
+        drop(counting);
+        assert_eq!(stored, events);
+        count.load(Ordering::Relaxed)
+    };
+    let one = statements(1).await;
+    assert!(one > 0, "statements are counted");
+    assert_eq!(statements(50).await, one);
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_beacon_keeps_its_valid_events_in_order_each_time_it_is_sent(db: PgPool) {
+    let runtime = testkit::runtime_pool(&db, 2).await;
+    let shop = shop(&runtime, "an").await;
+    let other = testkit::storefront::shop(&runtime, "other").await;
+    let subject = new_anon_id();
+    consent(&runtime, &shop, &subject, true).await;
+    let (v0, v1, unknown) = (shop.variants[0], shop.variants[1], Uuid::now_v7());
+    let claimed = Uuid::now_v7();
+    let body = json!({ "events": [
+        { "type": "add_to_cart", "variant_id": v0, "quantity": 2 },
+        { "type": "login" },
+        { "type": "add_to_cart", "variant_id": unknown },
+        { "type": "page_view", "template": "home", "email": "a@b.cz" },
+        { "type": "add_to_cart", "variant_id": other.variants[0] },
+        "page_view",
+        { "type": "add_to_cart", "variant_id": v0 },
+        { "type": "add_to_cart", "variant_id": v1, "product_id": claimed },
+    ] })
+    .to_string();
+    let mut tx = tenant_tx(&runtime, shop.tenant).await.unwrap();
+    let now = Utc::now();
+    for _ in 0..2 {
+        let stored = analytics::ingest(&mut tx, shop.cz, Some(&subject), body.as_bytes(), now)
+            .await
+            .unwrap();
+        assert_eq!(stored, 6);
+    }
+    let rows: Vec<(serde_json::Value, Uuid, DateTime<Utc>)> =
+        sqlx::query_as("SELECT props, market_id, at FROM events ORDER BY id")
+            .fetch_all(&mut *tx)
+            .await
+            .unwrap();
+    let add = |product: Option<Uuid>, variant: Uuid, quantity: i64| {
+        json!({ "template": "other", "product_id": product, "variant_id": variant,
+                "quantity": quantity })
+    };
+    let once = [
+        add(Some(shop.product), v0, 2),
+        add(None, unknown, 1),
+        json!({ "template": "home" }),
+        add(None, other.variants[0], 1),
+        add(Some(shop.product), v0, 1),
+        add(Some(claimed), v1, 1),
+    ];
+    let props: Vec<_> = rows.iter().map(|r| r.0.clone()).collect();
+    assert_eq!(props, [once.clone(), once].concat());
+    assert!(rows.iter().all(|r| r.1 == shop.cz));
+    assert!(
+        rows.iter()
+            .all(|r| r.2.timestamp_micros() == now.timestamp_micros())
+    );
+    let sessions: i64 = sqlx::query_scalar("SELECT count(DISTINCT session_id) FROM events")
+        .fetch_one(&mut *tx)
+        .await
+        .unwrap();
+    assert_eq!(sessions, 1);
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn sales_and_traffic_add_up_by_utc_day_and_currency(db: PgPool) {
+    let runtime = testkit::runtime_pool(&db, 3).await;
+    let shop = shop(&runtime, "an").await;
+    let day = |d| NaiveDate::from_ymd_opt(2026, 3, d).unwrap();
+    let mut orders = vec![];
+    for (market, currency, total, status, at) in [
+        (
+            shop.cz,
+            "CZK",
+            70_000,
+            "confirmed",
+            "2026-03-27T23:59:59.999999Z",
+        ),
+        (shop.cz, "CZK", 10_000, "confirmed", "2026-03-28T00:00:00Z"),
+        (
+            shop.cz,
+            "CZK",
+            5_001,
+            "delivered",
+            "2026-03-28T23:59:59.999999Z",
+        ),
+        (shop.sk, "EUR", 1_000, "confirmed", "2026-03-28T12:00:00Z"),
+        (shop.cz, "CZK", 99_000, "cancelled", "2026-03-28T12:00:00Z"),
+        (shop.cz, "CZK", 20_000, "delivered", "2026-03-30T00:00:00Z"),
+        (shop.cz, "CZK", 8_000, "returned", "2026-03-30T01:30:00Z"),
+        (shop.sk, "EUR", 2_001, "confirmed", "2026-03-31T23:30:00Z"),
+        (shop.cz, "CZK", 60_000, "confirmed", "2026-04-01T00:00:00Z"),
+    ] {
+        let order = raw_order(&runtime, &shop, market, currency, total, 1, status).await;
+        let mut tx = tenant_tx(&runtime, shop.tenant).await.unwrap();
+        let attempt: Uuid = sqlx::query_scalar(
+            "INSERT INTO payment_attempts (tenant_id, order_id, method, status, amount_minor, currency)
+             VALUES ($1, $2, 'fake', 'succeeded', $3, $4) RETURNING id",
+        )
+        .bind(shop.tenant)
+        .bind(order)
+        .bind(total)
+        .bind(currency)
+        .fetch_one(&mut *tx)
+        .await
+        .unwrap();
+        sqlx::query(
+            "UPDATE orders SET placed_at = $2::timestamptz, paid_attempt_id = $3 WHERE id = $1",
+        )
+        .bind(order)
+        .bind(at.parse::<DateTime<Utc>>().unwrap())
+        .bind(attempt)
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+        tx.commit().await.unwrap();
+        orders.push((order, attempt));
+    }
+
+    let mut tx = tenant_tx(&runtime, shop.tenant).await.unwrap();
+    let (edited, old_attempt) = orders[5];
+    let edit = Uuid::now_v7();
+    sqlx::query(
+        "INSERT INTO order_edits (id, tenant_id, order_id, before, after, actor, paid_attempt_id)
+         VALUES ($1, $2, $3, '{}', '{}', 'test', $4)",
+    )
+    .bind(edit)
+    .bind(shop.tenant)
+    .bind(edited)
+    .bind(old_attempt)
+    .execute(&mut *tx)
+    .await
+    .unwrap();
+    let new_attempt: Uuid = sqlx::query_scalar(
+        "INSERT INTO payment_attempts (tenant_id, order_id, method, status, amount_minor, currency)
+         VALUES ($1, $2, 'fake', 'succeeded', 20000, 'CZK') RETURNING id",
+    )
+    .bind(shop.tenant)
+    .bind(edited)
+    .fetch_one(&mut *tx)
+    .await
+    .unwrap();
+    sqlx::query("UPDATE orders SET paid_attempt_id = $2 WHERE id = $1")
+        .bind(edited)
+        .bind(new_attempt)
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+    for ((order, attempt), amount, status, edit_id) in [
+        (orders[1], 3_000, "succeeded", None),
+        (orders[1], 500, "failed", None),
+        (orders[1], 700, "pending", None),
+        ((edited, old_attempt), 4_000, "succeeded", None),
+        ((edited, new_attempt), 1_000, "succeeded", None),
+        ((edited, new_attempt), 6_000, "succeeded", Some(edit)),
+        (orders[6], 7_500, "succeeded", None),
+    ] {
+        sqlx::query(
+            "INSERT INTO refunds (tenant_id, order_id, attempt_id, amount_minor, currency, status,
+                                  created_by, edit_id)
+             VALUES ($1, $2, $3, $4, 'CZK', $5, 'test', $6)",
+        )
+        .bind(shop.tenant)
+        .bind(order)
+        .bind(attempt)
+        .bind(amount)
+        .bind(status)
+        .bind(edit_id)
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+    }
+    sqlx::query("UPDATE orders SET payment_status = 'refunded' WHERE id = $1")
+        .bind(orders[6].0)
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+    for (market, d, metric, dims, value) in [
+        (shop.cz, 28, "sessions", json!({}), 5.0),
+        (shop.sk, 28, "sessions", json!({}), 2.0),
+        (shop.cz, 28, "page_views", json!({}), 50.0),
+        (
+            shop.cz,
+            28,
+            "product.views",
+            json!({ "product_id": shop.product }),
+            90.0,
+        ),
+        (shop.sk, 31, "sessions", json!({}), 3.0),
+        (shop.cz, 27, "sessions", json!({}), 70.0),
+    ] {
+        sqlx::query(
+            "INSERT INTO daily_metrics (tenant_id, date, market_id, metric, dims, value)
+             VALUES ($1, $2, $3, $4, $5, $6)",
+        )
+        .bind(shop.tenant)
+        .bind(day(d))
+        .bind(market)
+        .bind(metric)
+        .bind(dims)
+        .bind(value)
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+    }
+    for (market, d, template, requests) in [
+        (shop.cz, 28, "home", 100_i64),
+        (shop.cz, 28, "product", 40),
+        (shop.sk, 28, "home", 7),
+        (shop.cz, 30, "home", 9),
+        (shop.cz, 27, "home", 800),
+    ] {
+        sqlx::query(
+            "INSERT INTO analytics_counters (tenant_id, market_id, day, template, requests)
+             VALUES ($1, $2, $3, $4, $5)",
+        )
+        .bind(shop.tenant)
+        .bind(market)
+        .bind(day(d))
+        .bind(template)
+        .bind(requests)
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+    }
+
+    let sale = |date: &str, currency: &str, revenue: i64, orders: i64| json!({ "date": date, "currency": currency, "revenue_minor": revenue, "orders": orders });
+    let total = |currency: &str, revenue: i64, orders: i64, aov: i64| {
+        json!({ "currency": currency, "revenue_minor": revenue, "orders": orders,
+                "aov_minor": aov })
+    };
+    let traffic = |date: &str, requests: i64, sessions: i64| json!({ "date": date, "page_requests": requests, "consented_sessions": sessions });
+    let czk = total("CZK", 27_001, 4, 6_750);
+    let czk_days = [
+        sale("2026-03-28", "CZK", 12_001, 2),
+        sale("2026-03-30", "CZK", 15_000, 2),
+    ];
+    for zone in ["UTC", "America/Los_Angeles", "Europe/Prague"] {
+        sqlx::query("SELECT set_config('TimeZone', $1, true)")
+            .bind(zone)
+            .execute(&mut *tx)
+            .await
+            .unwrap();
+        let mut ask = async |market_id| {
+            let query = DashboardQuery {
+                from: day(28),
+                to: day(31),
+                market_id,
+            };
+            analytics::dashboard(&mut tx, &query).await.unwrap()
+        };
+        let all = ask(None).await;
+        assert_eq!(
+            json!(all.sales),
+            json!([czk, total("EUR", 3_001, 2, 1_501)]),
+            "{zone}"
+        );
+        assert_eq!(
+            json!(all.daily_sales),
+            json!([
+                czk_days[0],
+                sale("2026-03-28", "EUR", 1_000, 1),
+                czk_days[1],
+                sale("2026-03-31", "EUR", 2_001, 1),
+            ]),
+            "{zone}"
+        );
+        assert_eq!(
+            json!(all.daily_traffic),
+            json!([
+                traffic("2026-03-28", 147, 7),
+                traffic("2026-03-29", 0, 0),
+                traffic("2026-03-30", 9, 0),
+                traffic("2026-03-31", 0, 3),
+            ]),
+            "{zone}"
+        );
+        let cz = ask(Some(shop.cz)).await;
+        assert_eq!(json!(cz.sales), json!([czk]), "{zone}");
+        assert_eq!(json!(cz.daily_sales), json!(czk_days), "{zone}");
+        assert_eq!(
+            json!(cz.daily_traffic),
+            json!([
+                traffic("2026-03-28", 140, 5),
+                traffic("2026-03-29", 0, 0),
+                traffic("2026-03-30", 9, 0),
+                traffic("2026-03-31", 0, 0),
+            ]),
+            "{zone}"
+        );
+    }
 }
