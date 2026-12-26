@@ -535,7 +535,7 @@ async fn watch_subscription_generation_sends_again_after_unsubscribe(db: PgPool)
         let alerts: i64 = sqlx::query_scalar("SELECT count(*) FROM email_messages WHERE template='watch_alert' AND to_email='again@example.com'")
             .fetch_one(&mut *tx).await.unwrap();
         assert_eq!(alerts, generation);
-        let alert: String = sqlx::query_scalar("SELECT body_text FROM email_messages WHERE template='watch_alert' AND to_email='again@example.com' ORDER BY created_at DESC LIMIT 1")
+        let alert: String = sqlx::query_scalar("SELECT body_text FROM email_messages WHERE template='watch_alert' AND to_email='again@example.com' ORDER BY id DESC LIMIT 1")
             .fetch_one(&mut *tx).await.unwrap();
         assert!(
             flows::unsubscribe_watch(&mut tx, &token_in(&alert, "token="))
