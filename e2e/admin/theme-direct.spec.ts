@@ -214,7 +214,9 @@ test("the next wish joins the one that waits, and the full edit can be asked for
   shop.answer = { answer: "changes", tokens: { radius: { md: "0" } }, texts: [] };
   await ask(page, "and square corners");
   await expect(direct(page).getByRole("listitem")).toHaveCount(2);
-  await direct(page).getByRole("button", { name: /^Let AI edit the theme/ }).click();
+  await direct(page)
+    .getByRole("button", { name: /^Let AI edit the theme/ })
+    .click();
   await expect(direct(page)).toHaveCount(0);
   expect(shop.bodies["POST /themes/ai-runs"]).toEqual({
     prompt: "Green buy button\nand square corners",
