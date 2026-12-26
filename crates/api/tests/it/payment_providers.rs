@@ -10,7 +10,7 @@ use sqlx::PgPool;
 use uuid::Uuid;
 
 use crate::common::*;
-use crate::order_edits::{Ctx, Trouble, last_attempt, setup_shop};
+use crate::order_edits::{Ctx, Trouble, last_attempt, line_id, setup_shop};
 use crate::payments::signed;
 use crate::payu_payments::KEY;
 use crate::tatrapay_stand_in::PAYING;
@@ -684,6 +684,39 @@ impl Ctx {
         (status, self.refund_ids(id).await.pop().unwrap())
     }
 
+    async fn sell_two_pieces(&self, method: &str) -> (Uuid, Value) {
+        let two = json!({"add": [{"variant_id": self.pay.shop.variants[1], "quantity": 2}]});
+        let id = self.sell_with(method, two).await;
+        let line = line_id(&self.order(id).await, 1).clone();
+        let one = json!({"lines": [{"order_line_id": line, "quantity": 1}]});
+        (id, one)
+    }
+
+    pub(crate) async fn refund_with_key(
+        &self,
+        id: Uuid,
+        body: &Value,
+        key: &str,
+    ) -> (StatusCode, Value) {
+        let url = format!("/admin/v1/orders/{id}/refunds");
+        let call = Call::post(&url, body.clone()).key(key);
+        self.pay.admin(call, &self.pay.owner).await
+    }
+
+    async fn lost_answer_is_paid_out_once(&self, at: StandIn, id: Uuid, all: i64, button: &str) {
+        let refund = self.refund_ids(id).await[0];
+        let order = self.order(id).await;
+        let sold = payment(&order)["provider_ref"].as_str().unwrap();
+        at.took_the_refund_without_answering(self, sold, refund, all);
+        at.answers_refunds_with(self, DONE);
+        self.as_owner(button, json!({})).await;
+        assert_eq!(at.refunds_sent(self), [all], "{button}");
+        assert_eq!(self.refund_ids(id).await, [refund], "{button}");
+        self.job(refund).await.unwrap();
+        assert_eq!(at.refunds_sent(self), [all], "{button}");
+        assert_eq!(self.paid_back(id).await, [all], "{button}");
+    }
+
     pub(crate) async fn offers(&self, method: &str, enabled: bool) {
         let market = self.pay.shop.cz;
         let url = format!("/admin/v1/markets/{market}/payment-methods/{method}");
@@ -781,7 +814,7 @@ async fn a_refund_without_an_answer_is_not_paid_out_and_is_never_sent_twice(db: 
         let id = c.sell(method).await;
         provider.answers_refunds_with(&c, NOTHING);
         let (status, refund) = c.return_shipping(id).await;
-        assert_eq!(status, SILENT);
+        assert_eq!(status, StatusCode::CREATED);
         assert!(c.job(refund).await.is_err());
         assert_eq!(c.refunds(id).await, [(7_900, "pending".into())]);
         assert_eq!(c.documents(id).await.len(), 1);
@@ -798,6 +831,168 @@ async fn a_refund_without_an_answer_is_not_paid_out_and_is_never_sent_twice(db: 
         assert_eq!(c.paid_back(id).await, [7_900]);
         assert_eq!(c.documents(id).await.len(), 2);
         assert_eq!(c.told_about_refunds().await.len(), 1);
+    }
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn one_decision_returns_one_piece_also_when_the_answer_is_lost(db: PgPool) {
+    for (method, provider) in StandIn::that_refund() {
+        let c = provider.shop(&db, method).await;
+        let (id, one) = c.sell_two_pieces(method).await;
+        provider.answers_refunds_with(&c, NOTHING);
+        let (status, first) = c.refund_with_key(id, &one, "first").await;
+        assert_eq!(status, StatusCode::CREATED, "{method}: {first}");
+        assert_eq!(first["refund"]["status"], "pending", "{method}");
+        assert_eq!(first["credit_note_id"], Value::Null, "{method}");
+        assert_eq!(first["plan"]["amount"]["amount_minor"], 14_900, "{method}");
+        let refund: Uuid = first["refund"]["id"].as_str().unwrap().parse().unwrap();
+        let order = c.order(id).await;
+        let sold = payment(&order)["provider_ref"].as_str().unwrap();
+        provider.took_the_refund_without_answering(&c, sold, refund, 14_900);
+        assert_eq!(provider.refunds_sent(&c), [14_900], "{method}");
+
+        provider.answers_refunds_with(&c, DONE);
+        let (status, again) = c.refund_with_key(id, &one, "first").await;
+        assert_eq!((status, &again), (StatusCode::CREATED, &first), "{method}");
+        assert_eq!(provider.refunds_sent(&c), [14_900], "{method}");
+        assert_eq!(c.refunds(id).await, [(14_900, "pending".into())]);
+        assert_eq!(c.documents(id).await.len(), 1, "{method}");
+
+        c.job(refund).await.unwrap();
+        let (status, confirmed) = c.refund_with_key(id, &one, "first").await;
+        assert_eq!(status, StatusCode::CREATED, "{method}: {confirmed}");
+        assert_eq!(confirmed["refund"]["id"], first["refund"]["id"], "{method}");
+        assert_eq!(confirmed["refund"]["status"], "succeeded", "{method}");
+        assert_eq!(confirmed["plan"], first["plan"], "{method}");
+        let credited = c.order(id).await["refunds"][0]["credit_note_id"].clone();
+        assert!(credited.is_string(), "{method}");
+        assert_eq!(confirmed["credit_note_id"], credited, "{method}");
+        assert_eq!(c.refund_ids(id).await, [refund], "{method}");
+
+        let (status, body) = c.refund_with_key(id, &one, "second").await;
+        assert_eq!(status, StatusCode::CREATED, "{method}: {body}");
+        assert_ne!(body["refund"]["id"], first["refund"]["id"], "{method}");
+        assert_eq!(provider.refunds_sent(&c), [14_900; 2], "{method}");
+        assert_eq!(c.paid_back(id).await, [29_800], "{method}");
+        assert_eq!(c.documents(id).await.len(), 3, "{method}");
+    }
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_key_belongs_to_one_refund_and_a_refused_one_needs_a_new_key(db: PgPool) {
+    for (method, provider) in StandIn::that_refund() {
+        let c = provider.shop(&db, method).await;
+        let (id, one) = c.sell_two_pieces(method).await;
+        provider.answers_refunds_with(&c, REFUSED);
+        let (status, _) = c.refund_with_key(id, &one, "refused").await;
+        assert_eq!(status, CONFLICT, "{method}");
+        let (status, body) = c.refund_with_key(id, &one, "refused").await;
+        assert_eq!(
+            (status, &body["code"]),
+            (CONFLICT, &json!("refund_rejected")),
+            "{method}"
+        );
+        assert_eq!(c.refunds(id).await, [(14_900, "failed".into())]);
+        provider.answers_refunds_with(&c, DONE);
+        let (status, made) = c.refund_with_key(id, &one, "new").await;
+        assert_eq!(status, StatusCode::CREATED, "{method}: {made}");
+        assert_eq!(made["refund"]["status"], "succeeded", "{method}");
+
+        let (status, body) = c
+            .refund_with_key(id, &json!({"shipping": true}), "new")
+            .await;
+        assert_eq!(
+            (status, &body["code"]),
+            (CONFLICT, &json!("idempotency_conflict")),
+            "{method}"
+        );
+        assert_eq!(c.paid_back(id).await, [14_900], "{method}");
+    }
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn without_a_key_each_request_is_a_refund_of_its_own(db: PgPool) {
+    for (method, provider) in StandIn::that_refund() {
+        let c = provider.shop(&db, method).await;
+        let (id, one) = c.sell_two_pieces(method).await;
+        for _ in 0..2 {
+            let (status, body) = c.refund(id, one.clone()).await;
+            assert_eq!(status, StatusCode::CREATED, "{method}: {body}");
+        }
+        assert_eq!(provider.refunds_sent(&c), [14_900; 2], "{method}");
+        assert_eq!(c.paid_back(id).await, [29_800], "{method}");
+    }
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn the_same_refund_asked_twice_at_once_is_made_once(db: PgPool) {
+    for (method, provider) in StandIn::that_refund() {
+        let c = provider.shop(&db, method).await;
+        let (id, one) = c.sell_two_pieces(method).await;
+        let asks = || c.refund_with_key(id, &one, "k");
+        let ((first, a), (second, b)) = tokio::join!(asks(), asks());
+        assert_eq!(
+            [first, second],
+            [StatusCode::CREATED; 2],
+            "{method}: {a} {b}"
+        );
+        assert_eq!(a["refund"]["id"], b["refund"]["id"], "{method}");
+        assert_eq!(provider.refunds_sent(&c), [14_900], "{method}");
+        assert_eq!(c.refunds(id).await.len(), 1, "{method}");
+    }
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_withdrawal_without_an_answer_is_paid_out_once(db: PgPool) {
+    for (method, provider) in StandIn::that_refund() {
+        let c = provider.shop(&db, method).await;
+        let id = c.sell(method).await;
+        let url = c.withdraw_everything(id).await;
+        c.as_owner(&format!("{url}/receive"), json!({})).await;
+        let refund_url = format!("{url}/refund");
+        provider.answers_refunds_with(&c, NOTHING);
+        let (status, body) = c.as_owner(&refund_url, json!({})).await;
+        assert_eq!(status, StatusCode::CREATED, "{method}: {body}");
+        assert_eq!(body["refund"]["status"], "pending", "{method}");
+        c.lost_answer_is_paid_out_once(provider, id, 35_700, &refund_url)
+            .await;
+        assert_eq!(c.order(id).await["withdrawals"][0]["status"], "refunded");
+    }
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_late_payment_without_an_answer_is_paid_out_once(db: PgPool) {
+    for (method, provider) in StandIn::that_charge_after_the_deadline() {
+        let c = provider.shop(&db, method).await;
+        let placed = c.place(method).await;
+        let attempt = last_attempt(&c.order(placed.id).await);
+        c.open_form(&placed, attempt).await;
+        c.deadline_passes(placed.id).await;
+        let order = c.order(placed.id).await;
+        provider.says(&c, "late", payment(&order), News::Paid).await;
+        c.pay.process_events().await;
+        let url = format!("/admin/v1/orders/{}/exception/refund", placed.id);
+        provider.answers_refunds_with(&c, NOTHING);
+        let (status, body) = c.as_owner(&url, json!({})).await;
+        assert_eq!(status, StatusCode::OK, "{method}: {body}");
+        assert_eq!(body[0]["status"], "pending", "{method}");
+        c.lost_answer_is_paid_out_once(provider, placed.id, 20_800, &url)
+            .await;
+    }
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn an_order_is_cancelled_also_when_its_refund_gets_no_answer(db: PgPool) {
+    for (method, provider) in StandIn::that_refund() {
+        let c = provider.shop(&db, method).await;
+        let id = c.sell(method).await;
+        provider.answers_refunds_with(&c, NOTHING);
+        let (status, body) = c.cancel(id).await;
+        assert_eq!(status, StatusCode::OK, "{method}: {body}");
+        assert_eq!(body["refund"]["refund"]["status"], "pending", "{method}");
+        assert_eq!(body["refund"]["credit_note_id"], Value::Null, "{method}");
+        assert_eq!(c.order(id).await["order"]["status"], "cancelled");
+        assert_eq!(c.refunds(id).await, [(35_700, "pending".into())]);
     }
 }
 
@@ -1014,7 +1209,7 @@ async fn a_refund_waits_while_the_provider_has_no_key_or_no_account(db: PgPool) 
             packeta: None,
         });
         let (status, refund) = c.return_shipping(first).await;
-        assert_eq!(status, SILENT);
+        assert_eq!(status, StatusCode::CREATED);
         assert!(c.job(refund).await.is_err());
         assert_eq!(c.refunds(first).await, [(7_900, "pending".into())]);
         c.pay.s.checkout = with_key;
@@ -1023,7 +1218,7 @@ async fn a_refund_waits_while_the_provider_has_no_key_or_no_account(db: PgPool) 
 
         provider.loses_its_account(&c, &db).await;
         let (status, refund) = c.return_shipping(second).await;
-        assert_eq!(status, SILENT);
+        assert_eq!(status, StatusCode::CREATED);
         assert!(c.job(refund).await.is_err());
         assert_eq!(c.refunds(second).await, [(7_900, "pending".into())]);
         assert_eq!(provider.refunds_sent(&c), [7_900]);

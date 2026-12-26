@@ -5,9 +5,10 @@
 //! with the customer's IBAN), with a credit note referencing the original invoice (A17).
 //!
 //! Order of effects: the refund row (with what it covers) is committed first; a Stripe refund
-//! is then submitted outside any transaction; unless the provider rejected it, the credit note
+//! is then submitted outside any transaction; once the provider has taken it, the credit note
 //! and the refund email follow in one transaction. A rejected refund leaves no credit note and
-//! frees its allocations for another try.
+//! frees its allocations for another try. A refund without an answer stays `pending`: that is an
+//! outcome, not an error, and [`FINALIZE_JOB`] goes on asking.
 //!
 //! Also here: cancelling an order (release stock, refund what was paid) and returning money
 //! the order cannot keep (A10 late/duplicate payments).
@@ -23,6 +24,7 @@ use serde_json::{Value, json};
 use utoipa::ToSchema;
 use uuid::Uuid;
 
+use crate::idempotency;
 use crate::invoicing::{
     self,
     document::{OrderSource, RefundLine, Reversed, reverse_units},
@@ -58,7 +60,7 @@ pub struct RefundInput {
     pub iban: Option<String>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 pub struct PlannedLine {
     pub order_line_id: Option<Uuid>,
     /// `goods`, `shipping`, `payment_fee`, `rounding`.
@@ -69,7 +71,7 @@ pub struct PlannedLine {
 }
 
 /// What a refund would return (also the admin preview).
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 pub struct RefundPlan {
     pub lines: Vec<PlannedLine>,
     pub amount: MoneyView,
@@ -84,6 +86,7 @@ pub struct RefundPlan {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
 pub struct RefundOutcome {
+    /// `pending` without a `provider_ref`: recorded, but the provider has not confirmed it yet.
     pub refund: Refund,
     pub credit_note_id: Option<Uuid>,
     pub plan: RefundPlan,
@@ -537,7 +540,8 @@ pub(crate) async fn prepare(
     })
 }
 
-/// A rejected payout is an error and leaves no credit note.
+/// A rejected payout is an error and leaves no credit note; one the provider has not confirmed is
+/// answered as it is, `pending`.
 pub(crate) async fn complete(
     db: &sqlx::PgPool,
     payments_cfg: &Payments,
@@ -551,33 +555,43 @@ pub(crate) async fn complete(
     } else {
         Some(payments::submit_refund(db, payments_cfg, tenant_id, prepared.refund_id).await)
     };
-    let credit_note_id = finalize(db, urls, tenant_id, prepared.refund_id, actor).await?;
     let mut tx = platform::db::tenant_tx(db, tenant_id).await?;
-    let mut refund = payments::refund_row(&mut tx, prepared.refund_id).await?;
+    let refund = payments::refund_row(&mut tx, prepared.refund_id).await?;
+    tx.commit().await?;
+    if refund.status == RefundStatus::Pending && refund.provider_ref.is_none() {
+        return Ok(RefundOutcome {
+            refund,
+            credit_note_id: None,
+            plan: prepared.plan,
+        });
+    }
+    finalize(db, urls, tenant_id, prepared.refund_id, actor).await?;
+    let mut tx = platform::db::tenant_tx(db, tenant_id).await?;
+    let refund = payments::refund_row(&mut tx, prepared.refund_id).await?;
     tx.commit().await?;
     if refund.status != RefundStatus::Failed {
         for id in prepared.other_payouts {
             if let Err(e) = resume(db, payments_cfg, urls, tenant_id, id).await {
                 tracing::warn!(refund = %id, error = %e, "part of a refund not final yet");
             }
-            let mut tx = platform::db::tenant_tx(db, tenant_id).await?;
-            let part = payments::refund_row(&mut tx, id).await?;
-            if part.status == RefundStatus::Failed {
-                refund = part;
-            }
         }
-        return Ok(RefundOutcome {
-            refund,
-            credit_note_id,
+        let made = Made {
+            refund_id: prepared.refund_id,
             plan: prepared.plan,
-        });
+        };
+        let mut tx = platform::db::tenant_tx(db, tenant_id).await?;
+        return as_it_is_now(&mut tx, made).await;
     }
     match submitted {
         Some(Err(e)) => Err(e),
-        _ => Err(Error::Conflict {
-            code: "refund_rejected",
-            detail: "the payment provider rejected the refund".into(),
-        }),
+        _ => Err(rejected()),
+    }
+}
+
+fn rejected() -> Error {
+    Error::Conflict {
+        code: "refund_rejected",
+        detail: "the payment provider rejected the refund".into(),
     }
 }
 
@@ -772,7 +786,48 @@ async fn complete_once_paid_out(
     Ok(())
 }
 
-/// Refunds part or all of a paid order (see the module docs).
+#[derive(Serialize, Deserialize)]
+struct Made {
+    refund_id: Uuid,
+    plan: RefundPlan,
+}
+
+/// A refund through several payments is as far as its part that is furthest behind: one that
+/// failed and was not paid again, then one the provider has not confirmed.
+async fn as_it_is_now(tx: &mut TenantTx, made: Made) -> Result<RefundOutcome, Error> {
+    let behind = sqlx::query_scalar!(
+        "SELECT r.id FROM refunds r
+         WHERE (r.id = $1 OR r.part_of = $1 OR r.retry_of IN
+                   (SELECT part.id FROM refunds part WHERE part.id = $1 OR part.part_of = $1))
+           AND NOT (r.status = 'failed' AND EXISTS (SELECT FROM refunds again
+               WHERE again.retry_of = coalesce(r.retry_of, r.id) AND again.status <> 'failed'))
+         ORDER BY r.status = 'failed' DESC,
+                  r.status = 'pending' AND r.provider_ref IS NULL DESC,
+                  r.id = $1 DESC, r.created_at DESC, r.id DESC
+         LIMIT 1",
+        made.refund_id
+    )
+    .fetch_one(&mut **tx)
+    .await?;
+    let refund = payments::refund_row(tx, behind).await?;
+    if refund.status == RefundStatus::Failed && behind == made.refund_id {
+        return Err(rejected());
+    }
+    let credit_note_id = sqlx::query_scalar!(
+        "SELECT credit_note_id FROM refunds WHERE id = $1",
+        made.refund_id
+    )
+    .fetch_one(&mut **tx)
+    .await?;
+    Ok(RefundOutcome {
+        refund,
+        credit_note_id,
+        plan: made.plan,
+    })
+}
+
+/// Refunds part or all of a paid order (see the module docs). The same `key` and input again
+/// make no second refund and answer with the first one as it is now.
 #[allow(clippy::too_many_arguments)]
 pub async fn refund_order(
     db: &sqlx::PgPool,
@@ -781,11 +836,28 @@ pub async fn refund_order(
     tenant_id: Uuid,
     actor: &str,
     order_id: Uuid,
+    key: Option<&str>,
     input: &RefundInput,
 ) -> Result<RefundOutcome, Error> {
+    let bad = |e: serde_json::Error| Error::Internal(e.to_string());
+    let op = format!("POST /admin/v1/orders/{order_id}/refunds");
     let mut tx = platform::db::tenant_tx(db, tenant_id).await?;
+    if let Some(key) = key {
+        let hash = idempotency::request_hash(&serde_json::to_vec(input).map_err(bad)?);
+        if let Some(stored) = idempotency::begin(&mut tx, &op, key, &hash).await? {
+            let made = serde_json::from_value(stored.body).map_err(bad)?;
+            return as_it_is_now(&mut tx, made).await;
+        }
+    }
     let mut order = orders::lock(&mut tx, order_id).await?;
     let prepared = prepare(&mut tx, &mut order, actor, input, None).await?;
+    if let Some(key) = key {
+        let made = serde_json::to_value(Made {
+            refund_id: prepared.refund_id,
+            plan: prepared.plan.clone(),
+        });
+        idempotency::finish(&mut tx, &op, key, 201, &made.map_err(bad)?).await?;
+    }
     tx.commit().await?;
     complete(db, payments_cfg, urls, tenant_id, actor, prepared).await
 }

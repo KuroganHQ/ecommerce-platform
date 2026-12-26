@@ -66,7 +66,7 @@ async fn a_refund_of_another_amount_under_our_number_settles_nothing(db: PgPool)
     let (id, paid, order) = c.sold().await;
     *c.paypal.refunds_are.lock().unwrap() = "another amount";
     let (status, refund) = c.return_shipping(id).await;
-    assert_eq!(status, SILENT);
+    assert_eq!(status, StatusCode::CREATED);
     assert_eq!(c.numbers_asked(), [refund]);
     let stays_open = async |after: &str| {
         assert_eq!(c.refunds(id).await, [(7_900, "pending".into())], "{after}");
@@ -200,7 +200,7 @@ async fn an_old_order_paypal_no_longer_shows_is_never_refunded_twice(db: PgPool)
         let (id, ..) = c.sold().await;
         PAYPAL.answers_refunds_with(&c, NOTHING);
         let (status, refund) = c.return_shipping(id).await;
-        assert_eq!(status, SILENT);
+        assert_eq!(status, StatusCode::CREATED);
         PAYPAL.answers_refunds_with(&c, DONE);
         c.paypal.forgets_orders(true);
         let mut tx = c.tx().await;
@@ -339,7 +339,7 @@ async fn a_repeat_after_a_no_has_its_own_number_and_after_no_answer_the_same(db:
     let (silent, _, order) = c.sold().await;
     PAYPAL.answers_refunds_with(&c, NOTHING);
     let (status, waiting) = c.return_shipping(silent).await;
-    assert_eq!(status, SILENT);
+    assert_eq!(status, StatusCode::CREATED);
     assert!(c.job(waiting).await.is_err());
     assert_eq!(c.numbers_asked(), [waiting; 2]);
     c.paypal
@@ -384,7 +384,7 @@ async fn a_refund_waits_for_its_account_to_be_entered_again(db: PgPool) {
     let (status, body) = c.pay.admin(Call::delete(ACCOUNT), &c.pay.owner).await;
     assert!(status.is_success(), "{status} {body}");
     let (status, refund) = c.return_shipping(id).await;
-    assert_eq!(status, SILENT);
+    assert_eq!(status, StatusCode::CREATED);
     let enters = async |client: &str| {
         let settings = json!({"settings": {"client_id": client, "client_secret": "good"}});
         c.pay

@@ -569,18 +569,20 @@ async fn preview_refund(
 }
 
 /// Refunds lines/quantities and charges of a paid order through its payment method, with a
-/// credit note and the refund email. Admin.
+/// credit note and the refund email. A refund the provider has not confirmed yet is `pending`,
+/// without a credit note; the shop goes on asking by itself. Honors `Idempotency-Key`: the same
+/// key and body again refund nothing more and return the refund as it is now. Admin.
 #[utoipa::path(
     post,
     path = "/admin/v1/orders/{id}/refunds",
     tag = "fulfillment",
     security(("staff_jwt" = [])),
-    params(TenantHeader, IdParam),
+    params(TenantHeader, IdempotencyHeader, IdParam),
     request_body = RefundInput,
     responses(
         (status = 201, body = RefundOutcome),
         (status = 403, body = platform::Problem, content_type = "application/problem+json"),
-        (status = 409, description = "nothing_to_refund | invoice_pending | change_waiting | refund_part_failed | refund_rejected | refund_no_balance | refund_too_late | refund_disputed | refund_look_there | refund_not_there | refund_part_too_early | refund_sent_just_now", body = platform::Problem, content_type = "application/problem+json"),
+        (status = 409, description = "idempotency_conflict | nothing_to_refund | invoice_pending | change_waiting | refund_part_failed | refund_rejected | refund_no_balance | refund_too_late | refund_disputed | refund_look_there | refund_not_there | refund_part_too_early | refund_sent_just_now", body = platform::Problem, content_type = "application/problem+json"),
         (status = 422, description = "invalid_refund | invalid_iban", body = platform::Problem, content_type = "application/problem+json"),
     )
 )]
@@ -588,11 +590,13 @@ async fn create_refund(
     staff: TenantStaff,
     State(s): State<AppState>,
     id: Result<Path<Uuid>, PathRejection>,
+    headers: HeaderMap,
     body: Bytes,
 ) -> Result<(StatusCode, Json<RefundOutcome>), Error> {
     staff.require(Role::Admin)?;
     let id = path_id(id)?;
     let input: RefundInput = parse_json(&body)?;
+    let key = idempotency_key(&headers)?;
     let out = refunds::refund_order(
         &s.db,
         &s.checkout.payments,
@@ -600,6 +604,7 @@ async fn create_refund(
         staff.tenant_id,
         &staff.user.user_id,
         id,
+        key.as_deref(),
         &input,
     )
     .await?;

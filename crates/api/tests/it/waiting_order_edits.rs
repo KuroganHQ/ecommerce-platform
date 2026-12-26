@@ -668,6 +668,67 @@ async fn a_piece_paid_by_two_payments_goes_back_through_both_and_a_failed_part_i
 }
 
 #[sqlx::test(migrations = "../../migrations")]
+async fn a_refund_through_two_payments_is_as_far_as_its_part_that_waits(db: PgPool) {
+    let c = setup(db).await;
+    let id = c.sell("stripe").await;
+    c.price(0, 40_000).await;
+    let swap = c.swap(&c.order(id).await, 1, 0);
+    c.ask_for_more(id, &swap).await;
+    let order = c.pay_difference(id).await;
+    c.issue(id).await;
+    let piece = json!({"lines": [{"order_line_id": line_id(&order, 1), "quantity": 1}]});
+
+    *c.stripe.refunds_of_intent_are.lock().unwrap() = Some(("pi_3", ""));
+    let mut parts = Vec::new();
+    for _ in 0..2 {
+        let (status, body) = c.refund_with_key(id, &piece, "one").await;
+        assert_eq!(status, StatusCode::CREATED, "{body}");
+        assert_eq!(body["refund"]["status"], "pending", "{body}");
+        assert_eq!(body["refund"]["provider_ref"], Value::Null);
+        assert_eq!(body["plan"]["amount"]["amount_minor"], 40_000);
+        assert!(body["credit_note_id"].is_string(), "{body}");
+        assert_eq!(c.paid_back(id).await, [14_900, 0]);
+        parts.push(body["refund"]["id"].as_str().unwrap().parse().unwrap());
+    }
+    assert_eq!(parts[0], parts[1]);
+
+    *c.stripe.refunds_of_intent_are.lock().unwrap() = None;
+    assert_eq!(c.retry(parts[0]).await.0, StatusCode::OK);
+    assert_eq!(c.paid_back(id).await, [14_900, 25_100]);
+    let (status, body) = c.refund_with_key(id, &piece, "one").await;
+    assert_eq!(status, StatusCode::CREATED, "{body}");
+    assert_eq!(body["refund"]["status"], "succeeded", "{body}");
+    assert_eq!(c.paid_back(id).await, [14_900, 25_100]);
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_part_paid_again_after_it_failed_no_longer_fails_the_refund(db: PgPool) {
+    let c = setup(db).await;
+    let id = c.sell("stripe").await;
+    c.price(0, 40_000).await;
+    let swap = c.swap(&c.order(id).await, 1, 0);
+    c.ask_for_more(id, &swap).await;
+    let order = c.pay_difference(id).await;
+    c.issue(id).await;
+    let piece = json!({"lines": [{"order_line_id": line_id(&order, 1), "quantity": 1}]});
+
+    *c.stripe.refunds_of_intent_are.lock().unwrap() = Some(("pi_3", "failed"));
+    let (_, first) = c.refund_with_key(id, &piece, "one").await;
+    assert_eq!(first["refund"]["status"], "failed", "{first}");
+    let part: Uuid = first["refund"]["id"].as_str().unwrap().parse().unwrap();
+    let _ = c.retry(part).await;
+    let (_, again) = c.refund_with_key(id, &piece, "one").await;
+    assert_eq!(again["refund"]["status"], "failed", "{again}");
+    *c.stripe.refunds_of_intent_are.lock().unwrap() = None;
+    assert_eq!(c.retry(part).await.0, StatusCode::OK);
+    let (status, body) = c.refund_with_key(id, &piece, "one").await;
+    assert_eq!(status, StatusCode::CREATED, "{body}");
+    assert_eq!(body["refund"]["status"], "succeeded", "{body}");
+    assert_eq!(body["credit_note_id"], first["credit_note_id"]);
+    assert_eq!(c.paid_back(id).await, [14_900, 25_100]);
+}
+
+#[sqlx::test(migrations = "../../migrations")]
 async fn a_withdrawal_after_a_paid_change_returns_both_payments(db: PgPool) {
     let c = setup(db).await;
     let id = c.sell("stripe").await;

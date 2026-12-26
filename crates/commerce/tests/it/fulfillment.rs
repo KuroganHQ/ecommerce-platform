@@ -433,6 +433,7 @@ async fn prepaid_invoice_dispatch_and_partial_refund_with_credit_note(db: PgPool
         t,
         ACTOR,
         order,
+        None,
         &one(1),
     )
     .await
@@ -447,6 +448,7 @@ async fn prepaid_invoice_dispatch_and_partial_refund_with_credit_note(db: PgPool
         t,
         ACTOR,
         order,
+        None,
         &one(2),
     )
     .await
@@ -468,6 +470,7 @@ async fn prepaid_invoice_dispatch_and_partial_refund_with_credit_note(db: PgPool
         t,
         ACTOR,
         order,
+        None,
         &one(1),
     )
     .await
@@ -1140,6 +1143,7 @@ async fn the_withdrawal_list_names_the_amount_each_refund_will_return(db: PgPool
         t,
         ACTOR,
         order,
+        None,
         &by_hand,
     )
     .await
@@ -1335,7 +1339,10 @@ async fn refund(
     };
     let payments = settings().payments;
     let urls = PublicUrls::default();
-    refunds::refund_order(runtime, &payments, &urls, tenant, ACTOR, order, &input).await
+    refunds::refund_order(
+        runtime, &payments, &urls, tenant, ACTOR, order, None, &input,
+    )
+    .await
 }
 
 async fn refund_all(runtime: &PgPool, tenant: Uuid, order: Uuid) -> Result<RefundOutcome, Error> {
@@ -2006,6 +2013,7 @@ async fn an_unconfirmed_payout_is_not_documented_as_done(db: PgPool) {
         t,
         ACTOR,
         order,
+        None,
         &input,
     )
     .await

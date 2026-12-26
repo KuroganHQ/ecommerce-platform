@@ -10899,7 +10899,7 @@
         "tags": [
           "fulfillment"
         ],
-        "summary": "Refunds lines/quantities and charges of a paid order through its payment method, with a\ncredit note and the refund email. Admin.",
+        "summary": "Refunds lines/quantities and charges of a paid order through its payment method, with a\ncredit note and the refund email. A refund the provider has not confirmed yet is `pending`,\nwithout a credit note; the shop goes on asking by itself. Honors `Idempotency-Key`: the same\nkey and body again refund nothing more and return the refund as it is now. Admin.",
         "operationId": "create_refund",
         "parameters": [
           {
@@ -10910,6 +10910,18 @@
             "schema": {
               "type": "string",
               "format": "uuid"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "1-255 visible ASCII characters; kept for 24 hours.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
             }
           },
           {
@@ -10952,7 +10964,7 @@
             }
           },
           "409": {
-            "description": "nothing_to_refund | invoice_pending | change_waiting | refund_part_failed | refund_rejected | refund_no_balance | refund_too_late | refund_disputed | refund_look_there | refund_not_there | refund_part_too_early | refund_sent_just_now",
+            "description": "idempotency_conflict | nothing_to_refund | invoice_pending | change_waiting | refund_part_failed | refund_rejected | refund_no_balance | refund_too_late | refund_disputed | refund_look_there | refund_not_there | refund_part_too_early | refund_sent_just_now",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -46255,7 +46267,8 @@
             "$ref": "#/components/schemas/RefundPlan"
           },
           "refund": {
-            "$ref": "#/components/schemas/Refund"
+            "$ref": "#/components/schemas/Refund",
+            "description": "`pending` without a `provider_ref`: recorded, but the provider has not confirmed it yet."
           }
         }
       },

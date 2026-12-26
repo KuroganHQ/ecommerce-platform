@@ -7,7 +7,7 @@ use uuid::Uuid;
 use crate::common::*;
 use crate::gopay_payments::started;
 use crate::order_edits::{Ctx, Trouble, last_attempt};
-use crate::payment_providers::{ACCEPTED, CONFLICT, DONE, NOTHING, SILENT, StandIn, payment};
+use crate::payment_providers::{ACCEPTED, CONFLICT, DONE, NOTHING, StandIn, payment};
 
 const GOPAY: StandIn = StandIn::Gopay;
 
@@ -84,7 +84,7 @@ async fn a_refund_without_an_answer_is_looked_up_and_sent_again_after_10_minutes
     let (id, ..) = c.sold_through_gopay().await;
     GOPAY.answers_refunds_with(&c, NOTHING);
     let (status, refund) = c.return_shipping(id).await;
-    assert_eq!(status, SILENT);
+    assert_eq!(status, StatusCode::CREATED);
     assert_eq!(c.sent_to_gopay(), [json!({"amount": 7_900})]);
 
     GOPAY.answers_refunds_with(&c, DONE);

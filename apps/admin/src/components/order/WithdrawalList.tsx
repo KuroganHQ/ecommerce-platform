@@ -17,7 +17,7 @@ import { api, type Schemas, tenantHeader, unwrap } from "../../lib/api.ts";
 import { useMembership } from "../../lib/me.ts";
 import { daysLate, daysLeft, type WithdrawalStep, withdrawalSteps } from "../../lib/orders.ts";
 import { ApiProblem } from "../CheckoutSettings.tsx";
-import { RefundDialog } from "./RefundDialog.tsx";
+import { RefundDialog, refundResultText } from "./RefundDialog.tsx";
 import {
   customerName,
   FulfillmentState,
@@ -348,9 +348,7 @@ export function WithdrawalActions(props: {
     onSuccess: (outcome) => {
       setAsked(undefined);
       showToast({
-        title: outcome
-          ? t("fulfillment.refundResult", { amount: viewMoney(outcome.plan.amount) })
-          : t("common.saved"),
+        title: outcome ? refundResultText(outcome) : t("common.saved"),
         closeLabel: t("common.close"),
       });
       void refresh();

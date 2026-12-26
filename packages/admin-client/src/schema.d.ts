@@ -2584,7 +2584,9 @@ export interface paths {
         put?: never;
         /**
          * Refunds lines/quantities and charges of a paid order through its payment method, with a
-         *     credit note and the refund email. Admin.
+         *     credit note and the refund email. A refund the provider has not confirmed yet is `pending`,
+         *     without a credit note; the shop goes on asking by itself. Honors `Idempotency-Key`: the same
+         *     key and body again refund nothing more and return the refund as it is now. Admin.
          */
         post: operations["create_refund"];
         delete?: never;
@@ -11738,6 +11740,7 @@ export interface components {
             /** Format: uuid */
             credit_note_id?: string | null;
             plan: components["schemas"]["RefundPlan"];
+            /** @description `pending` without a `provider_ref`: recorded, but the provider has not confirmed it yet. */
             refund: components["schemas"]["Refund"];
         };
         /** @description What a refund would return (also the admin preview). */
@@ -20058,6 +20061,8 @@ export interface operations {
             header: {
                 /** @description The tenant to act in; the caller must be a member. */
                 "X-Tenant-Id": string;
+                /** @description 1-255 visible ASCII characters; kept for 24 hours. */
+                "Idempotency-Key"?: string | null;
             };
             path: {
                 id: string;
@@ -20086,7 +20091,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description nothing_to_refund | invoice_pending | change_waiting | refund_part_failed | refund_rejected | refund_no_balance | refund_too_late | refund_disputed | refund_look_there | refund_not_there | refund_part_too_early | refund_sent_just_now */
+            /** @description idempotency_conflict | nothing_to_refund | invoice_pending | change_waiting | refund_part_failed | refund_rejected | refund_no_balance | refund_too_late | refund_disputed | refund_look_there | refund_not_there | refund_part_too_early | refund_sent_just_now */
             409: {
                 headers: {
                     [name: string]: unknown;
