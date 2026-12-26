@@ -244,7 +244,11 @@ beside the photo. Champagne is the money button alone, other buttons are ivory.
   compact layout brings more of them close: Dielňa began at 2103 ms with five and now has four.
 - Markup counts too. The swipe photos of a card are in the page five times over: with them in its rows and
   grid Trh took 1952 to 2102 ms, without them 1803. Štart and Škôlka went from 2103 to 1803 the same way: a
-  page over about 30.5 kB (gzip) needs one more round trip. The homes `shelves` and `poster` leave them out of their small cards.
+  page over about 30.5 kB (gzip) needs one more round trip. The homes `shelves` and `poster` leave them out of
+  their small cards, and so does `panels` with the `quiet` card (Rosa).
+- **Measure Základ after a change for another theme.** Every class of a card is in the page once per card. Three
+  values of `style` written as classes made Základ 1 kB heavier and took it from 1803 to 2103 ms. As two
+  classes in `global.css` (`card-box`, `card-body`) they cost nothing.
 - Rosa took 1803 to 2103 ms with the kerning table of its font and 1802 without it (1 kB less).
 - Klenot began at 2105 ms. Its headings are small, so the sections were short and a fourth heavy photo came
   within Chrome's reach: more room between sections on a phone (`section-gap`) keeps it out. The ligatures of

@@ -419,7 +419,20 @@
   }
 }
 
+@utility card-box {
+  border-radius: var(--radius-lg);
+  background: var(--card-ground, transparent);
+}
+
+@utility card-body {
+  padding: 0 var(--card-pad, 0) var(--card-pad, 0);
+  @media (width >= 48rem) {
+    padding-inline: var(--card-pad-wide, var(--card-pad, 0));
+  }
+}
+
 @utility card-photos {
+  background: var(--photo-mat, var(--color-muted));
   timeline-scope: --card-1, --card-2, --card-3, --card-4, --card-5;
 }
 @utility card-rail {
