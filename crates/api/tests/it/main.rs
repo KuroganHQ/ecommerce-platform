@@ -38,6 +38,7 @@ mod http;
 mod inpost;
 mod inpost_points;
 mod insights;
+mod list_plans;
 mod lists;
 mod look;
 mod manual_orders;

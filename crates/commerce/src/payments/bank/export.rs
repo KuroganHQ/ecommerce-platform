@@ -1,6 +1,6 @@
 use chrono::NaiveDate;
 use platform::Error;
-use platform::db::tenant_snapshot;
+use platform::db::staff_snapshot;
 use serde::Deserialize;
 use sqlx::PgPool;
 use utoipa::ToSchema;
@@ -145,7 +145,7 @@ pub async fn export(
 ) -> Result<Vec<u8>, Error> {
     let filter = &request.filter;
     filter.check()?;
-    let mut tx = tenant_snapshot(db, tenant_id).await?;
+    let mut tx = staff_snapshot(db, tenant_id).await?;
     check_size(count(&mut tx, filter).await?)?;
     let mut sheet = Sheet::new(COLUMNS, request.locale)?;
     let mut cursor = None;

@@ -424,7 +424,7 @@ macro_rules! matching_entries {
                     WHERE sku ILIKE $5 AND (lower(sku) = lower($6) OR NOT EXISTS (
                         SELECT 1 FROM variants WHERE lower(sku) = lower($6))))
                 SELECT id::text FROM (
-                    SELECT id FROM orders WHERE number::text LIKE $5
+                    SELECT id FROM orders WHERE $6 ~ '^[0-9]+$' AND number::text LIKE $5
                     UNION ALL SELECT id FROM products
                     UNION ALL SELECT id FROM variants
                               WHERE product_id IN (SELECT id FROM products)

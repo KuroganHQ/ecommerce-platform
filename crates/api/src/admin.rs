@@ -13,7 +13,7 @@ use commerce::idempotency::{self, Stored};
 use commerce::markets::{self, Market, MarketUpdate, NewMarket};
 use commerce::tenancy::{self, Membership, Role};
 use platform::Error;
-use platform::db::{TenantTx, tenant_tx};
+use platform::db::{TenantTx, staff_tx, tenant_tx};
 use serde::{Deserialize, Serialize};
 use utoipa::{IntoParams, ToSchema};
 use utoipa_axum::router::OpenApiRouter;
@@ -304,7 +304,7 @@ pub(crate) async fn in_tx<T>(
     tenant_id: Uuid,
     f: impl AsyncFnOnce(&mut TenantTx) -> Result<T, Error>,
 ) -> Result<T, Error> {
-    let mut tx = tenant_tx(&s.db, tenant_id).await?;
+    let mut tx = staff_tx(&s.db, tenant_id).await?;
     let out = f(&mut tx).await?;
     tx.commit().await?;
     Ok(out)
