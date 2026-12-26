@@ -121,38 +121,46 @@ async fn a_clear_wish_is_answered_with_changes_the_look_and_home_forms_take(db: 
 }
 
 #[sqlx::test(migrations = "../../migrations")]
-async fn a_text_in_quotes_comes_before_the_same_words_elsewhere(db: PgPool) {
+async fn a_text_is_taken_as_written_or_left_to_the_full_edit(db: PgPool) {
     let mut c = setup(&db, "wish-quoted").await;
     for (wish, said, taken) in [
         (
-            r#"For the Summer Sale, set the headline to "SUMMER  SALE""#,
+            r#"Set the headline to "SUMMER  SALE""#,
             "Summer Sale",
-            "SUMMER  SALE",
+            Some("SUMMER  SALE"),
         ),
         (
-            "Pro Letní výprodej dej nadpis „LETNÍ  výprodej“",
+            "Pro léto dej nadpis „LETNÍ  výprodej“",
             "Letní výprodej",
-            "LETNÍ  výprodej",
-        ),
-        (
-            "For the summer sale: headline 'SUMMER sale'",
-            "summer sale",
-            "SUMMER sale",
+            Some("LETNÍ  výprodej"),
         ),
         (
             r#"Change "SUMMER sale" to "Summer Sale""#,
             "Summer Sale",
-            "Summer Sale",
+            Some("Summer Sale"),
         ),
         (
             r#"Change "Big summer sale" to Summer Sale"#,
             "Summer Sale",
+            Some("Summer Sale"),
+        ),
+        (
+            "Change the headline from “Summer Sale” to SUMMER SALE",
+            "SUMMER SALE",
+            None,
+        ),
+        (
+            r#"For the Summer Sale, set the headline to "SUMMER  SALE""#,
             "Summer Sale",
+            None,
         ),
     ] {
         let new = json!({ "section": "hero", "part": "heading", "language": "cs", "text": said });
         let proposal = ask(&mut c, wish, &with("texts", json!([new]))).await;
-        assert_eq!(proposal["texts"][0]["text"], json!(taken), "{wish}");
+        match taken {
+            Some(taken) => assert_eq!(proposal["texts"][0]["text"], json!(taken), "{wish}"),
+            None => assert_eq!(proposal, json!({ "answer": "needs_edit" }), "{wish}"),
+        }
     }
 }
 
