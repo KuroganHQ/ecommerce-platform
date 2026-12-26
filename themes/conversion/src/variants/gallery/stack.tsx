@@ -12,16 +12,30 @@ export default function PhotoWall(props: {
 }) {
   const [loaded, setLoaded] = createSignal(false);
   const [current, setCurrent] = createSignal(0);
+  const [slot, setSlot] = createSignal(0);
   let strip: HTMLElement | undefined;
   onMount(() => {
     const reveal = () => setTimeout(() => setLoaded(true), 200);
     if (document.readyState === "complete") reveal();
     else addEventListener("load", reveal, { once: true });
   });
-  createEffect(on(imageIndex, () => strip?.scrollTo({ left: 0 }), { defer: true }));
+  const slotInView = () => {
+    const heights = [...(strip?.children ?? [])].map((photo) => {
+      const { top, bottom } = photo.getBoundingClientRect();
+      return Math.min(bottom, innerHeight) - Math.max(top, 0);
+    });
+    return Math.max(0, heights.indexOf(Math.max(0, ...heights)));
+  };
+  const choose = () => {
+    strip?.scrollTo({ left: 0 });
+    setSlot(slotInView());
+  };
+  createEffect(on(imageIndex, choose, { defer: true }));
   const photos = createMemo(() => {
-    const first = props.images[imageIndex() ?? 0];
-    const all = first ? [first, ...props.images.filter((img) => img !== first)] : [];
+    const all = [...props.images];
+    const chosen = imageIndex() ?? 0;
+    const [shown, moved] = [all[chosen], all[slot()]];
+    if (shown && moved) [all[slot()], all[chosen]] = [shown, moved];
     return loaded() ? all : all.slice(0, 1);
   });
   const wide = (i: number) => i === 0 && props.images.length % 2 === 1;

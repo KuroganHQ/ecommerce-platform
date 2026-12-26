@@ -11,7 +11,7 @@ const { pick } = i18n(shop);
 
 <div class="grid gap-6 md:grid-cols-[minmax(0,1fr)_18rem] lg:grid-cols-[minmax(0,1fr)_24rem] md:gap-10 lg:gap-16">
   <PhotoWall client:idle images={p.images} sizes={{ wide: STACK_SIZES, half: STACK_HALF_SIZES }} name={shop.name} labels={pick(["product.gallery"])} />
-  <div class="flex flex-col gap-6 md:sticky md:top-32 md:self-start md:has-[#watch[open]]:static">
+  <div class="flex flex-col gap-6 md:sticky md:bottom-4 md:min-h-[min(100%,calc(100vh-9rem))] md:self-end">
     <div>
       <slot name="intro" />
     </div>
