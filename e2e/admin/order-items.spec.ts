@@ -1,4 +1,5 @@
 import { expect, type Locator, type Page, type Route, test } from "@playwright/test";
+import { tabTo } from "../keyboard";
 import { expectAccessible } from "./support";
 
 type Change = {
@@ -1882,6 +1883,7 @@ async function refundsAShirt(page: Page, answers: Refunding[], lang = "en") {
   await page.getByRole("menuitem", { name, exact: true }).click();
   const asked = page.getByRole("dialog");
   await asked.getByLabel(/^Shirt/).fill("1");
+  await expect(asked.getByRole("group", { name, exact: true })).toHaveCount(0);
   const send = asked.getByRole("button", { name, exact: true });
   await send.click();
   return { asked, posts, send };
@@ -1924,7 +1926,13 @@ test("without an answer the refund form is locked, and trying again asks about t
     await expect(asked.getByRole("alert")).toContainText("the money goes back only once");
     await expect(asked.getByLabel(/^Shirt/)).toBeDisabled();
     await expect(asked.getByRole("button", { name: "Refund", exact: true })).toHaveCount(0);
-    if (sent === 1) await expectAccessible(page, "a refund without an answer");
+    if (sent === 1) {
+      await expectAccessible(page, "a refund without an answer");
+      const body = asked.getByRole("group", { name: "Refund", exact: true });
+      await tabTo(page, body, 5);
+      await page.keyboard.press("End");
+      await expect.poll(() => body.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
+    }
     await again.click();
   }
   await expect(asked.getByRole("status")).toContainText("Refund submitted");
