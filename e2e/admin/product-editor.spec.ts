@@ -229,7 +229,12 @@ test("the list shows variants, the lowest price and the stock behind a product",
   await expect(row).toContainText("12 in 4 variants");
   await row.getByRole("link", { name: /^12 in 4 variants/ }).click();
   await expect(page.getByText(`Showing only ${name}.`)).toBeVisible();
-  await expect(page.getByText("Low: 5 or fewer available, out of stock included.")).toBeVisible();
+  await page.getByRole("button", { name: "Add filter" }).click();
+  await expect(
+    page.getByRole("checkbox", {
+      name: "Running low: 5 or fewer available, out of stock included",
+    }),
+  ).toBeAttached();
 });
 
 test("on a phone the page jumps to price and visibility", async () => {

@@ -6,8 +6,8 @@ use axum::Json;
 use axum::body::Bytes;
 use axum::extract::rejection::{PathRejection, QueryRejection};
 use axum::extract::{Path, Query, RawQuery, State};
-use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
-use axum::response::{IntoResponse, Response};
+use axum::http::{HeaderMap, StatusCode};
+use axum::response::Response;
 use commerce::customers;
 use commerce::orders::export::{self, OrderExport};
 use commerce::orders::{self, AdminOrder, AdminOrderPage, OrderFilter};
@@ -23,8 +23,8 @@ use uuid::Uuid;
 
 use crate::AppState;
 use crate::admin::{
-    IdParam, IdempotencyHeader, TenantHeader, create_idempotent, filter_params, in_tx, parse_json,
-    path_id, query_params,
+    IdParam, IdempotencyHeader, Paging, TenantHeader, create_idempotent, csv_file, filter_params,
+    in_tx, parse_json, path_id, query_params,
 };
 use crate::auth::TenantStaff;
 
@@ -270,22 +270,13 @@ async fn configure_payment_method(
 // ---------------------------------------------------------------------------------------
 // Orders (read-only in WP10)
 
-#[derive(Deserialize, IntoParams)]
-#[into_params(parameter_in = Query)]
-pub struct OrderPaging {
-    /// `next_cursor` from the previous page.
-    pub cursor: Option<Uuid>,
-    /// Page size, 1-100 (default 50).
-    pub limit: Option<i64>,
-}
-
 /// Orders, newest first.
 #[utoipa::path(
     get,
     path = "/admin/v1/orders",
     tag = "checkout",
     security(("staff_jwt" = [])),
-    params(TenantHeader, OrderFilter, OrderPaging),
+    params(TenantHeader, OrderFilter, Paging),
     responses(
         (status = 200, body = AdminOrderPage),
         (status = 422, body = platform::Problem, content_type = "application/problem+json"),
@@ -295,7 +286,7 @@ async fn list_orders(
     staff: TenantStaff,
     State(s): State<AppState>,
     filter: RawQuery,
-    paging: Result<Query<OrderPaging>, QueryRejection>,
+    paging: Result<Query<Paging>, QueryRejection>,
 ) -> Result<Json<AdminOrderPage>, Error> {
     let filter: OrderFilter = filter_params(filter)?;
     let paging = query_params(paging)?;
@@ -344,19 +335,7 @@ async fn export_orders(
     let request: OrderExport = parse_json(&body)?;
     let file = export::file_name(request.locale);
     let csv = export::export(&s.db, staff.tenant_id, &staff.user.user_id, &request).await?;
-    let mut res = csv.into_response();
-    let h = res.headers_mut();
-    h.insert(
-        header::CONTENT_TYPE,
-        HeaderValue::from_static("text/csv; charset=utf-8"),
-    );
-    h.insert(
-        header::CONTENT_DISPOSITION,
-        HeaderValue::from_str(&format!("attachment; filename=\"{file}\""))
-            .map_err(|e| Error::Internal(format!("order export: {e}")))?,
-    );
-    h.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
-    Ok(res)
+    csv_file(&file, csv)
 }
 
 /// Customer accounts, newest first, searchable by email or name (read-only; the orders list

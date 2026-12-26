@@ -12,6 +12,7 @@ import { tenantKey } from "../lib/me.ts";
 import { parseMoney } from "../lib/money.ts";
 import { type Leftover, setLeftover } from "../lib/new-product.ts";
 import { priceKey } from "../lib/prices.ts";
+import { STATUSES } from "../lib/product-filter.ts";
 import {
   CONTENT_LOCALES,
   type MediaDraft,
@@ -21,7 +22,6 @@ import {
 } from "../lib/product-form.ts";
 import { categoryOptions, useCategoryTree, useMarkets, usePriceLists } from "../lib/queries.ts";
 import { stockChange } from "../lib/stock.ts";
-import { STATUSES } from "./Products.tsx";
 
 const MAX_NAME_ATTEMPTS = 20;
 

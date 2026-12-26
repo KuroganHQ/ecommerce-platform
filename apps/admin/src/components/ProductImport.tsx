@@ -1,4 +1,5 @@
-import { Alert, Badge, Button, Card, SelectField, showToast } from "@platform/ui";
+import { Alert, Badge, Button, Card, linkClass, SelectField, showToast } from "@platform/ui";
+import { A } from "@solidjs/router";
 import { createSignal, For, Show } from "solid-js";
 import { errorMessage, locale, plural, t } from "../i18n/index.ts";
 import { api, type Schemas, tenantHeader, unwrap } from "../lib/api.ts";
@@ -128,6 +129,13 @@ export function ProductExport() {
   };
   return (
     <div class="flex flex-col gap-2">
+      <p class="text-sm text-muted-foreground">
+        {t("data.products.purpose")}{" "}
+        <A class={linkClass} href="/products">
+          {t("products.title")}
+        </A>
+        .
+      </p>
       <div class="flex flex-wrap items-end gap-2">
         <SelectField
           class="min-w-60"

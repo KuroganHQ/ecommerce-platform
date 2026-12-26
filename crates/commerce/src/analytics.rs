@@ -596,6 +596,8 @@ pub struct Traffic {
 pub struct TopProduct {
     pub product_id: Option<Uuid>,
     pub name: String,
+    /// Public-bucket key of a small rendition of the product's first picture.
+    pub image: Option<String>,
     pub currency: String,
     pub units: i64,
     pub revenue_minor: i64,
@@ -814,7 +816,12 @@ pub async fn dashboard(tx: &mut TenantTx, q: &DashboardQuery) -> Result<Dashboar
     let top_products = sqlx::query_as!(
         TopProduct,
         r#"SELECT product_id, name AS "name!", currency AS "currency!", units AS "units!",
-                  revenue_minor AS "revenue_minor!"
+                  revenue_minor AS "revenue_minor!",
+                  (SELECT r ->> 'key' FROM product_media pm JOIN assets a ON a.id = pm.asset_id
+                       CROSS JOIN LATERAL jsonb_array_elements(a.variants) r
+                   WHERE pm.product_id = sold.product_id
+                   ORDER BY pm.position, r ->> 'format' = 'webp' DESC, (r ->> 'width')::int
+                   LIMIT 1) AS image
            FROM (SELECT l.product_id, min(l.name) AS name, o.currency,
                         sum(l.quantity)::bigint AS units,
                         sum(l.total_minor)::bigint AS revenue_minor,

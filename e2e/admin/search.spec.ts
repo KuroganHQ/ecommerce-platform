@@ -220,7 +220,12 @@ test("the order list is searched by number or email and keeps the text in the ad
   await expect(box).toHaveValue(order.number);
   await expect(rows).toHaveCount(1);
 
-  await page.getByLabel("Status").selectOption("cancelled");
+  await page.getByRole("button", { name: "Add filter" }).click();
+  const panel = page.getByRole("dialog", { name: "Filter orders" });
+  await panel.getByRole("tab", { name: "Order status" }).click();
+  await panel.getByRole("checkbox", { name: "Cancelled" }).focus();
+  await page.keyboard.press("Space");
+  await page.keyboard.press("Escape");
   await expect(page.getByText("No orders found")).toBeVisible();
   await search(customer.email);
   await expect(group("Customers").getByRole("option")).toHaveCount(1);
@@ -228,7 +233,7 @@ test("the order list is searched by number or email and keeps the text in the ad
   await expect(page).toHaveURL(/\/customers\/[^?]+$/);
   await openPage(page, "Orders");
   await expect(box).toHaveValue("");
-  await expect(page.getByLabel("Status")).toHaveValue("");
+  await expect(page.getByRole("list", { name: "Filter orders" })).toHaveCount(0);
 });
 
 test("the last row asks the assistant, and only when it is chosen", async () => {

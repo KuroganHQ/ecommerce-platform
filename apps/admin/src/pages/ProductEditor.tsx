@@ -65,6 +65,7 @@ import {
   type TypedPrices,
   typedFields,
 } from "../lib/prices.ts";
+import { STATUSES } from "../lib/product-filter.ts";
 import {
   CONTENT_LOCALES,
   type ContentLocale,
@@ -96,7 +97,7 @@ import {
   usePriceLists,
   useTaxCategories,
 } from "../lib/queries.ts";
-import { STATUSES, statusTone } from "./Products.tsx";
+import { statusTone } from "./Products.tsx";
 
 const UNITS: UnitMeasure[] = ["kg", "l", "m", "m2", "pcs"];
 
