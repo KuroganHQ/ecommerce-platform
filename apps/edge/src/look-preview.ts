@@ -179,6 +179,8 @@ const EDIT = `
     });
     first.replaceWith(...shown);
   };
+  const parsed = (then) =>
+    document.readyState === "loading" ? addEventListener("DOMContentLoaded", then, { once: true }) : then();
   const show = ({ texts, marketLocale }) => {
     const here = inShop(location.pathname);
     for (const { id, part, text, locale } of texts) {
@@ -203,7 +205,7 @@ ${EDIT}
   addEventListener("message", ({ origin, source, data }) => {
     if (origin !== admin || source !== parent) return;
     if (data?.type === "edit-mode") return edit(data.on === true);
-    if (data?.type === "edit-text") return show(data);
+    if (data?.type === "edit-text") return parsed(() => show(data));
     if (data?.type === "edit-reload") return again(data);
     if (data?.type !== "look-preview") return;
     for (const [group, prefix, allowed] of groups)
