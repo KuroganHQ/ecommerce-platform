@@ -426,3 +426,34 @@ async fn a_delivery_counts_only_where_the_checkout_would_offer_it(db: PgPool) {
     .await;
     assert_eq!(c.gap("payment").await, Value::Null);
 }
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_product_on_sale_is_found_behind_many_lighter_ones_that_are_sold_out(db: PgPool) {
+    let runtime = testkit::runtime_pool(&db, 4).await;
+    let shop = testkit::storefront::shop(&runtime, "many").await;
+    let c = staffed(runtime, shop.tenant).await;
+    c.sql(
+        "UPDATE variants SET weight_g = 900 WHERE product_id = $1",
+        shop.product,
+    )
+    .await;
+    let mut prices = Vec::new();
+    for n in 0..50 {
+        let mut light = testkit::catalog::product_input(&format!("LIGHT{n}"), 1);
+        light.status = ProductStatus::Active;
+        let light = testkit::catalog::create(&c.runtime, shop.tenant, &light).await;
+        prices.push((light.variants[0].id, 1_000));
+    }
+    testkit::pricing::set_prices(&c.runtime, shop.tenant, shop.czk, &prices).await;
+    c.law_is_met().await;
+    assert_eq!(c.gap("product").await, Value::Null);
+
+    let parcel = c.deliver(shop.cz, "ppl", true).await;
+    c.sql(
+        r#"UPDATE shipping_methods SET weight_tiers = '[{"up_to_g": 899, "price_minor": 1}]'
+           WHERE id = $1"#,
+        parcel,
+    )
+    .await;
+    assert_eq!(c.gap("delivery").await, "delivery_too_heavy");
+}

@@ -265,7 +265,6 @@ async fn idempotency_key_replays_and_rejects_reuse(db: PgPool) {
         (StatusCode::BAD_REQUEST, Some("invalid_idempotency_key"))
     );
 
-    // Only one market, its price list and their audit entries were written.
     let (_, log, _) = Call::get("/admin/v1/audit-log")
         .token(&token)
         .tenant(a)

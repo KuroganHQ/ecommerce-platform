@@ -1,3 +1,5 @@
+use std::collections::HashSet;
+
 use chrono::Utc;
 use platform::Error;
 use platform::config::DomainConfig;
@@ -11,7 +13,7 @@ use crate::content::legal::{self, CheckCode};
 use crate::modules::{ModuleKind, accounts};
 use crate::payments::{self, MethodKind, Payments};
 use crate::shipping::{self, ShippingMethod};
-use crate::storefront::{self, MarketCtx, PublicUrls, cards};
+use crate::storefront::{self, MarketCtx, PublicUrls, cards, cards::VariantData};
 use crate::tax::{self, TaxProfile};
 use crate::tenancy::{self, DomainState, ShopDomain};
 
@@ -164,15 +166,12 @@ pub async fn first_steps(
         m.base_url.is_some() && domains.iter().any(works)
     };
     let any_public = markets.iter().any(is_public);
-    let on_sale = sqlx::query_scalar!("SELECT id FROM products WHERE status = 'active'")
-        .fetch_all(&mut **tx)
-        .await?;
     let profile = tax::get(tx).await?;
     let carriers = accounts::enabled(tx).await?;
     let mut candidates = Vec::new();
     for market in markets {
         if is_public(&market) || !any_public {
-            let gaps = market_gaps(tx, payments, market, &on_sale, profile.as_ref(), &carriers);
+            let gaps = market_gaps(tx, payments, market, profile.as_ref(), &carriers);
             candidates.push(gaps.await?);
         }
     }
@@ -238,9 +237,18 @@ pub async fn first_steps(
 }
 
 async fn has_real_order(tx: &mut TenantTx) -> Result<bool, Error> {
-    Ok(sqlx::query_scalar!(
+    let orders = sqlx::query!(
         r#"SELECT EXISTS (SELECT FROM orders WHERE payment_method IN ('cod', 'bank_transfer'))
-               OR EXISTS (SELECT FROM payment_attempts a
+                      AS "real!",
+                  EXISTS (SELECT FROM payment_attempts WHERE status = 'succeeded') AS "paid!""#
+    )
+    .fetch_one(&mut **tx)
+    .await?;
+    if orders.real || !orders.paid {
+        return Ok(orders.real);
+    }
+    Ok(sqlx::query_scalar!(
+        r#"SELECT EXISTS (SELECT FROM payment_attempts a
                           JOIN platform.provider_events e
                             ON e.tenant_id = a.tenant_id AND e.provider = a.method
                            AND right(e.detail, 36) = a.id::text
@@ -251,19 +259,60 @@ async fn has_real_order(tx: &mut TenantTx) -> Result<bool, Error> {
     .await?)
 }
 
+async fn lightest_on_sale(
+    tx: &mut TenantTx,
+    market: &MarketCtx,
+) -> Result<Option<VariantData>, Error> {
+    const AT_ONCE: usize = 50;
+    let priced = sqlx::query_scalar!(
+        r#"SELECT EXISTS (SELECT FROM price_intervals WHERE price_list_id = $1) AS "any!""#,
+        market.price_list_id
+    )
+    .fetch_one(&mut **tx)
+    .await?;
+    if !priced {
+        return Ok(None);
+    }
+    let active: HashSet<Uuid> =
+        sqlx::query_scalar!("SELECT id FROM products WHERE status = 'active'")
+            .fetch_all(&mut **tx)
+            .await?
+            .into_iter()
+            .collect();
+    let mut products = sqlx::query!(
+        r#"SELECT product_id, min(coalesce(weight_g, 0))::bigint AS "weight_g!"
+           FROM variants GROUP BY product_id ORDER BY 2, product_id"#
+    )
+    .fetch_all(&mut **tx)
+    .await?;
+    products.retain(|p| active.contains(&p.product_id));
+    let mut lightest: Option<VariantData> = None;
+    for some in products.chunks(AT_ONCE) {
+        if lightest
+            .as_ref()
+            .is_some_and(|v| v.weight_g <= some[0].weight_g)
+        {
+            break;
+        }
+        let ids: Vec<Uuid> = some.iter().map(|p| p.product_id).collect();
+        lightest = cards::priced_variants_in(tx, market, Utc::now(), &ids)
+            .await?
+            .into_iter()
+            .filter(|v| v.stock.purchasable())
+            .chain(lightest)
+            .min_by_key(|v| v.weight_g);
+    }
+    Ok(lightest)
+}
+
 async fn market_gaps(
     tx: &mut TenantTx,
     payments: &Payments,
     market: MarketCtx,
-    on_sale: &[Uuid],
     profile: Option<&TaxProfile>,
     carriers: &[ModuleKind],
 ) -> Result<MarketGaps, Error> {
-    let lightest = cards::priced_variants_in(tx, &market, Utc::now(), on_sale)
-        .await?
-        .into_iter()
-        .filter(|v| v.stock.purchasable())
-        .min_by_key(|v| v.weight_g);
+    let lightest = lightest_on_sale(tx, &market).await?;
     let product = if lightest.is_some() {
         None
     } else if market.price_list_id.is_some() {
