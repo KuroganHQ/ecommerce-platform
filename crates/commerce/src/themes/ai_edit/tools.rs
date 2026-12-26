@@ -521,6 +521,7 @@ mod tests {
         let mut f = ws();
         for path in [
             "public/presets/a.webp",
+            "src/fonts/OFL-A.txt",
             "src/theme/presets.json",
             "src/variants/header/bar.astro",
             "src/variants/header/centered.astro",
@@ -539,7 +540,7 @@ mod tests {
             r.content,
             "src/variants/header/centered.astro\t1\nsrc/variants/home/panels/hero.astro\t1"
         );
-        for unused in ["src/theme/", "public/presets/"] {
+        for unused in ["src/theme/", "public/presets/", "src/fonts/OFL-"] {
             let r = call(&mut f, "list_files", json!({ "prefix": unused }));
             assert!(r.content.starts_with("no files"), "{r:?}");
         }
