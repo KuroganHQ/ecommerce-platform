@@ -55,7 +55,6 @@ export const PROMO_SIZES = inVariant("home", {
     "(min-width: 96rem) 30.4rem, (min-width: 64rem) calc(33.3vw - 2rem), (min-width: 48rem) calc(50vw - 2.5rem), calc(100vw - 2rem)",
 });
 
-/** The third lead category of the `poster` home: alone in its row from 48rem to 64rem. */
 export const PROMO_LAST_SIZES =
   "(min-width: 96rem) 30.4rem, (min-width: 64rem) calc(33.3vw - 2rem), (min-width: 48rem) calc(100vw - 4rem), calc(100vw - 2rem)";
 
