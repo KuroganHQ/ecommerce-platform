@@ -1,6 +1,12 @@
 ---
 import { t } from "@platform/storefront-sdk/format";
-import { type AddressValues, numberKeypad, type Problem, regionName } from "../lib/checkout-steps";
+import {
+  type AddressValues,
+  missingFields,
+  numberKeypad,
+  type Problem,
+  regionName,
+} from "../lib/checkout-steps";
 import { Button, headingClass, sectionClass } from "../ui.tsx";
 import Field from "./Field.astro";
 
@@ -15,6 +21,7 @@ interface Props {
 }
 const { m, locale, countries, pageToken, values, problem, canCancel } = Astro.props;
 const region = regionName(locale);
+const incomplete = problem?.step === "addresses" && problem.message === "address.invalid";
 const problemId = (field: string) => (problem?.field === field ? "addresses-problem" : undefined);
 
 const TEXT_FIELDS = [
@@ -57,6 +64,7 @@ const fields = (prefix: "billing" | "shipping") => {
   const a = values[prefix];
   const billing = prefix === "billing";
   const autocomplete = (token: string) => (billing ? token : `shipping ${token}`);
+  const missing: readonly string[] = incomplete ? missingFields(a) : [];
   const options = countries.map((c) => ({ value: c, label: region(c) }));
   if (a.country && !countries.includes(a.country))
     options.push({ value: a.country, label: region(a.country) });
@@ -70,6 +78,7 @@ const fields = (prefix: "billing" | "shipping") => {
       inputmode: f.key === "postal_code" ? numberKeypad(countries) : undefined,
       required: billing && f.needed,
       ariaRequired: !billing && f.needed,
+      error: missing.includes(f.key) ? t(m, `address.${f.key}_missing`) : undefined,
       class: f.wide ? "sm:col-span-2" : "",
     })),
     {

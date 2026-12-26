@@ -160,5 +160,8 @@ test("the isolated checkout shows the bar on a phone only, with the discounted t
   await page.getByRole("button", { name: "Objednat s povinností platby" }).click();
   await expect(page.locator('input[autocomplete="email"]')).toBeFocused();
   await expect(page.locator('input[autocomplete="email"]')).toBeInViewport({ ratio: 1 });
+  await expect(page.locator('input[autocomplete="name"]')).toHaveAccessibleDescription(
+    "Vyplňte jméno a příjmení.",
+  );
   await page.context().close();
 });

@@ -24,7 +24,7 @@ export default function SummaryBar(props: {
     <details
       ref={bar}
       data-summary-bar
-      class="group sticky top-0 z-10 -mx-4 mb-4 border-y border-border bg-card md:hidden"
+      class="group fixed inset-x-0 top-0 z-10 border-b border-border bg-card md:hidden"
     >
       <summary class="flex min-h-12 cursor-pointer list-none items-center justify-between gap-3 px-4 py-2 text-sm focus-visible:-outline-offset-2 [&::-webkit-details-marker]:hidden">
         <span class="flex min-w-0 items-center gap-1.5 text-identity-ink">

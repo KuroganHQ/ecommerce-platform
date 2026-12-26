@@ -40,6 +40,7 @@ What proven shops do in their checkout, what ours did, and what we decided. Scre
 ## Small gaps fixed
 
 - Pressing the order button with an empty or wrong field moves focus to the first such field.
+- An empty required address field says what to fill in, at the field.
 - Digit keypad for the postcode and company numbers, only where every country in question uses digits.
 
 ## Left out, with the reason

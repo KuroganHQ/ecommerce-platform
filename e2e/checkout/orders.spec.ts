@@ -618,6 +618,7 @@ test("same-origin checkout in CZ: native forms, review and a cash-on-delivery or
   for (const [key, value] of Object.entries(delivery))
     await expect(field(`shipping_${key}`)).toHaveValue(value);
   await expect(field("shipping_street")).toHaveValue("");
+  await expect(field("shipping_street")).toHaveAccessibleDescription("Vyplňte ulici a číslo domu.");
   await expectAccessible(page, "same-origin addresses with a rejected delivery address");
   await expectShopOnly(page);
   await typeInto(field("shipping_street"), "Krátká 3");

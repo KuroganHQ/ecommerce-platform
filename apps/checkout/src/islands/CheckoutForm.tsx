@@ -12,8 +12,10 @@ import {
   type CompanyValues,
   companyInput,
   companyValues,
+  missingFields,
   numberKeypad,
   phoneProblem,
+  type RequiredField,
   type ReviewChoices,
   regionName,
   reviewFacts,
@@ -61,8 +63,7 @@ const blank = (country: string): CheckoutAddress => ({
   phone: null,
 });
 
-const complete = (a: CheckoutAddress) =>
-  [a.name, a.street, a.city, a.postal_code].every((v) => v.trim() !== "");
+const complete = (a: CheckoutAddress) => missingFields(a).length === 0;
 
 /** The user-facing text for a problem+json code of the checkout API. */
 export function checkoutProblem(m: M, code: string | null): string {
@@ -433,7 +434,10 @@ export default function CheckoutForm(
   ): JSX.Element => {
     const upd = <K extends keyof CheckoutAddress>(k: K, v: CheckoutAddress[K]) =>
       set({ ...a(), [k]: v });
-    const err = (v: string) => (touched() && !v.trim() ? t(m, "address.invalid") : undefined);
+    const err = (field: RequiredField) =>
+      touched() && missingFields(a()).includes(field)
+        ? t(m, `address.${field}_missing`)
+        : undefined;
     // Plain names and standard tokens: keyword-matching managers (Bitwarden) read name, id,
     // label and autocomplete as one string, so `billing`/`section-*` there turns every field
     // into an address match (city got the street). The separate delivery address carries the
@@ -449,7 +453,7 @@ export default function CheckoutForm(
           required
           value={a().name}
           onChange={(v) => upd("name", v)}
-          error={err(a().name)}
+          error={err("name")}
         />
         <TextField
           class="sm:col-span-2"
@@ -467,7 +471,7 @@ export default function CheckoutForm(
           required
           value={a().street}
           onChange={(v) => upd("street", v)}
-          error={err(a().street)}
+          error={err("street")}
         />
         <TextField
           label={t(m, "address.postal_code")}
@@ -477,7 +481,7 @@ export default function CheckoutForm(
           required
           value={a().postal_code}
           onChange={(v) => upd("postal_code", v)}
-          error={err(a().postal_code)}
+          error={err("postal_code")}
         />
         <TextField
           label={t(m, "address.city")}
@@ -486,7 +490,7 @@ export default function CheckoutForm(
           required
           value={a().city}
           onChange={(v) => upd("city", v)}
-          error={err(a().city)}
+          error={err("city")}
         />
         <SelectField
           class="sm:col-span-2"

@@ -67,6 +67,12 @@ export interface AddressValues {
   company: CompanyValues;
 }
 
+const REQUIRED = ["name", "street", "postal_code", "city"] as const;
+export type RequiredField = (typeof REQUIRED)[number];
+
+export const missingFields = (a: CheckoutAddress): readonly RequiredField[] =>
+  REQUIRED.filter((field) => !a[field].trim());
+
 export interface CompanyValues {
   buying: boolean;
   registration: string;
