@@ -28,6 +28,10 @@ export const sk: Dictionary = {
     limitedRefund:
       "Vybrané položky stoja {{chosen}}, ale prevodom prišlo menej: vrátiť možno už len {{amount}}.",
     refundResult: "Vrátenie platby zadané: {{amount}}",
+    refundUnconfirmed:
+      "Vrátenie {{amount}} je zaznamenané, ale poskytovateľ platby ho zatiaľ nepotvrdil. Obchod sa ho pýta ďalej sám. Vrátenie nájdete v objednávke aj s tlačidlom „Zistiť stav“.",
+    refundUnanswered:
+      "Odpoveď neprišla, a tak zatiaľ nevieme, či je vrátenie zaznamenané. „Skúsiť znova“ to zistí a peniaze sa vrátia len raz. Ak okno zatvoríte, pozrite sa najprv na vrátené platby v objednávke, kým budete vracať znova.",
     creditNote: "Dobropis",
     missingLineIds: "Vrátenie položiek nie je dostupné: v odpovedi objednávky chýbajú ID položiek.",
     quantityHint: "Zadajte celé množstvo od 0 do {{max}}.",

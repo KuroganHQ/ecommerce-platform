@@ -28,6 +28,10 @@ export const cs: Dictionary = {
     limitedRefund:
       "Vybrané položky stojí {{chosen}}, ale převodem přišlo méně: vrátit lze už jen {{amount}}.",
     refundResult: "Vrácení platby zadáno: {{amount}}",
+    refundUnconfirmed:
+      "Vrácení {{amount}} je zaznamenáno, ale poskytovatel platby ho zatím nepotvrdil. Obchod se ho ptá dál sám. Vrácení najdete v objednávce i s tlačítkem „Zjistit stav“.",
+    refundUnanswered:
+      "Odpověď nepřišla, a tak zatím nevíme, jestli je vrácení zaznamenáno. „Zkusit znovu“ to zjistí a peníze se vrátí jen jednou. Pokud okno zavřete, podívejte se nejdřív na vrácené platby v objednávce, než budete vracet znovu.",
     creditNote: "Dobropis",
     missingLineIds: "Vrácení položek není dostupné: v odpovědi objednávky chybí ID položek.",
     quantityHint: "Zadejte celé množství od 0 do {{max}}.",

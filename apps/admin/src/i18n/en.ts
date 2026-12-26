@@ -28,6 +28,10 @@ export const en = {
     limitedRefund:
       "What you chose costs {{chosen}}, but the bank transfer came in short: only {{amount}} is left to refund.",
     refundResult: "Refund submitted: {{amount}}",
+    refundUnconfirmed:
+      "The refund of {{amount}} is recorded, but the payment provider has not confirmed it yet. The shop goes on asking by itself. You can find it on the order, with “Check the status”.",
+    refundUnanswered:
+      "No answer came, so we do not know yet whether the refund is recorded. “Try again” finds out, and the money goes back only once. If you close this window instead, check the refunds of the order before you refund again.",
     creditNote: "Credit note",
     missingLineIds: "Line refunds are unavailable: the order response is missing line IDs.",
     quantityHint: "Enter a whole quantity between 0 and {{max}}.",

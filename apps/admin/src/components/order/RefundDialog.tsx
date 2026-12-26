@@ -11,15 +11,27 @@ import {
   Show,
 } from "solid-js";
 import { t } from "../../i18n/index.ts";
-import { api, type Schemas, tenantHeader, unwrap } from "../../lib/api.ts";
+import { ApiError, api, type Schemas, submission, tenantHeader, unwrap } from "../../lib/api.ts";
 import { needsRefundIban, type RefundForm, refundInput } from "../../lib/fulfillment.ts";
+import { noAnswer } from "../../lib/order-items.ts";
 import { ApiProblem } from "../CheckoutSettings.tsx";
 import { useFulfillmentRefresh, viewMoney } from "./shared.tsx";
 
+const unconfirmed = ({ refund }: Schemas["RefundOutcome"]) =>
+  refund.status === "pending" && !refund.provider_ref;
+
+export const refundResultText = (result: Schemas["RefundOutcome"]) =>
+  t(unconfirmed(result) ? "fulfillment.refundUnconfirmed" : "fulfillment.refundResult", {
+    amount: viewMoney(result.plan.amount),
+  });
+
+const clearNo = (error: unknown) =>
+  error instanceof ApiError && [409, 422].includes(error.status) && !noAnswer(error);
+
 export function RefundResult(props: { result: Schemas["RefundOutcome"] }) {
   return (
-    <Alert live tone="success">
-      <p>{t("fulfillment.refundResult", { amount: viewMoney(props.result.plan.amount) })}</p>
+    <Alert live tone={unconfirmed(props.result) ? "info" : "success"}>
+      <p>{refundResultText(props.result)}</p>
       <Show when={props.result.credit_note_id}>
         <p>{t("fulfillment.creditNoteReady")}</p>
       </Show>
@@ -61,6 +73,8 @@ export function RefundDialog(props: {
   const [previewError, setPreviewError] = createSignal<unknown>();
   const [previewPending, setPreviewPending] = createSignal(false);
   const [result, setResult] = createSignal<Schemas["RefundOutcome"]>();
+  const [unanswered, setUnanswered] = createSignal<Schemas["RefundInput"]>();
+  const submitted = submission();
   const requireIban = () => needsRefundIban(props.order.payment.method);
   const lines = () => rows().map((line) => ({ id: line.id, quantity: line.quantity }));
   const input = createMemo(() => refundInput(lines(), form(), requireIban()));
@@ -72,6 +86,7 @@ export function RefundDialog(props: {
     const body = previewInput();
     const orderId = props.order.id;
     const key = JSON.stringify([orderId, body]);
+    if (unanswered()) return;
     setPreview(undefined);
     setPreviewError(undefined);
     if (!body || result()) {
@@ -105,37 +120,48 @@ export function RefundDialog(props: {
     mutationFn: (body: Schemas["RefundInput"]) =>
       unwrap(
         api.POST("/admin/v1/orders/{id}/refunds", {
-          params: { header: tenantHeader(), path: { id: props.order.id } },
+          params: { header: submitted.header(body), path: { id: props.order.id } },
           body,
         }),
       ),
     onSuccess: (outcome) => {
+      submitted.done();
       setResult(outcome);
       void refresh();
     },
+    onError: (error, body) => {
+      if (noAnswer(error) || (unanswered() && !clearNo(error))) return setUnanswered(body);
+      submitted.done();
+      setUnanswered(undefined);
+    },
   }));
+  const close = () => {
+    if (submit.isPending) return;
+    if (unanswered()) void refresh();
+    props.onClose();
+  };
   const formId = createUniqueId();
   return (
     <Dialog
       open
-      onOpenChange={(open) => !open && !submit.isPending && props.onClose()}
+      onOpenChange={(open) => !open && close()}
       title={t("fulfillment.refund")}
       footer={
         <Show
           when={result()}
           fallback={
             <>
-              <Button disabled={submit.isPending} onClick={props.onClose}>
-                {t("common.cancel")}
+              <Button disabled={submit.isPending} onClick={close}>
+                {t(unanswered() ? "common.close" : "common.cancel")}
               </Button>
               <Button
                 type="submit"
                 form={formId}
                 variant="confirm"
                 loading={submit.isPending}
-                disabled={!input() || !currentPreview() || previewPending()}
+                disabled={!unanswered() && (!input() || !currentPreview() || previewPending())}
               >
-                {t("fulfillment.refund")}
+                {t(unanswered() ? "common.retry" : "fulfillment.refund")}
               </Button>
             </>
           }
@@ -152,11 +178,14 @@ export function RefundDialog(props: {
             class="grid gap-4"
             onSubmit={(event) => {
               event.preventDefault();
-              const body = input();
-              if (body && currentPreview() && !submit.isPending) submit.mutate(body);
+              const body = unanswered() ?? (currentPreview() && input());
+              if (body && !submit.isPending) submit.mutate(body);
             }}
           >
-            <fieldset disabled={submit.isPending} class="grid min-w-0 gap-4">
+            <fieldset
+              disabled={submit.isPending || unanswered() !== undefined}
+              class="grid min-w-0 gap-4"
+            >
               <Show when={lines().some((line) => !line.id)}>
                 <Alert tone="warning">{t("fulfillment.missingLineIds")}</Alert>
               </Show>
@@ -261,7 +290,11 @@ export function RefundDialog(props: {
               </Show>
             </div>
             <ApiProblem error={previewError()} />
-            <ApiProblem error={submit.error} />
+            <Show when={unanswered()} fallback={<ApiProblem error={submit.error} />}>
+              <Alert tone="error" live>
+                {t("fulfillment.refundUnanswered")}
+              </Alert>
+            </Show>
           </form>
         }
       >
