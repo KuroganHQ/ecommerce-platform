@@ -27,9 +27,12 @@ export function FilterBar(props: {
   doneLabel: string;
   removeLabel: (field: string) => string;
   fields: readonly FilterField[];
+  /** Ids of the fields that the chosen view of the list sets: they get no chip. */
+  viewFields?: readonly string[];
 }) {
   let trigger!: HTMLButtonElement;
-  const active = () => props.fields.filter((field) => field.value !== undefined);
+  const active = () =>
+    props.fields.filter((f) => f.value !== undefined && !props.viewFields?.includes(f.id));
   return (
     <div class="flex min-w-0 flex-wrap items-center gap-2">
       <Popover placement="bottom-start" gutter={4} overflowPadding={16} fitViewport>

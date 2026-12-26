@@ -1,0 +1,26 @@
+---
+import type { CardProps } from "../lib/card";
+import { i18n } from "../lib/i18n";
+
+type Props = Pick<CardProps, "product" | "shop">;
+const { product, shop } = Astro.props;
+const { t } = i18n(shop);
+// Defaults keep the published theme rendering against an API rolled back to before swatches.
+const { swatches = [] } = product;
+---
+
+{
+  swatches.length > 0 && (
+    <p class="flex items-center">
+      <span class="sr-only">{t("product.colors", { names: swatches.map((s) => s.name).join(", ") })}</span>
+      <span class="flex items-center gap-1.5" aria-hidden="true">
+        {swatches.slice(0, 4).map((s) => (
+          <svg class="size-4 rounded-full border border-black/10 ring-1 ring-white" viewBox="0 0 16 16">
+            <circle cx="8" cy="8" r="8" fill={s.color} />
+          </svg>
+        ))}
+        {swatches.length > 4 && <span class="text-[0.8125rem] text-muted-foreground">+{swatches.length - 4}</span>}
+      </span>
+    </p>
+  )
+}

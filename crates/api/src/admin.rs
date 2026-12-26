@@ -5,7 +5,7 @@ use axum::Json;
 use axum::body::Bytes;
 use axum::extract::rejection::{PathRejection, QueryRejection};
 use axum::extract::{Path, Query, RawQuery, State};
-use axum::http::{HeaderMap, HeaderName, HeaderValue, StatusCode};
+use axum::http::{HeaderMap, HeaderName, HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use commerce::audit::{self, AuditFilter, AuditPage};
 use commerce::idempotency::{self, Stored};
@@ -13,7 +13,7 @@ use commerce::markets::{self, Market, MarketUpdate, NewMarket};
 use commerce::tenancy::{self, Membership, Role};
 use platform::Error;
 use platform::db::{TenantTx, tenant_tx};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use utoipa::{IntoParams, ToSchema};
 use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
@@ -326,6 +326,15 @@ pub(crate) fn query_params<T>(query: Result<Query<T>, QueryRejection>) -> Result
     })
 }
 
+#[derive(Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
+pub struct Paging {
+    /// `next_cursor` from the previous page.
+    pub cursor: Option<Uuid>,
+    /// Page size, 1-100 (default 50).
+    pub limit: Option<i64>,
+}
+
 pub(crate) fn filter_params<T: serde::de::DeserializeOwned>(
     RawQuery(query): RawQuery,
 ) -> Result<T, Error> {
@@ -333,6 +342,22 @@ pub(crate) fn filter_params<T: serde::de::DeserializeOwned>(
         code: "invalid_query",
         detail: e.to_string(),
     })
+}
+
+pub(crate) fn csv_file(name: &str, csv: Vec<u8>) -> Result<Response, Error> {
+    let mut res = csv.into_response();
+    let h = res.headers_mut();
+    h.insert(
+        header::CONTENT_TYPE,
+        HeaderValue::from_static("text/csv; charset=utf-8"),
+    );
+    h.insert(
+        header::CONTENT_DISPOSITION,
+        HeaderValue::from_str(&format!("attachment; filename=\"{name}\""))
+            .map_err(|e| Error::Internal(format!("file name: {e}")))?,
+    );
+    h.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    Ok(res)
 }
 
 /// A resource id from the path; a malformed one is simply not found.

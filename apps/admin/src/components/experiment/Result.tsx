@@ -21,6 +21,7 @@ import { tenantKey, useMembership } from "../../lib/me.ts";
 import { useThemeVersion } from "../../lib/queries.ts";
 import { resultOf, runningTime, verdictOf } from "../../lib/verdict.ts";
 import { headingOf, lostSections } from "../home/names.ts";
+import { leftOut } from "../theme/PresetGallery.tsx";
 import { VersionPair } from "./Versions.tsx";
 
 type Experiment = Schemas["Experiment"];
@@ -46,6 +47,7 @@ const FIXES: Record<
   invalid_home: { href: "/home-page", label: "homePage.pageTitle" },
   home_picture_undescribed: { href: "/home-page", label: "homePage.pageTitle" },
   ai_run_not_accepted: { href: "/themes", label: "experiments.form.themesLink" },
+  preset_outdated: { href: "/themes", label: "experiments.form.themesLink" },
 };
 
 export function post(action: Action, id: string, header = tenantHeader()) {
@@ -183,6 +185,7 @@ export function ResultPanel(props: { detail: Detail; title: JSX.Element }) {
       `${say(verdict().title)}.`,
       promote(e()).body,
       lostSections(nextTheme),
+      leftOut(nextTheme),
       running &&
         t(`experiments.actions.${verdict().next === "wait" ? "endsUndecided" : "promoteStops"}`),
     ]

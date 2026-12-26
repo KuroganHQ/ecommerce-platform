@@ -1,0 +1,78 @@
+---
+import { imageAttrs } from "@platform/storefront-sdk/format";
+import { type CardProps, reduction } from "../lib/card";
+import { i18n, productHref } from "../lib/i18n";
+import { CARD_SIZES, capped, cardImage } from "../lib/images";
+
+interface Props extends CardProps {
+  class: string;
+}
+const {
+  product: p,
+  shop,
+  eager = false,
+  priority = false,
+  sizes = CARD_SIZES,
+  wide = false,
+  photoRail = true,
+  class: ratio,
+} = Astro.props;
+const { t } = i18n(shop);
+const href = productHref(shop, p.slug);
+const { images = [] } = p;
+const [main, hover] = images.map((i) => (wide ? capped(i, 1280) : cardImage(i)));
+const img = main && imageAttrs(main, { sizes, priority, eager, width: 360 });
+const slides = (photoRail && images.length > 1 ? images.slice(0, 5) : []).map((s, i) =>
+  i === 0 && img
+    ? img
+    : {
+        ...imageAttrs(wide ? capped(s, 1280) : capped(s, 640), { sizes, width: 360 }),
+        alt: "",
+        fetchpriority: "low" as const,
+      },
+);
+const BLANK = "data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==";
+const { reduced } = reduction(p);
+---
+
+<div class:list={["card-photos relative", ratio, "overflow-hidden rounded-lg bg-muted"]}>
+  {
+    slides.length > 0 && (
+      <div class="card-rail relative z-[1] focus-visible:-outline-offset-2 md:hidden" tabindex="0" role="group" aria-label={t("product.photos_of", { name: p.name })}>
+        {slides.map((attrs) => (
+          <a href={href} tabindex="-1" aria-hidden="true" class="block size-full">
+            <img {...attrs} class="size-full object-cover" />
+          </a>
+        ))}
+      </div>
+    )
+  }
+  <div class:list={["size-full", slides.length > 0 && "hidden md:block"]}>
+    {img && <img {...img} class="size-full object-cover" />}
+    {
+      hover && (
+        <picture class="pointer-events-none absolute inset-0 opacity-0 transition-opacity duration-300 group-focus-within:opacity-100 group-hover:opacity-100">
+          <source media="(hover: hover) and (pointer: fine)" type="image/avif" srcset={hover.srcset} sizes={sizes} />
+          <img src={BLANK} alt="" width={360} height={Math.round((hover.height / hover.width) * 360)} loading="lazy" decoding="async" fetchpriority="low" class="size-full object-cover" />
+        </picture>
+      )
+    }
+  </div>
+  {
+    slides.length > 0 && (
+      <ol class="card-dots pointer-events-none absolute inset-x-0 bottom-2.5 z-[2] flex justify-center gap-1.5 md:hidden" aria-hidden="true">
+        {slides.map(() => (
+          <li />
+        ))}
+      </ol>
+    )
+  }
+  {
+    (reduced || p.badges.includes("new")) && (
+      <ul class:list={["absolute top-3 left-3 flex items-center gap-1.5", slides.length > 0 && "pointer-events-none z-[2]"]}>
+        {reduced && <li class="rounded-full bg-sale px-2.5 py-1 text-[0.8125rem] font-bold text-card"><span aria-hidden="true">−{reduced} %</span><span class="sr-only">{t("price.discount", { percent: reduced })}</span></li>}
+        {p.badges.includes("new") && <li class="rounded-full bg-card px-2.5 py-1 text-[0.8125rem] font-bold text-foreground">{t("badge.new")}</li>}
+      </ul>
+    )
+  }
+</div>

@@ -832,6 +832,7 @@ pub async fn start(tx: &mut TenantTx, actor: &str, id: Uuid) -> Result<(), Error
     )?;
     if let Some(revision) = draft.theme_revision_id {
         themes::ensure_validated_base(tx, revision).await?;
+        themes::ensure_preset_current(tx, revision).await?;
     }
     if let Some(changed) = &draft.look {
         themes::look::check_changed(tx, changed).await?;

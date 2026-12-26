@@ -1,9 +1,11 @@
+import { readFile } from "node:fs/promises";
 import { expect, type Page, test } from "@playwright/test";
 import {
   adminApi,
   assistant,
   expectAccessible,
   hold,
+  mainMenu,
   newShop,
   pngFixture,
   run,
@@ -284,8 +286,13 @@ test("stock is found by name and changed in the row with a reason", async () => 
   await count.fill("0");
   await page.getByRole("button", { name: "Save stock" }).click();
   await expect(count).toHaveValue("0");
-  await page.getByText("Out of stock", { exact: true }).first().click();
+  await page.getByRole("button", { name: "Add filter" }).click();
+  const filters = page.getByRole("dialog", { name: "Filter stock" });
+  await filters.getByRole("tab", { name: "Stock level" }).click();
+  await filters.getByRole("checkbox", { name: "Out of stock", exact: true }).press("Space");
   await expect(page).toHaveURL(/state=out/);
+  await expectAccessible(page, "inventory filters");
+  await page.keyboard.press("Escape");
   await expect(row(bag)).toBeVisible();
 
   const menu = page.getByRole("button", { name: `Actions: ${bag}` });
@@ -300,7 +307,7 @@ test("stock is found by name and changed in the row with a reason", async () => 
   await page.getByRole("menuitem", { name: "Stop tracking stock" }).click();
   await expect(page.getByText("Stock settings saved")).toBeVisible();
   await expect(row(bag), "untracked stock is never out").toHaveCount(0);
-  await page.getByText("All", { exact: true }).click();
+  await page.getByRole("button", { name: "Remove filter: Stock level" }).click();
   await expect(row(bag)).toContainText("Not tracked");
   await count.fill("4");
   await expect(page.getByText("In stock after saving 4", { exact: true })).toBeVisible();
@@ -313,6 +320,145 @@ test("stock is found by name and changed in the row with a reason", async () => 
   await page.getByRole("menuitem", { name: "Track stock" }).click();
   await expect(row(bag)).not.toContainText("Not tracked");
   await expect(row(bag)).toContainText("Sold even when out of stock");
+
+  await page.goto("/inventory?allow_backorder=true");
+  await expect(row(bag)).toBeVisible();
+  await expect(row(mat)).toHaveCount(0);
+  const file = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Export 1 variant" }).click();
+  expect((await file).suggestedFilename()).toMatch(/^stock-\d{4}-\d{2}-\d{2}\.csv$/);
+  const csv = await readFile(await (await file).path(), "utf8");
+  expect(csv.trimEnd().split("\r\n")).toEqual([
+    "\uFEFFProduct;Variant;Code (SKU);In stock;Reserved;Available;Stock level;Sold even when out of stock",
+    expect.stringContaining(";4;0;4;Running low;Yes"),
+  ]);
+});
+
+test("products are filtered from the address or the panel and come out as a table", async () => {
+  await page.goto("/products?status=draft&category=");
+  await expect(row(bag)).toBeVisible();
+  const chips = page.getByRole("list", { name: "Filter products" }).getByRole("listitem");
+  await expect(chips).toHaveText([/Status: Draft/]);
+
+  await page.getByRole("button", { name: "Add filter" }).click();
+  const panel = page.getByRole("dialog", { name: "Filter products" });
+  await panel.getByRole("tab", { name: "Price" }).click();
+  await panel.getByLabel("From (CZK)").fill("2000");
+  await panel.getByLabel("To (CZK)").fill("1000");
+  await panel.getByRole("button", { name: "Apply" }).click();
+  await expect(panel.getByRole("alert")).toBeVisible();
+  await panel.getByLabel("From (CZK)").fill("1000");
+  await panel.getByLabel("To (CZK)").fill("1100");
+  await panel.getByRole("button", { name: "Apply" }).click();
+  await expect(page).toHaveURL(/[?&]status=draft(&|$)/);
+  await expect(page).toHaveURL(/[?&]market_id=[0-9a-f-]{36}(&|$)/);
+  await expect(page).toHaveURL(/[?&]price_min=100000(&|$)/);
+  await expect(page).toHaveURL(/[?&]price_max=110000(&|$)/);
+  await expectAccessible(page, "product filters");
+  await panel.getByRole("button", { name: "Done" }).click();
+  await expect(row(bag)).toBeVisible();
+  await expect(row(mat)).toHaveCount(0);
+
+  const file = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Export", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Table to read: 1 product" }).click();
+  expect((await file).suggestedFilename()).toMatch(/^products-\d{4}-\d{2}-\d{2}\.csv$/);
+  const csv = await readFile(await (await file).path(), "utf8");
+  expect(csv.startsWith("\uFEFFName;Code (SKU);Status;Brand;")).toBe(true);
+  expect(csv.trimEnd().split("\r\n")).toHaveLength(2);
+  expect(csv).toContain(`\r\n${bag};`);
+
+  await page.getByRole("checkbox", { name: `Select ${bag}`, exact: true }).press("Space");
+  const chosen = page.waitForRequest("**/admin/v1/products/export");
+  await page.getByRole("button", { name: "Export", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Table to read: 1 selected product" }).click();
+  expect((await chosen).postDataJSON()).toMatchObject({
+    filter: { status: ["draft"], market_id: expect.any(String), price_max: 110000 },
+    ids: [expect.any(String)],
+  });
+  await page.getByRole("button", { name: "Clear selection" }).click();
+
+  await page.getByRole("button", { name: "Export", exact: true }).click();
+  await page.getByRole("menuitem", { name: /^File to edit and import back/ }).click();
+  await expect(page).toHaveURL("/data/imports?kind=products");
+  await expect(page.getByLabel("What to import").locator("option:checked")).toHaveText("Products");
+  await expect(page.getByText("This file is for bulk changes")).toBeVisible();
+});
+
+test("Home counts what runs out and opens exactly that list", async () => {
+  const listed = async () => {
+    const query = "/products?status=active&stock=low&allow_backorder=false";
+    return (await adminApi<{ total: number }>(page, "GET", query)).total;
+  };
+  const all = await adminApi<{ items: { id: string; variant_count: number }[] }>(
+    page,
+    "GET",
+    "/products",
+  );
+  const sellable = all.items.filter((p) => p.variant_count > 0).map((p) => p.id);
+  await adminApi(page, "POST", "/products/status", { ids: sellable, status: "active" });
+  const levels = await adminApi<{ items: { variant_id: string; product_id: string }[] }>(
+    page,
+    "GET",
+    "/inventory?allow_backorder=false",
+  );
+  const [first] = levels.items;
+  await adminApi(page, "POST", `/inventory/${first?.variant_id}/adjustments`, { on_hand: 2 });
+  const count = await listed();
+  expect(count).toBeGreaterThan(0);
+
+  await page.goto("/");
+  const work = page.getByRole("region", { name: "Waiting for you" });
+  await work
+    .getByRole("link", { name: new RegExp(`^${count} products? (is|are) running low`) })
+    .click();
+  await expect(page).toHaveURL("/products?status=active&stock=low&allow_backorder=false");
+  await expect(page.getByRole("status").filter({ hasText: /^\d+ products?$/ })).toHaveText(
+    new RegExp(`^${count} product`),
+  );
+  await expect(row(/Running low/).first()).toBeVisible();
+  const view = (name: string) => page.getByRole("tab", { name, exact: true });
+  await expect(view(`Running low ${count}`)).toHaveAttribute("aria-selected", "true");
+  const chips = page.getByRole("list", { name: "Filter products" }).getByRole("listitem");
+  await expect(chips).toHaveCount(0);
+  await page.getByRole("button", { name: "Add filter" }).click();
+  const panel = page.getByRole("dialog", { name: "Filter products" });
+  await panel.getByRole("tab", { name: "Stock level" }).click();
+  const soldOut = panel.getByRole("checkbox", { name: "Out of stock", exact: true });
+  await soldOut.press("Space");
+  await expect(view("All")).toHaveAttribute("aria-selected", "true");
+  await expect(chips).toHaveCount(3);
+  await soldOut.press("Space");
+  await expect(view(`Running low ${count}`)).toHaveAttribute("aria-selected", "true");
+  await page.keyboard.press("Escape");
+  await expectAccessible(page, "products to restock");
+  await view("Out of stock").click();
+  for (const own of [
+    /[?&]status=active(&|$)/,
+    /[?&]stock=out(&|$)/,
+    /[?&]allow_backorder=false(&|$)/,
+  ])
+    await expect(page).toHaveURL(own);
+  await view("All").click();
+  await expect(page).toHaveURL("/products");
+  await view(`Running low ${count}`).click();
+  await expect(page).toHaveURL(/[?&]stock=low(&|$)/);
+  const menu = mainMenu(page).getByRole("link", { name: "Products", exact: true });
+  await expect(menu).toHaveAccessibleDescription(`Waiting for you: ${count}`);
+
+  await page.goto(`/inventory?product=${first?.product_id}&state=low`);
+  await page
+    .getByLabel(/^In stock: /)
+    .first()
+    .fill("40");
+  await page
+    .getByLabel(/^In stock: /)
+    .first()
+    .press("Enter");
+  await expect(page.getByText("Stock updated")).toBeVisible();
+  const left = await listed();
+  expect(left).toBe(count - 1);
+  await expect(menu).toHaveAccessibleDescription(left ? `Waiting for you: ${left}` : "");
 });
 
 test("no catalogue table is wider than its frame, on a phone and beside the assistant", async ({

@@ -15,6 +15,7 @@ pub mod archive;
 mod builder;
 pub mod keys;
 pub(crate) mod look;
+mod presets;
 mod revisions;
 
 pub use builder::ThemeBuilder;
@@ -23,6 +24,7 @@ pub use look::{
     ContrastPair, LookEditor, LookUsage, LookVersion, NewLook, ThemeTest, live_artifact_and_look,
     look_editor, look_usage, look_versions, publish_look, restore_look,
 };
+pub use presets::{LeftOut, PresetCard, PresetGallery, preset_gallery, switch_preset};
 pub use revisions::*;
 
 use chrono::{DateTime, Utc};

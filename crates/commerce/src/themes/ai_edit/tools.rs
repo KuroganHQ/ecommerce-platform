@@ -9,6 +9,7 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 
 use crate::themes::archive::{self, MAX_ENTRIES, MAX_EXPANDED_BYTES, TOKENS_FILE};
+use crate::themes::presets;
 
 /// One file the agent may read or write.
 pub const MAX_FILE_BYTES: usize = 256 * 1024;
@@ -142,7 +143,7 @@ pub fn check_path(path: &str) -> Result<(), String> {
         return Err(problem);
     }
     let allowed = path == TOKENS_FILE
-        || path.starts_with("src/")
+        || (path.starts_with("src/") && !presets::is_platform_file(path))
         || path.starts_with("public/")
         || path.strip_prefix("checks/").is_some_and(|name| {
             !name.contains('/') && name.len() > 8 && name.ends_with(".spec.ts")
@@ -201,9 +202,10 @@ pub fn run(files: &mut BTreeMap<String, Vec<u8>>, name: &str, input: &Value) -> 
 }
 
 pub(super) fn list(files: &BTreeMap<String, Vec<u8>>, prefix: &str) -> Outcome {
+    let hidden = presets::hidden_files(files);
     let entries: Vec<String> = files
         .iter()
-        .filter(|(p, _)| p.starts_with(prefix) && check_path(p).is_ok())
+        .filter(|(p, _)| p.starts_with(prefix) && check_path(p).is_ok() && !hidden(p))
         .map(|(p, b)| format!("{p}\t{}", b.len()))
         .collect();
     if entries.is_empty() {
@@ -437,6 +439,50 @@ mod tests {
         let r = call(&mut f, "list_files", json!({"prefix": ""}));
         assert_eq!(r.content, "src/fonts/a.woff2\t6\nsrc/pages/index.astro\t12");
         assert!(!call(&mut f, "list_files", json!({"prefix": "public/"})).is_error);
+    }
+
+    #[test]
+    fn lists_only_the_variants_the_theme_shows() {
+        let mut f = ws();
+        for path in [
+            "public/presets/a.webp",
+            "src/theme/presets.json",
+            "src/variants/header/bar.astro",
+            "src/variants/header/centered.astro",
+            "src/variants/home/panels/hero.astro",
+            "src/variants/home/shelves/hero.astro",
+        ] {
+            f.insert(path.into(), b"x".to_vec());
+        }
+        let active = json!({
+            "preset": "a", "variants": { "header": "centered", "home": "panels" },
+            "style": {}, "overrides": {}
+        });
+        f.insert("src/theme/active.json".into(), active.to_string().into());
+        let r = call(&mut f, "list_files", json!({"prefix": "src/variants/"}));
+        assert_eq!(
+            r.content,
+            "src/variants/header/centered.astro\t1\nsrc/variants/home/panels/hero.astro\t1"
+        );
+        for unused in ["src/theme/", "public/presets/"] {
+            let r = call(&mut f, "list_files", json!({ "prefix": unused }));
+            assert!(r.content.starts_with("no files"), "{r:?}");
+        }
+        let write = json!({"path": "src/theme/active.json", "content": "{}"});
+        assert!(call(&mut f, "write_file", write).is_error);
+    }
+
+    #[test]
+    fn a_theme_without_presets_keeps_its_own_theme_folder() {
+        let mut f = ws();
+        f.insert("src/theme/colors.ts".into(), b"x".to_vec());
+        f.insert("public/presets/a.webp".into(), b"x".to_vec());
+        for own in ["src/theme/", "public/presets/"] {
+            let r = call(&mut f, "list_files", json!({ "prefix": own }));
+            assert!(r.content.starts_with(own), "{r:?}");
+        }
+        let write = json!({"path": "src/theme/colors.ts", "content": "y"});
+        assert!(!call(&mut f, "write_file", write).is_error);
     }
 
     #[test]

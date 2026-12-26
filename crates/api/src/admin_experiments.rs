@@ -162,7 +162,7 @@ async fn get_experiment(
         (status = 204, description = "Running"),
         (status = 403, body = platform::Problem, content_type = "application/problem+json"),
         (status = 404, body = platform::Problem, content_type = "application/problem+json"),
-        (status = 409, description = "experiment_not_draft, experiment_running, theme_revision_not_ready, ai_run_not_accepted, no_look, home_changed", body = platform::Problem, content_type = "application/problem+json"),
+        (status = 409, description = "experiment_not_draft, experiment_running, theme_revision_not_ready, ai_run_not_accepted, preset_outdated, no_look, home_changed", body = platform::Problem, content_type = "application/problem+json"),
         (status = 422, description = "cookie_policy_outdated, invalid_look, unreadable_look, invalid_home, home_picture_undescribed", body = platform::Problem, content_type = "application/problem+json"),
     )
 )]
@@ -225,7 +225,7 @@ async fn stop_experiment(
         (status = 401, description = "reauth_required", body = platform::Problem, content_type = "application/problem+json"),
         (status = 403, body = platform::Problem, content_type = "application/problem+json"),
         (status = 404, body = platform::Problem, content_type = "application/problem+json"),
-        (status = 409, description = "experiment_not_started, experiment_not_promotable, not_publishable, ai_run_not_accepted, theme_test_running, no_look, home_test_running, hero_test_running", body = platform::Problem, content_type = "application/problem+json"),
+        (status = 409, description = "experiment_not_started, experiment_not_promotable, not_publishable, ai_run_not_accepted, preset_outdated, theme_test_running, no_look, home_test_running, hero_test_running", body = platform::Problem, content_type = "application/problem+json"),
         (status = 422, description = "invalid_look, unreadable_look", body = platform::Problem, content_type = "application/problem+json"),
     )
 )]

@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH RECURSIVE line AS (\n             SELECT id, parent_id, change FROM theme_revisions WHERE id = $1\n             UNION ALL\n             SELECT r.id, r.parent_id, r.change\n             FROM line JOIN theme_revisions r ON r.id = line.parent_id\n             WHERE line.change NOT IN ('default', 'fork', 'reset', 'preset')\n         )\n         SELECT l.tokens FROM line JOIN theme_looks l ON l.revision_id = line.id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "tokens",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "theme_looks",
+            "name": "tokens"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "ce642287109fea6257fdb570a097a9e3860ce53d550ddf6f82dea2e859e665ac"
+}

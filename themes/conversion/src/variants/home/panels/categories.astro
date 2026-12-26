@@ -1,0 +1,73 @@
+---
+import { imageAttrs } from "@platform/storefront-sdk/format";
+import Icon from "../../../components/Icon.astro";
+import SectionHeading from "../../../components/SectionHeading.astro";
+import { i18n } from "../../../lib/i18n";
+import { PROMO_SIDE_SIZES, PROMO_SIZES, TILE_SIZES } from "../../../lib/images";
+import type { SectionProps } from "../../../lib/sections";
+
+const { section, shop, holdsLargestImage } = Astro.props as SectionProps<"categories">;
+const { layout, title, tiles, product_count: count } = section;
+const { t, tn } = i18n(shop);
+const headingId = `${section.id}-title`;
+const label = title ? { "aria-labelledby": headingId } : { "aria-label": t("home.categories") };
+const [lead, ...side] = tiles;
+---
+
+{
+  layout === "large" && lead && (
+    <section id={section.id} {...label} class="container-shop mt-12 md:mt-20">
+      {title && <SectionHeading id={headingId} title={title} />}
+      <div class="grid gap-4 md:grid-cols-2 md:gap-6">
+        <a href={lead.href} class="group grid grid-cols-[minmax(0,3fr)_minmax(0,2fr)] items-center gap-5 overflow-hidden rounded-xl bg-muted p-6 md:p-8">
+          <span class="grid justify-items-start gap-4">
+            {count ? <span class="eyebrow text-muted-foreground">{tn("listing.count", count)}</span> : null}
+            <span class="font-display text-2xl leading-tight font-bold md:text-3xl">{lead.label}</span>
+            <span class="btn btn-primary">{t("home.view_all")}</span>
+          </span>
+          {lead.image && <img {...imageAttrs(lead.image, { sizes: PROMO_SIZES, width: 360, priority: holdsLargestImage })} class="aspect-[4/5] w-full rounded-lg object-cover transition-transform duration-500 group-hover:scale-[1.03]" />}
+        </a>
+        {
+          side.length > 0 && (
+            <div class="grid gap-4 md:gap-6">
+              {side.map((c) => (
+                <a href={c.href} class="group flex items-center justify-between gap-4 overflow-hidden rounded-xl bg-muted p-5 md:p-6">
+                  <span class="grid gap-1">
+                    <span class="font-display text-xl font-bold md:text-2xl">{c.label}</span>
+                    <span class="inline-flex items-center gap-1 text-[0.9375rem] font-semibold group-hover:underline">
+                      {t("home.view_all")}
+                      <Icon name="arrowRight" class="size-4" />
+                    </span>
+                  </span>
+                  {c.image && <img {...imageAttrs(c.image, { sizes: PROMO_SIDE_SIZES, width: 128 })} class="size-24 shrink-0 rounded-lg object-cover md:size-32" />}
+                </a>
+              ))}
+            </div>
+          )
+        }
+      </div>
+    </section>
+  )
+}
+
+{
+  layout === "small" && (
+    <section id={section.id} {...label} class="container-shop mt-12 md:mt-20">
+      {title && <SectionHeading id={headingId} title={title} />}
+      <nav aria-label={t("home.categories")}>
+        <ul class="grid grid-cols-3 gap-3 md:grid-cols-6 md:gap-6">
+          {tiles.map((c) => (
+            <li>
+              <a href={c.href} class="group grid gap-3 font-semibold">
+                <span class="block aspect-square overflow-hidden rounded-lg bg-muted">
+                  {c.image && <img {...imageAttrs(c.image, { sizes: TILE_SIZES, width: 200 })} class="size-full object-cover transition-transform duration-500 group-hover:scale-[1.05]" />}
+                </span>
+                <span class="text-[0.9375rem] group-hover:underline md:text-base">{c.label}</span>
+              </a>
+            </li>
+          ))}
+        </ul>
+      </nav>
+    </section>
+  )
+}

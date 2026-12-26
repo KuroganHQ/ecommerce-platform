@@ -2,7 +2,6 @@ use chrono::{DateTime, Utc};
 use platform::Error;
 use platform::db::tenant_snapshot;
 use serde::Deserialize;
-use serde_json::json;
 use sqlx::PgPool;
 use utoipa::ToSchema;
 use uuid::Uuid;
@@ -11,14 +10,12 @@ use super::status::{FulfillmentStatus, OrderStatus, PaymentStatus};
 use super::{OrderFilter, matching_ids, stored};
 use crate::audit;
 use crate::invoicing::prague;
+use crate::list_export::Cell::{Value, Word};
+use crate::list_export::{BATCH, Column, FORMAT, MAX_ROWS, Sheet, Words, dated, words};
 use crate::markets::invalid;
 use crate::money::Locale;
 use crate::payments::MethodKind;
-use crate::portability::product_file::{CsvFormat, csv_writer, guard};
-
-pub const MAX_ROWS: usize = 50_000;
-const BATCH: usize = 1000;
-const FORMAT: CsvFormat = CsvFormat::Semicolon;
+use crate::portability::product_file::guard;
 
 #[derive(Debug, Clone, Deserialize, ToSchema)]
 pub struct OrderExport {
@@ -70,27 +67,6 @@ struct Row {
     rounding_minor: i64,
     tax_minor: i64,
     total_minor: i64,
-}
-
-#[derive(Clone, Copy)]
-struct Words {
-    cs: &'static str,
-    sk: &'static str,
-    en: &'static str,
-}
-
-const fn words(cs: &'static str, sk: &'static str, en: &'static str) -> Words {
-    Words { cs, sk, en }
-}
-
-impl Words {
-    fn text(self, locale: Locale) -> &'static str {
-        match locale {
-            Locale::Cs => self.cs,
-            Locale::Sk => self.sk,
-            Locale::En => self.en,
-        }
-    }
 }
 
 const FILE: Words = words("objednavky", "objednavky", "orders");
@@ -153,26 +129,11 @@ fn fulfillment_status(value: FulfillmentStatus) -> Words {
     }
 }
 
-enum Cell {
-    Value(fn(&Row) -> String),
-    Word(fn(&Row) -> Result<Words, Error>),
-}
-use Cell::{Value, Word};
-
-impl Cell {
-    fn text(&self, row: &Row, locale: Locale) -> Result<String, Error> {
-        match self {
-            Value(value) => Ok(value(row)),
-            Word(word) => word(row).map(|words| words.text(locale).to_owned()),
-        }
-    }
-}
-
 fn text(value: &Option<String>) -> String {
     guard(value.as_deref().unwrap_or_default())
 }
 
-const COLUMNS: &[(Words, Cell)] = &[
+const COLUMNS: &[Column<Row>] = &[
     (
         words("Číslo objednávky", "Číslo objednávky", "Order number"),
         Value(|r| r.number.to_string()),
@@ -302,8 +263,7 @@ const COLUMNS: &[(Words, Cell)] = &[
 ];
 
 pub fn file_name(locale: Locale) -> String {
-    let today = prague::local(Utc::now()).date();
-    format!("{}-{today}.csv", FILE.text(locale))
+    dated(FILE, locale)
 }
 
 pub async fn export(
@@ -312,7 +272,6 @@ pub async fn export(
     actor: &str,
     request: &OrderExport,
 ) -> Result<Vec<u8>, Error> {
-    let internal = |e: csv::Error| Error::Internal(format!("order export: {e}"));
     let mut tx = tenant_snapshot(db, tenant_id).await?;
     let ids = match &request.orders {
         ExportedOrders::Filter(filter) => matching_ids(&mut tx, filter, None, MAX_ROWS + 1).await?,
@@ -327,13 +286,7 @@ pub async fn export(
             format!("an export holds at most {MAX_ROWS} orders"),
         ));
     }
-    let mut out = csv_writer(FORMAT);
-    out.write_record(
-        COLUMNS
-            .iter()
-            .map(|(header, _)| header.text(request.locale)),
-    )
-    .map_err(internal)?;
+    let mut sheet = Sheet::new(COLUMNS, request.locale)?;
     for batch in ids.chunks(BATCH) {
         let rows = sqlx::query_as!(
             Row,
@@ -362,11 +315,7 @@ pub async fn export(
         .fetch_all(&mut *tx)
         .await?;
         for row in &rows {
-            let cells = COLUMNS
-                .iter()
-                .map(|(_, cell)| cell.text(row, request.locale));
-            out.write_record(cells.collect::<Result<Vec<_>, _>>()?)
-                .map_err(internal)?;
+            sheet.push(row)?;
         }
     }
     audit::record(
@@ -375,12 +324,11 @@ pub async fn export(
         "order.exported",
         "order",
         None,
-        &json!({ "rows": ids.len() }),
+        &sheet.summary(),
     )
     .await?;
     tx.commit().await?;
-    out.into_inner()
-        .map_err(|e| Error::Internal(format!("order export: {e}")))
+    sheet.finish()
 }
 
 #[cfg(test)]
