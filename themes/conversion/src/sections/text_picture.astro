@@ -2,8 +2,9 @@
 import { variants } from "../lib/theme";
 import Editorial from "../variants/home/editorial/text_picture.astro";
 import Panels from "../variants/home/panels/text_picture.astro";
+import Shelves from "../variants/home/shelves/text_picture.astro";
 
-const TextPicture = { panels: Panels, editorial: Editorial }[variants.home];
+const TextPicture = { panels: Panels, editorial: Editorial, shelves: Shelves }[variants.home];
 ---
 
 <TextPicture {...Astro.props} />

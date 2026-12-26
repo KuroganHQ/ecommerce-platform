@@ -15,3 +15,28 @@
   descent-override: 25.1%;
   line-gap-override: 0%;
 }
+
+@font-face {
+  font-family: "Sofia Sans Semi Condensed";
+  src: url("../fonts/sofia-sans-semi-condensed-latin-ext.woff2") format("woff2");
+  font-weight: 400 700;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Sofia Sans Semi Condensed Fallback";
+  src: local("Arial");
+  font-weight: 400 500;
+  size-adjust: 90.1%;
+  ascent-override: 99.9%;
+  descent-override: 33.3%;
+  line-gap-override: 0%;
+}
+@font-face {
+  font-family: "Sofia Sans Semi Condensed Fallback";
+  src: local("Arial Bold"), local("Arial-BoldMT");
+  font-weight: 600 700;
+  size-adjust: 86.3%;
+  ascent-override: 104.2%;
+  descent-override: 34.7%;
+  line-gap-override: 0%;
+}
