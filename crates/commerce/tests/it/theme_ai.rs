@@ -2873,9 +2873,17 @@ async fn reference_pictures_go_to_the_model_once(db: PgPool) {
     let one = step(&runtime, &storage, &ai, t, &like).await;
     let summary = one.summary.as_ref().unwrap();
     assert!(summary.contains("Reference pictures seen: 3."), "{summary}");
-    assert_eq!(one.run.pictures, ["a.png", "b.png", "c.png"]);
+    let names: Vec<&str> = one.run.pictures.iter().map(|p| p.name.as_str()).collect();
+    assert_eq!(names, ["a.png", "b.png", "c.png"]);
     let two = step(&runtime, &storage, &ai, t, &request("Bigger", Some(&one))).await;
+    let again = NewRun {
+        pictures: one.run.pictures.clone(),
+        ..request("Like these", Some(&one))
+    };
+    let again = step(&runtime, &storage, &ai, t, &again).await;
     builder.abort();
+    let summary = again.summary.unwrap();
+    assert!(summary.contains("Reference pictures seen: 3."), "{summary}");
     assert!(!two.summary.unwrap().contains("Reference pictures"));
     assert!(
         one.run.tokens - two.run.tokens > 15_000,

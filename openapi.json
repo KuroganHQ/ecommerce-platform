@@ -32498,9 +32498,9 @@
           "pictures": {
             "type": "array",
             "items": {
-              "type": "string"
+              "$ref": "#/components/schemas/AiThemeRequestPicture"
             },
-            "description": "File names of the reference pictures."
+            "description": "The reference pictures. A wish can be sent again with them until they expire."
           },
           "prompt": {
             "type": "string"

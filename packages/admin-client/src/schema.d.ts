@@ -7110,8 +7110,8 @@ export interface components {
              */
             insight_id?: string | null;
             model?: string | null;
-            /** @description File names of the reference pictures. */
-            pictures: string[];
+            /** @description The reference pictures. A wish can be sent again with them until they expire. */
+            pictures: components["schemas"]["AiThemeRequestPicture"][];
             prompt: string;
             /**
              * Format: uuid

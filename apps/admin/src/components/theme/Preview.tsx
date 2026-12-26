@@ -34,7 +34,9 @@ export const fittingScreen = (width: number): Screen => (width < 520 ? "phone" :
 export function useWidth() {
   const [width, setWidth] = createSignal(0);
   const measure = (el: Element) => {
-    const watch = new ResizeObserver(([entry]) => entry && setWidth(entry.contentRect.width));
+    const watch = new ResizeObserver(([entry]) =>
+      setWidth((before) => entry?.contentRect.width || before),
+    );
     watch.observe(el);
     onCleanup(() => watch.disconnect());
   };

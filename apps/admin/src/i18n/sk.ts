@@ -1821,6 +1821,7 @@ export const sk: Dictionary = {
       },
       takes: "Trvá to pár minút. Stránku môžete zatvoriť.",
       checked: "Skontrolované na telefóne aj počítači: rýchle, čitateľné a nákup funguje.",
+      checkedSlow: "Skontrolované na telefóne aj počítači: čitateľné a nákup funguje.",
       show: "Ukázať túto verziu",
       shown: "Túto verziu vidíte v náhľade. Ďalšie želanie na ňu nadviaže.",
       fromWish: "Nadväzuje na želanie {{ number }}",

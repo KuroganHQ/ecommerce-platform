@@ -1,6 +1,8 @@
 import type { Page } from "@playwright/test";
+import { lookPreviewScript } from "../../apps/edge/src/look-preview.ts";
 
-const TENANT = "0193d1f0-0000-7000-8000-000000000001";
+export const TENANT = "0193d1f0-0000-7000-8000-000000000001";
+const OTHER = "0193d1f0-0000-7000-8000-000000000002";
 const STARTED = Date.now() - 60_000;
 export const at = (seconds: number) => new Date(STARTED + seconds * 1000).toISOString();
 export const id = (kind: "a" | "b" | "c" | "d", n: number) =>
@@ -55,7 +57,7 @@ export const run = (n: number, more: Json = {}) => ({
   test_goal: null,
   continues_run_id: (n > 1 ? id("b", n - 1) : null) as string | null,
   chain_id: id("b", 1),
-  pictures: [] as string[],
+  pictures: [] as { id: string; name: string }[],
   ...more,
 });
 
@@ -71,6 +73,9 @@ export const TOKENS = {
   radius: { md: "12px" },
 };
 
+export const NOW = { theme: id("a", 1), look: null as string | null, home: id("d", 1) };
+export const MADE = { theme: id("a", 1), look: id("c", 2), home: id("d", 2) };
+
 export interface Shop {
   versions: Version[];
   runs: Run[];
@@ -83,13 +88,14 @@ export interface Shop {
   home: Json;
   refuse: Record<string, { status: number; code: string }>;
   more: Json;
-  slow: { versions?: Promise<void>; link?: Promise<void>; page?: Promise<void> };
+  slow: Partial<Record<"versions" | "link" | "page" | "sorting" | "start", Promise<void>>>;
   provider: string;
   role: string;
-  looks: number;
-  homes: number;
+  used: number;
+  storefront?: string;
   sent: string[];
   bodies: Record<string, Json>;
+  headers: Record<string, string | undefined>;
   loads: string[];
 }
 
@@ -148,10 +154,10 @@ export async function openChat(
     slow: {},
     provider: "fake",
     role: "owner",
-    looks: 1,
-    homes: 1,
+    used: 760_000,
     sent: [],
     bodies: {},
+    headers: {},
     loads: [],
     ...given,
   };
@@ -163,17 +169,6 @@ export async function openChat(
   const now = Math.floor(Date.now() / 1000);
   const claims = { sub: "owner", email: "owner@lnen.example", exp: now + 3600, iat: now };
   const part = (v: object) => Buffer.from(JSON.stringify(v)).toString("base64url");
-  const history = (kind: "c" | "d", count: number) => ({
-    items: Array.from({ length: count }, (_, i) => ({
-      id: id(kind, count - i),
-      number: count - i,
-      tokens: TOKENS,
-      hero: {},
-      sections: [],
-      live: i === 0,
-      published_at: at(0),
-    })),
-  });
   const publish = (number: number | undefined) => {
     shop.versions = shop.versions.map((v) => {
       if (v.number === number)
@@ -205,8 +200,6 @@ export async function openChat(
     if (action === "publish") return publish(shop.versions.find((v) => v.id === which)?.number);
     if (kind === "revisions") return { tokens: TOKENS, lost_sections: [], checks: {} };
     const call = `${method} ${url}`;
-    if (call === "POST /themes/look") shop.looks += 1;
-    if (call === "POST /home/publish") shop.homes += 1;
     if (call === "POST /themes/ai-runs" && shop.next) {
       const started = shop.next();
       shop.runs = [started, ...shop.runs.filter((r) => r.id !== started.id)];
@@ -217,7 +210,10 @@ export async function openChat(
         user_id: "owner",
         email: claims.email,
         is_superadmin: false,
-        memberships: [{ tenant_id: TENANT, name: "Lnen & Co.", slug: "demo", role: shop.role }],
+        memberships: [
+          { tenant_id: TENANT, name: "Lnen & Co.", slug: "demo", role: shop.role },
+          { tenant_id: OTHER, name: "Second", slug: "second", role: shop.role },
+        ],
       },
       "GET /themes/revisions": { items: shop.versions },
       "GET /themes/ai-runs": { items: shop.runs, provider: shop.provider },
@@ -227,7 +223,7 @@ export async function openChat(
         provider: shop.provider,
         model: "fake",
         month_start: at(0),
-        tokens_used: 760_000,
+        tokens_used: shop.used,
         tokens_quota: 2_000_000,
         cost_micros: 0,
         by_feature: [],
@@ -244,8 +240,7 @@ export async function openChat(
         theme_test: null,
         ...shop.look,
       },
-      "GET /themes/look/versions": history("c", shop.looks),
-      "GET /home/versions": history("d", shop.homes),
+      "POST /themes/direct-changes": MADE,
       "GET /home": {
         revision: { live: id("d", 1), draft: null },
         hero: {},
@@ -263,7 +258,6 @@ export async function openChat(
         },
         ...shop.home,
       },
-      "PUT /home/draft": { id: id("d", 9) },
       ...shop.more,
     };
     return answers[call] ?? (method === "GET" ? { items: [] } : undefined);
@@ -280,6 +274,7 @@ export async function openChat(
     if (request.method() === "OPTIONS") return route.fulfill({ headers: cors, status: 204 });
     if (url.endsWith("/themes/revisions")) await shop.slow.versions;
     if (url.endsWith("/preview")) {
+      if (url === "/home/preview") shop.bodies[call] = request.postDataJSON();
       await shop.slow.link;
       const number = shop.versions.find((v) => url.includes(v.id))?.number ?? 1;
       const address = `${protocol}//preview-${number}--demo.localhost:${port}/?preview_token=t`;
@@ -287,9 +282,12 @@ export async function openChat(
     }
     if (request.method() !== "GET") {
       shop.sent.push(call);
+      shop.headers[call] = request.headers()["x-tenant-id"];
       const type = request.headers()["content-type"] ?? "";
       if (type.includes("json")) shop.bodies[call] = request.postDataJSON() ?? {};
     }
+    if (call === "POST /themes/ai-wishes") await shop.slow.sorting;
+    if (call === "POST /themes/ai-runs") await shop.slow.start;
     const no =
       request.postData() === "broken" ? { status: 422, code: "corrupt_image" } : shop.refuse[call];
     if (no)
@@ -306,12 +304,17 @@ export async function openChat(
   });
   await tab.route(/\/\/preview-\d+--/, async (route) => {
     const url = new URL(route.request().url());
+    if (url.pathname === "/_p/look-preview.js")
+      return route.fulfill({
+        contentType: "text/javascript",
+        body: lookPreviewScript(new URL(tab.url()).origin),
+      });
     const number = url.host.match(/^preview-(\d+)--/)?.[1] ?? "1";
     if (number !== "1") await shop.slow.page;
     shop.loads.push(`${number} ${url.pathname}`);
     return route.fulfill({
       contentType: "text/html; charset=utf-8",
-      body: page(number, url.pathname),
+      body: shop.storefront ?? page(number, url.pathname),
     });
   });
   await tab.goto(path);

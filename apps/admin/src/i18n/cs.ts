@@ -1808,6 +1808,7 @@ export const cs: Dictionary = {
       },
       takes: "Trvá to několik minut. Stránku můžete zavřít.",
       checked: "Zkontrolováno na telefonu i počítači: rychlé, čitelné a nákup funguje.",
+      checkedSlow: "Zkontrolováno na telefonu i počítači: čitelné a nákup funguje.",
       show: "Ukázat tuto verzi",
       shown: "Tuto verzi vidíte v náhledu. Další přání na ni naváže.",
       fromWish: "Navazuje na přání {{ number }}",

@@ -8,7 +8,6 @@ import {
   For,
   type JSX,
   Match,
-  onCleanup,
   Show,
   Switch,
 } from "solid-js";
@@ -30,9 +29,10 @@ import { useDirectChange } from "../components/theme/DirectChange.tsx";
 import { previewLinkQuery } from "../components/theme/Preview.tsx";
 import { PublishDialog } from "../components/theme/PublishDialog.tsx";
 import { errorMessage, formatDateTime, t } from "../i18n/index.ts";
-import { api, type Schemas, tenantHeader, tenantId, unwrap } from "../lib/api.ts";
+import { api, type Schemas, tenantHeader, unwrap } from "../lib/api.ts";
 import { designRequest, setDesignRequest } from "../lib/assistant.ts";
 import { tenantKey, useMembership } from "../lib/me.ts";
+import { usePresence } from "../lib/presence.ts";
 import { useThemeAiRuns, useThemeVersions } from "../lib/queries.ts";
 import { conversation, type Problem } from "../lib/theme-chat.ts";
 import {
@@ -83,10 +83,7 @@ function Workspace(props: { versions: readonly Version[]; canEdit: boolean }) {
   const location = useLocation<{ aiPrompt?: unknown; insightId?: unknown }>();
   const direct = useDirectChange();
   const runs = useThemeAiRuns();
-  let open = true;
-  onCleanup(() => {
-    open = false;
-  });
+  const presence = usePresence();
 
   const asked = location.state;
   const [insight, setInsight] = createSignal(
@@ -128,10 +125,14 @@ function Workspace(props: { versions: readonly Version[]; canEdit: boolean }) {
   );
   const detail = useRun(() => tip()?.id);
   const steps = createMemo(() => chainSteps(items(), tip()?.chain_id));
+  const [said, setSaid] = createSignal<readonly (string | undefined)[]>([]);
+  const thread = createMemo(() =>
+    [...new Set([...said(), tip()?.chain_id])].flatMap((chain) => chainSteps(items(), chain)),
+  );
   const working = () => runs.data?.items.find((r) => RUN_ACTIVE.has(r.status));
   const elsewhere = () => {
     const run = working();
-    return run && !steps().some((s) => s.run.id === run.id) ? run : undefined;
+    return run && !thread().some((s) => s.run.id === run.id) ? run : undefined;
   };
   const active = () => RUN_ACTIVE.has(tip()?.status ?? "");
   const inShop = () => {
@@ -143,7 +144,8 @@ function Workspace(props: { versions: readonly Version[]; canEdit: boolean }) {
   createEffect((before: string | undefined) => {
     const now = progress().join();
     if (before && before !== now)
-      void qc.invalidateQueries({ queryKey: tenantKey("theme-revisions") });
+      for (const key of ["theme-revisions", "ai-usage"])
+        void qc.invalidateQueries({ queryKey: tenantKey(key) });
     return now;
   });
   const refresh = () =>
@@ -181,54 +183,60 @@ function Workspace(props: { versions: readonly Version[]; canEdit: boolean }) {
     };
   };
 
+  const goesOnFrom = () => (inShop() ? undefined : tip());
+  const started = async (run: Run, from: Run | undefined, here: () => boolean) => {
+    await refresh();
+    if (!here()) return;
+    setInsight(undefined);
+    if (location.state) navigate("/themes/edit", { replace: true, scroll: false });
+    setSaid((all) => [...all, (from ?? tip())?.chain_id, run.chain_id]);
+    setPicked(run.id);
+  };
   const send = createMutation(() => ({
-    mutationFn: async (wish: Draft) => {
-      const from = tip();
-      const simple = !wish.pictures.length && !insight() && (!from || inShop());
-      if (simple && (await direct.ask(wish.prompt)) !== "needs_edit") return undefined;
-      const waiting = direct.proposed();
+    mutationFn: async ({ again, ...wish }: Draft & { again?: Run }) => {
+      const here = presence();
+      const from = again ?? goesOnFrom();
+      const simple = !wish.pictures.length && !insight() && !from;
+      if (simple && (await direct.ask(wish.prompt)) !== "needs_edit") return;
+      if (!here()) return;
+      const waiting = again ? undefined : direct.proposed();
       const run = await startRun({
         prompt: [...(waiting?.wishes ?? []), wish.prompt].join("\n"),
         pictures: wish.pictures.length ? wish.pictures : undefined,
         continues_run_id: from?.id,
         insight_id: from ? undefined : insight(),
       });
-      if (waiting) direct.drop("joined");
-      return run;
+      direct.drop(again ? "dropped" : "joined");
+      await started(run, from, here);
     },
-    onMutate: () => {
+    onMutate: ({ again }: Draft & { again?: Run }) => {
       setError(undefined);
-      setDraft(emptyDraft());
-      return { shop: tenantId() };
+      if (!again) setDraft(emptyDraft());
+      return { here: presence() };
     },
-    onSuccess: async (run: Run | undefined, _: Draft, { shop }) => {
-      await refresh();
-      if (!open || shop !== tenantId() || !run) return;
-      setInsight(undefined);
-      if (location.state) navigate("/themes/edit", { replace: true, scroll: false });
-      setPicked(run.id);
-    },
-    onError: (e: unknown, wish: Draft) => {
+    onError: (e: unknown, { again: _, ...wish }: Draft & { again?: Run }, context) => {
+      if (!context?.here()) return;
       setError(() => e);
       setDraft((now) => (now.prompt ? now : wish));
       void refresh();
     },
   }));
-  const instead = () => {
-    const waiting = direct.proposed();
-    if (!waiting) return;
-    full.mutate(waiting.wishes.join("\n"));
-  };
   const full = createMutation(() => ({
-    mutationFn: (prompt: string) => startRun({ prompt, continues_run_id: tip()?.id }),
-    onMutate: () => setError(undefined),
-    onSuccess: async (run: Run) => {
+    mutationFn: async (prompt: string) => {
+      const here = presence();
+      const from = goesOnFrom();
+      const run = await startRun({ prompt, continues_run_id: from?.id });
       direct.drop("joined");
-      await refresh();
-      if (open) setPicked(run.id);
+      await started(run, from, here);
     },
+    onMutate: () => setError(undefined),
     onError: (e: unknown) => setError(() => e),
   }));
+  const instead = () => {
+    const waiting = direct.proposed();
+    if (waiting) full.mutate(waiting.wishes.join("\n"));
+  };
+  const prepareAgain = () => send.mutate(emptyDraft(direct.take().join("\n")));
   const act = createMutation(() => ({
     mutationFn: ({ run, action }: { run: Run; action: "cancel" | "discard" }) => {
       const at = { params: { header: tenantHeader(), path: { id: run.id } } };
@@ -264,14 +272,17 @@ function Workspace(props: { versions: readonly Version[]; canEdit: boolean }) {
         }),
       );
     },
-    onMutate: () => setError(undefined),
-    onSuccess: async (made: Schemas["Experiment"]) => {
+    onMutate: () => {
+      setError(undefined);
+      return { here: presence() };
+    },
+    onSuccess: async (made: Schemas["Experiment"], _: Run, { here }) => {
       await Promise.all(
         ["insights", "experiments"].map((key) =>
           qc.invalidateQueries({ queryKey: tenantKey(key) }),
         ),
       );
-      if (open) navigate(`/experiments/${made.id}`);
+      if (here()) navigate(`/experiments/${made.id}`);
     },
     onError: async (e: unknown) => {
       setError(() => e);
@@ -280,25 +291,32 @@ function Workspace(props: { versions: readonly Version[]; canEdit: boolean }) {
   }));
 
   const next = (problem: Exclude<Problem, "quota">, run: Run) => {
-    if (problem === "again") send.mutate({ prompt: run.prompt, pictures: [] });
+    if (problem === "again")
+      send.mutate({ prompt: run.prompt, pictures: run.pictures, again: run });
     else if (problem === "checks")
-      send.mutate({ prompt: t("themes.chat.repairWish"), pictures: [] });
+      send.mutate({ ...emptyDraft(t("themes.chat.repairWish")), again: run });
     else {
-      setDraft((d) => ({ ...d, prompt: run.prompt }));
+      setPicked(run.id);
+      setDraft({ prompt: run.prompt, pictures: run.pictures });
       focusComposer();
     }
   };
-  const start = () => {
-    setPicked(null);
+  const openConversation = (run: Run | undefined) => {
+    setPicked(run?.id ?? null);
+    setSaid([]);
     setListing(false);
+    setInsight(undefined);
     direct.clear();
     setError(undefined);
+  };
+  const start = () => {
+    openConversation(undefined);
     focusComposer();
   };
 
   const decision = createMemo(() => {
     if (!props.canEdit) return undefined;
-    const lastDirect = direct.groups().at(-1);
+    const lastDirect = direct.last();
     const run = tip();
     const directIsLast =
       lastDirect && (!run || Date.parse(lastDirect.at) > Date.parse(run.created_at));
@@ -321,7 +339,8 @@ function Workspace(props: { versions: readonly Version[]; canEdit: boolean }) {
       ? (d as Extract<NonNullable<ReturnType<typeof decision>>, { kind: K }>)
       : undefined;
   };
-  const busy = () => send.isPending || full.isPending || act.isPending || test.isPending;
+  const busy = () =>
+    send.isPending || full.isPending || act.isPending || test.isPending || direct.busy();
 
   const status = () => {
     if (send.isPending) return t("themes.chat.sorting");
@@ -334,7 +353,7 @@ function Workspace(props: { versions: readonly Version[]; canEdit: boolean }) {
       ? t("themes.chat.decide")
       : "";
   };
-  const entries = createMemo(() => conversation(steps(), direct.groups()), [] as string[], {
+  const entries = createMemo(() => conversation(thread(), direct.groups()), [] as string[], {
     equals: (a, b) => a.join() === b.join(),
   });
   const entry = (key: string): JSX.Element => {
@@ -346,18 +365,19 @@ function Workspace(props: { versions: readonly Version[]; canEdit: boolean }) {
             <DirectMessage
               group={group()}
               starting={full.isPending}
+              off={busy()}
               onFull={props.canEdit && !working() && !direct.obstacle() ? instead : undefined}
             />
           )}
         </Show>
       );
     return (
-      <Show when={steps().find((s) => s.run.id === id)}>
+      <Show when={thread().find((s) => s.run.id === id)}>
         {(step) => (
           <RunMessage
             step={step()}
             shown={step().run.id === tip()?.id}
-            alone={steps().length === 1}
+            alone={thread().length === 1}
             versions={props.versions}
             canAct={props.canEdit && !busy()}
             stopping={act.isPending}
@@ -394,7 +414,12 @@ function Workspace(props: { versions: readonly Version[]; canEdit: boolean }) {
             "turn",
             t("themes.chat.decide"),
             <>
-              <Button variant="confirm" loading={direct.publishing()} onClick={direct.publish}>
+              <Button
+                variant="confirm"
+                loading={direct.publishing()}
+                disabled={busy()}
+                onClick={direct.publish}
+              >
                 {t("themes.direct.publish")}
               </Button>
               {toPreview()}
@@ -410,14 +435,23 @@ function Workspace(props: { versions: readonly Version[]; canEdit: boolean }) {
               live
               actions={
                 <>
-                  <Button
-                    variant={o().href ? "default" : "confirm"}
-                    loading={full.isPending}
-                    disabled={busy()}
-                    onClick={instead}
+                  <Show
+                    when={!o().again}
+                    fallback={
+                      <Button variant="confirm" disabled={busy()} onClick={prepareAgain}>
+                        {t("themes.direct.again")}
+                      </Button>
+                    }
                   >
-                    {t("themes.direct.full")}
-                  </Button>
+                    <Button
+                      variant={o().href ? "default" : "confirm"}
+                      loading={full.isPending}
+                      disabled={busy()}
+                      onClick={instead}
+                    >
+                      {t("themes.direct.full")}
+                    </Button>
+                  </Show>
                   <Button
                     category="tertiary"
                     disabled={busy()}
@@ -444,7 +478,7 @@ function Workspace(props: { versions: readonly Version[]; canEdit: boolean }) {
         {bar(
           "success",
           t("themes.direct.live"),
-          <Button icon="undo" loading={direct.undoing()} onClick={direct.undo}>
+          <Button icon="undo" loading={direct.undoing()} disabled={busy()} onClick={direct.undo}>
             {t("themes.direct.undo")}
           </Button>,
         )}
@@ -454,7 +488,11 @@ function Workspace(props: { versions: readonly Version[]; canEdit: boolean }) {
           bar(
             "success",
             t("themes.direct.live"),
-            <Button icon="undo" onClick={() => setPublishing({ version: d().version })}>
+            <Button
+              icon="undo"
+              disabled={busy()}
+              onClick={() => setPublishing({ version: d().version })}
+            >
               {t("themes.direct.undo")}
             </Button>,
           )
@@ -517,10 +555,7 @@ function Workspace(props: { versions: readonly Version[]; canEdit: boolean }) {
             <button
               type="button"
               class="flex w-full flex-col gap-0.5 rounded-md px-3 py-2 text-left text-sm hover:bg-muted"
-              onClick={() => {
-                setPicked(run.id);
-                setListing(false);
-              }}
+              onClick={() => openConversation(run)}
             >
               <span class="line-clamp-2 text-heading wrap-anywhere">{run.prompt}</span>
               <span class="figures text-xs text-muted-foreground">
@@ -631,7 +666,9 @@ function Workspace(props: { versions: readonly Version[]; canEdit: boolean }) {
                 <Show when={direct.failure()}>
                   {(text) => <Alert tone="error">{text()}</Alert>}
                 </Show>
-                <Show when={elsewhere()}>{(run) => <WorkingNote run={run()} />}</Show>
+                <Show when={elsewhere()}>
+                  {(run) => <WorkingNote run={run()} onShow={openConversation} />}
+                </Show>
                 <Show
                   when={runs.data?.provider !== "disabled"}
                   fallback={
@@ -649,7 +686,7 @@ function Workspace(props: { versions: readonly Version[]; canEdit: boolean }) {
                     setDraft={setDraft}
                     main={!decision()}
                     sending={send.isPending}
-                    waits={Boolean(working())}
+                    waits={Boolean(working()) || full.isPending || direct.busy()}
                     error={error()}
                     onSend={() => send.mutate({ ...draft(), prompt: draft().prompt.trim() })}
                   />
@@ -672,7 +709,16 @@ function Workspace(props: { versions: readonly Version[]; canEdit: boolean }) {
             direct={direct}
           />
           <div class="sticky bottom-(--bottom-bar) z-10 bg-ground py-2 empty:hidden @4xl:hidden">
-            <Show when={view() === "preview"}>{decide()}</Show>
+            <Show when={view() === "preview"}>
+              <Show when={direct.failure() ?? (error() ? errorMessage(error()) : undefined)}>
+                {(text) => (
+                  <Alert tone="error" class="mb-2">
+                    {text()}
+                  </Alert>
+                )}
+              </Show>
+              {decide()}
+            </Show>
           </div>
         </section>
       </div>

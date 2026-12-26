@@ -1825,6 +1825,7 @@ export const en = {
       },
       takes: "It takes a few minutes. You can leave this page.",
       checked: "Checked on a phone and a computer: fast, readable, and a purchase works.",
+      checkedSlow: "Checked on a phone and a computer: readable, and a purchase works.",
       show: "Show this version",
       shown: "You see this version in the preview. The next wish goes on from it.",
       fromWish: "Goes on from wish {{ number }}",

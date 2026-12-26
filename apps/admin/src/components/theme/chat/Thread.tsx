@@ -188,6 +188,7 @@ export function RunMessage(
   const run = () => detail.data?.run ?? props.step.run;
   const active = () => RUN_ACTIVE.has(run().status);
   const report = createMemo(() => parseReport(detail.data?.report ?? {}));
+  const slow = () => slowPages(report());
   const version = () => props.versions.find((v) => v.id === run().revision_id);
   const problem = () => (run().status === "failed" ? problemOf(run().error ?? "") : undefined);
   const next = (p: Problem) =>
@@ -209,7 +210,9 @@ export function RunMessage(
             props.step.branchedFrom &&
               t("themes.chat.fromWish", { number: props.step.branchedFrom }),
             props.step.run.pictures.length &&
-              t("themes.ai.picturesOf", { names: props.step.run.pictures.join(", ") }),
+              t("themes.ai.picturesOf", {
+                names: props.step.run.pictures.map((p) => p.name).join(", "),
+              }),
           ]
             .filter(Boolean)
             .join(" · ")}
@@ -233,18 +236,8 @@ export function RunMessage(
             <Show when={["succeeded", "accepted"].includes(run().status)}>
               <p class="flex items-start gap-1.5 text-sm text-success-700">
                 <Icon name="check-circle" class="mt-0.5 shrink-0 text-success-600" />
-                {t("themes.chat.checked")}
+                {t(slow().length ? "themes.chat.checkedSlow" : "themes.chat.checked")}
               </p>
-              <For each={slowPages(report())}>
-                {(p) => (
-                  <p class="text-sm text-muted-foreground">
-                    {t(`themes.ai.slow.${p.kind as "home"}`, {
-                      seconds: formatNumber(p.seconds, locale()),
-                      target: formatNumber(p.target, locale()),
-                    })}
-                  </p>
-                )}
-              </For>
             </Show>
             <Show when={problem()}>
               {(p) => (
@@ -253,6 +246,16 @@ export function RunMessage(
                 </Alert>
               )}
             </Show>
+            <For each={active() ? [] : slow()}>
+              {(p) => (
+                <p class="text-sm text-muted-foreground">
+                  {t(`themes.ai.slow.${p.kind as "home"}`, {
+                    seconds: formatNumber(p.seconds, locale()),
+                    target: formatNumber(p.target, locale()),
+                  })}
+                </p>
+              )}
+            </For>
             <Show when={run().status === "cancelled"}>
               <p class="text-sm text-muted-foreground">{t("themes.chat.stopped")}</p>
             </Show>
@@ -300,6 +303,7 @@ export function DirectMessage(props: {
   group: DirectGroup;
   onFull: (() => void) | undefined;
   starting: boolean;
+  off: boolean;
 }) {
   const said = () => {
     const { stage } = props.group;
@@ -310,7 +314,13 @@ export function DirectMessage(props: {
       <For each={props.group.wishes}>{(wish) => <Sent text={wish} />}</For>
       <Show
         when={props.group.change}
-        fallback={<p class="text-sm">{t("themes.direct.noChange")}</p>}
+        fallback={
+          <p class="text-sm">
+            {t(
+              props.group.stage === "asToday" ? "themes.direct.asToday" : "themes.direct.noChange",
+            )}
+          </p>
+        }
       >
         {(change) => (
           <>
@@ -331,6 +341,7 @@ export function DirectMessage(props: {
                     category="tertiary"
                     size="small"
                     loading={props.starting}
+                    disabled={props.off}
                     onClick={() => start()()}
                   >
                     {t("themes.direct.full")}

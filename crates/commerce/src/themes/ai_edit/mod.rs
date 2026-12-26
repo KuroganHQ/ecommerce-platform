@@ -184,8 +184,8 @@ pub struct RunSummary {
     pub continues_run_id: Option<Uuid>,
     /// The first run of the chain (its own id for a run that continues none).
     pub chain_id: Uuid,
-    /// File names of the reference pictures.
-    pub pictures: Vec<String>,
+    /// The reference pictures. A wish can be sent again with them until they expire.
+    pub pictures: Vec<RequestPicture>,
     /// The latest checked revision (the one accept makes publishable).
     pub revision_id: Option<Uuid>,
     pub revision_number: Option<i32>,
@@ -278,7 +278,7 @@ fn row(r: &sqlx::postgres::PgRow) -> Result<Row, sqlx::Error> {
             base_revision_id: r.try_get("base_revision_id")?,
             continues_run_id: r.try_get("continues_run_id")?,
             chain_id: r.try_get("chain_id")?,
-            pictures: chain::names(&pictures),
+            pictures: serde_json::from_value(pictures.clone()).unwrap_or_default(),
             revision_id: r.try_get("revision_id")?,
             revision_number: r.try_get("revision_number")?,
             model: r.try_get("model")?,
@@ -759,8 +759,8 @@ pub async fn run(
         task.push_str(FOR_TEST);
         data["test_goal"] = json!(goal.for_model());
     }
-    let references: Vec<String> = serde_json::from_value::<Vec<RequestPicture>>(r.pictures)
-        .unwrap_or_default()
+    let chosen = &r.summary.pictures;
+    let references: Vec<String> = chosen
         .iter()
         .map(|p| pictures::key(tenant, p.id).to_string())
         .collect();
@@ -768,7 +768,7 @@ pub async fn run(
         json!(platform::ai::user_content(&task, &data))
     } else {
         task.push_str(REFERENCES);
-        data["pictures"] = json!(r.summary.pictures);
+        data["pictures"] = chosen.iter().map(|p| p.name.as_str()).collect();
         let text = platform::ai::user_content(&task, &data);
         std::iter::once(json!({ "type": "text", "text": text }))
             .chain(references.iter().map(|key| platform::ai::picture_ref(key)))

@@ -184,7 +184,11 @@ test("phone and computer switch by keyboard without loading the page again", asy
 });
 
 const chained = (): Partial<Shop> => ({
-  runs: [run(3, { continues_run_id: id("b", 1), pictures: ["shop.png"] }), run(2), run(1)],
+  runs: [
+    run(3, { continues_run_id: id("b", 1), pictures: [{ id: id("c", 9), name: "shop.png" }] }),
+    run(2),
+    run(1),
+  ],
   versions: [version(14), version(13), version(12), live()],
 });
 
@@ -292,6 +296,140 @@ for (const [error, says, next] of [
   });
 }
 
+const failed = (n: number, error: string, more: Record<string, unknown> = {}) =>
+  run(n, { status: "failed", error, ...more });
+
+for (const [error, button, sends] of [
+  ["repair_limit: axe", "Let AI repair it", { prompt: "Repair what did not pass the checks." }],
+  [
+    "ai_unavailable: 529",
+    "Try again",
+    { prompt: "Wish 1", pictures: [{ id: id("c", 9), name: "shop.png" }] },
+  ],
+] as const) {
+  test(`the step under an earlier wish is for that wish: ${button}`, async ({ page }) => {
+    const pictures = [{ id: id("c", 9), name: "shop.png" }];
+    const shop = await openChat(page, {
+      runs: [run(2), failed(1, error, { pictures })],
+      versions: [version(13), version(12, { status: "failed" }), live()],
+    });
+    await expect(shown(page).getByRole("heading")).toHaveText("Verzia 13");
+    const box = chat(page).getByRole("textbox", { name: "Your wish" });
+    await box.fill("Half a wish");
+    await chat(page)
+      .getByRole("article", { name: "Wish 1" })
+      .getByRole("button", { name: button })
+      .click();
+    await expect
+      .poll(() => shop.bodies["POST /themes/ai-runs"])
+      .toEqual({ ...sends, continues_run_id: id("b", 1) });
+    await expect(box, "a half-written wish stays").toHaveValue("Half a wish");
+  });
+}
+
+test("a picture that expired is asked for again", async ({ page }) => {
+  const pictures = [{ id: id("c", 9), name: "shop.png" }];
+  await openChat(page, {
+    runs: [failed(1, "ai_unavailable: 529", { pictures })],
+    versions: [version(12), live()],
+    refuse: { "POST /themes/ai-runs": { status: 422, code: "ai_picture_missing" } },
+  });
+  await chat(page).getByRole("button", { name: "Try again" }).click();
+  await expect(chat(page).getByRole("alert").last()).toHaveText(/no longer stored/);
+  await expect(chat(page).getByRole("textbox", { name: "Your wish" })).toHaveValue("Wish 1");
+  await expect(chat(page).getByRole("button", { name: "Remove shop.png" })).toBeVisible();
+});
+
+test("a wish after a published edit starts from the live shop without its insight", async ({
+  page,
+}) => {
+  const shop = await openChat(page, {
+    runs: [run(1, { insight_id: id("c", 3) })],
+    versions: [version(12), live()],
+  });
+  await chat(page).getByRole("button", { name: "Put it in the shop" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Put it in the shop" }).click();
+  await expect(chat(page).getByRole("button", { name: "Take it back" })).toBeVisible();
+  shop.next = () =>
+    run(2, {
+      status: "running",
+      chain_id: id("b", 2),
+      continues_run_id: null,
+      revision_id: null,
+      revision_number: null,
+    });
+  await chat(page).getByRole("textbox", { name: "Your wish" }).fill("Larger photos");
+  await page.keyboard.press("Enter");
+  await expect(chat(page).getByRole("button", { name: "Stop" })).toBeVisible();
+  expect(shop.bodies["POST /themes/ai-runs"]).toEqual({ prompt: "Larger photos" });
+  await expect(chat(page).getByRole("article"), "what was said stays").toHaveCount(2);
+});
+
+test("a new conversation leads to the edit that still runs", async ({ page }) => {
+  await openChat(page, { runs: [working()] });
+  await chat(page).getByRole("button", { name: "New conversation" }).click();
+  await expect(chat(page).getByRole("button", { name: "Stop" })).toHaveCount(0);
+  await chat(page).getByRole("button", { name: "Show what AI is working on" }).click();
+  await expect(chat(page).getByRole("button", { name: "Stop" })).toBeVisible();
+});
+
+test("the allowance is counted again when an edit ends", async ({ page }) => {
+  const shop = await openChat(page, { runs: [working()], steps: [wrote] });
+  await expect(chat(page).getByText(/62\s?% of this month/)).toBeVisible();
+  shop.used = 1_000_000;
+  set(shop, { status: "succeeded", revision_id: id("a", 12) }, version(12));
+  await expect(chat(page).getByText(/50\s?% of this month/)).toBeVisible();
+});
+
+const PAGES = [{ path: "/p/x", kind: "product", lcp_ms: 1720, missed_lcp_target_ms: 1500 }];
+const slowReport = (failures: string[]) => ({
+  failures,
+  steps: [{ name: "budget", status: failures.length ? "failed" : "passed", pages: PAGES }],
+});
+for (const [status, says] of [
+  ["succeeded", /^Checked on a phone and a computer: readable, and a purchase works\.$/],
+  ["failed", /did not pass the checks/],
+] as const) {
+  test(`a slow page is named and never called fast: ${status}`, async ({ page }) => {
+    const report = slowReport(status === "failed" ? ["product: TBT 900 ms"] : []);
+    const error = status === "failed" ? "repair_limit: tbt" : null;
+    await openChat(page, {
+      runs: [run(1, { status, error })],
+      versions: [version(12, { status: status === "failed" ? "failed" : "ready" }), live()],
+      report,
+    });
+    await expect(chat(page).getByText(says)).toBeVisible();
+    await expect(chat(page).getByText(SLOW.en)).toBeVisible();
+    await expect(chat(page).getByText(/\bfast\b/)).toHaveCount(0);
+  });
+}
+
+test("on a phone the preview keeps its page, and a refused publication is said there", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const publish = `POST /themes/revisions/${id("a", 12)}/publish`;
+  const shop = await openChat(page, {
+    runs: [run(1)],
+    versions: [version(12), live()],
+    refuse: { [publish]: { status: 403, code: "fresh_login_required" } },
+  });
+  const tab = (name: string) => page.getByText(name, { exact: true }).first().click();
+  await tab("Preview");
+  await shown(page).getByRole("link", { name: "Tašky" }).click();
+  await expect(shown(page).locator("[data-path]")).toHaveText("/c/bags");
+  await tab("Conversation");
+  await expect(stage(page)).toBeHidden();
+  await tab("Preview");
+  await expect(shown(page).locator("[data-path]")).toHaveText("/c/bags");
+  expect(shop.loads, "it was not loaded again").toEqual(["12 /", "12 /c/bags"]);
+
+  await stage(page).getByRole("button", { name: "Put it in the shop" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Put it in the shop" }).click();
+  await expect(stage(page).getByRole("alert").first()).toBeInViewport();
+  await expectAccessible(page, "a refused publication on a phone");
+});
+
 test("a stopped change stays out of the shop", async ({ page }) => {
   await openChat(page, {
     runs: [run(1, { status: "running" })],
@@ -320,9 +458,11 @@ const PUT = { en: "Put it in the shop", cs: "Dát do obchodu", sk: "Dať do obch
 for (const locale of LOCALES) {
   test(`on a phone the preview is one tap away (${locale})`, async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
-    const pages = [{ path: "/p/x", kind: "product", lcp_ms: 1720, missed_lcp_target_ms: 1500 }];
-    const report = { failures: [], steps: [{ name: "budget", status: "passed", pages }] };
-    await openChat(page, { ...chained(), report, summary: "- One.\n- Two." }, { locale });
+    await openChat(
+      page,
+      { ...chained(), report: slowReport([]), summary: "- One.\n- Two." },
+      { locale },
+    );
     const names = NAMES[locale];
     await expect(chat(page, locale).getByText(SLOW[locale]).first()).toBeVisible();
     await expect(chat(page, locale).getByRole("button", { name: PUT[locale] })).toBeInViewport();
