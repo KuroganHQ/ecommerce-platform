@@ -6,13 +6,12 @@ import type { Message } from "../lib/experiments.ts";
 import { DraftError } from "../lib/product-form.ts";
 import { SignedOutError } from "../lib/session.ts";
 import type { Dictionary } from "./en.ts";
+import { flatTexts, type TextKey } from "./flat.ts";
 import { LOCALES, type Locale, locale, setLocale as storeLocale } from "./locale.ts";
 import { pluralForm } from "./plural.ts";
 
+export type { TextKey } from "./flat.ts";
 export { LOCALES, type Locale, locale } from "./locale.ts";
-
-type Flat = i18n.Flatten<Dictionary>;
-export type TextKey = { [K in keyof Flat]: Flat[K] extends string ? K : never }[keyof Flat];
 
 export type PluralKey = { [K in TextKey]: K extends `${infer P}.few` ? P : never }[TextKey];
 
@@ -27,7 +26,7 @@ const { flat, dateFmt } = createRoot(() => {
     document.documentElement.lang = locale();
   });
   return {
-    flat: createMemo(() => i18n.flatten(dictionary())),
+    flat: createMemo(() => flatTexts(dictionary())),
     dateFmt: createMemo(
       () => new Intl.DateTimeFormat(locale(), { dateStyle: "medium", timeStyle: "short" }),
     ),

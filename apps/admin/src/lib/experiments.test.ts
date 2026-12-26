@@ -2,6 +2,7 @@ import * as i18n from "@solid-primitives/i18n";
 import { describe, expect, it } from "vitest";
 import { cs } from "../i18n/cs.ts";
 import { en } from "../i18n/en.ts";
+import { flatTexts } from "../i18n/flat.ts";
 import { sk } from "../i18n/sk.ts";
 import type { Schemas } from "./api.ts";
 import {
@@ -20,7 +21,7 @@ const dictionaries = { cs, sk, en };
 type Locale = keyof typeof dictionaries;
 
 function say(m: (locale: Locale) => Message | undefined, locale: Locale): string {
-  const t = i18n.translator(() => i18n.flatten(dictionaries[locale]), i18n.resolveTemplate);
+  const t = i18n.translator(() => flatTexts(dictionaries[locale]), i18n.resolveTemplate);
   const message = m(locale);
   if (!message) return "";
   const { key, params } = message;
