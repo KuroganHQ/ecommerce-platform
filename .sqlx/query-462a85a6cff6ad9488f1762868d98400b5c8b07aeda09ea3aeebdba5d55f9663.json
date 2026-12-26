@@ -1,0 +1,64 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT m.id, m.name, m.currency, m.price_list_id IS NOT NULL AS \"priced!\",\n                  EXISTS (SELECT FROM products p\n                              JOIN variants v ON v.product_id = p.id\n                              JOIN price_intervals i ON i.variant_id = v.id\n                              LEFT JOIN inventory_levels l ON l.variant_id = v.id\n                          WHERE p.status = 'active' AND i.price_list_id = m.price_list_id\n                            AND i.valid_from <= now()\n                            AND (i.valid_to IS NULL OR i.valid_to > now())\n                            AND (NOT coalesce(l.track, true) OR coalesce(l.allow_backorder, false)\n                                 OR coalesce(l.on_hand - l.reserved, 0) > 0)) AS \"sells!\"\n           FROM markets m ORDER BY m.is_default DESC, m.code",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "markets",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "name",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "markets",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "currency",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "markets",
+            "name": "currency"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "priced!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 4,
+        "name": "sells!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      null,
+      null
+    ]
+  },
+  "hash": "462a85a6cff6ad9488f1762868d98400b5c8b07aeda09ea3aeebdba5d55f9663"
+}

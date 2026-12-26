@@ -1,0 +1,21 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT EXISTS (SELECT FROM theme_active a JOIN theme_revisions r ON r.id = a.revision_id\n                          WHERE r.origin = 'default') AS \"untouched!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "untouched!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "57f31409a813e520966666697482392abc9ee4fa6c3cd44edecc61d2f30e6931"
+}

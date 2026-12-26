@@ -317,15 +317,16 @@ async fn another_shops_rows_never_count(db: PgPool) {
     c.review(&other, "pending", "2026-12-19T00:00:00Z").await;
     testkit::catalog::product(&c.runtime, other.tenant, "GONE", 1).await;
 
+    let mut todo = c.get("/admin/v1/todo").await;
+    todo.as_object_mut().unwrap().remove("first_steps");
     assert_eq!(
-        c.get("/admin/v1/todo").await,
+        todo,
         json!({
             "orders_to_ship": 0, "oldest_order_at": null,
             "payment_exceptions": 0,
             "withdrawals": 0, "next_refund_due_at": null,
             "products_to_restock": 0,
             "reviews": 0, "oldest_review_at": null,
-            "new_shop": true,
         })
     );
     let (status, _, _) = Call::get("/admin/v1/todo")
@@ -334,12 +335,4 @@ async fn another_shops_rows_never_count(db: PgPool) {
         .send(&c.s)
         .await;
     assert_eq!(status, StatusCode::FORBIDDEN);
-}
-
-#[sqlx::test(migrations = "../../migrations")]
-async fn a_shop_is_new_until_it_has_a_product_and_an_order(db: PgPool) {
-    let c = setup(db).await;
-    assert_eq!(c.get("/admin/v1/todo").await["new_shop"], true);
-    c.order(&c.shop, "delivered", "paid").await;
-    assert_eq!(c.get("/admin/v1/todo").await["new_shop"], false);
 }

@@ -168,7 +168,7 @@ impl PayU {
         self.notify_url.is_some()
     }
 
-    fn livemode(&self) -> bool {
+    pub(super) fn livemode(&self) -> bool {
         self.api == "https://secure.payu.com"
     }
 

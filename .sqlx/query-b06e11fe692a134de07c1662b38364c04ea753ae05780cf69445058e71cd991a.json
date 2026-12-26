@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT NOT EXISTS (\n               SELECT FROM unnest($1::text[]) AS m (page)\n               WHERE NOT EXISTS (\n                   SELECT FROM pages p WHERE p.legal_type = split_part(m.page, ':', 1))\n           ) AS \"all!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "all!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "TextArray"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "b06e11fe692a134de07c1662b38364c04ea753ae05780cf69445058e71cd991a"
+}

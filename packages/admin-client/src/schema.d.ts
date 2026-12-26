@@ -4187,7 +4187,8 @@ export interface paths {
         /**
          * How many orders, payments, withdrawals, products to restock and reviews wait for staff. Each count uses the
          *     condition of the list its field names; the payment exceptions show at most 100 bank
-         *     transactions and 100 orders and the withdrawals at most 200, the counts have no limit.
+         *     transactions and 100 orders and the withdrawals at most 200, the counts have no limit. A shop
+         *     without a real order also gets its first steps.
          */
         get: operations["get_todo"];
         put?: never;
@@ -8948,6 +8949,17 @@ export interface components {
             field: string;
             locale: string;
         };
+        FirstStep: {
+            gap?: components["schemas"]["StepGap"] | null;
+            kind: components["schemas"]["StepKind"];
+            market?: components["schemas"]["StepMarket"] | null;
+            need: components["schemas"]["StepNeed"];
+            /**
+             * Format: uuid
+             * @description The product the gap is about.
+             */
+            product_id?: string | null;
+        };
         FlowClock: {
             /** Format: date-time */
             now: string;
@@ -13064,6 +13076,23 @@ export interface components {
              */
             status: string;
         };
+        /**
+         * @description The first thing a step still lacks.
+         * @enum {string}
+         */
+        StepGap: "price_list" | "product" | "product_draft" | "product_not_for_sale" | "manufacturer" | "payment" | "payment_test_only" | "cash_without_delivery" | "delivery" | "carrier_off" | "company" | "tax" | "legal_pages" | "legal_pages_draft" | "logo" | "look" | "domain" | "domain_waiting" | "test_order";
+        /** @enum {string} */
+        StepKind: "product" | "payment" | "delivery" | "company" | "legal_pages" | "brand" | "domain" | "test_order";
+        StepMarket: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+        };
+        /**
+         * @description Who asks for a step.
+         * @enum {string}
+         */
+        StepNeed: "checkout" | "law" | "recommended";
         /** @enum {string} */
         StockFilter: "out" | "low" | "enough";
         /** @enum {string} */
@@ -13356,8 +13385,8 @@ export interface components {
             name: string;
         };
         Todo: {
-            /** @description The shop has no product or no order yet. */
-            new_shop: boolean;
+            /** @description What the shop still needs before its first order. Empty once it has a real order. */
+            first_steps: components["schemas"]["FirstStep"][];
             /**
              * Format: date-time
              * @description The soonest refund deadline of those withdrawals money is still owed for.

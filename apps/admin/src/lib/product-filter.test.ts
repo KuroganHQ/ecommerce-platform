@@ -101,7 +101,7 @@ test("Home opens the products that run low as their own view", () => {
     withdrawals: 0,
     products_to_restock: 4,
     reviews: 0,
-    new_shop: false,
+    first_steps: [],
   };
   expect(todoRows(todo, access).map((row) => shown(row.href))).toEqual(["low"]);
 });

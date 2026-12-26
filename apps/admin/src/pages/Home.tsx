@@ -12,7 +12,8 @@ import { A, Navigate, useSearchParams } from "@solidjs/router";
 import { createQuery } from "@tanstack/solid-query";
 import { createMemo, createSignal, For, type JSX, Match, Show, Switch } from "solid-js";
 import { ColumnChart } from "../components/ColumnChart.tsx";
-import { NextSteps } from "../components/NextSteps.tsx";
+import { FirstSteps } from "../components/home/FirstSteps.tsx";
+import { TurnBlock } from "../components/home/TurnBlock.tsx";
 import { lateText } from "../components/order/shared.tsx";
 import { ProductThumb } from "../components/ProductThumb.tsx";
 import { errorMessage, formatDay, locale, plural, t } from "../i18n/index.ts";
@@ -27,9 +28,10 @@ import {
   salesMeasures,
 } from "../lib/analytics.ts";
 import { api, type Schemas, tenantHeader, unwrap } from "../lib/api.ts";
+import { plan } from "../lib/first-steps.ts";
 import { tenantKey, useMembership } from "../lib/me.ts";
 import { formatMoney } from "../lib/money.ts";
-import { useTodo } from "../lib/queries.ts";
+import { useMarkets, useTodo } from "../lib/queries.ts";
 import { greeting, type TodoRow, todoRows } from "../lib/todo.ts";
 
 const num = (n: number) => formatNumber(n, locale());
@@ -56,6 +58,7 @@ export default function Home() {
 function Today() {
   const { access } = useMembership();
   const todo = useTodo({ refetchOnMount: "always" });
+  const markets = useMarkets();
   const range = presetRange(30);
   const report = createQuery(() => ({
     queryKey: tenantKey("analytics", range.from, range.to, ""),
@@ -68,12 +71,16 @@ function Today() {
     refetchOnMount: "always",
   }));
   const rows = () => (todo.data ? todoRows(todo.data, access()) : []);
-  const newShop = () => !todo.isError && todo.data?.new_shop === true;
+  const firstSteps = () => {
+    const steps = todo.isError ? undefined : todo.data?.first_steps;
+    return steps?.length ? plan(steps, access(), markets.data?.shop_url) : undefined;
+  };
   const greet = () => {
     if (todo.isError || !todo.data) return t("home.greet");
+    if (firstSteps()?.canSell === false) return t("firstSteps.greet");
     const waits = greeting(rows());
     if (waits) return plural(waits.text, waits.count);
-    return t(newShop() ? "home.greet" : "home.greetNothing");
+    return t(firstSteps() ? "home.greet" : "home.greetNothing");
   };
 
   return (
@@ -84,8 +91,9 @@ function Today() {
         <p class="text-sm text-muted-foreground">{dateToday()}</p>
       </header>
       <div class="flex flex-col gap-5">
-        <Show when={!newShop() || rows().length > 0}>
-          <Todo waits={!todo.isError && rows().length > 0}>
+        <Show when={firstSteps()}>{(steps) => <FirstSteps plan={steps()} />}</Show>
+        <Show when={!firstSteps() || rows().length > 0}>
+          <TurnBlock id="todo" title={t("home.todo")} waits={!todo.isError && rows().length > 0}>
             <Loaded query={todo} skeleton={<TodoSkeleton />}>
               {() => (
                 <Show when={rows().length > 0} fallback={<Nothing />}>
@@ -101,44 +109,11 @@ function Today() {
                 </Show>
               )}
             </Loaded>
-          </Todo>
-        </Show>
-        <Show when={newShop()}>
-          <NextSteps />
+          </TurnBlock>
         </Show>
         <Sales query={report} />
       </div>
     </>
-  );
-}
-
-function Todo(props: { waits: boolean; children: JSX.Element }) {
-  return (
-    <section
-      aria-labelledby="todo"
-      class="min-w-0"
-      classList={{
-        "rounded-[1.125rem] bg-turn p-1.5": props.waits,
-        "overflow-hidden rounded-lg border border-border bg-background": !props.waits,
-      }}
-    >
-      <h2
-        id="todo"
-        class="text-base font-bold"
-        classList={{
-          "px-3.5 pt-2 pb-3 text-turn-foreground": props.waits,
-          "px-4 pt-4 pb-1 text-heading sm:px-5": !props.waits,
-        }}
-      >
-        {t("home.todo")}
-      </h2>
-      <div
-        class="has-[>[role=alert]]:p-4"
-        classList={{ "overflow-hidden rounded-lg bg-background": props.waits }}
-      >
-        {props.children}
-      </div>
-    </section>
   );
 }
 

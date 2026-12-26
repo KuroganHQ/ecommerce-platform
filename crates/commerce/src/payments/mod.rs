@@ -226,6 +226,19 @@ impl Payments {
             }
         }
     }
+
+    pub fn is_test(&self, kind: MethodKind) -> bool {
+        match kind {
+            MethodKind::Fake => true,
+            MethodKind::Cod | MethodKind::BankTransfer => false,
+            MethodKind::Stripe => self.stripe.as_ref().is_some_and(|s| !s.livemode()),
+            MethodKind::Payu => self.payu.as_ref().is_some_and(|p| !p.livemode()),
+            MethodKind::Tatrapay => self.tatrapay.as_ref().is_some_and(|b| !b.livemode()),
+            MethodKind::Paypal => self.paypal.as_ref().is_some_and(|p| !p.livemode()),
+            MethodKind::Besteron => self.besteron.as_ref().is_some_and(|b| !b.livemode()),
+            MethodKind::Gopay => self.gopay.as_ref().is_some_and(|g| !g.livemode()),
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -1781,6 +1794,35 @@ mod tests {
         for junk in ["", "t=1", "v1=00", "t=x,v1=zz"] {
             assert!(g.verify(junk, body, now).is_err(), "{junk}");
         }
+    }
+
+    #[test]
+    fn only_methods_that_move_real_money_are_not_a_test() {
+        let with_stripe = |mode| Payments {
+            stripe: Some(stripe::Stripe::new(
+                &platform::config::StripeConfig {
+                    mode,
+                    api_url: "https://api.stripe.com".parse().unwrap(),
+                    secret_key: "sk".into(),
+                    publishable_key: None,
+                    webhook_secret: "whsec".into(),
+                },
+                reqwest::Client::new(),
+            )),
+            ..Payments::default()
+        };
+        use platform::config::StripeMode::{Live, Simulator, Test};
+        assert!(!with_stripe(Live).is_test(MethodKind::Stripe));
+        assert!(with_stripe(Test).is_test(MethodKind::Stripe));
+        assert!(with_stripe(Simulator).is_test(MethodKind::Stripe));
+        let none = Payments::default();
+        assert!(none.is_test(MethodKind::Fake));
+        assert!(!none.is_test(MethodKind::Cod));
+        assert!(!none.is_test(MethodKind::BankTransfer));
+        assert!(
+            !none.is_test(MethodKind::Payu),
+            "an order paid before the provider was switched off stays real"
+        );
     }
 
     #[test]

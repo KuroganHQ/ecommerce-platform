@@ -12,6 +12,7 @@ import {
 import { A } from "@solidjs/router";
 import { createMutation, createQuery, useQueryClient } from "@tanstack/solid-query";
 import { createEffect, createSignal, For, Show } from "solid-js";
+import { useHashTarget } from "../components/order/shared.tsx";
 import { PageHeader, QueryState } from "../components/Page.tsx";
 import { languageInText, languageName, t } from "../i18n/index.ts";
 import { api, type Schemas, tenantHeader, unwrap } from "../lib/api.ts";
@@ -53,6 +54,7 @@ export default function ContentLegal() {
       unwrap(api.GET("/admin/v1/legal-entity", { params: { header: tenantHeader() } })),
   }));
   const pages = useContentPages();
+  useHashTarget(() => report.data && entity.data, "start");
   const [draft, setDraft] = createSignal<Schemas["LegalEntity"]>({
     company_name: "",
     company_id: "",

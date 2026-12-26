@@ -216,6 +216,13 @@ content is narrower than the window: page columns use container variants (`@4xl:
 renders in `main#main`, at most 82.5rem wide, and the container. e2e specs reach a page with `openPage` in
 `e2e/admin/support.ts`, which opens its section first.
 
+A shop without a real order starts Home with its first steps. The server decides them
+(`crates/commerce/src/first_steps.rs`, inside `GET /admin/v1/todo`): each step has a `need` (checkout, law or
+recommended) and its first `gap`, computed from the rules the checkout and the legal check use, never from a stored
+tick. `lib/first-steps.ts` holds who may do a step and where each gap is closed; `firstSteps.why` and `firstSteps.do`
+hold its sentence and its button. A new gap is one variant, one place and two texts. The steps are yellow while a
+required one waits for this person; the recommended ones never are. An order paid with a test method does not end them.
+
 Home (`pages/Home.tsx`) greets with what waits. Its `h1` stays "Home" for screen readers, because the
 greeting changes while the page loads. Money is never added up across currencies.
 
