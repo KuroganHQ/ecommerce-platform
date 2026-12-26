@@ -98,8 +98,9 @@ Known limits:
 - Two AI edits that name their check file the same, one made before a switch and one after it, share it:
   the later file wins on the way back.
 
-The AI editor sees only the variants in use: the file list leaves out the others, the gallery's pictures
-and the two files in `src/theme/`, which it cannot write.
+The AI editor sees only the variants in use: the file list leaves out the others, the gallery's pictures,
+the font licences and the two files in `src/theme/`, which it cannot write. The list goes along with every call,
+so each file a new theme adds costs tokens in every edit (`the_same_work_costs_fewer_tokens_than_before`).
 
 ## 3. The ten presets
 
