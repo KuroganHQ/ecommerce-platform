@@ -182,10 +182,10 @@ async fn an_empty_shop_is_led_step_by_step_until_it_can_sell(db: PgPool) {
     c.offer(cz, "fake").await;
     assert_eq!(c.gap("payment").await, "payment_test_only");
     c.offer(cz, "cod").await;
-    assert_eq!(c.gap("payment").await, "cash_without_delivery");
+    assert_eq!(c.gap("payment").await, Value::Null);
+    assert_eq!(c.gap("delivery").await, "delivery");
     let parcel = c.deliver(cz, "ppl", true).await;
     assert_eq!(c.gap("delivery").await, "carrier_off");
-    assert_eq!(c.gap("payment").await, "cash_without_delivery");
     c.sql(
         "INSERT INTO enabled_carriers (tenant_id, carrier)
          SELECT tenant_id, carrier FROM shipping_methods WHERE id = $1",
@@ -202,7 +202,11 @@ async fn an_empty_shop_is_led_step_by_step_until_it_can_sell(db: PgPool) {
     };
     carries(99).await;
     assert_eq!(c.gap("delivery").await, "delivery_too_heavy");
-    assert_eq!(c.gap("payment").await, "cash_without_delivery");
+    assert_eq!(
+        c.gap("payment").await,
+        Value::Null,
+        "the weight is to blame, not the cash"
+    );
     carries(100).await;
     assert_eq!(c.gap("delivery").await, Value::Null);
     assert_eq!(c.gap("payment").await, Value::Null);

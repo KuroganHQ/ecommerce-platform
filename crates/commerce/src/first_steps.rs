@@ -308,7 +308,7 @@ async fn market_gaps(
     } else {
         Some(StepGap::CarrierOff)
     };
-    let takes_cash = carry.iter().any(|m| m.cod_allowed);
+    let takes_cash = delivery.is_some() || carry.iter().any(|m| m.cod_allowed);
     let payment = payment_gap(tx, payments, market.id, takes_cash).await?;
     Ok(MarketGaps {
         market,
