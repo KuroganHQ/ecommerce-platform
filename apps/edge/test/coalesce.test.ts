@@ -192,6 +192,22 @@ describe("concurrent misses (SHOP-258)", () => {
     expect(new Set(await texts([cached, ...authorized, ...capability])).size).toBe(1 + 2 * BURST);
   });
 
+  test("a render from before a purge does not evict the page rendered after it", async () => {
+    const before = get();
+    await started(1);
+    await purge();
+    const after = get();
+    await started(2);
+    renders[1]?.();
+    const kept = await (await after).text();
+    renders[0]?.();
+    await (await before).text();
+    held = false;
+    const next = await get();
+    expect(next.headers.get("x-edge-cache")).toBe("HIT");
+    expect(await next.text()).toBe(kept);
+  });
+
   test("a purge during the render: later requests get a new page, which is the one kept", async () => {
     const before = get();
     await started(1);
