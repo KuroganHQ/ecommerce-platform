@@ -27,7 +27,7 @@ const List = large ? "div" : "nav";
                 {c.image && <img {...imageAttrs(c.image, { sizes: !large ? TILE_SIZES : i === 2 ? PROMO_LAST_SIZES : PROMO_SIZES, width: 480, priority: large && holdsLargestImage && i === 0 })} class="size-full object-cover transition-transform duration-700 group-hover:scale-[1.03]" />}
                 <span class:list={["absolute bottom-0 left-0 flex max-w-full items-center gap-3 rounded-tr-lg bg-card", large ? "px-5 py-4" : "px-3 py-2.5 md:px-4"]}>
                   <span class="grid min-w-0">
-                    <span class:list={["font-display leading-tight group-hover:underline", large ? "text-2xl md:text-[1.75rem]" : "text-base md:text-xl"]}>{c.label}</span>
+                    <span class:list={["font-display leading-tight [text-transform:var(--heading-case,none)] group-hover:underline", large ? "text-2xl md:text-[1.75rem]" : "text-base md:text-xl"]}>{c.label}</span>
                     {large && i === 0 && count ? <span class="mt-0.5 text-[0.9375rem] text-muted-foreground">{tn("listing.count", count)}</span> : null}
                   </span>
                   <Icon name="arrowRight" class={large ? "size-5" : "size-4"} />

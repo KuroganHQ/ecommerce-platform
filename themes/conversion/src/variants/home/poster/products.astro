@@ -24,7 +24,7 @@ const headingId = `${section.id}-title`;
       <ul class="grid grid-cols-2 gap-x-3 gap-y-8 md:grid-cols-4 md:gap-x-4 md:gap-y-10">
         {products.map((p, i) => (
           <li class="flex first:col-span-2 first:row-span-2">
-            <ProductCard product={p} shop={shop} sizes={i === 0 ? SPOTLIGHT_SIZES : SPOTLIGHT_CARD_SIZES} wide={i === 0} eager={holdsLargestImage && i === 0} priority={holdsLargestImage && i === 0} />
+            <ProductCard product={p} shop={shop} sizes={i === 0 ? SPOTLIGHT_SIZES : SPOTLIGHT_CARD_SIZES} wide={i === 0} photoRail={i === 0} eager={holdsLargestImage && i === 0} priority={holdsLargestImage && i === 0} />
           </li>
         ))}
       </ul>

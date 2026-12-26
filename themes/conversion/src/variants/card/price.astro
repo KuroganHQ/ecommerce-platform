@@ -12,9 +12,9 @@ const href = productHref(shop, p.slug);
 const { reduced, before } = reduction(p);
 ---
 
-<article class="group relative flex w-full flex-col">
+<article class="group relative flex w-full flex-col rounded-lg bg-[var(--card-ground,transparent)]">
   <CardPhotos {...Astro.props} class="aspect-[var(--card-ratio,0.8)]" />
-  <div class="flex flex-1 flex-col gap-1 pt-3">
+  <div class="flex flex-1 flex-col gap-1 px-[var(--card-pad,0)] pt-3 pb-[var(--card-pad,0)] md:px-[var(--card-pad-wide,var(--card-pad,0))]">
     <h3 class="text-[0.9375rem] leading-snug font-medium text-pretty md:text-base">
       <a href={href} class="outline-none after:absolute after:inset-0 after:rounded-lg focus-visible:after:outline-2 focus-visible:after:outline-offset-2 focus-visible:after:outline-identity">{p.name}</a>
     </h3>

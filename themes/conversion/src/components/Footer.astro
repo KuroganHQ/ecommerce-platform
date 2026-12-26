@@ -112,7 +112,7 @@ const link =
               <h2 id="footer-payments" class="sr-only">{t("footer.payments")}</h2>
               <ul class="flex flex-wrap gap-2" aria-labelledby="footer-payments">
                 {payments.map((p) => (
-                  <li class="flex h-8 items-center gap-1.5 rounded-full bg-card px-3 text-xs font-semibold text-foreground">
+                  <li class="flex h-8 items-center gap-1.5 rounded-[var(--badge-radius,9999px)] bg-card px-3 text-xs font-semibold text-foreground">
                     <Icon name={PAYMENT_ICON[p.kind]} class="size-4" />
                     {p.label}
                   </li>
@@ -127,7 +127,7 @@ const link =
               <h2 id="footer-delivery" class="sr-only">{t("footer.delivery")}</h2>
               <ul class="flex flex-wrap gap-2" aria-labelledby="footer-delivery">
                 {carriers.map((c) => (
-                  <li class="flex h-8 items-center gap-1.5 rounded-full bg-card px-3 text-xs font-semibold text-foreground">
+                  <li class="flex h-8 items-center gap-1.5 rounded-[var(--badge-radius,9999px)] bg-card px-3 text-xs font-semibold text-foreground">
                     <Icon name={CARRIER_ICON[c.carrier]} class="size-4" />
                     {c.label}
                   </li>

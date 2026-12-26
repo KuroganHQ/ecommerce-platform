@@ -67,7 +67,14 @@ const PAIRS: &[(f64, &str, &[&str])] = &[
     (
         WCAG_TEXT,
         "identity-ink",
-        &["background", "card", "muted", "identity-wash"],
+        &[
+            "background",
+            "card",
+            "muted",
+            "identity-wash",
+            "sale-wash",
+            "guarantee-wash",
+        ],
     ),
     (
         WCAG_TEXT,
