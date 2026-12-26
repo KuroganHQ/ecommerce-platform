@@ -1,3 +1,5 @@
+import type { CheckoutView } from "@platform/storefront-sdk/types";
+
 const REASONS: ReadonlySet<string> = new Set([
   "coupon_not_found",
   "coupon_expired",
@@ -13,3 +15,17 @@ export function couponProblem(code: string | null): string | null {
   if (!code?.startsWith("coupon_")) return null;
   return REASONS.has(code) ? `checkout.${code}` : "checkout.coupon_invalid";
 }
+
+export interface Refusal {
+  readonly code: string;
+  readonly problem: string;
+}
+
+export const refusalOf = (typed: string, refusal: Refusal | null): string =>
+  refusal?.code === typed.trim() ? refusal.problem : "";
+
+export const waitsForApply = (
+  typed: string,
+  refusal: Refusal | null,
+  coupon: CheckoutView["cart"]["coupon"],
+): boolean => !coupon && typed.trim() !== "" && !refusalOf(typed, refusal);

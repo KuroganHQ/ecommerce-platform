@@ -1,27 +1,8 @@
 import { t } from "@platform/storefront-sdk/format";
 import type { CheckoutView } from "@platform/storefront-sdk/types";
-import { createSignal, onMount, Show } from "solid-js";
+import { createSignal, Show } from "solid-js";
 import { couponProblem } from "../lib/coupon";
 import { Button, TextField } from "../ui.tsx";
-
-const STORAGE = "checkout:coupon";
-
-export const keepTypedCode = (code: string) => {
-  try {
-    if (code) sessionStorage.setItem(STORAGE, code);
-    else sessionStorage.removeItem(STORAGE);
-  } catch {
-    return;
-  }
-};
-
-const typedCode = () => {
-  try {
-    return sessionStorage.getItem(STORAGE) ?? "";
-  } catch {
-    return "";
-  }
-};
 
 export default function DiscountCode(props: {
   m: Record<string, string>;
@@ -36,12 +17,6 @@ export default function DiscountCode(props: {
   const [open, setOpen] = createSignal(Boolean(props.coupon));
   let field: HTMLInputElement | undefined;
   let removeButton: HTMLButtonElement | undefined;
-  onMount(() => {
-    const code = props.coupon ? "" : typedCode();
-    if (!code) return;
-    props.onType(code);
-    setOpen(true);
-  });
   const reason = () => couponProblem(props.coupon?.reason ?? null);
 
   async function apply() {

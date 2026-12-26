@@ -20,7 +20,7 @@ import {
   vatNote,
 } from "../lib/checkout-steps";
 import { call } from "../lib/client";
-import { couponProblem } from "../lib/coupon";
+import { couponProblem, type Refusal, refusalOf, waitsForApply } from "../lib/coupon";
 import { loadPacketa, toPickupPoint } from "../lib/packeta";
 import {
   forgetPlacement,
@@ -31,7 +31,7 @@ import {
 } from "../lib/placement";
 import { Button, Checkbox, headingClass, SelectField, sectionClass, TextField } from "../ui.tsx";
 import DetailsSummary from "./DetailsSummary";
-import DiscountCode, { keepTypedCode } from "./DiscountCode";
+import DiscountCode from "./DiscountCode";
 import HydratedControls from "./HydratedControls";
 import PointList from "./PointList";
 
@@ -155,7 +155,7 @@ export default function CheckoutForm(
   const [reviews, setReviews] = createSignal(choices?.reviewInvites ?? false);
   const [note, setNote] = createSignal(choices?.notes ?? "");
   const [code, setCode] = createSignal("");
-  const [codeProblem, setCodeProblem] = createSignal("");
+  const [codeRefusal, setCodeRefusal] = createSignal<Refusal | null>(null);
   /** A pickup-point method the customer chose but has no point for yet. */
   const [pendingPickup, setPendingPickup] = createSignal<string | null>(null);
   const [changingPoint, setChangingPoint] = createSignal(refusal === "pickup_point_gone");
@@ -270,19 +270,14 @@ export default function CheckoutForm(
     await put("payment", { method: kind });
   }
 
-  function typeCode(typed: string) {
-    setCode(typed);
-    setCodeProblem("");
-    keepTypedCode(typed.trim());
-  }
-
   async function changeCode(next: string | null) {
     const removed = view().cart.coupon?.code ?? "";
     setNotice("");
-    setCodeProblem("");
-    if (!(await put("coupon", { code: next }, next === null ? setError : setCodeProblem)))
-      return false;
-    typeCode("");
+    setCodeRefusal(null);
+    const refuse = (problem: string) =>
+      next === null ? setError(problem) : setCodeRefusal({ code: next, problem });
+    if (!(await put("coupon", { code: next }, refuse))) return false;
+    setCode("");
     const applied = view().cart.coupon?.code;
     setNotice(
       applied
@@ -344,7 +339,8 @@ export default function CheckoutForm(
     if (pendingPickup() || (selectedMethod()?.needs_pickup_point && !v.pickup_point))
       return t(m, "checkout.pickup_missing");
     if (pointAbroad()) return t(m, "checkout.points_other_country");
-    if (code().trim() && !codeProblem()) return t(m, "checkout.coupon_unapplied");
+    if (waitsForApply(code(), codeRefusal(), v.cart.coupon))
+      return t(m, "checkout.coupon_unapplied");
     if (!terms() || !withdrawal()) return t(m, "checkout.required_legal");
     return null;
   }
@@ -364,7 +360,6 @@ export default function CheckoutForm(
       return setError(problem);
     }
     sent = true;
-    keepTypedCode("");
     setPlacing(true);
   }
 
@@ -406,7 +401,6 @@ export default function CheckoutForm(
       setPlacing(false);
       return setNotice(t(m, "checkout.price_updated"));
     }
-    keepTypedCode("");
     await submit({ key: newKey(), at: Date.now(), body: placement(now) });
   }
 
@@ -887,9 +881,9 @@ export default function CheckoutForm(
             m={m}
             coupon={view().cart.coupon}
             typed={code()}
-            problem={codeProblem()}
+            problem={refusalOf(code(), codeRefusal())}
             busy={saving() || placing()}
-            onType={typeCode}
+            onType={setCode}
             onChange={changeCode}
           />
           <dl class="mt-3 grid gap-1 border-t border-border pt-3 text-sm">
