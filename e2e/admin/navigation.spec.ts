@@ -161,3 +161,21 @@ test("on a phone every page fits, and has the name the menu gives it", async () 
   expect(wide).toEqual({});
   expect(renamed).toEqual({});
 });
+
+for (const locale of ["sk", "cs", "en"])
+  test(`the menu shows every name whole (${locale})`, async () => {
+    const tab = await page.context().newPage();
+    await tab.addInitScript((l) => localStorage.setItem("admin.locale", l), locale);
+    await tab.setViewportSize({ width: 1280, height: 900 });
+    for (const path of ["/themes", "/data/privacy", "/imports", "/content/legal"]) {
+      await tab.goto(path);
+      await expect(tab.locator("html")).toHaveAttribute("lang", locale);
+      const names = tab.locator("aside nav a > span");
+      await expect(names.first()).toBeVisible();
+      const cut = await names.evaluateAll((all) =>
+        all.filter((e) => e.scrollWidth > e.clientWidth + 1).map((e) => e.textContent),
+      );
+      expect(cut, path).toEqual([]);
+    }
+    await tab.close();
+  });

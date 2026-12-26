@@ -37,7 +37,8 @@ export function minorToInput(
 }
 
 export function formatMoney(minor: number, currency: string, locale: string): string {
-  const currencyDisplay = locale.startsWith("en") ? "symbol" : "narrowSymbol";
+  const inWords = currency === "CZK" && !locale.startsWith("en");
+  const currencyDisplay = inWords ? "narrowSymbol" : "symbol";
   return new Intl.NumberFormat(locale, { style: "currency", currency, currencyDisplay }).format(
     minor / 100,
   );
