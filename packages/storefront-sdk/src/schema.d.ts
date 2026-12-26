@@ -3034,6 +3034,7 @@ export interface components {
             carrier: components["schemas"]["Carrier"];
             cod_allowed: boolean;
             cod_fee: components["schemas"]["MoneyView"];
+            delivery?: components["schemas"]["DeliveryEstimate"] | null;
             description?: string | null;
             /** @description The points are searched with `/checkout/pickup-points`. */
             has_point_list: boolean;

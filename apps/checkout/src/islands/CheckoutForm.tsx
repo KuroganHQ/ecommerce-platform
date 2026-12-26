@@ -12,15 +12,18 @@ import {
   type CompanyValues,
   companyInput,
   companyValues,
+  missingFields,
+  numberKeypad,
   phoneProblem,
+  type RequiredField,
   type ReviewChoices,
   regionName,
   reviewFacts,
-  vatLabel,
   vatNote,
 } from "../lib/checkout-steps";
 import { call } from "../lib/client";
 import { couponProblem, type Refusal, refusalOf, waitsForApply } from "../lib/coupon";
+import { deliveryText } from "../lib/delivery";
 import { loadPacketa, toPickupPoint } from "../lib/packeta";
 import {
   forgetPlacement,
@@ -30,10 +33,12 @@ import {
   unknownOutcome,
 } from "../lib/placement";
 import { Button, Checkbox, headingClass, SelectField, sectionClass, TextField } from "../ui.tsx";
+import { BillLines, BillRows } from "./Bill";
 import DetailsSummary from "./DetailsSummary";
 import DiscountCode from "./DiscountCode";
 import HydratedControls from "./HydratedControls";
 import PointList from "./PointList";
+import SummaryBar from "./SummaryBar";
 
 type M = Record<string, string>;
 
@@ -58,8 +63,7 @@ const blank = (country: string): CheckoutAddress => ({
   phone: null,
 });
 
-const complete = (a: CheckoutAddress) =>
-  [a.name, a.street, a.city, a.postal_code].every((v) => v.trim() !== "");
+const complete = (a: CheckoutAddress) => missingFields(a).length === 0;
 
 /** The user-facing text for a problem+json code of the checkout API. */
 export function checkoutProblem(m: M, code: string | null): string {
@@ -345,10 +349,10 @@ export default function CheckoutForm(
     return null;
   }
 
-  function place(e: SubmitEvent) {
+  function place(e: SubmitEvent & { currentTarget: HTMLFormElement }) {
     if (isolated) {
       e.preventDefault();
-      void placeIsolated();
+      void placeIsolated(e.currentTarget);
       return;
     }
     if (sent || saving()) return e.preventDefault();
@@ -363,7 +367,7 @@ export default function CheckoutForm(
     setPlacing(true);
   }
 
-  async function placeIsolated() {
+  async function placeIsolated(form: HTMLFormElement) {
     setTouched(true);
     setError("");
     setNotice("");
@@ -372,7 +376,11 @@ export default function CheckoutForm(
       return submit(pending);
     }
     const problem = unplaceable(view());
-    if (problem) return setError(problem);
+    if (problem) {
+      setError(problem);
+      form.querySelector<HTMLElement>('[aria-invalid="true"]:not(details *)')?.focus();
+      return;
+    }
     setPlacing(true);
     const shown = view().totals.total.formatted;
     const ok =
@@ -426,7 +434,10 @@ export default function CheckoutForm(
   ): JSX.Element => {
     const upd = <K extends keyof CheckoutAddress>(k: K, v: CheckoutAddress[K]) =>
       set({ ...a(), [k]: v });
-    const err = (v: string) => (touched() && !v.trim() ? t(m, "address.invalid") : undefined);
+    const err = (field: RequiredField) =>
+      touched() && missingFields(a()).includes(field)
+        ? t(m, `address.${field}_missing`)
+        : undefined;
     // Plain names and standard tokens: keyword-matching managers (Bitwarden) read name, id,
     // label and autocomplete as one string, so `billing`/`section-*` there turns every field
     // into an address match (city got the street). The separate delivery address carries the
@@ -442,7 +453,7 @@ export default function CheckoutForm(
           required
           value={a().name}
           onChange={(v) => upd("name", v)}
-          error={err(a().name)}
+          error={err("name")}
         />
         <TextField
           class="sm:col-span-2"
@@ -460,16 +471,17 @@ export default function CheckoutForm(
           required
           value={a().street}
           onChange={(v) => upd("street", v)}
-          error={err(a().street)}
+          error={err("street")}
         />
         <TextField
           label={t(m, "address.postal_code")}
           name="postal-code"
           autocomplete={ac("postal-code")}
+          inputMode={numberKeypad(view().ship_to_countries)}
           required
           value={a().postal_code}
           onChange={(v) => upd("postal_code", v)}
-          error={err(a().postal_code)}
+          error={err("postal_code")}
         />
         <TextField
           label={t(m, "address.city")}
@@ -478,7 +490,7 @@ export default function CheckoutForm(
           required
           value={a().city}
           onChange={(v) => upd("city", v)}
-          error={err(a().city)}
+          error={err("city")}
         />
         <SelectField
           class="sm:col-span-2"
@@ -505,6 +517,7 @@ export default function CheckoutForm(
         <input type="hidden" name="version" value={view().cart.version} />
         <input type="hidden" name="total_minor" value={view().totals.total.amount_minor} />
       </Show>
+      <SummaryBar m={m} locale={props.locale} bill={view()} shopUrl={props.shopUrl} />
       <HydratedControls class="grid gap-6 md:grid-cols-[1fr_20rem] md:items-start">
         <div class="grid min-w-0 gap-5">
           <Show
@@ -577,6 +590,7 @@ export default function CheckoutForm(
                   <TextField
                     label={t(m, "checkout.company_registration")}
                     name="company_registration"
+                    inputMode={numberKeypad([billing().country])}
                     required={["CZ", "SK"].includes(billing().country)}
                     value={company().registration}
                     onChange={(registration) => updCompany({ registration })}
@@ -586,6 +600,7 @@ export default function CheckoutForm(
                       label={t(m, "checkout.company_tax")}
                       description={t(m, "checkout.company_tax_hint")}
                       name="company_tax"
+                      inputMode="numeric"
                       required
                       value={company().tax}
                       onChange={(tax) => updCompany({ tax })}
@@ -648,6 +663,9 @@ export default function CheckoutForm(
                               : s.price.formatted}
                         </span>
                       </span>
+                      <Show when={deliveryText(m, props.locale, s)}>
+                        {(dates) => <span class="text-sm">{dates()}</span>}
+                      </Show>
                       <Show when={s.description}>
                         <span class="text-sm text-muted-foreground">{s.description}</span>
                       </Show>
@@ -859,21 +877,7 @@ export default function CheckoutForm(
           <h2 id="co-summary" class={h2}>
             {t(m, "checkout.summary")}
           </h2>
-          <ul class="grid gap-2 text-sm">
-            <For each={view().cart.lines}>
-              {(l) => (
-                <li class="flex justify-between gap-2">
-                  <span>
-                    {l.quantity}× {l.product_name}
-                    <Show when={l.variant_label}>
-                      <span class="text-muted-foreground"> ({l.variant_label})</span>
-                    </Show>
-                  </span>
-                  <span class="tabular-nums">{l.total.formatted}</span>
-                </li>
-              )}
-            </For>
-          </ul>
+          <BillLines bill={view()} />
           <a href={props.shopUrl} class="mt-2 inline-block text-sm text-identity-ink underline">
             {t(m, "checkout.edit_cart")}
           </a>
@@ -887,30 +891,7 @@ export default function CheckoutForm(
             onChange={changeCode}
           />
           <dl class="mt-3 grid gap-1 border-t border-border pt-3 text-sm">
-            <Row label={t(m, "checkout.subtotal")} value={view().totals.subtotal.formatted} />
-            <Show when={view().totals.discount.amount_minor > 0}>
-              <Row
-                class="text-sale"
-                label={`${t(m, "cart.discount")}${view().cart.coupon ? ` (${view().cart.coupon?.code})` : ""}`}
-                value={`−${view().totals.discount.formatted}`}
-              />
-            </Show>
-            <Row label={t(m, "checkout.shipping")} value={view().totals.shipping.formatted} />
-            <Show when={view().totals.payment_fee.amount_minor !== 0}>
-              <Row
-                label={t(m, "checkout.payment_fee")}
-                value={view().totals.payment_fee.formatted}
-              />
-            </Show>
-            <For each={view().totals.vat}>
-              {(r) => (
-                <Row
-                  class="text-muted-foreground"
-                  label={vatLabel(m, view().vat_decision, r.rate)}
-                  value={r.vat.formatted}
-                />
-              )}
-            </For>
+            <BillRows m={m} bill={view()} />
             <div class="mt-1 flex justify-between border-t border-border pt-2 text-base font-bold">
               <dt>{t(m, "cart.total")}</dt>
               <dd class="tabular-nums" data-testid="checkout-total">
@@ -981,13 +962,4 @@ function Fact(props: { label: string; value: string | null }) {
 function pickupMethod(v: CheckoutView, pending: string | null): ShippingOption | undefined {
   const id = pending ?? v.shipping_method_id;
   return v.shipping_methods.find((s) => s.id === id && s.needs_pickup_point);
-}
-
-function Row(props: { label: string; value: string; class?: string }) {
-  return (
-    <div class={`flex justify-between gap-2 ${props.class ?? ""}`}>
-      <dt>{props.label}</dt>
-      <dd class="tabular-nums">{props.value}</dd>
-    </div>
-  );
 }

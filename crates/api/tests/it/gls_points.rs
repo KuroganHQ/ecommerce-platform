@@ -113,6 +113,7 @@ pub(crate) fn method(market_id: Uuid, carrier: Carrier) -> ShippingMethodInput {
         cod_fee_minor: 3900,
         active: true,
         position: 1,
+        delivery_days: None,
         counter_recording_confirmed: false,
     }
 }

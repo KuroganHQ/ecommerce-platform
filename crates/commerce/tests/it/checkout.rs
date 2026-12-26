@@ -73,6 +73,7 @@ async fn methods(runtime: &PgPool, shop: &Shop) -> Methods {
                 cod_fee_minor: if cod { 3900 } else { 0 },
                 active: true,
                 position: 0,
+                delivery_days: None,
                 counter_recording_confirmed: false,
             },
         )
@@ -1438,6 +1439,7 @@ async fn pickup_costs(tx: &mut TenantTx, shop: &Shop, m: &Methods, price_minor: 
         cod_fee_minor: 0,
         active: true,
         position: 0,
+        delivery_days: None,
         counter_recording_confirmed: false,
     };
     shipping::update(tx, ACTOR, m.pickup, &input).await.unwrap();

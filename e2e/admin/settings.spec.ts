@@ -216,10 +216,16 @@ test("shipping prices by weight are entered in kilograms", async () => {
   await dialog.getByRole("button", { name: "Add a weight" }).click();
   await dialog.getByLabel("Up to (kg)").fill("2,5");
   await dialog.getByLabel("Price (CZK)").last().fill("129");
+  await dialog.getByRole("textbox", { name: "Delivery from (working days)" }).fill("1");
+  await dialog.getByRole("textbox", { name: "Delivery to (working days)" }).fill("3");
   await expectAccessible(page, "shipping method form");
   await dialog.getByRole("button", { name: "Save" }).click();
   await expect(dialog).toBeHidden();
   await expect(page.getByRole("row", { name: /Courier/ })).toContainText("Up to 2.5 kg");
+  expect(
+    sql(`SELECT delivery_days_from || '-' || delivery_days_to FROM shipping_methods
+         WHERE tenant_id = '${tenant}'`),
+  ).toBe("1-3");
   expect(sql(`SELECT weight_tiers FROM shipping_methods WHERE tenant_id = '${tenant}'`)).toBe(
     '[{"up_to_g": 2500, "price_minor": 12900}]',
   );

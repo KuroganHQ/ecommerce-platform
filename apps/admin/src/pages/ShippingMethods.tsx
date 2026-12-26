@@ -453,6 +453,21 @@ function MethodDialog(props: { market: Market; target: Target; onClose: () => vo
               onChange={(freeOver) => set({ freeOver })}
             />
           </div>
+          <div class="grid gap-x-4 gap-y-1 sm:grid-cols-2">
+            <TextField
+              label={t("shipping.deliveryFrom")}
+              value={form().deliveryFrom}
+              inputMode="numeric"
+              onChange={(deliveryFrom) => set({ deliveryFrom })}
+            />
+            <TextField
+              label={t("shipping.deliveryTo")}
+              value={form().deliveryTo}
+              inputMode="numeric"
+              onChange={(deliveryTo) => set({ deliveryTo })}
+            />
+            <p class="text-sm text-muted-foreground sm:col-span-2">{t("shipping.deliveryHint")}</p>
+          </div>
           <Checkbox
             label={t("shipping.codAllowed")}
             checked={form().cod}

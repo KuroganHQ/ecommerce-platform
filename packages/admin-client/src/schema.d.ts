@@ -8298,6 +8298,13 @@ export interface components {
             /** Format: uuid */
             subscription_id: string;
         };
+        /** @description Working days from the order to the delivery, the shop's own packing time included. */
+        DeliveryDays: {
+            /** Format: int32 */
+            from: number;
+            /** Format: int32 */
+            to: number;
+        };
         DeliveryEstimate: {
             /** Format: date */
             from: string;
@@ -12462,6 +12469,7 @@ export interface components {
             counter_recording_confirmed_at?: string | null;
             /** Format: date-time */
             created_at: string;
+            delivery_days?: components["schemas"]["DeliveryDays"] | null;
             description_i18n: components["schemas"]["BTreeMap"];
             /**
              * Format: int64
@@ -12497,6 +12505,7 @@ export interface components {
              *     then holds until that payment is turned off.
              */
             counter_recording_confirmed?: boolean;
+            delivery_days?: components["schemas"]["DeliveryDays"] | null;
             description_i18n?: components["schemas"]["BTreeMap"];
             /** Format: int64 */
             free_over_minor?: number | null;
@@ -12517,6 +12526,7 @@ export interface components {
             carrier: components["schemas"]["Carrier"];
             cod_allowed: boolean;
             cod_fee: components["schemas"]["MoneyView"];
+            delivery?: components["schemas"]["DeliveryEstimate"] | null;
             description?: string | null;
             /** @description The points are searched with `/checkout/pickup-points`. */
             has_point_list: boolean;

@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT id, market_id, carrier, name_i18n, description_i18n, price_minor, free_over_minor,\n                weight_tiers, cod_allowed, cod_fee_minor, active, position,\n                counter_recording_confirmed_at, created_at, updated_at\n         FROM shipping_methods WHERE id = $1",
+  "query": "SELECT id, market_id, carrier, name_i18n, description_i18n, price_minor, free_over_minor,\n                weight_tiers, cod_allowed, cod_fee_minor, active, position,\n                delivery_days_from, delivery_days_to,\n                counter_recording_confirmed_at, created_at, updated_at\n         FROM shipping_methods\n         WHERE $1::uuid IS NULL OR market_id = $1\n         ORDER BY market_id, position, created_at",
   "describe": {
     "columns": [
       {
@@ -137,6 +137,28 @@
       },
       {
         "ordinal": 12,
+        "name": "delivery_days_from",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "shipping_methods",
+            "name": "delivery_days_from"
+          }
+        }
+      },
+      {
+        "ordinal": 13,
+        "name": "delivery_days_to",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "shipping_methods",
+            "name": "delivery_days_to"
+          }
+        }
+      },
+      {
+        "ordinal": 14,
         "name": "counter_recording_confirmed_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -147,7 +169,7 @@
         }
       },
       {
-        "ordinal": 13,
+        "ordinal": 15,
         "name": "created_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -158,7 +180,7 @@
         }
       },
       {
-        "ordinal": 14,
+        "ordinal": 16,
         "name": "updated_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -188,9 +210,11 @@
       false,
       false,
       true,
+      true,
+      true,
       false,
       false
     ]
   },
-  "hash": "a2ff8bf94c1c648de8f604dad4b1e27b27b5408f76aa88b08e6db16361f9e24c"
+  "hash": "e9f96965e6c8a2e22df939d1b4f214f939e493cdf0b59921c61bc71347ff1360"
 }

@@ -35447,6 +35447,25 @@
           }
         }
       },
+      "DeliveryDays": {
+        "type": "object",
+        "description": "Working days from the order to the delivery, the shop's own packing time included.",
+        "required": [
+          "from",
+          "to"
+        ],
+        "properties": {
+          "from": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "to": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "additionalProperties": false
+      },
       "DeliveryEstimate": {
         "type": "object",
         "required": [
@@ -48538,6 +48557,17 @@
             "type": "string",
             "format": "date-time"
           },
+          "delivery_days": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/DeliveryDays",
+                "description": "`null` promises no delivery date in checkout."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "description_i18n": {
             "$ref": "#/components/schemas/BTreeMap"
           },
@@ -48607,6 +48637,17 @@
           "counter_recording_confirmed": {
             "type": "boolean",
             "description": "Staff confirm that the shop records its counter payments itself. Required to turn on cash\non delivery at personal pickup when the list names a `counter_recording`; the confirmation\nthen holds until that payment is turned off."
+          },
+          "delivery_days": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/DeliveryDays",
+                "description": "0-60 days; `null` promises no delivery date in checkout."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "description_i18n": {
             "$ref": "#/components/schemas/BTreeMap"
@@ -48687,6 +48728,17 @@
           },
           "cod_fee": {
             "$ref": "#/components/schemas/MoneyView"
+          },
+          "delivery": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/DeliveryEstimate",
+                "description": "When an order placed now arrives (or is ready to collect). `null` when the shop entered no\ndays for the method, or when an item still has to come from the supplier."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "description": {
             "type": [
