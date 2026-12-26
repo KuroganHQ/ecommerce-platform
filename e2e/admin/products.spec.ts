@@ -417,7 +417,15 @@ test("Home counts what runs out and opens exactly that list", async () => {
     new RegExp(`^${count} product`),
   );
   await expect(row(/Running low/).first()).toBeVisible();
+  const view = (name: string) => page.getByRole("tab", { name, exact: true });
+  await expect(view(`Running low ${count}`)).toHaveAttribute("aria-selected", "true");
   await expectAccessible(page, "products to restock");
+  await view("Out of stock").click();
+  await expect(page).toHaveURL("/products?status=active&stock=out&allow_backorder=false");
+  await view("All").click();
+  await expect(page).toHaveURL("/products");
+  await view(`Running low ${count}`).click();
+  await expect(page).toHaveURL(/[?&]stock=low(&|$)/);
   const menu = mainMenu(page).getByRole("link", { name: "Products", exact: true });
   await expect(menu).toHaveAccessibleDescription(`Waiting for you: ${count}`);
 

@@ -2794,8 +2794,13 @@ export const cs: Dictionary = {
     category: "Kategorie",
     colName: "Název",
     colStatus: "Stav",
-    emptyTitle: "Zatím žádné produkty",
-    emptyDesc: "Vytvořte první produkt a začněte prodávat.",
+    views: { label: "Zobrazit", all: "Všechny", low: "Docházejí", out: "Vyprodané" },
+    none: { all: "Zatím žádné produkty", low: "Nic nedochází", out: "Nic není vyprodané" },
+    noneDesc: {
+      all: "Vytvořte první produkt a začněte prodávat.",
+      low: "Sem patří aktivní produkty, kterých zbývá nejvýš 5 kusů a neprodávají se po vyprodání.",
+      out: "Sem patří aktivní produkty, které došly a neprodávají se po vyprodání.",
+    },
     noMatches: "Filtrům neodpovídá žádný produkt.",
     clearFilters: "Zrušit filtry",
     filter: {

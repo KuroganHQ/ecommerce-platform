@@ -176,7 +176,7 @@ test("the menu counts the same work, and shows no count it does not know", async
   await page.goto("/");
   await expect(entry("Orders")).toHaveAccessibleDescription("Waiting for you: 9");
   await expect(entry("Marketing")).toHaveAccessibleDescription("Waiting for you: 2");
-  await expect(entry("Products")).toHaveAccessibleDescription("");
+  await expect(entry("Products")).toHaveAccessibleDescription("Waiting for you: 5");
   await expect(page.getByText("Hello, 7 orders are waiting to ship")).toBeVisible();
   await page.unroute(TODO);
   await page.route(TODO, (route) => route.fulfill({ status: 500, json: {} }));

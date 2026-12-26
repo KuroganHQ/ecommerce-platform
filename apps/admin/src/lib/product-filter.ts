@@ -61,6 +61,26 @@ export function productParams(change: { [K in keyof ProductFilter]?: ProductFilt
   return "category_id" in change ? { ...rest, category: category_id } : rest;
 }
 
+const toRestock = { status: ["active"], allow_backorder: false } satisfies ProductFilter;
+const VIEW_FILTERS = {
+  all: { status: undefined, stock: undefined, allow_backorder: undefined },
+  low: { ...toRestock, stock: ["low"] },
+  out: { ...toRestock, stock: ["out"] },
+} satisfies Record<string, { [K in keyof ProductFilter]: ProductFilter[K] | undefined }>;
+
+export type ProductView = keyof typeof VIEW_FILTERS;
+export const PRODUCT_VIEWS: readonly ProductView[] = ["all", "low", "out"];
+
+export const productViewParams = (view: ProductView) => VIEW_FILTERS[view];
+
+export function productView(filter: ProductFilter): ProductView {
+  const holds = (view: ProductView) =>
+    Object.entries(VIEW_FILTERS[view]).every(
+      ([key, value]) => String(filter[key as keyof ProductFilter]) === String(value),
+    );
+  return PRODUCT_VIEWS.find((view) => view !== "all" && holds(view)) ?? "all";
+}
+
 export function levelFilter(params: Params): LevelFilter {
   const read = reader(params);
   return present({

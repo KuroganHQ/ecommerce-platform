@@ -93,10 +93,13 @@ export function useTodo(options: { refetchOnMount?: "always" } = {}) {
 const waitingWork =
   /^\/admin\/v1\/(orders|refunds|withdrawals|reviews|bank-accounts|bank-transactions|products|inventory)\b(?!.*\/(preview|export)$)/;
 
+const movesStock = /^\/admin\/v1\/(orders|withdrawals|bank-accounts|bank-transactions)\b/;
+
 api.use({
   onResponse({ request, response, schemaPath }) {
-    if (response.ok && request.method !== "GET" && waitingWork.test(schemaPath))
-      void queryClient.invalidateQueries({ queryKey: tenantKey("todo") });
+    if (!response.ok || request.method === "GET" || !waitingWork.test(schemaPath)) return;
+    const outdated = movesStock.test(schemaPath) ? ["todo", "products", "inventory"] : ["todo"];
+    for (const key of outdated) void queryClient.invalidateQueries({ queryKey: tenantKey(key) });
   },
 });
 

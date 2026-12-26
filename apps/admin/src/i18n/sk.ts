@@ -2808,8 +2808,13 @@ export const sk: Dictionary = {
     category: "Kategória",
     colName: "Názov",
     colStatus: "Stav",
-    emptyTitle: "Zatiaľ žiadne produkty",
-    emptyDesc: "Vytvorte prvý produkt a začnite predávať.",
+    views: { label: "Zobraziť", all: "Všetky", low: "Dochádzajú", out: "Vypredané" },
+    none: { all: "Zatiaľ žiadne produkty", low: "Nič nedochádza", out: "Nič nie je vypredané" },
+    noneDesc: {
+      all: "Vytvorte prvý produkt a začnite predávať.",
+      low: "Sem patria aktívne produkty, ktorých zostáva najviac 5 kusov a nepredávajú sa po vypredaní.",
+      out: "Sem patria aktívne produkty, ktoré sa minuli a nepredávajú sa po vypredaní.",
+    },
     noMatches: "Filtrom nezodpovedá žiadny produkt.",
     clearFilters: "Zrušiť filtre",
     filter: {

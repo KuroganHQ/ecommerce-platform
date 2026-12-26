@@ -2816,8 +2816,13 @@ export const en = {
     category: "Category",
     colName: "Name",
     colStatus: "Status",
-    emptyTitle: "No products yet",
-    emptyDesc: "Create your first product to start selling.",
+    views: { label: "Show", all: "All", low: "Running low", out: "Out of stock" },
+    none: { all: "No products yet", low: "Nothing is running low", out: "Nothing is out of stock" },
+    noneDesc: {
+      all: "Create your first product to start selling.",
+      low: "Active products with 5 or fewer pieces left that are not sold when out of stock belong here.",
+      out: "Active products that are gone and are not sold when out of stock belong here.",
+    },
     noMatches: "No products match these filters.",
     clearFilters: "Clear filters",
     filter: {

@@ -8,6 +8,7 @@ import {
   EmptyState,
   SearchBox,
   showToast,
+  Tabs,
   type Tone,
 } from "@platform/ui";
 import { A, useSearchParams } from "@solidjs/router";
@@ -22,8 +23,14 @@ import { errorMessage, locale, plural, productName, t } from "../i18n/index.ts";
 import { ApiError, api, type Schemas, tenantHeader, unwrap } from "../lib/api.ts";
 import { tenantKey, useMembership } from "../lib/me.ts";
 import { formatMoney } from "../lib/money.ts";
-import { productFilter, productParams } from "../lib/product-filter.ts";
-import { useMarkets } from "../lib/queries.ts";
+import {
+  PRODUCT_VIEWS,
+  productFilter,
+  productParams,
+  productView,
+  productViewParams,
+} from "../lib/product-filter.ts";
+import { useMarkets, useTodo } from "../lib/queries.ts";
 import { useSearchText } from "../lib/search-text.ts";
 
 type Status = Schemas["ProductStatus"];
@@ -62,7 +69,9 @@ export default function Products() {
   const [selected, setSelected] = createSignal<ReadonlySet<string>>(new Set());
   const [refused, setRefused] = createSignal<{ name: string; reason: string }[]>([]);
   const markets = useMarkets();
+  const todo = useTodo();
   const filter = createMemo(() => productFilter(params));
+  const view = () => productView(filter());
   const pricedMarket = () => {
     const all = markets.data?.items ?? [];
     const shown = filter().market_id;
@@ -88,7 +97,8 @@ export default function Products() {
 
   const rows = () => products.data?.pages.flatMap((p) => p.items) ?? [];
   const total = () => products.data?.pages[0]?.total;
-  const filtered = () => Object.keys(filter()).length > 0;
+  const ownFilters = () =>
+    Object.keys(filter()).filter((key) => view() === "all" || !(key in productViewParams(view())));
   createEffect(() => {
     tenantKey("products");
     filter();
@@ -96,7 +106,7 @@ export default function Products() {
   });
   const clear = () => {
     setText("");
-    const off = Object.keys(filter()).map((key) => [key, undefined]);
+    const off = ownFilters().map((key) => [key, undefined]);
     setParams(productParams(Object.fromEntries(off)));
   };
   const selectedRows = () => rows().filter((p) => selected().has(p.id));
@@ -161,16 +171,8 @@ export default function Products() {
     </Button>
   );
 
-  return (
+  const list = () => (
     <>
-      <PageHeader
-        title={t("products.title")}
-        actions={
-          <A href="/products/new" class={buttonClass({ variant: "confirm" })}>
-            {t("products.new")}
-          </A>
-        }
-      />
       <div class="mb-4 flex flex-wrap items-center gap-2">
         <SearchBox
           class="min-w-60 flex-1"
@@ -208,16 +210,18 @@ export default function Products() {
             when={rows().length > 0}
             fallback={
               <Show
-                when={filtered()}
+                when={ownFilters().length > 0}
                 fallback={
                   <EmptyState
-                    icon="package"
-                    title={t("products.emptyTitle")}
-                    description={t("products.emptyDesc")}
+                    icon={view() === "all" ? "package" : "check-circle"}
+                    title={t(`products.none.${view()}`)}
+                    description={t(`products.noneDesc.${view()}`)}
                     action={
-                      <A href="/products/new" class={buttonClass({ variant: "confirm" })}>
-                        {t("products.new")}
-                      </A>
+                      <Show when={view() === "all"}>
+                        <A href="/products/new" class={buttonClass({ variant: "confirm" })}>
+                          {t("products.new")}
+                        </A>
+                      </Show>
                     }
                   />
                 }
@@ -390,6 +394,38 @@ export default function Products() {
           </Show>
         )}
       </QueryState>
+    </>
+  );
+  const tabs = PRODUCT_VIEWS.map((value) => ({
+    value,
+    get label() {
+      return t(`products.views.${value}`);
+    },
+    get count() {
+      return value === "low" ? todo.data?.products_to_restock || undefined : undefined;
+    },
+    content: list,
+  }));
+
+  return (
+    <>
+      <PageHeader
+        title={t("products.title")}
+        actions={
+          <A href="/products/new" class={buttonClass({ variant: "confirm" })}>
+            {t("products.new")}
+          </A>
+        }
+      />
+      <Tabs
+        label={t("products.views.label")}
+        value={view()}
+        onChange={(value) => {
+          const next = PRODUCT_VIEWS.find((v) => v === value);
+          if (next) setParams(productViewParams(next));
+        }}
+        items={tabs}
+      />
     </>
   );
 }
