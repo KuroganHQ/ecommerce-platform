@@ -265,13 +265,15 @@ async fn idempotency_key_replays_and_rejects_reuse(db: PgPool) {
         (StatusCode::BAD_REQUEST, Some("invalid_idempotency_key"))
     );
 
-    // Only one market and one audit entry were written.
+    // Only one market, its price list and their audit entries were written.
     let (_, log, _) = Call::get("/admin/v1/audit-log")
         .token(&token)
         .tenant(a)
         .send(&s)
         .await;
-    assert_eq!(log["items"].as_array().unwrap().len(), 1);
+    let entries = log["items"].as_array().unwrap().iter();
+    let actions: Vec<_> = entries.map(|e| e["action"].clone()).collect();
+    assert_eq!(actions, ["market.created", "price_list.created"]);
 }
 
 #[sqlx::test(migrations = "../../migrations")]

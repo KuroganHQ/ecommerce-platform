@@ -4,9 +4,10 @@ use commerce::markets::{self, NewMarket, TaxMode};
 use commerce::tenancy::{self, CheckoutMode, CheckoutOriginPolicy, HostKind, NewTenant, Role};
 use commerce::{audit, idempotency};
 use platform::Error;
-use platform::db::tenant_tx;
+use platform::db::{TenantTx, tenant_tx};
 use serde_json::json;
 use sqlx::PgPool;
+use uuid::Uuid;
 
 fn owner(slug: &'static str) -> NewTenant<'static> {
     NewTenant {
@@ -70,7 +71,7 @@ async fn create_tenant_sets_up_market_domain_owner_audit_and_event(db: PgPool) {
         .fetch_all(&db)
         .await
         .unwrap();
-    assert_eq!(events, vec!["tenant.created"]);
+    assert_eq!(events, vec!["price_list.created", "tenant.created"]);
 
     let dup = tenancy::create_tenant(&runtime, &owner("demo"))
         .await
@@ -217,7 +218,7 @@ async fn markets_are_created_with_audit_and_outbox_and_stay_in_their_tenant(db: 
             .unwrap()
             .items
             .len(),
-        1
+        2
     );
 }
 
@@ -255,7 +256,10 @@ async fn audit_log_pages_with_a_cursor(db: PgPool) {
     .await
     .unwrap();
     let actions: Vec<_> = second.items.iter().map(|e| e.action.clone()).collect();
-    assert_eq!(actions, vec!["thing.0", "tenant.created"]);
+    assert_eq!(
+        actions,
+        vec!["thing.0", "tenant.created", "price_list.created"]
+    );
     assert!(second.next_cursor.is_none());
     assert_eq!(
         audit::list(&mut tx, &Default::default(), None, Some(101), false)
@@ -1110,4 +1114,84 @@ async fn market_whose_account_label_is_too_long_is_refused(db: PgPool) {
         tenancy::account_label("demo", "sk", false).unwrap(),
         "sk--demo"
     );
+}
+
+async fn price_lists(tx: &mut TenantTx) -> Vec<(String, String, Vec<Uuid>)> {
+    let lists = commerce::pricing::list_price_lists(tx).await.unwrap();
+    lists
+        .into_iter()
+        .map(|l| (l.name, l.currency.code().to_owned(), l.market_ids))
+        .collect()
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_market_in_a_new_currency_comes_with_its_price_list(db: PgPool) {
+    let runtime = testkit::runtime_pool(&db, 2).await;
+    let shop = tenancy::create_tenant(&runtime, &owner("prices"))
+        .await
+        .unwrap();
+    let mut tx = tenant_tx(&runtime, shop.tenant_id).await.unwrap();
+    let cz = (
+        "Ceník CZK".to_owned(),
+        "CZK".to_owned(),
+        vec![shop.market_id],
+    );
+    assert_eq!(price_lists(&mut tx).await, std::slice::from_ref(&cz));
+
+    let new = async |tx: &mut TenantTx, code: &str, currency: &str, locale: &str| {
+        let market = NewMarket {
+            code: code.into(),
+            currency: currency.into(),
+            default_locale: locale.into(),
+            locales: vec![locale.into()],
+            ..sk()
+        };
+        markets::create(tx, "user-owner", &market).await.unwrap().id
+    };
+    let sk = new(&mut tx, "sk", "EUR", "sk").await;
+    let eur = ("Cenník EUR".to_owned(), "EUR".to_owned(), vec![sk]);
+    assert_eq!(price_lists(&mut tx).await, [cz.clone(), eur.clone()]);
+
+    new(&mut tx, "at", "EUR", "de").await;
+    new(&mut tx, "gb", "GBP", "en").await;
+    assert_eq!(
+        price_lists(&mut tx).await,
+        [cz.clone(), eur.clone()],
+        "a list of that currency stays as it is, and a currency without prices gets none"
+    );
+    let pl = new(&mut tx, "pl", "PLN", "en").await;
+    let pln = ("PLN prices".to_owned(), "PLN".to_owned(), vec![pl]);
+    assert_eq!(price_lists(&mut tx).await, [cz, eur, pln]);
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_market_whose_price_list_has_no_price_still_changes_its_currency(db: PgPool) {
+    let runtime = testkit::runtime_pool(&db, 2).await;
+    let shop = tenancy::create_tenant(&runtime, &owner("moves"))
+        .await
+        .unwrap();
+    let product = testkit::catalog::product_input("MUG", 1);
+    let product = testkit::catalog::create(&runtime, shop.tenant_id, &product).await;
+    let mut tx = tenant_tx(&runtime, shop.tenant_id).await.unwrap();
+    let to = |currency: &str, locale: &str| markets::MarketUpdate {
+        currency: Some(currency.into()),
+        default_locale: Some(locale.into()),
+        locales: Some(vec![locale.into()]),
+        ..Default::default()
+    };
+    markets::update(&mut tx, "user-owner", shop.market_id, to("EUR", "sk"))
+        .await
+        .unwrap();
+    let lists = commerce::pricing::list_price_lists(&mut tx).await.unwrap();
+    let eur = lists.iter().find(|l| l.name == "Cenník EUR").unwrap();
+    assert_eq!(eur.market_ids, [shop.market_id]);
+    tx.commit().await.unwrap();
+
+    let price = [(product.variants[0].id, 1_500)];
+    testkit::pricing::set_prices(&runtime, shop.tenant_id, eur.id, &price).await;
+    let mut tx = tenant_tx(&runtime, shop.tenant_id).await.unwrap();
+    let refused = markets::update(&mut tx, "user-owner", shop.market_id, to("CZK", "cs"))
+        .await
+        .unwrap_err();
+    assert_eq!(refused.code(), "market_has_amounts");
 }

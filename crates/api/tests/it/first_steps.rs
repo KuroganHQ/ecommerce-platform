@@ -318,7 +318,7 @@ async fn one_public_market_that_sells_is_enough_and_the_link_leads_there(db: PgP
         assert_eq!(c.gap(kind).await, Value::Null, "{kind}");
     }
     let trial = c.step("test_order").await;
-    assert_eq!(trial["shop_url"], "https://markets-sk.localhost");
+    assert_eq!(trial["shop_url"], "http://markets-sk.localhost:8080");
 
     c.sql("DELETE FROM platform.domains WHERE market_id = $1", shop.sk)
         .await;
@@ -343,7 +343,7 @@ async fn one_public_market_that_sells_is_enough_and_the_link_leads_there(db: PgP
     .await;
     assert_eq!(
         c.step("test_order").await["shop_url"],
-        "https://markets.localhost",
+        "http://markets.localhost:8080",
         "a market that is not public yet blocks nothing"
     );
 

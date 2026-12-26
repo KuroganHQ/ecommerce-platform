@@ -222,6 +222,41 @@ pub async fn create_price_list(
     Ok(list)
 }
 
+pub(crate) async fn start_price_list(
+    tx: &mut TenantTx,
+    actor: &str,
+    market: Uuid,
+    currency: &str,
+    locale: &str,
+) -> Result<(), Error> {
+    let Some(currency) = Currency::parse(currency) else {
+        return Ok(());
+    };
+    let code = currency.code();
+    let priced = sqlx::query_scalar!(
+        r#"SELECT EXISTS (SELECT FROM price_lists WHERE currency = $1) AS "priced!""#,
+        code
+    )
+    .fetch_one(&mut **tx)
+    .await?;
+    if priced {
+        return Ok(());
+    }
+    let name = match locale.split('-').next() {
+        Some("cs") => format!("Ceník {code}"),
+        Some("sk") => format!("Cenník {code}"),
+        _ => format!("{code} prices"),
+    };
+    let list = NewPriceList {
+        code: format!("{}-prices", code.to_lowercase()),
+        name,
+        currency,
+        market_ids: vec![market],
+    };
+    create_price_list(tx, actor, &list).await?;
+    Ok(())
+}
+
 pub async fn update_price_list(
     tx: &mut TenantTx,
     actor: &str,

@@ -3442,7 +3442,7 @@ export const sk: Dictionary = {
     changeIn: "Nastaviť pre tento trh",
     edit: "Upraviť trh {{name}}",
     currencyHint:
-      "Sumy sa neprepočítajú. Menu zmeníte, až keď trh nebude mať cenník ani ceny dopravy v pôvodnej mene.",
+      "Sumy sa neprepočítajú. Menu zmeníte, až keď nebudú v pôvodnej mene žiadne ceny produktov ani dopravy.",
     locked: "Menu a krajiny už zmeniť nemožno, pretože trh má objednávky.",
     languageRemoved:
       "Texty v odobratom jazyku zostanú uložené. Jeho odkazy povedú na rovnakú stránku v hlavnom jazyku.",

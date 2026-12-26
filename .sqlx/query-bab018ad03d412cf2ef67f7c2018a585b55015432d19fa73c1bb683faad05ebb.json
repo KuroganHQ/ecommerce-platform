@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT EXISTS (SELECT FROM price_lists WHERE currency = $1) AS \"priced!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "priced!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "bab018ad03d412cf2ef67f7c2018a585b55015432d19fa73c1bb683faad05ebb"
+}

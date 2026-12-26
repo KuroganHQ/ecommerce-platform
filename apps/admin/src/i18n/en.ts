@@ -3456,7 +3456,7 @@ export const en = {
     changeIn: "Set up for this market",
     edit: "Edit market {{name}}",
     currencyHint:
-      "Amounts are not converted. You can change the currency once the market has no price list and no shipping prices in the old one.",
+      "Amounts are not converted. You can change the currency once no product and no delivery has a price in the old one.",
     locked: "The currency and countries can no longer change, because the market has orders.",
     languageRemoved:
       "Texts in the removed language stay saved. Its links will lead to the same page in the main language.",

@@ -3427,7 +3427,7 @@ export const cs: Dictionary = {
     changeIn: "Nastavit pro tento trh",
     edit: "Upravit trh {{name}}",
     currencyHint:
-      "Částky se nepřepočítají. Měnu změníte, až trh nebude mít ceník ani ceny dopravy v původní měně.",
+      "Částky se nepřepočítají. Měnu změníte, až nebudou v původní měně žádné ceny produktů ani dopravy.",
     locked: "Měnu a země už změnit nejde, protože trh má objednávky.",
     languageRemoved:
       "Texty v odebraném jazyce zůstanou uložené. Jeho odkazy povedou na stejnou stránku v hlavním jazyce.",
