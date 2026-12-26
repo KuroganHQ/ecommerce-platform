@@ -103,15 +103,17 @@ struct Row {
 
 impl From<Row> for Subscriber {
     fn from(r: Row) -> Self {
+        let status = Status::parse(&r.status);
+        let of_request = |at: &DateTime<Utc>| status == Status::Subscribed || *at >= r.requested_at;
         Self {
+            confirmed_at: r.confirmed_at.filter(of_request),
             id: r.id,
             email: r.email,
-            status: Status::parse(&r.status),
+            status,
             locale: r.locale,
             market_id: r.market_id,
             customer_id: r.customer_id,
             requested_at: r.requested_at,
-            confirmed_at: r.confirmed_at,
             text_version: r.text_version,
             source: r.source,
             unsubscribed_at: r.unsubscribed_at,
@@ -613,7 +615,9 @@ macro_rules! matching_subscribers {
                AND (cardinality($4::uuid[]) = 0 OR market_id = ANY($4))
                AND (cardinality($5::text[]) = 0 OR source = ANY($5))
                AND ($6::timestamptz IS NULL OR confirmed_at >= $6)
-               AND ($7::timestamptz IS NULL OR confirmed_at < $7) "
+               AND ($7::timestamptz IS NULL OR confirmed_at < $7)
+               AND ($6::timestamptz IS NULL AND $7::timestamptz IS NULL
+                    OR status = 'subscribed' OR confirmed_at >= requested_at) "
                 + $tail,
             names($status, Status::as_str) as Vec<&str>,
             like_pattern(filter.q.as_deref()),

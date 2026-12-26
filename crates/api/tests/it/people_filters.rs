@@ -177,6 +177,42 @@ async fn subscribers_leave_with_their_whole_consent(db: PgPool) {
         .await;
 }
 
+#[sqlx::test(migrations = "../../migrations")]
+async fn an_old_confirmation_does_not_count_for_a_new_request(db: PgPool) {
+    let c = setup(db).await;
+    c.sql(
+        &c.shop,
+        "INSERT INTO subscribers (tenant_id, email, status, locale, market_id, requested_at,
+             confirmed_at, text_version, source, unsubscribed_at)
+         SELECT {t}, v.email, v.status, 'cs', {cz}, v.at::timestamptz, '2026-06-01T10:00:00Z',
+             '2026-10-16', v.source, v.gone::timestamptz
+         FROM (VALUES
+             ('again@example.test', 'pending', '2026-08-01T10:00:00Z', 'resubscribe', '2026-07-01T10:00:00Z'),
+             ('left@example.test', 'unsubscribed', '2026-08-01T10:00:00Z', 'resubscribe', '2026-08-02T10:00:00Z'),
+             ('stays@example.test', 'unsubscribed', '2026-06-01T09:00:00Z', 'form', '2026-07-01T10:00:00Z'),
+             ('imported@example.test', 'subscribed', '2026-08-01T10:00:00Z', 'form', NULL))
+             v(email, status, at, source, gone)",
+    )
+    .await;
+    let confirmed = vec!["imported@example.test", "stays@example.test"];
+    for query in ["confirmed_from=2026-06-01", "confirmed_to=2026-06-01"] {
+        assert_eq!(
+            c.shown("subscribers", "email", query).await,
+            confirmed,
+            "{query}"
+        );
+    }
+    let (_, page) = c.get("subscribers").await;
+    let file = c.file("subscribers", "cs", json!({})).await;
+    for row in page["items"].as_array().unwrap() {
+        let email = row["email"].as_str().unwrap();
+        let counts = confirmed.contains(&email);
+        assert_eq!(row["confirmed_at"].is_string(), counts, "{email}");
+        let line = file.iter().find(|l| l.contains(email)).unwrap();
+        assert_eq!(line.contains(";01.06.2026 12:00:00;"), counts, "{line}");
+    }
+}
+
 async fn testkit_market(c: &Lists) -> String {
     let (_, markets) = c.get("markets").await;
     let markets = markets["items"].as_array().unwrap();

@@ -100,6 +100,14 @@ test("customers are narrowed down by what they bought, and leave as a table", as
   await bought.getByRole("button", { name: "Done" }).click();
   await main().getByRole("button", { name: "Clear filters" }).click();
   await expect(page).toHaveURL("/customers");
+
+  const search = page.getByRole("searchbox", { name: "Search by name or email" });
+  await search.fill(`nobody-${run}`);
+  await expect(main().getByText("Nobody found")).toBeVisible();
+  await expect(main().getByRole("button", { name: "Save view" })).toHaveCount(0);
+  await main().getByRole("button", { name: "Clear filters" }).click();
+  await expect(page).toHaveURL("/customers");
+  await expect(search).toHaveValue("");
 });
 
 test("the page says who it is, how to reach them, what they spent and ordered", async () => {

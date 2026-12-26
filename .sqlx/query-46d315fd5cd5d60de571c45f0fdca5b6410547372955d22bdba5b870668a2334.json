@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT id, email, status, locale, market_id, customer_id, requested_at, confirmed_at,\n                text_version, source, unsubscribed_at, created_at FROM subscribers\n             WHERE (cardinality($1::text[]) = 0 OR status = ANY($1))\n               AND ($2::text IS NULL OR email LIKE $2)\n               AND (cardinality($3::text[]) = 0 OR left(locale, 2) = ANY($3))\n               AND (cardinality($4::uuid[]) = 0 OR market_id = ANY($4))\n               AND (cardinality($5::text[]) = 0 OR source = ANY($5))\n               AND ($6::timestamptz IS NULL OR confirmed_at >= $6)\n               AND ($7::timestamptz IS NULL OR confirmed_at < $7) AND ($8::uuid IS NULL OR id < $8) ORDER BY id DESC LIMIT $9",
+  "query": "SELECT id, email, status, locale, market_id, customer_id, requested_at, confirmed_at,\n                text_version, source, unsubscribed_at, created_at FROM subscribers\n             WHERE (cardinality($1::text[]) = 0 OR status = ANY($1))\n               AND ($2::text IS NULL OR email LIKE $2)\n               AND (cardinality($3::text[]) = 0 OR left(locale, 2) = ANY($3))\n               AND (cardinality($4::uuid[]) = 0 OR market_id = ANY($4))\n               AND (cardinality($5::text[]) = 0 OR source = ANY($5))\n               AND ($6::timestamptz IS NULL OR confirmed_at >= $6)\n               AND ($7::timestamptz IS NULL OR confirmed_at < $7)\n               AND ($6::timestamptz IS NULL AND $7::timestamptz IS NULL\n                    OR status = 'subscribed' OR confirmed_at >= requested_at) AND ($8::uuid IS NULL OR id < $8) ORDER BY id DESC LIMIT $9",
   "describe": {
     "columns": [
       {
@@ -164,5 +164,5 @@
       false
     ]
   },
-  "hash": "909e65b63614467e7d5b9a77a8fb133589a3e6bd8e450e4d6be58bbbe5d2b3b3"
+  "hash": "46d315fd5cd5d60de571c45f0fdca5b6410547372955d22bdba5b870668a2334"
 }
