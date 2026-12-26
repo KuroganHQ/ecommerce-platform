@@ -261,7 +261,8 @@ async fn admin_marketing_and_email_settings(db: PgPool) {
     assert_eq!(page["items"][0]["email"], "a@example.com");
 
     // Export: owner/admin with a fresh sign-in only.
-    let (status, _, _) = Call::get("/admin/v1/subscribers/export")
+    let all = json!({ "locale": "en", "filter": {} });
+    let (status, _, _) = Call::post("/admin/v1/subscribers/export", all.clone())
         .tenant(c.shop.tenant)
         .token(&clerk)
         .send(&c.s)
@@ -269,7 +270,7 @@ async fn admin_marketing_and_email_settings(db: PgPool) {
     assert_eq!(status, StatusCode::FORBIDDEN);
     let mut stale = claims("boss");
     stale["auth_time"] = json!(now() - 3600);
-    let (status, body, _) = Call::get("/admin/v1/subscribers/export")
+    let (status, body, _) = Call::post("/admin/v1/subscribers/export", all.clone())
         .tenant(c.shop.tenant)
         .token(&sign(&stale))
         .send(&c.s)
@@ -278,7 +279,7 @@ async fn admin_marketing_and_email_settings(db: PgPool) {
         (status, body["code"].as_str()),
         (StatusCode::UNAUTHORIZED, Some("reauth_required"))
     );
-    let (status, csv, res) = Call::get("/admin/v1/subscribers/export")
+    let (status, csv, res) = Call::post("/admin/v1/subscribers/export", all.clone())
         .tenant(c.shop.tenant)
         .token(&boss)
         .send_text(&c.s)
@@ -290,7 +291,11 @@ async fn admin_marketing_and_email_settings(db: PgPool) {
             .unwrap()
             .starts_with("text/csv")
     );
-    assert!(csv.starts_with("email,status,") && csv.contains("\"b@example.com\",\"pending\""));
+    assert!(csv.starts_with("\u{feff}Email;Status;"), "{csv}");
+    assert!(
+        csv.contains("b@example.com;Waiting for confirmation;"),
+        "{csv}"
+    );
 
     // Segments: preview and injection attempts in values.
     let (status, preview, _) = Call::post(

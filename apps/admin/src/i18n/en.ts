@@ -880,6 +880,23 @@ export const en = {
       "It could not be checked whether customers of this market can still pay in another way. Switch it off only if you are sure.",
   },
   pay: {
+    count: {
+      one: "{{count}} transaction",
+      few: "{{count}} transactions",
+      other: "{{count}} transactions",
+    },
+    booked: "Booked on",
+    source: "Source",
+    problemKind: "Kind of problem",
+    problemDay: "Date of the transfer or order",
+    problemCount: {
+      one: "{{count}} problem",
+      few: "{{count}} problems",
+      other: "{{count}} problems",
+    },
+    newestOnly:
+      "You see the newest 100 transfers and the newest 100 orders. Filter by date to find older ones; the export has them all.",
+    noProblemMatches: "No problem matches the filter",
     exceptionsTitle: "Payment exceptions",
     exceptionsDesc: "Payments that need your decision.",
     bankTitle: "Bank transactions",
@@ -896,7 +913,6 @@ export const en = {
     counterparty: "Payer",
     order: "Order",
     status: "Status",
-    allStatuses: "All statuses",
     assign: "Assign to order",
     dismiss: "Set aside",
     orderNumber: "Order number",
@@ -1019,7 +1035,6 @@ export const en = {
         "{{amount}} came for a change of the items that had already ended, and was refunded.",
       duplicate_payment: "The customer paid twice. The extra {{amount}} was refunded.",
     },
-    search: "Search payer, account, order number or variable symbol",
     review: "Review",
     from: "Account {{account}}",
     searchHint: "Payer, account or order number",
@@ -1099,6 +1114,23 @@ export const en = {
     amount_over: "More than the order total",
     manual: "Matched by hand",
   },
+  txSources: {
+    connection: "Directly from the bank",
+    statement: "Uploaded statement",
+  },
+  paymentProblems: {
+    unmatched: "Transfer without an order",
+    partial: "Partial payment",
+    overpaid: "Overpayment",
+    late_payment: "Paid too late",
+    duplicate_payment: "Paid twice",
+  },
+  returnStates: {
+    awaited: "Waiting for the goods",
+    to_refund: "Waiting for the refund",
+    nothing_to_refund: "Nothing to refund",
+    refunded: "Refunded",
+  },
   statementFormats: {
     camt053: "XML (camt.053)",
     fio_csv: "Fio CSV",
@@ -1155,7 +1187,17 @@ export const en = {
     noneDesc:
       "People appear here once they sign in to your shop. Orders of guests are under Orders.",
     noMatch: "Nobody found",
-    noMatchDesc: "Try another name or email. A guest is found under Orders.",
+    noMatchFilters: "Try another name or remove a filter. A guest is found under Orders.",
+    filter: {
+      signedUp: "Customer since",
+      bought: "Purchases",
+      boughtYes: "Have ordered",
+      boughtNo: "Have never ordered",
+      lastOrderHint: "Looking for people who have not bought for a long time? Fill in only “To”.",
+      ordersCount: "Number of orders",
+      newsletterYes: "Get the newsletter",
+      newsletterNo: "Do not get it",
+    },
     allTheirs: {
       one: "Show {{count}} order",
       few: "Show all {{count}} orders",
@@ -1176,6 +1218,19 @@ export const en = {
     privacy: "Export or erase personal data",
     open: "Open customer",
     lastOn: "last {{date}}",
+  },
+  lists: {
+    all: "All",
+    views: "Views of the list",
+    filters: "Filter the list",
+    clear: "Clear filters",
+    export: {
+      one: "Export {{count}} row",
+      few: "Export {{count}} rows",
+      other: "Export {{count}} rows",
+    },
+    rows: { one: "{{count}} row", few: "{{count}} rows", other: "{{count}} rows" },
+    wholeNumber: "Enter a whole number.",
   },
   savedViews: {
     save: "Save view",
@@ -1538,6 +1593,15 @@ export const en = {
     late_change_payment: "Paid after the change had ended",
   },
   withdrawals: {
+    countAll: {
+      one: "{{count}} withdrawal",
+      few: "{{count}} withdrawals",
+      other: "{{count}} withdrawals",
+    },
+    noMatches: "No withdrawal matches the filter",
+    due: "Refund by",
+    overdue: "Overdue",
+    overdueOnly: "Only those whose money should be back by now",
     desc: "Record returned goods and refund paid orders in time.",
     views: {
       open: "To settle",
@@ -2338,6 +2402,8 @@ export const en = {
     too_many_views: "You already have 20 saved views. Delete one first.",
     too_many_orders:
       "That is more than 50,000 orders. Filter them, for example by order date, and export them in parts.",
+    too_many_subscribers:
+      "That is more than 100,000 subscribers. Filter the list and export it in parts.",
     too_many_rows: "That is more than 50,000 rows. Filter the list and export it in parts.",
     export_busy: "An export is already being prepared.",
     erasure_blocked: "Some orders are still in progress.",
@@ -3485,6 +3551,7 @@ export const en = {
         created: "Entered a refund for order",
       },
       withdrawal: {
+        exported: "Downloaded a table of withdrawals",
         goods_received: "Confirmed the returned goods arrived for order",
       },
       cod_report: {
@@ -3494,6 +3561,7 @@ export const en = {
         imported: "Imported a bank statement",
       },
       bank_transaction: {
+        exported: "Downloaded a table of bank transactions",
         assigned: "Assigned a bank payment to an order",
         resolved: "Settled a bank payment by hand",
       },
@@ -3536,6 +3604,7 @@ export const en = {
         update: "Changed segment",
         delete: "Deleted a segment",
       },
+      customer: { exported: "Downloaded a table of customers" },
       subscriber: {
         unsubscribe: "Unsubscribed a person from the newsletter",
         export: "Downloaded the list of subscribers",
@@ -3739,6 +3808,8 @@ export const en = {
         published: "Published colours, fonts and corners",
         restored: "Put back earlier colours, fonts and corners",
       },
+      payment_exception: { exported: "Downloaded a table of payment exceptions" },
+      archived_order: { exported: "Downloaded a table of archived orders" },
     },
     formerUntil: "A former team member (last entry {{at}})",
     scheduledFor: "scheduled for {{at}}",
@@ -4488,7 +4559,6 @@ export const en = {
   marketing: {
     subscribers: "Subscribers",
     subscribersDesc: "People who signed up for your newsletter.",
-    export: "Export CSV",
     searchEmail: "Search by email",
     status: "Status",
     language: "Language",
@@ -4639,9 +4709,6 @@ export const en = {
     cancelTitle: "Cancel sending?",
     cancelDesc: "Recipients not mailed yet will not get it. This cannot be undone.",
     cancelled: "Sending cancelled",
-    allStatuses: "All statuses",
-    allLanguages: "All languages",
-    allMarkets: "All markets",
     count: {
       one: "{{count}} subscriber",
       few: "{{count}} subscribers",
@@ -4653,6 +4720,8 @@ export const en = {
     consent: "Consent",
     consentOn: "Confirmed {{date}}",
     requestedOn: "Signed up {{date}}",
+    sourceLabel: "How they signed up",
+    confirmedFilter: "Consent confirmed",
     source_form: "In the shop",
     source_resubscribe: "Signed up again",
     source_import: "Import",
@@ -4681,16 +4750,6 @@ export const en = {
       other: "Clicked a link in a campaign in the last {{count}} days",
     },
     checkAudience: "Check audience",
-    exportTitle: "Export subscribers",
-    exportWho: {
-      one: "The file will have {{count}} subscriber: everyone who matches the search and filters you have set, in any state, the unsubscribed too.",
-      few: "The file will have {{count}} subscribers: everyone who matches the search and filters you have set, in any state, the unsubscribed too.",
-      other:
-        "The file will have {{count}} subscribers: everyone who matches the search and filters you have set, in any state, the unsubscribed too.",
-    },
-    exportWhat:
-      "For each: email, state, language, market, and when, how and to which text they gave consent.",
-    exportDownload: "Download CSV",
     consentRecord: "Consent record",
     signedUpAt: "Signed up",
     confirmedAt: "Confirmed",

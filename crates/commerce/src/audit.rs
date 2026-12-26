@@ -82,10 +82,14 @@ pub const ACTIONS: &[(AuditArea, &[&str])] = &[
             "order.items_changed",
             "refund.created",
             "withdrawal.goods_received",
+            "withdrawal.exported",
             "cod_report.imported",
             "bank_statement.imported",
             "bank_transaction.assigned",
             "bank_transaction.resolved",
+            "bank_transaction.exported",
+            "payment_exception.exported",
+            "archived_order.exported",
         ],
     ),
     (
@@ -118,6 +122,7 @@ pub const ACTIONS: &[(AuditArea, &[&str])] = &[
     (
         AuditArea::Customers,
         &[
+            "customer.exported",
             "segment.create",
             "segment.update",
             "segment.delete",

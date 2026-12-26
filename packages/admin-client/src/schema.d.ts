@@ -420,6 +420,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/v1/archived-orders/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Every archived order the filter matches as a CSV file (UTF-8), in the words of the admin in
+         *     `locale`. `Content-Disposition` names the file.
+         *     Owner or admin, signed in within the last 15 minutes (A9); audited. More than 50 000 rows are refused with
+         *     `422 too_many_rows`.
+         */
+        post: operations["export_archived_orders"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/admin/v1/assets": {
         parameters: {
             query?: never;
@@ -565,6 +587,28 @@ export interface paths {
         get: operations["list_bank_transactions"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/bank-transactions/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Every bank transaction the filter matches as a CSV file (UTF-8), in the words of the admin in
+         *     `locale`. `Content-Disposition` names the file.
+         *     Owner or admin, signed in within the last 15 minutes (A9); audited. More than 50 000 rows are refused with
+         *     `422 too_many_rows`.
+         */
+        post: operations["export_bank_transactions"];
         delete?: never;
         options?: never;
         head?: never;
@@ -990,12 +1034,34 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Customer accounts, newest first, searchable by email or name (read-only; the orders list
-         *     filters by `customer_id` for a customer's orders).
+         * Customer accounts, newest first (read-only; the orders list filters by `customer_id` for a
+         *     customer's orders).
          */
         get: operations["list_customers"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/customers/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Every customer account the filter matches as a CSV file (UTF-8), one row per customer, in the
+         *     words of the admin in `locale`. `Content-Disposition` names the file. Owner or admin, signed in
+         *     within the last 15 minutes (A9); audited. More than 50 000 rows are refused with
+         *     `422 too_many_rows`.
+         */
+        post: operations["export_customers"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2825,9 +2891,35 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /**
+         * The payment exceptions queue: bank transactions waiting for a person (unmatched, partial, over)
+         *     and orders holding money they cannot keep (late or duplicate payments, A10).
+         */
         get: operations["list_exceptions"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/payment-exceptions/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Every payment exception the filter matches as a CSV file (UTF-8), in the words of the admin in
+         *     `locale`. `Content-Disposition` names the file.
+         *     Owner or admin, signed in within the last 15 minutes (A9); audited. More than 50 000 rows are refused with
+         *     `422 too_many_rows`.
+         */
+        post: operations["export_exceptions"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3710,13 +3802,15 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /**
-         * Every subscriber matching the filters as CSV (UTF-8). Owner or admin, signed in within the
-         *     last 15 minutes (A9); audited.
-         */
-        get: operations["export_subscribers"];
+        get?: never;
         put?: never;
-        post?: never;
+        /**
+         * Every subscriber the filter matches as a CSV file (UTF-8) with the evidence of consent, in the
+         *     words of the admin in `locale`. `Content-Disposition` names the file. Owner or admin, signed in
+         *     within the last 15 minutes (A9); audited. More than 100 000 rows are refused with
+         *     `422 too_many_subscribers`.
+         */
+        post: operations["export_subscribers"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4296,10 +4390,32 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Withdrawals, soonest refund deadline first. */
+        /** Withdrawals, unsettled ones first, then the soonest refund deadline. */
         get: operations["list_withdrawals"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/withdrawals/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Every withdrawal the filter matches as a CSV file (UTF-8), in the words of the admin in
+         *     `locale`. `Content-Disposition` names the file.
+         *     Owner or admin, signed in within the last 15 minutes (A9); audited. More than 50 000 rows are refused with
+         *     `422 too_many_rows`.
+         */
+        post: operations["export_withdrawals"];
         delete?: never;
         options?: never;
         head?: never;
@@ -6901,10 +7017,50 @@ export interface components {
             /** Format: date-time */
             updated_at: string;
         };
+        ArchivedOrderExport: {
+            /** @description The rows are those of the list with the same filter. */
+            filter: components["schemas"]["ArchivedOrderFilter"];
+            /** @description The language of the headers, the known statuses and the file name. */
+            locale: components["schemas"]["Locale"];
+        };
+        /** @description Which archived orders to list or export. */
+        ArchivedOrderFilter: {
+            currency?: components["schemas"]["Currency"] | null;
+            /**
+             * Format: date
+             * @description The first day the order was placed on, in Czech/Slovak time.
+             */
+            placed_from?: string | null;
+            /**
+             * Format: date
+             * @description The last day the order was placed on (included), in Czech/Slovak time.
+             */
+            placed_to?: string | null;
+            /**
+             * @description Exact order number, or part of the email address or the name (case-insensitive), at most
+             *     100 characters.
+             */
+            q?: string | null;
+            /**
+             * Format: int64
+             * @description The largest total (included) in minor units of `currency`, which it requires.
+             */
+            total_max?: number | null;
+            /**
+             * Format: int64
+             * @description The smallest total in minor units of `currency`, which it requires.
+             */
+            total_min?: number | null;
+        };
         ArchivedOrderPage: {
             items: components["schemas"]["ArchivedOrder"][];
             /** Format: uuid */
             next_cursor?: string | null;
+            /**
+             * Format: int64
+             * @description Matching orders in total (all pages).
+             */
+            total: number;
         };
         ArmReadout: {
             /**
@@ -7075,7 +7231,7 @@ export interface components {
         };
         AuditEntry: {
             /** @enum {string} */
-            action: "order.address_changed" | "order.cancelled" | "order.change_dropped" | "order.change_expired" | "order.change_waiting" | "order.cod_collected" | "order.cod_delivered" | "order.cod_remitted" | "order.created" | "order.exception_resolved" | "order.exported" | "order.items_changed" | "refund.created" | "withdrawal.goods_received" | "cod_report.imported" | "bank_statement.imported" | "bank_transaction.assigned" | "bank_transaction.resolved" | "product.created" | "product.updated" | "product.deleted" | "product.exported" | "category.created" | "category.updated" | "category.moved" | "category.deleted" | "collection.created" | "collection.updated" | "collection.deleted" | "parameter.created" | "parameter.updated" | "parameter.deleted" | "inventory.adjusted" | "inventory.settings_updated" | "inventory.exported" | "asset.created" | "asset.completed" | "asset.imported" | "asset.retried" | "asset.deleted" | "segment.create" | "segment.update" | "segment.delete" | "subscriber.unsubscribe" | "subscriber.export" | "privacy.accessed" | "privacy.erased" | "campaign.create" | "campaign.update" | "campaign.delete" | "campaign.schedule" | "campaign.cancel" | "campaign.test_send" | "flows.configured" | "flows.run_cancelled" | "review.moderated" | "review.replied" | "review.reply_removed" | "coupon.created" | "coupon.updated" | "coupon.deleted" | "sale.created" | "sale.updated" | "sale.deleted" | "price_list.created" | "price_list.updated" | "variant_prices.upserted" | "variant_price.deleted" | "theme.published" | "theme.rolled_back" | "theme.revision_created" | "look.published" | "look.restored" | "theme.ai_run_started" | "theme.ai_run_accepted" | "theme.ai_run_cancelled" | "theme.ai_run_discarded" | "page.created" | "page.updated" | "page.deleted" | "menu.saved" | "menu.deleted" | "home.published" | "home.restored" | "redirect.created" | "redirect.updated" | "redirect.deleted" | "search.synonyms_updated" | "search.rebuild_requested" | "recommendations.settings_updated" | "experiment.created" | "experiment.started" | "experiment.stopped" | "experiment.promoted" | "insight.dismissed" | "insight.reopened" | "tenant.created" | "market.created" | "market.updated" | "domain.added" | "domain.verified" | "domain.made_main" | "domain.removed" | "checkout_origin.history_recorded" | "checkout_origin.mode_switched" | "storefront_token.rotated" | "legal_entity.updated" | "tax_profile.updated" | "payment_method.configured" | "bank_account.configured" | "stripe_account.created" | "stripe_account.updated" | "shipping_method.created" | "shipping_method.updated" | "shipping_method.deleted" | "shipping_method.counter_recording_confirmed" | "carrier_account.updated" | "carrier_account.removed" | "carrier_account.switched_on" | "carrier_account.switched_off" | "brand.name_updated" | "email_branding.update" | "email_text.update" | "email_suppression.add" | "email_suppression.remove" | "ad_platform.updated" | "webhook.created" | "webhook.updated" | "webhook.deleted" | "webhook.secret_rotated" | "webhook.redelivered" | "staff.invited" | "staff.role_changed" | "staff.removed" | "staff.emails_changed" | "staff.low_stock_limit_changed" | "import.created" | "import.analyze" | "import.apply" | "import.brand_applied" | "data_import.created" | "data_import.analyze" | "data_import.apply" | "data_export.created" | "data_export.downloaded" | "ai.proposal.accepted" | "ai.bulk_plan.confirmed" | "ai.bulk_plan.applied" | "ai.settings_updated" | "ai.glossary.updated" | "ai.quota.set";
+            action: "order.address_changed" | "order.cancelled" | "order.change_dropped" | "order.change_expired" | "order.change_waiting" | "order.cod_collected" | "order.cod_delivered" | "order.cod_remitted" | "order.created" | "order.exception_resolved" | "order.exported" | "order.items_changed" | "refund.created" | "withdrawal.goods_received" | "withdrawal.exported" | "cod_report.imported" | "bank_statement.imported" | "bank_transaction.assigned" | "bank_transaction.resolved" | "bank_transaction.exported" | "payment_exception.exported" | "archived_order.exported" | "product.created" | "product.updated" | "product.deleted" | "product.exported" | "category.created" | "category.updated" | "category.moved" | "category.deleted" | "collection.created" | "collection.updated" | "collection.deleted" | "parameter.created" | "parameter.updated" | "parameter.deleted" | "inventory.adjusted" | "inventory.settings_updated" | "inventory.exported" | "asset.created" | "asset.completed" | "asset.imported" | "asset.retried" | "asset.deleted" | "customer.exported" | "segment.create" | "segment.update" | "segment.delete" | "subscriber.unsubscribe" | "subscriber.export" | "privacy.accessed" | "privacy.erased" | "campaign.create" | "campaign.update" | "campaign.delete" | "campaign.schedule" | "campaign.cancel" | "campaign.test_send" | "flows.configured" | "flows.run_cancelled" | "review.moderated" | "review.replied" | "review.reply_removed" | "coupon.created" | "coupon.updated" | "coupon.deleted" | "sale.created" | "sale.updated" | "sale.deleted" | "price_list.created" | "price_list.updated" | "variant_prices.upserted" | "variant_price.deleted" | "theme.published" | "theme.rolled_back" | "theme.revision_created" | "look.published" | "look.restored" | "theme.ai_run_started" | "theme.ai_run_accepted" | "theme.ai_run_cancelled" | "theme.ai_run_discarded" | "page.created" | "page.updated" | "page.deleted" | "menu.saved" | "menu.deleted" | "home.published" | "home.restored" | "redirect.created" | "redirect.updated" | "redirect.deleted" | "search.synonyms_updated" | "search.rebuild_requested" | "recommendations.settings_updated" | "experiment.created" | "experiment.started" | "experiment.stopped" | "experiment.promoted" | "insight.dismissed" | "insight.reopened" | "tenant.created" | "market.created" | "market.updated" | "domain.added" | "domain.verified" | "domain.made_main" | "domain.removed" | "checkout_origin.history_recorded" | "checkout_origin.mode_switched" | "storefront_token.rotated" | "legal_entity.updated" | "tax_profile.updated" | "payment_method.configured" | "bank_account.configured" | "stripe_account.created" | "stripe_account.updated" | "shipping_method.created" | "shipping_method.updated" | "shipping_method.deleted" | "shipping_method.counter_recording_confirmed" | "carrier_account.updated" | "carrier_account.removed" | "carrier_account.switched_on" | "carrier_account.switched_off" | "brand.name_updated" | "email_branding.update" | "email_text.update" | "email_suppression.add" | "email_suppression.remove" | "ad_platform.updated" | "webhook.created" | "webhook.updated" | "webhook.deleted" | "webhook.secret_rotated" | "webhook.redelivered" | "staff.invited" | "staff.role_changed" | "staff.removed" | "staff.emails_changed" | "staff.low_stock_limit_changed" | "import.created" | "import.analyze" | "import.apply" | "import.brand_applied" | "data_import.created" | "data_import.analyze" | "data_import.apply" | "data_export.created" | "data_export.downloaded" | "ai.proposal.accepted" | "ai.bulk_plan.confirmed" | "ai.bulk_plan.applied" | "ai.settings_updated" | "ai.glossary.updated" | "ai.quota.set";
             /** @description Better Auth user id, or `platform` for superadmin operations. */
             actor: string;
             /** @description Absent for the platform, automatic changes and people who left the team. */
@@ -7221,6 +7377,11 @@ export interface components {
              * @description Pass as `cursor` for the next page; `null` on the last page.
              */
             next_cursor?: string | null;
+            /**
+             * Format: int64
+             * @description Matching transactions in total (all pages).
+             */
+            total: number;
         };
         /** @description The payment instructions of a bank-transfer order, as the customer sees them. */
         BankTransferView: {
@@ -8189,6 +8350,69 @@ export interface components {
             newsletter?: components["schemas"]["Status"] | null;
             /** @description Whether they may be asked for reviews; absent when they were never asked. */
             review_invites?: boolean | null;
+        };
+        CustomerExport: {
+            /** @description The rows are those of the list with the same filter. */
+            filter: components["schemas"]["CustomerFilter"];
+            /** @description The language of the headers, the values and the file name. */
+            locale: components["schemas"]["Locale"];
+        };
+        /**
+         * @description Which customer accounts to list or export. Different fields combine with AND, the values of one
+         *     field with OR.
+         */
+        CustomerFilter: {
+            /** @description Whether they placed any order with the account. */
+            bought?: boolean | null;
+            currency?: components["schemas"]["Currency"] | null;
+            /**
+             * Format: date
+             * @description The first day their last order was placed on, in Czech/Slovak time.
+             */
+            last_order_from?: string | null;
+            /**
+             * Format: date
+             * @description The last day their last order was placed on (included), in Czech/Slovak time.
+             */
+            last_order_to?: string | null;
+            /** @description Any of these. In the query, repeat the key for each value. */
+            locale?: components["schemas"]["Locale"][];
+            /** @description Whether their address gets the newsletter now. */
+            newsletter?: boolean | null;
+            /**
+             * Format: int64
+             * @description The largest number of orders (included).
+             */
+            orders_max?: number | null;
+            /**
+             * Format: int64
+             * @description The smallest number of orders.
+             */
+            orders_min?: number | null;
+            /** @description Part of the email address or name (case-insensitive), at most 100 characters. */
+            q?: string | null;
+            /**
+             * Format: date
+             * @description The first day the account was created on, in Czech/Slovak time.
+             */
+            signed_up_from?: string | null;
+            /**
+             * Format: date
+             * @description The last day the account was created on (included), in Czech/Slovak time.
+             */
+            signed_up_to?: string | null;
+            /**
+             * Format: int64
+             * @description The largest amount spent (included), in minor units of `currency`, which it requires. Leaves
+             *     out who never paid in that currency.
+             */
+            spent_max?: number | null;
+            /**
+             * Format: int64
+             * @description The smallest amount spent, in minor units of `currency`, which it requires. Leaves out who
+             *     never paid in that currency.
+             */
+            spent_min?: number | null;
         };
         CustomerPage: {
             items: components["schemas"]["CustomerSummary"][];
@@ -11226,13 +11450,40 @@ export interface components {
             password: string;
             redirect?: string | null;
         };
+        PaymentExceptionExport: {
+            /** @description The rows are those of the queue with the same filter, however many there are. */
+            filter: components["schemas"]["PaymentExceptionFilter"];
+            /** @description The language of the headers, the values and the file name. */
+            locale: components["schemas"]["Locale"];
+        };
         /**
-         * @description The payment exceptions queue: bank transactions waiting for a person (unmatched, partial,
-         *     over) and orders holding money they cannot keep (late or duplicate payments, A10).
+         * @description Which payment exceptions to list or export. Different fields combine with AND, the values of one
+         *     field with OR.
          */
+        PaymentExceptionFilter: {
+            /**
+             * Format: date
+             * @description The first day the bank booked the transfer or the order was placed on, in Czech/Slovak time.
+             */
+            from?: string | null;
+            /** @description Any of these. In the query, repeat the key for each value. */
+            kind?: components["schemas"]["PaymentProblem"][];
+            /**
+             * Format: date
+             * @description The last such day (included).
+             */
+            to?: string | null;
+        };
         PaymentExceptions: {
+            /** @description Transfers waiting for a person (unmatched, partial, over), the newest 100. */
             bank_transactions: components["schemas"]["BankTransaction"][];
+            /** @description Orders holding money they cannot keep, the newest 100. */
             orders: components["schemas"]["AdminOrderSummary"][];
+            /**
+             * Format: int64
+             * @description Matching transfers and orders in total.
+             */
+            total: number;
         };
         PaymentInput: {
             method: components["schemas"]["MethodKind"];
@@ -11290,6 +11541,8 @@ export interface components {
             /** @description The ways to pay behind an online payment, in words: `Card payment, Apple Pay, BLIK`. */
             ways?: string | null;
         };
+        /** @enum {string} */
+        PaymentProblem: "unmatched" | "partial" | "overpaid" | "late_payment" | "duplicate_payment";
         /** @description What the client does after placing the order or starting a payment attempt. */
         PaymentStart: {
             action?: components["schemas"]["NextAction"] | null;
@@ -12283,6 +12536,11 @@ export interface components {
             sku: string;
             status: components["schemas"]["ReturnLineStatus"];
         };
+        /**
+         * @description Whose turn it is with a withdrawal.
+         * @enum {string}
+         */
+        ReturnState: "awaited" | "to_refund" | "nothing_to_refund" | "refunded";
         Review: {
             body: string;
             /** Format: date-time */
@@ -13175,6 +13433,38 @@ export interface components {
             /** Format: date-time */
             unsubscribed_at?: string | null;
         };
+        SubscriberExport: {
+            /** @description The rows are those of the list with the same filter. */
+            filter: components["schemas"]["SubscriberFilter"];
+            /** @description The language of the headers, the values and the file name. */
+            locale: components["schemas"]["Locale"];
+        };
+        /**
+         * @description Which subscribers to list or export. Different fields combine with AND, the values of one field
+         *     with OR.
+         */
+        SubscriberFilter: {
+            /**
+             * Format: date
+             * @description The first day they confirmed the sign-up on, in Czech/Slovak time.
+             */
+            confirmed_from?: string | null;
+            /**
+             * Format: date
+             * @description The last day they confirmed the sign-up on (included), in Czech/Slovak time.
+             */
+            confirmed_to?: string | null;
+            /** @description Any of these. In the query, repeat the key for each value. */
+            locale?: components["schemas"]["Locale"][];
+            /** @description Any of these. In the query, repeat the key for each value. */
+            market_id?: string[];
+            /** @description Part of the address (case-insensitive), at most 100 characters. */
+            q?: string | null;
+            /** @description Any of these. In the query, repeat the key for each value. */
+            source?: components["schemas"]["SubscriberSource"][];
+            /** @description Any of these. In the query, repeat the key for each value. */
+            status?: components["schemas"]["Status"][];
+        };
         SubscriberPage: {
             /** @description How many match the other filters, by status, whatever `status` asks for. */
             by_status: {
@@ -13189,6 +13479,11 @@ export interface components {
              */
             total: number;
         };
+        /**
+         * @description How an address got into the list.
+         * @enum {string}
+         */
+        SubscriberSource: "form" | "resubscribe" | "import";
         Subscription: {
             active: boolean;
             /** Format: date-time */
@@ -13500,8 +13795,57 @@ export interface components {
             payments: string[];
             returns: string;
         };
+        TxExport: {
+            /** @description The rows are those of the list with the same filter. */
+            filter: components["schemas"]["TxFilter"];
+            /** @description The language of the headers, the values and the file name. */
+            locale: components["schemas"]["Locale"];
+        };
+        /**
+         * @description Which bank transactions to list or export. Different fields combine with AND, the values of one
+         *     field with OR.
+         */
+        TxFilter: {
+            /**
+             * Format: int64
+             * @description The largest amount (included) in minor units of `currency`, which it requires.
+             */
+            amount_max?: number | null;
+            /**
+             * Format: int64
+             * @description The smallest amount in minor units of `currency`, which it requires.
+             */
+            amount_min?: number | null;
+            /** Format: uuid */
+            bank_account_id?: string | null;
+            /**
+             * Format: date
+             * @description The first day the bank booked it on.
+             */
+            booked_from?: string | null;
+            /**
+             * Format: date
+             * @description The last day the bank booked it on (included).
+             */
+            booked_to?: string | null;
+            currency?: components["schemas"]["Currency"] | null;
+            /**
+             * @description Part of the payer's name or account, or the start of an order number or variable symbol
+             *     (case-insensitive), at most 100 characters.
+             */
+            q?: string | null;
+            /** @description Any of these. In the query, repeat the key for each value. */
+            source?: components["schemas"]["TxSource"][];
+            /** @description Any of these. In the query, repeat the key for each value. */
+            status?: components["schemas"]["TxStatus"][];
+        };
         /** @enum {string} */
         TxReason: "no_variable_symbol" | "unknown_variable_symbol" | "currency_mismatch" | "already_paid" | "amount_short" | "amount_over" | "manual";
+        /**
+         * @description How a line got here.
+         * @enum {string}
+         */
+        TxSource: "connection" | "statement";
         /** @enum {string} */
         TxStatus: "matched" | "unmatched" | "partial" | "overpaid" | "dismissed";
         /**
@@ -13800,6 +14144,34 @@ export interface components {
              */
             to_refund: boolean;
         };
+        WithdrawalExport: {
+            /** @description The rows are those of the list with the same filter. */
+            filter: components["schemas"]["WithdrawalFilter"];
+            /** @description The language of the headers, the values and the file name. */
+            locale: components["schemas"]["Locale"];
+        };
+        /**
+         * @description Which withdrawals to list or export. Different fields combine with AND, the values of one field
+         *     with OR.
+         */
+        WithdrawalFilter: {
+            /**
+             * Format: date
+             * @description The first day the money has to be back by, in Czech/Slovak time.
+             */
+            due_from?: string | null;
+            /**
+             * Format: date
+             * @description The last day the money has to be back by (included), in Czech/Slovak time.
+             */
+            due_to?: string | null;
+            /** @description Only withdrawals that are not settled yet (default true). */
+            open?: boolean | null;
+            /** @description Only those whose deadline has passed while money still has to go back. */
+            overdue?: boolean;
+            /** @description Any of these. In the query, repeat the key for each value. */
+            state?: components["schemas"]["ReturnState"][];
+        };
         WithdrawalForm: {
             /**
              * Format: date-time
@@ -13821,6 +14193,16 @@ export interface components {
         };
         WithdrawalList: {
             items: components["schemas"]["Withdrawal"][];
+            /**
+             * Format: uuid
+             * @description Pass as `cursor` for the next page; `null` on the last page.
+             */
+            next_cursor?: string | null;
+            /**
+             * Format: int64
+             * @description Matching withdrawals in total (all pages).
+             */
+            total: number;
         };
         WithdrawalReceipt: {
             /** @description The declaration as confirmed (also emailed). */
@@ -14808,9 +15190,21 @@ export interface operations {
     list_archived_orders: {
         parameters: {
             query?: {
-                /** @description Exact order number, or part of the email address or the name (case-insensitive). */
+                /**
+                 * @description Exact order number, or part of the email address or the name (case-insensitive), at most
+                 *     100 characters.
+                 */
                 q?: string;
-                /** @description `next_cursor` of the previous page. */
+                /** @description The first day the order was placed on, in Czech/Slovak time. */
+                placed_from?: string;
+                /** @description The last day the order was placed on (included), in Czech/Slovak time. */
+                placed_to?: string;
+                currency?: components["schemas"]["Currency"];
+                /** @description The smallest total in minor units of `currency`, which it requires. */
+                total_min?: number;
+                /** @description The largest total (included) in minor units of `currency`, which it requires. */
+                total_max?: number;
+                /** @description `next_cursor` from the previous page. */
                 cursor?: string;
                 /** @description Page size, 1-100 (default 50). */
                 limit?: number;
@@ -14830,6 +15224,65 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ArchivedOrderPage"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    export_archived_orders: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The tenant to act in; the caller must be a member. */
+                "X-Tenant-Id": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ArchivedOrderExport"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": string;
+                };
+            };
+            /** @description reauth_required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
                 };
             };
         };
@@ -15165,13 +15618,25 @@ export interface operations {
     list_bank_transactions: {
         parameters: {
             query?: {
-                status?: components["schemas"]["TxStatus"];
+                /** @description Any of these. In the query, repeat the key for each value. */
+                status?: components["schemas"]["TxStatus"][];
+                /** @description Any of these. In the query, repeat the key for each value. */
+                source?: components["schemas"]["TxSource"][];
                 bank_account_id?: string;
                 /**
                  * @description Part of the payer's name or account, or the start of an order number or variable symbol
                  *     (case-insensitive), at most 100 characters.
                  */
                 q?: string;
+                /** @description The first day the bank booked it on. */
+                booked_from?: string;
+                /** @description The last day the bank booked it on (included). */
+                booked_to?: string;
+                currency?: components["schemas"]["Currency"];
+                /** @description The smallest amount in minor units of `currency`, which it requires. */
+                amount_min?: number;
+                /** @description The largest amount (included) in minor units of `currency`, which it requires. */
+                amount_max?: number;
                 /** @description `next_cursor` from the previous page. */
                 cursor?: string;
                 /** @description Page size, 1-100 (default 50). */
@@ -15192,6 +15657,65 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["BankTransactionPage"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    export_bank_transactions: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The tenant to act in; the caller must be a member. */
+                "X-Tenant-Id": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TxExport"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": string;
+                };
+            };
+            /** @description reauth_required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
                 };
             };
         };
@@ -16553,9 +17077,38 @@ export interface operations {
     list_customers: {
         parameters: {
             query?: {
-                /** @description Part of the email address or name (case-insensitive). */
+                /** @description Part of the email address or name (case-insensitive), at most 100 characters. */
                 q?: string;
-                /** @description `next_cursor` of the previous page. */
+                /** @description The first day the account was created on, in Czech/Slovak time. */
+                signed_up_from?: string;
+                /** @description The last day the account was created on (included), in Czech/Slovak time. */
+                signed_up_to?: string;
+                /** @description Any of these. In the query, repeat the key for each value. */
+                locale?: components["schemas"]["Locale"][];
+                /** @description Whether they placed any order with the account. */
+                bought?: boolean;
+                /** @description The first day their last order was placed on, in Czech/Slovak time. */
+                last_order_from?: string;
+                /** @description The last day their last order was placed on (included), in Czech/Slovak time. */
+                last_order_to?: string;
+                /** @description The smallest number of orders. */
+                orders_min?: number;
+                /** @description The largest number of orders (included). */
+                orders_max?: number;
+                currency?: components["schemas"]["Currency"];
+                /**
+                 * @description The smallest amount spent, in minor units of `currency`, which it requires. Leaves out who
+                 *     never paid in that currency.
+                 */
+                spent_min?: number;
+                /**
+                 * @description The largest amount spent (included), in minor units of `currency`, which it requires. Leaves
+                 *     out who never paid in that currency.
+                 */
+                spent_max?: number;
+                /** @description Whether their address gets the newsletter now. */
+                newsletter?: boolean;
+                /** @description `next_cursor` from the previous page. */
                 cursor?: string;
                 /** @description Page size, 1-100 (default 50). */
                 limit?: number;
@@ -16575,6 +17128,65 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CustomerPage"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    export_customers: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The tenant to act in; the caller must be a member. */
+                "X-Tenant-Id": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CustomerExport"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": string;
+                };
+            };
+            /** @description reauth_required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
                 };
             };
         };
@@ -21358,6 +21970,12 @@ export interface operations {
     list_exceptions: {
         parameters: {
             query?: {
+                /** @description Any of these. In the query, repeat the key for each value. */
+                kind?: components["schemas"]["PaymentProblem"][];
+                /** @description The first day the bank booked the transfer or the order was placed on, in Czech/Slovak time. */
+                from?: string;
+                /** @description The last such day (included). */
+                to?: string;
                 /** @description A bank transaction that must be in the answer while it waits, however old it is. */
                 transaction?: string;
             };
@@ -21376,6 +21994,65 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PaymentExceptions"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    export_exceptions: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The tenant to act in; the caller must be a member. */
+                "X-Tenant-Id": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PaymentExceptionExport"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": string;
+                };
+            };
+            /** @description reauth_required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
                 };
             };
         };
@@ -24239,12 +24916,21 @@ export interface operations {
     list_subscribers: {
         parameters: {
             query?: {
-                status?: components["schemas"]["Status"];
-                /** @description Part of the address (case-insensitive). */
+                /** @description Any of these. In the query, repeat the key for each value. */
+                status?: components["schemas"]["Status"][];
+                /** @description Part of the address (case-insensitive), at most 100 characters. */
                 q?: string;
-                locale?: string;
-                market_id?: string;
-                /** @description `next_cursor` of the previous page. */
+                /** @description Any of these. In the query, repeat the key for each value. */
+                locale?: components["schemas"]["Locale"][];
+                /** @description Any of these. In the query, repeat the key for each value. */
+                market_id?: string[];
+                /** @description Any of these. In the query, repeat the key for each value. */
+                source?: components["schemas"]["SubscriberSource"][];
+                /** @description The first day they confirmed the sign-up on, in Czech/Slovak time. */
+                confirmed_from?: string;
+                /** @description The last day they confirmed the sign-up on (included), in Czech/Slovak time. */
+                confirmed_to?: string;
+                /** @description `next_cursor` from the previous page. */
                 cursor?: string;
                 /** @description Page size, 1-100 (default 50). */
                 limit?: number;
@@ -24266,21 +24952,19 @@ export interface operations {
                     "application/json": components["schemas"]["SubscriberPage"];
                 };
             };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
         };
     };
     export_subscribers: {
         parameters: {
-            query?: {
-                status?: components["schemas"]["Status"];
-                /** @description Part of the address (case-insensitive). */
-                q?: string;
-                locale?: string;
-                market_id?: string;
-                /** @description `next_cursor` of the previous page. */
-                cursor?: string;
-                /** @description Page size, 1-100 (default 50). */
-                limit?: number;
-            };
+            query?: never;
             header: {
                 /** @description The tenant to act in; the caller must be a member. */
                 "X-Tenant-Id": string;
@@ -24288,7 +24972,11 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SubscriberExport"];
+            };
+        };
         responses: {
             200: {
                 headers: {
@@ -24308,6 +24996,14 @@ export interface operations {
                 };
             };
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -25692,8 +26388,20 @@ export interface operations {
     list_withdrawals: {
         parameters: {
             query?: {
-                /** @description Only withdrawals still to refund (default true). */
+                /** @description Only withdrawals that are not settled yet (default true). */
                 open?: boolean;
+                /** @description Any of these. In the query, repeat the key for each value. */
+                state?: components["schemas"]["ReturnState"][];
+                /** @description The first day the money has to be back by, in Czech/Slovak time. */
+                due_from?: string;
+                /** @description The last day the money has to be back by (included), in Czech/Slovak time. */
+                due_to?: string;
+                /** @description Only those whose deadline has passed while money still has to go back. */
+                overdue?: boolean;
+                /** @description `next_cursor` from the previous page. */
+                cursor?: string;
+                /** @description Page size, 1-100 (default 50). */
+                limit?: number;
             };
             header: {
                 /** @description The tenant to act in; the caller must be a member. */
@@ -25710,6 +26418,65 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["WithdrawalList"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    export_withdrawals: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The tenant to act in; the caller must be a member. */
+                "X-Tenant-Id": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WithdrawalExport"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": string;
+                };
+            };
+            /** @description reauth_required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
                 };
             };
         };

@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT id FROM withdrawals WHERE (NOT $1 OR status = $2)\n         ORDER BY status = $2 DESC, refund_due_at, id LIMIT 200",
+  "query": "SELECT id FROM withdrawals WHERE status = $1",
   "describe": {
     "columns": [
       {
@@ -17,7 +17,6 @@
     ],
     "parameters": {
       "Left": [
-        "Bool",
         "Text"
       ]
     },
@@ -25,5 +24,5 @@
       false
     ]
   },
-  "hash": "c80f27f4c4b1d7837dc4abe8db48b0f2a3b2a335c73ed8f0d4048e51161c8fe0"
+  "hash": "c8fa14a64e1074a55a405a05e8ddaaf4228dd934a3873616b8b0e3b90fc71a4e"
 }

@@ -8,7 +8,8 @@ use axum::extract::rejection::{PathRejection, QueryRejection};
 use axum::extract::{Path, Query, RawQuery, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::Response;
-use commerce::customers;
+use commerce::customers::export::CustomerExport;
+use commerce::customers::{self, CustomerFilter};
 use commerce::orders::export::{self, OrderExport};
 use commerce::orders::{self, AdminOrder, AdminOrderPage, OrderFilter};
 use commerce::payments::{self, MethodKind, PaymentMethod, PaymentMethodInput};
@@ -37,6 +38,7 @@ pub fn routes() -> OpenApiRouter<AppState> {
         .routes(routes!(list_orders))
         .routes(routes!(export_orders))
         .routes(routes!(list_customers))
+        .routes(routes!(export_customers))
         .routes(routes!(get_customer))
         .routes(routes!(get_order))
 }
@@ -338,28 +340,65 @@ async fn export_orders(
     csv_file(&file, csv)
 }
 
-/// Customer accounts, newest first, searchable by email or name (read-only; the orders list
-/// filters by `customer_id` for a customer's orders).
+/// Customer accounts, newest first (read-only; the orders list filters by `customer_id` for a
+/// customer's orders).
 #[utoipa::path(
     get,
     path = "/admin/v1/customers",
     tag = "checkout",
     security(("staff_jwt" = [])),
-    params(TenantHeader, customers::CustomerFilter),
-    responses((status = 200, body = customers::CustomerPage))
+    params(TenantHeader, CustomerFilter, Paging),
+    responses(
+        (status = 200, body = customers::CustomerPage),
+        (status = 422, body = platform::Problem, content_type = "application/problem+json"),
+    )
 )]
 async fn list_customers(
     staff: TenantStaff,
     State(s): State<AppState>,
-    query: Result<Query<customers::CustomerFilter>, QueryRejection>,
+    filter: RawQuery,
+    paging: Result<Query<Paging>, QueryRejection>,
 ) -> Result<Json<customers::CustomerPage>, Error> {
-    let f = query_params(query)?;
+    let filter: CustomerFilter = filter_params(filter)?;
+    let paging = query_params(paging)?;
     Ok(Json(
         in_tx(&s, staff.tenant_id, async |tx| {
-            customers::list(tx, &f).await
+            customers::list(tx, &filter, paging.cursor, paging.limit).await
         })
         .await?,
     ))
+}
+
+/// Every customer account the filter matches as a CSV file (UTF-8), one row per customer, in the
+/// words of the admin in `locale`. `Content-Disposition` names the file. Owner or admin, signed in
+/// within the last 15 minutes (A9); audited. More than 50 000 rows are refused with
+/// `422 too_many_rows`.
+#[utoipa::path(
+    post,
+    path = "/admin/v1/customers/export",
+    tag = "checkout",
+    security(("staff_jwt" = [])),
+    params(TenantHeader),
+    request_body = CustomerExport,
+    responses(
+        (status = 200, content_type = "text/csv", body = String),
+        (status = 401, description = "reauth_required", body = platform::Problem, content_type = "application/problem+json"),
+        (status = 403, body = platform::Problem, content_type = "application/problem+json"),
+        (status = 422, body = platform::Problem, content_type = "application/problem+json"),
+    )
+)]
+async fn export_customers(
+    staff: TenantStaff,
+    State(s): State<AppState>,
+    body: Bytes,
+) -> Result<Response, Error> {
+    staff.require(Role::Admin)?;
+    staff.require_fresh_auth()?;
+    let request: CustomerExport = parse_json(&body)?;
+    let file = customers::export::file_name(request.locale);
+    let actor = &staff.user.user_id;
+    let csv = customers::export::export(&s.db, staff.tenant_id, actor, &request).await?;
+    csv_file(&file, csv)
 }
 
 /// One customer account: who they are, how to reach them, what they ordered and spent.

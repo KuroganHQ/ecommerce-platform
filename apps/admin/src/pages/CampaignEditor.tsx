@@ -95,7 +95,7 @@ function CampaignPreview(props: { campaign: Campaign }) {
         api.GET("/admin/v1/subscribers", {
           params: {
             header: tenantHeader(),
-            query: { q: q().trim(), status: "subscribed", limit: 10 },
+            query: { q: q().trim(), status: ["subscribed"], limit: 10 },
           },
         }),
       ),

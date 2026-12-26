@@ -831,10 +831,14 @@ async fn withdrawal_link_declaration_receipt_restock_and_refund(db: PgPool) {
     .await;
     assert!(matches!(reused, Err(Error::NotFound)));
 
-    let w = run(&runtime, t, async |tx| withdrawals::list(tx, true).await)
-        .await
-        .unwrap()
-        .remove(0);
+    let w = run(&runtime, t, async |tx| {
+        Ok(withdrawals::list(tx, &Default::default(), None, None)
+            .await?
+            .items)
+    })
+    .await
+    .unwrap()
+    .remove(0);
     assert_eq!(w.customer_name.as_deref(), Some("Jana Nováková"));
     let to_refund = w.amount.clone();
     let urls = PublicUrls::default();
@@ -1143,9 +1147,13 @@ async fn the_withdrawal_list_names_the_amount_each_refund_will_return(db: PgPool
     let s = setup(&runtime, "withdrawal-amounts").await;
     let t = s.shop.tenant;
     let list = async || {
-        run(&runtime, t, async |tx| withdrawals::list(tx, true).await)
-            .await
-            .unwrap()
+        run(&runtime, t, async |tx| {
+            Ok(withdrawals::list(tx, &Default::default(), None, None)
+                .await?
+                .items)
+        })
+        .await
+        .unwrap()
     };
     let declare = async |order: Uuid, line: usize, quantity: i32| {
         run(&runtime, t, async |tx| {
@@ -1274,7 +1282,13 @@ async fn the_withdrawal_list_names_the_amount_each_refund_will_return(db: PgPool
                 .bind(status)
                 .execute(&mut **tx)
                 .await?;
-            Ok(serde_json::to_value(withdrawals::list(tx, true).await?.remove(0)).unwrap())
+            Ok(serde_json::to_value(
+                withdrawals::list(tx, &Default::default(), None, None)
+                    .await?
+                    .items
+                    .remove(0),
+            )
+            .unwrap())
         })
         .await
         .unwrap()
@@ -1318,7 +1332,13 @@ async fn the_withdrawal_list_names_the_amount_each_refund_will_return(db: PgPool
                 .bind(retry)
                 .execute(&mut **tx)
                 .await?;
-            let w = serde_json::to_value(withdrawals::list(tx, true).await?.remove(0)).unwrap();
+            let w = serde_json::to_value(
+                withdrawals::list(tx, &Default::default(), None, None)
+                    .await?
+                    .items
+                    .remove(0),
+            )
+            .unwrap();
             assert_eq!(
                 w["failed_amount"]["amount_minor"].as_i64(),
                 (retry == "failed").then_some(by_hand_minor),
@@ -1407,10 +1427,10 @@ async fn paid_by_transfers<const N: usize>(
         };
         bank::import(tx, ACTOR, account, "camt053", &statement).await?;
         let open = bank::TxFilter {
-            open: true,
+            status: bank::TxStatus::OPEN.to_vec(),
             ..Default::default()
         };
-        let waiting = bank::transactions(tx, &open, None, 10).await?.items;
+        let waiting = bank::transactions(tx, &open, None, Some(10)).await?.items;
         assert_eq!(waiting.len(), N);
         for transfer in waiting {
             let accept = ResolveInput {
@@ -1716,7 +1736,10 @@ async fn a_withdrawal_names_the_goods_no_money_is_left_for(db: PgPool) {
             let filter = orders::OrderFilter::default();
             let (listed, _) = orders::admin_list(tx, &filter, None, 50).await?;
             let row = listed.into_iter().find(|o| o.order.id == order).unwrap();
-            let deadline = withdrawals::list(tx, true).await?[0].refund_due_at;
+            let deadline = withdrawals::list(tx, &Default::default(), None, None)
+                .await?
+                .items[0]
+                .refund_due_at;
             assert_eq!(home.next_refund_due_at, row.return_due_at, "one rule");
             assert!(row.return_due_at.is_none_or(|at| at == deadline));
             Ok((
@@ -1735,9 +1758,13 @@ async fn a_withdrawal_names_the_goods_no_money_is_left_for(db: PgPool) {
         (1, true, false),
         "still open, but there is no money left to be late with"
     );
-    let open = run(&runtime, t, async |tx| withdrawals::list(tx, true).await)
-        .await
-        .unwrap();
+    let open = run(&runtime, t, async |tx| {
+        Ok(withdrawals::list(tx, &Default::default(), None, None)
+            .await?
+            .items)
+    })
+    .await
+    .unwrap();
     assert!(!open[0].owed);
     let withdrawal = serde_json::to_value(&open[0]).unwrap();
     assert_eq!(
@@ -1788,7 +1815,10 @@ async fn a_failed_refund_counts_for_a_withdrawal_only_with_its_own_pieces(db: Pg
             confirm: true,
         };
         withdrawals::declare(tx, &c, order, &input, "account").await?;
-        Ok(withdrawals::list(tx, true).await?.remove(0))
+        Ok(withdrawals::list(tx, &Default::default(), None, None)
+            .await?
+            .items
+            .remove(0))
     })
     .await
     .unwrap();
@@ -1854,7 +1884,10 @@ async fn shipping_alone_is_still_owed_for_a_withdrawal_whose_goods_are_refunded(
                 .bind(status)
                 .execute(&mut **tx)
                 .await?;
-            Ok(withdrawals::list(tx, true).await?.remove(0))
+            Ok(withdrawals::list(tx, &Default::default(), None, None)
+                .await?
+                .items
+                .remove(0))
         })
         .await
         .unwrap()
@@ -1893,7 +1926,10 @@ async fn shipping_alone_is_still_owed_for_a_withdrawal_whose_goods_are_refunded(
         .bind(order)
         .execute(&mut **tx)
         .await?;
-        let w = withdrawals::list(tx, true).await?.remove(0);
+        let w = withdrawals::list(tx, &Default::default(), None, None)
+            .await?
+            .items
+            .remove(0);
         assert_eq!((w.owed, w.refund_failed), (true, 0));
         assert_eq!(
             minor(&w.failed_amount),

@@ -12,19 +12,22 @@
 //!   unknown VS, another currency or a transfer for an order already paid waits in the
 //!   exceptions queue for a person.
 
+pub mod export;
+
 use chrono::{DateTime, Duration, NaiveDate, Utc};
 use platform::Error;
 use platform::crypto::SecretBox;
 use platform::db::TenantTx;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use utoipa::ToSchema;
+use utoipa::{IntoParams, ToSchema};
 use uuid::Uuid;
 
 use super::qr::{self, QrKind, Transfer};
 use super::statements::{self, Statement, StatementLine};
 use super::{AttemptStatus, MethodKind, Outcome};
 use crate::audit;
+use crate::list_filter::{check_amounts, check_text, check_values, names, page, page_size};
 use crate::markets::invalid;
 use crate::money::{Currency, Locale, Money, MoneyView};
 use crate::orders::status::OrderStatus;
@@ -478,7 +481,15 @@ pub enum TxStatus {
 }
 
 impl TxStatus {
-    const OPEN: [Self; 3] = [Self::Unmatched, Self::Partial, Self::Overpaid];
+    pub const ALL: [Self; 5] = [
+        Self::Matched,
+        Self::Unmatched,
+        Self::Partial,
+        Self::Overpaid,
+        Self::Dismissed,
+    ];
+    /// Waiting for a person.
+    pub const OPEN: [Self; 3] = [Self::Unmatched, Self::Partial, Self::Overpaid];
 
     fn as_str(self) -> &'static str {
         match self {
@@ -504,10 +515,6 @@ impl TxStatus {
     pub fn is_open(self) -> bool {
         Self::OPEN.contains(&self)
     }
-
-    fn open_names() -> Vec<String> {
-        Self::OPEN.map(|s| s.as_str().to_owned()).to_vec()
-    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
@@ -525,6 +532,16 @@ pub enum TxReason {
 }
 
 impl TxReason {
+    pub const ALL: [Self; 7] = [
+        Self::NoVariableSymbol,
+        Self::UnknownVariableSymbol,
+        Self::CurrencyMismatch,
+        Self::AlreadyPaid,
+        Self::AmountShort,
+        Self::AmountOver,
+        Self::Manual,
+    ];
+
     fn as_str(self) -> &'static str {
         match self {
             Self::NoVariableSymbol => "no_variable_symbol",
@@ -1088,13 +1105,61 @@ pub async fn transaction(tx: &mut TenantTx, id: Uuid) -> Result<BankTransaction,
     row.view(&received, &payments)
 }
 
-#[derive(Debug, Clone, Default)]
+/// How a line got here.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum TxSource {
+    /// The connection to the bank read it.
+    Connection,
+    /// Staff uploaded a statement.
+    Statement,
+}
+
+impl TxSource {
+    fn as_str(self) -> &'static str {
+        match self {
+            Self::Connection => "connection",
+            Self::Statement => "statement",
+        }
+    }
+}
+
+/// Which bank transactions to list or export. Different fields combine with AND, the values of one
+/// field with OR.
+#[derive(Debug, Clone, Default, Deserialize, IntoParams, ToSchema)]
+#[into_params(parameter_in = Query)]
 pub struct TxFilter {
-    pub status: Option<TxStatus>,
-    /// Only lines waiting for a person.
-    pub open: bool,
+    /// Any of these. In the query, repeat the key for each value.
+    #[serde(default)]
+    #[param(max_items = 50)]
+    #[schema(max_items = 50)]
+    pub status: Vec<TxStatus>,
+    /// Any of these. In the query, repeat the key for each value.
+    #[serde(default)]
+    #[param(max_items = 50)]
+    #[schema(max_items = 50)]
+    pub source: Vec<TxSource>,
     pub bank_account_id: Option<Uuid>,
+    /// Part of the payer's name or account, or the start of an order number or variable symbol
+    /// (case-insensitive), at most 100 characters.
     pub q: Option<String>,
+    /// The first day the bank booked it on.
+    pub booked_from: Option<NaiveDate>,
+    /// The last day the bank booked it on (included).
+    pub booked_to: Option<NaiveDate>,
+    pub currency: Option<Currency>,
+    /// The smallest amount in minor units of `currency`, which it requires.
+    pub amount_min: Option<i64>,
+    /// The largest amount (included) in minor units of `currency`, which it requires.
+    pub amount_max: Option<i64>,
+}
+
+impl TxFilter {
+    fn check(&self) -> Result<(), Error> {
+        check_text(self.q.as_deref())?;
+        check_values(&[self.status.len(), self.source.len()])?;
+        check_amounts(self.currency, self.amount_min, self.amount_max)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
@@ -1102,26 +1167,68 @@ pub struct BankTransactionPage {
     pub items: Vec<BankTransaction>,
     /// Pass as `cursor` for the next page; `null` on the last page.
     pub next_cursor: Option<Uuid>,
+    /// Matching transactions in total (all pages).
+    pub total: i64,
 }
 
-/// Imported lines, newest first (keyset by UUIDv7 id).
-pub async fn transactions(
+macro_rules! matching_transactions {
+    ($row:ty, $select:literal, $filter:expr, $tail:literal $(, $arg:expr)*) => {{
+        let filter: &TxFilter = $filter;
+        let contains = crate::marketing::subscribers::like_pattern(filter.q.as_deref());
+        let number = filter.q.as_deref().map(str::trim).filter(|q| {
+            !q.is_empty() && q.bytes().all(|b| b.is_ascii_digit())
+        });
+        let starts_with = number.map(|n| format!("{n}%"));
+        sqlx::query_as!(
+            $row,
+            $select
+                + " FROM bank_transactions t
+             LEFT JOIN payment_attempts a ON a.id = t.attempt_id
+             LEFT JOIN orders o ON o.id = a.order_id
+             WHERE (cardinality($1::text[]) = 0 OR t.status = ANY($1))
+               AND (cardinality($2::text[]) = 0
+                    OR CASE t.source WHEN 'fio_api' THEN 'connection' ELSE 'statement' END = ANY($2))
+               AND ($3::uuid IS NULL OR t.bank_account_id = $3)
+               AND ($4::text IS NULL OR lower(t.counterparty_name) LIKE $4
+                    OR lower(t.counterparty) LIKE $4 OR t.variable_symbol LIKE $5
+                    OR o.number::text LIKE $5)
+               AND ($6::date IS NULL OR t.booked_on >= $6)
+               AND ($7::date IS NULL OR t.booked_on <= $7)
+               AND ($8::text IS NULL OR t.currency = $8)
+               AND ($9::bigint IS NULL OR t.amount_minor >= $9)
+               AND ($10::bigint IS NULL OR t.amount_minor <= $10) "
+                + $tail,
+            names(&filter.status, TxStatus::as_str) as Vec<&str>,
+            names(&filter.source, TxSource::as_str) as Vec<&str>,
+            filter.bank_account_id,
+            contains,
+            starts_with,
+            filter.booked_from,
+            filter.booked_to,
+            filter.currency.map(Currency::code),
+            filter.amount_min,
+            filter.amount_max
+            $(, $arg)*
+        )
+    }};
+}
+
+struct TxCount {
+    n: i64,
+}
+
+pub(crate) async fn count(tx: &mut TenantTx, filter: &TxFilter) -> Result<i64, Error> {
+    let counted = matching_transactions!(TxCount, "SELECT count(*) AS \"n!\"", filter, "");
+    Ok(counted.fetch_one(&mut **tx).await?.n)
+}
+
+pub(crate) async fn rows(
     tx: &mut TenantTx,
     filter: &TxFilter,
     cursor: Option<Uuid>,
     limit: i64,
-) -> Result<BankTransactionPage, Error> {
-    let limit = limit.clamp(1, 100);
-    if filter
-        .q
-        .as_deref()
-        .is_some_and(|q| q.trim().chars().count() > 100)
-    {
-        return Err(invalid("invalid_query", "q is at most 100 characters"));
-    }
-    let contains = crate::marketing::subscribers::like_pattern(filter.q.as_deref());
-    let starts_with = contains.as_deref().and_then(|p| p.strip_prefix('%'));
-    let rows = sqlx::query_as!(
+) -> Result<Vec<BankTransaction>, Error> {
+    let rows = matching_transactions!(
         TxRow,
         "SELECT t.id, t.bank_account_id, t.bank_tx_id, t.booked_on, t.amount_minor, t.currency,
                 t.variable_symbol, t.counterparty, t.counterparty_name, t.message, t.source,
@@ -1131,31 +1238,14 @@ pub async fn transactions(
                 a.currency AS \"order_currency?\",
                 (t.status = 'matched' AND a.status = 'succeeded'
                  AND o.exception IS NOT NULL AND o.exception_resolved_at IS NULL)
-                    AS \"extra?\"
-         FROM bank_transactions t
-         LEFT JOIN payment_attempts a ON a.id = t.attempt_id
-         LEFT JOIN orders o ON o.id = a.order_id
-         WHERE ($1::text IS NULL OR t.status = $1)
-           AND (NOT $2 OR t.status = ANY($6))
-           AND ($3::uuid IS NULL OR t.bank_account_id = $3)
-           AND ($4::uuid IS NULL OR t.id < $4)
-           AND ($7::text IS NULL OR lower(t.counterparty_name) LIKE $7
-                OR lower(t.counterparty) LIKE $7 OR t.variable_symbol LIKE $8
-                OR o.number::text LIKE $8)
-         ORDER BY t.id DESC LIMIT $5",
-        filter.status.map(TxStatus::as_str),
-        filter.open,
-        filter.bank_account_id,
+                    AS \"extra?\"",
+        filter,
+        "AND ($11::uuid IS NULL OR t.id < $11) ORDER BY t.id DESC LIMIT $12",
         cursor,
-        limit + 1,
-        &TxStatus::open_names(),
-        contains,
-        starts_with
+        limit
     )
     .fetch_all(&mut **tx)
     .await?;
-    let take = usize::try_from(limit).unwrap_or(100);
-    let more = rows.len() > take;
     let attempts: Vec<Uuid> = rows.iter().filter_map(|r| r.attempt_id).collect();
     let received = received(tx, &attempts).await?;
     let extra: Vec<Uuid> = rows
@@ -1164,25 +1254,33 @@ pub async fn transactions(
         .filter_map(|r| r.order_id)
         .collect();
     let payments = super::refundable(tx, &extra).await?;
-    let items = rows
-        .into_iter()
-        .take(take)
+    rows.into_iter()
         .map(|r| r.view(&received, &payments))
-        .collect::<Result<Vec<_>, _>>()?;
+        .collect()
+}
+
+/// Imported lines, newest first (keyset by UUIDv7 id).
+pub async fn transactions(
+    tx: &mut TenantTx,
+    filter: &TxFilter,
+    cursor: Option<Uuid>,
+    limit: Option<i64>,
+) -> Result<BankTransactionPage, Error> {
+    let limit = page_size(limit)?;
+    filter.check()?;
+    let found = rows(tx, filter, cursor, limit + 1).await?;
+    let (items, next_cursor) = page(found, limit, |t| t.id);
     Ok(BankTransactionPage {
-        next_cursor: if more {
-            items.last().map(|t| t.id)
-        } else {
-            None
-        },
         items,
+        next_cursor,
+        total: count(tx, filter).await?,
     })
 }
 
 pub async fn count_open(tx: &mut TenantTx) -> Result<i64, Error> {
     Ok(sqlx::query_scalar!(
         r#"SELECT count(*) AS "count!" FROM bank_transactions WHERE status = ANY($1)"#,
-        &TxStatus::open_names()
+        names(&TxStatus::OPEN, TxStatus::as_str) as Vec<&str>
     )
     .fetch_one(&mut **tx)
     .await?)

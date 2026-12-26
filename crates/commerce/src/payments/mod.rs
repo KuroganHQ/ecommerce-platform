@@ -19,6 +19,7 @@ pub mod besteron;
 pub mod cod;
 pub(crate) mod deadline;
 pub mod events;
+pub mod exceptions;
 pub mod gopay;
 mod lzma;
 pub mod paypal;

@@ -1594,16 +1594,64 @@
           {
             "name": "q",
             "in": "query",
-            "description": "Exact order number, or part of the email address or the name (case-insensitive).",
+            "description": "Exact order number, or part of the email address or the name (case-insensitive), at most\n100 characters.",
             "required": false,
             "schema": {
               "type": "string"
             }
           },
           {
+            "name": "placed_from",
+            "in": "query",
+            "description": "The first day the order was placed on, in Czech/Slovak time.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "placed_to",
+            "in": "query",
+            "description": "The last day the order was placed on (included), in Czech/Slovak time.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "currency",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/Currency"
+            }
+          },
+          {
+            "name": "total_min",
+            "in": "query",
+            "description": "The smallest total in minor units of `currency`, which it requires.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "total_max",
+            "in": "query",
+            "description": "The largest total (included) in minor units of `currency`, which it requires.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
             "name": "cursor",
             "in": "query",
-            "description": "`next_cursor` of the previous page.",
+            "description": "`next_cursor` from the previous page.",
             "required": false,
             "schema": {
               "type": "string",
@@ -1627,6 +1675,90 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ArchivedOrderPage"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "staff_jwt": []
+          }
+        ]
+      }
+    },
+    "/admin/v1/archived-orders/export": {
+      "post": {
+        "tags": [
+          "portability"
+        ],
+        "summary": "Every archived order the filter matches as a CSV file (UTF-8), in the words of the admin in\n`locale`. `Content-Disposition` names the file.\nOwner or admin, signed in within the last 15 minutes (A9); audited. More than 50 000 rows are refused with\n`422 too_many_rows`.",
+        "operationId": "export_archived_orders",
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "The tenant to act in; the caller must be a member.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ArchivedOrderExport"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "text/csv": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "reauth_required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
                 }
               }
             }
@@ -2273,9 +2405,27 @@
           {
             "name": "status",
             "in": "query",
+            "description": "Any of these. In the query, repeat the key for each value.",
             "required": false,
             "schema": {
-              "$ref": "#/components/schemas/TxStatus"
+              "type": "array",
+              "items": {
+                "$ref": "#/components/schemas/TxStatus"
+              },
+              "maxItems": 50
+            }
+          },
+          {
+            "name": "source",
+            "in": "query",
+            "description": "Any of these. In the query, repeat the key for each value.",
+            "required": false,
+            "schema": {
+              "type": "array",
+              "items": {
+                "$ref": "#/components/schemas/TxSource"
+              },
+              "maxItems": 50
             }
           },
           {
@@ -2294,6 +2444,54 @@
             "required": false,
             "schema": {
               "type": "string"
+            }
+          },
+          {
+            "name": "booked_from",
+            "in": "query",
+            "description": "The first day the bank booked it on.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "booked_to",
+            "in": "query",
+            "description": "The last day the bank booked it on (included).",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "currency",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/Currency"
+            }
+          },
+          {
+            "name": "amount_min",
+            "in": "query",
+            "description": "The smallest amount in minor units of `currency`, which it requires.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "amount_max",
+            "in": "query",
+            "description": "The largest amount (included) in minor units of `currency`, which it requires.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
             }
           },
           {
@@ -2323,6 +2521,90 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/BankTransactionPage"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "staff_jwt": []
+          }
+        ]
+      }
+    },
+    "/admin/v1/bank-transactions/export": {
+      "post": {
+        "tags": [
+          "payments"
+        ],
+        "summary": "Every bank transaction the filter matches as a CSV file (UTF-8), in the words of the admin in\n`locale`. `Content-Disposition` names the file.\nOwner or admin, signed in within the last 15 minutes (A9); audited. More than 50 000 rows are refused with\n`422 too_many_rows`.",
+        "operationId": "export_bank_transactions",
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "The tenant to act in; the caller must be a member.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TxExport"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "text/csv": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "reauth_required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
                 }
               }
             }
@@ -4513,7 +4795,7 @@
         "tags": [
           "checkout"
         ],
-        "summary": "Customer accounts, newest first, searchable by email or name (read-only; the orders list\nfilters by `customer_id` for a customer's orders).",
+        "summary": "Customer accounts, newest first (read-only; the orders list filters by `customer_id` for a\ncustomer's orders).",
         "operationId": "list_customers",
         "parameters": [
           {
@@ -4529,16 +4811,135 @@
           {
             "name": "q",
             "in": "query",
-            "description": "Part of the email address or name (case-insensitive).",
+            "description": "Part of the email address or name (case-insensitive), at most 100 characters.",
             "required": false,
             "schema": {
               "type": "string"
             }
           },
           {
+            "name": "signed_up_from",
+            "in": "query",
+            "description": "The first day the account was created on, in Czech/Slovak time.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "signed_up_to",
+            "in": "query",
+            "description": "The last day the account was created on (included), in Czech/Slovak time.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "locale",
+            "in": "query",
+            "description": "Any of these. In the query, repeat the key for each value.",
+            "required": false,
+            "schema": {
+              "type": "array",
+              "items": {
+                "$ref": "#/components/schemas/Locale"
+              },
+              "maxItems": 50
+            }
+          },
+          {
+            "name": "bought",
+            "in": "query",
+            "description": "Whether they placed any order with the account.",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "last_order_from",
+            "in": "query",
+            "description": "The first day their last order was placed on, in Czech/Slovak time.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "last_order_to",
+            "in": "query",
+            "description": "The last day their last order was placed on (included), in Czech/Slovak time.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "orders_min",
+            "in": "query",
+            "description": "The smallest number of orders.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "orders_max",
+            "in": "query",
+            "description": "The largest number of orders (included).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "currency",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/Currency"
+            }
+          },
+          {
+            "name": "spent_min",
+            "in": "query",
+            "description": "The smallest amount spent, in minor units of `currency`, which it requires. Leaves out who\nnever paid in that currency.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "spent_max",
+            "in": "query",
+            "description": "The largest amount spent (included), in minor units of `currency`, which it requires. Leaves\nout who never paid in that currency.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "newsletter",
+            "in": "query",
+            "description": "Whether their address gets the newsletter now.",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
             "name": "cursor",
             "in": "query",
-            "description": "`next_cursor` of the previous page.",
+            "description": "`next_cursor` from the previous page.",
             "required": false,
             "schema": {
               "type": "string",
@@ -4562,6 +4963,90 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/CustomerPage"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "staff_jwt": []
+          }
+        ]
+      }
+    },
+    "/admin/v1/customers/export": {
+      "post": {
+        "tags": [
+          "checkout"
+        ],
+        "summary": "Every customer account the filter matches as a CSV file (UTF-8), one row per customer, in the\nwords of the admin in `locale`. `Content-Disposition` names the file. Owner or admin, signed in\nwithin the last 15 minutes (A9); audited. More than 50 000 rows are refused with\n`422 too_many_rows`.",
+        "operationId": "export_customers",
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "The tenant to act in; the caller must be a member.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CustomerExport"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "text/csv": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "reauth_required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
                 }
               }
             }
@@ -12315,6 +12800,7 @@
         "tags": [
           "payments"
         ],
+        "summary": "The payment exceptions queue: bank transactions waiting for a person (unmatched, partial, over)\nand orders holding money they cannot keep (late or duplicate payments, A10).",
         "operationId": "list_exceptions",
         "parameters": [
           {
@@ -12325,6 +12811,39 @@
             "schema": {
               "type": "string",
               "format": "uuid"
+            }
+          },
+          {
+            "name": "kind",
+            "in": "query",
+            "description": "Any of these. In the query, repeat the key for each value.",
+            "required": false,
+            "schema": {
+              "type": "array",
+              "items": {
+                "$ref": "#/components/schemas/PaymentProblem"
+              },
+              "maxItems": 50
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "description": "The first day the bank booked the transfer or the order was placed on, in Czech/Slovak time.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "description": "The last such day (included).",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date"
             }
           },
           {
@@ -12344,6 +12863,90 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/PaymentExceptions"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "staff_jwt": []
+          }
+        ]
+      }
+    },
+    "/admin/v1/payment-exceptions/export": {
+      "post": {
+        "tags": [
+          "payments"
+        ],
+        "summary": "Every payment exception the filter matches as a CSV file (UTF-8), in the words of the admin in\n`locale`. `Content-Disposition` names the file.\nOwner or admin, signed in within the last 15 minutes (A9); audited. More than 50 000 rows are refused with\n`422 too_many_rows`.",
+        "operationId": "export_exceptions",
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "The tenant to act in; the caller must be a member.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PaymentExceptionExport"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "text/csv": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "reauth_required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
                 }
               }
             }
@@ -17029,15 +17632,20 @@
           {
             "name": "status",
             "in": "query",
+            "description": "Any of these. In the query, repeat the key for each value.",
             "required": false,
             "schema": {
-              "$ref": "#/components/schemas/Status"
+              "type": "array",
+              "items": {
+                "$ref": "#/components/schemas/Status"
+              },
+              "maxItems": 50
             }
           },
           {
             "name": "q",
             "in": "query",
-            "description": "Part of the address (case-insensitive).",
+            "description": "Part of the address (case-insensitive), at most 100 characters.",
             "required": false,
             "schema": {
               "type": "string"
@@ -17046,24 +17654,67 @@
           {
             "name": "locale",
             "in": "query",
+            "description": "Any of these. In the query, repeat the key for each value.",
             "required": false,
             "schema": {
-              "type": "string"
+              "type": "array",
+              "items": {
+                "$ref": "#/components/schemas/Locale"
+              },
+              "maxItems": 50
             }
           },
           {
             "name": "market_id",
             "in": "query",
+            "description": "Any of these. In the query, repeat the key for each value.",
+            "required": false,
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "maxItems": 50
+            }
+          },
+          {
+            "name": "source",
+            "in": "query",
+            "description": "Any of these. In the query, repeat the key for each value.",
+            "required": false,
+            "schema": {
+              "type": "array",
+              "items": {
+                "$ref": "#/components/schemas/SubscriberSource"
+              },
+              "maxItems": 50
+            }
+          },
+          {
+            "name": "confirmed_from",
+            "in": "query",
+            "description": "The first day they confirmed the sign-up on, in Czech/Slovak time.",
             "required": false,
             "schema": {
               "type": "string",
-              "format": "uuid"
+              "format": "date"
+            }
+          },
+          {
+            "name": "confirmed_to",
+            "in": "query",
+            "description": "The last day they confirmed the sign-up on (included), in Czech/Slovak time.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date"
             }
           },
           {
             "name": "cursor",
             "in": "query",
-            "description": "`next_cursor` of the previous page.",
+            "description": "`next_cursor` from the previous page.",
             "required": false,
             "schema": {
               "type": "string",
@@ -17090,6 +17741,15 @@
                 }
               }
             }
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -17100,11 +17760,11 @@
       }
     },
     "/admin/v1/subscribers/export": {
-      "get": {
+      "post": {
         "tags": [
           "marketing"
         ],
-        "summary": "Every subscriber matching the filters as CSV (UTF-8). Owner or admin, signed in within the\nlast 15 minutes (A9); audited.",
+        "summary": "Every subscriber the filter matches as a CSV file (UTF-8) with the evidence of consent, in the\nwords of the admin in `locale`. `Content-Disposition` names the file. Owner or admin, signed in\nwithin the last 15 minutes (A9); audited. More than 100 000 rows are refused with\n`422 too_many_subscribers`.",
         "operationId": "export_subscribers",
         "parameters": [
           {
@@ -17116,62 +17776,18 @@
               "type": "string",
               "format": "uuid"
             }
-          },
-          {
-            "name": "status",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "$ref": "#/components/schemas/Status"
-            }
-          },
-          {
-            "name": "q",
-            "in": "query",
-            "description": "Part of the address (case-insensitive).",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "locale",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "market_id",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          },
-          {
-            "name": "cursor",
-            "in": "query",
-            "description": "`next_cursor` of the previous page.",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          },
-          {
-            "name": "limit",
-            "in": "query",
-            "description": "Page size, 1-100 (default 50).",
-            "required": false,
-            "schema": {
-              "type": "integer",
-              "format": "int64"
-            }
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SubscriberExport"
+              }
+            }
+          },
+          "required": true
+        },
         "responses": {
           "200": {
             "content": {
@@ -17193,6 +17809,15 @@
             }
           },
           "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -19355,7 +19980,7 @@
         "tags": [
           "fulfillment"
         ],
-        "summary": "Withdrawals, soonest refund deadline first.",
+        "summary": "Withdrawals, unsettled ones first, then the soonest refund deadline.",
         "operationId": "list_withdrawals",
         "parameters": [
           {
@@ -19371,10 +19996,72 @@
           {
             "name": "open",
             "in": "query",
-            "description": "Only withdrawals still to refund (default true).",
+            "description": "Only withdrawals that are not settled yet (default true).",
             "required": false,
             "schema": {
               "type": "boolean"
+            }
+          },
+          {
+            "name": "state",
+            "in": "query",
+            "description": "Any of these. In the query, repeat the key for each value.",
+            "required": false,
+            "schema": {
+              "type": "array",
+              "items": {
+                "$ref": "#/components/schemas/ReturnState"
+              },
+              "maxItems": 50
+            }
+          },
+          {
+            "name": "due_from",
+            "in": "query",
+            "description": "The first day the money has to be back by, in Czech/Slovak time.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "due_to",
+            "in": "query",
+            "description": "The last day the money has to be back by (included), in Czech/Slovak time.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "overdue",
+            "in": "query",
+            "description": "Only those whose deadline has passed while money still has to go back.",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "description": "`next_cursor` from the previous page.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "Page size, 1-100 (default 50).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
             }
           }
         ],
@@ -19384,6 +20071,90 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/WithdrawalList"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "staff_jwt": []
+          }
+        ]
+      }
+    },
+    "/admin/v1/withdrawals/export": {
+      "post": {
+        "tags": [
+          "fulfillment"
+        ],
+        "summary": "Every withdrawal the filter matches as a CSV file (UTF-8), in the words of the admin in\n`locale`. `Content-Disposition` names the file.\nOwner or admin, signed in within the last 15 minutes (A9); audited. More than 50 000 rows are refused with\n`422 too_many_rows`.",
+        "operationId": "export_withdrawals",
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "The tenant to act in; the caller must be a member.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WithdrawalExport"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "text/csv": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "reauth_required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
                 }
               }
             }
@@ -31149,10 +31920,83 @@
           }
         }
       },
+      "ArchivedOrderExport": {
+        "type": "object",
+        "required": [
+          "locale",
+          "filter"
+        ],
+        "properties": {
+          "filter": {
+            "$ref": "#/components/schemas/ArchivedOrderFilter",
+            "description": "The rows are those of the list with the same filter."
+          },
+          "locale": {
+            "$ref": "#/components/schemas/Locale",
+            "description": "The language of the headers, the known statuses and the file name."
+          }
+        }
+      },
+      "ArchivedOrderFilter": {
+        "type": "object",
+        "description": "Which archived orders to list or export.",
+        "properties": {
+          "currency": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Currency"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "placed_from": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "The first day the order was placed on, in Czech/Slovak time."
+          },
+          "placed_to": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "The last day the order was placed on (included), in Czech/Slovak time."
+          },
+          "q": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Exact order number, or part of the email address or the name (case-insensitive), at most\n100 characters."
+          },
+          "total_max": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "The largest total (included) in minor units of `currency`, which it requires."
+          },
+          "total_min": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "The smallest total in minor units of `currency`, which it requires."
+          }
+        }
+      },
       "ArchivedOrderPage": {
         "type": "object",
         "required": [
-          "items"
+          "items",
+          "total"
         ],
         "properties": {
           "items": {
@@ -31167,6 +32011,11 @@
               "null"
             ],
             "format": "uuid"
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Matching orders in total (all pages)."
           }
         }
       },
@@ -31648,10 +32497,14 @@
               "order.items_changed",
               "refund.created",
               "withdrawal.goods_received",
+              "withdrawal.exported",
               "cod_report.imported",
               "bank_statement.imported",
               "bank_transaction.assigned",
               "bank_transaction.resolved",
+              "bank_transaction.exported",
+              "payment_exception.exported",
+              "archived_order.exported",
               "product.created",
               "product.updated",
               "product.deleted",
@@ -31674,6 +32527,7 @@
               "asset.imported",
               "asset.retried",
               "asset.deleted",
+              "customer.exported",
               "segment.create",
               "segment.update",
               "segment.delete",
@@ -32210,7 +33064,8 @@
       "BankTransactionPage": {
         "type": "object",
         "required": [
-          "items"
+          "items",
+          "total"
         ],
         "properties": {
           "items": {
@@ -32226,6 +33081,11 @@
             ],
             "format": "uuid",
             "description": "Pass as `cursor` for the next page; `null` on the last page."
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Matching transactions in total (all pages)."
           }
         }
       },
@@ -35406,6 +36266,132 @@
             }
           }
         ]
+      },
+      "CustomerExport": {
+        "type": "object",
+        "required": [
+          "locale",
+          "filter"
+        ],
+        "properties": {
+          "filter": {
+            "$ref": "#/components/schemas/CustomerFilter",
+            "description": "The rows are those of the list with the same filter."
+          },
+          "locale": {
+            "$ref": "#/components/schemas/Locale",
+            "description": "The language of the headers, the values and the file name."
+          }
+        }
+      },
+      "CustomerFilter": {
+        "type": "object",
+        "description": "Which customer accounts to list or export. Different fields combine with AND, the values of one\nfield with OR.",
+        "properties": {
+          "bought": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Whether they placed any order with the account."
+          },
+          "currency": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Currency"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "last_order_from": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "The first day their last order was placed on, in Czech/Slovak time."
+          },
+          "last_order_to": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "The last day their last order was placed on (included), in Czech/Slovak time."
+          },
+          "locale": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Locale"
+            },
+            "description": "Any of these. In the query, repeat the key for each value.",
+            "maxItems": 50
+          },
+          "newsletter": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Whether their address gets the newsletter now."
+          },
+          "orders_max": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "The largest number of orders (included)."
+          },
+          "orders_min": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "The smallest number of orders."
+          },
+          "q": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Part of the email address or name (case-insensitive), at most 100 characters."
+          },
+          "signed_up_from": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "The first day the account was created on, in Czech/Slovak time."
+          },
+          "signed_up_to": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "The last day the account was created on (included), in Czech/Slovak time."
+          },
+          "spent_max": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "The largest amount spent (included), in minor units of `currency`, which it requires. Leaves\nout who never paid in that currency."
+          },
+          "spent_min": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "The smallest amount spent, in minor units of `currency`, which it requires. Leaves out who\nnever paid in that currency."
+          }
+        }
       },
       "CustomerPage": {
         "type": "object",
@@ -44965,25 +45951,79 @@
         },
         "additionalProperties": false
       },
+      "PaymentExceptionExport": {
+        "type": "object",
+        "required": [
+          "locale",
+          "filter"
+        ],
+        "properties": {
+          "filter": {
+            "$ref": "#/components/schemas/PaymentExceptionFilter",
+            "description": "The rows are those of the queue with the same filter, however many there are."
+          },
+          "locale": {
+            "$ref": "#/components/schemas/Locale",
+            "description": "The language of the headers, the values and the file name."
+          }
+        }
+      },
+      "PaymentExceptionFilter": {
+        "type": "object",
+        "description": "Which payment exceptions to list or export. Different fields combine with AND, the values of one\nfield with OR.",
+        "properties": {
+          "from": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "The first day the bank booked the transfer or the order was placed on, in Czech/Slovak time."
+          },
+          "kind": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PaymentProblem"
+            },
+            "description": "Any of these. In the query, repeat the key for each value.",
+            "maxItems": 50
+          },
+          "to": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "The last such day (included)."
+          }
+        }
+      },
       "PaymentExceptions": {
         "type": "object",
-        "description": "The payment exceptions queue: bank transactions waiting for a person (unmatched, partial,\nover) and orders holding money they cannot keep (late or duplicate payments, A10).",
         "required": [
           "bank_transactions",
-          "orders"
+          "orders",
+          "total"
         ],
         "properties": {
           "bank_transactions": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/BankTransaction"
-            }
+            },
+            "description": "Transfers waiting for a person (unmatched, partial, over), the newest 100."
           },
           "orders": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/AdminOrderSummary"
-            }
+            },
+            "description": "Orders holding money they cannot keep, the newest 100."
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Matching transfers and orders in total."
           }
         }
       },
@@ -45148,6 +46188,16 @@
             "description": "The ways to pay behind an online payment, in words: `Card payment, Apple Pay, BLIK`."
           }
         }
+      },
+      "PaymentProblem": {
+        "type": "string",
+        "enum": [
+          "unmatched",
+          "partial",
+          "overpaid",
+          "late_payment",
+          "duplicate_payment"
+        ]
       },
       "PaymentStart": {
         "type": "object",
@@ -48190,6 +49240,16 @@
           }
         }
       },
+      "ReturnState": {
+        "type": "string",
+        "description": "Whose turn it is with a withdrawal.",
+        "enum": [
+          "awaited",
+          "to_refund",
+          "nothing_to_refund",
+          "refunded"
+        ]
+      },
       "Review": {
         "type": "object",
         "required": [
@@ -50796,6 +51856,85 @@
           }
         }
       },
+      "SubscriberExport": {
+        "type": "object",
+        "required": [
+          "locale",
+          "filter"
+        ],
+        "properties": {
+          "filter": {
+            "$ref": "#/components/schemas/SubscriberFilter",
+            "description": "The rows are those of the list with the same filter."
+          },
+          "locale": {
+            "$ref": "#/components/schemas/Locale",
+            "description": "The language of the headers, the values and the file name."
+          }
+        }
+      },
+      "SubscriberFilter": {
+        "type": "object",
+        "description": "Which subscribers to list or export. Different fields combine with AND, the values of one field\nwith OR.",
+        "properties": {
+          "confirmed_from": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "The first day they confirmed the sign-up on, in Czech/Slovak time."
+          },
+          "confirmed_to": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "The last day they confirmed the sign-up on (included), in Czech/Slovak time."
+          },
+          "locale": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Locale"
+            },
+            "description": "Any of these. In the query, repeat the key for each value.",
+            "maxItems": 50
+          },
+          "market_id": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Any of these. In the query, repeat the key for each value.",
+            "maxItems": 50
+          },
+          "q": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Part of the address (case-insensitive), at most 100 characters."
+          },
+          "source": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SubscriberSource"
+            },
+            "description": "Any of these. In the query, repeat the key for each value.",
+            "maxItems": 50
+          },
+          "status": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Status"
+            },
+            "description": "Any of these. In the query, repeat the key for each value.",
+            "maxItems": 50
+          }
+        }
+      },
       "SubscriberPage": {
         "type": "object",
         "required": [
@@ -50834,6 +51973,15 @@
             "description": "Matching subscribers in total (all pages)."
           }
         }
+      },
+      "SubscriberSource": {
+        "type": "string",
+        "description": "How an address got into the list.",
+        "enum": [
+          "form",
+          "resubscribe",
+          "import"
+        ]
       },
       "Subscription": {
         "type": "object",
@@ -51720,6 +52868,101 @@
           }
         }
       },
+      "TxExport": {
+        "type": "object",
+        "required": [
+          "locale",
+          "filter"
+        ],
+        "properties": {
+          "filter": {
+            "$ref": "#/components/schemas/TxFilter",
+            "description": "The rows are those of the list with the same filter."
+          },
+          "locale": {
+            "$ref": "#/components/schemas/Locale",
+            "description": "The language of the headers, the values and the file name."
+          }
+        }
+      },
+      "TxFilter": {
+        "type": "object",
+        "description": "Which bank transactions to list or export. Different fields combine with AND, the values of one\nfield with OR.",
+        "properties": {
+          "amount_max": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "The largest amount (included) in minor units of `currency`, which it requires."
+          },
+          "amount_min": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "The smallest amount in minor units of `currency`, which it requires."
+          },
+          "bank_account_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "booked_from": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "The first day the bank booked it on."
+          },
+          "booked_to": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "The last day the bank booked it on (included)."
+          },
+          "currency": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Currency"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "q": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Part of the payer's name or account, or the start of an order number or variable symbol\n(case-insensitive), at most 100 characters."
+          },
+          "source": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TxSource"
+            },
+            "description": "Any of these. In the query, repeat the key for each value.",
+            "maxItems": 50
+          },
+          "status": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TxStatus"
+            },
+            "description": "Any of these. In the query, repeat the key for each value.",
+            "maxItems": 50
+          }
+        }
+      },
       "TxReason": {
         "type": "string",
         "enum": [
@@ -51730,6 +52973,14 @@
           "amount_short",
           "amount_over",
           "manual"
+        ]
+      },
+      "TxSource": {
+        "type": "string",
+        "description": "How a line got here.",
+        "enum": [
+          "connection",
+          "statement"
         ]
       },
       "TxStatus": {
@@ -52589,6 +53840,64 @@
           }
         }
       },
+      "WithdrawalExport": {
+        "type": "object",
+        "required": [
+          "locale",
+          "filter"
+        ],
+        "properties": {
+          "filter": {
+            "$ref": "#/components/schemas/WithdrawalFilter",
+            "description": "The rows are those of the list with the same filter."
+          },
+          "locale": {
+            "$ref": "#/components/schemas/Locale",
+            "description": "The language of the headers, the values and the file name."
+          }
+        }
+      },
+      "WithdrawalFilter": {
+        "type": "object",
+        "description": "Which withdrawals to list or export. Different fields combine with AND, the values of one field\nwith OR.",
+        "properties": {
+          "due_from": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "The first day the money has to be back by, in Czech/Slovak time."
+          },
+          "due_to": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "The last day the money has to be back by (included), in Czech/Slovak time."
+          },
+          "open": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Only withdrawals that are not settled yet (default true)."
+          },
+          "overdue": {
+            "type": "boolean",
+            "description": "Only those whose deadline has passed while money still has to go back."
+          },
+          "state": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReturnState"
+            },
+            "description": "Any of these. In the query, repeat the key for each value.",
+            "maxItems": 50
+          }
+        }
+      },
       "WithdrawalForm": {
         "type": "object",
         "required": [
@@ -52648,7 +53957,8 @@
       "WithdrawalList": {
         "type": "object",
         "required": [
-          "items"
+          "items",
+          "total"
         ],
         "properties": {
           "items": {
@@ -52656,6 +53966,19 @@
             "items": {
               "$ref": "#/components/schemas/Withdrawal"
             }
+          },
+          "next_cursor": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "Pass as `cursor` for the next page; `null` on the last page."
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Matching withdrawals in total (all pages)."
           }
         }
       },

@@ -1,3 +1,4 @@
+import { readFile } from "node:fs/promises";
 import { expect, type Page, test } from "@playwright/test";
 import { assistant, expectAccessible, run, signInOwner, sql, tooWide } from "./support.ts";
 
@@ -59,6 +60,54 @@ test("the list names the customer and what they spent, and opens their page", as
   await expectAccessible(page, "customers");
   await row.click();
   await expect(page).toHaveURL(`/customers/${id}`);
+});
+
+test("customers are narrowed down by what they bought, and leave as a table", async () => {
+  await page.goto(`/customers?q=${encodeURIComponent(email)}`);
+  await expect(main().locator("tbody tr")).toHaveCount(1);
+  const open = async (tab: string) => {
+    await page.getByRole("button", { name: "Add filter" }).click();
+    const panel = page.getByRole("dialog", { name: "Filter the list" });
+    await panel.getByRole("tab", { name: tab }).click();
+    return panel;
+  };
+  const spent = await open("Total spent");
+  await spent.getByLabel("Currency").selectOption("CZK");
+  await spent.getByLabel("From").fill("1000,01");
+  await spent.getByRole("button", { name: "Apply" }).click();
+  await expect(main().getByText("Nobody found")).toBeVisible();
+  await spent.getByLabel("From").fill("1000");
+  await spent.getByRole("button", { name: "Apply" }).click();
+  await spent.getByRole("button", { name: "Done" }).click();
+  await expect(page).toHaveURL(/currency=CZK/);
+  await expect(main().locator("tbody tr")).toHaveCount(1);
+  await expect(main().getByRole("list", { name: "Filter the list" })).toContainText("Total spent");
+  await expectAccessible(page, "filtered customers");
+
+  const download = page.waitForEvent("download");
+  await main().getByRole("button", { name: "Export 1 row" }).click();
+  const file = await download;
+  expect(file.suggestedFilename()).toMatch(/^customers-\d{4}-\d{2}-\d{2}\.csv$/);
+  const csv = await readFile(await file.path(), "utf8");
+  expect(csv).toContain("Name;Email;Phone;Language;Customer since;Number of orders");
+  expect(csv).toContain(`${name};${email};`);
+  expect(csv).toContain(";2;");
+  expect(csv).toContain(";1000,00;CZK;");
+
+  const bought = await open("Purchases");
+  await bought.getByText("Have never ordered").click();
+  await expect(main().getByText("Nobody found")).toBeVisible();
+  await bought.getByRole("button", { name: "Done" }).click();
+  await main().getByRole("button", { name: "Clear filters" }).click();
+  await expect(page).toHaveURL("/customers");
+
+  const search = page.getByRole("searchbox", { name: "Search by name or email" });
+  await search.fill(`nobody-${run}`);
+  await expect(main().getByText("Nobody found")).toBeVisible();
+  await expect(main().getByRole("button", { name: "Save view" })).toHaveCount(0);
+  await main().getByRole("button", { name: "Clear filters" }).click();
+  await expect(page).toHaveURL("/customers");
+  await expect(search).toHaveValue("");
 });
 
 test("the page says who it is, how to reach them, what they spent and ordered", async () => {

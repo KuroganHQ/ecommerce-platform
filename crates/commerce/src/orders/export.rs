@@ -71,7 +71,7 @@ struct Row {
 
 const FILE: Words = words("objednavky", "objednavky", "orders");
 
-fn order_status(value: OrderStatus) -> Words {
+pub(crate) fn order_status(value: OrderStatus) -> Words {
     match value {
         OrderStatus::Pending => words("Čeká na potvrzení", "Čaká na potvrdenie", "Pending"),
         OrderStatus::Confirmed => words("Potvrzená", "Potvrdená", "Confirmed"),
@@ -334,23 +334,10 @@ pub async fn export(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::list_export::tests::admin_says;
 
     #[test]
     fn the_file_says_what_the_admin_shows() {
-        let admin = [
-            (
-                Locale::Cs,
-                include_str!("../../../../apps/admin/src/i18n/cs.ts"),
-            ),
-            (
-                Locale::Sk,
-                include_str!("../../../../apps/admin/src/i18n/sk.ts"),
-            ),
-            (
-                Locale::En,
-                include_str!("../../../../apps/admin/src/i18n/en.ts"),
-            ),
-        ];
         let orders = OrderStatus::ALL
             .iter()
             .map(|s| (s.as_str(), order_status(*s)));
@@ -363,17 +350,8 @@ mod tests {
         let expected: Vec<_> = (orders.map(|w| ("orderStatuses", w)))
             .chain(payments.map(|w| ("paymentStatuses", w)))
             .chain(methods.map(|w| ("paymentKinds", w)))
+            .map(|(section, (key, words))| (section, key.to_owned(), words))
             .collect();
-        for (locale, texts) in admin {
-            for (section, (key, words)) in &expected {
-                let start = texts.find(&format!("\n  {section}: {{")).expect(section);
-                let end = start + texts[start..].find("\n  },").expect(section);
-                let line = format!("\n    {key}: \"{}\",", words.text(locale));
-                assert!(
-                    texts[start..end].contains(&line),
-                    "{locale:?} {section}{line}"
-                );
-            }
-        }
+        admin_says(&expected);
     }
 }

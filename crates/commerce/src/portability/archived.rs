@@ -1,6 +1,8 @@
 //! Archived (imported historical) orders: read-only for staff (A28).
 
-use chrono::{DateTime, Utc};
+pub mod export;
+
+use chrono::{DateTime, NaiveDate, Utc};
 use platform::Error;
 use platform::db::TenantTx;
 use serde::{Deserialize, Serialize};
@@ -8,7 +10,9 @@ use serde_json::Value;
 use utoipa::{IntoParams, ToSchema};
 use uuid::Uuid;
 
-use crate::markets::invalid;
+use crate::list_filter::{check_amounts, check_text, days, page, page_size};
+use crate::marketing::subscribers::like_pattern;
+use crate::money::Currency;
 
 #[derive(Debug, Clone, Serialize, ToSchema)]
 pub struct ArchivedOrder {
@@ -35,65 +39,110 @@ pub struct ArchivedOrder {
     pub updated_at: DateTime<Utc>,
 }
 
+/// Which archived orders to list or export.
 #[derive(Debug, Clone, Default, Deserialize, IntoParams, ToSchema)]
-#[serde(deny_unknown_fields)]
 #[into_params(parameter_in = Query)]
 pub struct ArchivedOrderFilter {
-    /// Exact order number, or part of the email address or the name (case-insensitive).
+    /// Exact order number, or part of the email address or the name (case-insensitive), at most
+    /// 100 characters.
     pub q: Option<String>,
-    /// `next_cursor` of the previous page.
-    pub cursor: Option<Uuid>,
-    /// Page size, 1-100 (default 50).
-    pub limit: Option<i64>,
+    /// The first day the order was placed on, in Czech/Slovak time.
+    pub placed_from: Option<NaiveDate>,
+    /// The last day the order was placed on (included), in Czech/Slovak time.
+    pub placed_to: Option<NaiveDate>,
+    pub currency: Option<Currency>,
+    /// The smallest total in minor units of `currency`, which it requires.
+    pub total_min: Option<i64>,
+    /// The largest total (included) in minor units of `currency`, which it requires.
+    pub total_max: Option<i64>,
+}
+
+impl ArchivedOrderFilter {
+    fn check(&self) -> Result<(), Error> {
+        check_text(self.q.as_deref())?;
+        check_amounts(self.currency, self.total_min, self.total_max)
+    }
 }
 
 #[derive(Debug, Clone, Serialize, ToSchema)]
 pub struct ArchivedOrderPage {
     pub items: Vec<ArchivedOrder>,
     pub next_cursor: Option<Uuid>,
+    /// Matching orders in total (all pages).
+    pub total: i64,
+}
+
+macro_rules! matching_archived {
+    ($row:ty, $select:literal, $filter:expr, $tail:literal $(, $arg:expr)*) => {{
+        let filter: &ArchivedOrderFilter = $filter;
+        let (placed_from, placed_before) = days(filter.placed_from, filter.placed_to);
+        let number = filter.q.as_deref().map(str::trim).filter(|q| !q.is_empty());
+        sqlx::query_as!(
+            $row,
+            $select
+                + " FROM archived_orders a
+             WHERE ($1::text IS NULL OR a.number = $1 OR a.email LIKE $2 OR lower(a.name) LIKE $2)
+               AND ($3::timestamptz IS NULL OR a.placed_at >= $3)
+               AND ($4::timestamptz IS NULL OR a.placed_at < $4)
+               AND ($5::text IS NULL OR a.currency = $5)
+               AND ($6::bigint IS NULL OR a.total_minor >= $6)
+               AND ($7::bigint IS NULL OR a.total_minor <= $7) "
+                + $tail,
+            number,
+            like_pattern(number),
+            placed_from,
+            placed_before,
+            filter.currency.map(Currency::code),
+            filter.total_min,
+            filter.total_max
+            $(, $arg)*
+        )
+    }};
+}
+
+struct Matching {
+    n: i64,
+}
+
+async fn count(tx: &mut TenantTx, filter: &ArchivedOrderFilter) -> Result<i64, Error> {
+    let counted = matching_archived!(Matching, "SELECT count(*) AS \"n!\"", filter, "");
+    Ok(counted.fetch_one(&mut **tx).await?.n)
+}
+
+async fn rows(
+    tx: &mut TenantTx,
+    filter: &ArchivedOrderFilter,
+    cursor: Option<Uuid>,
+    limit: i64,
+) -> Result<Vec<ArchivedOrder>, Error> {
+    let rows = matching_archived!(
+        ArchivedOrder,
+        "SELECT id, number, placed_at, email, customer_id, name, phone, currency, total_minor,
+                status_label, address, lines, import_id, created_at, updated_at",
+        filter,
+        "AND ($8::uuid IS NULL OR (a.placed_at, a.id) <
+              (SELECT c.placed_at, c.id FROM archived_orders c WHERE c.id = $8))
+         ORDER BY a.placed_at DESC, a.id DESC LIMIT $9",
+        cursor,
+        limit
+    );
+    Ok(rows.fetch_all(&mut **tx).await?)
 }
 
 /// Newest (by placement) first.
-pub async fn list(tx: &mut TenantTx, f: &ArchivedOrderFilter) -> Result<ArchivedOrderPage, Error> {
-    let limit = f.limit.unwrap_or(50);
-    if !(1..=100).contains(&limit) {
-        return Err(invalid("invalid_limit", "limit must be between 1 and 100"));
-    }
-    let q = f.q.as_deref().map(str::trim).filter(|q| !q.is_empty());
-    let pattern = q.map(|q| {
-        let escaped = q
-            .to_lowercase()
-            .replace('\\', "\\\\")
-            .replace('%', "\\%")
-            .replace('_', "\\_");
-        format!("%{escaped}%")
-    });
-    let mut items = sqlx::query_as!(
-        ArchivedOrder,
-        "SELECT id, number, placed_at, email, customer_id, name, phone, currency, total_minor,
-                status_label, address, lines, import_id, created_at, updated_at
-         FROM archived_orders a
-         WHERE ($1::text IS NULL OR a.number = $1 OR a.email LIKE $2
-                OR lower(a.name) LIKE $2)
-           AND ($3::uuid IS NULL OR (a.placed_at, a.id) <
-                (SELECT c.placed_at, c.id FROM archived_orders c WHERE c.id = $3))
-         ORDER BY a.placed_at DESC, a.id DESC LIMIT $4",
-        q,
-        pattern,
-        f.cursor,
-        limit + 1
-    )
-    .fetch_all(&mut **tx)
-    .await?;
-    let limit = usize::try_from(limit).unwrap_or(50);
-    let more = items.len() > limit;
-    items.truncate(limit);
+pub async fn list(
+    tx: &mut TenantTx,
+    filter: &ArchivedOrderFilter,
+    cursor: Option<Uuid>,
+    limit: Option<i64>,
+) -> Result<ArchivedOrderPage, Error> {
+    let limit = page_size(limit)?;
+    filter.check()?;
+    let found = rows(tx, filter, cursor, limit + 1).await?;
+    let (items, next_cursor) = page(found, limit, |o| o.id);
     Ok(ArchivedOrderPage {
-        next_cursor: if more {
-            items.last().map(|o| o.id)
-        } else {
-            None
-        },
         items,
+        next_cursor,
+        total: count(tx, filter).await?,
     })
 }
