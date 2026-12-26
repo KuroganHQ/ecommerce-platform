@@ -206,7 +206,7 @@ export function Checkbox(props: CheckboxProps) {
 /** A titled group of fields (fieldset + legend). */
 export function FieldGroup(props: { legend: string; description?: string; children: JSX.Element }) {
   return (
-    <fieldset class="flex min-w-0 flex-col gap-4 border-t border-border pt-5">
+    <fieldset class="flex min-w-0 flex-col gap-4 border-t border-border pt-5 first:border-0 first:pt-0">
       <legend class="float-left w-full text-base font-semibold text-heading">{props.legend}</legend>
       <Show when={props.description}>
         <p class="-mt-3 text-sm text-muted-foreground">{props.description}</p>

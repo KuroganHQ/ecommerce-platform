@@ -37,6 +37,8 @@ describe("money", () => {
 
   it("formats per locale", () => {
     expect(formatMoney(12990, "CZK", "cs").replace(/\s/g, " ")).toBe("129,90 Kč");
+    expect(formatMoney(12990, "CZK", "sk").replace(/\s/g, " ")).toBe("129,90 Kč");
+    expect(formatMoney(12990, "CZK", "en").replace(/\s/g, " ")).toBe("CZK 129.90");
     expect(formatMoney(12990, "EUR", "en")).toBe("€129.90");
   });
 

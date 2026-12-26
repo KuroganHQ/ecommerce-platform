@@ -127,7 +127,7 @@ test("the numbers say how they changed against the period before", async ({ page
   );
   await signIn(page, "owner@lnen.example");
   await expect(
-    page.getByText(/^.+ – .+, compared with .+ – .+\. Days are counted in UTC\.$/),
+    page.getByText(/^.+ – .+, compared with .+ – .+\. A day starts at 1:00, in summer at 2:00\.$/),
   ).toBeVisible();
   await expect(stat(page, "Sales", "Revenue").first()).toContainText("+50% before: CZK 1,000.00");
   await expect(stat(page, "Sales", "Orders").first()).toContainText("-25% before: 8");

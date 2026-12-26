@@ -2891,7 +2891,7 @@ export const sk: Dictionary = {
     noTrafficButOrders:
       "V tomto období sa nezapočítala žiadna otvorená stránka, aj keď prišli objednávky.",
     noVisitsBefore: "predtým žiadne návštevy",
-    periods: "{{now}}, porovnané s obdobím {{before}}. Dni sa počítajú v UTC.",
+    periods: "{{now}}, porovnané s obdobím {{before}}. Deň sa počíta od 1:00, v lete od 2:00.",
     parts: "Časti prehľadu",
     longerPeriod: "Skúsiť dlhšie obdobie",
     noOrdersBefore: "predtým žiadne objednávky",
@@ -2983,7 +2983,7 @@ export const sk: Dictionary = {
       few: "{{count}} produkty sa nezmenili",
       other: "{{count}} produktov sa nezmenilo",
     },
-    selectShown: "Vybrať zobrazených {{n}}",
+    selectShown: "Vybrať {{n}} zobrazených",
     shown: "Zobrazených {{n}}",
     variants: {
       one: "{{count}} variant",
@@ -3005,7 +3005,6 @@ export const sk: Dictionary = {
       few: "{{count}} varianty dochádzajú",
       other: "{{count}} variantov dochádza",
     },
-    priceEach: "{{price}} každý",
     regularPrice: "bežná cena {{price}}",
     priceNow: "Cena teraz {{price}}",
     pricesIn: "Ceny na trhu {{market}}",
