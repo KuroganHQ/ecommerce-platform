@@ -170,7 +170,8 @@ version, not to the one that waits.
 ## 2b. What a request costs
 
 Measured with `crates/commerce/tests/it/theme_ai_tokens.rs`: the scripted fake provider, the shipped
-theme, the real prompts and tools, about 4 characters per token and the documented formula for pictures.
+theme (the same source before and after), the real prompts and tools, about 4 characters per token and the
+documented formula for pictures.
 **No real provider was called**, so the thinking tokens and the number of turns of a real run are not in it.
 Dollars assume that every turn after the first reads the turn before from the cache.
 

@@ -77,14 +77,11 @@ export interface Shop {
   steps: { tool: string; ok: boolean; at: string; detail: string }[];
   summary?: string;
   report?: Json;
-  /** What the small model says about the next wish. */
   answer: Json;
-  /** The run that starts with the next wish. */
   next?: () => Run;
   look: Json;
   home: Json;
   refuse: Record<string, { status: number; code: string }>;
-  /** Answers of other addresses, like `GET /themes/presets`. */
   more: Json;
   slow: { versions?: Promise<void>; link?: Promise<void>; page?: Promise<void> };
   provider: string;

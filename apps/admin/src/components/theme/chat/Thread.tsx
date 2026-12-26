@@ -179,7 +179,6 @@ export interface Acts {
 export function RunMessage(
   props: Acts & {
     step: Step;
-    /** The version of this wish is in the preview, and the next wish goes on from it. */
     shown: boolean;
     alone: boolean;
     versions: readonly Version[];

@@ -167,7 +167,6 @@ export function Pictures(props: {
   setPictures: (change: (all: Picture[]) => Picture[]) => void;
   off: boolean;
   onUploading: (uploading: boolean) => void;
-  /** In a chat: only the button and the names. */
   compact?: boolean;
 }) {
   const fileId = createUniqueId();

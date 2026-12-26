@@ -11,7 +11,6 @@ export function Composer(props: {
   setDraft: (change: (now: Draft) => Draft) => void;
   main: boolean;
   sending: boolean;
-  /** AI works on the last wish, so the next one has to wait. */
   waits: boolean;
   error: unknown;
   onSend: () => void;

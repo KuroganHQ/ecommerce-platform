@@ -11,11 +11,9 @@ import { leftOut } from "./PresetGallery.tsx";
 
 type Version = Schemas["RevisionSummary"];
 
-/** Puts a version in the shop after one confirmation that says what else it brings. */
 export function PublishDialog(props: {
   version: Version | undefined;
   live: Version | undefined;
-  /** The AI edit to accept first; the server still checks both steps. */
   accept?: string;
   words?: { title: string; confirm: string };
   refused?: string;
