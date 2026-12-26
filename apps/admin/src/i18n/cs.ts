@@ -872,6 +872,23 @@ export const cs: Dictionary = {
       "Nepodařilo se ověřit, jestli zákazníci na tomto trhu mohou zaplatit i jinak. Vypněte ji, jen když si jste jistí.",
   },
   pay: {
+    count: {
+      one: "{{count}} transakce",
+      few: "{{count}} transakce",
+      other: "{{count}} transakcí",
+    },
+    booked: "Datum připsání",
+    source: "Původ",
+    problemKind: "Druh problému",
+    problemDay: "Datum převodu nebo objednávky",
+    problemCount: {
+      one: "{{count}} problém",
+      few: "{{count}} problémy",
+      other: "{{count}} problémů",
+    },
+    newestOnly:
+      "Vidíte 100 nejnovějších převodů a 100 nejnovějších objednávek. Starší najdete filtrem podle data, v exportu jsou všechny.",
+    noProblemMatches: "Filtru neodpovídá žádný problém",
     exceptionsTitle: "Platební výjimky",
     exceptionsDesc: "Platby, u kterých se musíte rozhodnout.",
     bankTitle: "Bankovní transakce",
@@ -886,7 +903,6 @@ export const cs: Dictionary = {
     counterparty: "Plátce",
     order: "Objednávka",
     status: "Stav",
-    allStatuses: "Všechny stavy",
     assign: "Přiřadit k objednávce",
     dismiss: "Odložit",
     orderNumber: "Číslo objednávky",
@@ -1007,7 +1023,6 @@ export const cs: Dictionary = {
         "{{amount}} přišlo za změnu položek, která už skončila, a zákazníkovi už bylo vráceno.",
       duplicate_payment: "Zákazník zaplatil dvakrát. Přebytek {{amount}} už byl vrácen.",
     },
-    search: "Hledat plátce, účet, číslo objednávky nebo variabilní symbol",
     review: "Zkontrolovat",
     from: "Účet {{account}}",
     searchHint: "Plátce, účet nebo číslo objednávky",
@@ -1085,6 +1100,23 @@ export const cs: Dictionary = {
     amount_short: "Méně než částka objednávky",
     amount_over: "Více než částka objednávky",
     manual: "Ručně spárováno",
+  },
+  txSources: {
+    connection: "Přímo z banky",
+    statement: "Nahraný výpis",
+  },
+  paymentProblems: {
+    unmatched: "Převod bez objednávky",
+    partial: "Částečná platba",
+    overpaid: "Přeplatek",
+    late_payment: "Zaplaceno pozdě",
+    duplicate_payment: "Zaplaceno dvakrát",
+  },
+  returnStates: {
+    awaited: "Čeká se na zboží",
+    to_refund: "Čeká na vrácení peněz",
+    nothing_to_refund: "Není co vracet",
+    refunded: "Peníze vráceny",
   },
   statementFormats: {
     camt053: "XML (camt.053)",
@@ -1184,6 +1216,7 @@ export const cs: Dictionary = {
       few: "Exportovat {{count}} řádky",
       other: "Exportovat {{count}} řádků",
     },
+    rows: { one: "{{count}} řádek", few: "{{count}} řádky", other: "{{count}} řádků" },
     wholeNumber: "Zadejte celé číslo.",
   },
   savedViews: {
@@ -1546,6 +1579,15 @@ export const cs: Dictionary = {
     late_change_payment: "Zaplaceno, až když změna skončila",
   },
   withdrawals: {
+    countAll: {
+      one: "{{count}} odstoupení",
+      few: "{{count}} odstoupení",
+      other: "{{count}} odstoupení",
+    },
+    noMatches: "Filtru neodpovídá žádné odstoupení",
+    due: "Peníze vrátit do",
+    overdue: "Po termínu",
+    overdueOnly: "Jen ta, u kterých měly být peníze už vráceny",
     desc: "Evidujte vrácené zboží a u zaplacených objednávek vraťte peníze včas.",
     views: {
       open: "K vyřízení",
@@ -3401,6 +3443,7 @@ export const cs: Dictionary = {
         created: "Zadáno vrácení peněz za objednávku",
       },
       withdrawal: {
+        exported: "Stažena tabulka odstoupení",
         goods_received: "Potvrzeno přijetí vráceného zboží z objednávky",
       },
       cod_report: {
@@ -3410,6 +3453,7 @@ export const cs: Dictionary = {
         imported: "Importován bankovní výpis",
       },
       bank_transaction: {
+        exported: "Stažena tabulka bankovních transakcí",
         assigned: "Přiřazena bankovní platba k objednávce",
         resolved: "Ručně vyřízena bankovní platba",
       },
@@ -3656,6 +3700,8 @@ export const cs: Dictionary = {
         published: "Zveřejněny barvy, písma a zaoblení",
         restored: "Vráceny starší barvy, písma a zaoblení",
       },
+      payment_exception: { exported: "Stažena tabulka platebních výjimek" },
+      archived_order: { exported: "Stažena tabulka archivovaných objednávek" },
     },
     didProvider: {
       updated: "Upraveno propojení s platební bránou",

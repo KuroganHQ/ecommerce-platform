@@ -1,0 +1,29 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT count(*) AS \"n!\" FROM archived_orders a\n             WHERE ($1::text IS NULL OR a.number = $1 OR a.email LIKE $2 OR lower(a.name) LIKE $2)\n               AND ($3::timestamptz IS NULL OR a.placed_at >= $3)\n               AND ($4::timestamptz IS NULL OR a.placed_at < $4)\n               AND ($5::text IS NULL OR a.currency = $5)\n               AND ($6::bigint IS NULL OR a.total_minor >= $6)\n               AND ($7::bigint IS NULL OR a.total_minor <= $7) ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "n!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text",
+        "Timestamptz",
+        "Timestamptz",
+        "Text",
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "5cfd0ed428c9e8a55c0040b54596dbdef284d06a8db386c8c4dcd35088a920dc"
+}

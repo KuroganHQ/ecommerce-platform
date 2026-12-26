@@ -10,7 +10,7 @@ import {
 import { useLocation, useNavigate, useSearchParams } from "@solidjs/router";
 import { createInfiniteQuery } from "@tanstack/solid-query";
 import { createMemo, createSignal, type JSX, mapArray, Show } from "solid-js";
-import { plural, t } from "../i18n/index.ts";
+import { plural, type TextKey, t } from "../i18n/index.ts";
 import type { Change, Params } from "../lib/filter-params.ts";
 import { createListExport } from "../lib/list-export.ts";
 import { tenantKey, useMembership } from "../lib/me.ts";
@@ -25,12 +25,14 @@ export function createFilteredList<F extends object, P extends Page>(options: {
   name: string;
   read: (params: Params) => F;
   load: (filter: F, cursor: string | undefined) => Promise<P>;
+  refetchOnMount?: "always";
 }) {
   const [params, setParams] = useSearchParams();
   const filter = createMemo(() => options.read(params));
   const query = createInfiniteQuery(() => ({
     queryKey: tenantKey(options.name, filter()),
     queryFn: ({ pageParam }) => options.load(filter(), pageParam),
+    refetchOnMount: options.refetchOnMount,
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (last: P) => last.next_cursor ?? undefined,
   }));
@@ -51,6 +53,7 @@ type List<F extends object, P extends Page> = ReturnType<typeof createFilteredLi
 export function FilteredList<F extends object, P extends Page>(props: {
   list: List<F, P>;
   search?: string;
+  views?: readonly { value: string; label: TextKey; query: string }[];
   fields: readonly FilterField[];
   total: number | null | undefined;
   count: (total: number) => string;
@@ -59,6 +62,7 @@ export function FilteredList<F extends object, P extends Page>(props: {
   file: string;
   empty: JSX.Element;
   noMatch: { title: string; description?: string };
+  cards?: boolean;
   children: JSX.Element;
 }) {
   const { list } = props;
@@ -66,7 +70,8 @@ export function FilteredList<F extends object, P extends Page>(props: {
   const { text, setText } = useSearchText();
   const navigate = useNavigate();
   const location = useLocation();
-  const views = useSavedViews(list.name);
+  const savedList = list.name.replaceAll("-", "_");
+  const views = useSavedViews(savedList);
   const [task, setTask] = createSignal<ViewTask>();
   const file = createListExport(props.save, props.file);
   const address = createMemo(() => viewQuery(list.filter()));
@@ -75,10 +80,37 @@ export function FilteredList<F extends object, P extends Page>(props: {
       (v) => v.id === list.params.view && viewQuery(list.read(viewParams(v.query))) === address(),
     ),
   );
+  const fixed = props.views ?? [{ value: "all", label: "lists.all" as const, query: "" }];
+  const shown = createMemo(() => {
+    const set = address().split("&");
+    return fixed.findLast((v) => !v.query || set.includes(v.query)) ?? fixed[0];
+  });
+  const narrowed = () => address() !== (shown()?.query ?? "");
   const show = (value: string) => {
     const view = views().find((v) => v.id === value);
-    navigate(view ? `${location.pathname}?view=${view.id}&${view.query}` : location.pathname);
+    const query = view
+      ? `view=${view.id}&${view.query}`
+      : fixed.find((v) => v.value === value)?.query;
+    navigate(query ? `${location.pathname}?${query}` : location.pathname);
   };
+  const bar = () => (
+    <div
+      class="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 bg-subtle px-4 py-2.5 text-sm text-muted-foreground sm:px-5"
+      classList={{ "border-b border-border": !props.cards, "rounded-lg": props.cards }}
+    >
+      <p role="status" class="min-w-0 flex-1 basis-56">
+        {props.count(props.total ?? 0)}
+        {props.summary}
+      </p>
+      <Show when={can("admin") && props.total}>
+        {(total) => (
+          <Button size="small" icon="export" loading={file.busy()} onClick={() => void file.save()}>
+            {plural("lists.export", total())}
+          </Button>
+        )}
+      </Show>
+    </div>
+  );
   const body = () => (
     <>
       <div class="mb-4 flex flex-wrap items-center gap-2">
@@ -101,67 +133,62 @@ export function FilteredList<F extends object, P extends Page>(props: {
           removeLabel={(name) => t("orders.filter.remove", { name })}
           fields={props.fields}
         />
-        <ViewButton open={saved()} query={address()} onAsk={setTask} />
+        <ViewButton open={saved()} query={narrowed() ? address() : ""} onAsk={setTask} />
       </div>
       <QueryState query={list.query}>
         {() => (
           <Show
             when={list.rows().length}
             fallback={
-              <Show when={Object.keys(list.filter()).length} fallback={props.empty}>
+              <Show when={narrowed()} fallback={props.empty}>
                 <EmptyState
                   icon="search"
                   title={props.noMatch.title}
                   description={props.noMatch.description}
-                  action={<Button onClick={() => show("all")}>{t("lists.clear")}</Button>}
+                  action={
+                    <Button onClick={() => show(shown()?.value ?? "")}>{t("lists.clear")}</Button>
+                  }
                 />
               </Show>
             }
           >
-            <Card
-              padding="none"
-              footer={
-                list.query.hasNextPage ? (
-                  <Button
-                    loading={list.query.isFetchingNextPage}
-                    onClick={() => void list.query.fetchNextPage()}
-                  >
-                    {t("common.loadMore")}
-                  </Button>
-                ) : undefined
+            <Show
+              when={!props.cards}
+              fallback={
+                <div class="grid gap-4">
+                  <Card padding="none">{bar()}</Card>
+                  {props.children}
+                </div>
               }
             >
-              <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-b border-border bg-subtle px-4 py-2.5 text-sm text-muted-foreground sm:px-5">
-                <p role="status">
-                  {props.count(props.total ?? 0)}
-                  {props.summary}
-                </p>
-                <Show when={can("admin") && props.total}>
-                  {(total) => (
+              <Card
+                padding="none"
+                footer={
+                  list.query.hasNextPage ? (
                     <Button
-                      size="small"
-                      icon="export"
-                      loading={file.busy()}
-                      onClick={() => void file.save()}
+                      loading={list.query.isFetchingNextPage}
+                      onClick={() => void list.query.fetchNextPage()}
                     >
-                      {plural("lists.export", total())}
+                      {t("common.loadMore")}
                     </Button>
-                  )}
-                </Show>
-              </div>
-              {props.children}
-            </Card>
+                  ) : undefined
+                }
+              >
+                {bar()}
+                {props.children}
+              </Card>
+            </Show>
           </Show>
         )}
       </QueryState>
     </>
   );
-  const all = {
-    value: "all",
+  const fixedTabs = fixed.map(({ value, label }) => ({
+    value,
     get label() {
-      return t("lists.all");
+      return t(label);
     },
-  };
+  }));
   const tabs = mapArray(
     () => views().map((v) => v.id),
     (value) => ({
@@ -175,13 +202,13 @@ export function FilteredList<F extends object, P extends Page>(props: {
     <>
       <Tabs
         label={t("lists.views")}
-        value={saved()?.id ?? "all"}
+        value={saved()?.id ?? shown()?.value}
         onChange={show}
-        items={[all, ...tabs()]}
+        items={[...fixedTabs, ...tabs()]}
         panel={body}
       />
       <ViewDialogs
-        list={list.name}
+        list={savedList}
         task={task()}
         onSaved={list.openView}
         onClose={() => setTask(undefined)}

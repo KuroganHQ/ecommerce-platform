@@ -8,15 +8,20 @@
 use axum::Json;
 use axum::body::Bytes;
 use axum::extract::rejection::{PathRejection, QueryRejection};
-use axum::extract::{Path, Query, State};
+use axum::extract::{Path, Query, RawQuery, State};
 use axum::http::StatusCode;
-use commerce::orders::{self, AdminOrderSummary};
+use axum::response::Response;
+use commerce::orders;
 use commerce::payments::Attempt;
+use commerce::payments::bank::export::TxExport;
 use commerce::payments::bank::{
     self, BankAccount, BankAccountInput, BankTransaction, BankTransactionPage, ResolveInput,
-    StatementImport, TxFilter, TxStatus,
+    StatementImport, TxFilter,
 };
 use commerce::payments::cod::{self, CodReport, CollectInput};
+use commerce::payments::exceptions::{
+    self, PaymentExceptionExport, PaymentExceptionFilter, PaymentExceptions,
+};
 use commerce::payments::statements::{self, StatementFormat};
 use commerce::payments::stripe::{self, StripeAccount};
 use commerce::tenancy::Role;
@@ -29,7 +34,10 @@ use utoipa_axum::routes;
 use uuid::Uuid;
 
 use crate::AppState;
-use crate::admin::{IdParam, TenantHeader, in_tx, parse_json, path_id, query_params};
+use crate::admin::{
+    IdParam, Paging, TenantHeader, csv_file, filter_params, in_tx, parse_json, path_id,
+    query_params,
+};
 use crate::auth::TenantStaff;
 
 pub fn routes() -> OpenApiRouter<AppState> {
@@ -38,8 +46,10 @@ pub fn routes() -> OpenApiRouter<AppState> {
         .routes(routes!(list_bank_accounts))
         .routes(routes!(upload_statement))
         .routes(routes!(list_bank_transactions))
+        .routes(routes!(export_bank_transactions))
         .routes(routes!(resolve_bank_transaction))
         .routes(routes!(list_exceptions))
+        .routes(routes!(export_exceptions))
         .routes(routes!(resolve_order_exception))
         .routes(routes!(stripe_status))
         .routes(routes!(stripe_onboarding))
@@ -188,47 +198,64 @@ async fn upload_statement(
     ))
 }
 
-#[derive(Deserialize, IntoParams)]
-#[into_params(parameter_in = Query)]
-pub struct TxQuery {
-    pub status: Option<TxStatus>,
-    pub bank_account_id: Option<Uuid>,
-    /// Part of the payer's name or account, or the start of an order number or variable symbol
-    /// (case-insensitive), at most 100 characters.
-    pub q: Option<String>,
-    /// `next_cursor` from the previous page.
-    pub cursor: Option<Uuid>,
-    /// Page size, 1-100 (default 50).
-    pub limit: Option<i64>,
-}
-
 /// Imported bank transactions, newest first, with their match status.
 #[utoipa::path(
     get,
     path = "/admin/v1/bank-transactions",
     tag = "payments",
     security(("staff_jwt" = [])),
-    params(TenantHeader, TxQuery),
-    responses((status = 200, body = BankTransactionPage))
+    params(TenantHeader, TxFilter, Paging),
+    responses(
+        (status = 200, body = BankTransactionPage),
+        (status = 422, body = platform::Problem, content_type = "application/problem+json"),
+    )
 )]
 async fn list_bank_transactions(
     staff: TenantStaff,
     State(s): State<AppState>,
-    query: Result<Query<TxQuery>, QueryRejection>,
+    filter: RawQuery,
+    paging: Result<Query<Paging>, QueryRejection>,
 ) -> Result<Json<BankTransactionPage>, Error> {
-    let q = query_params(query)?;
+    let filter: TxFilter = filter_params(filter)?;
+    let paging = query_params(paging)?;
     Ok(Json(
         in_tx(&s, staff.tenant_id, async |tx| {
-            let filter = TxFilter {
-                status: q.status,
-                open: false,
-                bank_account_id: q.bank_account_id,
-                q: q.q,
-            };
-            bank::transactions(tx, &filter, q.cursor, q.limit.unwrap_or(50)).await
+            bank::transactions(tx, &filter, paging.cursor, paging.limit).await
         })
         .await?,
     ))
+}
+
+/// Every bank transaction the filter matches as a CSV file (UTF-8), in the words of the admin in
+/// `locale`. `Content-Disposition` names the file.
+/// Owner or admin, signed in within the last 15 minutes (A9); audited. More than 50 000 rows are refused with
+/// `422 too_many_rows`.
+#[utoipa::path(
+    post,
+    path = "/admin/v1/bank-transactions/export",
+    tag = "payments",
+    security(("staff_jwt" = [])),
+    params(TenantHeader),
+    request_body = TxExport,
+    responses(
+        (status = 200, content_type = "text/csv", body = String),
+        (status = 401, description = "reauth_required", body = platform::Problem, content_type = "application/problem+json"),
+        (status = 403, body = platform::Problem, content_type = "application/problem+json"),
+        (status = 422, body = platform::Problem, content_type = "application/problem+json"),
+    )
+)]
+async fn export_bank_transactions(
+    staff: TenantStaff,
+    State(s): State<AppState>,
+    body: Bytes,
+) -> Result<Response, Error> {
+    staff.require(Role::Admin)?;
+    staff.require_fresh_auth()?;
+    let request: TxExport = parse_json(&body)?;
+    let file = bank::export::file_name(request.locale);
+    let actor = &staff.user.user_id;
+    let csv = bank::export::export(&s.db, staff.tenant_id, actor, &request).await?;
+    csv_file(&file, csv)
 }
 
 /// Resolves an open bank transaction (audited): `accept` a partial/over payment as the
@@ -273,67 +300,65 @@ pub struct ExceptionsQuery {
     pub transaction: Option<Uuid>,
 }
 
-/// The payment exceptions queue: bank transactions waiting for a person (unmatched, partial,
-/// over) and orders holding money they cannot keep (late or duplicate payments, A10).
-#[derive(Debug, Serialize, ToSchema)]
-pub struct PaymentExceptions {
-    pub bank_transactions: Vec<BankTransaction>,
-    pub orders: Vec<AdminOrderSummary>,
-}
-
+/// The payment exceptions queue: bank transactions waiting for a person (unmatched, partial, over)
+/// and orders holding money they cannot keep (late or duplicate payments, A10).
 #[utoipa::path(
     get,
     path = "/admin/v1/payment-exceptions",
     tag = "payments",
     security(("staff_jwt" = [])),
-    params(TenantHeader, ExceptionsQuery),
-    responses((status = 200, body = PaymentExceptions))
+    params(TenantHeader, PaymentExceptionFilter, ExceptionsQuery),
+    responses(
+        (status = 200, body = PaymentExceptions),
+        (status = 422, body = platform::Problem, content_type = "application/problem+json"),
+    )
 )]
 async fn list_exceptions(
     staff: TenantStaff,
     State(s): State<AppState>,
+    filter: RawQuery,
     query: Result<Query<ExceptionsQuery>, QueryRejection>,
 ) -> Result<Json<PaymentExceptions>, Error> {
-    let q = query_params(query)?;
+    let filter: PaymentExceptionFilter = filter_params(filter)?;
+    let named = query_params(query)?.transaction;
     Ok(Json(
         in_tx(&s, staff.tenant_id, async |tx| {
-            let mut bank_transactions = bank::transactions(
-                tx,
-                &TxFilter {
-                    open: true,
-                    ..TxFilter::default()
-                },
-                None,
-                100,
-            )
-            .await?
-            .items;
-            if let Some(id) = q.transaction
-                && !bank_transactions.iter().any(|t| t.id == id)
-            {
-                match bank::transaction(tx, id).await {
-                    Ok(named) if named.status.is_open() => bank_transactions.push(named),
-                    Ok(_) | Err(Error::NotFound) => {}
-                    Err(e) => return Err(e),
-                }
-            }
-            let (orders, _) = orders::admin_list(
-                tx,
-                &orders::OrderFilter {
-                    exception: true,
-                    ..orders::OrderFilter::default()
-                },
-                None,
-                100,
-            )
-            .await?;
-            Ok(PaymentExceptions {
-                bank_transactions,
-                orders,
-            })
+            exceptions::list(tx, &filter, named).await
         })
         .await?,
     ))
+}
+
+/// Every payment exception the filter matches as a CSV file (UTF-8), in the words of the admin in
+/// `locale`. `Content-Disposition` names the file.
+/// Owner or admin, signed in within the last 15 minutes (A9); audited. More than 50 000 rows are refused with
+/// `422 too_many_rows`.
+#[utoipa::path(
+    post,
+    path = "/admin/v1/payment-exceptions/export",
+    tag = "payments",
+    security(("staff_jwt" = [])),
+    params(TenantHeader),
+    request_body = PaymentExceptionExport,
+    responses(
+        (status = 200, content_type = "text/csv", body = String),
+        (status = 401, description = "reauth_required", body = platform::Problem, content_type = "application/problem+json"),
+        (status = 403, body = platform::Problem, content_type = "application/problem+json"),
+        (status = 422, body = platform::Problem, content_type = "application/problem+json"),
+    )
+)]
+async fn export_exceptions(
+    staff: TenantStaff,
+    State(s): State<AppState>,
+    body: Bytes,
+) -> Result<Response, Error> {
+    staff.require(Role::Admin)?;
+    staff.require_fresh_auth()?;
+    let request: PaymentExceptionExport = parse_json(&body)?;
+    let file = exceptions::file_name(request.locale);
+    let actor = &staff.user.user_id;
+    let csv = exceptions::export(&s.db, staff.tenant_id, actor, &request).await?;
+    csv_file(&file, csv)
 }
 
 #[derive(Debug, Deserialize, ToSchema)]

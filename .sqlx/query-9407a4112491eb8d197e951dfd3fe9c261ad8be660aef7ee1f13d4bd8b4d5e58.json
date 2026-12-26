@@ -1,0 +1,27 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT count(*) AS \"n!\" FROM withdrawals w\n             WHERE (w.status = 'open' OR ($1 AND NOT $2))\n               AND ($3::uuid[] IS NULL OR w.status <> 'open' OR w.id = ANY($3))\n               AND ($4::timestamptz IS NULL OR w.refund_due_at >= $4)\n               AND ($5::timestamptz IS NULL OR w.refund_due_at < $5) ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "n!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Bool",
+        "Bool",
+        "UuidArray",
+        "Timestamptz",
+        "Timestamptz"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "9407a4112491eb8d197e951dfd3fe9c261ad8be660aef7ee1f13d4bd8b4d5e58"
+}

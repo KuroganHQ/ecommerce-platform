@@ -880,6 +880,23 @@ export const en = {
       "It could not be checked whether customers of this market can still pay in another way. Switch it off only if you are sure.",
   },
   pay: {
+    count: {
+      one: "{{count}} transaction",
+      few: "{{count}} transactions",
+      other: "{{count}} transactions",
+    },
+    booked: "Booked on",
+    source: "Source",
+    problemKind: "Kind of problem",
+    problemDay: "Date of the transfer or order",
+    problemCount: {
+      one: "{{count}} problem",
+      few: "{{count}} problems",
+      other: "{{count}} problems",
+    },
+    newestOnly:
+      "You see the newest 100 transfers and the newest 100 orders. Filter by date to find older ones; the export has them all.",
+    noProblemMatches: "No problem matches the filter",
     exceptionsTitle: "Payment exceptions",
     exceptionsDesc: "Payments that need your decision.",
     bankTitle: "Bank transactions",
@@ -896,7 +913,6 @@ export const en = {
     counterparty: "Payer",
     order: "Order",
     status: "Status",
-    allStatuses: "All statuses",
     assign: "Assign to order",
     dismiss: "Set aside",
     orderNumber: "Order number",
@@ -1019,7 +1035,6 @@ export const en = {
         "{{amount}} came for a change of the items that had already ended, and was refunded.",
       duplicate_payment: "The customer paid twice. The extra {{amount}} was refunded.",
     },
-    search: "Search payer, account, order number or variable symbol",
     review: "Review",
     from: "Account {{account}}",
     searchHint: "Payer, account or order number",
@@ -1098,6 +1113,23 @@ export const en = {
     amount_short: "Less than the order total",
     amount_over: "More than the order total",
     manual: "Matched by hand",
+  },
+  txSources: {
+    connection: "Directly from the bank",
+    statement: "Uploaded statement",
+  },
+  paymentProblems: {
+    unmatched: "Transfer without an order",
+    partial: "Partial payment",
+    overpaid: "Overpayment",
+    late_payment: "Paid too late",
+    duplicate_payment: "Paid twice",
+  },
+  returnStates: {
+    awaited: "Waiting for the goods",
+    to_refund: "Waiting for the refund",
+    nothing_to_refund: "Nothing to refund",
+    refunded: "Refunded",
   },
   statementFormats: {
     camt053: "XML (camt.053)",
@@ -1197,6 +1229,7 @@ export const en = {
       few: "Export {{count}} rows",
       other: "Export {{count}} rows",
     },
+    rows: { one: "{{count}} row", few: "{{count}} rows", other: "{{count}} rows" },
     wholeNumber: "Enter a whole number.",
   },
   savedViews: {
@@ -1560,6 +1593,15 @@ export const en = {
     late_change_payment: "Paid after the change had ended",
   },
   withdrawals: {
+    countAll: {
+      one: "{{count}} withdrawal",
+      few: "{{count}} withdrawals",
+      other: "{{count}} withdrawals",
+    },
+    noMatches: "No withdrawal matches the filter",
+    due: "Refund by",
+    overdue: "Overdue",
+    overdueOnly: "Only those whose money should be back by now",
     desc: "Record returned goods and refund paid orders in time.",
     views: {
       open: "To settle",
@@ -3439,6 +3481,7 @@ export const en = {
         created: "Entered a refund for order",
       },
       withdrawal: {
+        exported: "Downloaded a table of withdrawals",
         goods_received: "Confirmed the returned goods arrived for order",
       },
       cod_report: {
@@ -3448,6 +3491,7 @@ export const en = {
         imported: "Imported a bank statement",
       },
       bank_transaction: {
+        exported: "Downloaded a table of bank transactions",
         assigned: "Assigned a bank payment to an order",
         resolved: "Settled a bank payment by hand",
       },
@@ -3694,6 +3738,8 @@ export const en = {
         published: "Published colours, fonts and corners",
         restored: "Put back earlier colours, fonts and corners",
       },
+      payment_exception: { exported: "Downloaded a table of payment exceptions" },
+      archived_order: { exported: "Downloaded a table of archived orders" },
     },
     formerUntil: "A former team member (last entry {{at}})",
     scheduledFor: "scheduled for {{at}}",

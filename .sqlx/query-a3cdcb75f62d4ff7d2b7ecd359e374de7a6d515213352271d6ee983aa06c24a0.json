@@ -1,0 +1,32 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT count(*) AS \"n!\" FROM bank_transactions t\n             LEFT JOIN payment_attempts a ON a.id = t.attempt_id\n             LEFT JOIN orders o ON o.id = a.order_id\n             WHERE (cardinality($1::text[]) = 0 OR t.status = ANY($1))\n               AND (cardinality($2::text[]) = 0\n                    OR CASE t.source WHEN 'fio_api' THEN 'connection' ELSE 'statement' END = ANY($2))\n               AND ($3::uuid IS NULL OR t.bank_account_id = $3)\n               AND ($4::text IS NULL OR lower(t.counterparty_name) LIKE $4\n                    OR lower(t.counterparty) LIKE $4 OR t.variable_symbol LIKE $5\n                    OR o.number::text LIKE $5)\n               AND ($6::date IS NULL OR t.booked_on >= $6)\n               AND ($7::date IS NULL OR t.booked_on <= $7)\n               AND ($8::text IS NULL OR t.currency = $8)\n               AND ($9::bigint IS NULL OR t.amount_minor >= $9)\n               AND ($10::bigint IS NULL OR t.amount_minor <= $10) ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "n!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "TextArray",
+        "TextArray",
+        "Uuid",
+        "Text",
+        "Text",
+        "Date",
+        "Date",
+        "Text",
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "a3cdcb75f62d4ff7d2b7ecd359e374de7a6d515213352271d6ee983aa06c24a0"
+}

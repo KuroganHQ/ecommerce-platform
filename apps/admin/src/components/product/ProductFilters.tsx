@@ -1,6 +1,5 @@
 import {
   Button,
-  Checkbox,
   errorClass,
   FilterBar,
   type FilterField,
@@ -15,6 +14,7 @@ import { type Change, rangeText } from "../../lib/filter-params.ts";
 import { formatMoney, minorToInput, parseMoney } from "../../lib/money.ts";
 import { type ProductFilter, STATUSES } from "../../lib/product-filter.ts";
 import { categoryOptions, useBrands, useCategoryTree, useMarkets } from "../../lib/queries.ts";
+import { flagField } from "../filter-fields.tsx";
 import { backorderField, stockField } from "./stock-fields.tsx";
 
 export function ProductFilters(props: {
@@ -124,23 +124,16 @@ export function ProductFilters(props: {
         />
       ),
     },
-    {
-      id: "picture",
-      get label() {
-        return t("products.filter.picture");
+    flagField(
+      {
+        id: "picture",
+        label: "products.filter.picture",
+        option: "products.filter.missingOnly",
+        chosen: "products.filter.missing",
       },
-      get value() {
-        return props.filter.missing_picture ? t("products.filter.missing") : undefined;
-      },
-      onClear: () => props.onChange({ missing_picture: undefined }),
-      content: () => (
-        <Checkbox
-          label={t("products.filter.missingOnly")}
-          checked={props.filter.missing_picture === true}
-          onChange={(on) => props.onChange({ missing_picture: on || undefined })}
-        />
-      ),
-    },
+      () => props.filter.missing_picture,
+      (missing_picture) => props.onChange({ missing_picture }),
+    ),
     backorderField(
       () => props.filter.allow_backorder,
       (allow_backorder) => props.onChange({ allow_backorder }),

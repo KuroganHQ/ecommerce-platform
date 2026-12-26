@@ -780,7 +780,9 @@ test("bank transfers show where they came from, can be found and lead to their d
       order_status: "confirmed",
     };
     const owed = { ...matched, id: transfer.order_id, order_status: "cancelled", to_return: true };
-    return route.fulfill({ json: { items: [transfer, owed, matched], next_cursor: null } });
+    return route.fulfill({
+      json: { items: [transfer, owed, matched], next_cursor: null, total: 3 },
+    });
   });
   const named: (string | null)[] = [];
   const second = { ...transfer, status: "partial", reason: "amount_short", note: null };
@@ -963,6 +965,77 @@ test("the archive translates known statuses, hides placeholders and wraps long n
   await expectAccessible(page, "archive on a phone");
   await page.setViewportSize({ width: 1280, height: 860 });
   await page.unrouteAll();
+});
+
+test("transfers are narrowed down by day, amount and source, and leave as a table", async () => {
+  const asked: URLSearchParams[] = [];
+  await page.route("**/admin/v1/bank-transactions?*", (route) => {
+    asked.push(new URL(route.request().url()).searchParams);
+    return route.fulfill({ json: { items: [transfer], next_cursor: null, total: 1 } });
+  });
+  let sent: unknown;
+  await page.route("**/admin/v1/bank-transactions/export", (route) => {
+    sent = route.request().postDataJSON();
+    return route.fulfill({
+      body: "Date;Payer",
+      contentType: "text/csv",
+      headers: {
+        "access-control-allow-origin": new URL(page.url()).origin,
+        "access-control-expose-headers": "content-disposition",
+        "content-disposition": 'attachment; filename="bank-transactions-2026-12-26.csv"',
+      },
+    });
+  });
+  await page.goto("/payments/bank?status=partial");
+  await main().getByRole("button", { name: "Add filter" }).click();
+  const panel = page.getByRole("dialog", { name: "Filter the list" });
+  await panel.getByRole("tab", { name: "Booked on" }).click();
+  await panel.getByLabel("From").fill("2026-12-01");
+  await panel.getByRole("button", { name: "Apply" }).click();
+  await panel.getByRole("tab", { name: "Amount" }).click();
+  await panel.getByLabel("Currency").selectOption("CZK");
+  await panel.getByLabel("From").fill("abc");
+  await panel.getByRole("button", { name: "Apply" }).click();
+  await expect(panel.getByRole("alert")).toBeVisible();
+  await panel.getByLabel("From").fill("100");
+  await panel.getByRole("button", { name: "Apply" }).click();
+  await panel.getByRole("tab", { name: "Source" }).click();
+  await panel.getByText("Uploaded statement").click();
+  await panel.getByRole("button", { name: "Done" }).click();
+  const filter = {
+    status: ["partial"],
+    source: ["statement"],
+    booked_from: "2026-12-01",
+    currency: "CZK",
+    amount_min: 10_000,
+  };
+  await expect
+    .poll(() => Object.fromEntries(asked.at(-1) ?? []))
+    .toEqual({
+      ...{ status: "partial", source: "statement", booked_from: "2026-12-01" },
+      ...{ currency: "CZK", amount_min: "10000", limit: "50" },
+    });
+  await expectAccessible(page, "filtered bank transactions");
+  const download = page.waitForEvent("download");
+  await main().getByRole("button", { name: "Export 1 row" }).click();
+  expect((await download).suggestedFilename()).toBe("bank-transactions-2026-12-26.csv");
+  expect(sent).toEqual({ locale: "en", filter });
+  await page.unrouteAll();
+});
+
+test("returns are narrowed down by whose turn it is", async () => {
+  await page.goto("/withdrawals");
+  const tab = (name: string) => page.getByRole("tab", { name, exact: true });
+  await expect(tab("To settle")).toHaveAttribute("aria-selected", "true");
+  await main().getByRole("button", { name: "Add filter" }).click();
+  const panel = page.getByRole("dialog", { name: "Filter the list" });
+  await panel.getByRole("tab", { name: "Status" }).click();
+  await panel.getByText("Refunded", { exact: true }).click();
+  await expect(page).toHaveURL(/state=refunded/);
+  await panel.getByRole("button", { name: "Done" }).click();
+  await expect(tab("All")).toHaveAttribute("aria-selected", "true");
+  await tab("To settle").click();
+  await expect(page).toHaveURL("/withdrawals");
 });
 
 test("an open return is named in the lists, with how late its refund is", async () => {
@@ -1150,13 +1223,13 @@ test("on a phone what matters stands above the details", async () => {
 });
 
 test("empty pages say what will appear and offer the first step", async () => {
-  const empty = { items: [], next_cursor: null };
+  const empty = { items: [], next_cursor: null, total: 0 };
   await page.route(
     /\/admin\/v1\/(orders|withdrawals|bank-transactions|archived-orders)\?/,
     (route) => route.fulfill({ json: empty }),
   );
   await page.route("**/admin/v1/payment-exceptions*", (route) =>
-    route.fulfill({ json: { bank_transactions: [], orders: [] } }),
+    route.fulfill({ json: { bank_transactions: [], orders: [], total: 0 } }),
   );
   for (const [url, title, step] of [
     ["/orders", "No orders yet", main().getByRole("link", { name: "Go to products" })],
