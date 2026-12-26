@@ -9,6 +9,7 @@ import {
   hexOf,
   newestOther,
   otherDesigns,
+  outdatedPreset,
   parseReport,
   previewMark,
   previousVersion,
@@ -148,6 +149,16 @@ test("going back leads to the version that was live last, whatever its number", 
   ];
   expect(previousVersion(items)?.number).toBe(2);
   expect(previousVersion([version(1, "published")])).toBeUndefined();
+});
+
+test("a theme tried before the live version changed has to be prepared again", () => {
+  const live = version(3, "published");
+  const tried = (status: string, parent_id: string) =>
+    version(2, status, { change: "preset", preset: "atelier", parent_id });
+  expect(outdatedPreset(tried("ready", "v3"), live)).toBeUndefined();
+  expect(outdatedPreset(tried("ready", "v1"), live)).toBe("atelier");
+  expect(outdatedPreset(tried("superseded", "v1"), live)).toBeUndefined();
+  expect(outdatedPreset(version(2, "ready", { parent_id: "v1" }), live)).toBeUndefined();
 });
 
 test("a version older than one that was already live does not wait after going back", () => {

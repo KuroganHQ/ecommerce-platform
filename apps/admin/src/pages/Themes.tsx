@@ -41,6 +41,7 @@ import {
 import {
   aiReview,
   newestOther,
+  outdatedPreset,
   PENDING,
   previousVersion,
   tokenGroups,
@@ -153,9 +154,10 @@ export default function Themes() {
         closeLabel: t("common.close"),
       });
     },
-    onError: (e: unknown) => {
+    onError: async (e: unknown) => {
       setPublishing(undefined);
       failed(e);
+      await refresh();
     },
   }));
   const openPreview = createMutation(() => ({
@@ -177,6 +179,7 @@ export default function Themes() {
     },
     onError: failed,
   }));
+  const outdated = () => outdatedPreset(publishing(), live());
   createEffect(() => {
     const version = byId(tried());
     if (!version || PENDING.has(version.status)) return;
@@ -401,25 +404,41 @@ export default function Themes() {
         open={Boolean(publishing())}
         onOpenChange={(o) => !o && setPublishing(undefined)}
         title={t(
-          publishing()?.status === "superseded" ? "themes.rollbackTitle" : "themes.publishTitle",
+          outdated()
+            ? "themes.presets.outdatedTitle"
+            : publishing()?.status === "superseded"
+              ? "themes.rollbackTitle"
+              : "themes.publishTitle",
           { number: publishing()?.number ?? 0 },
         )}
-        description={[
-          t("themes.publishDesc"),
-          lostSections(nextTokens),
-          leftOut(nextTokens),
-          publishing()?.change !== "preset" && bringsOtherLook() && t("look.versionBrings"),
-        ]
-          .filter(Boolean)
-          .join(" ")}
+        description={
+          outdated()
+            ? t("themes.presets.outdated")
+            : [
+                t("themes.publishDesc"),
+                lostSections(nextTokens),
+                leftOut(nextTokens),
+                publishing()?.change !== "preset" && bringsOtherLook() && t("look.versionBrings"),
+              ]
+                .filter(Boolean)
+                .join(" ")
+        }
         confirmLabel={t(
-          publishing()?.status === "superseded" ? "themes.rollback" : "themes.publish",
+          outdated()
+            ? "themes.presets.again"
+            : publishing()?.status === "superseded"
+              ? "themes.rollback"
+              : "themes.publish",
         )}
         cancelLabel={t("common.cancel")}
         pending={publish.isPending || liveTokens.isFetching || nextTokens.isFetching}
         onConfirm={() => {
           const r = publishing();
-          if (r) publish.mutate(r.id);
+          const preset = outdated();
+          if (preset) {
+            setPublishing(undefined);
+            tryPreset.mutate(preset);
+          } else if (r) publish.mutate(r.id);
         }}
       />
     </>

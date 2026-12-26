@@ -1615,6 +1615,10 @@ export const cs: Dictionary = {
       tryNamed: "{{ name }}: vyzkoušet s mými produkty",
       back: "Vrátit se k předchozímu tématu",
       quoted: "„{{ text }}“",
+      outdatedTitle: "Verze {{ number }} už není aktuální",
+      outdated:
+        "Od chvíle, kdy jsme ji připravili, se téma vašeho obchodu změnilo. Kdybyste ji zveřejnili, o tuto změnu byste přišli. Připravíme ji znovu z toho, co máte v obchodě teď.",
+      again: "Připravit znovu",
       leftEdits:
         "V tomto tématu se neukážou úpravy: {{ edits }}. Vrátí se, až se vrátíte k předchozímu tématu.",
       leftLook: "Tyto vaše barvy by se v něm špatně četly, proto použije svoje: {{ values }}.",
@@ -2230,6 +2234,8 @@ export const cs: Dictionary = {
     builds_in_progress: "Ještě běží tři sestavení vzhledu. Počkejte, až jedno doběhne.",
     default_source_missing: "Výchozí vzhled zatím není k dispozici.",
     no_presets: "Váš vzhled je starší než výběr témat. Nejdřív vraťte základní vzhled.",
+    preset_outdated:
+      "Tato verze je připravená ze starší podoby obchodu a jejím zveřejněním byste přišli o novější změny. Připravte ji znovu na stránce Vzhled obchodu.",
     preset_in_use: "Toto téma už váš obchod používá.",
     not_publishable: "Zveřejnit lze jen revize, které prošly všemi kontrolami.",
     not_built: "Tato revize nemá sestavení pro náhled.",

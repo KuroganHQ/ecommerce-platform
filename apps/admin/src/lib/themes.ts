@@ -145,6 +145,14 @@ export const previousVersion = (items: readonly Revision[]): Revision | undefine
     .filter((r) => r.status === "superseded")
     .sort((a, b) => Date.parse(b.status_changed_at) - Date.parse(a.status_changed_at))[0];
 
+export const outdatedPreset = (
+  version: Revision | undefined,
+  live: Revision | undefined,
+): string | undefined =>
+  version?.status === "ready" && version.parent_id !== live?.id
+    ? (version.preset ?? undefined)
+    : undefined;
+
 export function shopOfPreview(url: string): string {
   const { protocol, host } = new URL(url);
   return `${protocol}//${host.replace(/^preview-\d+--/, "")}`;

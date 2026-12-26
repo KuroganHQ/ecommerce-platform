@@ -25,6 +25,7 @@ import { HomeChange } from "../components/home/HomeChange.tsx";
 import { lostSections } from "../components/home/names.ts";
 import { PageHeader, QueryState, Th, tableClass, tdClass } from "../components/Page.tsx";
 import { LookChange } from "../components/theme/LookChange.tsx";
+import { leftOut } from "../components/theme/PresetGallery.tsx";
 import { errorMessage, formatDate, formatDateTime, locale, say, t } from "../i18n/index.ts";
 import { formatNumber, formatPercent } from "../lib/analytics.ts";
 import { ApiError, api, type Schemas, submission, tenantHeader, unwrap } from "../lib/api.ts";
@@ -565,6 +566,7 @@ function ExperimentDetail(props: { id: string }) {
       say(readoutMessage(d, locale())),
       promote(d.experiment).body,
       lostSections(nextTheme),
+      leftOut(nextTheme),
       d.experiment.status === "running" ? t("experiments.actions.promoteStops") : "",
     ]
       .filter(Boolean)
@@ -681,7 +683,11 @@ function ExperimentDetail(props: { id: string }) {
                         {t("homePage.pageTitle")}
                       </A>
                     </Show>
-                    <Show when={isError(err(), "ai_run_not_accepted")}>
+                    <Show
+                      when={
+                        isError(err(), "ai_run_not_accepted") || isError(err(), "preset_outdated")
+                      }
+                    >
                       {" "}
                       <A href="/themes" class={linkClass}>
                         {t("experiments.form.themesLink")}
