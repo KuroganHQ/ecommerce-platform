@@ -170,7 +170,7 @@ const offerTones = {
   offered: "success",
   waiting: "warning",
   off: "neutral",
-  unfinished: "warning",
+  unfinished: "turn",
   unknown: "neutral",
 } as const;
 

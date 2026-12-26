@@ -53,7 +53,7 @@ export type ShippingKey =
 
 const shippingTones: Record<ShippingKey, Tone> = {
   waiting: "neutral",
-  to_ship: "warning",
+  to_ship: "turn",
   nothing: "neutral",
   preparing: "info",
   label_created: "info",

@@ -49,7 +49,7 @@ export function Deadline(props: { withdrawal: Withdrawal }) {
             <Badge tone="error">{lateText(daysLate(props.withdrawal.refund_due_at))}</Badge>
           }
         >
-          <Badge tone={left() > 3 ? "neutral" : "warning"}>
+          <Badge tone={left() > 3 ? "neutral" : "turn"}>
             {left() > 0 ? plural("withdrawals.daysLeft", left()) : t("withdrawals.dueToday")}
           </Badge>
         </Show>

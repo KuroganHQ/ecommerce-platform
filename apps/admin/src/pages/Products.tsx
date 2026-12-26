@@ -429,7 +429,7 @@ export default function Products() {
             <Show when={selectedRows().length > 0}>
               <section
                 aria-label={t("products.selection")}
-                class="sticky bottom-3 z-20 mt-4 flex flex-wrap items-center gap-2 rounded-lg border border-border-strong bg-card p-3 shadow-overlay"
+                class="sticky bottom-[calc(var(--bottom-bar)+0.75rem)] z-20 mt-4 flex flex-wrap items-center gap-2 rounded-lg border border-border-strong bg-card p-3 shadow-overlay"
               >
                 <p class="mr-auto text-sm font-semibold text-heading" aria-live="polite">
                   {t("products.selected", { n: String(selectedRows().length) })}

@@ -481,7 +481,7 @@ export function PageEditor(props: { id: string | undefined; blog: boolean; besid
           </div>
         </Show>
       </aside>
-      <div class="sticky bottom-0 z-10 flex flex-wrap items-center gap-2 border-t border-border bg-background py-3 @4xl:col-span-2">
+      <div class="sticky bottom-(--bottom-bar) z-10 flex flex-wrap items-center gap-2 border-t border-border bg-ground py-3 @4xl:col-span-2">
         <Button type="submit" variant="confirm" loading={save.isPending}>
           {saveLabel()}
         </Button>

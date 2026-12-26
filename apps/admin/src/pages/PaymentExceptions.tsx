@@ -223,7 +223,7 @@ function TransferCase(props: { tx: Schemas["BankTransaction"] }) {
         <div class="min-w-0">
           <p class="flex flex-wrap items-center gap-2">
             <span class="font-semibold text-heading">{txProblem(props.tx)}</span>
-            <Badge tone="warning">{t(`txStatuses.${props.tx.status}`)}</Badge>
+            <Badge tone="turn">{t(`txStatuses.${props.tx.status}`)}</Badge>
           </p>
           <p class="break-words">
             {props.tx.counterparty_name ?? t("pay.unknownSender")}

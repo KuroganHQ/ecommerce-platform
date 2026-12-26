@@ -163,7 +163,7 @@ export default function TaxProfile() {
             }}
           >
             <Show when={p === null}>
-              <Alert tone="warning">{t("taxProfile.notSet")}</Alert>
+              <Alert tone="turn">{t("taxProfile.notSet")}</Alert>
             </Show>
             <Show when={readOnly()}>
               <Alert tone="info">{t("taxProfile.adminOnly")}</Alert>

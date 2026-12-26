@@ -707,7 +707,7 @@ function StripeRow(props: { editable: boolean }) {
     const a = account();
     if (!status.data?.mode) return { tone: "neutral", label: t("payments.accountMissing") };
     if (!a) return { tone: "neutral", label: t("pay.stripeNotConnected") };
-    if (!a.ready) return { tone: "warning", label: t("pay.stripeNotReady") };
+    if (!a.ready) return { tone: "turn", label: t("pay.stripeNotReady") };
     return testCards(status.data.mode)
       ? { tone: "warning", label: t("payments.testMode") }
       : { tone: "success", label: t("pay.stripeReady") };

@@ -238,7 +238,7 @@ export function Shipments(props: Data) {
                     when={shipment.status === "creating" && labelTask(shipment)}
                     fallback={<FulfillmentState value={shipment.status} />}
                   >
-                    <Badge tone="warning">{t("fulfillment.labelMissing")}</Badge>
+                    <Badge tone="turn">{t("fulfillment.labelMissing")}</Badge>
                   </Show>
                 </p>
                 <Show when={shipment.tracking_number}>
@@ -715,7 +715,7 @@ export function Delivery(props: Data) {
 
 const cashTones: Record<Schemas["CodStatus"], Tone> = {
   pending: "neutral",
-  delivered: "warning",
+  delivered: "turn",
   collected: "info",
   remitted: "success",
 };
@@ -841,7 +841,7 @@ function EInvoice(props: { id: string; number: string; missing: Schemas["EInvoic
           </>
         }
       >
-        <Alert tone="warning">
+        <Alert tone="turn">
           <p>
             {t("fulfillment.eInvoiceIncomplete", {
               fields: props.missing.map((f) => t(`fulfillment.eInvoiceMissing.${f}`)).join(", "),

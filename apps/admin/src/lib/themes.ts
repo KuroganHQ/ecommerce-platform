@@ -103,7 +103,7 @@ export const PENDING = new Set(["draft", "building", "checking"]);
 
 export function statusTone(status: string): Tone {
   if (status === "published") return "success";
-  if (status === "ready") return "warning";
+  if (status === "ready") return "turn";
   if (status === "failed") return "error";
   if (PENDING.has(status)) return "info";
   return "neutral";
@@ -230,7 +230,7 @@ export const RUN_ACTIVE = new Set(["queued", "running"]);
 
 export function runTone(status: string): Tone {
   if (status === "accepted") return "success";
-  if (status === "succeeded") return "warning";
+  if (status === "succeeded") return "turn";
   if (status === "failed") return "error";
   if (RUN_ACTIVE.has(status)) return "info";
   return "neutral";

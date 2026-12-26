@@ -34,14 +34,14 @@ type Domain = Schemas["ShopDomain"];
 type Action = { kind: "main" | "remove"; host: string };
 
 const STATE: Record<Domain["state"], Tone> = {
-  waiting_dns: "warning",
+  waiting_dns: "turn",
   waiting_certificate: "info",
   working: "success",
 };
 const RECORD: Record<Schemas["RecordStatus"], Tone> = {
   unchecked: "neutral",
   ok: "success",
-  missing: "warning",
+  missing: "turn",
   other: "error",
 };
 

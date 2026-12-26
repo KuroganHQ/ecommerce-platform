@@ -30,7 +30,7 @@ export function ReturnBadge(props: { order: Schemas["AdminOrderSummary"] }) {
         return now.key === "late" ? (
           <Badge tone="error">{lateText(now.days)}</Badge>
         ) : (
-          <Badge tone="warning">{t("withdrawals.openReturn")}</Badge>
+          <Badge tone="turn">{t("withdrawals.openReturn")}</Badge>
         );
       }}
     </Show>
@@ -42,7 +42,7 @@ export function ProblemBadge(props: { money: Schemas["ExceptionMoney"] }) {
   return (
     <Switch
       fallback={
-        <Badge tone="warning" icon="warning">
+        <Badge tone="turn">
           {t("orders.toReturn", { amount: viewMoney(props.money.to_return) })}
         </Badge>
       }

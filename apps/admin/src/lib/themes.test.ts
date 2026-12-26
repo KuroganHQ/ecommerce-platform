@@ -83,7 +83,7 @@ test("token editor validation mirrors the A6 allowlist", () => {
   expect(hexOf("oklch(1 0 0)")).toBeUndefined();
   expect(statusTone("failed")).toBe("error");
   expect(statusTone("building")).toBe("info");
-  expect(statusTone("ready")).toBe("warning");
+  expect(statusTone("ready")).toBe("turn");
 });
 
 test("tags unified diff lines and run statuses", () => {
@@ -100,7 +100,7 @@ test("tags unified diff lines and run statuses", () => {
   ]);
   expect(diffLines("")).toEqual([]);
   expect(runTone("running")).toBe("info");
-  expect(runTone("succeeded")).toBe("warning");
+  expect(runTone("succeeded")).toBe("turn");
   expect(runTone("accepted")).toBe("success");
   expect(runTone("discarded")).toBe("neutral");
 });

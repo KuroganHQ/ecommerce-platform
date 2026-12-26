@@ -207,7 +207,11 @@ export function OrderHeader(props: { data: Schemas["AdminOrder"]; onRefresh: () 
                 {t(`shippingStates.${shippingState(facts()).key}`)}
               </Badge>
               <Show when={returnState()}>
-                {(state) => <Badge tone="warning">{t(`returnStates.${state()}`)}</Badge>}
+                {(state) => (
+                  <Badge tone={state() === "refund" ? "turn" : "neutral"}>
+                    {t(`returnStates.${state()}`)}
+                  </Badge>
+                )}
               </Show>
             </span>
             <Show when={waitsFor(order())}>

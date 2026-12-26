@@ -164,7 +164,7 @@ describe("shipping state", () => {
     const state = (o: Partial<Parameters<typeof shippingState>[0]>) =>
       shippingState({ ...facts, ...o });
     expect(state({ status: "pending", payment_status: "unpaid" }).key).toBe("waiting");
-    expect(state({})).toEqual({ key: "to_ship", tone: "warning" });
+    expect(state({})).toEqual({ key: "to_ship", tone: "turn" });
     expect(state({ status: "processing" })).toEqual({ key: "preparing", tone: "info" });
     expect(state({ status: "processing", fulfillment_status: "label_created" }).key).toBe(
       "label_created",

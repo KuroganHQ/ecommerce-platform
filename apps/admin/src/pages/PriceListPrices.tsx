@@ -519,7 +519,7 @@ function Prices(props: { list: Schemas["PriceList"]; sheet: Sheet }) {
         }))}
       />
       <Show when={products().length > 0 || changed() > 0}>
-        <div class="sticky bottom-3 z-20 mt-4 grid gap-2 rounded-lg border border-border-strong bg-card p-3 shadow-overlay">
+        <div class="sticky bottom-[calc(var(--bottom-bar)+0.75rem)] z-20 mt-4 grid gap-2 rounded-lg border border-border-strong bg-card p-3 shadow-overlay">
           <div class="flex flex-wrap items-center gap-2">
             <Show
               when={changed() > 0}
