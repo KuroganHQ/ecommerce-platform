@@ -11,7 +11,8 @@ export function StockExport(props: { filter: LevelFilter; total: number; selecte
         params: { header: tenantHeader() },
         body: {
           locale: locale(),
-          levels: props.selected.length ? { ids: props.selected } : { filter: props.filter },
+          filter: props.filter,
+          ...(props.selected.length && { ids: props.selected }),
         },
         parseAs: "blob",
       }),

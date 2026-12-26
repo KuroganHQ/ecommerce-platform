@@ -116,7 +116,12 @@ impl Ctx {
         let mut free = product_input("FREE", 1);
         free.status = ProductStatus::Archived;
         free.media = vec![ProductMedia {
-            asset_id: self.asset().await,
+            asset_id: self
+                .asset(
+                    "ready",
+                    json!([{ "key": "free.webp", "width": 160, "height": 200, "format": "webp", "bytes": 1 }]),
+                )
+                .await,
             variant_sku: None,
             alt_i18n: Default::default(),
         }];
@@ -144,16 +149,17 @@ impl Ctx {
         }
     }
 
-    async fn asset(&self) -> Uuid {
+    async fn asset(&self, status: &str, variants: Value) -> Uuid {
         let mut tx = platform::db::tenant_tx(&self.runtime, self.shop.tenant)
             .await
             .unwrap();
         let id = sqlx::query_scalar(
             "INSERT INTO assets (tenant_id, key, status, variants)
-             VALUES ($1, 'original', 'ready', $2) RETURNING id",
+             VALUES ($1, 'original', $2, $3) RETURNING id",
         )
         .bind(self.shop.tenant)
-        .bind(json!([{ "key": "free.webp", "width": 160, "height": 200, "format": "webp", "bytes": 1 }]))
+        .bind(status)
+        .bind(variants)
         .fetch_one(&mut *tx)
         .await
         .unwrap();
@@ -176,13 +182,8 @@ impl Ctx {
         (status, text, file)
     }
 
-    async fn rows(&self, list: &str, locale: &str, selection: Value) -> Vec<String> {
-        let key = if list == "products" {
-            "products"
-        } else {
-            "levels"
-        };
-        let body = json!({ "locale": locale, key: selection });
+    async fn rows(&self, list: &str, locale: &str, mut body: Value) -> Vec<String> {
+        body["locale"] = json!(locale);
         let (status, csv, _) = self.export("boss", list, body).await;
         assert_eq!(status, StatusCode::OK, "{csv}");
         assert!(csv.starts_with('\u{feff}'), "Excel reads it as UTF-8");
@@ -344,14 +345,16 @@ async fn a_product_export_holds_the_filtered_or_the_chosen_products_in_plain_wor
             "Product LOW;LOW-1;Aktivní;Žabka & syn;plagaty;2;11;Dochází;99,00;;CZK;Ne",
         ]
     );
-    let chosen = json!({ "ids": [g.out, foreign, g.free] });
+    let chosen = json!({ "filter": {}, "ids": [g.out, foreign, g.free] });
     let rows = c.rows("products", "sk", chosen).await;
     assert_eq!(rows.len(), 3, "never another shop's product: {rows:?}");
     assert!(rows[1].contains("Archivovaný;"), "{}", rows[1]);
-    let none = c.rows("products", "en", json!({ "ids": [] })).await;
+    let none = c
+        .rows("products", "en", json!({ "filter": {}, "ids": [] }))
+        .await;
     assert_eq!(none.len(), 1, "nothing chosen is nothing, not everything");
 
-    let body = json!({ "locale": "sk", "products": { "filter": {} } });
+    let body = json!({ "locale": "sk", "filter": {} });
     let (_, _, file) = c.export("boss", "products", body.clone()).await;
     assert!(
         file.starts_with("attachment; filename=\"produkty-20") && file.ends_with(".csv\""),
@@ -365,6 +368,55 @@ async fn a_product_export_holds_the_filtered_or_the_chosen_products_in_plain_wor
     assert_eq!(log[0]["action"], "product.exported");
     assert_eq!(log[0]["diff"], json!({ "rows": 4 }));
     assert_ne!(g.low, g.out);
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn chosen_rows_come_out_as_the_filtered_list_shows_them(db: PgPool) {
+    let c = setup(db).await;
+    let g = c.goods().await;
+
+    let slovak = json!({ "market_id": c.shop.sk, "price_max": 520 });
+    let chosen = json!({ "filter": slovak, "ids": [c.shop.product, g.low] });
+    let rows = c.rows("products", "en", chosen).await;
+    assert_eq!(rows.len(), 2, "LOW has no Slovak price: {rows:?}");
+    assert_eq!(
+        rows[1],
+        "Product TEE;TEE-1;Active;Testkit;trika;2;20;Enough;5,20;;EUR;No"
+    );
+
+    let (first, second) = (c.shop.variants[0], c.shop.variants[1]);
+    c.level(first, 3, true, false).await;
+    let chosen = json!({ "filter": { "state": ["low"] }, "ids": [first, second] });
+    let rows = c.rows("inventory", "en", chosen).await;
+    assert_eq!(rows.len(), 2, "TEE-2 does not run low: {rows:?}");
+    assert!(rows[1].contains(";TEE-1;3;"), "{}", rows[1]);
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_picture_that_cannot_be_shown_is_missing(db: PgPool) {
+    let c = setup(db).await;
+    c.goods().await;
+    for (sku, status) in [("BROKEN", "failed"), ("WAITING", "processing")] {
+        let mut product = product_input(sku, 1);
+        product.media = vec![ProductMedia {
+            asset_id: c.asset(status, json!([])).await,
+            variant_sku: None,
+            alt_i18n: Default::default(),
+        }];
+        create(&c.runtime, c.shop.tenant, &product).await;
+    }
+
+    let missing = ["WAITING-1", "BROKEN-1", "OUT-1", "LOW-1", "TEE-1"];
+    assert_eq!(c.products("missing_picture=true").await, missing);
+    let rows = c
+        .rows(
+            "products",
+            "en",
+            json!({ "filter": { "missing_picture": true } }),
+        )
+        .await;
+    assert_eq!(rows.len(), 1 + missing.len());
+    assert!(rows[1..].iter().all(|row| row.ends_with(";No")), "{rows:?}");
 }
 
 #[sqlx::test(migrations = "../../migrations")]
@@ -385,7 +437,7 @@ async fn a_stock_export_has_one_row_for_each_variant(db: PgPool) {
         .rows(
             "inventory",
             "cs",
-            json!({ "ids": [c.shop.variants[1], c.other.variants[0]] }),
+            json!({ "filter": {}, "ids": [c.shop.variants[1], c.other.variants[0]] }),
         )
         .await;
     assert_eq!(
@@ -399,7 +451,7 @@ async fn a_stock_export_has_one_row_for_each_variant(db: PgPool) {
     assert_eq!(all.len(), 7);
     assert!(all[6].ends_with(";;Nesleduje sa;Nie"), "{}", all[6]);
 
-    let body = json!({ "locale": "en", "levels": { "filter": {} } });
+    let body = json!({ "locale": "en", "filter": {} });
     let (_, _, file) = c.export("boss", "inventory", body.clone()).await;
     assert!(
         file.starts_with("attachment; filename=\"stock-20"),

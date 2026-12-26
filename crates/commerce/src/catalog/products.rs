@@ -1135,7 +1135,8 @@ pub struct ProductFilter {
     /// Only products with a variant that may (`true`) or may not (`false`) be sold when nothing is
     /// available. `stock` then looks at those variants only.
     pub allow_backorder: Option<bool>,
-    /// Only products without a picture.
+    /// Only products without a picture the list can show (`image` is absent): none is attached, or
+    /// those attached failed or are still being processed.
     #[serde(default)]
     pub missing_picture: bool,
     /// The market whose prices the list shows and filters by; the default market when absent.
@@ -1184,7 +1185,8 @@ macro_rules! matching_products {
                 OR p.id IN (SELECT c.product_id FROM product_categories c WHERE c.category_id = ANY($2)))
            AND (cardinality($3::text[]) = 0 OR p.brand = ANY($3))
            AND ($4::text IS NULL OR p.id IN (SELECT platform.search_product_ids($4)))
-           AND (NOT $5 OR NOT EXISTS (SELECT FROM product_media pm WHERE pm.product_id = p.id))
+           AND (NOT $5 OR NOT EXISTS (SELECT FROM product_media pm JOIN assets a ON a.id = pm.asset_id
+                                  WHERE pm.product_id = p.id AND a.variants <> '[]'))
            AND ($6::bool IS NULL OR $7::int IS NOT NULL AND NOT $8
                 OR p.id IN (SELECT v.product_id FROM variants v
                                 LEFT JOIN inventory_levels l ON l.variant_id = v.id

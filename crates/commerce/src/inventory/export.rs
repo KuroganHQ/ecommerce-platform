@@ -17,16 +17,10 @@ use crate::storefront::cards::LOW_STOCK;
 pub struct LevelExport {
     /// The language of the headers, the names, the stock levels and the file name.
     pub locale: Locale,
-    pub levels: ExportedLevels,
-}
-
-#[derive(Debug, Clone, Deserialize, ToSchema)]
-#[serde(rename_all = "snake_case")]
-pub enum ExportedLevels {
-    /// Every variant the list shows with the same filter.
-    Filter(LevelFilter),
-    /// These variants only.
-    Ids(Vec<Uuid>),
+    /// The rows are those of the list with the same filter.
+    pub filter: LevelFilter,
+    /// Only these variants of them; all when absent.
+    pub ids: Option<Vec<Uuid>>,
 }
 
 struct Line {
@@ -106,11 +100,7 @@ pub async fn export(
     actor: &str,
     request: &LevelExport,
 ) -> Result<Vec<u8>, Error> {
-    let any = LevelFilter::default();
-    let (filter, only) = match &request.levels {
-        ExportedLevels::Filter(filter) => (filter, None),
-        ExportedLevels::Ids(ids) => (&any, Some(ids.as_slice())),
-    };
+    let (filter, only) = (&request.filter, request.ids.as_deref());
     let mut tx = tenant_snapshot(db, tenant_id).await?;
     check_size(count(&mut tx, filter, only).await?)?;
     let mut sheet = Sheet::new(COLUMNS, request.locale)?;

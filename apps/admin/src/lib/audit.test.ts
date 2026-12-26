@@ -1,8 +1,8 @@
+import { flatten } from "@solid-primitives/i18n";
 import { describe, expect, it, vi } from "vitest";
 import openapi from "../../../../openapi.json?raw";
 import { cs } from "../i18n/cs.ts";
 import { en } from "../i18n/en.ts";
-import { flatTexts } from "../i18n/flat.ts";
 import { sk } from "../i18n/sk.ts";
 import type { Schemas } from "./api.ts";
 import { actorName, dayBounds, peopleOptions, sentence } from "./audit.ts";
@@ -35,7 +35,7 @@ describe("activity log", () => {
   it("has a sentence for every action the server can write, in every language", () => {
     expect(actions.length).toBeGreaterThan(100);
     for (const dictionary of [en, cs, sk]) {
-      const texts: Record<string, unknown> = flatTexts(dictionary);
+      const texts: Record<string, unknown> = flatten(dictionary);
       expect(actions.filter((action) => !texts[`audit.did.${action}`])).toEqual([]);
     }
   });

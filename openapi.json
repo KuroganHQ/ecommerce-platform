@@ -13394,7 +13394,7 @@
           {
             "name": "missing_picture",
             "in": "query",
-            "description": "Only products without a picture.",
+            "description": "Only products without a picture the list can show (`image` is absent): none is attached, or\nthose attached failed or are still being processed.",
             "required": false,
             "schema": {
               "type": "boolean"
@@ -36981,40 +36981,6 @@
           "failed"
         ]
       },
-      "ExportedLevels": {
-        "oneOf": [
-          {
-            "type": "object",
-            "description": "Every variant the list shows with the same filter.",
-            "required": [
-              "filter"
-            ],
-            "properties": {
-              "filter": {
-                "$ref": "#/components/schemas/LevelFilter",
-                "description": "Every variant the list shows with the same filter."
-              }
-            }
-          },
-          {
-            "type": "object",
-            "description": "These variants only.",
-            "required": [
-              "ids"
-            ],
-            "properties": {
-              "ids": {
-                "type": "array",
-                "items": {
-                  "type": "string",
-                  "format": "uuid"
-                },
-                "description": "These variants only."
-              }
-            }
-          }
-        ]
-      },
       "ExportedOrders": {
         "oneOf": [
           {
@@ -37044,40 +37010,6 @@
                   "format": "uuid"
                 },
                 "description": "These orders only."
-              }
-            }
-          }
-        ]
-      },
-      "ExportedProducts": {
-        "oneOf": [
-          {
-            "type": "object",
-            "description": "Every product the list shows with the same filter.",
-            "required": [
-              "filter"
-            ],
-            "properties": {
-              "filter": {
-                "$ref": "#/components/schemas/ProductFilter",
-                "description": "Every product the list shows with the same filter."
-              }
-            }
-          },
-          {
-            "type": "object",
-            "description": "These products only.",
-            "required": [
-              "ids"
-            ],
-            "properties": {
-              "ids": {
-                "type": "array",
-                "items": {
-                  "type": "string",
-                  "format": "uuid"
-                },
-                "description": "These products only."
               }
             }
           }
@@ -40368,11 +40300,23 @@
         "type": "object",
         "required": [
           "locale",
-          "levels"
+          "filter"
         ],
         "properties": {
-          "levels": {
-            "$ref": "#/components/schemas/ExportedLevels"
+          "filter": {
+            "$ref": "#/components/schemas/LevelFilter",
+            "description": "The rows are those of the list with the same filter."
+          },
+          "ids": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Only these variants of them; all when absent."
           },
           "locale": {
             "$ref": "#/components/schemas/Locale",
@@ -45819,15 +45763,27 @@
         "type": "object",
         "required": [
           "locale",
-          "products"
+          "filter"
         ],
         "properties": {
+          "filter": {
+            "$ref": "#/components/schemas/ProductFilter",
+            "description": "The rows and the prices are those of the list with the same filter."
+          },
+          "ids": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Only these of them; all when absent."
+          },
           "locale": {
             "$ref": "#/components/schemas/Locale",
             "description": "The language of the headers, the names, the states and the file name."
-          },
-          "products": {
-            "$ref": "#/components/schemas/ExportedProducts"
           }
         }
       },
@@ -45869,7 +45825,7 @@
           },
           "missing_picture": {
             "type": "boolean",
-            "description": "Only products without a picture."
+            "description": "Only products without a picture the list can show (`image` is absent): none is attached, or\nthose attached failed or are still being processed."
           },
           "price_max": {
             "type": [

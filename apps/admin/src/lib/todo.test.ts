@@ -1,7 +1,7 @@
+import { flatten } from "@solid-primitives/i18n";
 import { describe, expect, it } from "vitest";
 import { cs } from "../i18n/cs.ts";
 import { en } from "../i18n/en.ts";
-import { flatTexts } from "../i18n/flat.ts";
 import { pluralForm } from "../i18n/plural.ts";
 import { sk } from "../i18n/sk.ts";
 import { type Access, canOpen } from "./nav.ts";
@@ -102,7 +102,7 @@ it.each([
   ["sk", sk, "recenzia na schválenie", "recenzie na schválenie", "recenzií na schválenie"],
   ["en", en, "review to approve", "reviews to approve", "reviews to approve"],
 ])("%s counts 1, 2 to 4, and 5 or more", (locale, dictionary, one, few, many) => {
-  const texts = flatTexts(dictionary);
+  const texts = flatten(dictionary);
   const text = (n: number) => texts[`home.reviews.${pluralForm(n, locale)}`];
   expect([1, 2, 4, 5, 21].map(text)).toEqual(
     [one, few, few, many, many].map((words) => `{{count}} ${words}`),
