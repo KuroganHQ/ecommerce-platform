@@ -101,7 +101,15 @@ test("adds an address", async () => {
   await expect(page.getByText("Zatím nemáte uloženou žádnou adresu.")).toBeVisible();
   await page.getByRole("button", { name: "Přidat adresu" }).click();
   await page.getByLabel("Jméno a příjmení").fill("Jana Nováková");
-  await page.getByLabel("Ulice a číslo domu").fill("Dlouhá 12");
+  await page.getByLabel("Město").fill("Praha");
+  await page.getByRole("button", { name: "Uložit adresu" }).click();
+  const street = page.getByLabel("Ulice a číslo domu");
+  await expect(street).toBeFocused();
+  await expect(street).toHaveAccessibleDescription("Vyplňte ulici a číslo domu.");
+  await expect(page.getByLabel("PSČ")).toHaveAccessibleDescription("Vyplňte PSČ.");
+  await expect(page.getByLabel("Město")).not.toHaveAttribute("aria-invalid", "true");
+  await expectAccessible(page, "refused address");
+  await street.fill("Dlouhá 12");
   await page.getByLabel("PSČ").fill("110 00");
   await page.getByLabel("Město").fill("Praha");
   await page.getByRole("button", { name: "Uložit adresu" }).click();
