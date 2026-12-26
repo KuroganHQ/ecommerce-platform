@@ -970,8 +970,10 @@ test("the archive translates known statuses, hides placeholders and wraps long n
 test("transfers are narrowed down by day, amount and source, and leave as a table", async () => {
   const asked: URLSearchParams[] = [];
   await page.route("**/admin/v1/bank-transactions?*", (route) => {
-    asked.push(new URL(route.request().url()).searchParams);
-    return route.fulfill({ json: { items: [transfer], next_cursor: null, total: 1 } });
+    const params = new URL(route.request().url()).searchParams;
+    asked.push(params);
+    const items = params.has("q") ? [] : [transfer];
+    return route.fulfill({ json: { items, next_cursor: null, total: items.length } });
   });
   let sent: unknown;
   await page.route("**/admin/v1/bank-transactions/export", (route) => {
@@ -1020,6 +1022,13 @@ test("transfers are narrowed down by day, amount and source, and leave as a tabl
   await main().getByRole("button", { name: "Export 1 row" }).click();
   expect((await download).suggestedFilename()).toBe("bank-transactions-2026-12-26.csv");
   expect(sent).toEqual({ locale: "en", filter });
+
+  await page.goto("/payments/bank");
+  await page.getByRole("searchbox").fill("nobody");
+  await expect(main().getByText("No transactions found")).toBeVisible();
+  await main().getByRole("button", { name: "Clear filters" }).click();
+  await expect(page).toHaveURL("/payments/bank");
+  await expect(rows()).toHaveCount(1);
   await page.unrouteAll();
 });
 

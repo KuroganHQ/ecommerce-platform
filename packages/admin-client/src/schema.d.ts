@@ -7019,7 +7019,7 @@ export interface components {
         ArchivedOrderExport: {
             /** @description The rows are those of the list with the same filter. */
             filter: components["schemas"]["ArchivedOrderFilter"];
-            /** @description The language of the headers and the file name. */
+            /** @description The language of the headers, the known statuses and the file name. */
             locale: components["schemas"]["Locale"];
         };
         /** @description Which archived orders to list or export. */
@@ -11068,11 +11068,6 @@ export interface components {
             data: unknown;
             kind: string;
         };
-        /**
-         * @description Money an order cannot keep.
-         * @enum {string}
-         */
-        OrderException: "late_payment" | "duplicate_payment";
         OrderExport: {
             /** @description The language of the headers, the states, the payment methods and the file name. */
             locale: components["schemas"]["Locale"];
@@ -11091,11 +11086,6 @@ export interface components {
              *     refund (A10).
              */
             exception?: boolean;
-            /**
-             * @description Only orders whose exception, resolved or not, is any of these. In the query, repeat the key
-             *     for each value.
-             */
-            exception_kind?: components["schemas"]["OrderException"][];
             /** @description Any of these. In the query, repeat the key for each value. */
             market_id?: string[];
             /** @description Any of these. In the query, repeat the key for each value. */
@@ -20393,11 +20383,6 @@ export interface operations {
                  *     refund (A10).
                  */
                 exception?: boolean;
-                /**
-                 * @description Only orders whose exception, resolved or not, is any of these. In the query, repeat the key
-                 *     for each value.
-                 */
-                exception_kind?: components["schemas"]["OrderException"][];
                 /**
                  * @description Only orders staff still have to send or hand over: status `confirmed` (paid, or cash on delivery) or
                  *     `processing`, and not fully refunded.

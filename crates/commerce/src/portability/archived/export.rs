@@ -12,11 +12,14 @@ use crate::list_export::{
     BATCH, Column, FORMAT, Sheet, Words, check_size, dated, day, optional, words,
 };
 use crate::money::Locale;
+use crate::orders::export::order_status;
+use crate::orders::status::OrderStatus;
 use crate::portability::product_file::guard;
+use crate::storefront::listing::fold;
 
 #[derive(Debug, Clone, Deserialize, ToSchema)]
 pub struct ArchivedOrderExport {
-    /// The language of the headers and the file name.
+    /// The language of the headers, the known statuses and the file name.
     pub locale: Locale,
     /// The rows are those of the list with the same filter.
     pub filter: ArchivedOrderFilter,
@@ -39,66 +42,121 @@ fn goods(order: &ArchivedOrder) -> String {
     lines.filter_map(line).collect::<Vec<_>>().join("; ")
 }
 
-const COLUMNS: &[Column<ArchivedOrder>] = &[
+const DONE: Words = words("Vyřízeno", "Vybavené", "Completed");
+const DONE_WORDS: &[&str] = &[
+    "vyrizen",
+    "vybaven",
+    "dokoncen",
+    "complete",
+    "done",
+    "finished",
+    "fulfilled",
+];
+const STATUS_WORDS: &[(OrderStatus, &[&str])] = &[
+    (OrderStatus::Delivered, &["doruc", "deliver"]),
+    (
+        OrderStatus::Shipped,
+        &["odesl", "odosl", "expedov", "shipped", "sent"],
+    ),
+    (OrderStatus::Cancelled, &["storn", "zrus", "cancel"]),
+    (OrderStatus::Returned, &["vrac", "vrat", "return"]),
+    (
+        OrderStatus::Processing,
+        &["zpracov", "spracov", "spracuv", "processing"],
+    ),
+    (
+        OrderStatus::Pending,
+        &["nova", "nove", "new", "pending", "ceka"],
+    ),
+];
+
+fn known_status(label: &str) -> Option<Words> {
+    let word = fold(label.trim());
+    let any = |starts: &[&str]| starts.iter().any(|start| word.starts_with(start));
+    if any(DONE_WORDS) {
+        return Some(DONE);
+    }
+    let known = STATUS_WORDS.iter().find(|(_, starts)| any(starts));
+    known.map(|(status, _)| order_status(*status))
+}
+
+struct Line {
+    order: ArchivedOrder,
+    status: String,
+}
+
+impl Line {
+    fn new(order: ArchivedOrder, locale: Locale) -> Self {
+        let label = order.status_label.as_deref();
+        let status = match label.and_then(known_status) {
+            Some(known) => known.text(locale).to_owned(),
+            None => optional(label),
+        };
+        Self { order, status }
+    }
+}
+
+const COLUMNS: &[Column<Line>] = &[
     (
         words("Číslo objednávky", "Číslo objednávky", "Order number"),
-        Value(|o| guard(&o.number)),
+        Value(|l| guard(&l.order.number)),
     ),
     (
         words("Datum objednávky", "Dátum objednávky", "Order date"),
-        Value(|o| day(o.placed_at)),
+        Value(|l| day(l.order.placed_at)),
     ),
+    (words("Stav", "Stav", "Status"), Value(|l| l.status.clone())),
     (
         words(
             "Stav v předchozím obchodě",
             "Stav v predchádzajúcom obchode",
             "Status in the previous shop",
         ),
-        Value(|o| optional(o.status_label.as_deref())),
+        Value(|l| optional(l.order.status_label.as_deref())),
     ),
     (
         words("Jméno", "Meno", "Name"),
-        Value(|o| optional(o.name.as_deref())),
+        Value(|l| optional(l.order.name.as_deref())),
     ),
     (
         words("E-mail", "E-mail", "Email"),
-        Value(|o| guard(&o.email)),
+        Value(|l| guard(&l.order.email)),
     ),
     (
         words("Telefon", "Telefón", "Phone"),
-        Value(|o| optional(o.phone.as_deref())),
+        Value(|l| optional(l.order.phone.as_deref())),
     ),
     (
         words("Firma", "Firma", "Company"),
-        Value(|o| address(o, "company")),
+        Value(|l| address(&l.order, "company")),
     ),
     (
         words("Ulice", "Ulica", "Street"),
-        Value(|o| address(o, "street")),
+        Value(|l| address(&l.order, "street")),
     ),
     (
         words("Město", "Mesto", "City"),
-        Value(|o| address(o, "city")),
+        Value(|l| address(&l.order, "city")),
     ),
     (
         words("PSČ", "PSČ", "Postal code"),
-        Value(|o| address(o, "postal_code")),
+        Value(|l| address(&l.order, "postal_code")),
     ),
     (
         words("Země", "Krajina", "Country"),
-        Value(|o| address(o, "country")),
+        Value(|l| address(&l.order, "country")),
     ),
     (
         words("Zboží", "Tovar", "Goods"),
-        Value(|o| guard(&goods(o))),
+        Value(|l| guard(&goods(&l.order))),
     ),
     (
         words("Celkem", "Spolu", "Total"),
-        Value(|o| FORMAT.amount(o.total_minor)),
+        Value(|l| FORMAT.amount(l.order.total_minor)),
     ),
     (
         words("Měna", "Mena", "Currency"),
-        Value(|o| o.currency.clone()),
+        Value(|l| l.order.currency.clone()),
     ),
 ];
 
@@ -121,10 +179,11 @@ pub async fn export(
     loop {
         let batch = rows(&mut tx, filter, cursor, BATCH as i64).await?;
         cursor = batch.last().map(|o| o.id);
-        for order in &batch {
-            sheet.push(order)?;
+        let last = batch.len() < BATCH;
+        for order in batch {
+            sheet.push(&Line::new(order, request.locale))?;
         }
-        if batch.len() < BATCH {
+        if last {
             break;
         }
     }
@@ -139,4 +198,28 @@ pub async fn export(
     .await?;
     tx.commit().await?;
     sheet.finish()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::list_export::tests::admin_says;
+
+    #[test]
+    fn the_file_knows_the_statuses_the_admin_knows() {
+        let admin = include_str!("../../../../../apps/admin/src/lib/orders.ts");
+        let listed = |starts: &[&str]| format!("{starts:?}");
+        assert!(admin.contains(&format!("doneWords = {};", listed(DONE_WORDS))));
+        for (status, starts) in STATUS_WORDS {
+            let row = format!("[\"{}\", {}],", status.as_str(), listed(starts));
+            assert!(admin.contains(&row), "{row}");
+        }
+        admin_says(&[("data", "statusDone".to_owned(), DONE)]);
+        let said = |label| known_status(label).map(|words| words.text(Locale::Cs));
+        assert_eq!(said("Vyřízeno"), Some("Vyřízeno"));
+        assert_eq!(said(" vybavená "), Some("Vyřízeno"));
+        assert_eq!(said("STORNOVÁNO"), Some("Zrušená"));
+        assert_eq!(said("Odoslané"), Some("Odeslaná"));
+        assert_eq!(said("Vlastní stav 7"), None);
+    }
 }

@@ -140,7 +140,7 @@ export function FilteredList<F extends object, P extends Page>(props: {
           <Show
             when={list.rows().length}
             fallback={
-              <Show when={narrowed()} fallback={props.empty}>
+              <Show when={narrowed() || "q" in list.filter()} fallback={props.empty}>
                 <EmptyState
                   icon="search"
                   title={props.noMatch.title}

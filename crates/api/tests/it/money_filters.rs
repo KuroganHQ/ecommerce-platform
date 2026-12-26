@@ -176,6 +176,35 @@ async fn payment_exceptions_are_filtered_by_kind_and_day(db: PgPool) {
     stale["auth_time"] = json!(now() - 3600);
     let (status, _) = c.export(&stale, "payment-exceptions", body).await;
     assert_eq!(status, StatusCode::UNAUTHORIZED);
+    c.sql(
+        &c.shop,
+        "INSERT INTO bank_transactions (tenant_id, bank_account_id, bank_tx_id, booked_on,
+             amount_minor, currency, source, raw, status)
+         SELECT {t}, '0197a8b2-0000-7000-8000-0000000000aa', 'n' || n, '2026-09-01', 100, 'CZK',
+             'gpc', '{}', 'unmatched' FROM generate_series(1, 100) n",
+    )
+    .await;
+    assert_eq!(
+        c.shown("orders", "number", "exception_kind=late_payment")
+            .await,
+        ["1", "2"],
+        "the kind of problem belongs to the queue"
+    );
+    let linked = "0197a8b2-0000-7000-8000-000000000001";
+    for (query, shown) in [
+        ("", true),
+        ("kind=unmatched", true),
+        ("from=2026-06-30&to=2026-09-01", true),
+        ("kind=partial", false),
+        ("kind=late_payment", false),
+        ("from=2026-07-01", false),
+        ("to=2026-06-29", false),
+    ] {
+        let uri = format!("payment-exceptions?transaction={linked}&{query}");
+        let (_, body) = c.get(&uri).await;
+        let rows = body["bank_transactions"].as_array().unwrap();
+        assert_eq!(rows.iter().any(|t| t["id"] == linked), shown, "{query}");
+    }
 }
 
 async fn returns(c: &Lists) {
@@ -309,7 +338,7 @@ async fn archived_orders_are_filtered_and_leave_as_a_file(db: PgPool) {
            ({t}, 'A-1', '2023-06-30T21:59:59Z', 'jana@example.test', 'Jana Nováková', '+420777000001', 'CZK', 129000,
             'Vyřízeno', '{"street": "Lipová 7", "city": "Brno", "postal_code": "60200", "country": "CZ"}',
             '[{"sku": "T", "name": "Tričko", "quantity": 2}, {"sku": "M", "name": "Mikina", "quantity": 1}]'),
-           ({t}, 'A-2', '2023-06-30T22:00:00Z', 'peter@example.test', NULL, NULL, 'EUR', 4990, NULL, NULL, '[]')"#,
+           ({t}, 'A-2', '2023-06-30T22:00:00Z', 'peter@example.test', NULL, NULL, 'EUR', 4990, 'Vlastní stav 7', NULL, '[]')"#,
     )
     .await;
     c.sql(
@@ -333,14 +362,17 @@ async fn archived_orders_are_filtered_and_leave_as_a_file(db: PgPool) {
         let shown = c.shown("archived-orders", "number", query).await;
         assert_eq!(shown, expected, "{query}");
     }
+    let file = c.file("archived-orders", "sk", json!({})).await;
     assert_eq!(
-        c.file("archived-orders", "cs", json!({ "currency": "CZK" })).await,
-        [
-            "Číslo objednávky;Datum objednávky;Stav v předchozím obchodě;Jméno;E-mail;Telefon;Firma;Ulice;Město;PSČ;Země;Zboží;Celkem;Měna",
-            "A-1;30.06.2023;Vyřízeno;Jana Nováková;jana@example.test;'+420777000001;;Lipová 7;Brno;'60200;CZ;2× Tričko; 1× Mikina;1290,00;CZK",
-        ]
-        .map(|line| line.replace("2× Tričko; 1× Mikina", "\"2× Tričko; 1× Mikina\""))
+        file[0],
+        "Číslo objednávky;Dátum objednávky;Stav;Stav v predchádzajúcom obchode;Meno;E-mail;Telefón;Firma;Ulica;Mesto;PSČ;Krajina;Tovar;Spolu;Mena"
     );
+    let row = |number: &str| file.iter().find(|l| l.starts_with(number)).unwrap();
+    assert_eq!(
+        row("A-1"),
+        "A-1;30.06.2023;Vybavené;Vyřízeno;Jana Nováková;jana@example.test;'+420777000001;;Lipová 7;Brno;'60200;CZ;\"2× Tričko; 1× Mikina\";1290,00;CZK"
+    );
+    assert!(row("A-2").starts_with("A-2;01.07.2023;Vlastní stav 7;Vlastní stav 7;"));
     c.exports_personal_data("archived-orders", "archived_order.exported", "jana")
         .await;
 }

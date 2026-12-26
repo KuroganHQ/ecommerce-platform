@@ -71,7 +71,7 @@ struct Row {
 
 const FILE: Words = words("objednavky", "objednavky", "orders");
 
-fn order_status(value: OrderStatus) -> Words {
+pub(crate) fn order_status(value: OrderStatus) -> Words {
     match value {
         OrderStatus::Pending => words("Čeká na potvrzení", "Čaká na potvrdenie", "Pending"),
         OrderStatus::Confirmed => words("Potvrzená", "Potvrdená", "Confirmed"),

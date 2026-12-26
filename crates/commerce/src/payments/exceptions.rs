@@ -128,11 +128,17 @@ pub async fn list(
     if let Some(held) = &held {
         (found.orders, _) = orders::admin_list(tx, held, None, SHOWN).await?;
     }
-    if let Some(id) = named
+    if let (Some(id), Some(transfers)) = (named, &transfers)
         && !found.bank_transactions.iter().any(|t| t.id == id)
     {
         match bank::transaction(tx, id).await {
-            Ok(named) if named.status.is_open() => found.bank_transactions.push(named),
+            Ok(named)
+                if transfers.status.contains(&named.status)
+                    && filter.from.is_none_or(|from| named.booked_on >= from)
+                    && filter.to.is_none_or(|to| named.booked_on <= to) =>
+            {
+                found.bank_transactions.push(named);
+            }
             Ok(_) | Err(Error::NotFound) => {}
             Err(e) => return Err(e),
         }

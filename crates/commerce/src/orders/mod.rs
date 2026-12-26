@@ -893,11 +893,8 @@ pub struct OrderFilter {
     /// refund (A10).
     #[serde(default)]
     pub exception: bool,
-    /// Only orders whose exception, resolved or not, is any of these. In the query, repeat the key
-    /// for each value.
-    #[serde(default)]
-    #[param(max_items = 50)]
-    #[schema(max_items = 50)]
+    #[serde(skip)]
+    #[param(ignore)]
     pub exception_kind: Vec<OrderException>,
     /// Only orders staff still have to send or hand over: status `confirmed` (paid, or cash on delivery) or
     /// `processing`, and not fully refunded.
@@ -941,7 +938,6 @@ impl OrderFilter {
         check_text(self.q.as_deref())?;
         check_values(&[
             self.status.len(),
-            self.exception_kind.len(),
             self.market_id.len(),
             self.payment_status.len(),
             self.payment_method.len(),
