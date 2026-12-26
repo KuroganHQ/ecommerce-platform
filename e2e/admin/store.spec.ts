@@ -574,6 +574,7 @@ test("a prepared test shows today's text beside the new one", async () => {
 
 const LISTS = [
   "/themes",
+  "/themes/edit",
   "/content/pages",
   "/content/blog",
   "/content/menus",

@@ -238,19 +238,22 @@ test("the theme page neither shows nor offers a version made for a test", async 
     runs: [run(1, { status: "accepted" })],
   });
   await page.goto("/themes");
-  await expect(main(page).getByRole("heading", { name: /Change with AI/ })).toBeVisible();
+  await expect(main(page).getByRole("link", { name: "Change the shop" })).toBeVisible();
   await main(page).getByText("Show all versions (2)").click();
   const row = main(page).getByRole("row").filter({ hasText: "Version 2" });
   await expect(row).toContainText("Not published");
   await expect(main(page).getByText("is ready to publish")).toHaveCount(0);
-  await expect(main(page).getByText("Request 1")).toHaveCount(0);
-  await expect(main(page).getByText(/Show earlier requests/)).toHaveCount(0);
   await page.getByRole("button", { name: "Actions: Version 2" }).click();
   await expect(page.getByRole("menuitem", { name: "Preview" })).toBeVisible();
   await expect(page.getByRole("menuitem", { name: "Publish" })).toHaveCount(0);
 
+  await page.goto("/themes/edit");
+  await main(page).getByRole("button", { name: "Earlier" }).click();
+  await expect(main(page).getByText("No earlier conversations yet.")).toBeVisible();
+  await expect(main(page).getByText("Request 1")).toHaveCount(0);
+
   shop.runs = [run(1, { status: "running" })];
-  await page.goto("/themes");
+  await page.goto("/themes/edit");
   await expect(main(page).getByText(/^AI is still working on the last request/)).toHaveCount(1);
   await main(page).getByRole("link", { name: "Show what AI is working on" }).click();
   await expect(page).toHaveURL(new RegExp(`${comparison}$`));

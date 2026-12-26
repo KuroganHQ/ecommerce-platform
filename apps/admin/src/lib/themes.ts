@@ -98,6 +98,10 @@ export function atPath(address: string, path: string): string {
   return url.href;
 }
 
+const PAGE_PATH = /^\/(?!\/)[\w\-./%]{0,500}$/;
+export const isPagePath = (path: unknown): path is string =>
+  typeof path === "string" && PAGE_PATH.test(path);
+
 /** Statuses that are still moving (the list polls while one exists). */
 export const PENDING = new Set(["draft", "building", "checking"]);
 

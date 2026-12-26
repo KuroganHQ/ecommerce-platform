@@ -213,7 +213,7 @@ answers `503` and `/readyz` reports `degraded`; everything else works.
 
 | What | How |
 |---|---|
-| Runs | Admin → Theme → "Change with AI": status, last check result; "Show the steps and the code" has the tool steps and the diff. DB: `ai_theme_runs` (per tenant, RLS). |
+| Runs | Admin → Theme → "Change the shop": the conversation, with the state and the reason of every run; "Show the steps and the code" has the tool steps and the diff. DB: `ai_theme_runs` (per tenant, RLS). |
 | Stuck run | A run silent for 60 min is failed by the hourly `themes.maintenance` (`interrupted`); a worker restart mid-run does the same on the job retry. The merchant starts a new run. |
 | Cost | `ai_usage` rows with `feature = 'theme_edit'` (Admin → Settings → AI). Per-run caps: 25 turns, 4 check runs, 3 M tokens, USD 8, 45 min. |
 | Logs | worker `ai turn` (model, stop reason, tokens, cache reads, ms) and `ai theme run finished` (status, turns, checks, tokens, cost); never prompt or file content. |

@@ -1,242 +1,127 @@
 import { expect, type Page, test } from "@playwright/test";
+import { id, openChat, run, TOKENS } from "./mock-chat.ts";
 import { expectAccessible, tooWide } from "./support.ts";
 
-const TENANT = "0193d1f0-0000-7000-8000-000000000001";
-const LIVE = "0193d1f0-0000-7000-8000-000000000011";
-const LOOKS = ["0193d1f0-0000-7000-8000-0000000000c1", "0193d1f0-0000-7000-8000-0000000000c2"];
-const HOMES = ["0193d1f0-0000-7000-8000-0000000000d1", "0193d1f0-0000-7000-8000-0000000000d2"];
-const TOKENS = {
-  colors: { buy: "#2448c9", "buy-hover": "#1c3aa8", background: "#ffffff", foreground: "#111317" },
-  fonts: { sans: "Figtree, sans-serif" },
-  radius: { md: "12px" },
-};
-const PAIRS = [
-  { text: "foreground", on: "background", min: 4.5 },
-  { text: "buy-label", on: "buy", min: 4.5 },
-];
-
-type Json = Record<string, unknown>;
-interface Shop {
-  answer: Json;
-  look?: Json;
-  home?: Json;
-  sent: string[];
-  bodies: Record<string, Json>;
-  looks: number;
-  homes: number;
-}
-
-const buy = (value: string, more: Json = {}) => ({
+const buy = (value: string, more: Record<string, unknown> = {}) => ({
   answer: "changes",
   tokens: { colors: { buy: value } },
   texts: [],
   ...more,
 });
-const shopWith = (answer: Json, more: Partial<Shop> = {}): Shop => ({
-  answer,
-  sent: [],
-  bodies: {},
-  looks: 1,
-  homes: 1,
-  ...more,
-});
-
-async function open(page: Page, shop: Shop, locale = "en"): Promise<void> {
-  const cors = {
-    "access-control-allow-origin": "*",
-    "access-control-allow-headers": "*",
-    "access-control-allow-methods": "*",
-  };
-  const now = Math.floor(Date.now() / 1000);
-  const claims = { sub: "owner", email: "owner@lnen.example", exp: now + 3600, iat: now };
-  const part = (v: object) => Buffer.from(JSON.stringify(v)).toString("base64url");
-  const versions = (ids: string[], count: number) => ({
-    items: ids
-      .slice(0, count)
-      .map((id, i) => ({ id, number: i + 1, tokens: TOKENS, hero: {}, sections: [], live: false }))
-      .reverse(),
-  });
-  await page.addInitScript((l) => localStorage.setItem("admin.locale", l), locale);
-  await page.route("**/api/auth/token", (route) =>
-    route.fulfill({ json: { token: `${part({ alg: "EdDSA" })}.${part(claims)}.x` } }),
-  );
-  await page.route(/\/\/api\.[^/]+\//, async (route) => {
-    const request = route.request();
-    const { pathname, port, protocol } = new URL(request.url());
-    const path = pathname.replace("/admin/v1", "");
-    const call = `${request.method()} ${path}`;
-    if (!["GET", "OPTIONS"].includes(request.method())) {
-      shop.sent.push(call);
-      shop.bodies[call] = request.postDataJSON() ?? {};
-    }
-    if (call === "POST /themes/look") shop.looks = 2;
-    if (call === "POST /home/publish") shop.homes = 2;
-    const link = { url: `${protocol}//preview-1--demo.localhost:${port}/?preview_token=t` };
-    const answers: Record<string, unknown> = {
-      "GET /me": {
-        user_id: "owner",
-        email: claims.email,
-        is_superadmin: false,
-        memberships: [{ tenant_id: TENANT, name: "Demo", slug: "demo", role: "owner" }],
-      },
-      "GET /themes/revisions": {
-        items: [
-          {
-            id: LIVE,
-            number: 1,
-            origin: "custom",
-            change: "default",
-            status: "published",
-            artifact_id: "live",
-            created_by: "owner",
-            created_at: "2026-12-01T00:00:00Z",
-            status_changed_at: "2026-12-01T00:00:00Z",
-            published_at: "2026-12-01T00:00:00Z",
-            active: true,
-            has_source: true,
-            failures: [],
-          },
-        ],
-      },
-      "GET /themes/ai-runs": { items: [], provider: "fake" },
-      "POST /themes/ai-wishes": shop.answer,
-      "GET /themes/look": {
-        revision_id: LIVE,
-        version: null,
-        tokens: TOKENS,
-        fonts: ["Figtree, sans-serif"],
-        contrast: PAIRS,
-        theme_test: null,
-        ...shop.look,
-      },
-      "GET /themes/look/versions": versions(LOOKS, shop.looks),
-      "GET /home/versions": versions(HOMES, shop.homes),
-      "GET /home": {
-        revision: { live: HOMES[0], draft: null },
-        hero: {},
-        sections: [
-          { id: "featured", type: "products", layout: "row", source: { kind: "automatic" } },
-        ],
-        draft: null,
-        supported_sections: ["hero", "products"],
-        missing_translations: [],
-        empty_sections: [],
-        standard: {
-          title: { cs: "Nové kousky", sk: "Nové kúsky" },
-          subtitle: { cs: "Demo", sk: "Demo" },
-          cta: { cs: "Nakupovat", sk: "Nakupovať" },
-        },
-        ...shop.home,
-      },
-      "PUT /home/draft": { id: HOMES[1] },
-    };
-    const answer = call.endsWith("/preview") ? link : answers[call];
-    if (!answer && request.method() !== "GET") return route.fulfill({ headers: cors, status: 204 });
-    return route.fulfill({ headers: cors, json: answer ?? { items: [] } });
-  });
-  await page.route(/\/\/preview-\d+--/, (route) =>
-    route.fulfill({
-      contentType: "text/html",
-      body: `<!doctype html><html lang="sk"><title>Shop</title><main><section><h1>Nové kúsky</h1></section></main>
-        <script>
-          const got = [];
-          addEventListener("message", (e) => {
-            if (e.data.type === "look-preview") document.body.dataset.buy = e.data.tokens.colors.buy;
-            if (e.data.type === "edit-text") document.querySelector("h1").textContent = e.data.texts[0].text;
-          });
-          parent.postMessage({ type: "look-preview-ready" }, "*");
-        </script></html>`,
-    }),
-  );
-  await page.goto("/themes");
-}
-
+const chat = (page: Page) => page.getByRole("region", { name: "Conversation", exact: true });
 const ask = async (page: Page, wish: string) => {
-  const ai = page.getByRole("region", { name: /Change with AI/ });
-  await ai.getByRole("textbox", { name: "What should change?" }).fill(wish);
-  await ai.getByRole("button", { name: "Prepare the change" }).click();
+  await chat(page).getByRole("textbox", { name: "Your wish" }).fill(wish);
+  await chat(page).getByRole("button", { name: "Send" }).click();
 };
-const direct = (page: Page) => page.getByRole("region", { name: "This can be done right away" });
+const changes = (page: Page) => chat(page).getByRole("list", { name: "What changes" });
+const shown = (page: Page) =>
+  page.getByRole("region", { name: "Preview" }).locator("iframe").contentFrame();
+const put = (page: Page) => chat(page).getByRole("button", { name: "Put it in the shop" });
 
 test("a colour and a text are shown first, go to the shop with one click and come back", async ({
   page,
 }) => {
   const texts = [{ section: "hero", part: "heading", locale: "sk", text: "Leto je tu" }];
-  const shop = shopWith(buy("#17703e", { texts }));
-  await open(page, shop);
+  const shop = await openChat(page, { answer: buy("#17703e", { texts }) });
   await ask(page, "Green buy button, headline „Leto je tu“");
-  const answer = direct(page);
-  const changes = answer.getByRole("list", { name: "What changes" });
-  await expect(changes.getByRole("listitem").nth(0)).toHaveText(/Buy button.*#2448c9.*#17703e/);
-  await expect(changes.getByRole("listitem").nth(1)).toHaveText(
+  await expect(changes(page).getByRole("listitem").nth(0)).toHaveText(
+    /Buy button.*#2448c9.*#17703e/,
+  );
+  await expect(changes(page).getByRole("listitem").nth(1)).toHaveText(
     /Main banner, Heading \(Slovak\).*“Nové kúsky”.*“Leto je tu”/,
   );
-  const shown = answer.locator("iframe").contentFrame();
-  await expect(shown.locator("body")).toHaveAttribute("data-buy", "#17703e");
-  await expect(shown.getByRole("heading")).toHaveText("Leto je tu");
-  expect(shop.sent.filter((c) => !c.endsWith("/preview"))).toEqual(["POST /themes/ai-wishes"]);
+  await expect(shown(page).getByRole("button")).toHaveCSS("background-color", "rgb(23, 112, 62)");
+  await expect(shown(page).getByRole("heading")).toHaveText("Leto je tu");
+  await expect(page.getByText("You find the buy button on the page of a product.")).toBeVisible();
+  expect(shop.sent).toEqual(["POST /themes/ai-wishes"]);
   await expectAccessible(page, "a change to decide on");
 
-  await answer.getByRole("button", { name: "Put it in the shop" }).click();
-  await expect(answer.getByText("It is in your shop.")).toBeVisible();
-  expect(shop.sent.filter((c) => !c.endsWith("/preview"))).toEqual([
+  await page.getByText("Today's shop", { exact: true }).click();
+  await expect(shown(page).getByRole("heading")).toHaveText("Nové kúsky");
+  await expect(shown(page).getByRole("button")).toHaveCSS("background-color", "rgb(36, 72, 201)");
+  await page.getByText("With the change", { exact: true }).click();
+  await expect(shown(page).getByRole("heading")).toHaveText("Leto je tu");
+
+  await put(page).click();
+  await expect(chat(page).getByText("It is in your shop.").first()).toBeVisible();
+  expect(shop.sent).toEqual([
     "POST /themes/ai-wishes",
     "PUT /home/draft",
     "POST /home/publish",
     "POST /themes/look",
   ]);
   expect(shop.bodies["POST /themes/look"]).toEqual({
-    revision_id: LIVE,
+    revision_id: id("a", 1),
     version: null,
     tokens: { ...TOKENS, colors: { ...TOKENS.colors, buy: "#17703e" } },
   });
   expect(shop.bodies["PUT /home/draft"]).toMatchObject({
     hero: { title: { cs: "Nové kousky", sk: "Leto je tu" } },
-    revision: { live: HOMES[0], draft: null },
+    revision: { live: id("d", 1), draft: null },
   });
-  await expect(changes.getByRole("listitem").nth(0)).toHaveText(/#2448c9.*#17703e/);
+  await expect(changes(page).getByRole("listitem").nth(0)).toHaveText(/#2448c9.*#17703e/);
 
-  await answer.getByRole("button", { name: "Take it back" }).click();
-  await expect(answer.getByText("Taken back.")).toBeVisible();
+  await chat(page).getByRole("button", { name: "Take it back" }).click();
+  await expect(chat(page).getByText("Taken back.")).toBeVisible();
   expect(shop.sent.slice(-2)).toEqual([
-    `POST /themes/look/versions/${LOOKS[0]}/restore`,
-    `POST /home/versions/${HOMES[0]}/restore`,
+    `POST /themes/look/versions/${id("c", 1)}/restore`,
+    `POST /home/versions/${id("d", 1)}/restore`,
   ]);
 });
 
-test("the next wish joins the one that waits, and the full edit can be asked for instead", async ({
+test("the next wish joins the one that waits, and AI can edit the theme for both instead", async ({
   page,
 }) => {
-  const shop = shopWith(buy("#17703e"));
-  await open(page, shop);
+  const shop = await openChat(page, {
+    answer: buy("#17703e"),
+    next: () => run(1, { status: "queued", revision_id: null, revision_number: null }),
+  });
   await ask(page, "Green buy button");
-  await expect(direct(page).getByRole("listitem")).toHaveCount(1);
+  await expect(changes(page).getByRole("listitem")).toHaveCount(1);
   shop.answer = { answer: "changes", tokens: { radius: { md: "0" } }, texts: [] };
   await ask(page, "and square corners");
-  await expect(direct(page).getByRole("listitem")).toHaveCount(2);
-  await direct(page)
+  await expect(changes(page).getByRole("listitem")).toHaveCount(2);
+  await chat(page)
     .getByRole("button", { name: /^Let AI edit the theme/ })
     .click();
-  await expect(direct(page)).toHaveCount(0);
+  await expect(chat(page).getByText("AI does it together with the next wish.")).toBeVisible();
+  await expect(put(page)).toHaveCount(0);
   expect(shop.bodies["POST /themes/ai-runs"]).toEqual({
     prompt: "Green buy button\nand square corners",
   });
 });
 
-test("an unclear wish goes to the full edit and nothing to change is said", async ({ page }) => {
-  const shop = shopWith({ answer: "needs_edit" });
-  await open(page, shop);
-  await ask(page, "Something nicer");
-  await expect
-    .poll(() => shop.bodies["POST /themes/ai-runs"])
-    .toEqual({
-      prompt: "Something nicer",
-    });
-  await expect(direct(page)).toHaveCount(0);
-  shop.answer = { answer: "no_change" };
+test("a wish that needs an edit takes the waiting one with it", async ({ page }) => {
+  const shop = await openChat(page, { answer: buy("#17703e") });
+  await ask(page, "Green buy button");
+  await expect(put(page)).toBeVisible();
+  shop.answer = { answer: "needs_edit" };
+  shop.next = () => run(1, { status: "running", revision_id: null, revision_number: null });
+  await ask(page, "and larger photos");
+  await expect(chat(page).getByRole("button", { name: "Stop" })).toBeVisible();
+  expect(shop.bodies["POST /themes/ai-runs"]).toEqual({
+    prompt: "Green buy button\nand larger photos",
+  });
+  await expect(put(page)).toHaveCount(0);
+});
+
+test("nothing to change is said, and a discarded change is forgotten", async ({ page }) => {
+  const shop = await openChat(page, { answer: { answer: "no_change" } });
   await ask(page, "Blue buy button");
-  await expect(page.getByText("Your shop looks like that already")).toBeVisible();
-  expect(shop.sent.filter((c) => c === "POST /themes/ai-runs")).toHaveLength(1);
+  await expect(chat(page).getByText("Your shop looks like that already")).toBeVisible();
+  shop.answer = buy("#17703e");
+  await ask(page, "Green buy button");
+  await chat(page).getByRole("button", { name: "Discard" }).click();
+  await expect(chat(page).getByText("Discarded. Nothing in your shop changed.")).toBeVisible();
+  await expect(shown(page).getByRole("button")).toHaveCSS("background-color", "rgb(36, 72, 201)");
+  expect(shop.sent).toEqual(["POST /themes/ai-wishes", "POST /themes/ai-wishes"]);
+});
+
+test("a wish after an edit that waits goes on from that edit", async ({ page }) => {
+  const shop = await openChat(page, { answer: buy("#17703e"), runs: [run(1)] });
+  await ask(page, "Green buy button");
+  await expect.poll(() => shop.sent).toEqual(["POST /themes/ai-runs"]);
+  expect(shop.bodies["POST /themes/ai-runs"]).toMatchObject({ continues_run_id: id("b", 1) });
 });
 
 for (const [name, answer, more, says, link] of [
@@ -250,7 +135,7 @@ for (const [name, answer, more, says, link] of [
   [
     "in a running test",
     buy("#17703e"),
-    { look: { theme_test: { id: LIVE, name: "Colours", look_test: true } } },
+    { look: { theme_test: { id: id("c", 7), name: "Colours", look_test: true } } },
     /after the test Colours ends/,
     "Open the test",
   ],
@@ -261,21 +146,19 @@ for (const [name, answer, more, says, link] of [
       tokens: {},
       texts: [{ section: "hero", part: "heading", locale: "sk", text: "Leto" }],
     },
-    { home: { draft: { id: HOMES[1], live_changed: false, hero: {}, sections: [] } } },
+    { home: { draft: { id: id("d", 5), live_changed: false, hero: {}, sections: [] } } },
     /changes that are not published yet/,
     "Open the home page",
   ],
 ] as const) {
   test(`a change ${name} says why it waits and offers the next step`, async ({ page }) => {
-    const shop = shopWith(answer, more);
     await page.setViewportSize({ width: 390, height: 844 });
-    await open(page, shop);
+    await openChat(page, { answer, ...more });
     await ask(page, "x");
-    const card = direct(page);
-    await expect(card.getByRole("alert")).toHaveText(says);
-    await expect(card.getByRole("button", { name: "Put it in the shop" })).toHaveCount(0);
-    if (link) await expect(card.getByRole("link", { name: link })).toBeVisible();
-    else await expect(card.getByRole("button", { name: /^Let AI edit the theme/ })).toBeVisible();
+    await expect(chat(page).getByRole("alert")).toHaveText(says);
+    await expect(put(page)).toHaveCount(0);
+    if (link) await expect(chat(page).getByRole("link", { name: link })).toBeVisible();
+    await expect(chat(page).getByRole("button", { name: /^Let AI edit/ })).toBeVisible();
     expect(await tooWide(page)).toEqual([]);
     await expectAccessible(page, `a change ${name}`);
   });

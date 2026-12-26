@@ -177,6 +177,13 @@ forward; e2e relies on it), destructive actions in a "More actions" `Menu` besid
 used parts first; rare ones are a `Collapse` with a one-line summary that opens by itself when a
 refused save complains about it (reference: `pages/ProductEditor.tsx`).
 
+**Conversation beside a preview** (reference: `pages/ThemeChat.tsx`): from `@4xl` a column of 25rem with
+the thread, the decision and the box to write in, and the preview in the rest of the height; on a phone a
+`SegmentedControl` switches between the two. What waits for the merchant is one yellow `Alert` above the box
+with one `confirm` button; it stays in view, on a phone in both tabs. The answer to a wish says what changes
+as before and after, or as a short list. Work in progress is a list of a few steps, never a log. A problem is
+one sentence and one button.
+
 ## Before you finish a page
 
 - [ ] Every accessible name, role, label and visible text the e2e suite uses is still there (search

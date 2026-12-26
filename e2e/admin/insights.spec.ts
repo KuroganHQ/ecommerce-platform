@@ -269,19 +269,19 @@ test("detected insights are ranked, labelled, handed to the theme editor and dis
                       AND kind = 'slow_page' AND subject = 'blog:INP'`);
 
   await slow.getByRole("button", { name: "Open the suggestion in Theme" }).click();
-  await expect(admin).toHaveURL(/\/themes$/);
-  const editor = admin.getByRole("region", { name: /Change with AI/ });
-  const prompt = editor.getByRole("textbox", { name: "What should change?" });
+  await expect(admin).toHaveURL(/\/themes\/edit$/);
+  const editor = admin.getByRole("region", { name: "Conversation", exact: true });
+  const prompt = editor.getByRole("textbox", { name: "Your wish" });
   await expect(prompt).toHaveValue(draft);
   await expect(prompt).toBeFocused();
-  await editor.getByRole("button", { name: "Prepare the change" }).click();
+  await editor.getByRole("button", { name: "Send" }).click();
   await expect(prompt).toHaveValue("");
   expect(starts, "the run carries the insight it came from").toEqual([
     { prompt: draft, insight_id: slowId },
   ]);
 
   await prompt.fill("Make the header sticky.");
-  await editor.getByRole("button", { name: "Prepare the change" }).click();
+  await editor.getByRole("button", { name: "Send" }).click();
   await expect(prompt).toHaveValue("");
   expect(starts[1], "a later manual run is not linked").toEqual({
     prompt: "Make the header sticky.",
@@ -413,7 +413,6 @@ test("an accepted AI revision from an insight is tested instead of published", a
       WHERE a.tenant_id = ${DEMO} RETURNING id)
     SELECT id FROM v`);
   sql(`UPDATE ai_theme_runs SET revision_id = '${revision}' WHERE id = '${run}'`);
-  const number = sql(`SELECT number FROM theme_revisions WHERE id = '${revision}'`);
   const version = sql(`SELECT coalesce(legal_template_version, '') FROM pages WHERE ${COOKIES}`);
   if (version < COVERS_EXPERIMENTS) {
     cookieVersion = version;
@@ -428,19 +427,17 @@ test("an accepted AI revision from an insight is tested instead of published", a
 
   const admin = await signInOwner(browser);
   await admin.setViewportSize({ width: 390, height: 844 });
-  await admin.goto("/themes");
-  const editor = admin.getByRole("region", { name: /Change with AI/ });
-  await editor.locator("summary").filter({ hasText: "Show earlier requests" }).click();
-  await editor.getByRole("button", { name: prompt }).click();
-  const accepted = editor.getByRole("status").filter({ hasText: `Accepted as version ${number}.` });
-  await expect(accepted.getByRole("button", { name: "Publish" })).toBeVisible();
-  const testIt = accepted.getByRole("button", { name: "Test it on some visitors" });
+  await admin.goto("/themes/edit");
+  const editor = admin.getByRole("region", { name: "Conversation", exact: true });
+  await expect(editor.getByRole("article", { name: prompt })).toBeVisible();
+  await expect(editor.getByRole("button", { name: "Put it in the shop" })).toBeVisible();
+  const testIt = editor.getByRole("button", { name: "Test it on some visitors" });
   await expect(testIt).toBeVisible();
-  await accepted.scrollIntoViewIfNeeded();
+  await testIt.scrollIntoViewIfNeeded();
   await expectAccessible(admin, "test it (phone)");
   await screenshot(admin, "insights-test-it-phone");
   await admin.setViewportSize({ width: 1280, height: 900 });
-  await accepted.scrollIntoViewIfNeeded();
+  await testIt.scrollIntoViewIfNeeded();
   await expectAccessible(admin, "test it (desktop)");
   await screenshot(admin, "insights-test-it-desktop");
 

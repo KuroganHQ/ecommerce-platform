@@ -154,7 +154,7 @@ describe("colours shown while the merchant types", () => {
       });
     expect(held, "links work").toBe(false);
     expect(Object.keys(on).sort()).toEqual(["click", "message", "submit"]);
-    expect(sent).toEqual([{ type: "look-preview-ready" }]);
+    expect(sent, "and says which page it is").toEqual([{ type: "look-preview-ready", path: "/" }]);
     expect(read).toEqual([]);
   });
 
@@ -168,6 +168,7 @@ describe("colours shown while the merchant types", () => {
         if (type === "message") hear = f;
       },
       parent,
+      location: new URL(`http://${PREVIEW}/c/tricka?color=red`),
       document: {
         documentElement: {
           style: {
@@ -178,7 +179,7 @@ describe("colours shown while the merchant types", () => {
         },
       },
     });
-    expect(asked).toEqual([[{ type: "look-preview-ready" }, ADMIN]]);
+    expect(asked).toEqual([[{ type: "look-preview-ready", path: "/c/tricka" }, ADMIN]]);
 
     const tokens = {
       colors: { buy: "#aa0000", card: "url(//evil.example)", "x;y": "#000000", sale: 1 },

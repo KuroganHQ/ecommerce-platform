@@ -53,23 +53,22 @@ test("a prompt becomes a checked AI revision that is accepted, published and rol
   const prompt = `Doprava zdarma od 1 500 Kč <b>{${randomBytes(3).toString("hex")}}</b>`;
   const note = `AI edit: ${prompt}`;
 
-  await page.goto("/themes");
-  const ai = page.getByRole("region", { name: /Change with AI/ });
-  await expect(ai.getByText("Demo AI")).toBeVisible();
-  await ai.getByRole("textbox", { name: "What should change?" }).fill(prompt);
-  await ai.getByRole("button", { name: "Prepare the change" }).click();
+  await page.goto("/themes/edit");
+  const chat = page.getByRole("region", { name: "Conversation", exact: true });
+  const stage = page.getByRole("region", { name: "Preview", exact: true });
+  await expect(chat.getByText("Demo AI")).toBeVisible();
+  await chat.getByRole("textbox", { name: "Your wish" }).fill(prompt);
+  await chat.getByRole("button", { name: "Send" }).click();
 
   // The run: tool steps, a real build + gates (the agent's functional check included).
-  const run = ai.getByRole("article").filter({ hasText: prompt });
-  const preview = run.getByRole("region", { name: /^Preview of version \d+$/ });
-  await expect(preview.getByText("Checks still running")).toBeVisible({ timeout: 5 * 60_000 });
-  await expect(preview.locator("iframe").contentFrame().locator("[data-ai-edit]")).toHaveText(note);
-  await expect(run.getByRole("button", { name: /Accept|Publish/ })).toHaveCount(0);
-  await expect(run.getByRole("heading").getByText("Ready for review")).toBeVisible({
-    timeout: 12 * 60_000,
-  });
-  await expect(preview.getByText("Passed all checks")).toBeVisible();
-  await expect(run.getByText(/Version \d+ passed all checks\./)).toBeVisible();
+  const run = chat.getByRole("article").filter({ hasText: prompt });
+  const put = chat.getByRole("button", { name: "Put it in the shop" });
+  await expect(run.getByText("Makes the change")).toBeVisible();
+  await expect(stage.getByText("Checks still running")).toBeVisible({ timeout: 5 * 60_000 });
+  await expect(stage.locator("iframe").contentFrame().locator("[data-ai-edit]")).toHaveText(note);
+  await expect(put).toHaveCount(0);
+  await expect(put).toBeVisible({ timeout: 12 * 60_000 });
+  await expect(run.getByText(/^Checked on a phone and a computer/)).toBeVisible();
   await run.locator("summary").filter({ hasText: "Show the steps and the code" }).click();
   for (const step of ["Checked the code", "Ran the checks", "We checked the speed"])
     await expect(run.getByText(step)).toBeVisible();
@@ -87,6 +86,7 @@ test("a prompt becomes a checked AI revision that is accepted, published and rol
   expect(functional).toBe("passed");
 
   // Not publishable before the run is accepted.
+  await page.goto("/themes");
   const newVersion = page.getByRole("region", { name: "New version" });
   await expect(page.getByText(`Version ${number} is ready to publish`)).toHaveCount(0);
   const versionAction = async (n: string | undefined, action: string) => {
@@ -124,19 +124,24 @@ test("a prompt becomes a checked AI revision that is accepted, published and rol
   }, versionId);
   expect(refused).toEqual({ status: 409, code: "ai_run_not_accepted" });
 
-  await run.getByRole("button", { name: "Accept" }).click();
-  await expect(run.getByText(`Accepted as version ${number}.`)).toBeVisible();
   const shopPage = await context.newPage();
   await shopPage.goto(shop);
   await expect(shopPage.locator("[data-ai-edit]")).toHaveCount(0);
-  await expect(newVersion).toContainText(`Version ${number} is ready to publish`);
-  await run.getByRole("button", { name: "Publish" }).click();
-  await page.getByRole("dialog").getByRole("button", { name: "Publish" }).click();
+  await expect(newVersion).toHaveCount(0);
+  await page.goto("/themes/edit");
+  await put.click();
+  await page.getByRole("dialog").getByRole("button", { name: "Put it in the shop" }).click();
   await expect(page.getByText(`Version ${number} is live.`)).toBeVisible();
   await shopPage.reload();
   await expect(shopPage.locator("[data-ai-edit]")).toHaveText(note);
 
   // Roll back to what was live before.
+  await expect(chat.getByRole("button", { name: "Take it back" })).toBeVisible();
+  await page.goto("/themes");
+  await page
+    .locator("summary")
+    .filter({ hasText: /^Show all versions/ })
+    .click();
   await versionAction(live, "Go back to this version");
   await page.getByRole("dialog").getByRole("button", { name: "Go back to this version" }).click();
   await expect(page.getByText(`Version ${live} is live.`)).toBeVisible();

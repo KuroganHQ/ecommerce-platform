@@ -129,8 +129,8 @@ test("a design request is carried over to the theme editor", async () => {
   await message().press("Enter");
   const link = panel.getByRole("link", { name: "Theme", exact: true });
   await link.click({ timeout: 30_000 });
-  await expect(page).toHaveURL("/themes");
-  const editor = main().getByRole("textbox", { name: "What should change?" });
+  await expect(page).toHaveURL("/themes/edit");
+  const editor = main().getByRole("textbox", { name: "Your wish" });
   await expect(editor).toHaveValue(wish);
   expect(await page.evaluate(() => JSON.stringify(history.state))).not.toContain(wish);
   await openPage(page, "Orders");
