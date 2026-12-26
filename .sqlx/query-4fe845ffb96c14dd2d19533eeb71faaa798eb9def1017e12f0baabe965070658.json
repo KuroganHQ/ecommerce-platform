@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT d.hostname, m.default_locale\n         FROM platform.domains d JOIN markets m ON m.id = d.market_id\n         WHERE d.tenant_id = $1 AND d.verified_at IS NOT NULL AND $2 = ANY (m.locales)\n           AND ($3::uuid IS NULL OR m.id = $3)\n         ORDER BY m.default_locale = $2 DESC, d.is_primary DESC, m.created_at, d.hostname LIMIT 1",
+  "query": "SELECT d.hostname, m.default_locale\n         FROM platform.domains d JOIN markets m ON m.id = d.market_id\n         WHERE d.tenant_id = $1 AND d.verified_at IS NOT NULL AND $2 = ANY (m.locales)\n           AND ($3::uuid IS NULL OR m.id = $3)\n         ORDER BY platform.is_platform_hostname(d.hostname) DESC, m.default_locale = $2 DESC,\n                  d.is_primary DESC, m.created_at, d.hostname LIMIT 1",
   "describe": {
     "columns": [
       {
@@ -38,5 +38,5 @@
       false
     ]
   },
-  "hash": "762bd7188187eef676f0776848c9107a0e91be903024d64cf11b24374e3e5d38"
+  "hash": "4fe845ffb96c14dd2d19533eeb71faaa798eb9def1017e12f0baabe965070658"
 }

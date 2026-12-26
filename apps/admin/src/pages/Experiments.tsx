@@ -125,7 +125,7 @@ function ExperimentList() {
     <>
       <PageHeader
         title={t("experiments.title")}
-        description={`${t("experiments.intro")} ${t("experiments.setup.consent")}`}
+        description={t("experiments.intro")}
         actions={newTest()}
       />
       <Show when={list.data} fallback={<QueryState query={list}>{() => null}</QueryState>}>

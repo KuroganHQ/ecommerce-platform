@@ -1453,6 +1453,39 @@ fn length(text: &Value) -> usize {
 }
 
 #[sqlx::test(migrations = "../../migrations")]
+async fn a_preview_stays_on_the_platforms_address_beside_an_own_domain(db: PgPool) {
+    let c = setup(&db, "home-own-domain").await;
+    default_theme(&c.s, &c.runtime).await;
+    let mut tx = tenant_tx(&c.runtime, c.shop.tenant).await.unwrap();
+    sqlx::query("UPDATE platform.domains SET is_primary = false WHERE tenant_id = $1")
+        .bind(c.shop.tenant)
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+    sqlx::query(
+        "INSERT INTO platform.domains (hostname, tenant_id, market_id, is_primary, verified_at,
+                                       certificate_at)
+         VALUES ('www.own.example', $1, $2, true, now(), now())",
+    )
+    .bind(c.shop.tenant)
+    .bind(c.shop.cz)
+    .execute(&mut *tx)
+    .await
+    .unwrap();
+    tx.commit().await.unwrap();
+
+    let (status, link) = c
+        .admin(Call::post(PREVIEW, json!({ "locale": "cs" })))
+        .await;
+    assert_eq!(status, StatusCode::OK, "{link}");
+    let url = link["url"].as_str().unwrap();
+    assert!(
+        url.starts_with("http://preview-1--home-own-domain.localhost:8080/?"),
+        "{url}"
+    );
+}
+
+#[sqlx::test(migrations = "../../migrations")]
 async fn a_theme_is_checked_with_every_section_at_its_limits(db: PgPool) {
     let c = setup(&db, "home-fullest").await;
     let own = c.home(c.shop.cz).await;

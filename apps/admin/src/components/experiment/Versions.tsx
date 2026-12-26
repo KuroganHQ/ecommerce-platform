@@ -76,8 +76,8 @@ export function useFrames(test: () => Compared) {
   const spoken = createQuery(() => {
     const { language } = test();
     return {
-      queryKey: tenantKey("home-preview", "language", language),
-      enabled: Boolean(language),
+      queryKey: tenantKey("home-preview", live()?.id, "language", language),
+      enabled: Boolean(language && live()),
       queryFn: () =>
         unwrap(
           api.POST("/admin/v1/home/preview", {

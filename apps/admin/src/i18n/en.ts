@@ -5002,7 +5002,7 @@ export const en = {
   experiments: {
     title: "A/B tests",
     intro:
-      "Half of the visitors see one version, half see the other. You see which one sells better.",
+      "Of the visitors who agreed to statistics, half see one version and half the other. Everybody else sees version A. You see which one sells better.",
     new: "New test",
     emptyTitle: "No tests yet",
     emptyBody:

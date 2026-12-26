@@ -4990,7 +4990,7 @@ export const sk: Dictionary = {
   experiments: {
     title: "A/B testy",
     intro:
-      "Polovica návštevníkov vidí jednu verziu, polovica druhú. Vy uvidíte, ktorá predáva viac.",
+      "Z návštevníkov, ktorí súhlasili so štatistikami, vidí polovica jednu verziu a polovica druhú. Ostatní vidia verziu A. Vy uvidíte, ktorá predáva viac.",
     new: "Nový test",
     emptyTitle: "Zatiaľ žiadne testy",
     emptyBody:

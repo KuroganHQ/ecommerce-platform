@@ -4967,7 +4967,8 @@ export const cs: Dictionary = {
   },
   experiments: {
     title: "A/B testy",
-    intro: "Polovina návštěvníků vidí jednu verzi, polovina druhou. Vy uvidíte, která prodává víc.",
+    intro:
+      "Z návštěvníků, kteří souhlasili se statistikami, vidí polovina jednu verzi a polovina druhou. Ostatní vidí verzi A. Vy uvidíte, která prodává víc.",
     new: "Nový test",
     emptyTitle: "Zatím žádné testy",
     emptyBody:
