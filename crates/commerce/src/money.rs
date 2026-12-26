@@ -94,7 +94,7 @@ pub struct Money {
 }
 
 /// The API shape of an amount (spec §8.1): `{amount_minor, currency, formatted}`.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 pub struct MoneyView {
     pub amount_minor: i64,
     pub currency: Currency,

@@ -2250,7 +2250,7 @@ async fn a_card_refund_that_fails_after_the_cancellation_is_credited_once(db: Pg
     let mut tx = tenant_tx(&runtime, t).await.unwrap();
     let all = refunds::full_input(&mut tx, a.order_id).await.unwrap();
     tx.commit().await.unwrap();
-    refunds::refund_order(&runtime, &payments, &urls, t, ACTOR, a.order_id, &all)
+    refunds::refund_order(&runtime, &payments, &urls, t, ACTOR, a.order_id, None, &all)
         .await
         .unwrap();
 

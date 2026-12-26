@@ -573,6 +573,7 @@ impl Sold<'_> {
             self.c.shop.tenant,
             "t",
             self.order,
+            None,
             &commerce::refunds::RefundInput {
                 lines: vec![commerce::invoicing::document::RefundLine {
                     order_line_id: self.line,
