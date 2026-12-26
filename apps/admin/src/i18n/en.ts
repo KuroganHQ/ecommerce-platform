@@ -1795,6 +1795,7 @@ export const en = {
         before: "Today's shop",
         after: "With the change",
       },
+      buyHint: "You find the buy button on the page of a product. Click one in the preview.",
       today: "This is what customers see today.",
       budget: "{{ share }} of this month's AI allowance is left.",
     },

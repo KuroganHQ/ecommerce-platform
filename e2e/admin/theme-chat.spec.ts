@@ -275,6 +275,9 @@ for (const [error, says, next] of [
     await expect(problem).toHaveText(new RegExp(`${says.source}.*${next}$`));
     await expect(stage(page).getByText("Did not pass the checks")).toBeVisible();
     await expect(chat(page).getByText(error), "the reason is one click away").toBeHidden();
+    await chat(page).getByText("Show the steps and the code", { exact: true }).click();
+    await expect(chat(page).getByText(error)).toBeVisible();
+    await expect(chat(page).getByRole("region", { name: "Changes in the code" })).toBeVisible();
     await problem.getByRole("button", { name: next }).click();
     if (next === "Edit the wish") {
       await expect(chat(page).getByRole("textbox", { name: "Your wish" })).toHaveValue("Wish 1");

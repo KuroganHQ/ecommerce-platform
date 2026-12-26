@@ -1791,6 +1791,7 @@ export const sk: Dictionary = {
         before: "Dnešný obchod",
         after: "So zmenou",
       },
+      buyHint: "Tlačidlo na nákup je na stránke produktu. Kliknite v náhľade na niektorý.",
       today: "Toto dnes vidia zákazníci.",
       budget: "Z limitu AI na tento mesiac zostáva {{ share }}.",
     },

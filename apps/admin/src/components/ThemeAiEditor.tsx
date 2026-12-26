@@ -841,10 +841,11 @@ function RunView(props: {
   );
 }
 
-export function RunDetails(props: { detail: Schemas["AiThemeRunDetail"] }) {
+export function RunDetails(props: { detail: Schemas["AiThemeRunDetail"]; children?: JSX.Element }) {
   return (
     <Collapse summary={t("themes.ai.details")}>
       <div class="-ml-5 flex flex-col gap-4">
+        {props.children}
         <div>
           <h4 class="mb-2 text-sm font-semibold text-heading">{t("themes.ai.steps")}</h4>
           <Show

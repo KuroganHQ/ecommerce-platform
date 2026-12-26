@@ -32,6 +32,7 @@ test("a colour and a text are shown first, go to the shop with one click and com
   );
   await expect(shown(page).getByRole("button")).toHaveCSS("background-color", "rgb(23, 112, 62)");
   await expect(shown(page).getByRole("heading")).toHaveText("Leto je tu");
+  await expect(page.getByText("You find the buy button on the page of a product.")).toBeVisible();
   expect(shop.sent).toEqual(["POST /themes/ai-wishes"]);
   await expectAccessible(page, "a change to decide on");
 

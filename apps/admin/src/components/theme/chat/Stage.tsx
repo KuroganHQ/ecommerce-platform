@@ -45,6 +45,11 @@ export function Stage(props: {
     const m = today() ? undefined : props.changed?.mark;
     return m === "passed" ? undefined : m;
   };
+  const note = () => {
+    if (today()) return t("themes.chat.today");
+    if (proposal()?.change.look["colors.buy"]) return t("themes.chat.buyHint");
+    return (!proposal() && props.changed?.note) || t("themes.previewHint");
+  };
   return (
     <div ref={measure} class="flex min-h-0 flex-1 flex-col gap-3">
       <div class="flex flex-wrap items-center gap-x-4 gap-y-2">
@@ -88,10 +93,7 @@ export function Stage(props: {
         onPage={setPath}
         {...(proposal() || today() ? props.direct.preview(today()) : {})}
       />
-      <p class="text-xs text-muted-foreground">
-        {(!today() && props.changed?.note) ||
-          t(today() ? "themes.chat.today" : "themes.previewHint")}
-      </p>
+      <p class="text-xs text-muted-foreground">{note()}</p>
     </div>
   );
 }

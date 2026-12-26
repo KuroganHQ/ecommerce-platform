@@ -1,4 +1,4 @@
-import { Alert, Button, buttonClass, Collapse, Icon, Spinner } from "@platform/ui";
+import { Alert, Button, buttonClass, Icon, Spinner } from "@platform/ui";
 import { A } from "@solidjs/router";
 import { createQuery } from "@tanstack/solid-query";
 import {
@@ -275,23 +275,20 @@ export function RunMessage(
               )}
             </Show>
             <Show when={!active()}>
-              <Collapse class="text-sm" summary={t("themes.ai.details")}>
-                <div class="flex flex-col gap-4">
-                  <Show when={report().failures.length || run().error}>
-                    <div>
-                      <h4 class="mb-1 font-semibold text-heading">{t("themes.ai.checks")}</h4>
-                      <ul class="list-disc pl-5 text-error-700">
-                        <For
-                          each={report().failures.length ? report().failures : [run().error ?? ""]}
-                        >
-                          {(f) => <li class="break-words whitespace-pre-wrap">{f}</li>}
-                        </For>
-                      </ul>
-                    </div>
-                  </Show>
-                  <RunDetails detail={d()} />
-                </div>
-              </Collapse>
+              <RunDetails detail={d()}>
+                <Show when={report().failures.length || run().error}>
+                  <div>
+                    <h4 class="mb-1 text-sm font-semibold text-heading">{t("themes.ai.checks")}</h4>
+                    <ul class="list-disc pl-5 text-sm text-error-700">
+                      <For
+                        each={report().failures.length ? report().failures : [run().error ?? ""]}
+                      >
+                        {(f) => <li class="break-words whitespace-pre-wrap">{f}</li>}
+                      </For>
+                    </ul>
+                  </div>
+                </Show>
+              </RunDetails>
             </Show>
           </>
         )}
