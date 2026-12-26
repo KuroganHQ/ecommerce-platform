@@ -10,7 +10,7 @@ export interface CardProps {
   sizes?: string;
   /** Rendered wider than a grid card (home spotlight): keep the 960/1280 w candidates. */
   wide?: boolean;
-  photoRail?: boolean;
+  photoRail?: boolean | number;
 }
 
 /** A18: a reduction (badge, strikethrough, %) only with the page model's reference price. */
