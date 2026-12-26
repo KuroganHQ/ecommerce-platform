@@ -7,9 +7,9 @@ import {
   ConfirmDialog,
   Dialog,
   EmptyState,
+  type FilterField,
   PermissionDenied,
   SearchBox,
-  SelectField,
   showToast,
   Tabs,
   TextField,
@@ -22,6 +22,8 @@ import {
   useQueryClient,
 } from "@tanstack/solid-query";
 import { createSignal, For, Show } from "solid-js";
+import { createFilteredList, FilteredList } from "../components/FilteredList.tsx";
+import { daysField, optionsField, pickField } from "../components/filter-fields.tsx";
 import { customerName } from "../components/order/shared.tsx";
 import { PageHeader, QueryState, Th, tableClass, tdClass } from "../components/Page.tsx";
 import { RowButton } from "../components/Row.tsx";
@@ -30,19 +32,19 @@ import {
   formatDate,
   formatDateTime,
   languageInText,
+  locale,
   plural,
   t,
 } from "../i18n/index.ts";
 import { api, type Schemas, tenantHeader, unwrap } from "../lib/api.ts";
-import { emailName, mailProblem } from "../lib/emails.ts";
+import { emailName, mailProblem, TEMPLATES } from "../lib/emails.ts";
+import { EMAIL_STATUSES, EMAIL_STREAMS, emailFilter, emailsAsked } from "../lib/log-filter.ts";
 import { tenantKey, useMembership } from "../lib/me.ts";
 import { isErased } from "../lib/orders.ts";
 
 type Message = Schemas["MessageSummary"];
 type Suppression = Schemas["Suppression"];
 
-const STATUSES = ["pending", "sending", "accepted", "uncertain", "failed"] as const;
-const STREAMS = ["transactional", "marketing"] as const;
 const statusTone: Record<string, Tone> = {
   pending: "info",
   sending: "info",
@@ -54,12 +56,12 @@ const known = <T extends string>(list: readonly T[], v: string): T | undefined =
   list.find((x) => x === v);
 
 function statusLabel(s: string): string {
-  const k = known(STATUSES, s);
+  const k = known(EMAIL_STATUSES, s);
   return k ? t(`emails.status_${k}`) : s;
 }
 
 function streamLabel(s: string): string {
-  const k = known(STREAMS, s);
+  const k = known(EMAIL_STREAMS, s);
   return k ? t(`emails.stream_${k}`) : s;
 }
 
@@ -221,138 +223,111 @@ export function MessageDetail(props: { id: string }) {
 }
 
 function MessageLog() {
-  const [status, setStatus] = createSignal("");
-  const [stream, setStream] = createSignal("");
-  const [to, setTo] = createSignal("");
   const [open, setOpen] = createSignal<Message | null>(null);
-  const filters = () => ({
-    status: status() || undefined,
-    stream: stream() || undefined,
-    to: to().trim() || undefined,
-  });
-  const filtered = () => Object.values(filters()).some(Boolean);
-  const log = createInfiniteQuery(() => ({
-    queryKey: tenantKey("emails", filters()),
-    queryFn: ({ pageParam }) =>
+  const list = createFilteredList({
+    name: "emails",
+    read: emailFilter,
+    load: (filter, cursor) =>
       unwrap(
         api.GET("/admin/v1/emails", {
-          params: { header: tenantHeader(), query: { ...filters(), limit: 50, cursor: pageParam } },
+          params: { header: tenantHeader(), query: { ...emailsAsked(filter), limit: 50, cursor } },
         }),
       ),
-    initialPageParam: undefined as string | undefined,
-    getNextPageParam: (last) => last.next_cursor ?? undefined,
-  }));
-  const rows = () => log.data?.pages.flatMap((p) => p.items) ?? [];
+  });
+  const { filter, change } = list;
+  const fields: readonly FilterField[] = [
+    optionsField(
+      { id: "status", label: "emails.status" },
+      () => EMAIL_STATUSES.map((value) => ({ value, label: t(`emails.status_${value}`) })),
+      () => filter().status,
+      (status) => change({ status }),
+    ),
+    optionsField(
+      { id: "template", label: "emails.kind" },
+      () => TEMPLATES.map((value) => ({ value, label: emailName(value) })),
+      () => filter().template,
+      (template) => change({ template }),
+    ),
+    daysField(
+      { id: "created", label: "emails.createdFilter" },
+      () => [filter().created_from, filter().created_to],
+      (created_from, created_to) => change({ created_from, created_to }),
+    ),
+    pickField(
+      { id: "stream", label: "emails.purpose" },
+      () => EMAIL_STREAMS.map((value) => ({ value, label: t(`emails.stream_${value}`) })),
+      () => filter().stream,
+      (stream) => change({ stream }),
+    ),
+  ];
   return (
-    <div class="flex flex-col gap-4 pt-4">
-      <div class="flex flex-wrap items-center gap-2">
-        <SearchBox
-          class="min-w-60 flex-1"
-          label={t("emails.searchTo")}
-          placeholder={t("emails.searchTo")}
-          clearLabel={t("common.clearSearch")}
-          value={to()}
-          onChange={setTo}
-        />
-        <SelectField
-          hideLabel
-          class="min-w-36 max-sm:flex-1"
-          label={t("emails.status")}
-          value={status()}
-          options={[
-            { value: "", label: t("emails.allStates") },
-            ...STATUSES.map((s) => ({ value: s, label: t(`emails.status_${s}`) })),
-          ]}
-          onChange={setStatus}
-        />
-        <SelectField
-          hideLabel
-          class="min-w-36 max-sm:flex-1"
-          label={t("emails.stream")}
-          value={stream()}
-          options={[
-            { value: "", label: t("emails.allKinds") },
-            ...STREAMS.map((s) => ({ value: s, label: t(`emails.stream_${s}`) })),
-          ]}
-          onChange={setStream}
-        />
-      </div>
-      <QueryState query={log}>
-        {() => (
-          <Show
-            when={rows().length > 0}
-            fallback={
-              <EmptyState
-                icon={filtered() ? "search" : "mail"}
-                title={t(filtered() ? "emails.noMatches" : "emails.empty")}
-                description={filtered() ? undefined : t("emails.emptyDesc")}
-              />
-            }
-          >
-            <Card
-              padding="none"
-              footer={
-                log.hasNextPage ? (
-                  <Button loading={log.isFetchingNextPage} onClick={() => void log.fetchNextPage()}>
-                    {t("common.loadMore")}
-                  </Button>
-                ) : undefined
-              }
-            >
-              <table class={tableClass} aria-label={t("emails.log")}>
-                <thead>
-                  <tr>
-                    <Th>{t("emails.email")}</Th>
-                    <Th class="hidden @3xl:table-cell">{t("emails.template")}</Th>
-                    <Th class={wide}>{t("emails.status")}</Th>
-                    <Th class={wide}>{t("emails.when")}</Th>
-                  </tr>
-                </thead>
-                <tbody>
-                  <For each={rows()}>
-                    {(m) => (
-                      <tr class="relative hover:bg-subtle">
-                        <td class={tdClass}>
-                          <RowButton onClick={() => setOpen(m)}>{title(m)}</RowButton>
-                          <p class="text-xs wrap-anywhere text-muted-foreground">
-                            {isErased(m.to_email)
-                              ? t("orders.removedCustomer")
-                              : t("emails.toPerson", { email: m.to_email })}
-                          </p>
-                          <p class="text-xs text-muted-foreground @3xl:hidden">
-                            {emailName(m.template)}
-                          </p>
-                          <div class="figures mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground @2xl:hidden">
-                            <StatusBadge status={m.status} />
-                            <span>
-                              <Times of={m} />
-                            </span>
-                          </div>
-                          <div class="@2xl:hidden">
-                            <Problem of={m} />
-                          </div>
-                        </td>
-                        <td class={`${tdClass} hidden text-muted-foreground @3xl:table-cell`}>
-                          {emailName(m.template)}
-                        </td>
-                        <td class={`${tdClass} ${wide}`}>
-                          <StatusBadge status={m.status} />
-                          <Problem of={m} />
-                        </td>
-                        <td
-                          class={`${tdClass} figures whitespace-nowrap text-muted-foreground ${wide}`}
-                        >
-                          <Times of={m} />
-                        </td>
-                      </tr>
-                    )}
-                  </For>
-                </tbody>
-              </table>
-            </Card>
-          </Show>
-        )}
-      </QueryState>
+    <div class="pt-4">
+      <FilteredList
+        list={list}
+        search={t("emails.searchTo")}
+        fields={fields}
+        total={list.first()?.total}
+        count={(n) => plural("emails.count", n)}
+        file="sent-emails.csv"
+        save={() =>
+          api.POST("/admin/v1/emails/export", {
+            params: { header: tenantHeader() },
+            body: { locale: locale(), filter: emailsAsked(filter()) },
+            parseAs: "blob",
+          })
+        }
+        empty={
+          <EmptyState icon="mail" title={t("emails.empty")} description={t("emails.emptyDesc")} />
+        }
+        noMatch={{ title: t("emails.noMatches") }}
+      >
+        <table class={tableClass} aria-label={t("emails.log")}>
+          <thead>
+            <tr>
+              <Th>{t("emails.email")}</Th>
+              <Th class="hidden @3xl:table-cell">{t("emails.template")}</Th>
+              <Th class={wide}>{t("emails.status")}</Th>
+              <Th class={wide}>{t("emails.when")}</Th>
+            </tr>
+          </thead>
+          <tbody>
+            <For each={list.rows()}>
+              {(m) => (
+                <tr class="relative hover:bg-subtle">
+                  <td class={tdClass}>
+                    <RowButton onClick={() => setOpen(m)}>{title(m)}</RowButton>
+                    <p class="text-xs wrap-anywhere text-muted-foreground">
+                      {isErased(m.to_email)
+                        ? t("orders.removedCustomer")
+                        : t("emails.toPerson", { email: m.to_email })}
+                    </p>
+                    <p class="text-xs text-muted-foreground @3xl:hidden">{emailName(m.template)}</p>
+                    <div class="figures mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground @2xl:hidden">
+                      <StatusBadge status={m.status} />
+                      <span>
+                        <Times of={m} />
+                      </span>
+                    </div>
+                    <div class="@2xl:hidden">
+                      <Problem of={m} />
+                    </div>
+                  </td>
+                  <td class={`${tdClass} hidden text-muted-foreground @3xl:table-cell`}>
+                    {emailName(m.template)}
+                  </td>
+                  <td class={`${tdClass} ${wide}`}>
+                    <StatusBadge status={m.status} />
+                    <Problem of={m} />
+                  </td>
+                  <td class={`${tdClass} figures whitespace-nowrap text-muted-foreground ${wide}`}>
+                    <Times of={m} />
+                  </td>
+                </tr>
+              )}
+            </For>
+          </tbody>
+        </table>
+      </FilteredList>
       <Dialog
         open={open() !== null}
         onOpenChange={(o) => !o && setOpen(null)}

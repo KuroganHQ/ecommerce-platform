@@ -1,6 +1,6 @@
 import { t } from "../i18n/index.ts";
 
-const TEMPLATES = [
+export const TEMPLATES = [
   "abandoned_cart",
   "campaign",
   "campaign_test",
@@ -10,6 +10,8 @@ const TEMPLATES = [
   "newsletter_confirm",
   "order",
   "order_cancelled",
+  "order_change_due",
+  "order_changed",
   "order_confirmation",
   "order_delivered",
   "order_refunded",

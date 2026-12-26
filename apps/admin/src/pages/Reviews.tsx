@@ -1,28 +1,34 @@
 import {
   Badge,
   Button,
-  Card,
   Collapse,
   EmptyState,
+  type FilterField,
   linkClass,
   showToast,
-  Tabs,
   TextField,
   type Tone,
 } from "@platform/ui";
 import { A } from "@solidjs/router";
-import { createInfiniteQuery, createMutation, useQueryClient } from "@tanstack/solid-query";
+import { createMutation, useQueryClient } from "@tanstack/solid-query";
 import { createSignal, For, Show } from "solid-js";
+import { createFilteredList, FilteredList } from "../components/FilteredList.tsx";
+import { choiceField, daysField, optionsField } from "../components/filter-fields.tsx";
 import { Picture } from "../components/order/shared.tsx";
-import { PageHeader, QueryState } from "../components/Page.tsx";
-import { errorMessage, formatDate, t } from "../i18n/index.ts";
+import { PageHeader } from "../components/Page.tsx";
+import { errorMessage, formatDate, locale, plural, t } from "../i18n/index.ts";
 import { api, type Schemas, tenantHeader, unwrap } from "../lib/api.ts";
 import { tenantKey } from "../lib/me.ts";
+import { REVIEW_STATUSES, reviewFilter, reviewsAsked } from "../lib/promotion-filter.ts";
 
 type Review = Schemas["Review"];
 type Status = Schemas["ReviewStatus"];
-const VIEWS = ["pending", "published", "rejected", "hidden", "all"] as const;
-type View = (typeof VIEWS)[number];
+const STARS = ["5", "4", "3", "2", "1"];
+const VIEWS = [...REVIEW_STATUSES, "all" as const].map((value) => ({
+  value,
+  label: `reviews.views.${value}` as const,
+  query: `status=${value}`,
+}));
 const tone: Record<Status, Tone> = {
   pending: "turn",
   published: "success",
@@ -51,29 +57,39 @@ const doneLabel: Record<Status, "reviews.published" | "reviews.rejected" | "revi
 
 export default function Reviews() {
   const qc = useQueryClient();
-  const [view, setView] = createSignal<View>("pending");
   const [replyDrafts, setReplyDrafts] = createSignal<Record<string, string | undefined>>({});
-  const status = () => {
-    const v = view();
-    return v === "all" ? undefined : v;
-  };
-
-  const list = createInfiniteQuery(() => ({
-    queryKey: tenantKey("reviews", view()),
-    queryFn: ({ pageParam }) =>
+  const list = createFilteredList({
+    name: "reviews",
+    read: reviewFilter,
+    load: (filter, cursor) =>
       unwrap(
         api.GET("/admin/v1/reviews", {
-          params: {
-            header: tenantHeader(),
-            query: { status: status(), limit: 50, cursor: pageParam },
-          },
+          params: { header: tenantHeader(), query: { ...reviewsAsked(filter), limit: 50, cursor } },
         }),
       ),
     refetchOnMount: "always",
-    initialPageParam: undefined as string | undefined,
-    getNextPageParam: (last) => last.next_cursor ?? undefined,
-  }));
-  const rows = () => list.data?.pages.flatMap((p) => p.items) ?? [];
+  });
+  const { filter, change } = list;
+  const view = () => filter().status;
+  const fields: readonly FilterField[] = [
+    optionsField(
+      { id: "rating", label: "reviews.stars" },
+      () => STARS.map((n) => ({ value: n, label: t("reviews.rating", { n }) })),
+      () => filter().rating?.map(String),
+      (stars) => change({ rating: stars?.map(Number) }),
+    ),
+    choiceField(
+      { id: "replied", label: "reviews.answered" },
+      { yes: "reviews.answeredYes", no: "reviews.answeredNo" },
+      () => filter().replied,
+      (replied) => change({ replied }),
+    ),
+    daysField(
+      { id: "written", label: "reviews.written" },
+      () => [filter().written_from, filter().written_to],
+      (written_from, written_to) => change({ written_from, written_to }),
+    ),
+  ];
   const toastError = (err: unknown) =>
     showToast({ title: errorMessage(err), tone: "error", closeLabel: t("common.close") });
 
@@ -92,71 +108,57 @@ export default function Reviews() {
     onError: toastError,
   }));
 
-  const reviews = () => (
-    <QueryState query={list}>
-      {() => (
-        <Show
-          when={rows().length > 0}
-          fallback={
-            <EmptyState
-              icon={view() === "pending" ? "check-circle" : "bullhorn"}
-              title={t(`reviews.none.${view()}`)}
-              description={t("reviews.noneDesc")}
-              action={
-                <A class={linkClass} href="/marketing/flows">
-                  {t("reviews.invites")}
-                </A>
-              }
-            />
-          }
-        >
-          <Card
-            padding="none"
-            footer={
-              list.hasNextPage ? (
-                <Button loading={list.isFetchingNextPage} onClick={() => void list.fetchNextPage()}>
-                  {t("common.loadMore")}
-                </Button>
-              ) : undefined
-            }
-          >
-            <ul class="divide-y divide-border">
-              <For each={rows()}>
-                {(r) => (
-                  <ReviewCard
-                    review={r}
-                    showStatus={view() === "all"}
-                    reply={replyDrafts()[r.id]}
-                    onReply={(text) => setReplyDrafts({ ...replyDrafts(), [r.id]: text })}
-                    busy={moderate.isPending && moderate.variables?.id === r.id}
-                    onModerate={(s) => moderate.mutate({ id: r.id, status: s })}
-                    onError={toastError}
-                  />
-                )}
-              </For>
-            </ul>
-          </Card>
-        </Show>
-      )}
-    </QueryState>
-  );
-
   return (
     <>
       <PageHeader title={t("reviews.title")} description={t("reviews.description")} />
       <Collapse class="mb-2" summary={t("reviews.rules")}>
         <p class="max-w-prose pb-2 text-sm text-muted-foreground">{t("reviews.policy")}</p>
       </Collapse>
-      <Tabs
-        label={t("reviews.view")}
-        value={view()}
-        onChange={(v) => setView(VIEWS.find((x) => x === v) ?? "pending")}
-        items={VIEWS.map((value) => ({
-          value,
-          label: t(`reviews.views.${value}`),
-          content: reviews,
-        }))}
-      />
+      <FilteredList
+        list={list}
+        views={VIEWS}
+        search={t("reviews.search")}
+        fields={fields}
+        total={list.first()?.total}
+        count={(n) => plural("reviews.count", n)}
+        file="reviews.csv"
+        save={() =>
+          api.POST("/admin/v1/reviews/export", {
+            params: { header: tenantHeader() },
+            body: { locale: locale(), filter: reviewsAsked(filter()) },
+            parseAs: "blob",
+          })
+        }
+        empty={
+          <EmptyState
+            icon={view() === "pending" ? "check-circle" : "bullhorn"}
+            title={t(`reviews.none.${view()}`)}
+            description={t("reviews.noneDesc")}
+            action={
+              <A class={linkClass} href="/marketing/flows">
+                {t("reviews.invites")}
+              </A>
+            }
+          />
+        }
+        noMatch={{ title: t("reviews.noMatches") }}
+      >
+        <ul class="divide-y divide-border">
+          <For each={list.rows()}>
+            {(r) => (
+              <ReviewCard
+                review={r}
+                showStatus={view() === "all"}
+                reply={replyDrafts()[r.id]}
+                onReply={(text) => setReplyDrafts({ ...replyDrafts(), [r.id]: text })}
+                busy={moderate.isPending && moderate.variables?.id === r.id}
+                onModerate={(s) => moderate.mutate({ id: r.id, status: s })}
+                onError={toastError}
+              />
+            )}
+          </For>
+        </ul>
+      </FilteredList>
     </>
   );
 }

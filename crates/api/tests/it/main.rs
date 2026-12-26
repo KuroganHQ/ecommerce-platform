@@ -61,6 +61,7 @@ mod people_filters;
 mod portability;
 mod pricing;
 mod product_filters;
+mod promotion_filters;
 mod recommendations;
 mod review_summaries;
 mod reviews;

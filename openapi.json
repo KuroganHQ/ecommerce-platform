@@ -2120,32 +2120,27 @@
           {
             "name": "actor",
             "in": "query",
-            "description": "Only changes by this `actor`.",
+            "description": "Only changes by any of these. In the query, repeat the key for each value.",
             "required": false,
             "schema": {
-              "type": "string"
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "maxItems": 50
             }
           },
           {
             "name": "area",
             "in": "query",
+            "description": "Any of these. In the query, repeat the key for each value.",
             "required": false,
             "schema": {
-              "type": "string",
-              "description": "The part of the admin an action belongs to.",
-              "enum": [
-                "orders",
-                "products",
-                "customers",
-                "marketing",
-                "discounts",
-                "store",
-                "analytics",
-                "settings",
-                "team",
-                "data",
-                "assistant"
-              ]
+              "type": "array",
+              "items": {
+                "$ref": "#/components/schemas/AuditArea"
+              },
+              "maxItems": 50
             }
           },
           {
@@ -2228,6 +2223,81 @@
             }
           },
           "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "staff_jwt": []
+          }
+        ]
+      }
+    },
+    "/admin/v1/audit-log/export": {
+      "post": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Every change the filter matches as a CSV file (UTF-8), in the words of the admin in\n`locale`. `Content-Disposition` names the file.\nOwner or admin, signed in within the last 15 minutes (A9); audited. More than 50 000 rows are refused with\n`422 too_many_rows`.",
+        "operationId": "export_audit_log",
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "The tenant to act in; the caller must be a member.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ActivityExport"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "text/csv": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "reauth_required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -4485,6 +4555,41 @@
             }
           },
           {
+            "name": "q",
+            "in": "query",
+            "description": "Part of the code (case-insensitive), at most 100 characters.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "kind",
+            "in": "query",
+            "description": "Any of these. In the query, repeat the key for each value.",
+            "required": false,
+            "schema": {
+              "type": "array",
+              "items": {
+                "$ref": "#/components/schemas/DiscountKind"
+              },
+              "maxItems": 50
+            }
+          },
+          {
+            "name": "state",
+            "in": "query",
+            "description": "Any of these. In the query, repeat the key for each value.",
+            "required": false,
+            "schema": {
+              "type": "array",
+              "items": {
+                "$ref": "#/components/schemas/DiscountState"
+              },
+              "maxItems": 50
+            }
+          },
+          {
             "name": "cursor",
             "in": "query",
             "description": "`next_cursor` from the previous page.",
@@ -4511,6 +4616,15 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/CouponPage"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
                 }
               }
             }
@@ -4574,6 +4688,71 @@
           },
           "409": {
             "description": "`code_taken`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "staff_jwt": []
+          }
+        ]
+      }
+    },
+    "/admin/v1/coupons/export": {
+      "post": {
+        "tags": [
+          "promotions"
+        ],
+        "summary": "Every coupon the filter matches as a CSV file (UTF-8), in the words of the admin in\n`locale`. `Content-Disposition` names the file.\nOwner or admin; audited. More than 50 000 rows are refused with\n`422 too_many_rows`.",
+        "operationId": "export_coupons",
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "The tenant to act in; the caller must be a member.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CouponExport"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "text/csv": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -6431,10 +6610,14 @@
           {
             "name": "status",
             "in": "query",
-            "description": "`pending`, `sending`, `accepted`, `uncertain` or `failed`.",
+            "description": "Any of these. In the query, repeat the key for each value.",
             "required": false,
             "schema": {
-              "type": "string"
+              "type": "array",
+              "items": {
+                "$ref": "#/components/schemas/MessageStatus"
+              },
+              "maxItems": 50
             }
           },
           {
@@ -6447,17 +6630,51 @@
             }
           },
           {
+            "name": "template",
+            "in": "query",
+            "description": "Any of these kinds of email, such as `order_confirmation`. In the query, repeat the key for\neach value.",
+            "required": false,
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "maxItems": 50
+            }
+          },
+          {
             "name": "to",
             "in": "query",
-            "description": "Part of the recipient address.",
+            "description": "Part of the recipient address, at most 100 characters.",
             "required": false,
             "schema": {
               "type": "string"
             }
           },
           {
+            "name": "created_from",
+            "in": "query",
+            "description": "The first day the email was created on, in Czech/Slovak time.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "created_to",
+            "in": "query",
+            "description": "The last day the email was created on (included), in Czech/Slovak time.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
             "name": "cursor",
             "in": "query",
+            "description": "`next_cursor` from the previous page.",
             "required": false,
             "schema": {
               "type": "string",
@@ -6467,7 +6684,7 @@
           {
             "name": "limit",
             "in": "query",
-            "description": "1-100 (default 50).",
+            "description": "Page size, 1-100 (default 50).",
             "required": false,
             "schema": {
               "type": "integer",
@@ -6486,6 +6703,90 @@
             }
           },
           "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "staff_jwt": []
+          }
+        ]
+      }
+    },
+    "/admin/v1/emails/export": {
+      "post": {
+        "tags": [
+          "email"
+        ],
+        "summary": "Every email the filter matches, without its body, as a CSV file (UTF-8), in the words of the admin in\n`locale`. `Content-Disposition` names the file.\nOwner or admin, signed in within the last 15 minutes (A9); audited. More than 50 000 rows are refused with\n`422 too_many_rows`.",
+        "operationId": "export_messages",
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "The tenant to act in; the caller must be a member.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MessageExport"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "text/csv": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "reauth_required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -15312,12 +15613,25 @@
             }
           },
           {
-            "name": "status",
+            "name": "q",
             "in": "query",
-            "description": "Only reviews in this state (the queue is `pending`).",
+            "description": "Part of the product's or the customer's name, the title or the text (case-insensitive), at\nmost 100 characters.",
             "required": false,
             "schema": {
-              "$ref": "#/components/schemas/ReviewStatus"
+              "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "description": "Any of these (the queue is `pending`). In the query, repeat the key for each value.",
+            "required": false,
+            "schema": {
+              "type": "array",
+              "items": {
+                "$ref": "#/components/schemas/ReviewStatus"
+              },
+              "maxItems": 50
             }
           },
           {
@@ -15327,6 +15641,49 @@
             "schema": {
               "type": "string",
               "format": "uuid"
+            }
+          },
+          {
+            "name": "rating",
+            "in": "query",
+            "description": "Any of these numbers of stars. In the query, repeat the key for each value.",
+            "required": false,
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "integer",
+                "format": "int32"
+              },
+              "maxItems": 50
+            }
+          },
+          {
+            "name": "replied",
+            "in": "query",
+            "description": "Whether the shop replied.",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "written_from",
+            "in": "query",
+            "description": "The first day the review was written on, in Czech/Slovak time.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "written_to",
+            "in": "query",
+            "description": "The last day the review was written on (included), in Czech/Slovak time.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date"
             }
           },
           {
@@ -15356,6 +15713,90 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ReviewPage"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "staff_jwt": []
+          }
+        ]
+      }
+    },
+    "/admin/v1/reviews/export": {
+      "post": {
+        "tags": [
+          "reviews"
+        ],
+        "summary": "Every review the filter matches as a CSV file (UTF-8), in the words of the admin in\n`locale`. `Content-Disposition` names the file.\nOwner or admin, signed in within the last 15 minutes (A9); audited. More than 50 000 rows are refused with\n`422 too_many_rows`.",
+        "operationId": "export_reviews",
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "The tenant to act in; the caller must be a member.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReviewExport"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "text/csv": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "reauth_required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
                 }
               }
             }
@@ -15536,6 +15977,41 @@
             }
           },
           {
+            "name": "q",
+            "in": "query",
+            "description": "Part of the name (case-insensitive), at most 100 characters.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "kind",
+            "in": "query",
+            "description": "Any of these. In the query, repeat the key for each value.",
+            "required": false,
+            "schema": {
+              "type": "array",
+              "items": {
+                "$ref": "#/components/schemas/DiscountKind"
+              },
+              "maxItems": 50
+            }
+          },
+          {
+            "name": "state",
+            "in": "query",
+            "description": "Any of these. In the query, repeat the key for each value.",
+            "required": false,
+            "schema": {
+              "type": "array",
+              "items": {
+                "$ref": "#/components/schemas/DiscountState"
+              },
+              "maxItems": 50
+            }
+          },
+          {
             "name": "cursor",
             "in": "query",
             "description": "`next_cursor` from the previous page.",
@@ -15562,6 +16038,15 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/SalePage"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
                 }
               }
             }
@@ -15619,6 +16104,71 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Sale"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "staff_jwt": []
+          }
+        ]
+      }
+    },
+    "/admin/v1/sales/export": {
+      "post": {
+        "tags": [
+          "promotions"
+        ],
+        "summary": "Every sale the filter matches as a CSV file (UTF-8), in the words of the admin in\n`locale`. `Content-Disposition` names the file.\nOwner or admin; audited. More than 50 000 rows are refused with\n`422 too_many_rows`.",
+        "operationId": "export_sales",
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "The tenant to act in; the caller must be a member.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SaleExport"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "text/csv": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
                 }
               }
             }
@@ -30035,6 +30585,23 @@
           }
         }
       },
+      "ActivityExport": {
+        "type": "object",
+        "required": [
+          "locale",
+          "filter"
+        ],
+        "properties": {
+          "filter": {
+            "$ref": "#/components/schemas/AuditFilter",
+            "description": "The rows are those of the log with the same filter."
+          },
+          "locale": {
+            "$ref": "#/components/schemas/Locale",
+            "description": "The language of the headers, the values and the file name."
+          }
+        }
+      },
       "AdConnectionTest": {
         "type": "object",
         "required": [
@@ -32469,6 +33036,23 @@
           }
         }
       },
+      "AuditArea": {
+        "type": "string",
+        "description": "The part of the admin an action belongs to.",
+        "enum": [
+          "orders",
+          "products",
+          "customers",
+          "marketing",
+          "discounts",
+          "store",
+          "analytics",
+          "settings",
+          "team",
+          "data",
+          "assistant"
+        ]
+      },
       "AuditEntry": {
         "type": "object",
         "required": [
@@ -32544,12 +33128,15 @@
               "flows.configured",
               "flows.run_cancelled",
               "review.moderated",
+              "review.exported",
               "review.replied",
               "review.reply_removed",
               "coupon.created",
+              "coupon.exported",
               "coupon.updated",
               "coupon.deleted",
               "sale.created",
+              "sale.exported",
               "sale.updated",
               "sale.deleted",
               "price_list.created",
@@ -32632,6 +33219,8 @@
               "data_import.analyze",
               "data_import.apply",
               "data_export.created",
+              "activity.exported",
+              "email.exported",
               "data_export.downloaded",
               "ai.proposal.accepted",
               "ai.bulk_plan.confirmed",
@@ -32683,6 +33272,51 @@
           }
         }
       },
+      "AuditFilter": {
+        "type": "object",
+        "description": "Which entries to list or export. Different fields combine with AND, the values of one field with\nOR.",
+        "properties": {
+          "actor": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Only changes by any of these. In the query, repeat the key for each value.",
+            "maxItems": 50
+          },
+          "area": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AuditArea"
+            },
+            "description": "Any of these. In the query, repeat the key for each value.",
+            "maxItems": 50
+          },
+          "from": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "Only changes at this moment or later."
+          },
+          "q": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Text in the change or in the name of its record: an order number, a product name, a SKU\n(a whole one finds only its variant), a page title, an email address, a code."
+          },
+          "to": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "Only changes before this moment."
+          }
+        }
+      },
       "AuditPage": {
         "type": "object",
         "required": [
@@ -32712,6 +33346,14 @@
               "$ref": "#/components/schemas/AuditPerson"
             },
             "description": "Everyone with entries in the log, whatever the other filters (`with_people` only)."
+          },
+          "total": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "All matching entries; only on the first page."
           }
         }
       },
@@ -36058,6 +36700,52 @@
           }
         ]
       },
+      "CouponExport": {
+        "type": "object",
+        "required": [
+          "locale",
+          "filter"
+        ],
+        "properties": {
+          "filter": {
+            "$ref": "#/components/schemas/CouponFilter",
+            "description": "The rows are those of the list with the same filter."
+          },
+          "locale": {
+            "$ref": "#/components/schemas/Locale",
+            "description": "The language of the headers, the values and the file name."
+          }
+        }
+      },
+      "CouponFilter": {
+        "type": "object",
+        "description": "Which coupons to list or export. Different fields combine with AND, the values of one field\nwith OR.",
+        "properties": {
+          "kind": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DiscountKind"
+            },
+            "description": "Any of these. In the query, repeat the key for each value.",
+            "maxItems": 50
+          },
+          "q": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Part of the code (case-insensitive), at most 100 characters."
+          },
+          "state": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DiscountState"
+            },
+            "description": "Any of these. In the query, repeat the key for each value.",
+            "maxItems": 50
+          }
+        }
+      },
       "CouponInput": {
         "type": "object",
         "required": [
@@ -36129,7 +36817,8 @@
       "CouponPage": {
         "type": "object",
         "required": [
-          "items"
+          "items",
+          "total"
         ],
         "properties": {
           "items": {
@@ -36145,6 +36834,11 @@
             ],
             "format": "uuid",
             "description": "Pass as `cursor` for the next (older) page; absent on the last page."
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Matching coupons in total (all pages)."
           }
         }
       },
@@ -37320,6 +38014,24 @@
           }
         ],
         "description": "What a detector found, with every number behind the score."
+      },
+      "DiscountKind": {
+        "type": "string",
+        "enum": [
+          "percent",
+          "fixed",
+          "free_shipping"
+        ]
+      },
+      "DiscountState": {
+        "type": "string",
+        "description": "Where a discount is in its life right now.",
+        "enum": [
+          "scheduled",
+          "running",
+          "ended",
+          "used_up"
+        ]
       },
       "DistanceSalesMode": {
         "type": "string",
@@ -43087,6 +43799,75 @@
           }
         ]
       },
+      "MessageExport": {
+        "type": "object",
+        "required": [
+          "locale",
+          "filter"
+        ],
+        "properties": {
+          "filter": {
+            "$ref": "#/components/schemas/MessageFilter",
+            "description": "The rows are those of the list with the same filter."
+          },
+          "locale": {
+            "$ref": "#/components/schemas/Locale",
+            "description": "The language of the headers, the values and the file name."
+          }
+        }
+      },
+      "MessageFilter": {
+        "type": "object",
+        "description": "Which emails to list or export. Different fields combine with AND, the values of one field with\nOR.",
+        "properties": {
+          "created_from": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "The first day the email was created on, in Czech/Slovak time."
+          },
+          "created_to": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "The last day the email was created on (included), in Czech/Slovak time."
+          },
+          "status": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MessageStatus"
+            },
+            "description": "Any of these. In the query, repeat the key for each value.",
+            "maxItems": 50
+          },
+          "stream": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`transactional` or `marketing`."
+          },
+          "template": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Any of these kinds of email, such as `order_confirmation`. In the query, repeat the key for\neach value.",
+            "maxItems": 50
+          },
+          "to": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Part of the recipient address, at most 100 characters."
+          }
+        }
+      },
       "MessagePage": {
         "type": "object",
         "required": [
@@ -43105,8 +43886,26 @@
               "null"
             ],
             "format": "uuid"
+          },
+          "total": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "All matching emails; only on the first page."
           }
         }
+      },
+      "MessageStatus": {
+        "type": "string",
+        "enum": [
+          "pending",
+          "sending",
+          "accepted",
+          "uncertain",
+          "failed"
+        ]
       },
       "MessageSummary": {
         "type": "object",
@@ -49315,6 +50114,83 @@
           }
         }
       },
+      "ReviewExport": {
+        "type": "object",
+        "required": [
+          "locale",
+          "filter"
+        ],
+        "properties": {
+          "filter": {
+            "$ref": "#/components/schemas/ReviewFilter",
+            "description": "The rows are those of the list with the same filter."
+          },
+          "locale": {
+            "$ref": "#/components/schemas/Locale",
+            "description": "The language of the headers, the values and the file name."
+          }
+        }
+      },
+      "ReviewFilter": {
+        "type": "object",
+        "description": "Which reviews to list or export. Different fields combine with AND, the values of one field\nwith OR.",
+        "properties": {
+          "product_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "q": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Part of the product's or the customer's name, the title or the text (case-insensitive), at\nmost 100 characters."
+          },
+          "rating": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int32"
+            },
+            "description": "Any of these numbers of stars. In the query, repeat the key for each value.",
+            "maxItems": 50
+          },
+          "replied": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Whether the shop replied."
+          },
+          "status": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReviewStatus"
+            },
+            "description": "Any of these (the queue is `pending`). In the query, repeat the key for each value.",
+            "maxItems": 50
+          },
+          "written_from": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "The first day the review was written on, in Czech/Slovak time."
+          },
+          "written_to": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "The last day the review was written on (included), in Czech/Slovak time."
+          }
+        }
+      },
       "ReviewInput": {
         "type": "object",
         "required": [
@@ -49373,7 +50249,8 @@
       "ReviewPage": {
         "type": "object",
         "required": [
-          "items"
+          "items",
+          "total"
         ],
         "properties": {
           "items": {
@@ -49389,6 +50266,11 @@
             ],
             "format": "uuid",
             "description": "Pass as `cursor` for the next (older) page; absent on the last page."
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Matching reviews in total (all pages)."
           }
         }
       },
@@ -49890,6 +50772,52 @@
           }
         ]
       },
+      "SaleExport": {
+        "type": "object",
+        "required": [
+          "locale",
+          "filter"
+        ],
+        "properties": {
+          "filter": {
+            "$ref": "#/components/schemas/SaleFilter",
+            "description": "The rows are those of the list with the same filter."
+          },
+          "locale": {
+            "$ref": "#/components/schemas/Locale",
+            "description": "The language of the headers, the values and the file name."
+          }
+        }
+      },
+      "SaleFilter": {
+        "type": "object",
+        "description": "Which sales to list or export. Different fields combine with AND, the values of one field with\nOR.",
+        "properties": {
+          "kind": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DiscountKind"
+            },
+            "description": "Any of these. In the query, repeat the key for each value.",
+            "maxItems": 50
+          },
+          "q": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Part of the name (case-insensitive), at most 100 characters."
+          },
+          "state": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DiscountState"
+            },
+            "description": "Any of these. In the query, repeat the key for each value.",
+            "maxItems": 50
+          }
+        }
+      },
       "SaleInput": {
         "type": "object",
         "required": [
@@ -49931,7 +50859,8 @@
         "required": [
           "items",
           "product_names",
-          "overlaps"
+          "overlaps",
+          "total"
         ],
         "properties": {
           "items": {
@@ -49972,6 +50901,11 @@
               "type": "string",
               "format": "uuid"
             }
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Matching sales in total (all pages)."
           }
         }
       },

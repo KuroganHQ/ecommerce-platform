@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT r.id, r.product_id,\n                  (SELECT pt.name FROM product_translations pt WHERE pt.product_id = r.product_id\n                   ORDER BY (pt.locale = r.locale) DESC, pt.locale LIMIT 1) AS product_name,\n                  (SELECT a.variants FROM product_media pm\n                       JOIN assets a ON a.id = pm.asset_id AND a.status = 'ready'\n                   WHERE pm.product_id = r.product_id\n                   ORDER BY pm.variant_id IS NOT NULL, pm.position LIMIT 1) AS product_picture,\n                  o.id AS \"order_id?\", o.number AS \"order_number?\",\n                  r.customer_name, r.rating, r.title, r.body, r.status, r.verified, r.locale,\n                  r.reply, r.replied_at, r.moderated_at, r.moderated_by, r.published_at,\n                  r.created_at\n           FROM reviews r\n           LEFT JOIN order_lines l ON l.id = r.order_line_id\n           LEFT JOIN orders o ON o.id = l.order_id\n           WHERE ($1::text IS NULL OR r.status = $1)\n             AND ($2::uuid IS NULL OR r.product_id = $2)\n             AND ($3::uuid IS NULL OR r.id < $3)\n           ORDER BY r.id DESC LIMIT $4",
+  "query": "SELECT r.id, r.product_id,\n                (SELECT pt.name FROM product_translations pt WHERE pt.product_id = r.product_id\n                 ORDER BY (pt.locale = r.locale) DESC, pt.locale LIMIT 1) AS product_name,\n                (SELECT a.variants FROM product_media pm\n                     JOIN assets a ON a.id = pm.asset_id AND a.status = 'ready'\n                 WHERE pm.product_id = r.product_id\n                 ORDER BY pm.variant_id IS NOT NULL, pm.position LIMIT 1) AS product_picture,\n                o.id AS \"order_id?\", o.number AS \"order_number?\",\n                r.customer_name, r.rating, r.title, r.body, r.status, r.verified, r.locale,\n                r.reply, r.replied_at, r.moderated_at, r.moderated_by, r.published_at,\n                r.created_at\n         FROM reviews r\n         LEFT JOIN order_lines l ON l.id = r.order_line_id\n         LEFT JOIN orders o ON o.id = l.order_id WHERE ($1::text IS NULL OR lower(r.customer_name) LIKE $1\n                    OR lower(r.title) LIKE $1 OR lower(r.body) LIKE $1\n                    OR r.product_id IN (SELECT pt.product_id FROM product_translations pt\n                                        WHERE lower(pt.name) LIKE $1))\n               AND (cardinality($2::text[]) = 0 OR r.status = ANY($2))\n               AND ($3::uuid IS NULL OR r.product_id = $3)\n               AND (cardinality($4::smallint[]) = 0 OR r.rating = ANY($4))\n               AND ($5::boolean IS NULL OR (r.reply IS NOT NULL) = $5)\n               AND ($6::timestamptz IS NULL OR r.created_at >= $6)\n               AND ($7::timestamptz IS NULL OR r.created_at < $7) AND ($8::uuid IS NULL OR r.id < $8) ORDER BY r.id DESC LIMIT $9",
   "describe": {
     "columns": [
       {
@@ -206,7 +206,12 @@
     "parameters": {
       "Left": [
         "Text",
+        "TextArray",
         "Uuid",
+        "Int2Array",
+        "Bool",
+        "Timestamptz",
+        "Timestamptz",
         "Uuid",
         "Int8"
       ]
@@ -233,5 +238,5 @@
       false
     ]
   },
-  "hash": "9c3b6e78daccc219168c88314c595a792df60a0d5fd00d2f5e1a32cfe7754587"
+  "hash": "25710c4d5179481dd8f3438fe21897c420bc09362e1da39f8308ce29df4c32e8"
 }

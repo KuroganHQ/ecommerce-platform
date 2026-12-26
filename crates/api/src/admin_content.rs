@@ -20,10 +20,9 @@ use uuid::Uuid;
 
 use crate::AppState;
 use crate::admin::{
-    IdParam, IdempotencyHeader, TenantHeader, create_idempotent, in_tx, parse_json, path_id,
-    query_params,
+    IdParam, IdempotencyHeader, Paging, TenantHeader, create_idempotent, in_tx, parse_json,
+    path_id, query_params,
 };
-use crate::admin_promotions::PageQuery;
 use crate::auth::TenantStaff;
 
 pub fn routes() -> OpenApiRouter<AppState> {
@@ -43,14 +42,14 @@ pub fn routes() -> OpenApiRouter<AppState> {
     path = "/admin/v1/pages",
     tag = "content",
     security(("staff_jwt" = [])),
-    params(TenantHeader, PageFilter, PageQuery),
+    params(TenantHeader, PageFilter, Paging),
     responses((status = 200, body = PageList))
 )]
 async fn list_pages(
     staff: TenantStaff,
     State(s): State<AppState>,
     filter: Result<Query<PageFilter>, QueryRejection>,
-    page: Result<Query<PageQuery>, QueryRejection>,
+    page: Result<Query<Paging>, QueryRejection>,
 ) -> Result<Json<PageList>, Error> {
     let filter = query_params(filter)?;
     let q = query_params(page)?;

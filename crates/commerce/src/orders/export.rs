@@ -99,7 +99,7 @@ fn payment_status(value: PaymentStatus) -> Words {
     }
 }
 
-fn payment_method(value: MethodKind) -> Words {
+pub(crate) fn payment_method(value: MethodKind) -> Words {
     match value {
         MethodKind::Stripe => words(
             "Online platba (Stripe)",

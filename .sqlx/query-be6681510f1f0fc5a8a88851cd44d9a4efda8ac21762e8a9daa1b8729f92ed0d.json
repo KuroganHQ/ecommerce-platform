@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT id, code, kind, value, currency, min_subtotal_minor, starts_at, ends_at,\n                usage_limit, per_customer_limit, used_count, published, created_at, updated_at\n         FROM coupons WHERE $1::uuid IS NULL OR id < $1 ORDER BY id DESC LIMIT $2",
+  "query": "SELECT id, name, kind, value, currency, starts_at, ends_at, targets, created_at,\n                updated_at FROM sales\n             WHERE ($1::text IS NULL OR lower(name) LIKE $1)\n               AND (cardinality($2::text[]) = 0 OR kind = ANY($2))\n               AND (cardinality($3::text[]) = 0 OR CASE\n                        WHEN starts_at > now() THEN 'scheduled'\n                        WHEN ends_at <= now() THEN 'ended'\n                        ELSE 'running' END = ANY($3)) AND ($4::uuid IS NULL OR id < $4) ORDER BY id DESC LIMIT $5",
   "describe": {
     "columns": [
       {
@@ -9,19 +9,19 @@
         "type_info": "Uuid",
         "origin": {
           "Table": {
-            "table": "coupons",
+            "table": "sales",
             "name": "id"
           }
         }
       },
       {
         "ordinal": 1,
-        "name": "code",
+        "name": "name",
         "type_info": "Text",
         "origin": {
           "Table": {
-            "table": "coupons",
-            "name": "code"
+            "table": "sales",
+            "name": "name"
           }
         }
       },
@@ -31,7 +31,7 @@
         "type_info": "Text",
         "origin": {
           "Table": {
-            "table": "coupons",
+            "table": "sales",
             "name": "kind"
           }
         }
@@ -42,7 +42,7 @@
         "type_info": "Int8",
         "origin": {
           "Table": {
-            "table": "coupons",
+            "table": "sales",
             "name": "value"
           }
         }
@@ -53,106 +53,62 @@
         "type_info": "Text",
         "origin": {
           "Table": {
-            "table": "coupons",
+            "table": "sales",
             "name": "currency"
           }
         }
       },
       {
         "ordinal": 5,
-        "name": "min_subtotal_minor",
-        "type_info": "Int8",
-        "origin": {
-          "Table": {
-            "table": "coupons",
-            "name": "min_subtotal_minor"
-          }
-        }
-      },
-      {
-        "ordinal": 6,
         "name": "starts_at",
         "type_info": "Timestamptz",
         "origin": {
           "Table": {
-            "table": "coupons",
+            "table": "sales",
             "name": "starts_at"
           }
         }
       },
       {
-        "ordinal": 7,
+        "ordinal": 6,
         "name": "ends_at",
         "type_info": "Timestamptz",
         "origin": {
           "Table": {
-            "table": "coupons",
+            "table": "sales",
             "name": "ends_at"
           }
         }
       },
       {
+        "ordinal": 7,
+        "name": "targets",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "sales",
+            "name": "targets"
+          }
+        }
+      },
+      {
         "ordinal": 8,
-        "name": "usage_limit",
-        "type_info": "Int4",
-        "origin": {
-          "Table": {
-            "table": "coupons",
-            "name": "usage_limit"
-          }
-        }
-      },
-      {
-        "ordinal": 9,
-        "name": "per_customer_limit",
-        "type_info": "Int4",
-        "origin": {
-          "Table": {
-            "table": "coupons",
-            "name": "per_customer_limit"
-          }
-        }
-      },
-      {
-        "ordinal": 10,
-        "name": "used_count",
-        "type_info": "Int4",
-        "origin": {
-          "Table": {
-            "table": "coupons",
-            "name": "used_count"
-          }
-        }
-      },
-      {
-        "ordinal": 11,
-        "name": "published",
-        "type_info": "Bool",
-        "origin": {
-          "Table": {
-            "table": "coupons",
-            "name": "published"
-          }
-        }
-      },
-      {
-        "ordinal": 12,
         "name": "created_at",
         "type_info": "Timestamptz",
         "origin": {
           "Table": {
-            "table": "coupons",
+            "table": "sales",
             "name": "created_at"
           }
         }
       },
       {
-        "ordinal": 13,
+        "ordinal": 9,
         "name": "updated_at",
         "type_info": "Timestamptz",
         "origin": {
           "Table": {
-            "table": "coupons",
+            "table": "sales",
             "name": "updated_at"
           }
         }
@@ -160,6 +116,9 @@
     ],
     "parameters": {
       "Left": [
+        "Text",
+        "TextArray",
+        "TextArray",
         "Uuid",
         "Int8"
       ]
@@ -168,18 +127,14 @@
       false,
       false,
       false,
-      true,
-      true,
-      true,
-      true,
-      true,
-      true,
+      false,
       true,
       false,
+      true,
       false,
       false,
       false
     ]
   },
-  "hash": "5a51642ee63549daec73febb3639f425b88192451df56204a34ccb659a408baf"
+  "hash": "be6681510f1f0fc5a8a88851cd44d9a4efda8ac21762e8a9daa1b8729f92ed0d"
 }
