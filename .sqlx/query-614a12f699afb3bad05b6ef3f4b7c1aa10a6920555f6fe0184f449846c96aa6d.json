@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT l.product_id, min(l.name) AS \"name!\", o.currency AS \"currency!\",\n                  sum(l.quantity)::bigint AS \"units!\", sum(l.total_minor)::bigint AS \"revenue_minor!\"\n           FROM order_lines l JOIN orders o ON o.id = l.order_id\n           WHERE o.placed_at >= $1 AND o.placed_at < $2 AND o.status <> 'cancelled'\n             AND ($3::uuid IS NULL OR o.market_id = $3)\n           GROUP BY l.product_id, (CASE WHEN l.product_id IS NULL THEN l.name END), o.currency\n           ORDER BY 4 DESC, 5 DESC LIMIT $4",
+  "query": "SELECT product_id, name AS \"name!\", currency AS \"currency!\", units AS \"units!\",\n                  revenue_minor AS \"revenue_minor!\"\n           FROM (SELECT l.product_id, min(l.name) AS name, o.currency,\n                        sum(l.quantity)::bigint AS units,\n                        sum(l.total_minor)::bigint AS revenue_minor,\n                        row_number() OVER (PARTITION BY o.currency\n                            ORDER BY sum(l.quantity) DESC, sum(l.total_minor) DESC, min(l.name))\n                            AS place\n                 FROM order_lines l JOIN orders o ON o.id = l.order_id\n                 WHERE o.placed_at >= $1 AND o.placed_at < $2 AND o.status <> 'cancelled'\n                   AND ($3::uuid IS NULL OR o.market_id = $3)\n                 GROUP BY l.product_id, (CASE WHEN l.product_id IS NULL THEN l.name END),\n                          o.currency) sold\n           WHERE place <= $4\n           ORDER BY units DESC, currency, place",
   "describe": {
     "columns": [
       {
@@ -60,5 +60,5 @@
       null
     ]
   },
-  "hash": "91d548768d277e0005dddb4790ff7b1db5def7cdc4e8ba5ef5df1e9c5bee58d4"
+  "hash": "614a12f699afb3bad05b6ef3f4b7c1aa10a6920555f6fe0184f449846c96aa6d"
 }
