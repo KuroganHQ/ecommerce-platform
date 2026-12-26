@@ -513,7 +513,7 @@ async fn watch_subscription_generation_sends_again_after_unsubscribe(db: PgPool)
         json!({"variant_id":s.variants[0],"before":{"available":0},"after":{"available":10}});
     for generation in 1..=2 {
         flows::subscribe_watch(&mut tx, &ctx, &input).await.unwrap();
-        let body: String = sqlx::query_scalar("SELECT body_text FROM email_messages WHERE template='watch_confirm' AND to_email='again@example.com' ORDER BY created_at DESC LIMIT 1")
+        let body: String = sqlx::query_scalar("SELECT body_text FROM email_messages WHERE template='watch_confirm' AND to_email='again@example.com' ORDER BY id DESC LIMIT 1")
             .fetch_one(&mut *tx).await.unwrap();
         assert!(
             flows::confirm_watch(&mut tx, &token_in(&body, "token="), Utc::now())
