@@ -89,6 +89,7 @@ test.beforeAll(async ({ browser }) => {
   await admin.getByLabel("Email").fill(OWNER);
   await admin.getByRole("button", { name: "Email me a sign-in link" }).click();
   await admin.goto(await magicLink(OWNER, since));
+  await expect(admin.getByRole("heading", { name: "Home", level: 1 })).toBeVisible();
 });
 
 test.afterAll(async () => {
@@ -573,7 +574,7 @@ test("bank transfer: SPAYD QR, a camt.053 upload pays it, a short payment waits 
   await openPage(admin, "Orders");
   await admin.getByRole("link", { name: s.number, exact: true }).click();
   const came = adminMoney({ ...s.total, amount_minor: s.total.amount_minor - 10_000 });
-  const story = admin.getByRole("listitem").filter({ hasText: "Paid" });
+  const story = admin.getByRole("listitem").filter({ hasText: `Paid ${came}` });
   await expect(story).toContainText(`Paid ${came}: Bank transfer`);
   await expect(story).toContainText("CZK 100.00 shortfall accepted");
   await short.context().close();

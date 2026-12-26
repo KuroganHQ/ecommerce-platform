@@ -10,6 +10,7 @@ import {
   pngFixture,
   run,
   signInOwner,
+  sql,
 } from "./support.ts";
 
 test.describe.configure({ mode: "serial" });
@@ -31,6 +32,8 @@ test.afterAll(async () => {
 });
 
 test("without a price list the form says where prices come from", async () => {
+  sql(`DELETE FROM price_lists WHERE name = 'Ceník CZK' AND tenant_id =
+    (SELECT id FROM platform.tenants WHERE slug = 'products-${run}')`);
   await page.goto("/products/new");
   await expect(page.getByRole("heading", { name: "New product" })).toBeVisible();
   await expect(page.getByRole("link", { name: "Create a price list" })).toBeVisible();

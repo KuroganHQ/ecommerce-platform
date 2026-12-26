@@ -307,7 +307,7 @@ test("a new shop starts with its first steps; staff see only theirs", async ({ b
 
   const shop = await signIn(owner);
   await expect(steps(shop).getByText("0 of 5 done")).toBeVisible();
-  await expect(steps(shop).getByRole("link", { name: "Create a price list" })).toBeVisible();
+  await expect(steps(shop).getByRole("link", { name: "Add a product" })).toBeVisible();
   await expect(todo(shop)).toHaveCount(0);
   await expect(numbers(shop).getByText("0", { exact: true })).toBeVisible();
   await expectAccessible(shop, "home of a new shop");
