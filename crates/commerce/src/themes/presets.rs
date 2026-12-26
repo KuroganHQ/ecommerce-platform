@@ -23,6 +23,7 @@ const REGISTRY: &str = "src/theme/presets.json";
 const ACTIVE: &str = "src/theme/active.json";
 const VARIANTS_DIR: &str = "src/variants/";
 const PICTURES: &str = "public/presets/";
+const FONT_LICENCES: &str = "src/fonts/OFL-";
 const PARKED_CHECK: &str = ".off";
 
 type Texts = BTreeMap<String, String>;
@@ -460,5 +461,8 @@ pub(super) fn hidden_files(files: &BTreeMap<String, Vec<u8>>) -> impl Fn(&str) -
         .and_then(|b| serde_json::from_slice::<Active>(b).ok())
         .map(|a| a.variants)
         .unwrap_or_default();
-    move |path| (has_presets && path.starts_with(PICTURES)) || is_hidden(path, &variants)
+    move |path| {
+        let kept_apart = path.starts_with(PICTURES) || path.starts_with(FONT_LICENCES);
+        (has_presets && kept_apart) || is_hidden(path, &variants)
+    }
 }
