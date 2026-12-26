@@ -1699,6 +1699,10 @@ export const en = {
     rounding: "Rounding",
   },
   app: {
+    pageFailed: "The page could not be opened",
+    pageFailedHint:
+      "The connection dropped, or a new version of the admin came out meanwhile. Load the page again.",
+    reload: "Load the page again",
     waiting: "Waiting for you: {{count}}",
     name: "Commerce admin",
     skip: "Skip to content",
@@ -2995,7 +2999,8 @@ export const en = {
     },
     noTrafficButOrders: "No opened page was counted in this period, although there were orders.",
     noVisitsBefore: "no visits before",
-    periods: "{{now}}, compared with {{before}}. Days are counted in UTC.",
+    periods:
+      "{{now}}, compared with {{before}}. A day starts at 1:00 Central European time, in summer at 2:00.",
     parts: "Parts of the report",
     longerPeriod: "Try a longer period",
     noOrdersBefore: "no orders before",
@@ -3109,7 +3114,6 @@ export const en = {
       few: "{{count}} variants running low",
       other: "{{count}} variants running low",
     },
-    priceEach: "{{price}} each",
     regularPrice: "regular price {{price}}",
     priceNow: "Price now {{price}}",
     pricesIn: "Prices in {{market}}",
