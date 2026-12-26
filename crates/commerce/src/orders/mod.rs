@@ -3,24 +3,27 @@
 //! machines in [`status`] and writes an `order_events` row), the order capability tokens and
 //! the read models (the customer's order page, the account list, the admin list and detail).
 
+pub mod export;
 pub mod mail;
 pub mod status;
 
 use std::collections::HashMap;
 use std::str::FromStr;
 
-use chrono::{DateTime, Duration, Utc};
+use chrono::{DateTime, Duration, NaiveDate, NaiveTime, Utc};
 use platform::Error;
 use platform::db::TenantTx;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use utoipa::ToSchema;
+use utoipa::{IntoParams, ToSchema};
 use uuid::Uuid;
 
 use crate::capability;
 use crate::cart::VatRow;
 use crate::company::{Company, VatDecision};
 use crate::inventory::{self, MovementRef};
+use crate::invoicing::prague;
+use crate::markets::invalid;
 use crate::money::{Currency, Locale, Money, MoneyView};
 use crate::order_edits::{self, WaitingChange};
 use crate::payments::deadline;
@@ -313,7 +316,7 @@ pub async fn resolve_exception(
 ) -> Result<(), Error> {
     let note = note.trim();
     if note.is_empty() || note.chars().count() > 500 {
-        return Err(crate::markets::invalid(
+        return Err(invalid(
             "invalid_resolution",
             "a note of 1-500 characters is required",
         ));
@@ -858,17 +861,96 @@ pub struct OrderPage {
     pub next_cursor: Option<Uuid>,
 }
 
-/// Which orders to list.
-#[derive(Debug, Clone, Default)]
+const MAX_VALUES: usize = 50;
+
+/// Which orders to list or export. Different fields combine with AND, the values of one field
+/// with OR.
+#[derive(Debug, Clone, Default, Deserialize, IntoParams, ToSchema)]
+#[into_params(parameter_in = Query)]
 pub struct OrderFilter {
     pub customer_id: Option<Uuid>,
-    pub status: Option<OrderStatus>,
-    /// Only orders with an unresolved exception (`late_payment`, `duplicate_payment`): the
-    /// refund work list.
+    /// Any of these. In the query, repeat the key for each value.
+    #[serde(default)]
+    #[param(max_items = 50)]
+    #[schema(max_items = 50)]
+    pub status: Vec<OrderStatus>,
+    /// Only orders with an unresolved exception (`late_payment`, `duplicate_payment`): money to
+    /// refund (A10).
+    #[serde(default)]
     pub exception: bool,
+    /// Only orders staff still have to send or hand over: status `confirmed` (paid, or cash on delivery) or
+    /// `processing`, and not fully refunded.
+    #[serde(default)]
     pub to_ship: bool,
+    /// Only orders whose payment needs follow-up: `unpaid` or `failed`, and neither cancelled nor
+    /// returned. Cash on delivery counts from the delivery on.
+    #[serde(default)]
     pub unpaid: bool,
+    /// The start of an order number, or part of the customer's email or name
+    /// (case-insensitive), at most 100 characters.
     pub q: Option<String>,
+    /// The first day the order was placed on, in Czech/Slovak time.
+    pub placed_from: Option<NaiveDate>,
+    /// The last day the order was placed on (included), in Czech/Slovak time.
+    pub placed_to: Option<NaiveDate>,
+    /// Any of these. In the query, repeat the key for each value.
+    #[serde(default)]
+    #[param(max_items = 50)]
+    #[schema(max_items = 50)]
+    pub market_id: Vec<Uuid>,
+    /// Any of these. In the query, repeat the key for each value.
+    #[serde(default)]
+    #[param(max_items = 50)]
+    #[schema(max_items = 50)]
+    pub payment_status: Vec<PaymentStatus>,
+    /// Any of these. In the query, repeat the key for each value.
+    #[serde(default)]
+    #[param(max_items = 50)]
+    #[schema(max_items = 50)]
+    pub payment_method: Vec<MethodKind>,
+    pub currency: Option<Currency>,
+    /// The smallest total in minor units of `currency`, which it requires.
+    pub total_min: Option<i64>,
+    /// The largest total (included) in minor units of `currency`, which it requires.
+    pub total_max: Option<i64>,
+}
+
+impl OrderFilter {
+    fn check(&self) -> Result<(), Error> {
+        let q = self.q.as_deref();
+        if q.is_some_and(|q| q.trim().chars().count() > 100) {
+            return Err(invalid("invalid_query", "q is at most 100 characters"));
+        }
+        let lengths = [
+            self.status.len(),
+            self.market_id.len(),
+            self.payment_status.len(),
+            self.payment_method.len(),
+        ];
+        if lengths.into_iter().any(|len| len > MAX_VALUES) {
+            return Err(invalid(
+                "too_many_values",
+                format!("a filter takes at most {MAX_VALUES} values"),
+            ));
+        }
+        if self.currency.is_none() && (self.total_min.is_some() || self.total_max.is_some()) {
+            return Err(invalid(
+                "currency_required",
+                "total_min and total_max need a currency",
+            ));
+        }
+        Ok(())
+    }
+
+    fn placed_between(&self) -> (Option<DateTime<Utc>>, Option<DateTime<Utc>>) {
+        let midnight = |day: NaiveDate| prague::from_local(day.and_time(NaiveTime::MIN));
+        let after = self.placed_to.and_then(|day| day.succ_opt());
+        (self.placed_from.map(midnight), after.map(midnight))
+    }
+}
+
+fn names<T: Copy>(values: &[T], name: fn(T) -> &'static str) -> Vec<&'static str> {
+    values.iter().map(|value| name(*value)).collect()
 }
 
 macro_rules! matching_orders {
@@ -876,11 +958,12 @@ macro_rules! matching_orders {
         let filter: &OrderFilter = $filter;
         let contains = crate::marketing::subscribers::like_pattern(filter.q.as_deref());
         let starts_with = contains.as_deref().and_then(|p| p.strip_prefix('%'));
+        let (placed_from, placed_before) = filter.placed_between();
         sqlx::query!(
             $select
                 + " FROM orders
          WHERE ($1::uuid IS NULL OR customer_id = $1)
-           AND ($2::text IS NULL OR status = $2)
+           AND (cardinality($2::text[]) = 0 OR status = ANY($2))
            AND (NOT $3 OR (exception IS NOT NULL AND exception_resolved_at IS NULL))
            AND (NOT $4 OR (status IN ('confirmed', 'processing') AND payment_status <> 'refunded'
                            AND NOT EXISTS (SELECT FROM order_edits e
@@ -890,15 +973,31 @@ macro_rules! matching_orders {
                            WHERE a.order_id = orders.id AND lower(a.name) LIKE $5))
            AND (NOT $7 OR (payment_status IN ('unpaid', 'failed')
                            AND status NOT IN ('cancelled', 'returned')
-                           AND (payment_method <> 'cod' OR status = 'delivered'))) "
+                           AND (payment_method <> 'cod' OR status = 'delivered')))
+           AND ($8::timestamptz IS NULL OR placed_at >= $8)
+           AND ($9::timestamptz IS NULL OR placed_at < $9)
+           AND (cardinality($10::uuid[]) = 0 OR market_id = ANY($10))
+           AND (cardinality($11::text[]) = 0 OR payment_status = ANY($11))
+           AND (cardinality($12::text[]) = 0 OR payment_method = ANY($12))
+           AND ($13::text IS NULL OR currency = $13)
+           AND ($14::bigint IS NULL OR total_minor >= $14)
+           AND ($15::bigint IS NULL OR total_minor <= $15) "
                 + $tail,
             filter.customer_id,
-            filter.status.map(OrderStatus::as_str),
+            names(&filter.status, OrderStatus::as_str) as Vec<&str>,
             filter.exception,
             filter.to_ship,
             contains,
             starts_with,
-            filter.unpaid
+            filter.unpaid,
+            placed_from,
+            placed_before,
+            &filter.market_id,
+            names(&filter.payment_status, PaymentStatus::as_str) as Vec<&str>,
+            names(&filter.payment_method, MethodKind::as_str) as Vec<&str>,
+            filter.currency.map(Currency::code),
+            filter.total_min,
+            filter.total_max
             $(, $arg)*
         )
     }};
@@ -926,18 +1025,12 @@ pub async fn list(
     limit: i64,
 ) -> Result<OrderPage, Error> {
     let limit = limit.clamp(1, 100);
-    let q = filter.q.as_deref();
-    if q.is_some_and(|q| q.trim().chars().count() > 100) {
-        return Err(crate::markets::invalid(
-            "invalid_query",
-            "q is at most 100 characters",
-        ));
-    }
+    filter.check()?;
     let rows = matching_orders!(
         "SELECT id, number, placed_at, email, status, payment_status, fulfillment_status,
                 exception, payment_method, total_minor, currency, locale",
         filter,
-        "AND ($8::uuid IS NULL OR id < $8) ORDER BY id DESC LIMIT $9",
+        "AND ($16::uuid IS NULL OR id < $16) ORDER BY id DESC LIMIT $17",
         cursor,
         limit + 1
     )
@@ -972,6 +1065,25 @@ pub async fn list(
         },
         items,
     })
+}
+
+async fn matching_ids(
+    tx: &mut TenantTx,
+    filter: &OrderFilter,
+    only: Option<&[Uuid]>,
+    limit: usize,
+) -> Result<Vec<Uuid>, Error> {
+    filter.check()?;
+    let rows = matching_orders!(
+        "SELECT id",
+        filter,
+        "AND ($16::uuid[] IS NULL OR id = ANY($16)) ORDER BY id DESC LIMIT $17",
+        only,
+        i64::try_from(limit).unwrap_or(i64::MAX)
+    )
+    .fetch_all(&mut **tx)
+    .await?;
+    Ok(rows.into_iter().map(|r| r.id).collect())
 }
 
 /// Money of an open exception (A10) in the order's currency.

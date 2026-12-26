@@ -32,6 +32,7 @@ object_store = { version = "0.14.2", default-features = false, features = ["aws"
 reqwest = { version = "0.13.5", default-features = false, features = ["rustls", "json", "form"] }
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.151"
+serde_html_form = { version = "0.4.2", default-features = false, features = ["de", "std"] }
 sqlx = { version = "0.9.0", default-features = false, features = ["runtime-tokio", "tls-rustls-aws-lc-rs", "postgres", "macros", "migrate", "uuid", "json", "chrono"] }
 thiserror = "2.0.21"
 tokio = { version = "1.53.1", features = ["macros", "rt-multi-thread", "signal", "time"] }

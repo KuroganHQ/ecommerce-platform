@@ -28,6 +28,7 @@ export {
   Toggle,
 } from "./field.tsx";
 export { FileInput } from "./file-input.tsx";
+export { FilterBar, type FilterField, FilterOptions } from "./filter-bar.tsx";
 export { Icon, type IconName } from "./icon.tsx";
 export {
   Avatar,

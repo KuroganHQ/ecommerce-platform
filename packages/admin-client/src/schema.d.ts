@@ -2295,6 +2295,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/v1/orders/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Every order the filter matches, or the given ones, as a CSV file (UTF-8), one row per order,
+         *     in the words of the admin in `locale`. `Content-Disposition` names the file.
+         *     Owner or admin, signed in within the last 15 minutes (A9); audited. More than 50 000 orders
+         *     are refused with `422 too_many_orders`.
+         */
+        post: operations["export_orders"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/admin/v1/orders/pickup-points": {
         parameters: {
             query?: never;
@@ -6923,7 +6945,7 @@ export interface components {
         };
         AuditEntry: {
             /** @enum {string} */
-            action: "order.address_changed" | "order.cancelled" | "order.change_dropped" | "order.change_expired" | "order.change_waiting" | "order.cod_collected" | "order.cod_delivered" | "order.cod_remitted" | "order.created" | "order.exception_resolved" | "order.items_changed" | "refund.created" | "withdrawal.goods_received" | "cod_report.imported" | "bank_statement.imported" | "bank_transaction.assigned" | "bank_transaction.resolved" | "product.created" | "product.updated" | "product.deleted" | "category.created" | "category.updated" | "category.moved" | "category.deleted" | "collection.created" | "collection.updated" | "collection.deleted" | "parameter.created" | "parameter.updated" | "parameter.deleted" | "inventory.adjusted" | "inventory.settings_updated" | "asset.created" | "asset.completed" | "asset.imported" | "asset.retried" | "asset.deleted" | "segment.create" | "segment.update" | "segment.delete" | "subscriber.unsubscribe" | "subscriber.export" | "privacy.accessed" | "privacy.erased" | "campaign.create" | "campaign.update" | "campaign.delete" | "campaign.schedule" | "campaign.cancel" | "campaign.test_send" | "flows.configured" | "flows.run_cancelled" | "review.moderated" | "review.replied" | "review.reply_removed" | "coupon.created" | "coupon.updated" | "coupon.deleted" | "sale.created" | "sale.updated" | "sale.deleted" | "price_list.created" | "price_list.updated" | "variant_prices.upserted" | "variant_price.deleted" | "theme.published" | "theme.rolled_back" | "theme.revision_created" | "look.published" | "look.restored" | "theme.ai_run_started" | "theme.ai_run_accepted" | "theme.ai_run_cancelled" | "theme.ai_run_discarded" | "page.created" | "page.updated" | "page.deleted" | "menu.saved" | "menu.deleted" | "home.published" | "home.restored" | "redirect.created" | "redirect.updated" | "redirect.deleted" | "search.synonyms_updated" | "search.rebuild_requested" | "recommendations.settings_updated" | "experiment.created" | "experiment.started" | "experiment.stopped" | "experiment.promoted" | "insight.dismissed" | "insight.reopened" | "tenant.created" | "market.created" | "market.updated" | "domain.added" | "domain.verified" | "domain.made_main" | "domain.removed" | "checkout_origin.history_recorded" | "checkout_origin.mode_switched" | "storefront_token.rotated" | "legal_entity.updated" | "tax_profile.updated" | "payment_method.configured" | "bank_account.configured" | "stripe_account.created" | "stripe_account.updated" | "shipping_method.created" | "shipping_method.updated" | "shipping_method.deleted" | "shipping_method.counter_recording_confirmed" | "carrier_account.updated" | "carrier_account.removed" | "carrier_account.switched_on" | "carrier_account.switched_off" | "brand.name_updated" | "email_branding.update" | "email_text.update" | "email_suppression.add" | "email_suppression.remove" | "ad_platform.updated" | "webhook.created" | "webhook.updated" | "webhook.deleted" | "webhook.secret_rotated" | "webhook.redelivered" | "staff.invited" | "staff.role_changed" | "staff.removed" | "staff.emails_changed" | "staff.low_stock_limit_changed" | "import.created" | "import.analyze" | "import.apply" | "import.brand_applied" | "data_import.created" | "data_import.analyze" | "data_import.apply" | "data_export.created" | "data_export.downloaded" | "ai.proposal.accepted" | "ai.bulk_plan.confirmed" | "ai.bulk_plan.applied" | "ai.settings_updated" | "ai.glossary.updated" | "ai.quota.set";
+            action: "order.address_changed" | "order.cancelled" | "order.change_dropped" | "order.change_expired" | "order.change_waiting" | "order.cod_collected" | "order.cod_delivered" | "order.cod_remitted" | "order.created" | "order.exception_resolved" | "order.exported" | "order.items_changed" | "refund.created" | "withdrawal.goods_received" | "cod_report.imported" | "bank_statement.imported" | "bank_transaction.assigned" | "bank_transaction.resolved" | "product.created" | "product.updated" | "product.deleted" | "category.created" | "category.updated" | "category.moved" | "category.deleted" | "collection.created" | "collection.updated" | "collection.deleted" | "parameter.created" | "parameter.updated" | "parameter.deleted" | "inventory.adjusted" | "inventory.settings_updated" | "asset.created" | "asset.completed" | "asset.imported" | "asset.retried" | "asset.deleted" | "segment.create" | "segment.update" | "segment.delete" | "subscriber.unsubscribe" | "subscriber.export" | "privacy.accessed" | "privacy.erased" | "campaign.create" | "campaign.update" | "campaign.delete" | "campaign.schedule" | "campaign.cancel" | "campaign.test_send" | "flows.configured" | "flows.run_cancelled" | "review.moderated" | "review.replied" | "review.reply_removed" | "coupon.created" | "coupon.updated" | "coupon.deleted" | "sale.created" | "sale.updated" | "sale.deleted" | "price_list.created" | "price_list.updated" | "variant_prices.upserted" | "variant_price.deleted" | "theme.published" | "theme.rolled_back" | "theme.revision_created" | "look.published" | "look.restored" | "theme.ai_run_started" | "theme.ai_run_accepted" | "theme.ai_run_cancelled" | "theme.ai_run_discarded" | "page.created" | "page.updated" | "page.deleted" | "menu.saved" | "menu.deleted" | "home.published" | "home.restored" | "redirect.created" | "redirect.updated" | "redirect.deleted" | "search.synonyms_updated" | "search.rebuild_requested" | "recommendations.settings_updated" | "experiment.created" | "experiment.started" | "experiment.stopped" | "experiment.promoted" | "insight.dismissed" | "insight.reopened" | "tenant.created" | "market.created" | "market.updated" | "domain.added" | "domain.verified" | "domain.made_main" | "domain.removed" | "checkout_origin.history_recorded" | "checkout_origin.mode_switched" | "storefront_token.rotated" | "legal_entity.updated" | "tax_profile.updated" | "payment_method.configured" | "bank_account.configured" | "stripe_account.created" | "stripe_account.updated" | "shipping_method.created" | "shipping_method.updated" | "shipping_method.deleted" | "shipping_method.counter_recording_confirmed" | "carrier_account.updated" | "carrier_account.removed" | "carrier_account.switched_on" | "carrier_account.switched_off" | "brand.name_updated" | "email_branding.update" | "email_text.update" | "email_suppression.add" | "email_suppression.remove" | "ad_platform.updated" | "webhook.created" | "webhook.updated" | "webhook.deleted" | "webhook.secret_rotated" | "webhook.redelivered" | "staff.invited" | "staff.role_changed" | "staff.removed" | "staff.emails_changed" | "staff.low_stock_limit_changed" | "import.created" | "import.analyze" | "import.apply" | "import.brand_applied" | "data_import.created" | "data_import.analyze" | "data_import.apply" | "data_export.created" | "data_export.downloaded" | "ai.proposal.accepted" | "ai.bulk_plan.confirmed" | "ai.bulk_plan.applied" | "ai.settings_updated" | "ai.glossary.updated" | "ai.quota.set";
             /** @description Better Auth user id, or `platform` for superadmin operations. */
             actor: string;
             /** @description Absent for the platform, automatic changes and people who left the team. */
@@ -8669,6 +8691,13 @@ export interface components {
         };
         /** @enum {string} */
         ExportStatus: "pending" | "running" | "ready" | "failed";
+        ExportedOrders: {
+            /** @description Every order the list shows with the same filter. */
+            filter: components["schemas"]["OrderFilter"];
+        } | {
+            /** @description These orders only. */
+            ids: string[];
+        };
         Facet: {
             /** @description `opt.<code>`, `param.<key>` or `brand`; the filter key to send back. */
             key: string;
@@ -9826,6 +9855,11 @@ export interface components {
         LiveLookUsage: {
             usage?: components["schemas"]["LookUsage"] | null;
         };
+        /**
+         * @description Formatting locales supported by the storefront and documents.
+         * @enum {string}
+         */
+        Locale: "cs" | "sk" | "en";
         /** @description The content in one language. */
         LocaleContent: {
             blocks: components["schemas"]["EmailBlock"][];
@@ -10624,6 +10658,68 @@ export interface components {
             at: string;
             data: unknown;
             kind: string;
+        };
+        OrderExport: {
+            /** @description The language of the headers, the states, the payment methods and the file name. */
+            locale: components["schemas"]["Locale"];
+            orders: components["schemas"]["ExportedOrders"];
+        };
+        /**
+         * @description Which orders to list or export. Different fields combine with AND, the values of one field
+         *     with OR.
+         */
+        OrderFilter: {
+            currency?: components["schemas"]["Currency"] | null;
+            /** Format: uuid */
+            customer_id?: string | null;
+            /**
+             * @description Only orders with an unresolved exception (`late_payment`, `duplicate_payment`): money to
+             *     refund (A10).
+             */
+            exception?: boolean;
+            /** @description Any of these. In the query, repeat the key for each value. */
+            market_id?: string[];
+            /** @description Any of these. In the query, repeat the key for each value. */
+            payment_method?: components["schemas"]["MethodKind"][];
+            /** @description Any of these. In the query, repeat the key for each value. */
+            payment_status?: components["schemas"]["PaymentStatus"][];
+            /**
+             * Format: date
+             * @description The first day the order was placed on, in Czech/Slovak time.
+             */
+            placed_from?: string | null;
+            /**
+             * Format: date
+             * @description The last day the order was placed on (included), in Czech/Slovak time.
+             */
+            placed_to?: string | null;
+            /**
+             * @description The start of an order number, or part of the customer's email or name
+             *     (case-insensitive), at most 100 characters.
+             */
+            q?: string | null;
+            /** @description Any of these. In the query, repeat the key for each value. */
+            status?: components["schemas"]["OrderStatus"][];
+            /**
+             * @description Only orders staff still have to send or hand over: status `confirmed` (paid, or cash on delivery) or
+             *     `processing`, and not fully refunded.
+             */
+            to_ship?: boolean;
+            /**
+             * Format: int64
+             * @description The largest total (included) in minor units of `currency`, which it requires.
+             */
+            total_max?: number | null;
+            /**
+             * Format: int64
+             * @description The smallest total in minor units of `currency`, which it requires.
+             */
+            total_min?: number | null;
+            /**
+             * @description Only orders whose payment needs follow-up: `unpaid` or `failed`, and neither cancelled nor
+             *     returned. Cash on delivery counts from the delivery on.
+             */
+            unpaid?: boolean;
         };
         OrderLineView: {
             /** @description This line's share of the coupon (A15). */
@@ -19318,9 +19414,13 @@ export interface operations {
     list_orders: {
         parameters: {
             query?: {
-                status?: components["schemas"]["OrderStatus"];
                 customer_id?: string;
-                /** @description Only orders with an exception (money to refund, A10). */
+                /** @description Any of these. In the query, repeat the key for each value. */
+                status?: components["schemas"]["OrderStatus"][];
+                /**
+                 * @description Only orders with an unresolved exception (`late_payment`, `duplicate_payment`): money to
+                 *     refund (A10).
+                 */
                 exception?: boolean;
                 /**
                  * @description Only orders staff still have to send or hand over: status `confirmed` (paid, or cash on delivery) or
@@ -19337,6 +19437,21 @@ export interface operations {
                  *     (case-insensitive), at most 100 characters.
                  */
                 q?: string;
+                /** @description The first day the order was placed on, in Czech/Slovak time. */
+                placed_from?: string;
+                /** @description The last day the order was placed on (included), in Czech/Slovak time. */
+                placed_to?: string;
+                /** @description Any of these. In the query, repeat the key for each value. */
+                market_id?: string[];
+                /** @description Any of these. In the query, repeat the key for each value. */
+                payment_status?: components["schemas"]["PaymentStatus"][];
+                /** @description Any of these. In the query, repeat the key for each value. */
+                payment_method?: components["schemas"]["MethodKind"][];
+                currency?: components["schemas"]["Currency"];
+                /** @description The smallest total in minor units of `currency`, which it requires. */
+                total_min?: number;
+                /** @description The largest total (included) in minor units of `currency`, which it requires. */
+                total_max?: number;
                 /** @description `next_cursor` from the previous page. */
                 cursor?: string;
                 /** @description Page size, 1-100 (default 50). */
@@ -19357,6 +19472,14 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AdminOrderPage"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
                 };
             };
         };
@@ -19415,6 +19538,57 @@ export interface operations {
                 };
             };
             /** @description checkout_incomplete, or as for the preview */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    export_orders: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The tenant to act in; the caller must be a member. */
+                "X-Tenant-Id": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OrderExport"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": string;
+                };
+            };
+            /** @description reauth_required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
             422: {
                 headers: {
                     [name: string]: unknown;
