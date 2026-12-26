@@ -320,15 +320,7 @@ impl Context {
     }
 }
 
-/// Loads the storefront context for `market_id` of the tenant in `tx`. `locale` is a hint
-/// (the edge's market locale); anything the market does not offer falls back to its default.
-pub async fn context(
-    tx: &mut TenantTx,
-    urls: &PublicUrls,
-    market_id: Uuid,
-    locale: Option<&str>,
-    now: DateTime<Utc>,
-) -> Result<Context, Error> {
+pub(crate) async fn markets(tx: &mut TenantTx, urls: &PublicUrls) -> Result<Vec<MarketCtx>, Error> {
     let rows = sqlx::query!(
         r#"SELECT m.id, m.code, m.name, m.currency, m.default_locale, m.locales, m.country_codes,
                   m.price_list_id, m.is_default,
@@ -339,7 +331,7 @@ pub async fn context(
     )
     .fetch_all(&mut **tx)
     .await?;
-    let markets: Vec<MarketCtx> = rows
+    Ok(rows
         .into_iter()
         .filter_map(|r| {
             Some(MarketCtx {
@@ -355,7 +347,19 @@ pub async fn context(
                 base_url: r.host.map(|h| urls.base(&h)),
             })
         })
-        .collect();
+        .collect())
+}
+
+/// Loads the storefront context for `market_id` of the tenant in `tx`. `locale` is a hint
+/// (the edge's market locale); anything the market does not offer falls back to its default.
+pub async fn context(
+    tx: &mut TenantTx,
+    urls: &PublicUrls,
+    market_id: Uuid,
+    locale: Option<&str>,
+    now: DateTime<Utc>,
+) -> Result<Context, Error> {
+    let markets = markets(tx, urls).await?;
     let market = markets
         .iter()
         .find(|m| m.id == market_id)

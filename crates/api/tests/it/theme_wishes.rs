@@ -139,6 +139,7 @@ async fn a_text_is_taken_as_written_or_left_to_the_full_edit(db: PgPool) {
             "Summer Sale",
             Some("Summer Sale"),
         ),
+        ("Set the homepage headline to Home", "Home", Some("Home")),
         (
             r#"The text of the buy button should be "Buy""#,
             "Buy",

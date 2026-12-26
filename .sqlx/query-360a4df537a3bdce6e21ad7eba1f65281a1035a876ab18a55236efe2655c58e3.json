@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT EXISTS (SELECT FROM payment_attempts a\n                          LEFT JOIN platform.provider_events e\n                            ON e.tenant_id = a.tenant_id AND e.provider = a.method\n                           AND right(e.detail, 36) = a.id::text AND e.outcome = 'applied'\n                          WHERE a.status = 'succeeded'\n                            AND coalesce(e.livemode, a.method = ANY($1::text[])))\n               AS \"real!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "real!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "TextArray"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "360a4df537a3bdce6e21ad7eba1f65281a1035a876ab18a55236efe2655c58e3"
+}

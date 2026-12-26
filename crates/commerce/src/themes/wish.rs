@@ -288,10 +288,16 @@ fn as_written<'a>(wish: &'a str, said: &str) -> Option<&'a str> {
     if asked.is_empty() {
         return None;
     }
+    let in_word = |at: usize| all.get(at).is_some_and(|l| l.0.is_alphanumeric());
     let mut spellings = all
         .windows(asked.len())
-        .filter(|part| part.iter().zip(&asked).all(|(a, b)| a.0 == b.0))
-        .filter_map(|part| wish.get(part.first()?.1.start..part.last()?.1.end));
+        .enumerate()
+        .filter(|(at, part)| {
+            part.iter().zip(&asked).all(|(a, b)| a.0 == b.0)
+                && !at.checked_sub(1).is_some_and(in_word)
+                && !in_word(at + asked.len())
+        })
+        .filter_map(|(_, part)| wish.get(part.first()?.1.start..part.last()?.1.end));
     let text = spellings.next()?;
     spellings.all(|other| other == text).then_some(text)
 }
