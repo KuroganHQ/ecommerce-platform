@@ -20,10 +20,17 @@ use commerce::orders::{self, status::CodStatus};
 use commerce::payments::bank::{
     self, BankAccountInput, ResolveAction, ResolveInput, TxReason, TxStatus,
 };
+use commerce::payments::besteron::Besteron;
 use commerce::payments::cod::{self, CollectInput, Collector};
+use commerce::payments::gopay::GoPay;
+use commerce::payments::paypal::PayPal;
+use commerce::payments::payu::PayU;
 use commerce::payments::statements::{Statement, StatementLine};
 use commerce::payments::stripe::{self, Processed, Stripe};
-use commerce::payments::{self, MethodKind, NextAction, Outcome, PaymentMethodInput, Payments};
+use commerce::payments::tatrapay::TatraPay;
+use commerce::payments::{
+    self, FakeGateway, MethodKind, NextAction, Outcome, PaymentMethodInput, Payments,
+};
 use commerce::pricing::cart::Tender;
 use commerce::refunds::{self, CancelInput};
 use commerce::shipping::{self, Carrier, ShippingMethodInput};
@@ -43,9 +50,13 @@ const CZ_IBAN: &str = "CZ6508000000192000145399";
 const SK_IBAN: &str = "SK9611000000002918599669";
 
 fn stripe_client() -> Stripe {
+    stripe_in(StripeMode::Simulator)
+}
+
+fn stripe_in(mode: StripeMode) -> Stripe {
     Stripe::new(
         &StripeConfig {
-            mode: StripeMode::Simulator,
+            mode,
             api_url: std::env::var("STRIPE_MOCK_URL")
                 .unwrap_or_else(|_| "http://localhost:12111".into())
                 .parse()
@@ -1227,6 +1238,169 @@ async fn deliver(runtime: &PgPool, raw: &[u8]) -> Option<Processed> {
             .await
             .unwrap(),
     )
+}
+
+fn running(kind: MethodKind, live: bool) -> Payments {
+    let mut payments = Payments::default();
+    let api = |live_api: &'static str| if live { live_api } else { "http://127.0.0.1:1" };
+    match kind {
+        MethodKind::Stripe => {
+            let mode = [StripeMode::Test, StripeMode::Live][usize::from(live)];
+            payments.stripe = Some(stripe_in(mode));
+        }
+        MethodKind::Payu => {
+            payments.payu = PayU::new(api("https://secure.payu.com"), None).ok();
+        }
+        MethodKind::Tatrapay => {
+            let api = api("https://api.tatrabanka.sk/tatrapayplus/production");
+            payments.tatrapay = TatraPay::new(api, None).ok();
+        }
+        MethodKind::Paypal => {
+            payments.paypal = PayPal::new(api("https://api-m.paypal.com"), None).ok();
+        }
+        MethodKind::Besteron => {
+            let api = api("https://SERVICE.besteron.com/api/v1");
+            payments.besteron = Besteron::new(api, None).ok();
+        }
+        MethodKind::Gopay => {
+            payments.gopay = GoPay::new(api("https://gate.gopay.com/api/merchant"), None).ok();
+        }
+        MethodKind::Fake => payments.fake = Some(FakeGateway::new("secret")),
+        MethodKind::BankTransfer | MethodKind::Cod => {}
+    }
+    payments
+}
+
+async fn first_steps_left(runtime: &PgPool, tenant: Uuid, payments: &Payments) -> usize {
+    let domains = platform::config::DomainConfig::from_env(platform::config::AppEnv::Dev).unwrap();
+    let mut tx = tenant_tx(runtime, tenant).await.unwrap();
+    commerce::todo::todo(&mut tx, payments, &domains, &PublicUrls::default())
+        .await
+        .unwrap()
+        .first_steps
+        .len()
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn an_order_is_real_by_the_mode_it_was_paid_in_and_not_by_the_mode_of_today(db: PgPool) {
+    let runtime = testkit::runtime_pool(&db, 4).await;
+    let s = setup(&runtime, "stripe-mode").await;
+    let t = s.shop.tenant;
+    let paid = async |pi: &str, live: bool| {
+        let a = place(&runtime, &s, M::Cz, MethodKind::Stripe).await;
+        let amount = total(&runtime, t, a.order_id).await;
+        let mut tx = tenant_tx(&runtime, t).await.unwrap();
+        sqlx::query("UPDATE payment_attempts SET provider_ref = $2 WHERE id = $1")
+            .bind(a.attempt_id)
+            .bind(pi)
+            .execute(&mut *tx)
+            .await
+            .unwrap();
+        sqlx::query("UPDATE stripe_accounts SET livemode = $1")
+            .bind(live)
+            .execute(&mut *tx)
+            .await
+            .unwrap();
+        tx.commit().await.unwrap();
+        let object = intent(pi, a.attempt_id, amount, "czk");
+        let (id, kind) = (format!("evt_{pi}"), "payment_intent.succeeded");
+        let told = deliver(&runtime, &event(&id, kind, &s.account, live, object)).await;
+        assert!(matches!(told, Some(Processed::Applied(_))), "{told:?}");
+    };
+
+    let (test, live) = (
+        running(MethodKind::Stripe, false),
+        running(MethodKind::Stripe, true),
+    );
+    paid("pi_trial", false).await;
+    assert_ne!(first_steps_left(&runtime, t, &test).await, 0);
+    assert_ne!(
+        first_steps_left(&runtime, t, &live).await,
+        0,
+        "the switch to live makes no test order real"
+    );
+    paid("pi_money", true).await;
+    assert_eq!(first_steps_left(&runtime, t, &live).await, 0);
+    assert_eq!(
+        first_steps_left(&runtime, t, &test).await,
+        0,
+        "nor does the way back make a real one a test"
+    );
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn an_order_paid_online_is_real_unless_something_says_it_was_a_test(db: PgPool) {
+    let runtime = testkit::runtime_pool(&db, 4).await;
+    let shop = testkit::storefront::shop(&runtime, "paid-online").await;
+    let order =
+        testkit::storefront::raw_order(&runtime, &shop, shop.cz, "CZK", 12_900, 1, "confirmed")
+            .await;
+    let attempt = Uuid::now_v7();
+    let run = async |statement: &str, method: MethodKind| {
+        let mut tx = tenant_tx(&runtime, shop.tenant).await.unwrap();
+        sqlx::query(sqlx::AssertSqlSafe(statement.to_owned()))
+            .bind(shop.tenant)
+            .bind(order)
+            .bind(attempt)
+            .bind(method.as_str())
+            .execute(&mut *tx)
+            .await
+            .unwrap();
+        tx.commit().await.unwrap();
+    };
+    run(
+        "WITH o AS (UPDATE orders SET payment_method = $4 WHERE id = $2)
+         INSERT INTO payment_attempts (id, tenant_id, order_id, method, status, amount_minor,
+                                       currency, provider_ref)
+         VALUES ($3, $1, $2, $4, 'succeeded', 12900, 'CZK', 'paid')",
+        MethodKind::Fake,
+    )
+    .await;
+
+    for kind in MethodKind::ALL.into_iter().filter(|k| k.is_online()) {
+        run(
+            "WITH o AS (UPDATE orders SET payment_method = $4 WHERE id = $2 AND tenant_id = $1)
+             UPDATE payment_attempts SET method = $4 WHERE id = $3",
+            kind,
+        )
+        .await;
+        let (test, live) = (running(kind, false), running(kind, true));
+        let is_real =
+            async |now: &Payments| first_steps_left(&runtime, shop.tenant, now).await == 0;
+        let never_real = kind == MethodKind::Fake;
+        assert_eq!(is_real(&live).await, !never_real, "{kind:?} live, no mode");
+        assert!(!is_real(&test).await, "{kind:?} test, no mode");
+
+        let reports_its_mode = match kind {
+            MethodKind::Stripe
+            | MethodKind::Payu
+            | MethodKind::Tatrapay
+            | MethodKind::Besteron
+            | MethodKind::Gopay => true,
+            MethodKind::Paypal | MethodKind::Fake => false,
+            MethodKind::BankTransfer | MethodKind::Cod => unreachable!("not online"),
+        };
+        if !reports_its_mode {
+            continue;
+        }
+        run(
+            "INSERT INTO platform.provider_events (provider, event_id, type, livemode, payload,
+                 tenant_id, outcome, detail, processed_at)
+             SELECT $4, 'paid', 'paid', false, '{}', $1, 'applied',
+                    'paid → attempt ' || $3::uuid, now()
+             FROM orders WHERE id = $2",
+            kind,
+        )
+        .await;
+        assert!(!is_real(&live).await, "{kind:?} paid in test, live now");
+        run(
+            "UPDATE platform.provider_events SET livemode = true
+             WHERE tenant_id = $1 AND provider = $4 AND $2::uuid <> $3::uuid",
+            kind,
+        )
+        .await;
+        assert!(is_real(&test).await, "{kind:?} paid live, test now");
+    }
 }
 
 #[sqlx::test(migrations = "../../migrations")]

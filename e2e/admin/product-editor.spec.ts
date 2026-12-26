@@ -44,14 +44,8 @@ async function addOption(index: number, option: string, values: string[]): Promi
 
 test.beforeAll(async ({ browser }) => {
   page = await newShop(browser, `editor-${run}`);
-  const markets = await adminApi<{ items: { id: string }[] }>(page, "GET", "/markets");
-  const created = await adminApi(page, "POST", "/price-lists", {
-    code: "retail",
-    name: "Retail",
-    currency: "CZK",
-    market_ids: markets.items.map((m) => m.id),
-  });
-  list = created.id;
+  const lists = await adminApi<{ items: { id: string }[] }>(page, "GET", "/price-lists");
+  list = lists.items[0]?.id ?? "";
 });
 
 test.afterAll(async () => {
@@ -153,7 +147,7 @@ test("the table shows today, a date in the details does not change it", async ()
   const later = new Date(start.getTime() + 86_400_000);
   const local = new Date(later.getTime() - later.getTimezoneOffset() * 60_000);
   await page.getByLabel("As of").fill(local.toISOString().slice(0, 16));
-  const details = prices().getByRole("region", { name: "Retail" });
+  const details = prices().getByRole("region", { name: "Ceník CZK" });
   await expect(details.getByRole("row", { name: /^M \/ Red/ })).toContainText("CZK 449.10");
   await expect(prices().getByText(/On sale/)).toHaveCount(0);
   await page.getByText("Compare-at prices and price history").click();

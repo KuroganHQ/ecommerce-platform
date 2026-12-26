@@ -15,8 +15,8 @@ use serde_json::Value;
 use utoipa::ToSchema;
 use uuid::Uuid;
 
-use super::Context;
 use super::images::{self, Image};
+use super::{Context, MarketCtx};
 use crate::media::AssetVariant;
 use crate::money::MoneyView;
 use crate::pricing::{self, ShelfPrice};
@@ -169,6 +169,7 @@ pub(crate) struct VariantData {
     pub ean: Option<String>,
     pub option_values: BTreeMap<String, String>,
     pub is_default: bool,
+    pub weight_g: i64,
     pub stock: StockState,
     pub price: ShelfPrice,
 }
@@ -179,12 +180,21 @@ pub(crate) async fn priced_variants(
     ctx: &Context,
     product_ids: &[Uuid],
 ) -> Result<Vec<VariantData>, Error> {
-    let Some(list) = ctx.market.price_list_id else {
+    priced_variants_in(tx, &ctx.market, ctx.now, product_ids).await
+}
+
+pub(crate) async fn priced_variants_in(
+    tx: &mut TenantTx,
+    market: &MarketCtx,
+    now: DateTime<Utc>,
+    product_ids: &[Uuid],
+) -> Result<Vec<VariantData>, Error> {
+    let Some(list) = market.price_list_id else {
         return Ok(Vec::new());
     };
     let rows = sqlx::query!(
         r#"SELECT v.id, v.product_id, v.sku, v.ean, v.option_values, v.is_default,
-                  l.on_hand AS "on_hand?", l.reserved AS "reserved?", l.track AS "track?",
+                  v.weight_g, l.on_hand AS "on_hand?", l.reserved AS "reserved?", l.track AS "track?",
                   l.allow_backorder AS "allow_backorder?"
            FROM variants v LEFT JOIN inventory_levels l ON l.variant_id = v.id
            WHERE v.product_id = ANY($1)
@@ -194,7 +204,7 @@ pub(crate) async fn priced_variants(
     .fetch_all(&mut **tx)
     .await?;
     let ids: Vec<Uuid> = rows.iter().map(|r| r.id).collect();
-    let mut prices = pricing::shelf_prices(tx, list, ctx.market.currency, &ids, ctx.now).await?;
+    let mut prices = pricing::shelf_prices(tx, list, market.currency, &ids, now).await?;
     Ok(rows
         .into_iter()
         .filter_map(|r| {
@@ -206,6 +216,7 @@ pub(crate) async fn priced_variants(
                 ean: r.ean,
                 option_values: serde_json::from_value(r.option_values).unwrap_or_default(),
                 is_default: r.is_default,
+                weight_g: i64::from(r.weight_g.unwrap_or(0)),
                 stock: StockState::from_level(r.on_hand, r.reserved, r.track, r.allow_backorder),
                 price,
             })

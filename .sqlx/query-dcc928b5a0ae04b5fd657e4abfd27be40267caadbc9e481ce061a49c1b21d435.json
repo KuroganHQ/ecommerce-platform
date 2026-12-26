@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT v.id, v.product_id, v.sku, v.ean, v.option_values, v.is_default,\n                  l.on_hand AS \"on_hand?\", l.reserved AS \"reserved?\", l.track AS \"track?\",\n                  l.allow_backorder AS \"allow_backorder?\"\n           FROM variants v LEFT JOIN inventory_levels l ON l.variant_id = v.id\n           WHERE v.product_id = ANY($1)\n           ORDER BY v.product_id, v.position",
+  "query": "SELECT v.id, v.product_id, v.sku, v.ean, v.option_values, v.is_default,\n                  v.weight_g, l.on_hand AS \"on_hand?\", l.reserved AS \"reserved?\", l.track AS \"track?\",\n                  l.allow_backorder AS \"allow_backorder?\"\n           FROM variants v LEFT JOIN inventory_levels l ON l.variant_id = v.id\n           WHERE v.product_id = ANY($1)\n           ORDER BY v.product_id, v.position",
   "describe": {
     "columns": [
       {
@@ -71,6 +71,17 @@
       },
       {
         "ordinal": 6,
+        "name": "weight_g",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "variants",
+            "name": "weight_g"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
         "name": "on_hand?",
         "type_info": "Int4",
         "origin": {
@@ -81,7 +92,7 @@
         }
       },
       {
-        "ordinal": 7,
+        "ordinal": 8,
         "name": "reserved?",
         "type_info": "Int4",
         "origin": {
@@ -92,7 +103,7 @@
         }
       },
       {
-        "ordinal": 8,
+        "ordinal": 9,
         "name": "track?",
         "type_info": "Bool",
         "origin": {
@@ -103,7 +114,7 @@
         }
       },
       {
-        "ordinal": 9,
+        "ordinal": 10,
         "name": "allow_backorder?",
         "type_info": "Bool",
         "origin": {
@@ -126,11 +137,12 @@
       true,
       false,
       false,
+      true,
       false,
       false,
       false,
       false
     ]
   },
-  "hash": "fadc27ab0cb5387f683c862fe67f27f49e2ca20c11ca65e7c3a0a2c9c8a86f26"
+  "hash": "dcc928b5a0ae04b5fd657e4abfd27be40267caadbc9e481ce061a49c1b21d435"
 }

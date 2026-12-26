@@ -331,13 +331,7 @@ fn to_json<T: Serialize>(v: &T) -> Result<Value, Error> {
 /// The market's ship-to countries the tax profile covers (A3).
 async fn ship_to_countries(tx: &mut TenantTx, ctx: &Context) -> Result<Vec<String>, Error> {
     let profile = tax::require(tx).await?;
-    Ok(ctx
-        .market
-        .country_codes
-        .iter()
-        .filter(|c| tax::check_ship_to(&profile, &ctx.market.country_codes, c).is_ok())
-        .cloned()
-        .collect())
+    Ok(tax::destinations(&profile, &ctx.market.country_codes))
 }
 
 pub async fn set_isolated_details(
@@ -708,16 +702,8 @@ async fn offered_method(
     let offered = shipping::offered(tx, &ctx.market, country).await?;
     Ok(offered.into_iter().find(|m| m.id == id).map(|m| {
         let at_a_point = point.is_some() && m.carrier.needs_pickup_point();
-        with_cash_in(ctx, m, country.filter(|_| !at_a_point))
+        m.with_cash_in(ctx.market.currency, country.filter(|_| !at_a_point))
     }))
-}
-
-fn with_cash_in(ctx: &Context, mut m: ShippingMethod, country: Option<&str>) -> ShippingMethod {
-    let currency = ctx.market.currency.code();
-    m.cod_allowed &= country.is_none_or(|to| {
-        CarrierKind::of(m.carrier).is_none_or(|carrier| carrier.collects(to, currency))
-    });
-    m
 }
 
 async fn offered(
@@ -728,7 +714,7 @@ async fn offered(
     let methods = shipping::offered(tx, &ctx.market, country).await?;
     Ok(methods
         .into_iter()
-        .map(|m| with_cash_in(ctx, m, country))
+        .map(|m| m.with_cash_in(ctx.market.currency, country))
         .collect())
 }
 
