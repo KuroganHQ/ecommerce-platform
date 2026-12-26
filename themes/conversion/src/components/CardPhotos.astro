@@ -38,7 +38,7 @@ const { reduced } = reduction(p);
 <div class:list={["card-photos relative", ratio, "overflow-hidden rounded-lg"]}>
   {
     slides.length > 0 && (
-      <div class="card-rail relative z-[1] focus-visible:-outline-offset-2 md:hidden" tabindex="0" role="group" aria-label={t("product.photos_of", { name: p.name })}>
+      <div class="card-rail relative z-[1] md:hidden" tabindex="0" role="group" aria-label={t("product.photos_of", { name: p.name })}>
         {slides.map((attrs) => (
           <a href={href} tabindex="-1" aria-hidden="true" class="block size-full">
             <img {...attrs} class="size-full object-cover" />

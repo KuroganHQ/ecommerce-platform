@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import solid from "@astrojs/solid-js/server.js";
 import { experimental_AstroContainer as AstroContainer } from "astro/container";
 import type { AstroComponentFactory } from "astro/runtime/server/index.js";
@@ -207,6 +208,8 @@ pages["/pages/product/mikina"] = {
   },
 };
 
+const styles = readFileSync(new URL("../src/styles/global.css", import.meta.url), "utf8");
+
 const luminance = (hex: string) => {
   const [r = 0, g = 0, b = 0] = [1, 3, 5].map((i) => {
     const v = Number.parseInt(hex.slice(i, i + 2), 16) / 255;
@@ -229,6 +232,19 @@ test("no two presets lay the shop out the same", () => {
   const layouts = presets.map((p) => Object.values(p.variants).join(" "));
   expect(new Set(layouts).size).toBe(layouts.length);
 });
+
+test.each(["focus-on-photo", "card-photos"])(
+  "the ring of %s stands out from every photo",
+  (utility) => {
+    const [rule = ""] = styles.slice(styles.indexOf(`@utility ${utility} {`)).split("\n}\n");
+    const full = (hex: string) => (hex.length === 4 ? hex.replace(/[\da-f]/g, "$&$&") : hex);
+    const [a = "", b = ""] = (rule.match(/#[\da-f]{3,6}\b/g) ?? []).map(full);
+    for (let grey = 0; grey <= 255; grey++) {
+      const photo = `#${grey.toString(16).padStart(2, "0").repeat(3)}`;
+      expect(Math.max(contrast(a, photo), contrast(b, photo)), photo).toBeGreaterThanOrEqual(3);
+    }
+  },
+);
 
 describe.each(presets)("preset $key", (preset) => {
   beforeEach(() => {
