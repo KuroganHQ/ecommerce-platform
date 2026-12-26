@@ -118,6 +118,7 @@ pub const ACTIONS: &[(AuditArea, &[&str])] = &[
     (
         AuditArea::Customers,
         &[
+            "customer.exported",
             "segment.create",
             "segment.update",
             "segment.delete",

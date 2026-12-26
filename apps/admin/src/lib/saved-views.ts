@@ -10,7 +10,7 @@ export function viewParams(query: string): Record<string, string | string[]> {
   );
 }
 
-export function viewQuery(filter: Record<string, unknown>): string {
+export function viewQuery(filter: object): string {
   const pairs = Object.entries(filter)
     .filter(([key]) => key !== "q")
     .flatMap(([key, value]) => [value].flat().map((v) => [key, String(v)]))

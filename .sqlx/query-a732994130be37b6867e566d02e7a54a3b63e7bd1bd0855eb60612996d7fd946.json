@@ -1,0 +1,41 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT status, count(*) AS \"n!\" FROM subscribers\n             WHERE (cardinality($1::text[]) = 0 OR status = ANY($1))\n               AND ($2::text IS NULL OR email LIKE $2)\n               AND (cardinality($3::text[]) = 0 OR left(locale, 2) = ANY($3))\n               AND (cardinality($4::uuid[]) = 0 OR market_id = ANY($4))\n               AND (cardinality($5::text[]) = 0 OR source = ANY($5))\n               AND ($6::timestamptz IS NULL OR confirmed_at >= $6)\n               AND ($7::timestamptz IS NULL OR confirmed_at < $7)\n               AND ($6::timestamptz IS NULL AND $7::timestamptz IS NULL\n                    OR status = 'subscribed' OR confirmed_at >= requested_at) GROUP BY status",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "status",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "subscribers",
+            "name": "status"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "n!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "TextArray",
+        "Text",
+        "TextArray",
+        "UuidArray",
+        "TextArray",
+        "Timestamptz",
+        "Timestamptz"
+      ]
+    },
+    "nullable": [
+      false,
+      null
+    ]
+  },
+  "hash": "a732994130be37b6867e566d02e7a54a3b63e7bd1bd0855eb60612996d7fd946"
+}

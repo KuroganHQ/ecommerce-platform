@@ -1142,7 +1142,17 @@ export const cs: Dictionary = {
     noneDesc:
       "Lidé se tu objeví, jakmile se v obchodě přihlásí. Objednávky hostů najdete v Objednávkách.",
     noMatch: "Nikoho jsme nenašli",
-    noMatchDesc: "Zkuste jiné jméno nebo e-mail. Hosta najdete v Objednávkách.",
+    noMatchFilters: "Zkuste jiné jméno nebo odeberte filtr. Hosta najdete v Objednávkách.",
+    filter: {
+      signedUp: "Zákazníkem od",
+      bought: "Nákupy",
+      boughtYes: "Už objednali",
+      boughtNo: "Ještě neobjednali",
+      lastOrderHint: "Hledáte ty, kdo dlouho nenakoupili? Vyplňte jen „Do“.",
+      ordersCount: "Počet objednávek",
+      newsletterYes: "Odebírají",
+      newsletterNo: "Neodebírají",
+    },
     allTheirs: {
       one: "Zobrazit {{count}} objednávku",
       few: "Zobrazit všechny {{count}} objednávky",
@@ -1163,6 +1173,18 @@ export const cs: Dictionary = {
     privacy: "Exportovat nebo vymazat osobní údaje",
     open: "Otevřít zákazníka",
     lastOn: "poslední {{date}}",
+  },
+  lists: {
+    all: "Vše",
+    views: "Pohledy na seznam",
+    filters: "Filtrovat seznam",
+    clear: "Zrušit filtry",
+    export: {
+      one: "Exportovat {{count}} řádek",
+      few: "Exportovat {{count}} řádky",
+      other: "Exportovat {{count}} řádků",
+    },
+    wholeNumber: "Zadejte celé číslo.",
   },
   savedViews: {
     save: "Uložit pohled",
@@ -2320,6 +2342,8 @@ export const cs: Dictionary = {
     too_many_views: "Máte už 20 uložených pohledů. Nejdřív některý odstraňte.",
     too_many_orders:
       "To je více než 50 000 objednávek. Vyfiltrujte je, třeba podle data objednávky, a exportujte je po částech.",
+    too_many_subscribers:
+      "To je více než 100 000 odběratelů. Vyfiltrujte seznam a exportujte ho po částech.",
     too_many_rows: "To je více než 50 000 řádků. Vyfiltrujte seznam a exportujte ho po částech.",
     export_busy: "Export se už připravuje.",
     erasure_blocked: "Některé objednávky ještě nejsou vyřízené.",
@@ -3428,6 +3452,7 @@ export const cs: Dictionary = {
         update: "Upraven segment",
         delete: "Smazán segment",
       },
+      customer: { exported: "Stažena tabulka zákazníků" },
       subscriber: {
         unsubscribe: "Odhlášen odběratel newsletteru",
         export: "Stažen seznam odběratelů",
@@ -4386,7 +4411,6 @@ export const cs: Dictionary = {
   marketing: {
     subscribers: "Odběratelé",
     subscribersDesc: "Lidé, kteří se přihlásili k vašemu newsletteru.",
-    export: "Exportovat CSV",
     searchEmail: "Hledat podle e-mailu",
     status: "Stav",
     language: "Jazyk",
@@ -4536,9 +4560,6 @@ export const cs: Dictionary = {
     cancelTitle: "Zrušit odesílání?",
     cancelDesc: "Příjemci, kterým e-mail ještě nešel, ho nedostanou. Nelze vrátit zpět.",
     cancelled: "Odesílání zrušeno",
-    allStatuses: "Všechny stavy",
-    allLanguages: "Všechny jazyky",
-    allMarkets: "Všechny trhy",
     count: {
       one: "{{count}} odběratel",
       few: "{{count}} odběratelé",
@@ -4550,6 +4571,8 @@ export const cs: Dictionary = {
     consent: "Souhlas",
     consentOn: "Potvrzeno {{date}}",
     requestedOn: "Přihlášení {{date}}",
+    sourceLabel: "Způsob přihlášení",
+    confirmedFilter: "Souhlas potvrzen",
     source_form: "V obchodě",
     source_resubscribe: "Opětovné přihlášení",
     source_import: "Import",
@@ -4578,15 +4601,6 @@ export const cs: Dictionary = {
       other: "Klikl na odkaz v kampani za posledních {{count}} dní",
     },
     checkAudience: "Zjistit počet lidí",
-    exportTitle: "Export odběratelů",
-    exportWho: {
-      one: "V souboru bude {{count}} odběratel: každý, kdo odpovídá nastavenému hledání a filtrům, v jakémkoli stavu, tedy i odhlášení.",
-      few: "V souboru budou {{count}} odběratelé: všichni, kdo odpovídají nastavenému hledání a filtrům, v jakémkoli stavu, tedy i odhlášení.",
-      other:
-        "V souboru bude {{count}} odběratelů: všichni, kdo odpovídají nastavenému hledání a filtrům, v jakémkoli stavu, tedy i odhlášení.",
-    },
-    exportWhat: "U každého: e-mail, stav, jazyk, trh a kdy, jak a s jakým textem dal souhlas.",
-    exportDownload: "Stáhnout CSV",
     consentRecord: "Záznam o souhlasu",
     signedUpAt: "Přihlášení",
     confirmedAt: "Potvrzení",

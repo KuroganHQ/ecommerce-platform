@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT id, email, status, locale, market_id, customer_id, requested_at, confirmed_at,\n                text_version, source, unsubscribed_at, created_at\n         FROM subscribers\n         WHERE ($1::text IS NULL OR status = $1) AND ($2::text IS NULL OR email LIKE $2)\n           AND ($3::text IS NULL OR locale = $3) AND ($4::uuid IS NULL OR market_id = $4)\n           AND ($5::uuid IS NULL OR id < $5)\n         ORDER BY id DESC LIMIT $6",
+  "query": "SELECT id, email, status, locale, market_id, customer_id, requested_at, confirmed_at,\n                text_version, source, unsubscribed_at, created_at FROM subscribers\n             WHERE (cardinality($1::text[]) = 0 OR status = ANY($1))\n               AND ($2::text IS NULL OR email LIKE $2)\n               AND (cardinality($3::text[]) = 0 OR left(locale, 2) = ANY($3))\n               AND (cardinality($4::uuid[]) = 0 OR market_id = ANY($4))\n               AND (cardinality($5::text[]) = 0 OR source = ANY($5))\n               AND ($6::timestamptz IS NULL OR confirmed_at >= $6)\n               AND ($7::timestamptz IS NULL OR confirmed_at < $7)\n               AND ($6::timestamptz IS NULL AND $7::timestamptz IS NULL\n                    OR status = 'subscribed' OR confirmed_at >= requested_at) AND ($8::uuid IS NULL OR id < $8) ORDER BY id DESC LIMIT $9",
   "describe": {
     "columns": [
       {
@@ -138,10 +138,13 @@
     ],
     "parameters": {
       "Left": [
+        "TextArray",
         "Text",
-        "Text",
-        "Text",
-        "Uuid",
+        "TextArray",
+        "UuidArray",
+        "TextArray",
+        "Timestamptz",
+        "Timestamptz",
         "Uuid",
         "Int8"
       ]
@@ -161,5 +164,5 @@
       false
     ]
   },
-  "hash": "40859a54185f1242ab0e35f09a6b8000f2c162173fb1b36cdad04de7ec7f5a31"
+  "hash": "46d315fd5cd5d60de571c45f0fdca5b6410547372955d22bdba5b870668a2334"
 }

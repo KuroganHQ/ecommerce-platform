@@ -1155,7 +1155,17 @@ export const en = {
     noneDesc:
       "People appear here once they sign in to your shop. Orders of guests are under Orders.",
     noMatch: "Nobody found",
-    noMatchDesc: "Try another name or email. A guest is found under Orders.",
+    noMatchFilters: "Try another name or remove a filter. A guest is found under Orders.",
+    filter: {
+      signedUp: "Customer since",
+      bought: "Purchases",
+      boughtYes: "Have ordered",
+      boughtNo: "Have never ordered",
+      lastOrderHint: "Looking for people who have not bought for a long time? Fill in only “To”.",
+      ordersCount: "Number of orders",
+      newsletterYes: "Get the newsletter",
+      newsletterNo: "Do not get it",
+    },
     allTheirs: {
       one: "Show {{count}} order",
       few: "Show all {{count}} orders",
@@ -1176,6 +1186,18 @@ export const en = {
     privacy: "Export or erase personal data",
     open: "Open customer",
     lastOn: "last {{date}}",
+  },
+  lists: {
+    all: "All",
+    views: "Views of the list",
+    filters: "Filter the list",
+    clear: "Clear filters",
+    export: {
+      one: "Export {{count}} row",
+      few: "Export {{count}} rows",
+      other: "Export {{count}} rows",
+    },
+    wholeNumber: "Enter a whole number.",
   },
   savedViews: {
     save: "Save view",
@@ -2338,6 +2360,8 @@ export const en = {
     too_many_views: "You already have 20 saved views. Delete one first.",
     too_many_orders:
       "That is more than 50,000 orders. Filter them, for example by order date, and export them in parts.",
+    too_many_subscribers:
+      "That is more than 100,000 subscribers. Filter the list and export it in parts.",
     too_many_rows: "That is more than 50,000 rows. Filter the list and export it in parts.",
     export_busy: "An export is already being prepared.",
     erasure_blocked: "Some orders are still in progress.",
@@ -3466,6 +3490,7 @@ export const en = {
         update: "Changed segment",
         delete: "Deleted a segment",
       },
+      customer: { exported: "Downloaded a table of customers" },
       subscriber: {
         unsubscribe: "Unsubscribed a person from the newsletter",
         export: "Downloaded the list of subscribers",
@@ -4418,7 +4443,6 @@ export const en = {
   marketing: {
     subscribers: "Subscribers",
     subscribersDesc: "People who signed up for your newsletter.",
-    export: "Export CSV",
     searchEmail: "Search by email",
     status: "Status",
     language: "Language",
@@ -4569,9 +4593,6 @@ export const en = {
     cancelTitle: "Cancel sending?",
     cancelDesc: "Recipients not mailed yet will not get it. This cannot be undone.",
     cancelled: "Sending cancelled",
-    allStatuses: "All statuses",
-    allLanguages: "All languages",
-    allMarkets: "All markets",
     count: {
       one: "{{count}} subscriber",
       few: "{{count}} subscribers",
@@ -4583,6 +4604,8 @@ export const en = {
     consent: "Consent",
     consentOn: "Confirmed {{date}}",
     requestedOn: "Signed up {{date}}",
+    sourceLabel: "How they signed up",
+    confirmedFilter: "Consent confirmed",
     source_form: "In the shop",
     source_resubscribe: "Signed up again",
     source_import: "Import",
@@ -4611,16 +4634,6 @@ export const en = {
       other: "Clicked a link in a campaign in the last {{count}} days",
     },
     checkAudience: "Check audience",
-    exportTitle: "Export subscribers",
-    exportWho: {
-      one: "The file will have {{count}} subscriber: everyone who matches the search and filters you have set, in any state, the unsubscribed too.",
-      few: "The file will have {{count}} subscribers: everyone who matches the search and filters you have set, in any state, the unsubscribed too.",
-      other:
-        "The file will have {{count}} subscribers: everyone who matches the search and filters you have set, in any state, the unsubscribed too.",
-    },
-    exportWhat:
-      "For each: email, state, language, market, and when, how and to which text they gave consent.",
-    exportDownload: "Download CSV",
     consentRecord: "Consent record",
     signedUpAt: "Signed up",
     confirmedAt: "Confirmed",

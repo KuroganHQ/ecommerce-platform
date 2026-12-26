@@ -1,6 +1,7 @@
 import { FilterBar } from "@platform/ui";
 import { t } from "../../i18n/index.ts";
-import type { Change, LevelFilter } from "../../lib/product-filter.ts";
+import type { Change } from "../../lib/filter-params.ts";
+import type { LevelFilter } from "../../lib/product-filter.ts";
 import { backorderField, stockField } from "./stock-fields.tsx";
 
 export function StockFilters(props: { filter: LevelFilter; onChange: Change<LevelFilter> }) {
