@@ -1,0 +1,78 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT p.id, p.legal_type AS \"legal_type!\", p.status = 'published' AS \"published!\", t.locale,\n                  t.blocks = '[]'::jsonb AS \"empty!\",\n                  t.blocks::text LIKE '%[DOPLŇTE:%' OR t.blocks::text LIKE '%[FILL IN:%' AS \"fill_in!\",\n                  p.legal_type = 'reviews'\n                      AND (t.blocks::text LIKE '%nezveřejňuje recenze%'\n                           OR t.blocks::text LIKE '%nezverejňuje recenzie%'\n                           OR t.blocks::text LIKE '%does not publish customer reviews%') AS \"no_reviews!\"\n           FROM pages p JOIN page_translations t ON t.page_id = p.id\n           WHERE p.legal_type IS NOT NULL\n           ORDER BY t.locale",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "pages",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "legal_type!",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "pages",
+            "name": "legal_type"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "published!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 3,
+        "name": "locale",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "page_translations",
+            "name": "locale"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "empty!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 5,
+        "name": "fill_in!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 6,
+        "name": "no_reviews!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      false,
+      true,
+      null,
+      false,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "f3e06e43aa3f3b0319db4ffa26624299219c6499654a3e0861a35b8bc23b8d83"
+}

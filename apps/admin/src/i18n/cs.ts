@@ -594,6 +594,24 @@ export const cs: Dictionary = {
     emptyPosts: "Zatím žádné články",
     emptyPostsDesc:
       "Napište o novinkách nebo jak vybrat správný produkt. Články také pomáhají lidem váš obchod najít.",
+    draftsTitle: "Právní stránky, které ještě nejsou v obchodě",
+    draftsFinished: "Hotové",
+    draftsUnfinished: "Nedokončené",
+    publishLegal: {
+      one: "Zveřejnit {{count}} stránku",
+      few: "Zveřejnit {{count}} stránky",
+      other: "Zveřejnit {{count}} stránek",
+    },
+    publishedLegal: {
+      one: "{{count}} stránka je v obchodě",
+      few: "{{count}} stránky jsou v obchodě",
+      other: "{{count}} stránek je v obchodě",
+    },
+    legalGaps: {
+      empty: "chybí text",
+      fill_in: "zbývá doplnit označené údaje",
+      no_reviews: "píše se v ní, že obchod nezveřejňuje recenze",
+    },
     pageCount: {
       one: "{{count}} stránka",
       few: "{{count}} stránky",

@@ -2174,6 +2174,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/v1/legal/publish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Publishes every finished legal page that is still a draft, all of them or none. */
+        post: operations["publish_legal_pages"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/admin/v1/legal/templates/install": {
         parameters: {
             query?: never;
@@ -9627,6 +9644,7 @@ export interface components {
         };
         GoLiveReport: {
             checks: components["schemas"]["GoLiveCheck"][];
+            drafts: components["schemas"]["LegalDrafts"];
             notice: string;
             ready: boolean;
         };
@@ -10321,6 +10339,12 @@ export interface components {
             text_version: string;
             withdrawal_url: string;
         };
+        /** @description Legal pages that are not published. */
+        LegalDrafts: {
+            finished: components["schemas"]["LegalPage"][];
+            /** @description One entry for each unfinished translation. */
+            unfinished: components["schemas"]["UnfinishedLegalPage"][];
+        };
         /**
          * @description The seller as it must be identified to consumers (CZ Civil Code §435, §1811/§1820;
          *     SK Act 108/2024 §3; GDPR art. 13). Fields may be saved incomplete; go-live lists the gaps.
@@ -10371,6 +10395,13 @@ export interface components {
         LegalEntityView: components["schemas"]["LegalEntity"] & {
             /** Format: date-time */
             updated_at?: string | null;
+        };
+        /** @enum {string} */
+        LegalGap: "empty" | "fill_in" | "no_reviews";
+        LegalPage: {
+            legal_type: components["schemas"]["LegalType"];
+            /** Format: uuid */
+            page_id: string;
         };
         /**
          * @description Legal page types (spec §14): each has a platform template (not legal advice).
@@ -12567,6 +12598,9 @@ export interface components {
              */
             theme: string;
         };
+        PublishedLegalPages: {
+            published: components["schemas"]["LegalPage"][];
+        };
         /** @enum {string} */
         Purpose: "identify" | "placement";
         /** @description Per-purpose choices: `None` = not asked (or not part of this choice). */
@@ -14281,6 +14315,14 @@ export interface components {
         TxSource: "connection" | "statement";
         /** @enum {string} */
         TxStatus: "matched" | "unmatched" | "partial" | "overpaid" | "dismissed";
+        UnfinishedLegalPage: {
+            gap: components["schemas"]["LegalGap"];
+            legal_type: components["schemas"]["LegalType"];
+            /** @example cs */
+            locale: string;
+            /** Format: uuid */
+            page_id: string;
+        };
         /**
          * @description Basis of the unit price shown next to the price (per kg, per l, ...).
          * @enum {string}
@@ -20210,6 +20252,36 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    publish_legal_pages: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The tenant to act in; the caller must be a member. */
+                "X-Tenant-Id": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublishedLegalPages"];
                 };
             };
             422: {

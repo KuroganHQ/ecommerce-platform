@@ -597,6 +597,24 @@ export const en = {
     emptyPosts: "No articles yet",
     emptyPostsDesc:
       "Write about news or how to choose the right product. Articles also help people find your shop.",
+    draftsTitle: "Legal pages not in the shop yet",
+    draftsFinished: "Finished",
+    draftsUnfinished: "Not finished yet",
+    publishLegal: {
+      one: "Publish {{count}} page",
+      few: "Publish {{count}} pages",
+      other: "Publish {{count}} pages",
+    },
+    publishedLegal: {
+      one: "{{count}} page is in the shop",
+      few: "{{count}} pages are in the shop",
+      other: "{{count}} pages are in the shop",
+    },
+    legalGaps: {
+      empty: "the text is missing",
+      fill_in: "some marked details are still to be filled in",
+      no_reviews: "it says that the shop publishes no reviews",
+    },
     pageCount: {
       one: "{{count}} page",
       few: "{{count}} pages",

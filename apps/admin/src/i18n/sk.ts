@@ -602,6 +602,24 @@ export const sk: Dictionary = {
     emptyPosts: "Zatiaľ žiadne články",
     emptyPostsDesc:
       "Napíšte o novinkách alebo ako vybrať správny produkt. Články tiež pomáhajú ľuďom váš obchod nájsť.",
+    draftsTitle: "Právne stránky, ktoré ešte nie sú v obchode",
+    draftsFinished: "Hotové",
+    draftsUnfinished: "Nedokončené",
+    publishLegal: {
+      one: "Zverejniť {{count}} stránku",
+      few: "Zverejniť {{count}} stránky",
+      other: "Zverejniť {{count}} stránok",
+    },
+    publishedLegal: {
+      one: "{{count}} stránka je v obchode",
+      few: "{{count}} stránky sú v obchode",
+      other: "{{count}} stránok je v obchode",
+    },
+    legalGaps: {
+      empty: "chýba text",
+      fill_in: "ešte treba doplniť označené údaje",
+      no_reviews: "píše sa v nej, že obchod nezverejňuje recenzie",
+    },
     pageCount: {
       one: "{{count}} stránka",
       few: "{{count}} stránky",
