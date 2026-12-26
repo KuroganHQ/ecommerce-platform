@@ -282,14 +282,18 @@ fn in_quotes(wish: &str) -> impl Iterator<Item = &str> {
 
 fn as_written<'a>(wish: &'a str, said: &str) -> Option<&'a str> {
     let read = |text: &str| letters(text).into_iter().map(|l| l.0).collect::<String>();
-    let quoted = in_quotes(wish)
-        .find(|text| *text == said)
-        .or_else(|| in_quotes(wish).find(|text| read(text) == read(said)));
-    if quoted.is_some() {
-        return quoted;
+    if said.is_empty() {
+        return None;
     }
-    if let Some(at) = wish.find(said) {
-        return wish.get(at..at + said.len()).filter(|s| !s.is_empty());
+    let exact = wish.find(said).and_then(|at| wish.get(at..at + said.len()));
+    if in_quotes(wish).any(|text| text == said) {
+        return exact;
+    }
+    let quoted = in_quotes(wish).find(|text| read(text) == read(said));
+    match (quoted, exact) {
+        (Some(_), Some(_)) => return None,
+        (Some(text), None) | (None, Some(text)) => return Some(text),
+        (None, None) => {}
     }
     let (all, asked) = (letters(wish), letters(said));
     let found = all
