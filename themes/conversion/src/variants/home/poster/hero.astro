@@ -5,8 +5,6 @@ import type { SectionProps } from "../../../lib/sections";
 
 const { section, firstRow } = Astro.props as SectionProps<"hero">;
 const { title, subtitle, cta, image } = section;
-const line =
-  "box-decoration-clone bg-[var(--plate-line,transparent)] px-[var(--plate-line-pad,0)] py-[var(--plate-line-gap,0)]";
 ---
 
 <section class:list={["relative", image ? "md:flex md:min-h-[min(46rem,78svh)] md:items-end" : "bg-muted py-10 md:py-20"]}>
@@ -18,12 +16,12 @@ const line =
     )
   }
   <div class:list={["relative mx-auto w-full max-w-[96rem] px-4 md:px-8", image && "-mt-14 md:mt-0 md:py-8"]}>
-    <div class="grid max-w-[var(--plate-width,36rem)] justify-items-start gap-4 rounded-lg bg-[var(--plate-ground,var(--color-card))] p-[var(--plate-pad,1.5rem)] md:p-[var(--plate-pad,2.25rem)]">
-      <div class="text-[min(2.25rem,9.5vw)] leading-[var(--plate-leading,1.12)] md:text-[length:var(--poster-title,3.25rem)]"><h1 class={`inline leading-[inherit] ${line}`}>{title}</h1></div>
-      <div class="max-w-md text-[1.0625rem] leading-relaxed text-muted-foreground"><p class={`inline ${line}`}>{subtitle}</p></div>
+    <div class="plate grid justify-items-start gap-4 rounded-lg">
+      <div class="plate-title"><h1 class="plate-line">{title}</h1></div>
+      <div class="max-w-md text-[1.0625rem] leading-relaxed text-muted-foreground"><p class="plate-line">{subtitle}</p></div>
       <div class="mt-1 flex flex-wrap items-center gap-x-6 gap-y-1">
         <a href={cta.href} class="btn btn-accent focus-on-photo h-13 px-7 text-base">{cta.label}</a>
-        {firstRow && <a href={`#${firstRow.id}`} class:list={["focus-on-photo inline-flex min-h-11 items-center font-semibold underline underline-offset-8 hover:decoration-2", line]}>{firstRow.title}</a>}
+        {firstRow && <a href={`#${firstRow.id}`} class="focus-on-photo inline-flex min-h-11 items-center font-semibold underline underline-offset-8 hover:decoration-2 plate-link">{firstRow.title}</a>}
       </div>
     </div>
   </div>

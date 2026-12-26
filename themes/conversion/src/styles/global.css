@@ -178,6 +178,32 @@
   overflow-wrap: normal;
 }
 
+@utility plate {
+  max-width: var(--plate-width, 36rem);
+  padding: var(--plate-pad, 1.5rem);
+  background: var(--plate-ground, var(--color-card));
+  & :is(.plate-line, .plate-link) {
+    padding: var(--plate-line-gap, 0) var(--plate-line-pad, 0);
+    background: var(--plate-line, transparent);
+    box-decoration-break: clone;
+  }
+  & .plate-line {
+    display: inline;
+    line-height: inherit;
+  }
+  @media (width >= 48rem) {
+    padding: var(--plate-pad, 2.25rem);
+  }
+}
+
+@utility plate-title {
+  font-size: min(2.25rem, 9.5vw);
+  line-height: var(--plate-leading, 1.12);
+  @media (width >= 48rem) {
+    font-size: var(--poster-title, 3.25rem);
+  }
+}
+
 @utility focus-on-photo {
   &:focus-visible {
     outline-color: #fff;

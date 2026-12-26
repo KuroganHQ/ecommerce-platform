@@ -140,14 +140,14 @@ export const firstPhotoSizes = (count: number) =>
  * Drops srcset candidates wider than `max` px: a card never renders wider than ~300 CSS px, so
  * 960 w files only bloat the HTML (every card repeats its srcsets).
  */
-export function capped(img: Image, max: number): Image {
+export function capped(img: Image, max: number, min = 1): Image {
   const keep = (srcset: string) =>
     srcset
       .split(",")
       .map((c) => c.trim())
       .filter((c) => {
         const w = Number(/(\d+)w$/.exec(c)?.[1] ?? 0);
-        return w > 0 && w <= max;
+        return w >= min && w <= max;
       })
       .join(", ");
   return {
