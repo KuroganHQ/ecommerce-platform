@@ -1715,7 +1715,7 @@ export const en = {
       quoted: "“{{ text }}”",
       outdatedTitle: "Version {{ number }} is out of date",
       outdated:
-        "Your shop's theme changed after we prepared it. Publishing it would undo that change. We will prepare it again from what your shop has now.",
+        "The look of your shop changed after we prepared it. Publishing it would undo that change. We will prepare it again from what your shop has now.",
       again: "Prepare again",
       leftEdits:
         "This theme does not show these changes: {{ edits }}. They come back when you go back to the previous theme.",

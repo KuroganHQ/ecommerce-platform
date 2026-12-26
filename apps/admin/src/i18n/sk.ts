@@ -1712,7 +1712,7 @@ export const sk: Dictionary = {
       quoted: "„{{ text }}“",
       outdatedTitle: "Verzia {{ number }} už nie je aktuálna",
       outdated:
-        "Odkedy sme ju pripravili, zmenila sa téma vášho obchodu. Keby ste ju zverejnili, o túto zmenu by ste prišli. Pripravíme ju znova z toho, čo máte v obchode teraz.",
+        "Odkedy sme ju pripravili, zmenil sa vzhľad vášho obchodu. Keby ste ju zverejnili, o túto zmenu by ste prišli. Pripravíme ju znova z toho, čo máte v obchode teraz.",
       again: "Pripraviť znova",
       leftEdits:
         "V tejto téme sa neukážu úpravy: {{ edits }}. Vrátia sa, keď sa vrátite k predošlej téme.",

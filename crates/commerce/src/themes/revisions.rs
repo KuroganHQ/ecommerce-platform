@@ -562,17 +562,29 @@ pub(crate) async fn ensure_validated_base(tx: &mut TenantTx, id: Uuid) -> Result
 
 pub(crate) async fn ensure_preset_current(tx: &mut TenantTx, id: Uuid) -> Result<(), Error> {
     let live = active_id(tx).await?;
-    ensure_made_from(live, &fetch(tx, id, false).await?)
+    let revision = fetch(tx, id, false).await?;
+    ensure_made_from(tx, live, &revision).await
 }
 
-fn ensure_made_from(live: Option<Uuid>, r: &Row) -> Result<(), Error> {
-    if r.change != Change::Preset.as_str() || r.published_at.is_some() || r.parent_id == live {
+async fn ensure_made_from(tx: &mut TenantTx, live: Option<Uuid>, r: &Row) -> Result<(), Error> {
+    if r.change != Change::Preset.as_str() || r.published_at.is_some() {
+        return Ok(());
+    }
+    let look_changed_since = sqlx::query_scalar!(
+        r#"SELECT EXISTS (SELECT 1 FROM theme_looks
+                          WHERE revision_id = $1 AND created_at > $2) AS "changed!""#,
+        live,
+        r.created_at
+    )
+    .fetch_one(&mut **tx)
+    .await?;
+    if r.parent_id == live && !look_changed_since {
         return Ok(());
     }
     Err(Error::Conflict {
         code: "preset_outdated",
         detail: format!(
-            "revision #{} was made from a version that is no longer live; prepare it again",
+            "the live version or its look changed after revision #{} was made; prepare it again",
             r.number
         ),
     })
@@ -657,7 +669,7 @@ pub async fn publish(tx: &mut TenantTx, actor: &str, id: Uuid) -> Result<Revisio
         });
     }
     ensure_ai_accepted(tx, &r).await?;
-    ensure_made_from(previous, &r)?;
+    ensure_made_from(tx, previous, &r).await?;
     if let Some(p) = previous {
         sqlx::query!(
             "UPDATE theme_revisions SET status = 'superseded', superseded_at = now(),

@@ -638,6 +638,28 @@ async fn a_theme_tried_before_the_live_version_changed_is_prepared_again(db: PgP
 }
 
 #[sqlx::test(migrations = "../../migrations")]
+async fn a_theme_tried_before_a_new_colour_is_prepared_again(db: PgPool) {
+    let c = setup(&db, "preset-new-colour", &source()).await;
+    change_look(&c, "colors", "buy", "#1f5140").await;
+    let tried = ok(&c, Call::post(SWITCH, json!({ "preset": "quiet" }))).await;
+    let tried = tried["id"].as_str().unwrap();
+    build(&c, tried, "a0000000000000000000000000000001").await;
+    change_look(&c, "colors", "buy", "#7a1f1f").await;
+
+    let uri = format!("/admin/v1/themes/revisions/{tried}/publish");
+    let (status, body) = as_user(&c, "boss", Call::post(&uri, json!({}))).await;
+    assert_eq!(
+        (status, body["code"].as_str()),
+        (StatusCode::CONFLICT, Some("preset_outdated")),
+        "{body}"
+    );
+
+    let again = switch(&c, "quiet", "a0000000000000000000000000000002").await;
+    let tokens = json_file(&stored(&c, &again).await, "theme.tokens.json");
+    assert_eq!(tokens["colors"]["buy"], "#7a1f1f");
+}
+
+#[sqlx::test(migrations = "../../migrations")]
 async fn a_follow_up_is_not_blamed_for_the_request_before_it(db: PgPool) {
     let c = setup(&db, "preset-chain", &source()).await;
     let (first, second, third) = (

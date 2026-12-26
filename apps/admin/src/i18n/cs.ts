@@ -1699,7 +1699,7 @@ export const cs: Dictionary = {
       quoted: "„{{ text }}“",
       outdatedTitle: "Verze {{ number }} už není aktuální",
       outdated:
-        "Od chvíle, kdy jsme ji připravili, se téma vašeho obchodu změnilo. Kdybyste ji zveřejnili, o tuto změnu byste přišli. Připravíme ji znovu z toho, co máte v obchodě teď.",
+        "Od chvíle, kdy jsme ji připravili, se vzhled vašeho obchodu změnil. Kdybyste ji zveřejnili, o tuto změnu byste přišli. Připravíme ji znovu z toho, co máte v obchodě teď.",
       again: "Připravit znovu",
       leftEdits:
         "V tomto tématu se neukážou úpravy: {{ edits }}. Vrátí se, až se vrátíte k předchozímu tématu.",

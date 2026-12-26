@@ -83,6 +83,7 @@ export default function Themes() {
   const [checksOf, setChecksOf] = createSignal<string>();
   const [preview, setPreview] = createSignal<{ id: string; number: number; url: string }>();
   const [tried, setTried] = createSignal<string>();
+  const [refused, setRefused] = createSignal<string>();
 
   const list = useThemeVersions();
   const runs = useThemeAiRuns();
@@ -154,9 +155,12 @@ export default function Themes() {
         closeLabel: t("common.close"),
       });
     },
-    onError: async (e: unknown) => {
-      setPublishing(undefined);
-      failed(e);
+    onError: async (e: unknown, id: string) => {
+      if (e instanceof ApiError && e.code === "preset_outdated") setRefused(id);
+      else {
+        setPublishing(undefined);
+        failed(e);
+      }
       await refresh();
     },
   }));
@@ -179,7 +183,7 @@ export default function Themes() {
     },
     onError: failed,
   }));
-  const outdated = () => outdatedPreset(publishing(), live());
+  const outdated = () => outdatedPreset(publishing(), live(), refused());
   createEffect(() => {
     const version = byId(tried());
     if (!version || PENDING.has(version.status)) return;

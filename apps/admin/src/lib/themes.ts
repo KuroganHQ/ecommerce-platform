@@ -148,8 +148,9 @@ export const previousVersion = (items: readonly Revision[]): Revision | undefine
 export const outdatedPreset = (
   version: Revision | undefined,
   live: Revision | undefined,
+  refused?: string,
 ): string | undefined =>
-  version?.status === "ready" && version.parent_id !== live?.id
+  version?.status === "ready" && (version.parent_id !== live?.id || version.id === refused)
     ? (version.preset ?? undefined)
     : undefined;
 

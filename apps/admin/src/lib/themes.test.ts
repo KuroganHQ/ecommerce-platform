@@ -157,6 +157,7 @@ test("a theme tried before the live version changed has to be prepared again", (
     version(2, status, { change: "preset", preset: "atelier", parent_id });
   expect(outdatedPreset(tried("ready", "v3"), live)).toBeUndefined();
   expect(outdatedPreset(tried("ready", "v1"), live)).toBe("atelier");
+  expect(outdatedPreset(tried("ready", "v3"), live, tried("ready", "v3").id)).toBe("atelier");
   expect(outdatedPreset(tried("superseded", "v1"), live)).toBeUndefined();
   expect(outdatedPreset(version(2, "ready", { parent_id: "v1" }), live)).toBeUndefined();
 });
