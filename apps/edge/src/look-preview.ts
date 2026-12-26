@@ -213,6 +213,6 @@ ${EDIT}
     if (link) stay(e, link.href);
   }, true);
   addEventListener("submit", (e) => stay(e, e.target.getAttribute("action") ?? ""), true);
-  parent.postMessage({ type: "look-preview-ready" }, admin);
+  parent.postMessage({ type: "look-preview-ready", path: location.pathname }, admin);
 })();
 `;

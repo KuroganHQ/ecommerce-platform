@@ -6,7 +6,8 @@ gates) and `ai-edit-prompts.md` (WP2 feasibility study).
 Code: `crates/platform/src/ai.rs` (`Client::converse`), `crates/commerce/src/themes/ai_edit/`
 (runs, tools, loop, fake agent, system prompt), `crates/commerce/src/themes/wish.rs` (wishes that need no edit), `crates/api/src/admin_themes.rs`
 (`/admin/v1/themes/ai-runs*`, `/revisions/{id}/diff`), worker `themes.ai_edit`,
-`apps/admin/src/components/ThemeAiEditor.tsx`, `e2e/admin/theme-ai.spec.ts`.
+`apps/admin/src/pages/ThemeChat.tsx`, `apps/admin/src/components/ThemeAiEditor.tsx` (A/B tests),
+`e2e/admin/theme-ai.spec.ts`, `e2e/admin/theme-chat.spec.ts`.
 
 ## 1. Shape
 
@@ -263,11 +264,26 @@ steps (tool, path, ok, short detail) the admin shows as progress, the diff from 
 revision's source (unified, `similar`, ≤ 1 MB), the last check report, the model's summary,
 counters and usage (`ai_usage.feature = 'theme_edit'`).
 
-The admin shows the newest built version of a run while its checks still run, and keeps the last one
-when the run fails or is stopped. The mark says passed once the version on screen has passed, else
-that checks are still running while the run goes on, else that it did not pass. Accept needs a
-finished run whose final version is the one on screen. Only a new build reloads the frame, on the
-home page: every version has its own preview host, so the admin cannot see which page was open.
+**The conversation** (`/themes/edit`, `pages/ThemeChat.tsx`). The merchant writes on the left and sees the
+shop on the right; on a phone these are two tabs. One conversation is a chain of runs plus the wishes done
+without one (§2a), in the order they were said.
+
+- The next wish continues the run the preview shows. After a change went to the shop, or in a new
+  conversation, a wish starts from the live version and can be done without an edit.
+- While AI works, four steps say what happens (`runPhase`). Steps, code, tokens and reasons are one click away.
+- The preview shows the newest built version while its checks still run, and keeps the last one when the run
+  fails or is stopped. Without one it shows the version the run started from, else today's shop. It never
+  mixes two builds: the button to publish needs the version on screen to be the final one.
+- **The page stays.** Every version has its own preview host, so the admin cannot read the address of the
+  frame. The preview script tells it the path with its `look-preview-ready` message, and the next build, and
+  today's shop in "before and after", open the same path. The admin takes a path only (`isPagePath`).
+- **One step to the shop.** "Put it in the shop" asks once, then calls accept and publish. Both keep their
+  checks. When publishing is refused, the run stays accepted and the button only publishes.
+- "Take it back" publishes the version before. An earlier wish can be shown again and continued. A discarded
+  one leaves the conversation at the wish before it.
+- A problem is one sentence and one next step (`problemOf`): try again, let AI repair it, edit the wish, or
+  see the allowance.
+- The closing message of the agent is a list of what changed, one line each.
 
 Every `run_checks` is a normal revision (`change = 'ai'`, `ai_run_id`, the prompt) so the
 gates, previews and screenshots of WP23 apply unchanged. **An AI revision that was never

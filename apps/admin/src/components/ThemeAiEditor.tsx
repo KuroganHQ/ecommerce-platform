@@ -40,7 +40,6 @@ import {
   tenantId,
   unwrap,
 } from "../lib/api.ts";
-import { designRequest, setDesignRequest } from "../lib/assistant.ts";
 import { tenantKey } from "../lib/me.ts";
 import { useThemeAiRuns } from "../lib/queries.ts";
 import {
@@ -48,7 +47,6 @@ import {
   builtVersions,
   chainSteps,
   diffLines,
-  otherDesigns,
   parseReport,
   previewMark,
   previewPages,
@@ -61,7 +59,6 @@ import {
 } from "../lib/themes.ts";
 import { ACCEPTED_TYPES, checkFile } from "../lib/upload.ts";
 import { QueryState } from "./Page.tsx";
-import { DirectAnswer, useDirectChange } from "./theme/DirectChange.tsx";
 import {
   fittingScreen,
   PreviewFrame,
@@ -83,20 +80,13 @@ export interface TestMode {
   shopChanged: boolean;
   testOf: (versionId: string) => Schemas["Experiment"] | undefined;
 }
-interface Draft {
+export interface Draft {
   prompt: string;
   pictures: Picture[];
 }
 
 const MAX_PICTURES = 3;
 export const emptyDraft = (prompt = ""): Draft => ({ prompt, pictures: [] });
-const DAY_MS = 86_400_000;
-
-const unsettled = (r: Run) =>
-  RUN_ACTIVE.has(r.status) ||
-  r.status === "succeeded" ||
-  ((r.status === "failed" || r.status === "unchanged") &&
-    Date.now() - Date.parse(r.updated_at) < DAY_MS);
 
 function usePresence() {
   let open = true;
@@ -169,8 +159,112 @@ export function VersionChanges(props: { id: string }) {
   );
 }
 
-const startRun = (body: NewRun) =>
+export const startRun = (body: NewRun) =>
   unwrap(api.POST("/admin/v1/themes/ai-runs", { params: { header: tenantHeader() }, body }));
+
+export function Pictures(props: {
+  pictures: readonly Picture[];
+  setPictures: (change: (all: Picture[]) => Picture[]) => void;
+  off: boolean;
+  onUploading: (uploading: boolean) => void;
+  /** In a chat: only the button and the names. */
+  compact?: boolean;
+}) {
+  const fileId = createUniqueId();
+  const picker = () => document.getElementById(fileId);
+  let list: HTMLUListElement | undefined;
+  const [refused, setRefused] = createSignal<string>();
+  const upload = createMutation(() => ({
+    mutationFn: async (file: File) => {
+      const { id } = await unwrap(
+        api.POST("/admin/v1/themes/ai-pictures", {
+          params: { header: tenantHeader() },
+          body: [],
+          bodySerializer: () => file,
+          headers: { "Content-Type": "application/octet-stream" },
+        }),
+      );
+      return { id, name: file.name };
+    },
+    onMutate: () => props.onUploading(true),
+    onSuccess: (p: Picture) => {
+      const waiting = document.activeElement === picker();
+      props.setPictures((all) => [...all, p]);
+      if (waiting) (picker() ?? list)?.focus();
+    },
+    onError: (e: unknown) => setRefused(errorMessage(e)),
+    onSettled: () => props.onUploading(false),
+  }));
+  const add = (file: File | undefined) => {
+    setRefused(undefined);
+    if (!file || upload.isPending) return;
+    const check = checkFile(file);
+    if (check === "ok") upload.mutate(file);
+    else setRefused(t(`errors.${check}`));
+  };
+  const hint = () => (props.compact ? undefined : t("themes.ai.picturesHint"));
+  return (
+    <>
+      <FormGroup
+        for={fileId}
+        label={t("themes.ai.pictures")}
+        hideLabel={props.compact}
+        description={hint()}
+      >
+        <div class="flex flex-col gap-2">
+          <Show when={props.pictures.length}>
+            <ul
+              tabIndex={-1}
+              ref={(el) => {
+                list = el;
+              }}
+              class="flex flex-col gap-1 rounded-sm text-sm"
+            >
+              <For each={props.pictures}>
+                {(p) => (
+                  <li class="flex items-center gap-2">
+                    <span class="min-w-0 truncate">{p.name}</span>
+                    <Button
+                      category="tertiary"
+                      size="small"
+                      iconOnly
+                      icon="close"
+                      aria-label={t("themes.ai.removePicture", { name: p.name })}
+                      disabled={props.off}
+                      onClick={() => {
+                        props.setPictures((all) => all.filter((o) => o.id !== p.id));
+                        picker()?.focus();
+                      }}
+                    />
+                  </li>
+                )}
+              </For>
+            </ul>
+          </Show>
+          <Show when={props.pictures.length < MAX_PICTURES}>
+            <FileInput
+              id={fileId}
+              aria-describedby={describedBy(fileId, { description: hint() })}
+              accept={ACCEPTED_TYPES.join(",")}
+              chooseLabel={t("themes.ai.addPicture")}
+              emptyLabel={upload.isPending ? t("themes.ai.uploading") : ""}
+              disabled={props.off}
+              aria-disabled={upload.isPending}
+              onClick={(e) => {
+                if (upload.isPending) e.preventDefault();
+              }}
+              onChange={add}
+              reset
+            />
+          </Show>
+        </div>
+      </FormGroup>
+      <Show when={refused()}>
+        <Alert tone="error">{refused()}</Alert>
+      </Show>
+    </>
+  );
+}
 
 export function RequestForm(props: {
   children?: JSX.Element;
@@ -184,35 +278,28 @@ export function RequestForm(props: {
   busy: boolean;
   locked?: boolean;
   onStarted: (run: Run) => void;
-  answer?: (wish: string) => Promise<boolean>;
   ref?: (el: HTMLFormElement) => void;
 }) {
-  const fileId = createUniqueId();
-  const picker = () => document.getElementById(fileId);
-  let list: HTMLUListElement | undefined;
   const pictures = () => props.draft.pictures;
-  const setPictures = (change: (all: Picture[]) => Picture[]) =>
-    props.setDraft((d) => ({ ...d, pictures: change(d.pictures) }));
+  const [uploading, setUploading] = createSignal(false);
   const [error, setError] = createSignal<unknown>();
-  const [refused, setRefused] = createSignal<string>();
   const qc = useQueryClient();
   const presence = usePresence();
   const start = createMutation(() => ({
     mutationFn: async () => {
       const prompt = props.draft.prompt.trim();
       const sent = pictures();
-      if (!sent.length && (await props.answer?.(prompt))) return undefined;
       return startRun({ prompt, pictures: sent.length ? sent : undefined, ...props.origin });
     },
     onMutate: () => {
       setError(undefined);
       return { here: presence(), runs: tenantKey("theme-ai-runs") };
     },
-    onSuccess: (r: Run | undefined, _: unknown, { here, runs }) => {
+    onSuccess: (r: Run, _: unknown, { here, runs }) => {
       void qc.invalidateQueries({ queryKey: runs });
       if (!here()) return;
       props.setDraft(emptyDraft());
-      if (r) props.onStarted(r);
+      props.onStarted(r);
     },
     onError: (e: unknown) => {
       setError(e);
@@ -220,38 +307,12 @@ export function RequestForm(props: {
     },
   }));
   const off = () => start.isPending || props.locked;
-  const upload = createMutation(() => ({
-    mutationFn: async (file: File) => {
-      const { id } = await unwrap(
-        api.POST("/admin/v1/themes/ai-pictures", {
-          params: { header: tenantHeader() },
-          body: [],
-          bodySerializer: () => file,
-          headers: { "Content-Type": "application/octet-stream" },
-        }),
-      );
-      return { id, name: file.name };
-    },
-    onSuccess: (p: Picture) => {
-      const waiting = document.activeElement === picker();
-      setPictures((all) => [...all, p]);
-      if (waiting) (picker() ?? list)?.focus();
-    },
-    onError: (e: unknown) => setRefused(errorMessage(e)),
-  }));
-  const add = (file: File | undefined) => {
-    setRefused(undefined);
-    if (!file || upload.isPending) return;
-    const check = checkFile(file);
-    if (check === "ok") upload.mutate(file);
-    else setRefused(t(`errors.${check}`));
-  };
   const quotaExceeded = () => {
     const e = error();
     return e instanceof ApiError && e.code === "ai_quota_exceeded";
   };
   const ready = () =>
-    Boolean(props.draft.prompt.trim()) && !props.busy && !props.locked && !upload.isPending;
+    Boolean(props.draft.prompt.trim()) && !props.busy && !props.locked && !uploading();
   return (
     <form
       class="flex flex-col gap-4"
@@ -274,62 +335,12 @@ export function RequestForm(props: {
         onChange={(prompt) => props.setDraft((d) => ({ ...d, prompt }))}
         disabled={off()}
       />
-      <FormGroup
-        for={fileId}
-        label={t("themes.ai.pictures")}
-        description={t("themes.ai.picturesHint")}
-      >
-        <div class="flex flex-col gap-2">
-          <Show when={pictures().length}>
-            <ul
-              tabIndex={-1}
-              ref={(el) => {
-                list = el;
-              }}
-              class="flex flex-col gap-1 rounded-sm text-sm"
-            >
-              <For each={pictures()}>
-                {(p) => (
-                  <li class="flex items-center gap-2">
-                    <span class="min-w-0 truncate">{p.name}</span>
-                    <Button
-                      category="tertiary"
-                      size="small"
-                      iconOnly
-                      icon="close"
-                      aria-label={t("themes.ai.removePicture", { name: p.name })}
-                      disabled={off()}
-                      onClick={() => {
-                        setPictures((all) => all.filter((o) => o.id !== p.id));
-                        picker()?.focus();
-                      }}
-                    />
-                  </li>
-                )}
-              </For>
-            </ul>
-          </Show>
-          <Show when={pictures().length < MAX_PICTURES}>
-            <FileInput
-              id={fileId}
-              aria-describedby={describedBy(fileId, { description: t("themes.ai.picturesHint") })}
-              accept={ACCEPTED_TYPES.join(",")}
-              chooseLabel={t("themes.ai.addPicture")}
-              emptyLabel={upload.isPending ? t("themes.ai.uploading") : ""}
-              disabled={off()}
-              aria-disabled={upload.isPending}
-              onClick={(e) => {
-                if (upload.isPending) e.preventDefault();
-              }}
-              onChange={add}
-              reset
-            />
-          </Show>
-        </div>
-      </FormGroup>
-      <Show when={refused()}>
-        <Alert tone="error">{refused()}</Alert>
-      </Show>
+      <Pictures
+        pictures={pictures()}
+        setPictures={(change) => props.setDraft((d) => ({ ...d, pictures: change(d.pictures) }))}
+        off={Boolean(off())}
+        onUploading={setUploading}
+      />
       <Show when={error()}>
         <Alert tone="error">
           <Show when={quotaExceeded()} fallback={errorMessage(error())}>
@@ -401,55 +412,25 @@ function RunRow(props: {
 export function ThemeAiEditor(props: {
   canEdit: boolean;
   versions: readonly Version[];
-  publish?: (id: string) => (() => void) | undefined;
-  initialPrompt?: string;
-  insightId?: string;
-  onStarted?: () => void;
-  test?: TestMode;
+  test: TestMode;
 }) {
   const qc = useQueryClient();
   const presence = usePresence();
   const preparation = submission();
   const navigate = useNavigate();
-  const direct = useDirectChange();
-  const [already, setAlready] = createSignal(false);
-  const initialPrompt = props.initialPrompt ?? "";
-  const [draft, setDraft] = createSignal(emptyDraft(initialPrompt));
   const [next, setNext] = createSignal(emptyDraft());
-  const [insightId, setInsightId] = createSignal(props.insightId);
   const [selected, setSelected] = createSignal<string>();
   const [error, setError] = createSignal<unknown>();
-  let form: HTMLFormElement | undefined;
-  const focusPrompt = () =>
-    requestAnimationFrame(() => {
-      const prompt = form?.querySelector("textarea");
-      prompt?.focus();
-      prompt?.setSelectionRange(prompt.value.length, prompt.value.length);
-    });
-  createEffect(() => {
-    const handedOver = designRequest();
-    if (!handedOver) return;
-    setDesignRequest(undefined);
-    setDraft((d) => ({ ...d, prompt: handedOver }));
-    setInsightId(undefined);
-    focusPrompt();
-  });
 
   const runs = useThemeAiRuns();
   const all = () => runs.data?.items ?? [];
-  const items = createMemo(() =>
-    all().filter((r) => (props.test ? r.chain_id === props.test.chain : !r.test_goal)),
-  );
+  const items = createMemo(() => all().filter((r) => r.chain_id === props.test.chain));
   const newest = () =>
-    props.test
-      ? (items().find((r) => r.id === props.test?.run) ??
-        items().find((r) => r.status !== "discarded") ??
-        items()[0])
-      : items().slice(0, 1).find(unsettled);
+    items().find((r) => r.id === props.test.run) ??
+    items().find((r) => r.status !== "discarded") ??
+    items()[0];
   const current = () => selected() ?? newest()?.id;
-  const chain = () => items().find((r) => r.id === current())?.chain_id;
-  const steps = createMemo(() => chainSteps(items(), chain()));
-  const earlier = () => otherDesigns(items(), chain());
+  const steps = createMemo(() => chainSteps(items(), props.test.chain));
   let stepsHeading: HTMLHeadingElement | undefined;
   const detail = createQuery(() => ({
     queryKey: tenantKey("theme-ai-run", current()),
@@ -483,28 +464,11 @@ export function ThemeAiEditor(props: {
     await refresh();
     setSelected(r.id);
   };
-  const answer = async (prompt: string) => {
-    setAlready(false);
-    const said = await direct.ask(prompt);
-    setAlready(said === "no_change");
-    return said !== "needs_edit";
-  };
-  const full = createMutation(() => ({
-    mutationFn: () => startRun({ prompt: direct.wish() }),
-    onMutate: () => setError(undefined),
-    onSuccess: (r: Run) => {
-      direct.drop();
-      return show(r);
-    },
-    onError: (e: unknown) => setError(e),
-  }));
   const act = createMutation(() => ({
-    mutationFn: (v: { id: string; action: "cancel" | "accept" | "discard" }) => {
+    mutationFn: (v: { id: string; action: "cancel" | "discard" }) => {
       const opts = { params: { header: tenantHeader(), path: { id: v.id } } };
       if (v.action === "cancel")
         return unwrap(api.POST("/admin/v1/themes/ai-runs/{id}/cancel", opts));
-      if (v.action === "accept")
-        return unwrap(api.POST("/admin/v1/themes/ai-runs/{id}/accept", opts));
       return unwrap(api.POST("/admin/v1/themes/ai-runs/{id}/discard", opts));
     },
     onMutate: (v) => {
@@ -529,15 +493,6 @@ export function ThemeAiEditor(props: {
     },
     onError: (e: unknown) => setError(e),
   }));
-  const testInsight = (insight: string, revision_id: string) =>
-    test.mutate(() =>
-      unwrap(
-        api.POST("/admin/v1/insights/{id}/experiments", {
-          params: { header: tenantHeader(), path: { id: insight } },
-          body: { revision_id },
-        }),
-      ),
-    );
   const prepare = (run: Run) => {
     const body: Schemas["NewExperiment"] = {
       name: `${(run.test_goal ?? "other").replaceAll("_", "-")}-r${run.revision_number}`,
@@ -554,62 +509,16 @@ export function ThemeAiEditor(props: {
       labelledBy="ai-edit-h"
       title={
         <span class="flex flex-wrap items-center gap-2">
-          {t(props.test ? "experiments.compare.card" : "themes.ai.title")}
+          {t("experiments.compare.card")}
           <Show when={runs.data?.provider === "fake"}>
             <Badge tone="info">{t("ai.demo")}</Badge>
           </Show>
         </span>
       }
-      description={t(props.test ? "experiments.compare.hint" : "themes.ai.hint")}
+      description={t("experiments.compare.hint")}
     >
       <div class="flex flex-col gap-4">
         <Show when={props.canEdit && elsewhere()}>{(run) => <WorkingNote run={run()} />}</Show>
-        <Show when={!props.test && props.canEdit && runs.data?.provider !== "disabled"}>
-          <RequestForm
-            main
-            label={t("themes.ai.prompt")}
-            hint={t(busy() && !elsewhere() ? "themes.ai.waitForRun" : "themes.ai.promptHint")}
-            submit={t("themes.ai.start")}
-            draft={draft()}
-            setDraft={setDraft}
-            origin={{ insight_id: insightId() }}
-            busy={busy()}
-            answer={insightId() ? undefined : answer}
-            onStarted={(r) => {
-              setInsightId(undefined);
-              props.onStarted?.();
-              void show(r);
-            }}
-            ref={(el) => {
-              form = el;
-              if (initialPrompt) focusPrompt();
-            }}
-          />
-        </Show>
-        <Show when={already()}>
-          <Alert live>{t("themes.direct.noChange")}</Alert>
-        </Show>
-        <Show when={direct.change()}>
-          {(change) => (
-            <section
-              aria-labelledby="direct-h"
-              class="grid gap-4 rounded-md border border-border p-4 @4xl:grid-cols-[minmax(0,2fr)_minmax(0,5fr)] @4xl:gap-6"
-            >
-              <div class="flex min-w-0 flex-col gap-3">
-                <h3 id="direct-h" class="text-base font-semibold text-heading">
-                  {t("themes.direct.title")}
-                </h3>
-                <DirectAnswer
-                  direct={direct}
-                  change={change()}
-                  starting={full.isPending}
-                  onFull={busy() ? undefined : full.mutate}
-                />
-              </div>
-              <PreviewFrame title={t("homePage.preview")} {...direct.preview()} />
-            </section>
-          )}
-        </Show>
         <Show when={error()}>
           <Alert tone="error">{errorMessage(error())}</Alert>
         </Show>
@@ -658,9 +567,7 @@ export function ThemeAiEditor(props: {
                   onAction={(action) => act.mutate({ id: d().run.id, action })}
                   steps={steps()}
                   versions={props.versions}
-                  publish={props.publish}
                   testing={test.isPending}
-                  onTest={testInsight}
                   test={props.test}
                   onPrepare={() => prepare(d().run)}
                   canContinue={props.canEdit && runs.data?.provider !== "disabled" && !busy()}
@@ -674,15 +581,6 @@ export function ThemeAiEditor(props: {
             </Show>
           </div>
         </Show>
-        <Show when={!props.test && earlier().length}>
-          <Collapse summary={t("themes.ai.earlier", { count: earlier().length })}>
-            <ul class="-ml-5 divide-y divide-border rounded-md border border-border">
-              <For each={earlier()}>
-                {(r) => <RunRow run={r} onSelect={() => setSelected(r.id)} />}
-              </For>
-            </ul>
-          </Collapse>
-        </Show>
       </div>
     </Card>
   );
@@ -693,7 +591,7 @@ export function WorkingNote(props: { run: Run }) {
     <Alert tone="info">
       {t("themes.ai.waitForRun")}{" "}
       <A
-        href={props.run.test_goal ? `/experiments/new/${props.run.chain_id}` : "/themes"}
+        href={props.run.test_goal ? `/experiments/new/${props.run.chain_id}` : "/themes/edit"}
         class={linkClass}
       >
         {t("experiments.goal.seeRun")}
@@ -706,13 +604,11 @@ function RunView(props: {
   detail: Schemas["AiThemeRunDetail"];
   canEdit: boolean;
   pending: boolean;
-  onAction: (a: "cancel" | "accept" | "discard") => void;
+  onAction: (a: "cancel" | "discard") => void;
   steps: ReturnType<typeof chainSteps<Run>>;
   versions: readonly Version[];
-  publish?: (id: string) => (() => void) | undefined;
   testing: boolean;
-  onTest: (insightId: string, versionId: string) => void;
-  test: TestMode | undefined;
+  test: TestMode;
   onPrepare: () => void;
   canContinue: boolean;
   next: Draft;
@@ -754,12 +650,10 @@ function RunView(props: {
       previewMark(version.status, run().status) === "passed"
     );
   };
-  const usedIn = () => props.test?.testOf(run().revision_id ?? "");
-  const waits = () =>
-    !usedIn() &&
-    (run().status === "succeeded" || (Boolean(props.test) && run().status === "accepted"));
+  const usedIn = () => props.test.testOf(run().revision_id ?? "");
+  const waits = () => !usedIn() && ["succeeded", "accepted"].includes(run().status);
   const beside = () => {
-    const live = props.test?.live;
+    const { live } = props.test;
     const variant = shown();
     return live && variant ? { live, variant } : undefined;
   };
@@ -791,13 +685,7 @@ function RunView(props: {
           {t(`themes.ai.statuses.${run().status as "queued"}`)}
         </Badge>
       </h3>
-      <div
-        class="grid gap-4"
-        classList={{
-          "@4xl:grid-cols-[minmax(0,2fr)_minmax(0,5fr)] @4xl:gap-6":
-            !props.test && Boolean(shown()),
-        }}
-      >
+      <div class="grid gap-4">
         <div class="flex min-w-0 flex-col gap-4">
           <div class="text-sm">
             <p role="status" class="flex items-start gap-2" classList={{ "sr-only": !active() }}>
@@ -885,46 +773,11 @@ function RunView(props: {
               </Alert>
             )}
           </Show>
-          <Show when={!props.test && run().status === "accepted" && version()}>
-            {(v) => (
-              <Alert
-                live
-                tone="success"
-                actions={
-                  <>
-                    <Show when={props.canEdit && run().insight_id}>
-                      {(insight) => (
-                        <Button
-                          loading={props.testing}
-                          onClick={() => props.onTest(insight(), v().id)}
-                        >
-                          {t("themes.ai.testIt")}
-                        </Button>
-                      )}
-                    </Show>
-                    <Show when={props.publish?.(v().id)}>
-                      {(publish) => (
-                        <Button variant="confirm" onClick={() => publish()()}>
-                          {t("themes.publish")}
-                        </Button>
-                      )}
-                    </Show>
-                  </>
-                }
-              >
-                {t("themes.ai.accepted", { number: v().number })}
-              </Alert>
-            )}
-          </Show>
           <Show when={run().status === "cancelled"}>
-            <p class="text-sm text-muted-foreground">
-              {t(props.test ? "experiments.compare.stopped" : "themes.ai.stopped")}
-            </p>
+            <p class="text-sm text-muted-foreground">{t("experiments.compare.stopped")}</p>
           </Show>
           <Show when={run().status === "discarded"}>
-            <p class="text-sm text-muted-foreground">
-              {t(props.test ? "experiments.compare.discarded" : "themes.ai.discarded")}
-            </p>
+            <p class="text-sm text-muted-foreground">{t("experiments.compare.discarded")}</p>
           </Show>
           <Show when={props.canEdit && active() && !run().cancel_requested}>
             <div>
@@ -933,24 +786,24 @@ function RunView(props: {
               </Button>
             </div>
           </Show>
-          <Show when={props.test?.shopChanged && (waits() || usedIn()?.status === "draft")}>
+          <Show when={props.test.shopChanged && (waits() || usedIn()?.status === "draft")}>
             <Alert tone="warning">{t("experiments.compare.changed")}</Alert>
           </Show>
           <Show when={props.canEdit && waits()}>
             <div class="flex flex-col gap-3 border-t border-border pt-4">
               <p class="text-sm text-muted-foreground">
-                {t(props.test ? "experiments.compare.useHint" : "themes.ai.acceptHint")}
+                {t("experiments.compare.useHint")}
                 <Show when={run().continues_run_id}> {t("themes.ai.acceptChain")}</Show>
               </p>
               <div class="flex flex-wrap gap-2">
                 <Show when={acceptable()}>
                   <Button
                     variant="confirm"
-                    loading={props.test ? props.testing : props.pending}
+                    loading={props.testing}
                     disabled={props.pending}
-                    onClick={() => (props.test ? props.onPrepare() : props.onAction("accept"))}
+                    onClick={props.onPrepare}
                   >
-                    {t(props.test ? "experiments.compare.use" : "themes.ai.accept")}
+                    {t("experiments.compare.use")}
                   </Button>
                 </Show>
                 <Show when={run().status === "succeeded"}>
@@ -965,20 +818,9 @@ function RunView(props: {
               </div>
             </div>
           </Show>
-          <Show when={!props.test}>{followUp()}</Show>
         </div>
         <Show when={link.isError}>
           <Alert tone="error">{errorMessage(link.error)}</Alert>
-        </Show>
-        <Show when={!props.test && shown()}>
-          {(s) => (
-            <RunPreview
-              number={s().version.number}
-              url={s().url}
-              mark={previewMark(s().version.status, run().status)}
-              step={borrowed()?.number}
-            />
-          )}
         </Show>
         <Show when={beside()}>
           {(b) => (
@@ -992,54 +834,60 @@ function RunView(props: {
             />
           )}
         </Show>
-        <Show when={props.test}>{followUp()}</Show>
+        {followUp()}
       </div>
-      <Collapse summary={t("themes.ai.details")}>
-        <div class="-ml-5 flex flex-col gap-4">
-          <div>
-            <h4 class="mb-2 text-sm font-semibold text-heading">{t("themes.ai.steps")}</h4>
-            <Show
-              when={props.detail.steps.length}
-              fallback={<p class="text-sm text-muted-foreground">{t("themes.ai.noSteps")}</p>}
-            >
-              <ol class="flex flex-col gap-1.5 text-sm">
-                <For each={props.detail.steps}>
-                  {(s) => (
-                    <li class="flex flex-wrap items-baseline gap-2">
-                      <Badge tone={s.ok ? "neutral" : "error"}>
-                        {t(`themes.ai.tools.${s.tool as "read_file"}`)}
-                      </Badge>
-                      <Show when={s.path}>
-                        <code class="font-mono text-xs break-all">{s.path}</code>
-                      </Show>
-                      <Show when={!s.ok || s.tool === "run_checks"}>
-                        <span
-                          class="text-xs break-all"
-                          classList={{ "text-error-700": !s.ok, "text-muted-foreground": s.ok }}
-                        >
-                          {s.detail}
-                        </span>
-                      </Show>
-                    </li>
-                  )}
-                </For>
-              </ol>
-            </Show>
-          </div>
-          <Show when={props.detail.diff}>
-            {(diff) => (
-              <div>
-                <h4 class="mb-2 text-sm font-semibold text-heading">{t("themes.ai.diff")}</h4>
-                <DiffView diff={diff()} label={t("themes.ai.diff")} />
-              </div>
-            )}
-          </Show>
-          <p class="figures text-xs text-muted-foreground">
-            {t("themes.ai.usage", { tokens: formatNumber(run().tokens, locale()) })}
-          </p>
-        </div>
-      </Collapse>
+      <RunDetails detail={props.detail} />
     </article>
+  );
+}
+
+export function RunDetails(props: { detail: Schemas["AiThemeRunDetail"] }) {
+  return (
+    <Collapse summary={t("themes.ai.details")}>
+      <div class="-ml-5 flex flex-col gap-4">
+        <div>
+          <h4 class="mb-2 text-sm font-semibold text-heading">{t("themes.ai.steps")}</h4>
+          <Show
+            when={props.detail.steps.length}
+            fallback={<p class="text-sm text-muted-foreground">{t("themes.ai.noSteps")}</p>}
+          >
+            <ol class="flex flex-col gap-1.5 text-sm">
+              <For each={props.detail.steps}>
+                {(s) => (
+                  <li class="flex flex-wrap items-baseline gap-2">
+                    <Badge tone={s.ok ? "neutral" : "error"}>
+                      {t(`themes.ai.tools.${s.tool as "read_file"}`)}
+                    </Badge>
+                    <Show when={s.path}>
+                      <code class="font-mono text-xs break-all">{s.path}</code>
+                    </Show>
+                    <Show when={!s.ok || s.tool === "run_checks"}>
+                      <span
+                        class="text-xs break-all"
+                        classList={{ "text-error-700": !s.ok, "text-muted-foreground": s.ok }}
+                      >
+                        {s.detail}
+                      </span>
+                    </Show>
+                  </li>
+                )}
+              </For>
+            </ol>
+          </Show>
+        </div>
+        <Show when={props.detail.diff}>
+          {(diff) => (
+            <div>
+              <h4 class="mb-2 text-sm font-semibold text-heading">{t("themes.ai.diff")}</h4>
+              <DiffView diff={diff()} label={t("themes.ai.diff")} />
+            </div>
+          )}
+        </Show>
+        <p class="figures text-xs text-muted-foreground">
+          {t("themes.ai.usage", { tokens: formatNumber(props.detail.run.tokens, locale()) })}
+        </p>
+      </div>
+    </Collapse>
   );
 }
 

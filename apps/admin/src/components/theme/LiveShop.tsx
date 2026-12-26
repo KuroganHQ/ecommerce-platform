@@ -40,6 +40,7 @@ export function LiveShop(props: {
   version: Version;
   address: string | null | undefined;
   other?: JSX.Element;
+  actions?: JSX.Element;
 }) {
   const view = createQuery(() =>
     previewLinkQuery(props.version.artifact_id ? props.version.id : undefined),
@@ -54,36 +55,39 @@ export function LiveShop(props: {
         <Show when={!view.isError}>
           <ShopPicture url={view.data?.url} />
         </Show>
-        <dl class="flex flex-col gap-3 text-sm [&_dd]:text-heading [&_dt]:text-muted-foreground">
-          <div>
-            <dt>{t("themes.address")}</dt>
-            <dd class="break-words">
-              <Show when={address()} fallback={t("themes.noAddress")}>
-                {(url) => (
-                  <a href={url()} target="_blank" rel="noopener noreferrer" class={linkClass}>
-                    {new URL(url()).host}
-                  </a>
-                )}
-              </Show>
-            </dd>
-          </div>
-          <div>
-            <dt>{t("themes.since")}</dt>
-            <dd class="figures">
-              {formatDateTime(props.version.published_at ?? props.version.created_at)}
-            </dd>
-          </div>
-          <div>
-            <dt>{t("themes.lastChange")}</dt>
-            <dd>
-              {t(`themes.changes.${props.version.change as "fork"}`)}
-              <span class="block text-xs text-muted-foreground">
-                {t("themes.version", { number: props.version.number })}
-              </span>
-            </dd>
-          </div>
-          {props.other}
-        </dl>
+        <div class="flex flex-col gap-5">
+          <div class="flex flex-wrap gap-2 empty:hidden @4xl:flex-col">{props.actions}</div>
+          <dl class="flex flex-col gap-3 text-sm [&_dd]:text-heading [&_dt]:text-muted-foreground">
+            <div>
+              <dt>{t("themes.address")}</dt>
+              <dd class="break-words">
+                <Show when={address()} fallback={t("themes.noAddress")}>
+                  {(url) => (
+                    <a href={url()} target="_blank" rel="noopener noreferrer" class={linkClass}>
+                      {new URL(url()).host}
+                    </a>
+                  )}
+                </Show>
+              </dd>
+            </div>
+            <div>
+              <dt>{t("themes.since")}</dt>
+              <dd class="figures">
+                {formatDateTime(props.version.published_at ?? props.version.created_at)}
+              </dd>
+            </div>
+            <div>
+              <dt>{t("themes.lastChange")}</dt>
+              <dd>
+                {t(`themes.changes.${props.version.change as "fork"}`)}
+                <span class="block text-xs text-muted-foreground">
+                  {t("themes.version", { number: props.version.number })}
+                </span>
+              </dd>
+            </div>
+            {props.other}
+          </dl>
+        </div>
       </div>
     </Card>
   );
