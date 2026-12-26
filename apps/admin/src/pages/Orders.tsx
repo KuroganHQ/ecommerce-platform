@@ -298,7 +298,7 @@ function OrderTable(props: {
                     </div>
                   </div>
                 </td>
-                <td class={`${tdClass} ${wide}`}>{name()}</td>
+                <td class={`${tdClass} ${wide} @min-[66rem]:min-w-48`}>{name()}</td>
                 <td class={`${tdClass} ${wide}`}>
                   <Goods order={order} />
                 </td>
