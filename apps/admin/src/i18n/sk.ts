@@ -755,11 +755,15 @@ export const sk: Dictionary = {
     description: "Popis",
     nameHint: "Vyplňte názov aspoň v jednom jazyku.",
     freeHint: "Prázdne pole znamená bez dopravy zadarmo.",
+    deliveryFrom: "Doručenie od (pracovné dni)",
+    deliveryTo: "Doručenie do (pracovné dni)",
+    deliveryHint:
+      "Od objednávky po odovzdanie zákazníkovi, aj s vaším balením. Zákazník uvidí dátumy v pokladni. Víkendy sa preskočia, sviatky nie, preto pred nimi dni pridajte. Prázdne polia nesľubujú nič.",
     tierHint: "Ťažšie zásielky než posledný limit tento spôsob nemôžu použiť.",
     addTier: "Pridať hmotnosť",
     upTo: "Do {{weight}}",
     invalid:
-      "Zadajte názov aspoň v jednom jazyku a ceny 0 alebo vyššie. Hmotnosti musia rásť a poradie musí byť celé číslo.",
+      "Zadajte názov aspoň v jednom jazyku a ceny 0 alebo vyššie. Hmotnosti musia rásť a poradie musí byť celé číslo. Dni doručenia vyplňte obe, 0 až 60, od menšieho.",
     deleteTitle: "Vymazať „{{name}}“?",
     deleteDesc: "Tento spôsob dopravy sa už nebude ponúkať v pokladni.",
     lead: "Z čoho si zákazníci vyberajú v pokladni a koľko to stojí, zvlášť pre každý trh.",

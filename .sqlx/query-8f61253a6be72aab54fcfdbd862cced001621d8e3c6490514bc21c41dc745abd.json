@@ -1,0 +1,58 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT day AS \"day?\", currency AS \"currency!\", sum(net)::bigint AS \"revenue_minor!\",\n                  sum(orders)::bigint AS \"orders!\", (sum(net) / sum(orders))::bigint AS \"aov_minor!\"\n           FROM (SELECT (placed_at AT TIME ZONE 'UTC')::date AS day, currency, sum(net) AS net,\n                        count(*) AS orders\n                 FROM (SELECT o.currency, o.market_id, o.placed_at, o.status,\n                              CASE WHEN o.payment_status = 'refunded' THEN 0 ELSE\n                              o.total_minor - coalesce((SELECT sum(r.amount_minor) FROM refunds r\n                                  WHERE r.order_id = o.id\n                                    AND (r.attempt_id = o.paid_attempt_id OR r.attempt_id IN (\n                                        SELECT e.paid_attempt_id FROM order_edits e\n                                        WHERE e.order_id = o.id))\n                                    AND r.edit_id IS NULL AND r.status = 'succeeded'), 0) END AS net\n                       FROM orders o) orders\n                 WHERE placed_at >= $1 AND placed_at < $2 AND status <> 'cancelled'\n                   AND ($3::uuid IS NULL OR market_id = $3)\n                 GROUP BY 1, 2) days\n           GROUP BY GROUPING SETS ((currency), (day, currency)) ORDER BY day, currency",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "day?",
+        "type_info": "Date",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "currency!",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "orders",
+            "name": "currency"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "revenue_minor!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 3,
+        "name": "orders!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 4,
+        "name": "aov_minor!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Timestamptz",
+        "Timestamptz",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null,
+      false,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "8f61253a6be72aab54fcfdbd862cced001621d8e3c6490514bc21c41dc745abd"
+}

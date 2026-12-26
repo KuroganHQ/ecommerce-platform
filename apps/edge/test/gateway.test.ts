@@ -963,6 +963,7 @@ describe("checkout, order page and fake gateway (WP10)", () => {
     const put = (path: string, headers: Record<string, string> = json) =>
       get(`${checkout}${path}`, { ...headers, cookie }, { method: "PUT", body: "{}" });
     expect((await put("/_p/checkout/contact")).status).toBe(200);
+    expect((await put("/_p/checkout/coupon")).status).toBe(200);
     expect((await put("/_p/checkout/handoff")).status).toBe(404);
     expect((await put("/_p/checkout/../account/me")).status).toBe(404);
     expect(

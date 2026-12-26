@@ -29,8 +29,19 @@ pub struct StorefrontLimiter {
 
 impl StorefrontLimiter {
     pub fn new(per_second: u32, burst: u32) -> Self {
-        let quota = Quota::per_second(NonZeroU32::new(per_second).unwrap_or(NonZeroU32::MIN))
-            .allow_burst(NonZeroU32::new(burst).unwrap_or(NonZeroU32::MIN));
+        Self::with(
+            Quota::per_second(NonZeroU32::new(per_second).unwrap_or(NonZeroU32::MIN))
+                .allow_burst(NonZeroU32::new(burst).unwrap_or(NonZeroU32::MIN)),
+        )
+    }
+
+    /// The limit on entered discount codes: a person tries a few, a guessing script thousands.
+    pub fn coupon_codes() -> Self {
+        const PER_MINUTE: NonZeroU32 = NonZeroU32::new(10).expect("not zero");
+        Self::with(Quota::per_minute(PER_MINUTE))
+    }
+
+    fn with(quota: Quota) -> Self {
         Self {
             limiter: RateLimiter::keyed(quota),
             clock: DefaultClock::default(),

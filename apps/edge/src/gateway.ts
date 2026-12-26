@@ -200,13 +200,13 @@ const ACCOUNT_OPS: { method: string; path: RegExp }[] = [
 /** Checkout operations on the checkout origin (`/_p/checkout/*`, WP10, spec §8.2). */
 const CHECKOUT_OPS: { method: string; path: RegExp }[] = [
   { method: "GET", path: /^(\/pickup-points)?$/ },
-  { method: "PUT", path: /^\/(contact|addresses|shipping|payment)$/ },
+  { method: "PUT", path: /^\/(contact|addresses|shipping|payment|coupon)$/ },
   { method: "POST", path: /^\/place-order$/ },
 ];
 
 const SAME_ORIGIN_CHECKOUT_OPS: { method: string; path: RegExp }[] = [
   { method: "GET", path: /^(\/pickup-points)?$/ },
-  { method: "PUT", path: /^\/(shipping|payment)$/ },
+  { method: "PUT", path: /^\/(shipping|payment|coupon)$/ },
 ];
 
 /** The order page's operations (`/_p/orders/<order token>/*`, A4, A10). */
