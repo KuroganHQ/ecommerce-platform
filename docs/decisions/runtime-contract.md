@@ -199,7 +199,7 @@ cart capability is injected from the `__Host-cart` cookie by the edge, never exp
 | `checkout.<shop>/_p/tokens.css` | the shop's look as CSS: the saved one, else the theme's tokens (A6, SHOP-175); `no-cache` with an ETag. During a look test (§16) the visitor's own, `private` |
 | `<account origin>` (`<label>.<ACCOUNT_DOMAIN>`) | customer accounts: pages, `/_p/account/*` → `/storefront/v1/customer/*`, A2 `/identify` and `/placement` (§13) |
 | `checkout.<shop>` assets / everything else | checkout artifact / checkout worker (always `no-store`) |
-| `preview-<n>--<shop>` | the previewed revision (WP23, §14): token → cookie, `no-store`, `noindex` |
+| `preview-<n>--<shop>`, `preview-<n>-home--<shop>` | the previewed revision (WP23, §14), or the home page draft in it: token → cookie, `no-store`, `noindex`. Two hosts, so that both can be open side by side |
 | internal port 8788: `/_edge/purge`, `/_edge/healthz` | bearer `EDGE_PURGE_TOKEN` (constant-time compare, ≥ 16 chars); not routed by Caddy |
 
 State-changing `/_p/*` requests must be same-origin (`Origin` equal to the shop origin, else

@@ -5,12 +5,11 @@ import type { Schemas } from "./api.ts";
 import { type AiRun, aiReview, RUN_ACTIVE } from "./themes.ts";
 
 type Copy = (typeof en)["experiments"];
-type StateKey = keyof Copy["state"] & string;
 type StopKey = `experiments.stopReason.${keyof Copy["stopReason"] & string}`;
 
 export interface Message {
   key:
-    | `experiments.state.${StateKey}`
+    | `experiments.verdict.${keyof Copy["verdict"] & string}.${"title" | "body"}`
     | StopKey
     | `experiments.change.${keyof Copy["change"] & string}`
     | `experiments.estimate.${"none" | "fits" | "tooLong"}`
@@ -24,17 +23,6 @@ export const STATUS_TONE: Record<Schemas["ExperimentStatus"], Tone> = {
   stopped: "neutral",
 };
 
-type Readout = Schemas["Readout"];
-type Pending = Readout & { decides_from: string };
-
-const state = (key: StateKey, params: Record<string, string> = {}): Message => ({
-  key: `experiments.state.${key}`,
-  params,
-});
-
-const snapshotDay = (iso: string, locale: string) =>
-  new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeZone: "UTC" }).format(new Date(iso));
-
 const localDay = (iso: string, locale: string) =>
   new Intl.DateTimeFormat(locale, { dateStyle: "medium" }).format(new Date(iso));
 
@@ -43,43 +31,6 @@ export const flooredChance = (p: number, locale: string) =>
 
 export const perThousand = (rate: number, locale: string) =>
   new Intl.NumberFormat(locale, { maximumFractionDigits: 1 }).format(rate * 1000);
-
-const COLLECTING: Record<Schemas["Need"], (r: Pending, locale: string) => Message> = {
-  time: (r, locale) => state("tooEarly", { date: snapshotDay(r.decides_from, locale) }),
-  converters: (r, locale) =>
-    state("fewBuyers", {
-      min: formatNumber(r.min_converters, locale),
-      control: formatNumber(r.control.converters, locale),
-      variant: formatNumber(r.variant.converters, locale),
-    }),
-  evidence: () => state("unclear"),
-};
-const WINNER: Record<Schemas["Side"], StateKey> = {
-  control: "winnerControl",
-  variant: "winnerVariant",
-};
-const NO_DIFFERENCE: Record<Schemas["Basis"], StateKey> = {
-  equivalent: "same",
-  ended: "noWinner",
-};
-
-export function readoutMessage(detail: Schemas["ExperimentDetail"], locale: string): Message {
-  if (detail.experiment.stop_reason === "srm") return state("untrusted");
-  const r = detail.readout;
-  if (!r) return state("draft");
-  const s = r.state;
-  switch (s.state) {
-    case "collecting": {
-      const { decides_from } = r;
-      if (r.final || !decides_from) return state("notEnough");
-      return COLLECTING[s.need]({ ...r, decides_from }, locale);
-    }
-    case "winner":
-      return state(WINNER[s.arm], { chance: flooredChance(r[s.arm].p_best, locale) });
-    case "no_difference":
-      return state(NO_DIFFERENCE[s.basis]);
-  }
-}
 
 export function estimateMessage(e: Schemas["ExperimentEstimate"], locale: string): Message {
   if (!e.weeks) return { key: "experiments.estimate.none", params: {} };
@@ -101,6 +52,9 @@ export function stopMessage(e: Schemas["Experiment"], locale: string): Message |
   if (!e.stop_reason || !e.stopped_at) return undefined;
   return { key: STOP_KEYS[e.stop_reason], params: { date: localDay(e.stopped_at, locale) } };
 }
+
+export const promotable = (e: Schemas["Experiment"]) =>
+  e.status === "running" || (e.status === "stopped" && !e.promoted_at);
 
 export function changeMessage(e: Schemas["Experiment"]): Message {
   const c = e.change;
