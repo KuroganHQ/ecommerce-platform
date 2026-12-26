@@ -31,7 +31,8 @@ docker/           Dockerfiles, Caddyfile, Postgres init script
 - Rust stable (`rustup`), plus `sqlx-cli` for `make migrate`:
   `cargo install sqlx-cli --no-default-features --features rustls,postgres --locked`
 - Node 24 and pnpm 11 (`corepack enable` picks the pinned version)
-- `flock` for `make test-rust` (util-linux; macOS: `brew install flock`), `psql` for worktrees
+- `flock` for `pnpm verify` and worktree setup (util-linux; macOS: `brew install flock`), `psql` for
+  worktrees
 - bash 4.4+ for `pnpm verify` and the worktree cleanup commands (`worktree:teardown`, `worktree:tidy`,
   `scripts/worktree.sh sweep`); macOS ships 3.2, so `brew install bash`
 - `cargo install --locked cargo-nextest sccache cargo-sweep cargo-hakari`: nextest runs
@@ -128,7 +129,7 @@ trusted network.
 | `make up` / `make down` | Start / stop the full stack (`docker compose down -v` also wipes data) |
 | `make dev-infra` | Dependencies only; then `make api-native` against them (see below) |
 | `make migrate` | Apply migrations as `app_owner` |
-| `make test` | Rust tests (need Postgres from `make dev-infra`) + vitest |
+| `make test` | Rust tests (on a throwaway Postgres; need Docker and the stripe-mock of `make dev-infra`) + vitest |
 | `make test-search` | Search integration tests + cs/sk relevance fixtures against the real Meilisearch (`make dev-infra`) |
 | `make lint` | rustfmt check, clippy `-D warnings`, Biome, TS typecheck |
 | `make fmt` | Format Rust and TS |
@@ -175,8 +176,14 @@ pnpm worktree:tidy       # this worktree: drop target/ once HEAD is a merged PR'
   whose `.env` sets its own `COMPOSE_PROJECT_NAME`, like the one `pnpm verify` builds, runs its
   own stack and is not restricted.
 - Meilisearch, MinIO, Mailpit and the auth service stay shared with the main checkout.
-- `make test-rust` and `make test-search` take a per-Postgres lock (Makefile, `TEST_DB_LOCK`), so
-  concurrent runs from different checkouts wait for each other.
+- `make test-rust` and `make test-search` start a Postgres of their own in Docker
+  (`scripts/with-test-db.sh`) and remove it afterwards, so runs from different checkouts do not
+  wait for each other and never touch the shared server. The server has every migration applied
+  before the first test, and each `#[sqlx::test]` gets a copy. A test that needs a database without
+  migrations uses `migrations = false` and calls `testkit::unmigrated` first.
+- To debug one test and keep its database after a failure, run it against the shared server, where
+  sqlx applies the migrations itself:
+  `DATABASE_URL=postgres://app_owner:<password>@localhost:<PG_PORT>/app_test cargo nextest run <test>`.
 - Setup also writes `.cargo/worktree.toml` (gitignored, included by `.cargo/config.toml`):
   `sccache` as rustc wrapper, cache in `~/.cache/sccache` capped at 30 GB, so a new worktree takes
   compiled dependencies from the cache. Workspace crates still build incrementally (a test compile
