@@ -429,11 +429,7 @@ test("an accepted AI revision from an insight is tested instead of published", a
   await admin.setViewportSize({ width: 390, height: 844 });
   await admin.goto("/themes/edit");
   const editor = admin.getByRole("region", { name: "Conversation", exact: true });
-  const said = editor.getByRole("article", { name: prompt });
-  if (!(await said.isVisible({ timeout: 5000 }).catch(() => false))) {
-    await editor.getByRole("button", { name: "Earlier" }).click();
-    await editor.getByRole("button", { name: prompt }).click();
-  }
+  await expect(editor.getByRole("article", { name: prompt })).toBeVisible();
   await expect(editor.getByRole("button", { name: "Put it in the shop" })).toBeVisible();
   const testIt = editor.getByRole("button", { name: "Test it on some visitors" });
   await expect(testIt).toBeVisible();
