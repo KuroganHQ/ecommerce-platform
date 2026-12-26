@@ -1,0 +1,35 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT p.id, coalesce((SELECT t.name FROM product_translations t WHERE t.product_id = p.id\n                                  ORDER BY t.locale LIMIT 1), p.id::text) AS \"name!\"\n           FROM products p\n           WHERE p.status = 'active' AND jsonb_typeof(p.gpsr -> 'manufacturer') IS DISTINCT FROM 'object'\n           ORDER BY p.id LIMIT $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "products",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "name!",
+        "type_info": "Text",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      null
+    ]
+  },
+  "hash": "6925dafd9bc708df222d54139a4f8cbadcf3f78a76b793441a348286da3fd3f7"
+}

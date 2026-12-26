@@ -3,7 +3,6 @@ import {
   Button,
   buttonClass,
   Card,
-  ConfirmDialog,
   EmptyState,
   ErrorState,
   Icon,
@@ -13,14 +12,12 @@ import {
 } from "@platform/ui";
 import { A, useLocation, useNavigate } from "@solidjs/router";
 import { createMutation, useQueryClient } from "@tanstack/solid-query";
-import { createEffect, createMemo, createSignal, For, Show } from "solid-js";
-import { lostSections } from "../components/home/names.ts";
-import { Jumps, jumpTo } from "../components/Jumps.tsx";
+import { createEffect, createMemo, createSignal, Show } from "solid-js";
 import { PageHeader, QueryState } from "../components/Page.tsx";
-import { ThemeAiEditor } from "../components/ThemeAiEditor.tsx";
 import { LiveShop } from "../components/theme/LiveShop.tsx";
-import { leftOut, PresetGallery } from "../components/theme/PresetGallery.tsx";
+import { PresetGallery } from "../components/theme/PresetGallery.tsx";
 import { PreviewFrame, previewLink } from "../components/theme/Preview.tsx";
+import { PublishDialog } from "../components/theme/PublishDialog.tsx";
 import {
   ChecksDialog,
   NewVersion,
@@ -29,24 +26,10 @@ import {
 } from "../components/theme/Versions.tsx";
 import { errorMessage, t } from "../i18n/index.ts";
 import { ApiError, api, type Schemas, tenantHeader, unwrap } from "../lib/api.ts";
-import { changedKeys } from "../lib/look.ts";
+import { designRequest } from "../lib/assistant.ts";
 import { tenantKey, useMembership } from "../lib/me.ts";
-import {
-  useMarkets,
-  useThemeAiRuns,
-  useThemePresets,
-  useThemeVersion,
-  useThemeVersions,
-} from "../lib/queries.ts";
-import {
-  aiReview,
-  newestOther,
-  outdatedPreset,
-  PENDING,
-  previousVersion,
-  tokenGroups,
-  waitingVersion,
-} from "../lib/themes.ts";
+import { useMarkets, useThemeAiRuns, useThemePresets, useThemeVersions } from "../lib/queries.ts";
+import { aiReview, newestOther, PENDING, previousVersion, waitingVersion } from "../lib/themes.ts";
 
 type Version = Schemas["RevisionSummary"];
 
@@ -61,22 +44,15 @@ function reasons(e: unknown): string {
   return errorMessage(e);
 }
 
-function aiDraftFromHistory(state: Partial<{ aiPrompt: unknown; insightId: unknown }> | null): {
-  prompt?: string;
-  insightId?: string;
-} {
-  return {
-    prompt: typeof state?.aiPrompt === "string" ? state.aiPrompt : undefined,
-    insightId: typeof state?.insightId === "string" ? state.insightId : undefined,
-  };
-}
-
 export default function Themes() {
   const qc = useQueryClient();
   const { can } = useMembership();
   const location = useLocation<{ aiPrompt: unknown; insightId: unknown }>();
   const navigate = useNavigate();
-  const aiDraft = () => aiDraftFromHistory(location.state);
+  createEffect(() => {
+    if (location.state?.aiPrompt || designRequest())
+      navigate("/themes/edit", { replace: true, state: location.state });
+  });
   const markets = useMarkets();
   const [error, setError] = createSignal<string>();
   const [publishing, setPublishing] = createSignal<Version>();
@@ -93,12 +69,6 @@ export default function Themes() {
   const aiRuns = createMemo(() => (runs.data?.items ?? []).filter((r) => !r.test_goal));
   const waiting = createMemo(() => waitingVersion(items(), aiRuns()));
   const presets = useThemePresets(() => live()?.id);
-  const liveTokens = useThemeVersion(() => (publishing() ? live()?.id : undefined));
-  const nextTokens = useThemeVersion(() => publishing()?.id);
-  const bringsOtherLook = () => {
-    const [now, next] = [liveTokens.data?.tokens, nextTokens.data?.tokens];
-    return !!now && !!next && changedKeys(tokenGroups(now), tokenGroups(next)).length > 0;
-  };
   const show = (id: string) =>
     requestAnimationFrame(() => document.getElementById(id)?.scrollIntoView({ block: "start" }));
   const refresh = () => qc.invalidateQueries({ queryKey: tenantKey("theme-revisions") });
@@ -138,32 +108,6 @@ export default function Themes() {
     onSuccess: created,
     onError: failed,
   }));
-  const publish = createMutation(() => ({
-    mutationFn: (id: string) =>
-      unwrap(
-        api.POST("/admin/v1/themes/revisions/{id}/publish", {
-          params: { header: tenantHeader(), path: { id } },
-        }),
-      ),
-    onSuccess: async (r: Version) => {
-      setPublishing(undefined);
-      setError(undefined);
-      setPreview(undefined);
-      await refresh();
-      showToast({
-        title: t("themes.published", { number: r.number }),
-        closeLabel: t("common.close"),
-      });
-    },
-    onError: async (e: unknown, id: string) => {
-      if (e instanceof ApiError && e.code === "preset_outdated") setRefused(id);
-      else {
-        setPublishing(undefined);
-        failed(e);
-      }
-      await refresh();
-    },
-  }));
   const openPreview = createMutation(() => ({
     mutationFn: (v: { id: string; number: number }) =>
       previewLink(v.id).then((link) => ({ id: v.id, number: v.number, url: link.url })),
@@ -183,7 +127,6 @@ export default function Themes() {
     },
     onError: failed,
   }));
-  const outdated = () => outdatedPreset(publishing(), live(), refused());
   createEffect(() => {
     const version = byId(tried());
     if (!version || PENDING.has(version.status)) return;
@@ -212,7 +155,6 @@ export default function Themes() {
       ? () => setPublishing(r)
       : undefined;
   };
-  const parts = [{ headingId: "ai-edit-h", label: t("themes.ai.title") }];
   const MARKS = { running: "info", passed: "success", failed: "error" } as const;
   const otherVersion = () => (
     <Show when={newestOther(items(), aiRuns())}>
@@ -253,75 +195,52 @@ export default function Themes() {
         title={t("themes.title")}
         description={t("themes.description")}
         actions={
-          <>
-            <Show when={live()}>
-              <A href="/themes/look" class={buttonClass()}>
-                {t("themes.tokens")}
-              </A>
-              <span class="hidden @4xl:contents">
-                <For each={parts}>
-                  {(part) => <Button onClick={() => jumpTo(part.headingId)}>{part.label}</Button>}
-                </For>
-              </span>
-            </Show>
-            <Show when={markets.data?.shop_url}>
-              {(url) => (
-                <a href={url()} target="_blank" rel="noopener noreferrer" class={buttonClass()}>
-                  <Icon name="external-link" />
-                  {t("themes.viewShop")}
-                </a>
-              )}
-            </Show>
-            <Show when={can("admin") && list.isSuccess}>
-              <Menu
-                triggerLabel={t("common.moreActions")}
-                triggerClass={buttonClass()}
-                trigger={
-                  <>
-                    {t("common.moreActions")}
-                    <Icon name="chevron-down" />
-                  </>
-                }
-                items={[
-                  items().some((r) => r.origin === "custom")
-                    ? {
-                        label: t("themes.reset"),
-                        disabled: making(),
-                        onSelect: () => reset.mutate(),
-                      }
-                    : {
-                        label: t("themes.fork"),
-                        disabled: making(),
-                        onSelect: () => fork.mutate(),
-                      },
-                  {
-                    label: t("themes.upload"),
-                    icon: "upload",
-                    disabled: making(),
-                    onSelect: () => fileInput?.click(),
-                  },
-                ]}
-              />
-              <input
-                ref={fileInput}
-                type="file"
-                accept=".tar.gz,.tgz,application/gzip"
-                class="sr-only"
-                aria-label={t("themes.uploadLabel")}
-                tabIndex={-1}
-                onChange={(e) => {
-                  const f = e.currentTarget.files?.[0];
-                  if (f) upload.mutate(f);
-                  e.currentTarget.value = "";
-                }}
-              />
-            </Show>
-          </>
+          <Show when={can("admin") && list.isSuccess}>
+            <Menu
+              triggerLabel={t("common.moreActions")}
+              triggerClass={buttonClass()}
+              trigger={
+                <>
+                  {t("common.moreActions")}
+                  <Icon name="chevron-down" />
+                </>
+              }
+              items={[
+                items().some((r) => r.origin === "custom")
+                  ? {
+                      label: t("themes.reset"),
+                      disabled: making(),
+                      onSelect: () => reset.mutate(),
+                    }
+                  : {
+                      label: t("themes.fork"),
+                      disabled: making(),
+                      onSelect: () => fork.mutate(),
+                    },
+                {
+                  label: t("themes.upload"),
+                  icon: "upload",
+                  disabled: making(),
+                  onSelect: () => fileInput?.click(),
+                },
+              ]}
+            />
+            <input
+              ref={fileInput}
+              type="file"
+              accept=".tar.gz,.tgz,application/gzip"
+              class="sr-only"
+              aria-label={t("themes.uploadLabel")}
+              tabIndex={-1}
+              onChange={(e) => {
+                const f = e.currentTarget.files?.[0];
+                if (f) upload.mutate(f);
+                e.currentTarget.value = "";
+              }}
+            />
+          </Show>
         }
       />
-      <Show when={live()}>
-        <Jumps label={t("themes.parts")} to={parts} />
-      </Show>
       <div class="flex flex-col gap-4">
         <div id="theme-error" class="scroll-mt-4 whitespace-pre-line empty:hidden">
           <Show when={error()}>
@@ -364,7 +283,30 @@ export default function Themes() {
             </Show>
             <Show when={live()}>
               {(r) => (
-                <LiveShop version={r()} address={markets.data?.shop_url} other={otherVersion()} />
+                <LiveShop
+                  version={r()}
+                  address={markets.data?.shop_url}
+                  other={otherVersion()}
+                  actions={
+                    <>
+                      <A
+                        href="/themes/edit"
+                        class={buttonClass({ variant: waiting() ? "default" : "confirm" })}
+                      >
+                        <Icon name="flow-ai" />
+                        {t("themes.chat.title")}
+                      </A>
+                      <A href="/themes/look" class={buttonClass()}>
+                        {t("themes.tokens")}
+                      </A>
+                      <Show when={can("admin")}>
+                        <A href="/experiments/new" class={buttonClass()}>
+                          {t("themes.tryTwo")}
+                        </A>
+                      </Show>
+                    </>
+                  }
+                />
               )}
             </Show>
             <Show when={presets.data && presets.data.items.length > 1 && presets.data}>
@@ -378,14 +320,6 @@ export default function Themes() {
                 />
               )}
             </Show>
-            <ThemeAiEditor
-              canEdit={can("admin")}
-              initialPrompt={aiDraft().prompt}
-              insightId={aiDraft().insightId}
-              onStarted={() => navigate("/themes", { replace: true, scroll: false })}
-              versions={items()}
-              publish={toPublish}
-            />
             <VersionHistory
               versions={items()}
               waiting={waiting()}
@@ -404,46 +338,18 @@ export default function Themes() {
         waiting={waiting()}
         onClose={() => setChecksOf(undefined)}
       />
-      <ConfirmDialog
-        open={Boolean(publishing())}
-        onOpenChange={(o) => !o && setPublishing(undefined)}
-        title={t(
-          outdated()
-            ? "themes.presets.outdatedTitle"
-            : publishing()?.status === "superseded"
-              ? "themes.rollbackTitle"
-              : "themes.publishTitle",
-          { number: publishing()?.number ?? 0 },
-        )}
-        description={
-          outdated()
-            ? t("themes.presets.outdated")
-            : [
-                t("themes.publishDesc"),
-                lostSections(nextTokens),
-                leftOut(nextTokens),
-                publishing()?.change !== "preset" && bringsOtherLook() && t("look.versionBrings"),
-              ]
-                .filter(Boolean)
-                .join(" ")
-        }
-        confirmLabel={t(
-          outdated()
-            ? "themes.presets.again"
-            : publishing()?.status === "superseded"
-              ? "themes.rollback"
-              : "themes.publish",
-        )}
-        cancelLabel={t("common.cancel")}
-        pending={publish.isPending || liveTokens.isFetching || nextTokens.isFetching}
-        onConfirm={() => {
-          const r = publishing();
-          const preset = outdated();
-          if (preset) {
-            setPublishing(undefined);
-            tryPreset.mutate(preset);
-          } else if (r) publish.mutate(r.id);
+      <PublishDialog
+        version={publishing()}
+        live={live()}
+        refused={refused()}
+        onRefused={setRefused}
+        onAgain={tryPreset.mutate}
+        onClose={() => setPublishing(undefined)}
+        onPublished={() => {
+          setError(undefined);
+          setPreview(undefined);
         }}
+        onFailed={failed}
       />
     </>
   );

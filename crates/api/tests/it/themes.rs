@@ -15,14 +15,14 @@ use testkit::storefront::Shop;
 
 use crate::common::*;
 
-const DEFAULT: &str = "d0000000000000000000000000000000";
+pub(crate) const DEFAULT: &str = "d0000000000000000000000000000000";
 const BUILT: &str = "a0000000000000000000000000000001";
 
 fn tokens(buy: &str) -> Value {
     json!({ "colors": { "buy": buy }, "fonts": { "sans": "system-ui" }, "radius": { "md": "0.5rem" } })
 }
 
-fn artifact_files(id: &str) -> Vec<(String, Vec<u8>)> {
+pub(crate) fn artifact_files(id: &str) -> Vec<(String, Vec<u8>)> {
     let manifest = json!({
         "schema": 1, "id": id, "kind": "theme",
         "runtime": { "compatibility_date": "2026-09-21", "compatibility_flags": [],
@@ -607,7 +607,7 @@ async fn a_request_carries_up_to_three_pictures_of_its_own_shop(db: PgPool) {
     );
     let (st, run, _) = ask(json!([mine, mine, mine])).send(&c.s).await;
     assert_eq!(st, StatusCode::ACCEPTED, "{run}");
-    assert_eq!(run["pictures"], json!(["shop.png", "shop.png", "shop.png"]));
+    assert_eq!(run["pictures"], json!([mine, mine, mine]));
 
     let (_, library, _) = Call::get("/admin/v1/assets")
         .token(&c.owner)

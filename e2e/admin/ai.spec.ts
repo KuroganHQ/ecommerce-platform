@@ -42,7 +42,7 @@ function sql(query: string): string[] {
 const DEMO = "(SELECT id FROM platform.tenants WHERE slug = 'demo')";
 const TSHIRT_PRICES = `
   SELECT vp.variant_id || '|' || vp.amount_minor FROM variant_prices vp
-  JOIN price_lists pl ON pl.id = vp.price_list_id AND pl.code = 'eur'
+  JOIN price_lists pl ON pl.id = vp.price_list_id AND pl.currency = 'EUR'
   JOIN variants v ON v.id = vp.variant_id
   WHERE vp.tenant_id = ${DEMO} AND v.product_id IN (
     SELECT pc.product_id FROM product_categories pc
@@ -484,7 +484,7 @@ test("bulk edit: raise T-shirt prices by 5 % in SK after preview and confirmatio
   // Price history: the change started a new price interval (the old one is kept).
   const [variant] = [...after.keys()];
   const fresh = sql(`SELECT count(*) FROM price_intervals pi
-    JOIN price_lists pl ON pl.id = pi.price_list_id AND pl.code = 'eur'
+    JOIN price_lists pl ON pl.id = pi.price_list_id AND pl.currency = 'EUR'
     WHERE pi.variant_id = '${variant}' AND pi.valid_from > now() - interval '5 minutes'`);
   expect(Number(fresh[0])).toBeGreaterThan(0);
   const audit = sql(`SELECT action FROM audit_log WHERE tenant_id = ${DEMO}

@@ -1,5 +1,5 @@
 use platform::Error;
-use platform::db::tenant_snapshot;
+use platform::db::staff_snapshot;
 use serde::Deserialize;
 use serde_json::Value as Json;
 use sqlx::PgPool;
@@ -238,7 +238,7 @@ pub async fn export(
     request: &ActivityExport,
 ) -> Result<Vec<u8>, Error> {
     let matching = matching(&request.filter)?;
-    let mut tx = tenant_snapshot(db, tenant_id).await?;
+    let mut tx = staff_snapshot(db, tenant_id).await?;
     check_size(count(&mut tx, &matching).await?)?;
     let mut sheet = Sheet::new(COLUMNS, request.locale)?;
     let mut cursor = None;

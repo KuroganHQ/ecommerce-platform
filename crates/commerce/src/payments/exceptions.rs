@@ -3,7 +3,7 @@
 
 use chrono::NaiveDate;
 use platform::Error;
-use platform::db::{TenantTx, tenant_snapshot};
+use platform::db::{TenantTx, staff_snapshot};
 use serde::{Deserialize, Serialize};
 use sqlx::PgPool;
 use utoipa::{IntoParams, ToSchema};
@@ -306,7 +306,7 @@ pub async fn export(
     request: &PaymentExceptionExport,
 ) -> Result<Vec<u8>, Error> {
     let (transfers, held) = request.filter.asked()?;
-    let mut tx = tenant_snapshot(db, tenant_id).await?;
+    let mut tx = staff_snapshot(db, tenant_id).await?;
     check_size(total(&mut tx, transfers.as_ref(), held.as_ref()).await?)?;
     let mut sheet = Sheet::new(COLUMNS, request.locale)?;
     if let Some(held) = &held {

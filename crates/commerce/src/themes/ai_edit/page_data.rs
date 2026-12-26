@@ -1,4 +1,5 @@
 use std::collections::BTreeMap;
+use std::sync::LazyLock;
 
 use serde_json::{Value, json};
 use utoipa::ToSchema;
@@ -8,50 +9,60 @@ use crate::storefront::content::{BlogIndex, BlogPost, CmsPage};
 use crate::storefront::pages::{HomePage, ListingPage, Recommendations, ShopModel};
 use crate::storefront::product::ProductPage;
 
-#[derive(Default)]
-struct PageData {
-    methods: BTreeMap<&'static str, String>,
+struct Method {
+    name: &'static str,
+    returns: String,
     types: BTreeMap<String, String>,
 }
 
-impl PageData {
-    fn returns<T: ToSchema>(mut self, method: &'static str) -> Self {
-        let name = T::name().into_owned();
-        let mut schemas = vec![(name.clone(), T::schema())];
-        T::schemas(&mut schemas);
-        for (name, schema) in schemas {
-            self.types
-                .entry(name)
-                .or_insert_with(|| type_text(&json!(schema)));
-        }
-        self.methods.insert(method, name);
-        self
-    }
-
-    fn returns_or_null<T: ToSchema>(self, method: &'static str) -> Self {
-        let mut data = self.returns::<T>(method);
-        data.methods.insert(method, format!("{} | null", T::name()));
-        data
+fn returns<T: ToSchema>(name: &'static str) -> Method {
+    let returned = T::name().into_owned();
+    let mut schemas = vec![(returned.clone(), T::schema())];
+    T::schemas(&mut schemas);
+    Method {
+        name,
+        returns: returned,
+        types: schemas
+            .into_iter()
+            .map(|(name, schema)| (name, type_text(&json!(schema))))
+            .collect(),
     }
 }
 
-fn page_data() -> PageData {
-    PageData::default()
-        .returns::<ShopModel>("shop")
-        .returns::<HomePage>("home")
-        .returns_or_null::<ListingPage>("category")
-        .returns_or_null::<ProductPage>("product")
-        .returns::<ListingPage>("search")
-        .returns::<Suggestions>("suggest")
-        .returns::<Recommendations>("recommendations")
-        .returns_or_null::<CmsPage>("cms")
-        .returns_or_null::<BlogIndex>("blog")
-        .returns_or_null::<BlogPost>("blogPost")
+fn returns_or_null<T: ToSchema>(name: &'static str) -> Method {
+    Method {
+        returns: format!("{} | null", T::name()),
+        ..returns::<T>(name)
+    }
 }
 
-pub fn describe() -> Value {
-    let PageData { methods, types } = page_data();
-    json!({ "methods": methods, "types": types })
+static METHODS: LazyLock<Vec<Method>> = LazyLock::new(|| {
+    vec![
+        returns::<ShopModel>("shop"),
+        returns::<HomePage>("home"),
+        returns_or_null::<ListingPage>("category"),
+        returns_or_null::<ProductPage>("product"),
+        returns::<ListingPage>("search"),
+        returns::<Suggestions>("suggest"),
+        returns::<Recommendations>("recommendations"),
+        returns_or_null::<CmsPage>("cms"),
+        returns_or_null::<BlogIndex>("blog"),
+        returns_or_null::<BlogPost>("blogPost"),
+    ]
+});
+
+pub fn methods() -> Vec<&'static str> {
+    METHODS.iter().map(|m| m.name).collect()
+}
+
+pub fn describe(asked: &[String]) -> Value {
+    let mut returned = BTreeMap::new();
+    let mut types = BTreeMap::new();
+    for method in METHODS.iter().filter(|m| asked.iter().any(|a| a == m.name)) {
+        returned.insert(method.name, &method.returns);
+        types.extend(&method.types);
+    }
+    json!({ "methods": returned, "types": types })
 }
 
 fn type_text(schema: &Value) -> String {
@@ -152,12 +163,13 @@ mod tests {
 
     #[test]
     fn covers_every_method_of_the_theme_sdk() {
-        assert_eq!(page_data().methods, sdk_methods());
+        let described = METHODS.iter().map(|m| (m.name, m.returns.clone()));
+        assert_eq!(described.collect::<BTreeMap<_, _>>(), sdk_methods());
     }
 
     #[test]
     fn every_type_a_page_names_is_described() {
-        let types = page_data().types;
+        let types: BTreeMap<_, _> = METHODS.iter().flat_map(|m| m.types.clone()).collect();
         assert!(types["HomePage"].contains("featured: (ProductCard)[]"));
         assert!(types["VariantView"].contains("options: { [key: string]: string }"));
         assert!(types["ProductPage"].contains("delivery_estimate?: DeliveryEstimate | null"));

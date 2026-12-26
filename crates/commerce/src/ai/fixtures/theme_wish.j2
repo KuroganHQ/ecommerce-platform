@@ -1,0 +1,16 @@
+{%- set p = data.wish | lower -%}
+{%- set ns = namespace(hex=none, text=none, corners=[]) -%}
+{%- for w in p | replace(",", " ") | replace(".", " ") | split -%}
+  {%- if w | length == 7 and w[:1] == "#" %}{% set ns.hex = w %}{% endif -%}
+{%- endfor -%}
+{%- if "„" in data.wish and "“" in data.wish -%}
+  {%- set ns.text = ((data.wish | split("„"))[1] | split("“"))[0] -%}
+{%- endif -%}
+{%- if "hranat" in p or "square corner" in p -%}
+  {%- for name in data.corners %}{% set ns.corners = ns.corners + [{"name": name, "value": "0"}] %}{% endfor -%}
+{%- endif -%}
+{"answer": {{ ("changes" if ns.hex or ns.text or ns.corners else "needs_edit") | tojson }},
+ "colors": {{ ([{"name": "buy", "value": ns.hex}] if ns.hex else []) | tojson }},
+ "fonts": [],
+ "corners": {{ ns.corners | tojson }},
+ "texts": {{ ([{"section": "hero", "part": "heading", "language": data.languages[0], "text": ns.text}] if ns.text else []) | tojson }}}

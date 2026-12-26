@@ -2755,7 +2755,7 @@ test("a place without a field starts a request to AI that names it, and sends no
     await clicked.click();
     await expect(askAi(page)).toBeFocused();
     await page.keyboard.press("Enter");
-    const request = page.getByRole("textbox", { name: "What should change?" });
+    const request = page.getByRole("textbox", { name: "Your wish" });
     await expect(request).toHaveValue(sentence);
     await expect(request).toBeFocused();
     await page.keyboard.type("bigger");
@@ -2771,9 +2771,7 @@ test("a section the theme does not show asks for the home page", async ({ page }
   await editable(page);
   await inFrame(page).locator("#s-story h2").click();
   await askAi(page).click();
-  await expect(page.getByRole("textbox", { name: "What should change?" })).toHaveValue(
-    "On the home page: ",
-  );
+  await expect(page.getByRole("textbox", { name: "Your wish" })).toHaveValue("On the home page: ");
 });
 
 test("who cannot ask AI reads why, and what to do instead", async ({ page }) => {
@@ -2814,7 +2812,7 @@ test("asking AI does not drop unsaved text without a question", async ({ page })
   await askAi(page).click();
   const question = page.getByRole("dialog", { name: "Discard unsaved changes?" });
   await question.getByRole("button", { name: "Discard changes" }).click();
-  await expect(page.getByRole("textbox", { name: "What should change?" })).toHaveValue(
+  await expect(page.getByRole("textbox", { name: "Your wish" })).toHaveValue(
     "In the footer of the shop: ",
   );
 });

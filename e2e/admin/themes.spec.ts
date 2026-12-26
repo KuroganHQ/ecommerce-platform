@@ -202,10 +202,11 @@ test("the page starts with the live shop", async () => {
   const picture = now.locator('iframe[title="Home page of your shop"]');
   await expect(picture).toHaveAttribute("sandbox", "allow-scripts allow-same-origin allow-forms");
   await expect(picture.contentFrame().locator("main")).toBeVisible();
-  await expect(page.getByRole("main").getByRole("link", { name: "View shop" })).toHaveAttribute(
+  await expect(now.getByRole("link", { name: "Change the shop" })).toHaveAttribute(
     "href",
-    shop,
+    "/themes/edit",
   );
+  await expect(page.getByRole("link", { name: "View shop" })).toHaveAttribute("href", shop);
   await expect(page.getByRole("table", { name: "Version history" })).toBeHidden();
   await expectAccessible(page, "theme");
 });

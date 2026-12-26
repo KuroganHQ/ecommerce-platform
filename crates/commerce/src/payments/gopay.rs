@@ -130,7 +130,7 @@ impl GoPay {
         self.notify_url.is_some()
     }
 
-    fn livemode(&self) -> bool {
+    pub(super) fn livemode(&self) -> bool {
         self.api.starts_with("https://gate.gopay.com/")
     }
 

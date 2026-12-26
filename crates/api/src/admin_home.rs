@@ -4,7 +4,7 @@ use axum::extract::rejection::PathRejection;
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use chrono::{DateTime, Utc};
-use commerce::home::{self, HomeEditor, HomeHero, HomeRevision, HomeSection, HomeVersion};
+use commerce::home::{self, HomeEditor, HomeHero, HomeRevision, HomeSection, HomeVersion, Shown};
 use commerce::themes::{self, PreviewLink};
 use platform::Error;
 use platform::db::tenant_snapshot;
@@ -134,9 +134,13 @@ pub struct HomePreview {
     pub locale: String,
     /// A market with this language and a domain; left out = the one that speaks it first.
     pub market: Option<Uuid>,
+    /// Show the live page also when there is a draft.
+    #[serde(default)]
+    pub live: bool,
 }
 
-/// A preview link (1 hour) that shows the draft in the live theme, in one market and language.
+/// A preview link (1 hour) that shows the draft, or the live page, in the live theme, in one
+/// market and language.
 #[utoipa::path(
     post,
     path = "/admin/v1/home/preview",
@@ -158,8 +162,13 @@ async fn preview_home(
     let input: HomePreview = parse_json(&body)?;
     let keys = keys(&s)?;
     let link = in_tx(&s, staff.tenant_id, async |tx| {
-        let HomePreview { locale, market } = &input;
-        themes::home_draft_link(tx, keys, &s.public_urls, locale, *market, Utc::now()).await
+        let shown = if input.live {
+            Shown::Live
+        } else {
+            Shown::DraftOrLive
+        };
+        let (locale, market) = (&input.locale, input.market);
+        themes::home_link(tx, keys, &s.public_urls, shown, locale, market, Utc::now()).await
     })
     .await?;
     Ok(Json(link))

@@ -1,5 +1,5 @@
 use platform::Error;
-use platform::db::tenant_snapshot;
+use platform::db::staff_snapshot;
 use serde::Deserialize;
 use sqlx::PgPool;
 use utoipa::ToSchema;
@@ -101,7 +101,7 @@ pub async fn export(
     request: &LevelExport,
 ) -> Result<Vec<u8>, Error> {
     let (filter, only) = (&request.filter, request.ids.as_deref());
-    let mut tx = tenant_snapshot(db, tenant_id).await?;
+    let mut tx = staff_snapshot(db, tenant_id).await?;
     check_size(count(&mut tx, filter, only).await?)?;
     let mut sheet = Sheet::new(COLUMNS, request.locale)?;
     let mut cursor = None;

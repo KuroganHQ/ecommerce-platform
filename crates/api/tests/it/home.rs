@@ -1391,6 +1391,16 @@ async fn a_preview_link_shows_the_draft_in_the_live_theme(db: PgPool) {
         tokens.push(token.to_owned());
     }
 
+    let live = json!({ "locale": "sk", "live": true });
+    let (status, link) = c.admin(Call::post(PREVIEW, live)).await;
+    assert_eq!(status, StatusCode::OK, "{link}");
+    let (page, live) = link["url"]
+        .as_str()
+        .unwrap()
+        .split_once("?preview_token=")
+        .unwrap();
+    assert_eq!(page, "http://preview-1--home-preview-sk.localhost:8080/");
+
     let in_market = |market: Uuid| Call::post(PREVIEW, json!({ "locale": "cs", "market": market }));
     let mut tx = tenant_tx(&c.runtime, c.shop.tenant).await.unwrap();
     sqlx::query("UPDATE markets SET locales = '{sk,cs}' WHERE id = $1")
@@ -1433,6 +1443,7 @@ async fn a_preview_link_shows_the_draft_in_the_live_theme(db: PgPool) {
             .home_token(rival, Uuid::now_v7(), hour, Shown::DraftOrLive);
     for (token, seen) in [
         (tokens[0].as_str(), "Léto"),
+        (live, "Jaro"),
         (of_theme, "Jaro"),
         (forged.as_str(), "Jaro"),
         (of_rival.as_str(), "Jaro"),

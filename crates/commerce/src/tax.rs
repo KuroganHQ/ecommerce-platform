@@ -304,6 +304,14 @@ pub fn check_ship_to(
     liable_country(profile, ship_to).map(|_| ())
 }
 
+pub(crate) fn destinations(profile: &TaxProfile, market_countries: &[String]) -> Vec<String> {
+    market_countries
+        .iter()
+        .filter(|c| check_ship_to(profile, market_countries, c).is_ok())
+        .cloned()
+        .collect()
+}
+
 /// The VAT applying to one product: the liable country, the product's category there and
 /// the rate on the tax point date. `rate` is zero for a non-VAT-payer.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
