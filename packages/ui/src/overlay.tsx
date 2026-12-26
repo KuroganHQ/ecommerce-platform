@@ -3,7 +3,16 @@ import { DropdownMenu } from "@kobalte/core/dropdown-menu";
 import { Tabs as KTabs } from "@kobalte/core/tabs";
 import { Toast, toaster } from "@kobalte/core/toast";
 import { Tooltip as KTooltip } from "@kobalte/core/tooltip";
-import { createMemo, createSignal, For, type JSX, onCleanup, onMount, Show, splitProps } from "solid-js";
+import {
+  createMemo,
+  createSignal,
+  For,
+  type JSX,
+  onCleanup,
+  onMount,
+  Show,
+  splitProps,
+} from "solid-js";
 import { Portal } from "solid-js/web";
 import type { Tone } from "./badge.tsx";
 import { Button, type ButtonProps } from "./button.tsx";
@@ -276,16 +285,16 @@ export function Tabs(props: {
             onMount(() => setMounted((all) => [...all, item.value]));
             onCleanup(() => setMounted((all) => all.filter((v) => v !== item.value)));
             return (
-            <KTabs.Trigger
-              value={item.value}
-              class="group inline-flex h-control shrink-0 items-center gap-1.5 rounded-full px-3.5 text-sm font-semibold text-muted-foreground
+              <KTabs.Trigger
+                value={item.value}
+                class="group inline-flex h-control shrink-0 items-center gap-1.5 rounded-full px-3.5 text-sm font-semibold text-muted-foreground
                 not-data-[selected]:hover:bg-muted not-data-[selected]:hover:text-foreground data-[selected]:bg-heading data-[selected]:text-ground"
-            >
-              {item.label}
-              <Show when={item.count !== undefined}>
-                <span class="figures font-medium">{item.count}</span>
-              </Show>
-            </KTabs.Trigger>
+              >
+                {item.label}
+                <Show when={item.count !== undefined}>
+                  <span class="figures font-medium">{item.count}</span>
+                </Show>
+              </KTabs.Trigger>
             );
           }}
         </For>
