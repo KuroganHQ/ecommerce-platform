@@ -1714,11 +1714,15 @@ mod tests {
         .execute(&mut *tx)
         .await
         .unwrap();
-        sqlx::query("UPDATE orders SET email = 'zakaznik1@history.example.com' WHERE id = $1")
-            .bind(order)
-            .execute(&mut *tx)
-            .await
-            .unwrap();
+        sqlx::query(
+            "UPDATE orders SET email = 'zakaznik1@history.example.com',
+                 shipping_method_snapshot = '{}'
+             WHERE id = $1",
+        )
+        .bind(order)
+        .execute(&mut *tx)
+        .await
+        .unwrap();
         assert!(
             commerce::orders::admin_detail(&mut tx, order)
                 .await

@@ -4,6 +4,7 @@ import {
   Archive,
   ArrowLeft,
   Banknote,
+  Bookmark,
   Box,
   Building2,
   ChartColumn,
@@ -115,6 +116,7 @@ const nodes = {
   banknote: Banknote,
   undo: RotateCcw,
   star: Star,
+  bookmark: Bookmark,
 } satisfies Record<string, IconNode>;
 
 export type IconName = keyof typeof nodes;

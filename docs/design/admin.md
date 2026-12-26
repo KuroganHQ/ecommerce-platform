@@ -20,6 +20,19 @@ approve, a DNS record to add. No is `warning`. A return is yellow
 only once its goods or a proof of dispatch are here (`returnTone`); until then the customer is on turn. The same yellow counts the waiting work in the menu and
 frames the to-do block on Home.
 
+## Where an order is
+
+`lib/order-journey.ts` holds one table of the states of an order: which of the four steps is in progress and who is
+on turn. `Journey` (list rows) and `JourneyPanel` (order page) in `components/order/Journey.tsx` draw it, with one
+sentence that says the same without colour. Never show the order, payment and parcel status as separate badges.
+
+- The steps follow the order: "paid" first, or "accepted" first and "paid" last with cash on delivery; "ready" and
+  "picked up" with personal pickup.
+- Yellow is the merchant's turn, blue waits for somebody else, green is done, red is a problem.
+- A cancelled, returned or refunded order, a return, a refund on its way, a payment problem and an erased customer have
+  no steps, only sentences, the most urgent first. Goods and money each have their own sentence: a refund says nothing
+  about where the parcel is. A new state is one row of the table and one text in `journey.said`.
+
 ## Bringing the old look back
 
 `packages/config/tailwind/theme-pajamas.css` keeps the previous colours, fonts, type and sizes. Change
@@ -81,11 +94,12 @@ hex or `oklch` in pages.
 | `Breadcrumb` | Shell only (derived from the nav), above the title of a page inside a section. A record page has its `back` link instead. |
 | `TextField` (`multiline` = textarea), `SelectField` (native), `Checkbox`, `Radio`, `Toggle`, `SearchBox`, `FormGroup` + `describedBy` | Labels above controls, bold. Help text under the control; `error` replaces it. Radio for 2-5 exclusive options, select for more. Toggle only for settings that apply immediately; Checkbox inside forms with a Save button. `SearchBox` for list filters (its `clearLabel` must differ from any "Clear filters" button). `FormGroup` wraps raw inputs/pickers. |
 | `FieldGroup` | Titled section inside a long form (fieldset + legend). |
+| `FilterBar` `fields`, `viewFields`, `FilterOptions` | The filters of a list: "Add filter" opens a panel, each filter that is on is a removable chip, except those the chosen view sets. `FilterOptions` = any number of values; radios or a small form for the rest. |
 | `SegmentedControl` | Switch between 2-5 views/filters of the same data. |
 | `Menu` (`items` with `icon`, `danger`, `separatorBefore`; `header`) | Disclosure dropdown of actions (row "more" menus, account menu). |
 | `RowMenu`, `RowButton`, `rowTitleClass` (admin `components/Row.tsx`) | List rows: the "more" menu named after its row; a title that opens a dialog, or a link, and makes the whole `relative` row clickable. |
 | `Dialog` (`closeLabel` adds the X, `hideTitle`, `placement="top"`), `ConfirmDialog`, `Drawer` | Modal for focused tasks; footer = cancel then confirm/danger. Drawer = side panel / mobile nav. |
-| `Tabs` (`count`) | Sibling views of one object; the chosen one is a dark pill. |
+| `Tabs` (`count`, `panel`) | Sibling views of one object; the chosen one is a dark pill. `panel` is one content for all tabs, kept when the tab changes: use it when the tabs filter one list. |
 | `showToast` / `ToastRegion` | Short confirmation after an action (bottom-left). Errors persist. |
 | `EmptyState` (`icon`), `ErrorState`, `PermissionDenied`, `LoadingState`, `Skeleton`, `Spinner`, `ProgressBar` | Empty = title + one sentence + one action. Prefer `Skeleton` for layout-shaped loads. |
 | `Collapse` `open`, `onToggle(open)` | Optional detail (replaces raw `<details>`); `onToggle` for lazy bodies. |
@@ -105,8 +119,12 @@ sortable headers, Popover, removable Token/Label, Combobox, tier badge. Add them
 
 **List page** (reference: `apps/admin/src/pages/Products.tsx`)
 1. `PageHeader title actions={<A class={buttonClass({ variant: "confirm" })}>New</A>}`.
-2. Filter bar `div.mb-4.flex.flex-wrap.items-center.gap-2`: `SearchBox class="min-w-60 flex-1"`,
-   `SelectField hideLabel` filters (first option "All ..."), tertiary "Clear filters".
+2. Filter bar `div.mb-4.flex.flex-wrap.items-center.gap-2`: `SearchBox class="min-w-60 flex-1"` with
+   `useSearchText`, then a `FilterBar` whose fields live in the address. The bar above the table has
+   the total and the export (`createListExport`), which holds the filtered rows, or the
+   selected ones among them (Products and Inventory send the filter together with the ids).
+   A list with a `FilterBar` lets each person keep filters as a tab: `ViewButton`, `ViewDialogs` and `useSavedViews`
+   (`components/SavedViews.tsx`) with the name of the list (reference: `pages/Orders.tsx`).
 3. `QueryState`, then `EmptyState icon=...` (no data / no matches) or
    `Card padding="none" footer={Load more}` holding the table. Row title = `font-semibold
    text-heading` link; codes `font-mono text-xs`; numbers `figures text-right`; status `Badge`.
@@ -116,8 +134,9 @@ sortable headers, Popover, removable Token/Label, Combobox, tier badge. Add them
    that stays at the bottom of the view.
 
 **Detail page** (reference: `pages/OrderDetail.tsx`)
-1. `PageHeader`: the title names the record, `description` starts with the state badges,
-   `actions` holds the one `confirm` button for the next step and a "More actions" `Menu`.
+1. `PageHeader`: the title names the record, `actions` holds a "More actions" `Menu`. Below it the state
+   and the one `confirm` button for the next step, in words (`JourneyPanel` with `NextStep`). A record
+   without steps starts its `description` with the state badges and has the button beside the menu.
 2. `div.grid.gap-4.@4xl:grid-cols-[minmax(0,1fr)_20rem]`: main column of `Card`s
    (tables `padding="none"`), right `<aside>` of attribute cards (contact, addresses, meta).
    The aside spans both rows, so on a phone it stands between the cards and the timeline.
@@ -165,7 +184,15 @@ menu in place of the shop's: the page's registry entry decides which one shows, 
 Yellow counts come from `GET /admin/v1/todo` through `useTodo` (one cache with Home) and `waitingCounts`
 (`lib/todo.ts`): a page counts its own waiting work, a section everything inside it. While the answer is
 missing or failed there is no count. A new kind of waiting work is one row in `todoRows`; add the paths that
-change it to `waitingWork` (`lib/queries.ts`), which counts again after every successful write to them.
+change it to `waitingWork` (`lib/queries.ts`), which counts again after every successful write to them. Writes
+to orders, returns and bank transfers also move stock, so the same hook refreshes the product and stock lists.
+
+"Running low" has one definition on the server, `StockFilter` (`crates/commerce/src/inventory.rs`): stock is
+tracked and 5 or fewer are available, sold out included. The filters of Products and Inventory, both exports,
+the stock column (`ProductStock`) and the count use it. The count leaves out drafts, archived products and
+what may be sold when empty, because nobody has to act on them. The view "Running low" of Products is that
+list with that count; "Out of stock" is the part of it with nothing left. The filter panel can change what a
+view sets, so all tabs of Products share one `content` element: a new one would close the open panel.
 
 The top bar has the search (`components/AdminSearch.tsx`, Ctrl+K or Cmd+K: pages from the registry, and
 orders, products and customers through their `q`), a link to the shop, the assistant button, language and

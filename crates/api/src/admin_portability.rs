@@ -28,8 +28,8 @@ use uuid::Uuid;
 
 use crate::AppState;
 use crate::admin::{
-    IdParam, IdempotencyHeader, TenantHeader, create_idempotent, in_tx, parse_json, path_id,
-    query_params,
+    IdParam, IdempotencyHeader, TenantHeader, create_idempotent, csv_file, in_tx, parse_json,
+    path_id, query_params,
 };
 use crate::auth::TenantStaff;
 
@@ -222,18 +222,7 @@ async fn export_products(
     let q = query_params(query)?;
     let actor = &staff.user.user_id;
     let csv = products::export(&s.db, &s.storage, staff.tenant_id, actor, q.format).await?;
-    let mut res = csv.into_response();
-    let h = res.headers_mut();
-    h.insert(
-        header::CONTENT_TYPE,
-        HeaderValue::from_static("text/csv; charset=utf-8"),
-    );
-    h.insert(
-        header::CONTENT_DISPOSITION,
-        HeaderValue::from_static("attachment; filename=\"products.csv\""),
-    );
-    h.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
-    Ok(res)
+    csv_file("products.csv", csv)
 }
 
 /// Imported historical orders (read-only archive), newest first.

@@ -6391,7 +6391,7 @@
             }
           },
           "409": {
-            "description": "experiment_not_started, experiment_not_promotable, not_publishable, ai_run_not_accepted, theme_test_running, no_look, home_test_running, hero_test_running",
+            "description": "experiment_not_started, experiment_not_promotable, not_publishable, ai_run_not_accepted, preset_outdated, theme_test_running, no_look, home_test_running, hero_test_running",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -6469,7 +6469,7 @@
             }
           },
           "409": {
-            "description": "experiment_not_draft, experiment_running, theme_revision_not_ready, ai_run_not_accepted, no_look, home_changed",
+            "description": "experiment_not_draft, experiment_running, theme_revision_not_ready, ai_run_not_accepted, preset_outdated, no_look, home_changed",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -7872,13 +7872,22 @@
           {
             "name": "state",
             "in": "query",
+            "description": "Any of these. In the query, repeat the key for each value.",
             "required": false,
             "schema": {
-              "type": "string",
-              "enum": [
-                "out",
-                "low"
-              ]
+              "type": "array",
+              "items": {
+                "$ref": "#/components/schemas/StockFilter"
+              }
+            }
+          },
+          {
+            "name": "allow_backorder",
+            "in": "query",
+            "description": "Only variants that may (`true`) or may not (`false`) be sold when nothing is available.",
+            "required": false,
+            "schema": {
+              "type": "boolean"
             }
           },
           {
@@ -7913,6 +7922,71 @@
             }
           },
           "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "staff_jwt": []
+          }
+        ]
+      }
+    },
+    "/admin/v1/inventory/export": {
+      "post": {
+        "tags": [
+          "inventory"
+        ],
+        "summary": "Every variant the filter matches, or the given ones, as a CSV file (UTF-8), one row per variant,\nin the words of the admin in `locale`. `Content-Disposition` names the file. Owner or admin;\naudited. More than 50 000 rows are refused with `422 too_many_rows`.",
+        "operationId": "export_levels",
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "The tenant to act in; the caller must be a member.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LevelExport"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "text/csv": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -13258,6 +13332,114 @@
             }
           },
           {
+            "name": "status",
+            "in": "query",
+            "description": "Any of these. In the query, repeat the key for each value.",
+            "required": false,
+            "schema": {
+              "type": "array",
+              "items": {
+                "$ref": "#/components/schemas/ProductStatus"
+              }
+            }
+          },
+          {
+            "name": "category_id",
+            "in": "query",
+            "description": "Only products in one of these categories (not in their subcategories). In the query, repeat\nthe key for each value.",
+            "required": false,
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "maxItems": 50
+            }
+          },
+          {
+            "name": "brand",
+            "in": "query",
+            "description": "Any of these, exactly as written on the product. In the query, repeat the key for each value.",
+            "required": false,
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "maxItems": 50
+            }
+          },
+          {
+            "name": "stock",
+            "in": "query",
+            "description": "`out` and `low`: a variant of the product is sold out or runs low; `enough`: none runs low.\nIn the query, repeat the key for each value.",
+            "required": false,
+            "schema": {
+              "type": "array",
+              "items": {
+                "$ref": "#/components/schemas/StockFilter"
+              }
+            }
+          },
+          {
+            "name": "allow_backorder",
+            "in": "query",
+            "description": "Only products with a variant that may (`true`) or may not (`false`) be sold when nothing is\navailable. `stock` then looks at those variants only.",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "missing_picture",
+            "in": "query",
+            "description": "Only products without a picture the list can show (`image` is absent): none is attached, or\nthose attached failed or are still being processed.",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "market_id",
+            "in": "query",
+            "description": "The market whose prices the list shows and filters by; the default market when absent.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "price_min",
+            "in": "query",
+            "description": "The smallest `price_from`, in minor units of the currency of `market_id`, which it requires.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "price_max",
+            "in": "query",
+            "description": "The largest `price_from` (included), in minor units of the currency of `market_id`, which it\nrequires.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "description": "Case-insensitive substring of a name (any locale) or a SKU.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
             "name": "cursor",
             "in": "query",
             "description": "`next_cursor` from the previous page.",
@@ -13275,33 +13457,6 @@
             "schema": {
               "type": "integer",
               "format": "int64"
-            }
-          },
-          {
-            "name": "status",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "$ref": "#/components/schemas/ProductStatus"
-            }
-          },
-          {
-            "name": "category_id",
-            "in": "query",
-            "description": "Only products in this category (not its subcategories).",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          },
-          {
-            "name": "q",
-            "in": "query",
-            "description": "Case-insensitive substring of a product name (any locale) or a SKU.",
-            "required": false,
-            "schema": {
-              "type": "string"
             }
           }
         ],
@@ -13453,6 +13608,43 @@
         ]
       }
     },
+    "/admin/v1/products/brands": {
+      "get": {
+        "tags": [
+          "catalog"
+        ],
+        "summary": "Every brand of the shop's products: the values of the `brand` filter of the product list.",
+        "operationId": "list_brands",
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "The tenant to act in; the caller must be a member.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BrandList"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "staff_jwt": []
+          }
+        ]
+      }
+    },
     "/admin/v1/products/export": {
       "get": {
         "tags": [
@@ -13497,6 +13689,69 @@
             }
           },
           "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "staff_jwt": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "catalog"
+        ],
+        "summary": "Every product the filter matches, or the given ones, as a CSV file (UTF-8) to read, one row per\nproduct, in the words of the admin in `locale`. `Content-Disposition` names the file. A product\nimport does not take it back: that file is `GET /admin/v1/products/export`. Owner or admin;\naudited. More than 50 000 rows are refused with `422 too_many_rows`.",
+        "operationId": "export_listed_products",
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "The tenant to act in; the caller must be a member.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProductExport"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "text/csv": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -14939,6 +15194,266 @@
             "description": "Deleted"
           },
           "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "staff_jwt": []
+          }
+        ]
+      }
+    },
+    "/admin/v1/saved-views": {
+      "get": {
+        "tags": [
+          "saved views"
+        ],
+        "summary": "The views the caller saved for a list in this shop, oldest first. Nobody else sees them.",
+        "operationId": "list_views",
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "The tenant to act in; the caller must be a member.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "list",
+            "in": "query",
+            "description": "Name of the list, such as `orders`.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SavedViews"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "staff_jwt": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "saved views"
+        ],
+        "summary": "Saves filters as a view, at most 20 for a list. Honors `Idempotency-Key`.",
+        "operationId": "create_view",
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "The tenant to act in; the caller must be a member.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "1-255 visible ASCII characters; kept for 24 hours.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewSavedView"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SavedView"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "view_name_taken, too_many_views, idempotency_conflict, idempotency_in_progress",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "staff_jwt": []
+          }
+        ]
+      }
+    },
+    "/admin/v1/saved-views/{id}": {
+      "delete": {
+        "tags": [
+          "saved views"
+        ],
+        "operationId": "delete_view",
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "The tenant to act in; the caller must be a member.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Deleted"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "staff_jwt": []
+          }
+        ]
+      },
+      "patch": {
+        "tags": [
+          "saved views"
+        ],
+        "operationId": "rename_view",
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "The tenant to act in; the caller must be a member.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SavedViewName"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SavedView"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "view_name_taken",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -17690,6 +18205,43 @@
         ]
       }
     },
+    "/admin/v1/themes/presets": {
+      "get": {
+        "tags": [
+          "themes"
+        ],
+        "summary": "The presets of the live theme, with a picture of each (presigned, 5 minutes).",
+        "operationId": "list_presets",
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "The tenant to act in; the caller must be a member.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PresetGallery"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "staff_jwt": []
+          }
+        ]
+      }
+    },
     "/admin/v1/themes/revisions": {
       "get": {
         "tags": [
@@ -17758,6 +18310,72 @@
           },
           "409": {
             "description": "builds_in_progress | default_source_missing",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "staff_jwt": []
+          }
+        ]
+      }
+    },
+    "/admin/v1/themes/revisions/preset": {
+      "post": {
+        "tags": [
+          "themes"
+        ],
+        "summary": "A new revision of the live theme with another preset. The shop's own look, texts and code\nchanges stay; `left_out` of the revision names those the preset cannot show.",
+        "operationId": "switch_preset",
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "The tenant to act in; the caller must be a member.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SwitchPreset"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RevisionSummary"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "builds_in_progress | no_presets | preset_in_use",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -18152,7 +18770,7 @@
             }
           },
           "409": {
-            "description": "not_publishable | ai_run_not_accepted",
+            "description": "not_publishable | ai_run_not_accepted | preset_outdated",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -18230,7 +18848,7 @@
         "tags": [
           "todo"
         ],
-        "summary": "How many orders, payments, withdrawals and reviews wait for staff. Each count uses the\ncondition of the list its field names; the payment exceptions show at most 100 bank\ntransactions and 100 orders and the withdrawals at most 200, the counts have no limit.",
+        "summary": "How many orders, payments, withdrawals, products to restock and reviews wait for staff. Each count uses the\ncondition of the list its field names; the payment exceptions show at most 100 bank\ntransactions and 100 orders and the withdrawals at most 200, the counts have no limit.",
         "operationId": "get_todo",
         "parameters": [
           {
@@ -29381,10 +29999,23 @@
             "type": "object",
             "required": [
               "item_count",
+              "line_count",
+              "pictures",
+              "carrier",
+              "change_waits",
+              "refund_on_its_way",
               "open_return",
-              "return_to_refund"
+              "return_to_refund",
+              "return_awaited"
             ],
             "properties": {
+              "carrier": {
+                "$ref": "#/components/schemas/Carrier"
+              },
+              "change_waits": {
+                "type": "boolean",
+                "description": "Added goods wait for the customer's payment; nothing can be sent until then."
+              },
               "customer_name": {
                 "type": [
                   "string",
@@ -29408,9 +30039,31 @@
                 "format": "int64",
                 "description": "Pieces, not lines."
               },
+              "line_count": {
+                "type": "integer",
+                "format": "int64"
+              },
               "open_return": {
                 "type": "boolean",
                 "description": "A withdrawal of it is not settled yet."
+              },
+              "pictures": {
+                "type": "array",
+                "items": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "description": "Public-bucket keys of small pictures, one for each of its first three lines; `null` for a\nline without one."
+              },
+              "refund_on_its_way": {
+                "type": "boolean",
+                "description": "A refund the card processor has not confirmed yet."
+              },
+              "return_awaited": {
+                "type": "boolean",
+                "description": "Goods of a withdrawal, refunded or not, have not arrived yet."
               },
               "return_due_at": {
                 "type": [
@@ -31002,6 +31655,7 @@
               "product.created",
               "product.updated",
               "product.deleted",
+              "product.exported",
               "category.created",
               "category.updated",
               "category.moved",
@@ -31014,6 +31668,7 @@
               "parameter.deleted",
               "inventory.adjusted",
               "inventory.settings_updated",
+              "inventory.exported",
               "asset.created",
               "asset.completed",
               "asset.imported",
@@ -32067,6 +32722,20 @@
           },
           "name": {
             "type": "string"
+          }
+        }
+      },
+      "BrandList": {
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           }
         }
       },
@@ -39861,6 +40530,30 @@
         },
         "additionalProperties": false
       },
+      "LeftOut": {
+        "type": "object",
+        "description": "What of the shop's own changes a version does not show. Both come back with the preset they\nwere made in.",
+        "required": [
+          "edits",
+          "look"
+        ],
+        "properties": {
+          "edits": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Requests of AI edits to a part that this preset lays out differently."
+          },
+          "look": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Own colours that would be hard to read here, for example `colors.muted`."
+          }
+        }
+      },
       "Legal": {
         "type": "object",
         "required": [
@@ -40025,6 +40718,69 @@
           }
         }
       },
+      "LevelExport": {
+        "type": "object",
+        "required": [
+          "locale",
+          "filter"
+        ],
+        "properties": {
+          "filter": {
+            "$ref": "#/components/schemas/LevelFilter",
+            "description": "The rows are those of the list with the same filter."
+          },
+          "ids": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Only these variants of them; all when absent."
+          },
+          "locale": {
+            "$ref": "#/components/schemas/Locale",
+            "description": "The language of the headers, the names, the stock levels and the file name."
+          }
+        }
+      },
+      "LevelFilter": {
+        "type": "object",
+        "description": "Which variants to list or export. Different fields combine with AND, the values of one field\nwith OR.",
+        "properties": {
+          "allow_backorder": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Only variants that may (`true`) or may not (`false`) be sold when nothing is available."
+          },
+          "product_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "Only this product's variants."
+          },
+          "q": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Case-insensitive substring of the product's name (any locale) or the variant's SKU."
+          },
+          "state": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StockFilter"
+            },
+            "description": "Any of these. In the query, repeat the key for each value."
+          }
+        }
+      },
       "LevelPage": {
         "type": "object",
         "required": [
@@ -40043,6 +40799,14 @@
               "null"
             ],
             "format": "uuid"
+          },
+          "total": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "All matching variants; only on the first page."
           }
         }
       },
@@ -42224,6 +42988,29 @@
           "tone": {
             "$ref": "#/components/schemas/Tone",
             "description": "Descriptions only."
+          }
+        },
+        "additionalProperties": false
+      },
+      "NewSavedView": {
+        "type": "object",
+        "required": [
+          "list",
+          "name",
+          "query"
+        ],
+        "properties": {
+          "list": {
+            "type": "string",
+            "description": "Name of the list, such as `orders`: lower-case letters, digits and `_`, at most 40."
+          },
+          "name": {
+            "type": "string",
+            "description": "Unique among the caller's views of this list, at most 60 characters."
+          },
+          "query": {
+            "type": "string",
+            "description": "The query string of the list's address, at most 4000 bytes. The search text `q` is dropped:\nit may name a person."
           }
         },
         "additionalProperties": false
@@ -44726,6 +45513,54 @@
           }
         }
       },
+      "PresetCard": {
+        "type": "object",
+        "description": "A preset the shop can try.",
+        "required": [
+          "key",
+          "name",
+          "audience",
+          "picture"
+        ],
+        "properties": {
+          "audience": {
+            "$ref": "#/components/schemas/BTreeMap",
+            "description": "Which shops it is for, in one sentence."
+          },
+          "key": {
+            "type": "string"
+          },
+          "name": {
+            "$ref": "#/components/schemas/BTreeMap",
+            "description": "By language of the admin (`cs`, `sk`, `en`)."
+          },
+          "picture": {
+            "type": "string",
+            "description": "Presigned URL, valid for 5 minutes (A21)."
+          }
+        }
+      },
+      "PresetGallery": {
+        "type": "object",
+        "description": "The presets of the live theme. Empty for a theme from before the presets.",
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "current": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PresetCard"
+            }
+          }
+        }
+      },
       "Preview": {
         "type": "object",
         "required": [
@@ -45417,6 +46252,113 @@
           }
         }
       },
+      "ProductExport": {
+        "type": "object",
+        "required": [
+          "locale",
+          "filter"
+        ],
+        "properties": {
+          "filter": {
+            "$ref": "#/components/schemas/ProductFilter",
+            "description": "The rows and the prices are those of the list with the same filter."
+          },
+          "ids": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Only these of them; all when absent."
+          },
+          "locale": {
+            "$ref": "#/components/schemas/Locale",
+            "description": "The language of the headers, the names, the states and the file name."
+          }
+        }
+      },
+      "ProductFilter": {
+        "type": "object",
+        "description": "Which products to list or export. Different fields combine with AND, the values of one field\nwith OR.",
+        "properties": {
+          "allow_backorder": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Only products with a variant that may (`true`) or may not (`false`) be sold when nothing is\navailable. `stock` then looks at those variants only."
+          },
+          "brand": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Any of these, exactly as written on the product. In the query, repeat the key for each value.",
+            "maxItems": 50
+          },
+          "category_id": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Only products in one of these categories (not in their subcategories). In the query, repeat\nthe key for each value.",
+            "maxItems": 50
+          },
+          "market_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The market whose prices the list shows and filters by; the default market when absent."
+          },
+          "missing_picture": {
+            "type": "boolean",
+            "description": "Only products without a picture the list can show (`image` is absent): none is attached, or\nthose attached failed or are still being processed."
+          },
+          "price_max": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "The largest `price_from` (included), in minor units of the currency of `market_id`, which it\nrequires."
+          },
+          "price_min": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "The smallest `price_from`, in minor units of the currency of `market_id`, which it requires."
+          },
+          "q": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Case-insensitive substring of a name (any locale) or a SKU."
+          },
+          "status": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProductStatus"
+            },
+            "description": "Any of these. In the query, repeat the key for each value."
+          },
+          "stock": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StockFilter"
+            },
+            "description": "`out` and `low`: a variant of the product is sold out or runs low; `enough`: none runs low.\nIn the query, repeat the key for each value."
+          }
+        }
+      },
       "ProductInput": {
         "type": "object",
         "description": "A product document, as written by `POST /products` and `PUT /products/{id}`.",
@@ -45591,6 +46533,14 @@
             ],
             "format": "uuid",
             "description": "Pass as `cursor` for the next page; absent on the last page."
+          },
+          "total": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "All matching products; only on the first page."
           }
         }
       },
@@ -45810,6 +46760,8 @@
           "variant_count",
           "price_varies",
           "priced_count",
+          "low_variants",
+          "sold_out_variants",
           "created_at",
           "updated_at"
         ],
@@ -45848,6 +46800,11 @@
             ],
             "description": "Public-bucket key of a small rendition of the first picture."
           },
+          "low_variants": {
+            "type": "integer",
+            "format": "int64",
+            "description": "How many variants run low (`low` in the stock filter), those sold out included."
+          },
           "name": {
             "$ref": "#/components/schemas/BTreeMap",
             "description": "Locale -> name."
@@ -45876,6 +46833,11 @@
             ],
             "format": "int64",
             "description": "While a sale lowers `price_from`: the regular price of that variant."
+          },
+          "sold_out_variants": {
+            "type": "integer",
+            "format": "int64",
+            "description": "How many variants are sold out (`out` in the stock filter)."
           },
           "status": {
             "$ref": "#/components/schemas/ProductStatus"
@@ -47475,12 +48437,17 @@
           "revision",
           "checks",
           "screenshots",
-          "lost_sections"
+          "lost_sections",
+          "left_out"
         ],
         "properties": {
           "checks": {
             "type": "object",
             "description": "The builder's gate report: `pipeline`, `sandbox`, `steps[]`, `failures[]`."
+          },
+          "left_out": {
+            "$ref": "#/components/schemas/LeftOut",
+            "description": "What of the shop's own changes this version does not show, after a switch of the preset."
           },
           "lost_sections": {
             "type": "array",
@@ -47580,7 +48547,7 @@
           },
           "change": {
             "type": "string",
-            "description": "`default`, `fork`, `tokens`, `upload`, `reset` or `ai`."
+            "description": "`default`, `fork`, `tokens`, `upload`, `reset`, `ai` or `preset`."
           },
           "created_at": {
             "type": "string",
@@ -47618,6 +48585,13 @@
               "null"
             ],
             "format": "uuid"
+          },
+          "preset": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The preset a `preset` revision switched to."
           },
           "published_at": {
             "type": [
@@ -48076,6 +49050,55 @@
             "type": "string",
             "format": "uuid",
             "description": "New at every save."
+          }
+        }
+      },
+      "SavedView": {
+        "type": "object",
+        "description": "Filters a staff member keeps as a tab of a list.",
+        "required": [
+          "id",
+          "name",
+          "query"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "query": {
+            "type": "string",
+            "description": "The query string of the list's address, without the search text `q`."
+          }
+        }
+      },
+      "SavedViewName": {
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Unique among the caller's views of this list, at most 60 characters."
+          }
+        },
+        "additionalProperties": false
+      },
+      "SavedViews": {
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SavedView"
+            }
           }
         }
       },
@@ -49417,6 +50440,14 @@
         },
         "additionalProperties": false
       },
+      "StockFilter": {
+        "type": "string",
+        "enum": [
+          "out",
+          "low",
+          "enough"
+        ]
+      },
       "StockState": {
         "type": "string",
         "enum": [
@@ -49911,6 +50942,19 @@
           }
         }
       },
+      "SwitchPreset": {
+        "type": "object",
+        "required": [
+          "preset"
+        ],
+        "properties": {
+          "preset": {
+            "type": "string",
+            "description": "`key` of a preset in the gallery."
+          }
+        },
+        "additionalProperties": false
+      },
       "Synonyms": {
         "type": "object",
         "required": [
@@ -50293,6 +51337,7 @@
           "orders_to_ship",
           "payment_exceptions",
           "withdrawals",
+          "products_to_restock",
           "reviews",
           "new_shop"
         ],
@@ -50334,6 +51379,11 @@
             "type": "integer",
             "format": "int64",
             "description": "Bank transactions waiting for a person plus orders with money somebody still has to send\nback. The list `GET /admin/v1/payment-exceptions` also has those only waiting for the card\nprocessor or to be closed."
+          },
+          "products_to_restock": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Active products with a variant that runs low or is sold out and may not be sold when nothing\nis available. The list: `GET /admin/v1/products?status=active&stock=low&allow_backorder=false`."
           },
           "reviews": {
             "type": "integer",
@@ -50381,6 +51431,13 @@
         "properties": {
           "currency": {
             "type": "string"
+          },
+          "image": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Public-bucket key of a small rendition of the product's first picture."
           },
           "name": {
             "type": "string"

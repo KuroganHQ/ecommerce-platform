@@ -49,6 +49,13 @@ export function todoRows(todo: Schemas["Todo"], access: Access, now = new Date()
       detail: refundDue(),
     },
     {
+      href: "/products?status=active&stock=low&allow_backorder=false",
+      icon: "package",
+      text: "home.productsToRestock",
+      action: "home.restock",
+      count: todo.products_to_restock,
+    },
+    {
       href: "/marketing/reviews",
       icon: "star",
       text: "home.reviews",

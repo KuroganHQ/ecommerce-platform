@@ -1,0 +1,59 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH RECURSIVE line AS (\n               SELECT id, parent_id, change, ai_run_id, number FROM theme_revisions WHERE id = $1\n               UNION ALL\n               SELECT r.id, r.parent_id, r.change, r.ai_run_id, r.number\n               FROM line JOIN theme_revisions r ON r.id = line.parent_id\n               WHERE line.change NOT IN ('default', 'fork', 'reset')\n           )\n           SELECT line.id AS \"revision!\", a.id AS run, a.base_revision_id, a.diff AS \"diff!\"\n           FROM line JOIN ai_theme_runs a ON a.id = line.ai_run_id\n           WHERE a.diff IS NOT NULL ORDER BY line.number",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "revision!",
+        "type_info": "Uuid",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "run",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "ai_theme_runs",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "base_revision_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "ai_theme_runs",
+            "name": "base_revision_id"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "diff!",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "ai_theme_runs",
+            "name": "diff"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null,
+      false,
+      false,
+      true
+    ]
+  },
+  "hash": "5f0814c2e4141315a59eb52870408ab819f18b20eb11a905acfdad6cb59372c0"
+}

@@ -11,15 +11,15 @@ import {
 import { A, useNavigate, useParams } from "@solidjs/router";
 import { createQuery } from "@tanstack/solid-query";
 import { For, type JSX, Show } from "solid-js";
+import { Journey } from "../components/order/Journey.tsx";
 import { Address } from "../components/order/OrderSections.tsx";
-import { ProblemBadge, ReturnBadge, viewMoney } from "../components/order/shared.tsx";
+import { viewMoney } from "../components/order/shared.tsx";
 import { PageHeader, QueryState, tableClass, tdClass } from "../components/Page.tsx";
 import { rowTitleClass } from "../components/Row.tsx";
 import { formatDate, languageName, plural, t } from "../i18n/index.ts";
 import { api, type Schemas, tenantHeader, unwrap } from "../lib/api.ts";
 import { subscriberTone } from "../lib/marketing.ts";
 import { tenantKey, useMembership } from "../lib/me.ts";
-import { paymentState, shippingState } from "../lib/orders.ts";
 import { Spent } from "./Customers.tsx";
 
 type Customer = Schemas["CustomerDetail"];
@@ -172,18 +172,6 @@ function OrderRows(props: { orders: Schemas["AdminOrderSummary"][] }) {
       <tbody>
         <For each={props.orders.toSorted((a, b) => b.placed_at.localeCompare(a.placed_at))}>
           {(order) => {
-            const payment = paymentState(order);
-            const shipping = shippingState(order);
-            const badges = () => (
-              <span class="flex flex-wrap gap-1">
-                <Badge tone={payment.tone}>{t(`paymentStatuses.${payment.key}`)}</Badge>
-                <Badge tone={shipping.tone}>{t(`shippingStates.${shipping.key}`)}</Badge>
-                <ReturnBadge order={order} />
-                <Show when={order.exception_money}>
-                  {(money) => <ProblemBadge money={money()} />}
-                </Show>
-              </span>
-            );
             return (
               <tr class="relative hover:bg-subtle">
                 <td class={`${tdClass} pl-4`}>
@@ -193,9 +181,13 @@ function OrderRows(props: { orders: Schemas["AdminOrderSummary"][] }) {
                   <p class="figures whitespace-nowrap text-xs text-muted-foreground">
                     {formatDate(order.placed_at)}
                   </p>
-                  <div class="mt-1 @xl:hidden">{badges()}</div>
+                  <div class="mt-1 @xl:hidden">
+                    <Journey order={order} />
+                  </div>
                 </td>
-                <td class={`${tdClass} hidden @xl:table-cell`}>{badges()}</td>
+                <td class={`${tdClass} hidden @xl:table-cell`}>
+                  <Journey order={order} />
+                </td>
                 <td class={`${tdClass} figures whitespace-nowrap pr-4 text-right`}>
                   <span class="font-semibold text-heading">{viewMoney(order.total)}</span>
                   <p class="text-xs text-muted-foreground">

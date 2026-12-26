@@ -142,6 +142,36 @@ describe("activity log", () => {
     expect(
       sentence(
         entry({
+          action: "product.exported",
+          entity: "product",
+          entity_id: null,
+          diff: { rows: 5 },
+        }),
+      ),
+    ).toEqual({
+      did: "Downloaded a table of products",
+      record: undefined,
+      href: undefined,
+      detail: "5 products",
+    });
+    expect(
+      sentence(
+        entry({
+          action: "inventory.exported",
+          entity: "variant",
+          entity_id: null,
+          diff: { rows: 6 },
+        }),
+      ),
+    ).toEqual({
+      did: "Downloaded a table of stock",
+      record: undefined,
+      href: undefined,
+      detail: "6 variants",
+    });
+    expect(
+      sentence(
+        entry({
           action: "payment_method.configured",
           entity: "payment_method",
           entity_id: "m:cod",

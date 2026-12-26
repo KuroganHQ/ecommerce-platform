@@ -4,6 +4,8 @@ use platform::db::TenantTx;
 use serde::Serialize;
 use utoipa::ToSchema;
 
+use crate::catalog::products::{self, ProductFilter, ProductStatus};
+use crate::inventory::StockFilter;
 use crate::orders::{self, OrderFilter};
 use crate::payments::bank;
 use crate::{reviews, withdrawals};
@@ -23,6 +25,9 @@ pub struct Todo {
     pub withdrawals: i64,
     /// The soonest refund deadline of those withdrawals money is still owed for.
     pub next_refund_due_at: Option<DateTime<Utc>>,
+    /// Active products with a variant that runs low or is sold out and may not be sold when nothing
+    /// is available. The list: `GET /admin/v1/products?status=active&stock=low&allow_backorder=false`.
+    pub products_to_restock: i64,
     /// Reviews waiting for moderation. The list: `GET /admin/v1/reviews?status=pending`.
     pub reviews: i64,
     /// When the oldest waiting review was written.
@@ -40,6 +45,13 @@ pub async fn todo(tx: &mut TenantTx) -> Result<Todo, Error> {
     let to_decide = orders::undecided_exceptions(tx).await?;
     let open_transactions = bank::count_open(tx).await?;
     let returns = withdrawals::open_returns(tx, None).await?;
+    let to_restock = ProductFilter {
+        status: vec![ProductStatus::Active],
+        stock: vec![StockFilter::Low],
+        allow_backorder: Some(false),
+        ..ProductFilter::default()
+    };
+    let products_to_restock = products::count(tx, &to_restock).await?;
     let (reviews, oldest_review_at) = reviews::count_pending(tx).await?;
     let new_shop = sqlx::query_scalar!(
         r#"SELECT NOT (EXISTS (SELECT FROM products) AND EXISTS (SELECT FROM orders))
@@ -53,6 +65,7 @@ pub async fn todo(tx: &mut TenantTx) -> Result<Todo, Error> {
         payment_exceptions: open_transactions + to_decide,
         withdrawals: returns.len() as i64,
         next_refund_due_at: returns.iter().filter_map(|r| r.refund_due_at).min(),
+        products_to_restock,
         reviews,
         oldest_review_at,
         new_shop,

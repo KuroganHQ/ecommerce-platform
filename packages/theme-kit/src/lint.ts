@@ -1,6 +1,7 @@
 import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import { isDeepStrictEqual } from "node:util";
+import { presetProblems } from "./presets.ts";
 import { validateTokens } from "./tokens.ts";
 
 /**
@@ -184,6 +185,8 @@ export async function lintTheme(
       message: err instanceof Error ? err.message : String(err),
     });
   }
+  for (const problem of await presetProblems(themeDir))
+    v.push({ ...problem, line: 0, rule: "presets" });
   if (opts.referenceDir) {
     for (const f of PLATFORM_FILES) {
       const mine = await readOptional(path.join(themeDir, f));

@@ -250,6 +250,62 @@ async fn reviews_count_until_they_are_moderated(db: PgPool) {
 }
 
 #[sqlx::test(migrations = "../../migrations")]
+async fn products_to_restock_are_the_ones_home_opens(db: PgPool) {
+    let c = setup(db).await;
+    let other = testkit::storefront::shop(&c.runtime, "todo-other").await;
+    let mut wanted = Vec::new();
+    for (sku, stock, set, counts) in [
+        ("LOW", 5, "track = true", true),
+        ("OUT", 0, "track = true", true),
+        ("ENOUGH", 6, "track = true", false),
+        ("FREE", 0, "track = false", false),
+        ("LATER", 0, "allow_backorder = true", false),
+    ] {
+        let product = testkit::catalog::product(&c.runtime, c.shop.tenant, sku, 2).await;
+        for (variant, on_hand) in [(0, 50), (1, stock)] {
+            let level = format!(
+                "INSERT INTO inventory_levels (tenant_id, variant_id, on_hand)
+                 SELECT tenant_id, id, {on_hand} FROM variants WHERE id = $1"
+            );
+            let id = product.variants[variant].id;
+            c.sql(&c.shop, &level, id).await;
+            let set = format!("UPDATE inventory_levels SET {set} WHERE variant_id = $1");
+            c.sql(&c.shop, &set, id).await;
+        }
+        if counts {
+            wanted.push(product.id.to_string());
+        }
+    }
+    for status in ["draft", "archived"] {
+        let product = testkit::catalog::product(&c.runtime, c.shop.tenant, status, 1).await;
+        let set = format!("UPDATE products SET status = '{status}' WHERE id = $1");
+        c.sql(&c.shop, &set, product.id).await;
+    }
+    testkit::catalog::product(&c.runtime, other.tenant, "THEIRS", 1).await;
+
+    let list = c
+        .get("/admin/v1/products?status=active&stock=low&allow_backorder=false")
+        .await;
+    let listed: Vec<&str> = list["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .rev()
+        .map(|p| p["id"].as_str().unwrap())
+        .collect();
+    assert_eq!(listed, wanted);
+    assert_eq!(list["total"], 2);
+    assert_eq!(c.get("/admin/v1/todo").await["products_to_restock"], 2);
+
+    let sold_out = "/admin/v1/products?q=OUT&status=active&stock=out";
+    let row = &c.get(sold_out).await["items"][0];
+    assert_eq!(
+        (&row["low_variants"], &row["sold_out_variants"]),
+        (&json!(1), &json!(1))
+    );
+}
+
+#[sqlx::test(migrations = "../../migrations")]
 async fn another_shops_rows_never_count(db: PgPool) {
     let c = setup(db).await;
     let other = testkit::storefront::shop(&c.runtime, "todo-other").await;
@@ -259,6 +315,7 @@ async fn another_shops_rows_never_count(db: PgPool) {
     c.bank_transactions(&other, &["unmatched"]).await;
     c.withdrawal(&other, "open", "2026-12-28T00:00:00Z").await;
     c.review(&other, "pending", "2026-12-19T00:00:00Z").await;
+    testkit::catalog::product(&c.runtime, other.tenant, "GONE", 1).await;
 
     assert_eq!(
         c.get("/admin/v1/todo").await,
@@ -266,6 +323,7 @@ async fn another_shops_rows_never_count(db: PgPool) {
             "orders_to_ship": 0, "oldest_order_at": null,
             "payment_exceptions": 0,
             "withdrawals": 0, "next_refund_due_at": null,
+            "products_to_restock": 0,
             "reviews": 0, "oldest_review_at": null,
             "new_shop": true,
         })

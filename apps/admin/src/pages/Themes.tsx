@@ -13,12 +13,13 @@ import {
 } from "@platform/ui";
 import { A, useLocation, useNavigate } from "@solidjs/router";
 import { createMutation, useQueryClient } from "@tanstack/solid-query";
-import { createMemo, createSignal, For, Show } from "solid-js";
+import { createEffect, createMemo, createSignal, For, Show } from "solid-js";
 import { lostSections } from "../components/home/names.ts";
 import { Jumps, jumpTo } from "../components/Jumps.tsx";
 import { PageHeader, QueryState } from "../components/Page.tsx";
 import { ThemeAiEditor } from "../components/ThemeAiEditor.tsx";
 import { LiveShop } from "../components/theme/LiveShop.tsx";
+import { leftOut, PresetGallery } from "../components/theme/PresetGallery.tsx";
 import { PreviewFrame, previewLink } from "../components/theme/Preview.tsx";
 import {
   ChecksDialog,
@@ -30,8 +31,22 @@ import { errorMessage, t } from "../i18n/index.ts";
 import { ApiError, api, type Schemas, tenantHeader, unwrap } from "../lib/api.ts";
 import { changedKeys } from "../lib/look.ts";
 import { tenantKey, useMembership } from "../lib/me.ts";
-import { useMarkets, useThemeAiRuns, useThemeVersion, useThemeVersions } from "../lib/queries.ts";
-import { aiReview, newestOther, tokenGroups, waitingVersion } from "../lib/themes.ts";
+import {
+  useMarkets,
+  useThemeAiRuns,
+  useThemePresets,
+  useThemeVersion,
+  useThemeVersions,
+} from "../lib/queries.ts";
+import {
+  aiReview,
+  newestOther,
+  outdatedPreset,
+  PENDING,
+  previousVersion,
+  tokenGroups,
+  waitingVersion,
+} from "../lib/themes.ts";
 
 type Version = Schemas["RevisionSummary"];
 
@@ -67,6 +82,8 @@ export default function Themes() {
   const [publishing, setPublishing] = createSignal<Version>();
   const [checksOf, setChecksOf] = createSignal<string>();
   const [preview, setPreview] = createSignal<{ id: string; number: number; url: string }>();
+  const [tried, setTried] = createSignal<string>();
+  const [refused, setRefused] = createSignal<string>();
 
   const list = useThemeVersions();
   const runs = useThemeAiRuns();
@@ -75,6 +92,7 @@ export default function Themes() {
   const live = createMemo(() => items().find((r) => r.active));
   const aiRuns = createMemo(() => (runs.data?.items ?? []).filter((r) => !r.test_goal));
   const waiting = createMemo(() => waitingVersion(items(), aiRuns()));
+  const presets = useThemePresets(() => live()?.id);
   const liveTokens = useThemeVersion(() => (publishing() ? live()?.id : undefined));
   const nextTokens = useThemeVersion(() => publishing()?.id);
   const bringsOtherLook = () => {
@@ -137,9 +155,13 @@ export default function Themes() {
         closeLabel: t("common.close"),
       });
     },
-    onError: (e: unknown) => {
-      setPublishing(undefined);
-      failed(e);
+    onError: async (e: unknown, id: string) => {
+      if (e instanceof ApiError && e.code === "preset_outdated") setRefused(id);
+      else {
+        setPublishing(undefined);
+        failed(e);
+      }
+      await refresh();
     },
   }));
   const openPreview = createMutation(() => ({
@@ -151,6 +173,29 @@ export default function Themes() {
     },
     onError: failed,
   }));
+  const tryPreset = createMutation(() => ({
+    mutationFn: (preset: string) =>
+      unwrap(api.POST("/admin/v1/themes/revisions/preset", { ...header(), body: { preset } })),
+    onSuccess: async (r: Version) => {
+      setPreview(undefined);
+      setTried(r.id);
+      await created(r);
+    },
+    onError: failed,
+  }));
+  const outdated = () => outdatedPreset(publishing(), live(), refused());
+  createEffect(() => {
+    const version = byId(tried());
+    if (!version || PENDING.has(version.status)) return;
+    setTried(undefined);
+    if (version.status === "ready") openPreview.mutate(version);
+  });
+  const goBack = () => {
+    const previous = previousVersion(items());
+    return can("admin") && live()?.change === "preset" && previous
+      ? () => setPublishing(previous)
+      : undefined;
+  };
   const download = createMutation(() => ({
     mutationFn: (id: string) =>
       unwrap(
@@ -322,6 +367,17 @@ export default function Themes() {
                 <LiveShop version={r()} address={markets.data?.shop_url} other={otherVersion()} />
               )}
             </Show>
+            <Show when={presets.data && presets.data.items.length > 1 && presets.data}>
+              {(gallery) => (
+                <PresetGallery
+                  gallery={gallery()}
+                  canTry={can("admin")}
+                  asked={tryPreset.isPending ? tryPreset.variables : undefined}
+                  onTry={tryPreset.mutate}
+                  onBack={goBack()}
+                />
+              )}
+            </Show>
             <ThemeAiEditor
               canEdit={can("admin")}
               initialPrompt={aiDraft().prompt}
@@ -352,24 +408,41 @@ export default function Themes() {
         open={Boolean(publishing())}
         onOpenChange={(o) => !o && setPublishing(undefined)}
         title={t(
-          publishing()?.status === "superseded" ? "themes.rollbackTitle" : "themes.publishTitle",
+          outdated()
+            ? "themes.presets.outdatedTitle"
+            : publishing()?.status === "superseded"
+              ? "themes.rollbackTitle"
+              : "themes.publishTitle",
           { number: publishing()?.number ?? 0 },
         )}
-        description={[
-          t("themes.publishDesc"),
-          lostSections(nextTokens),
-          bringsOtherLook() && t("look.versionBrings"),
-        ]
-          .filter(Boolean)
-          .join(" ")}
+        description={
+          outdated()
+            ? t("themes.presets.outdated")
+            : [
+                t("themes.publishDesc"),
+                lostSections(nextTokens),
+                leftOut(nextTokens),
+                publishing()?.change !== "preset" && bringsOtherLook() && t("look.versionBrings"),
+              ]
+                .filter(Boolean)
+                .join(" ")
+        }
         confirmLabel={t(
-          publishing()?.status === "superseded" ? "themes.rollback" : "themes.publish",
+          outdated()
+            ? "themes.presets.again"
+            : publishing()?.status === "superseded"
+              ? "themes.rollback"
+              : "themes.publish",
         )}
         cancelLabel={t("common.cancel")}
         pending={publish.isPending || liveTokens.isFetching || nextTokens.isFetching}
         onConfirm={() => {
           const r = publishing();
-          if (r) publish.mutate(r.id);
+          const preset = outdated();
+          if (preset) {
+            setPublishing(undefined);
+            tryPreset.mutate(preset);
+          } else if (r) publish.mutate(r.id);
         }}
       />
     </>

@@ -14,6 +14,7 @@ import { createMemo, createSignal, For, type JSX, Match, Show, Switch } from "so
 import { ColumnChart } from "../components/ColumnChart.tsx";
 import { NextSteps } from "../components/NextSteps.tsx";
 import { lateText } from "../components/order/shared.tsx";
+import { ProductThumb } from "../components/ProductThumb.tsx";
 import { errorMessage, formatDay, locale, plural, t } from "../i18n/index.ts";
 import {
   changeOf,
@@ -295,8 +296,9 @@ function Sales(props: {
 
 function BestSeller(props: { product: Report["top_products"][number] }) {
   return (
-    <li class="relative flex min-h-row items-center justify-between gap-4 has-[a:hover]:bg-subtle px-4 py-2.5 text-sm sm:px-5">
-      <span class="flex min-w-0 flex-col">
+    <li class="relative flex min-h-row items-center gap-3 has-[a:hover]:bg-subtle px-4 py-2.5 text-sm sm:px-5">
+      <ProductThumb image={props.product.image} />
+      <span class="flex min-w-0 flex-1 flex-col">
         <Show
           when={props.product.product_id}
           fallback={<span class="font-semibold text-heading">{props.product.name}</span>}
