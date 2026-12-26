@@ -231,10 +231,11 @@ function Workspace(props: { versions: readonly Version[]; canEdit: boolean }) {
       return { here: presence(), shop: tenantId() };
     },
     onError: (e: unknown, { again, ...wish }: Draft & { again?: Run }, context) => {
-      const lost = !again && context?.shop === tenantId() && !draft().prompt;
+      const empty = !draft().prompt && !draft().pictures.length;
+      const lost = !again && empty && context?.shop === tenantId();
       if (!context?.here() && !lost) return;
       setError(() => e);
-      if (!draft().prompt) {
+      if (empty) {
         setDraft(wish);
         if (again) setPicked(again.id);
       }

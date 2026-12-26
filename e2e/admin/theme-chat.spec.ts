@@ -365,6 +365,30 @@ test("a wish that was refused after another conversation opened is back in the b
   await expect(chat(page).getByRole("article", { name: "Wish 9" })).toBeVisible();
 });
 
+test("a wish that was refused late does not take the place of a picture added since", async ({
+  page,
+}) => {
+  let answer = () => {};
+  await openChat(page, {
+    runs: [run(1)],
+    versions: [version(12), live()],
+    refuse: { "POST /themes/ai-runs": { status: 422, code: "ai_picture_missing" } },
+    slow: { start: new Promise<void>((resolve) => (answer = resolve)) },
+  });
+  await chat(page).getByRole("textbox", { name: "Your wish" }).fill("Larger photos");
+  await chat(page).getByRole("button", { name: "Send" }).click();
+  await chat(page).getByRole("button", { name: "New conversation" }).click();
+  const picture = { name: "new.png", mimeType: "image/png", buffer: Buffer.from("x") };
+  await chat(page).getByLabel("Pictures (up to 3)").setInputFiles(picture);
+  await expect(chat(page).getByRole("button", { name: "Remove new.png" })).toBeVisible();
+  const answered = page.waitForResponse(/\/ai-runs$/);
+  answer();
+  await answered;
+  await page.waitForTimeout(300);
+  await expect(chat(page).getByRole("button", { name: "Remove new.png" })).toBeVisible();
+  await expect(chat(page).getByRole("textbox", { name: "Your wish" })).toHaveValue("");
+});
+
 test("a wish after a published edit starts from the live shop without its insight", async ({
   page,
 }) => {
