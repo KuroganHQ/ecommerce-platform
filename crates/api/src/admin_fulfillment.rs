@@ -10,7 +10,7 @@
 use axum::Json;
 use axum::body::Bytes;
 use axum::extract::rejection::{PathRejection, QueryRejection};
-use axum::extract::{Path, Query, State};
+use axum::extract::{Path, Query, RawQuery, State};
 use axum::http::{HeaderMap, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use commerce::carriers;
@@ -21,7 +21,8 @@ use commerce::invoicing;
 use commerce::order_edits::{self, Answer, ItemChanges, OrderEditInput, OrderEditPreview};
 use commerce::refunds::{self, CancelInput, CancelOutcome, RefundInput, RefundOutcome, RefundPlan};
 use commerce::tenancy::Role;
-use commerce::withdrawals::{self, Withdrawal};
+use commerce::withdrawals::export::WithdrawalExport;
+use commerce::withdrawals::{self, Withdrawal, WithdrawalFilter, WithdrawalList};
 use platform::Error;
 use serde::{Deserialize, Serialize};
 use utoipa::{IntoParams, ToSchema};
@@ -31,8 +32,8 @@ use uuid::Uuid;
 
 use crate::AppState;
 use crate::admin::{
-    IdParam, IdempotencyHeader, TenantHeader, idempotency_key, in_tx, parse_json, path_id,
-    query_params,
+    IdParam, IdempotencyHeader, Paging, TenantHeader, csv_file, filter_params, idempotency_key,
+    in_tx, parse_json, path_id, query_params,
 };
 use crate::auth::TenantStaff;
 
@@ -59,6 +60,7 @@ pub fn routes() -> OpenApiRouter<AppState> {
         .routes(routes!(create_document))
         .routes(routes!(get_document))
         .routes(routes!(list_withdrawals))
+        .routes(routes!(export_withdrawals))
         .routes(routes!(get_withdrawal))
         .routes(routes!(receive_withdrawal))
         .routes(routes!(withdrawal_proof))
@@ -863,38 +865,64 @@ async fn get_document(
 // ---------------------------------------------------------------------------------------
 // Withdrawals (A19)
 
-#[derive(Deserialize, IntoParams)]
-#[into_params(parameter_in = Query)]
-pub struct WithdrawalQuery {
-    /// Only withdrawals still to refund (default true).
-    pub open: Option<bool>,
-}
-
-#[derive(Serialize, ToSchema)]
-pub struct WithdrawalList {
-    pub items: Vec<Withdrawal>,
-}
-
-/// Withdrawals, soonest refund deadline first.
+/// Withdrawals, unsettled ones first, then the soonest refund deadline.
 #[utoipa::path(
     get,
     path = "/admin/v1/withdrawals",
     tag = "fulfillment",
     security(("staff_jwt" = [])),
-    params(TenantHeader, WithdrawalQuery),
-    responses((status = 200, body = WithdrawalList))
+    params(TenantHeader, WithdrawalFilter, Paging),
+    responses(
+        (status = 200, body = WithdrawalList),
+        (status = 422, body = platform::Problem, content_type = "application/problem+json"),
+    )
 )]
 async fn list_withdrawals(
     staff: TenantStaff,
     State(s): State<AppState>,
-    query: Result<Query<WithdrawalQuery>, QueryRejection>,
+    filter: RawQuery,
+    paging: Result<Query<Paging>, QueryRejection>,
 ) -> Result<Json<WithdrawalList>, Error> {
-    let q = query_params(query)?;
-    let items = in_tx(&s, staff.tenant_id, async |tx| {
-        withdrawals::list(tx, q.open.unwrap_or(true)).await
-    })
-    .await?;
-    Ok(Json(WithdrawalList { items }))
+    let filter: WithdrawalFilter = filter_params(filter)?;
+    let paging = query_params(paging)?;
+    Ok(Json(
+        in_tx(&s, staff.tenant_id, async |tx| {
+            withdrawals::list(tx, &filter, paging.cursor, paging.limit).await
+        })
+        .await?,
+    ))
+}
+
+/// Every withdrawal the filter matches as a CSV file (UTF-8), in the words of the admin in
+/// `locale`. `Content-Disposition` names the file.
+/// Owner or admin, signed in within the last 15 minutes (A9); audited. More than 50 000 rows are refused with
+/// `422 too_many_rows`.
+#[utoipa::path(
+    post,
+    path = "/admin/v1/withdrawals/export",
+    tag = "fulfillment",
+    security(("staff_jwt" = [])),
+    params(TenantHeader),
+    request_body = WithdrawalExport,
+    responses(
+        (status = 200, content_type = "text/csv", body = String),
+        (status = 401, description = "reauth_required", body = platform::Problem, content_type = "application/problem+json"),
+        (status = 403, body = platform::Problem, content_type = "application/problem+json"),
+        (status = 422, body = platform::Problem, content_type = "application/problem+json"),
+    )
+)]
+async fn export_withdrawals(
+    staff: TenantStaff,
+    State(s): State<AppState>,
+    body: Bytes,
+) -> Result<Response, Error> {
+    staff.require(Role::Admin)?;
+    staff.require_fresh_auth()?;
+    let request: WithdrawalExport = parse_json(&body)?;
+    let file = withdrawals::export::file_name(request.locale);
+    let actor = &staff.user.user_id;
+    let csv = withdrawals::export::export(&s.db, staff.tenant_id, actor, &request).await?;
+    csv_file(&file, csv)
 }
 
 #[utoipa::path(

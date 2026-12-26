@@ -648,6 +648,7 @@ async fn an_order_paid_in_the_shop_says_that_packeta_or_ppl_still_collects(db: P
 
 #[sqlx::test(migrations = false)]
 async fn shops_from_before_the_modules_keep_their_carriers(db: PgPool) {
+    testkit::unmigrated(&db).await;
     const MODULES: i64 = 20261029004200;
     let migrator = sqlx::migrate!("../../migrations");
     let before = migrator.iter().map(|m| m.version);

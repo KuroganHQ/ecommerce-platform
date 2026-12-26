@@ -386,10 +386,44 @@ async fn a_silent_provider_does_not_hold_up_other_orders(db: PgPool) {
     }
 }
 
+const SLOW_RUNS: usize = 6;
+
 #[sqlx::test(migrations = "../../migrations")]
-async fn a_run_beside_a_slow_provider_ends_in_time_and_the_next_one_goes_on(db: PgPool) {
+async fn a_run_beside_the_first_slow_provider_ends_in_time_and_the_next_one_goes_on(db: PgPool) {
+    a_run_beside_a_slow_provider_ends_in_time_and_the_next_one_goes_on(db, 0).await;
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_run_beside_the_second_slow_provider_ends_in_time_and_the_next_one_goes_on(db: PgPool) {
+    a_run_beside_a_slow_provider_ends_in_time_and_the_next_one_goes_on(db, 1).await;
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_run_beside_the_third_slow_provider_ends_in_time_and_the_next_one_goes_on(db: PgPool) {
+    a_run_beside_a_slow_provider_ends_in_time_and_the_next_one_goes_on(db, 2).await;
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_run_beside_the_fourth_slow_provider_ends_in_time_and_the_next_one_goes_on(db: PgPool) {
+    a_run_beside_a_slow_provider_ends_in_time_and_the_next_one_goes_on(db, 3).await;
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_run_beside_the_fifth_slow_provider_ends_in_time_and_the_next_one_goes_on(db: PgPool) {
+    a_run_beside_a_slow_provider_ends_in_time_and_the_next_one_goes_on(db, 4).await;
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_run_beside_the_sixth_slow_provider_ends_in_time_and_the_next_one_goes_on(db: PgPool) {
+    a_run_beside_a_slow_provider_ends_in_time_and_the_next_one_goes_on(db, 5).await;
+}
+
+async fn a_run_beside_a_slow_provider_ends_in_time_and_the_next_one_goes_on(
+    db: PgPool,
+    share: usize,
+) {
     let other_shop = setup_shop(db.clone(), "other", "acct_2").await;
-    for (method, provider) in StandIn::all() {
+    for (method, provider) in StandIn::all().skip(share).step_by(SLOW_RUNS) {
         let c = provider.shop(&db, method).await;
         let change = other_shop.sell("bank_transfer").await;
         other_shop

@@ -1,48 +1,15 @@
 import type { Schemas } from "./api.ts";
+import { type Filter, type Params, present, reader } from "./filter-params.ts";
 
-type Filter<Body> = { [K in keyof Body]?: Exclude<Body[K], null> };
 export type ProductFilter = Filter<Schemas["ProductFilter"]>;
 export type LevelFilter = Filter<Schemas["LevelFilter"]>;
-export type Change<F> = (change: { [K in keyof F]?: F[K] | undefined }) => void;
 
 export const STATUSES: readonly Schemas["ProductStatus"][] = ["draft", "active", "archived"];
 export const STOCK_LEVELS: readonly Schemas["StockFilter"][] = ["out", "low", "enough"];
-const MAX_VALUES = 50;
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
-export type Params = Record<string, string | string[] | undefined>;
-
-function reader(params: Params) {
-  const text = (key: string) => [params[key] ?? []].flat()[0] || undefined;
-  const several = (key: string, valid: (v: string) => boolean) => {
-    const found = new Set([params[key] ?? []].flat().filter(valid));
-    return found.size ? [...found].slice(0, MAX_VALUES) : undefined;
-  };
-  return {
-    text,
-    several,
-    id: (key: string) => {
-      const v = text(key);
-      return v && UUID.test(v) ? v : undefined;
-    },
-    ids: (key: string) => several(key, (v) => UUID.test(v)),
-    known: <T extends string>(key: string, values: readonly T[]) =>
-      several(key, (v) => values.some((value) => value === v)) as T[] | undefined,
-    minor: (key: string) => {
-      const v = text(key);
-      return v && /^\d{1,15}$/.test(v) ? Number(v) : undefined;
-    },
-    yesNo: (key: string) => ({ true: true, false: false })[text(key) ?? ""],
-  };
-}
-
-const present = <T extends object>(filter: T) =>
-  Object.fromEntries(Object.entries(filter).filter(([, v]) => v !== undefined));
-
 export function productFilter(params: Params): ProductFilter {
   const read = reader(params);
   const market_id = read.id("market_id");
-  const [price_min, price_max] = [read.minor("price_min"), read.minor("price_max")];
+  const [price_min, price_max] = [read.whole("price_min"), read.whole("price_max")];
   const bounded = price_min !== undefined || price_max !== undefined;
   return present({
     q: read.text("q"),

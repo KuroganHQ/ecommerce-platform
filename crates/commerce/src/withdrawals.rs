@@ -12,21 +12,24 @@
 //! (bank refunds to the IBAN from the form); the standard outbound shipping (and the payment
 //! fee) is refunded once everything is withdrawn.
 
+pub mod export;
+
 use std::collections::HashMap;
 
-use chrono::{DateTime, Duration, Utc};
+use chrono::{DateTime, Duration, NaiveDate, Utc};
 use platform::Error;
 use platform::db::TenantTx;
 use platform::mail::Stream;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
-use utoipa::ToSchema;
+use utoipa::{IntoParams, ToSchema};
 use uuid::Uuid;
 
 use crate::capability;
 use crate::inventory::{self, MovementRef};
 use crate::invoicing::document::RefundLine;
 use crate::link_access::{self, Scope};
+use crate::list_filter::{Span, check_values, days, page, page_size};
 use crate::markets::invalid;
 use crate::money::{Currency, Locale, Money, MoneyView};
 use crate::notifications::{self, Brand, Email, Template};
@@ -719,17 +722,155 @@ pub(crate) async fn open_returns(
         .collect())
 }
 
-/// Withdrawals, soonest refund deadline first; `open_only` = still to refund.
-pub async fn list(tx: &mut TenantTx, open_only: bool) -> Result<Vec<Withdrawal>, Error> {
-    let ids = sqlx::query_scalar!(
-        "SELECT id FROM withdrawals WHERE (NOT $1 OR status = $2)
-         ORDER BY status = $2 DESC, refund_due_at, id LIMIT 200",
-        open_only,
-        OPEN
+/// Whose turn it is with a withdrawal.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum ReturnState {
+    /// Neither the goods nor a proof of dispatch are here.
+    Awaited,
+    /// The merchant returns the money now.
+    ToRefund,
+    /// The goods are here, but no money has to go back.
+    NothingToRefund,
+    Refunded,
+}
+
+impl Withdrawal {
+    pub fn state(&self) -> ReturnState {
+        if self.status != OPEN {
+            ReturnState::Refunded
+        } else if self.to_refund {
+            ReturnState::ToRefund
+        } else if self.goods_received_at.is_some() || self.return_proof_at.is_some() {
+            ReturnState::NothingToRefund
+        } else {
+            ReturnState::Awaited
+        }
+    }
+}
+
+/// Which withdrawals to list or export. Different fields combine with AND, the values of one field
+/// with OR.
+#[derive(Debug, Clone, Default, Deserialize, IntoParams, ToSchema)]
+#[into_params(parameter_in = Query)]
+pub struct WithdrawalFilter {
+    /// Only withdrawals that are not settled yet (default true).
+    pub open: Option<bool>,
+    /// Any of these. In the query, repeat the key for each value.
+    #[serde(default)]
+    #[param(max_items = 50)]
+    #[schema(max_items = 50)]
+    pub state: Vec<ReturnState>,
+    /// The first day the money has to be back by, in Czech/Slovak time.
+    pub due_from: Option<NaiveDate>,
+    /// The last day the money has to be back by (included), in Czech/Slovak time.
+    pub due_to: Option<NaiveDate>,
+    /// Only those whose deadline has passed while money still has to go back.
+    #[serde(default)]
+    pub overdue: bool,
+}
+
+struct Matching {
+    open: bool,
+    unsettled: Option<Vec<Uuid>>,
+    refunded: bool,
+    due: Span,
+}
+
+async fn matching(tx: &mut TenantTx, filter: &WithdrawalFilter) -> Result<Matching, Error> {
+    check_values(&[filter.state.len()])?;
+    let any = filter.state.is_empty();
+    let unsettled = if any && !filter.overdue {
+        None
+    } else {
+        let ids = sqlx::query_scalar!("SELECT id FROM withdrawals WHERE status = $1", OPEN)
+            .fetch_all(&mut **tx)
+            .await?;
+        let asked = |w: &Withdrawal| {
+            (any || filter.state.contains(&w.state())) && (w.overdue || !filter.overdue)
+        };
+        let found = load(tx, &ids).await?.into_iter().filter(asked);
+        Some(found.map(|w| w.id).collect())
+    };
+    Ok(Matching {
+        open: filter.open.unwrap_or(true),
+        unsettled,
+        refunded: !filter.overdue && (any || filter.state.contains(&ReturnState::Refunded)),
+        due: days(filter.due_from, filter.due_to),
+    })
+}
+
+macro_rules! matching_withdrawals {
+    ($select:literal, $matching:expr, $tail:literal $(, $arg:expr)*) => {{
+        let matching: &Matching = $matching;
+        sqlx::query_scalar!(
+            $select
+                + " FROM withdrawals w
+             WHERE (w.status = 'open' OR ($1 AND NOT $2))
+               AND ($3::uuid[] IS NULL OR w.status <> 'open' OR w.id = ANY($3))
+               AND ($4::timestamptz IS NULL OR w.refund_due_at >= $4)
+               AND ($5::timestamptz IS NULL OR w.refund_due_at < $5) "
+                + $tail,
+            matching.refunded,
+            matching.open,
+            matching.unsettled.as_deref(),
+            matching.due.0,
+            matching.due.1
+            $(, $arg)*
+        )
+    }};
+}
+
+async fn count(tx: &mut TenantTx, matching: &Matching) -> Result<i64, Error> {
+    let counted = matching_withdrawals!("SELECT count(*) AS \"n!\"", matching, "");
+    Ok(counted.fetch_one(&mut **tx).await?)
+}
+
+async fn rows(
+    tx: &mut TenantTx,
+    matching: &Matching,
+    cursor: Option<Uuid>,
+    limit: i64,
+) -> Result<Vec<Withdrawal>, Error> {
+    let ids = matching_withdrawals!(
+        "SELECT w.id",
+        matching,
+        "AND ($6::uuid IS NULL OR (w.status <> 'open', w.refund_due_at, w.id) >
+              (SELECT c.status <> 'open', c.refund_due_at, c.id FROM withdrawals c WHERE c.id = $6))
+         ORDER BY w.status <> 'open', w.refund_due_at, w.id LIMIT $7",
+        cursor,
+        limit
     )
     .fetch_all(&mut **tx)
     .await?;
     load(tx, &ids).await
+}
+
+#[derive(Debug, Clone, Serialize, ToSchema)]
+pub struct WithdrawalList {
+    pub items: Vec<Withdrawal>,
+    /// Pass as `cursor` for the next page; `null` on the last page.
+    pub next_cursor: Option<Uuid>,
+    /// Matching withdrawals in total (all pages).
+    pub total: i64,
+}
+
+/// Unsettled ones first, then the soonest refund deadline.
+pub async fn list(
+    tx: &mut TenantTx,
+    filter: &WithdrawalFilter,
+    cursor: Option<Uuid>,
+    limit: Option<i64>,
+) -> Result<WithdrawalList, Error> {
+    let limit = page_size(limit)?;
+    let matching = matching(tx, filter).await?;
+    let found = rows(tx, &matching, cursor, limit + 1).await?;
+    let (items, next_cursor) = page(found, limit, |w| w.id);
+    Ok(WithdrawalList {
+        items,
+        next_cursor,
+        total: count(tx, &matching).await?,
+    })
 }
 
 pub async fn get(tx: &mut TenantTx, id: Uuid) -> Result<Withdrawal, Error> {

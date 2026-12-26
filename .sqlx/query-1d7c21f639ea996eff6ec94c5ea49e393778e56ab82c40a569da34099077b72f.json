@@ -1,0 +1,25 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT count(*) AS \"n!\" FROM sales\n             WHERE ($1::text IS NULL OR lower(name) LIKE $1)\n               AND (cardinality($2::text[]) = 0 OR kind = ANY($2))\n               AND (cardinality($3::text[]) = 0 OR CASE\n                        WHEN starts_at > now() THEN 'scheduled'\n                        WHEN ends_at <= now() THEN 'ended'\n                        ELSE 'running' END = ANY($3)) ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "n!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "TextArray",
+        "TextArray"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "1d7c21f639ea996eff6ec94c5ea49e393778e56ab82c40a569da34099077b72f"
+}

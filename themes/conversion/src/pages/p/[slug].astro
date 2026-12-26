@@ -27,6 +27,7 @@ const recommendedPromise = pagePromise.then((result) =>
 const [shop, page, recommended] = await Promise.all([sf.shop(), pagePromise, recommendedPromise]);
 if (!page) return Astro.rewrite("/404");
 const { product: p } = page;
+Astro.locals.soldOut = p.variants.every((v) => v.stock === "out_of_stock");
 const { t, tn, pick } = i18n(shop);
 const rating = page.reviews.summary;
 const recommendedTitle =

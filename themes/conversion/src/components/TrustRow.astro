@@ -6,7 +6,7 @@ import Icon from "./Icon.astro";
 /**
  * Delivery, returns and payment facts inside the PDP buy panel (family rule: trust sits in the
  * buy decision's field of view, not in small print). A product's delivery estimate replaces the
- * shop's generic delivery promise.
+ * shop's generic delivery promise; what is sold out has no delivery row.
  */
 interface Props {
   shop: ShopModel;
@@ -23,14 +23,17 @@ const day = (d: string) =>
   });
 const threshold = shop.free_shipping_threshold;
 const rows = [
-  {
-    icon: "truck",
-    // The product's dates (else the shop's promise) lead; the free-delivery threshold follows.
-    lead: delivery
-      ? t("product.delivery", { from: day(delivery.from), to: day(delivery.to) })
-      : shop.trust.delivery,
-    text: threshold ? t("trust.free_shipping_from", { amount: threshold.formatted }) : null,
-  },
+  ...(Astro.locals.soldOut
+    ? []
+    : [
+        {
+          icon: "truck",
+          lead: delivery
+            ? t("product.delivery", { from: day(delivery.from), to: day(delivery.to) })
+            : shop.trust.delivery,
+          text: threshold ? t("trust.free_shipping_from", { amount: threshold.formatted }) : null,
+        } as const,
+      ]),
   { icon: "returns", lead: null, text: shop.trust.returns },
   // Only the methods checkout offers; no row when none is set up yet.
   ...(shop.trust.payments.length > 0
@@ -41,7 +44,7 @@ const rows = [
 
 <ul class="grid gap-2 text-[15px]">
   {rows.map((r) => (
-    <li class="flex items-start gap-3">
+    <li class:list={["flex items-start gap-3", r.icon === "truck" && "[astro-island:has([data-sold-out])+ul>&]:hidden"]}>
       <Icon name={r.icon} class="mt-0.5 size-5 shrink-0 text-identity-ink" />
       <span>{r.lead && <strong class="font-semibold">{r.lead}</strong>}{r.lead && r.text && " · "}{r.text}</span>
     </li>

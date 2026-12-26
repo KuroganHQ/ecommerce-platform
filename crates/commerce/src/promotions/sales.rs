@@ -4,16 +4,21 @@
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 
+pub mod export;
+
 use chrono::{DateTime, Utc};
 use platform::Error;
 use platform::db::TenantTx;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use utoipa::ToSchema;
+use utoipa::{IntoParams, ToSchema};
 use uuid::Uuid;
 
+use super::{DiscountKind, DiscountState};
 use crate::audit;
 use crate::catalog::I18n;
+use crate::list_filter::{check_text, check_values, names, page, page_size};
+use crate::marketing::subscribers::like_pattern;
 use crate::markets::invalid;
 use crate::money::Currency;
 use crate::pricing::cart::MAX_AMOUNT;
@@ -199,37 +204,94 @@ pub struct SalePage {
     pub overlaps: BTreeMap<Uuid, Vec<OverlappingSale>>,
     /// Pass as `cursor` for the next (older) page; absent on the last page.
     pub next_cursor: Option<Uuid>,
+    /// Matching sales in total (all pages).
+    pub total: i64,
 }
 
-/// Newest first.
-pub async fn list(tx: &mut TenantTx, cursor: Option<Uuid>, limit: i64) -> Result<SalePage, Error> {
-    if !(1..=100).contains(&limit) {
-        return Err(invalid("invalid_limit", "limit must be between 1 and 100"));
+/// Which sales to list or export. Different fields combine with AND, the values of one field with
+/// OR.
+#[derive(Debug, Clone, Default, Deserialize, IntoParams, ToSchema)]
+#[into_params(parameter_in = Query)]
+pub struct SaleFilter {
+    /// Part of the name (case-insensitive), at most 100 characters.
+    pub q: Option<String>,
+    /// Any of these. In the query, repeat the key for each value.
+    #[serde(default)]
+    #[param(max_items = 50)]
+    #[schema(max_items = 50)]
+    pub kind: Vec<DiscountKind>,
+    /// Any of these. In the query, repeat the key for each value.
+    #[serde(default)]
+    #[param(max_items = 50)]
+    #[schema(max_items = 50)]
+    pub state: Vec<DiscountState>,
+}
+
+impl SaleFilter {
+    fn check(&self) -> Result<(), Error> {
+        check_text(self.q.as_deref())?;
+        check_values(&[self.kind.len(), self.state.len()])
     }
-    let rows = sqlx::query_as!(
+}
+
+macro_rules! matching_sales {
+    ($row:ty, $select:literal, $filter:expr, $tail:literal $(, $arg:expr)*) => {{
+        let filter: &SaleFilter = $filter;
+        sqlx::query_as!(
+            $row,
+            $select
+                + " FROM sales
+             WHERE ($1::text IS NULL OR lower(name) LIKE $1)
+               AND (cardinality($2::text[]) = 0 OR kind = ANY($2))
+               AND (cardinality($3::text[]) = 0 OR CASE
+                        WHEN starts_at > now() THEN 'scheduled'
+                        WHEN ends_at <= now() THEN 'ended'
+                        ELSE 'running' END = ANY($3)) "
+                + $tail,
+            like_pattern(filter.q.as_deref()),
+            names(&filter.kind, DiscountKind::as_str) as Vec<&str>,
+            names(&filter.state, DiscountState::as_str) as Vec<&str>
+            $(, $arg)*
+        )
+    }};
+}
+
+struct Matching {
+    n: i64,
+}
+
+async fn count(tx: &mut TenantTx, filter: &SaleFilter) -> Result<i64, Error> {
+    let counted = matching_sales!(Matching, "SELECT count(*) AS \"n!\"", filter, "");
+    Ok(counted.fetch_one(&mut **tx).await?.n)
+}
+
+async fn rows(
+    tx: &mut TenantTx,
+    filter: &SaleFilter,
+    cursor: Option<Uuid>,
+    limit: i64,
+) -> Result<Vec<Sale>, Error> {
+    let rows = matching_sales!(
         Row,
-        "SELECT id, name, kind, value, currency, starts_at, ends_at, targets, created_at, updated_at
-         FROM sales WHERE $1::uuid IS NULL OR id < $1 ORDER BY id DESC LIMIT $2",
+        "SELECT id, name, kind, value, currency, starts_at, ends_at, targets, created_at,
+                updated_at",
+        filter,
+        "AND ($4::uuid IS NULL OR id < $4) ORDER BY id DESC LIMIT $5",
         cursor,
-        limit + 1
-    )
-    .fetch_all(&mut **tx)
-    .await?;
-    let mut items = rows
-        .into_iter()
-        .map(Row::into_sale)
-        .collect::<Result<Vec<_>, _>>()?;
-    let limit = usize::try_from(limit).unwrap_or(100);
-    let next_cursor = (items.len() > limit).then(|| items[limit - 1].id);
-    items.truncate(limit);
-    let targeted: Vec<Uuid> = items
-        .iter()
-        .flat_map(|s| s.targets.product_ids.iter().copied())
-        .collect();
-    let product_names = sqlx::query!(
+        limit
+    );
+    let rows = rows.fetch_all(&mut **tx).await?;
+    rows.into_iter().map(Row::into_sale).collect()
+}
+
+async fn product_names(
+    tx: &mut TenantTx,
+    products: &[Uuid],
+) -> Result<BTreeMap<Uuid, I18n>, Error> {
+    sqlx::query!(
         r#"SELECT product_id, jsonb_object_agg(locale, name) AS "name!"
            FROM product_translations WHERE product_id = ANY($1) GROUP BY product_id"#,
-        &targeted
+        products
     )
     .fetch_all(&mut **tx)
     .await?
@@ -238,12 +300,31 @@ pub async fn list(tx: &mut TenantTx, cursor: Option<Uuid>, limit: i64) -> Result
         let name = serde_json::from_value(r.name).map_err(|e| Error::Internal(e.to_string()))?;
         Ok((r.product_id, name))
     })
-    .collect::<Result<_, Error>>()?;
+    .collect()
+}
+
+/// Newest first.
+pub async fn list(
+    tx: &mut TenantTx,
+    filter: &SaleFilter,
+    cursor: Option<Uuid>,
+    limit: Option<i64>,
+) -> Result<SalePage, Error> {
+    let limit = page_size(limit)?;
+    filter.check()?;
+    let found = rows(tx, filter, cursor, limit + 1).await?;
+    let (items, next_cursor) = page(found, limit, |s| s.id);
+    let targeted: Vec<Uuid> = items
+        .iter()
+        .flat_map(|s| s.targets.product_ids.iter().copied())
+        .collect();
+    let product_names = product_names(tx, &targeted).await?;
     Ok(SalePage {
         items,
         product_names,
         overlaps: overlaps(tx, Utc::now()).await?,
         next_cursor,
+        total: count(tx, filter).await?,
     })
 }
 

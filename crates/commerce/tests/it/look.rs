@@ -167,6 +167,16 @@ impl Ctx {
         tx.commit().await.unwrap();
     }
 
+    async fn point_at(&self, revision: Uuid) {
+        let mut tx = tenant_tx(&self.runtime, self.tenant).await.unwrap();
+        sqlx::query("UPDATE theme_active SET revision_id = $1")
+            .bind(revision)
+            .execute(&mut *tx)
+            .await
+            .unwrap();
+        tx.commit().await.unwrap();
+    }
+
     async fn start_test(&self, theme: Option<Uuid>) -> TenantTx {
         let mut tx = tenant_tx(&self.runtime, self.tenant).await.unwrap();
         sqlx::query(
@@ -273,6 +283,44 @@ async fn an_old_unreadable_pair_blocks_only_changes_to_its_own_colours(db: PgPoo
         .unwrap();
     c.restore(1).await.unwrap();
     assert_eq!(c.live().await, tokens("#2448c9", "#aaaaaa"));
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_sale_tint_is_checked_only_in_a_theme_that_puts_text_on_it(db: PgPool) {
+    let c = setup(&db, "look-tint").await;
+    let mut tinted = tokens("#2448c9", "#575b63");
+    tinted["colors"]["sale"] = json!("#c22a2f");
+    tinted["colors"]["sale-wash"] = json!("#fcecea");
+    c.default_theme(SECOND, &tinted).await;
+    c.publish("colors", "sale-wash", "#d9534f").await.unwrap();
+    c.publish("colors", "sale", "#b3261e").await.unwrap();
+    c.publish("colors", "sale-wash", "#fcecea").await.unwrap();
+
+    c.artifact(CUSTOM, &tinted).await;
+    let chosen = revision(&c.runtime, c.tenant, 98, "ready", Some(CUSTOM)).await;
+    let edited = revision(&c.runtime, c.tenant, 99, "ready", Some(CUSTOM)).await;
+    for (id, change, preset, parent) in [
+        (chosen, "preset", Some("trh"), None),
+        (edited, "upload", None, Some(chosen)),
+    ] {
+        let mut tx = tenant_tx(&c.runtime, c.tenant).await.unwrap();
+        sqlx::query(
+            "UPDATE theme_revisions SET change = $2, preset = $3, parent_id = $4 WHERE id = $1",
+        )
+        .bind(id)
+        .bind(change)
+        .bind(preset)
+        .bind(parent)
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+        tx.commit().await.unwrap();
+    }
+    for id in [chosen, edited] {
+        c.point_at(id).await;
+        let refused = c.publish("colors", "sale-wash", "#d9534f").await;
+        assert_eq!(refused.unwrap_err().code(), "unreadable_look");
+    }
 }
 
 #[sqlx::test(migrations = "../../migrations")]

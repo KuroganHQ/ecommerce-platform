@@ -4,40 +4,34 @@
 use axum::Json;
 use axum::body::Bytes;
 use axum::extract::rejection::{PathRejection, QueryRejection};
-use axum::extract::{Path, Query, State};
+use axum::extract::{Path, Query, RawQuery, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::Response;
-use commerce::promotions::coupons::{self, Coupon, CouponInput, CouponPage};
-use commerce::promotions::sales::{self, Sale, SaleInput, SalePage};
+use commerce::promotions::coupons::export::CouponExport;
+use commerce::promotions::coupons::{self, Coupon, CouponFilter, CouponInput, CouponPage};
+use commerce::promotions::sales::export::SaleExport;
+use commerce::promotions::sales::{self, Sale, SaleFilter, SaleInput, SalePage};
+use commerce::tenancy::Role;
 use platform::Error;
-use serde::Deserialize;
-use utoipa::IntoParams;
 use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
 use uuid::Uuid;
 
 use crate::AppState;
 use crate::admin::{
-    IdParam, IdempotencyHeader, TenantHeader, create_idempotent, in_tx, parse_json, path_id,
-    query_params,
+    IdParam, IdempotencyHeader, Paging, TenantHeader, create_idempotent, csv_file, filter_params,
+    in_tx, parse_json, path_id, query_params,
 };
 use crate::auth::TenantStaff;
 
 pub fn routes() -> OpenApiRouter<AppState> {
     OpenApiRouter::new()
         .routes(routes!(list_sales, create_sale))
+        .routes(routes!(export_sales))
         .routes(routes!(get_sale, update_sale, delete_sale))
         .routes(routes!(list_coupons, create_coupon))
+        .routes(routes!(export_coupons))
         .routes(routes!(get_coupon, update_coupon, delete_coupon))
-}
-
-#[derive(Deserialize, IntoParams)]
-#[into_params(parameter_in = Query)]
-pub struct PageQuery {
-    /// `next_cursor` from the previous page.
-    pub cursor: Option<Uuid>,
-    /// Page size, 1-100 (default 50).
-    pub limit: Option<i64>,
 }
 
 // ---------------------------------------------------------------------------------------
@@ -49,21 +43,56 @@ pub struct PageQuery {
     path = "/admin/v1/sales",
     tag = "promotions",
     security(("staff_jwt" = [])),
-    params(TenantHeader, PageQuery),
-    responses((status = 200, body = SalePage))
+    params(TenantHeader, SaleFilter, Paging),
+    responses(
+        (status = 200, body = SalePage),
+        (status = 422, body = platform::Problem, content_type = "application/problem+json"),
+    )
 )]
 async fn list_sales(
     staff: TenantStaff,
     State(s): State<AppState>,
-    query: Result<Query<PageQuery>, QueryRejection>,
+    filter: RawQuery,
+    paging: Result<Query<Paging>, QueryRejection>,
 ) -> Result<Json<SalePage>, Error> {
-    let q = query_params(query)?;
+    let filter: SaleFilter = filter_params(filter)?;
+    let paging = query_params(paging)?;
     Ok(Json(
         in_tx(&s, staff.tenant_id, async |tx| {
-            sales::list(tx, q.cursor, q.limit.unwrap_or(50)).await
+            sales::list(tx, &filter, paging.cursor, paging.limit).await
         })
         .await?,
     ))
+}
+
+/// Every sale the filter matches as a CSV file (UTF-8), in the words of the admin in
+/// `locale`. `Content-Disposition` names the file.
+/// Owner or admin; audited. More than 50 000 rows are refused with
+/// `422 too_many_rows`.
+#[utoipa::path(
+    post,
+    path = "/admin/v1/sales/export",
+    tag = "promotions",
+    security(("staff_jwt" = [])),
+    params(TenantHeader),
+    request_body = SaleExport,
+    responses(
+        (status = 200, content_type = "text/csv", body = String),
+        (status = 403, body = platform::Problem, content_type = "application/problem+json"),
+        (status = 422, body = platform::Problem, content_type = "application/problem+json"),
+    )
+)]
+async fn export_sales(
+    staff: TenantStaff,
+    State(s): State<AppState>,
+    body: Bytes,
+) -> Result<Response, Error> {
+    staff.require(Role::Admin)?;
+    let request: SaleExport = parse_json(&body)?;
+    let file = sales::export::file_name(request.locale);
+    let actor = &staff.user.user_id;
+    let csv = sales::export::export(&s.db, staff.tenant_id, actor, &request).await?;
+    csv_file(&file, csv)
 }
 
 /// Creates a sale, optionally scheduled in the future. The price timelines of the targeted
@@ -187,21 +216,56 @@ async fn delete_sale(
     path = "/admin/v1/coupons",
     tag = "promotions",
     security(("staff_jwt" = [])),
-    params(TenantHeader, PageQuery),
-    responses((status = 200, body = CouponPage))
+    params(TenantHeader, CouponFilter, Paging),
+    responses(
+        (status = 200, body = CouponPage),
+        (status = 422, body = platform::Problem, content_type = "application/problem+json"),
+    )
 )]
 async fn list_coupons(
     staff: TenantStaff,
     State(s): State<AppState>,
-    query: Result<Query<PageQuery>, QueryRejection>,
+    filter: RawQuery,
+    paging: Result<Query<Paging>, QueryRejection>,
 ) -> Result<Json<CouponPage>, Error> {
-    let q = query_params(query)?;
+    let filter: CouponFilter = filter_params(filter)?;
+    let paging = query_params(paging)?;
     Ok(Json(
         in_tx(&s, staff.tenant_id, async |tx| {
-            coupons::list(tx, q.cursor, q.limit.unwrap_or(50)).await
+            coupons::list(tx, &filter, paging.cursor, paging.limit).await
         })
         .await?,
     ))
+}
+
+/// Every coupon the filter matches as a CSV file (UTF-8), in the words of the admin in
+/// `locale`. `Content-Disposition` names the file.
+/// Owner or admin; audited. More than 50 000 rows are refused with
+/// `422 too_many_rows`.
+#[utoipa::path(
+    post,
+    path = "/admin/v1/coupons/export",
+    tag = "promotions",
+    security(("staff_jwt" = [])),
+    params(TenantHeader),
+    request_body = CouponExport,
+    responses(
+        (status = 200, content_type = "text/csv", body = String),
+        (status = 403, body = platform::Problem, content_type = "application/problem+json"),
+        (status = 422, body = platform::Problem, content_type = "application/problem+json"),
+    )
+)]
+async fn export_coupons(
+    staff: TenantStaff,
+    State(s): State<AppState>,
+    body: Bytes,
+) -> Result<Response, Error> {
+    staff.require(Role::Admin)?;
+    let request: CouponExport = parse_json(&body)?;
+    let file = coupons::export::file_name(request.locale);
+    let actor = &staff.user.user_id;
+    let csv = coupons::export::export(&s.db, staff.tenant_id, actor, &request).await?;
+    csv_file(&file, csv)
 }
 
 /// Creates a coupon. `published` coupons count as price reductions for the Omnibus

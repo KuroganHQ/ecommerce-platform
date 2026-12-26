@@ -1,0 +1,188 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT id, code, kind, value, currency, min_subtotal_minor, starts_at, ends_at,\n                usage_limit, per_customer_limit, used_count, published, created_at, updated_at FROM coupons\n             WHERE ($1::text IS NULL OR lower(code) LIKE $1)\n               AND (cardinality($2::text[]) = 0 OR kind = ANY($2))\n               AND (cardinality($3::text[]) = 0 OR CASE\n                        WHEN starts_at > now() THEN 'scheduled'\n                        WHEN ends_at <= now() THEN 'ended'\n                        WHEN used_count >= usage_limit THEN 'used_up'\n                        ELSE 'running' END = ANY($3)) AND ($4::uuid IS NULL OR id < $4) ORDER BY id DESC LIMIT $5",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "coupons",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "code",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "coupons",
+            "name": "code"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "kind",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "coupons",
+            "name": "kind"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "value",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "coupons",
+            "name": "value"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "currency",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "coupons",
+            "name": "currency"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "min_subtotal_minor",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "coupons",
+            "name": "min_subtotal_minor"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "starts_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "coupons",
+            "name": "starts_at"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "ends_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "coupons",
+            "name": "ends_at"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "usage_limit",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "coupons",
+            "name": "usage_limit"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "per_customer_limit",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "coupons",
+            "name": "per_customer_limit"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "used_count",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "coupons",
+            "name": "used_count"
+          }
+        }
+      },
+      {
+        "ordinal": 11,
+        "name": "published",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "coupons",
+            "name": "published"
+          }
+        }
+      },
+      {
+        "ordinal": 12,
+        "name": "created_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "coupons",
+            "name": "created_at"
+          }
+        }
+      },
+      {
+        "ordinal": 13,
+        "name": "updated_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "coupons",
+            "name": "updated_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "TextArray",
+        "TextArray",
+        "Uuid",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "a01a29bfd989f02b721b346f9828a42922690e14a03047e3193b12bcdcf6d079"
+}

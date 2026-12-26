@@ -8,3 +8,9 @@ declare module "cloudflare:workers" {
 }
 
 declare module "virtual:theme-tokens.css";
+
+declare namespace App {
+  interface Locals {
+    soldOut?: boolean;
+  }
+}
