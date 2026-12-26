@@ -1,5 +1,4 @@
-// Lucide icons (ISC). Only the icons listed here are bundled: add an import and an entry to use
-// another one (browse https://lucide.dev/icons/).
+// Lucide icons (ISC).
 
 import {
   Archive,
