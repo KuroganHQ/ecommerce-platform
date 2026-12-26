@@ -15210,6 +15210,266 @@
         ]
       }
     },
+    "/admin/v1/saved-views": {
+      "get": {
+        "tags": [
+          "saved views"
+        ],
+        "summary": "The views the caller saved for a list in this shop, oldest first. Nobody else sees them.",
+        "operationId": "list_views",
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "The tenant to act in; the caller must be a member.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "list",
+            "in": "query",
+            "description": "Name of the list, such as `orders`.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SavedViews"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "staff_jwt": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "saved views"
+        ],
+        "summary": "Saves filters as a view, at most 20 for a list. Honors `Idempotency-Key`.",
+        "operationId": "create_view",
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "The tenant to act in; the caller must be a member.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "1-255 visible ASCII characters; kept for 24 hours.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewSavedView"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SavedView"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "view_name_taken, too_many_views, idempotency_conflict, idempotency_in_progress",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "staff_jwt": []
+          }
+        ]
+      }
+    },
+    "/admin/v1/saved-views/{id}": {
+      "delete": {
+        "tags": [
+          "saved views"
+        ],
+        "operationId": "delete_view",
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "The tenant to act in; the caller must be a member.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Deleted"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "staff_jwt": []
+          }
+        ]
+      },
+      "patch": {
+        "tags": [
+          "saved views"
+        ],
+        "operationId": "rename_view",
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "The tenant to act in; the caller must be a member.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SavedViewName"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SavedView"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "view_name_taken",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "staff_jwt": []
+          }
+        ]
+      }
+    },
     "/admin/v1/search/rebuild": {
       "post": {
         "tags": [
@@ -29636,10 +29896,23 @@
             "type": "object",
             "required": [
               "item_count",
+              "line_count",
+              "pictures",
+              "carrier",
+              "change_waits",
+              "refund_on_its_way",
               "open_return",
-              "return_to_refund"
+              "return_to_refund",
+              "return_awaited"
             ],
             "properties": {
+              "carrier": {
+                "$ref": "#/components/schemas/Carrier"
+              },
+              "change_waits": {
+                "type": "boolean",
+                "description": "Added goods wait for the customer's payment; nothing can be sent until then."
+              },
               "customer_name": {
                 "type": [
                   "string",
@@ -29663,9 +29936,31 @@
                 "format": "int64",
                 "description": "Pieces, not lines."
               },
+              "line_count": {
+                "type": "integer",
+                "format": "int64"
+              },
               "open_return": {
                 "type": "boolean",
                 "description": "A withdrawal of it is not settled yet."
+              },
+              "pictures": {
+                "type": "array",
+                "items": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "description": "Public-bucket keys of small pictures, one for each of its first three lines; `null` for a\nline without one."
+              },
+              "refund_on_its_way": {
+                "type": "boolean",
+                "description": "A refund the card processor has not confirmed yet."
+              },
+              "return_awaited": {
+                "type": "boolean",
+                "description": "Goods of a withdrawal, refunded or not, have not arrived yet."
               },
               "return_due_at": {
                 "type": [
@@ -42570,6 +42865,29 @@
         },
         "additionalProperties": false
       },
+      "NewSavedView": {
+        "type": "object",
+        "required": [
+          "list",
+          "name",
+          "query"
+        ],
+        "properties": {
+          "list": {
+            "type": "string",
+            "description": "Name of the list, such as `orders`: lower-case letters, digits and `_`, at most 40."
+          },
+          "name": {
+            "type": "string",
+            "description": "Unique among the caller's views of this list, at most 60 characters."
+          },
+          "query": {
+            "type": "string",
+            "description": "The query string of the list's address, at most 4000 bytes. The search text `q` is dropped:\nit may name a person."
+          }
+        },
+        "additionalProperties": false
+      },
       "NewSubscription": {
         "type": "object",
         "required": [
@@ -48545,6 +48863,55 @@
             "type": "string",
             "format": "uuid",
             "description": "New at every save."
+          }
+        }
+      },
+      "SavedView": {
+        "type": "object",
+        "description": "Filters a staff member keeps as a tab of a list.",
+        "required": [
+          "id",
+          "name",
+          "query"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "query": {
+            "type": "string",
+            "description": "The query string of the list's address, without the search text `q`."
+          }
+        }
+      },
+      "SavedViewName": {
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Unique among the caller's views of this list, at most 60 characters."
+          }
+        },
+        "additionalProperties": false
+      },
+      "SavedViews": {
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SavedView"
+            }
           }
         }
       },
