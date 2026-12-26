@@ -69,7 +69,7 @@ const { reduced } = reduction(p);
   }
   {
     (reduced || p.badges.includes("new")) && (
-      <ul class:list={["absolute top-3 left-3 flex items-center gap-1.5", slides.length > 0 && "pointer-events-none z-[2]"]}>
+      <ul class:list={["absolute inset-x-3 top-3 flex flex-wrap items-center gap-1.5 whitespace-nowrap", slides.length > 0 && "pointer-events-none z-[2]"]}>
         {reduced && <li class="rounded-full bg-sale px-2.5 py-1 text-[0.8125rem] font-bold text-card"><span aria-hidden="true">−{reduced} %</span><span class="sr-only">{t("price.discount", { percent: reduced })}</span></li>}
         {p.badges.includes("new") && <li class="rounded-[var(--badge-radius,9999px)] bg-card px-2.5 py-1 text-[0.8125rem] font-bold text-foreground">{t("badge.new")}</li>}
       </ul>

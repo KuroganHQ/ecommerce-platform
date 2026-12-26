@@ -434,7 +434,8 @@
       "poster-title": "5rem",
       "button-font": "var(--font-sans)",
       "card-pad": "0.75rem",
-      "card-pad-wide": "0.25rem"
+      "card-pad-wide": "0.25rem",
+      "heading-on-phones": "6.6vw"
     },
     "tokens": {
       "colors": {

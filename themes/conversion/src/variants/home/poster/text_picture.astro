@@ -18,7 +18,7 @@ const right = side === "right";
     )
   }
   <div class:list={["relative mx-4 grid justify-items-start gap-4 rounded-lg bg-card p-6 md:row-start-1 md:mx-0 md:p-12", image ? ["-mt-14 md:mt-0", right ? "md:col-start-1 md:col-end-7" : "md:col-start-7 md:col-end-13"] : "md:col-start-1 md:col-end-13"]}>
-    <h2 id={headingId} class="text-[min(1.875rem,8vw)] md:text-[2.75rem]">{title}</h2>
+    <h2 id={headingId} class="text-[min(1.875rem,var(--heading-on-phones,8vw))] md:text-[2.75rem]">{title}</h2>
     {paragraphs.map((p) => <p class="max-w-prose leading-relaxed text-muted-foreground">{p}</p>)}
     {button && <a href={button.href} class="btn btn-accent mt-1">{button.label}</a>}
   </div>

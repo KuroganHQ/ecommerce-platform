@@ -6,7 +6,7 @@ type Props = HeadingProps;
 const { id, title, subtitle, link } = Astro.props;
 ---
 
-<div class="mb-5 grid grid-cols-[var(--heading-columns,1fr_auto)] items-end [justify-items:var(--heading-align,stretch)] gap-x-4 [text-align:var(--heading-align,start)] md:mb-7">
+<div class="mb-5 grid grid-cols-[var(--heading-columns,1fr_auto)] items-end [justify-items:var(--heading-align,stretch)] gap-x-4 max-[22rem]:grid-cols-1 [text-align:var(--heading-align,start)] md:mb-7">
   <div>
     <h2 id={id} class="text-2xl md:text-[2rem]">{title}</h2>
     {subtitle && <p class="mt-1 text-[0.9375rem] text-muted-foreground">{subtitle}</p>}

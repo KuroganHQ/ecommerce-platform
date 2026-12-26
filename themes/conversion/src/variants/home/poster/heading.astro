@@ -7,7 +7,7 @@ const { id, title, subtitle, link } = Astro.props;
 
 <div class="mb-5 flex flex-wrap items-end justify-between gap-x-8 gap-y-1 [border-top:var(--heading-rule,1px_solid_var(--color-border))] pt-5 md:mb-8 md:pt-6">
   <div>
-    <h2 id={id} class="text-[min(1.875rem,8vw)] md:text-[2.75rem]">{title}</h2>
+    <h2 id={id} class="text-[min(1.875rem,var(--heading-on-phones,8vw))] md:text-[2.75rem]">{title}</h2>
     {subtitle && <p class="mt-1 text-muted-foreground">{subtitle}</p>}
   </div>
   {link && <a href={link.href} class="inline-flex min-h-11 items-center font-semibold underline underline-offset-8 hover:decoration-2">{link.label}</a>}
