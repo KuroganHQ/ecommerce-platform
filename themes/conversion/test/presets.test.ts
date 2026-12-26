@@ -161,6 +161,26 @@ pages["/pages/category/prazdna"] = {
   total: 0,
   pagination: { page: 1, pages: 1, prev: null, next: null },
 };
+const product = (name: string, variants: object[]) => ({
+  seo,
+  breadcrumbs: [{ label: "Domů", href: "/" }],
+  delivery_estimate: null,
+  reviews: { summary: null, items: [], verification_url: null, ai_summary: null },
+  product: {
+    id: name,
+    slug: name,
+    name,
+    brand: null,
+    short_description: null,
+    description_html: "<p>Popis</p>",
+    images: [image(name)],
+    options: [],
+    variants,
+    parameters: [],
+    gpsr: null,
+  },
+});
+pages["/pages/product/vyprodana"] = product("Vyprodaná", [{ ...variant, stock: "out_of_stock" }]);
 pages["/recommendations"] = { products: [], strategy: "none" };
 pages["/pages/product/mikina"] = {
   seo,
@@ -204,7 +224,7 @@ describe.each(presets)("preset $key", (preset) => {
     vi.doMock("../src/theme/active.json", () => ({ default: { ...preset, overrides: {} } }));
   });
 
-  async function main(page: { default: AstroComponentFactory }, slug?: string) {
+  async function whole(page: { default: AstroComponentFactory }, slug?: string) {
     const container = await AstroContainer.create();
     container.addServerRenderer({ renderer: solid });
     container.addClientRenderer({ name: solid.name, entrypoint: "@astrojs/solid-js/client.js" });
@@ -214,6 +234,11 @@ describe.each(presets)("preset $key", (preset) => {
       partial: false,
     });
     expect(html.match(/<h1/g)).toHaveLength(1);
+    return html;
+  }
+
+  async function main(page: { default: AstroComponentFactory }, slug?: string) {
+    const html = await whole(page, slug);
     return html.slice(html.indexOf("<main"), html.indexOf("</main>"));
   }
 
@@ -270,5 +295,17 @@ describe.each(presets)("preset $key", (preset) => {
     ])
       expect(html).toContain(text);
     expect(html.match(/<img[^>]*fetchpriority="high"/g)).toHaveLength(1);
+  });
+
+  test("a product nobody can buy promises no delivery, only returns", async () => {
+    const paidDelivery = { ...(pages["/shop"] as object), free_shipping_threshold: null };
+    const shop = pages["/shop"];
+    pages["/shop"] = paidDelivery;
+    const product = await import("../src/pages/p/[slug].astro");
+    const [sold, sellable] = [await whole(product, "vyprodana"), await whole(product, "mikina")];
+    pages["/shop"] = shop;
+    expect(sellable).toContain("Do dvou dnů");
+    expect(sold).not.toContain("Do dvou dnů");
+    expect(sold).toContain("Vrácení 30 dní");
   });
 });
