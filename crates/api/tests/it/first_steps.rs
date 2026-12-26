@@ -457,3 +457,69 @@ async fn a_product_on_sale_is_found_behind_many_lighter_ones_that_are_sold_out(d
     .await;
     assert_eq!(c.gap("delivery").await, "delivery_too_heavy");
 }
+
+async fn both_markets_sell(db: &PgPool) -> (Ctx, testkit::storefront::Shop) {
+    let runtime = testkit::runtime_pool(db, 4).await;
+    let shop = testkit::storefront::shop(&runtime, "pages").await;
+    let c = staffed(runtime, shop.tenant).await;
+    c.law_is_met().await;
+    for market in [shop.cz, shop.sk] {
+        c.offer(market, "cod").await;
+        c.deliver(market, "personal_pickup", true).await;
+    }
+    assert_eq!(
+        c.step("test_order").await["shop_url"],
+        "http://pages.localhost:8080",
+        "the default one leads"
+    );
+    (c, shop)
+}
+
+impl Ctx {
+    async fn no_terms_in(&self, locale: &str) {
+        let statement = format!(
+            "DELETE FROM page_translations WHERE locale = '{locale}' AND page_id IN (
+                 SELECT id FROM pages WHERE legal_type = 'terms' AND tenant_id = $1)"
+        );
+        self.sql(&statement, self.tenant).await;
+    }
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn the_public_market_with_complete_legal_pages_leads(db: PgPool) {
+    let (c, _) = both_markets_sell(&db).await;
+    c.no_terms_in("cs").await;
+    assert_eq!(c.gap("legal_pages").await, Value::Null);
+    assert_eq!(
+        c.step("test_order").await["shop_url"],
+        "http://pages-sk.localhost:8080"
+    );
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_public_market_needs_legal_pages_only_in_its_default_language(db: PgPool) {
+    let (c, shop) = both_markets_sell(&db).await;
+    c.sql("DELETE FROM platform.domains WHERE market_id = $1", shop.sk)
+        .await;
+    c.sql(
+        "UPDATE markets SET locales = ARRAY['cs', 'sk'] WHERE id = $1",
+        shop.cz,
+    )
+    .await;
+    c.no_terms_in("sk").await;
+    assert_eq!(
+        c.gap("legal_pages").await,
+        Value::Null,
+        "only the market that is not public needs Slovak"
+    );
+    c.sql(
+        "UPDATE page_translations SET blocks = '[]' WHERE tenant_id = $1 AND locale = 'sk'",
+        shop.tenant,
+    )
+    .await;
+    assert_eq!(
+        c.gap("legal_pages").await,
+        "legal_pages_draft",
+        "an empty page is public in Slovak too"
+    );
+}

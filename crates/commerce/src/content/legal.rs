@@ -19,6 +19,7 @@ use uuid::Uuid;
 use super::{Block, LegalType, PageInput, PageKind, PageStatus, PageTranslation};
 use crate::catalog::check_text;
 use crate::markets::invalid;
+use crate::storefront::MarketCtx;
 use crate::{audit, consent};
 
 /// Shown next to every template (admin install dialog, legal page editor, API docs).
@@ -714,6 +715,17 @@ pub(crate) async fn without_manufacturer(
     .into_iter()
     .map(|p| (p.id, p.name))
     .collect())
+}
+
+pub(crate) fn missing_in(missing: &[String], market: &MarketCtx) -> Vec<String> {
+    let concerns = |page: &&String| {
+        let mut parts = page.split([':', ' ']).skip(1);
+        let locale = parts.next().unwrap_or_default();
+        let unfinished = parts.next().is_some();
+        locale == market.default_locale
+            || (unfinished && market.locales.iter().any(|l| l == locale))
+    };
+    missing.iter().filter(concerns).cloned().collect()
 }
 
 pub(crate) async fn nothing_left_to_install(

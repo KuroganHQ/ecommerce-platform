@@ -140,12 +140,13 @@ struct MarketGaps {
     product: Option<StepGap>,
     payment: Option<StepGap>,
     delivery: Option<StepGap>,
+    pages_missing: Vec<String>,
 }
 
 impl MarketGaps {
     fn count(&self) -> usize {
         let gaps = [self.product, self.payment, self.delivery];
-        gaps.iter().flatten().count()
+        gaps.iter().flatten().count() + usize::from(!self.pages_missing.is_empty())
     }
 }
 
@@ -168,10 +169,14 @@ pub async fn first_steps(
     let any_public = markets.iter().any(is_public);
     let profile = tax::get(tx).await?;
     let carriers = accounts::enabled(tx).await?;
+    let report = legal::go_live(tx, Utc::now()).await?;
+    let failed = |code| report.checks.iter().find(|c| c.code == code && !c.ok);
+    let pages_missing = failed(CheckCode::LegalPages).map_or(&[][..], |c| &c.missing);
     let mut candidates = Vec::new();
     for market in markets {
         if is_public(&market) || !any_public {
-            let gaps = market_gaps(tx, payments, market, profile.as_ref(), &carriers);
+            let pages = legal::missing_in(pages_missing, &market);
+            let gaps = market_gaps(tx, payments, market, profile.as_ref(), &carriers, pages);
             candidates.push(gaps.await?);
         }
     }
@@ -185,29 +190,14 @@ pub async fn first_steps(
     });
     let market = market.as_ref();
 
-    let report = legal::go_live(tx, Utc::now()).await?;
-    let failed = |code| report.checks.iter().find(|c| c.code == code && !c.ok);
     let company = if failed(CheckCode::LegalEntity).is_some() {
         Some(StepGap::Company)
     } else {
         failed(CheckCode::TaxProfile).map(|_| StepGap::Tax)
     };
-    let missing: Vec<String> = failed(CheckCode::LegalPages)
-        .into_iter()
-        .flat_map(|check| &check.missing)
-        .filter(|page| {
-            let locale = page.split([':', ' ']).nth(1);
-            nearest
-                .market
-                .locales
-                .iter()
-                .any(|l| Some(l.as_str()) == locale)
-        })
-        .cloned()
-        .collect();
-    let pages = if missing.is_empty() {
+    let pages = if nearest.pages_missing.is_empty() {
         None
-    } else if legal::nothing_left_to_install(tx, &missing).await? {
+    } else if legal::nothing_left_to_install(tx, &nearest.pages_missing).await? {
         Some(StepGap::LegalPagesDraft)
     } else {
         Some(StepGap::LegalPages)
@@ -318,6 +308,7 @@ async fn market_gaps(
     market: MarketCtx,
     profile: Option<&TaxProfile>,
     carriers: &[ModuleKind],
+    pages_missing: Vec<String>,
 ) -> Result<MarketGaps, Error> {
     let lightest = lightest_on_sale(tx, &market).await?;
     let product = if lightest.is_some() {
@@ -371,6 +362,7 @@ async fn market_gaps(
         product,
         payment,
         delivery,
+        pages_missing,
     })
 }
 
