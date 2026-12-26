@@ -29,12 +29,6 @@ pub(crate) enum Connection {
     Gopay(gopay::connection::Connection),
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum EndedBy {
-    Deadline,
-    Person,
-}
-
 #[derive(Debug, Clone)]
 pub struct Start {
     pub tenant_id: Uuid,
@@ -275,7 +269,6 @@ impl Connection {
         tenant: Uuid,
         payment: &str,
         currency: &str,
-        by: EndedBy,
     ) -> Result<Cancel, Error> {
         match self {
             Self::Stripe(c) => c.cancel(payment).await,
@@ -283,7 +276,7 @@ impl Connection {
             Self::Tatrapay(c) => c.cancel(db, tenant, payment).await,
             Self::Paypal(c) => paypal::settle::cancel(db, c, tenant, payment).await,
             Self::Besteron(c) => c.cancel(db, tenant, payment).await,
-            Self::Gopay(c) => c.cancel(db, tenant, payment, by).await,
+            Self::Gopay(c) => c.cancel(db, tenant, payment).await,
         }
     }
 

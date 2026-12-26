@@ -1,6 +1,6 @@
 use std::collections::BTreeMap;
 
-use chrono::{DateTime, Duration, Utc};
+use chrono::{DateTime, Utc};
 use platform::Error;
 use platform::db::TenantTx;
 use reqwest::Method;
@@ -12,16 +12,12 @@ use super::state::{TIMEOUTED, state};
 use super::{GOID, GoPay, MODULE, unavailable};
 use crate::modules::{ModuleKind, accounts};
 use crate::payments::events::{self, Amount, Message, PaymentReport, Processed, payment_reported};
-use crate::payments::provider::{Cancel, EndedBy, ProviderKind, Start};
+use crate::payments::provider::{Cancel, ProviderKind, Start};
 use crate::payments::start::{self, Made, Turn};
 use crate::payments::tatrapay::connection::Answer;
 use crate::payments::tatrapay::questions::{self, Asked};
 use crate::payments::tatrapay::state::State;
 use crate::payments::{NextAction, Outcome, Payments, is_final};
-
-/// An untouched payment ends by itself after this time. One that is older has a QR code out: its
-/// money can be on the way while GoPay still calls it untouched.
-const UNTOUCHED_FOR: Duration = Duration::hours(1);
 
 pub(crate) struct Connection {
     client: GoPay,
@@ -162,25 +158,16 @@ impl Connection {
         db: &sqlx::PgPool,
         tenant: Uuid,
         payment: &str,
-        by: EndedBy,
     ) -> Result<Cancel, Error> {
         let mut tx = platform::db::tenant_tx(db, tenant).await?;
-        let a = sqlx::query!(
-            r#"SELECT coalesce(asked_since, created_at) AS "started!", chosen_at
-               FROM payment_attempts WHERE method = 'gopay' AND provider_ref = $1"#,
+        let chosen_at = sqlx::query_scalar!(
+            "SELECT chosen_at FROM payment_attempts WHERE method = 'gopay' AND provider_ref = $1",
             payment
         )
         .fetch_one(&mut *tx)
         .await?;
         tx.commit().await?;
-        if by == EndedBy::Person && Utc::now() - a.started < UNTOUCHED_FOR {
-            match self.call(Method::DELETE, &path(payment)?, None).await? {
-                (204, _) => return Ok(Cancel::Cancelled),
-                (409, _) => {}
-                (status, said) => return Err(no("the payment goes on", status, &said)),
-            }
-        }
-        let answer = self.status(payment, a.chosen_at).await?;
+        let answer = self.status(payment, chosen_at).await?;
         questions::heard(db, tenant, Self::PROVIDER, payment, answer.state).await?;
         Ok(match answer.state {
             State::Refused if answer.said["state"] == TIMEOUTED => Cancel::RanOut,

@@ -40,7 +40,7 @@ impl Ctx {
     pub(crate) async fn gopay_has_said_its_last_word(&self) {
         let mut tx = self.tx().await;
         let said = "UPDATE payment_attempts SET final_at = now(), ask_at = NULL
-                    WHERE method = 'gopay' AND status = 'succeeded' AND final_at IS NULL";
+                    WHERE method = 'gopay' AND status <> 'pending' AND final_at IS NULL";
         sqlx::query(said).execute(&mut *tx).await.unwrap();
         tx.commit().await.unwrap();
     }

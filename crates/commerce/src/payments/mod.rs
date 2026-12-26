@@ -54,7 +54,7 @@ use crate::order_edits;
 use crate::orders::{self, status::CodStatus, status::PaymentCommand};
 use crate::pricing::cart::Tender;
 use events::Message;
-use provider::{Cancel, Connection, EndedBy, Payout, ProviderKind, Repay, Sent, Start};
+use provider::{Cancel, Connection, Payout, ProviderKind, Repay, Sent, Start};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
@@ -920,14 +920,13 @@ async fn ask_to_cancel(
     payments: &Payments,
     tenant_id: Uuid,
     payment: &OpenPayment,
-    by: EndedBy,
 ) -> Result<Cancel, Error> {
     let mut tx = platform::db::tenant_tx(db, tenant_id).await?;
     let connection = payment.provider.connect(&mut tx, payments).await?;
     tx.commit().await?;
     let connection = connection.ok_or_else(unavailable)?;
     let answer = connection
-        .cancel(db, tenant_id, &payment.reference, &payment.currency, by)
+        .cancel(db, tenant_id, &payment.reference, &payment.currency)
         .await?;
     if payment.provider != ProviderKind::Stripe && matches!(answer, Cancel::Cancelled) {
         let mut tx = platform::db::tenant_tx(db, tenant_id).await?;
@@ -1024,10 +1023,9 @@ pub(crate) async fn cancel_payments(
     payments: &Payments,
     tenant_id: Uuid,
     open: &[OpenPayment],
-    by: EndedBy,
 ) -> Result<(), Error> {
     for payment in open {
-        match ask_to_cancel(db, payments, tenant_id, payment, by).await? {
+        match ask_to_cancel(db, payments, tenant_id, payment).await? {
             Cancel::Cancelled | Cancel::RanOut => {}
             Cancel::TooLate => return Err(in_progress()),
             Cancel::AlreadyPaid { success } => {
@@ -1053,7 +1051,7 @@ pub(crate) async fn cancel_or_collect_paid(
     tx.commit().await?;
     let mut paid = Vec::new();
     for payment in open {
-        match ask_to_cancel(db, payments, tenant_id, &payment, EndedBy::Person).await {
+        match ask_to_cancel(db, payments, tenant_id, &payment).await {
             Ok(Cancel::AlreadyPaid { success }) => paid.push((payment, success)),
             Ok(Cancel::Cancelled | Cancel::RanOut | Cancel::TooLate) => {}
             Err(e) => tracing::warn!(order = %order_id, error = %e, "payment not cancelled"),

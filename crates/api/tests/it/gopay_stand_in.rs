@@ -24,7 +24,6 @@ pub(crate) struct GopayStub {
     pub(crate) unexpected_reads: Arc<Mutex<usize>>,
     pub(crate) expected_reads: Arc<Mutex<Vec<String>>>,
     pub(crate) deletes: Arc<Mutex<usize>>,
-    asked_after_a_refused_end: Arc<Mutex<Vec<String>>>,
     pub(crate) refunds: Arc<Mutex<HashMap<String, Vec<Value>>>>,
     pub(crate) refunds_are: Arc<Mutex<&'static str>>,
     pub(crate) refunds_asked: Arc<Mutex<Vec<Value>>>,
@@ -168,12 +167,11 @@ async fn read(State(s): State<GopayStub>, headers: HeaderMap, Path(id): Path<Str
     if !s.knows(&headers) {
         return refused(StatusCode::UNAUTHORIZED);
     }
-    let takes = |ids: &Mutex<Vec<String>>| {
-        let mut ids = ids.lock().unwrap();
+    let is_expected = {
+        let mut ids = s.expected_reads.lock().unwrap();
         let place = ids.iter().position(|known| *known == id);
         place.map(|place| ids.remove(place)).is_some()
     };
-    let is_expected = takes(&s.expected_reads) || takes(&s.asked_after_a_refused_end);
     if !s.payments.lock().unwrap().contains_key(&id) {
         return refused(StatusCode::NOT_FOUND);
     }
@@ -191,21 +189,9 @@ async fn read(State(s): State<GopayStub>, headers: HeaderMap, Path(id): Path<Str
     (StatusCode::OK, Json(said))
 }
 
-async fn end(State(s): State<GopayStub>, headers: HeaderMap, Path(id): Path<String>) -> Answer {
-    if !s.knows(&headers) {
-        return refused(StatusCode::UNAUTHORIZED);
-    }
+async fn end(State(s): State<GopayStub>) -> StatusCode {
     *s.deletes.lock().unwrap() += 1;
-    if s.trouble().await.is_some() {
-        return DOWN;
-    }
-    if s.state(&id) != "CREATED" {
-        s.asked_after_a_refused_end.lock().unwrap().push(id);
-        return refused(StatusCode::CONFLICT);
-    }
-    s.becomes(&id, "CANCELED");
-    drop(s.held.read().await);
-    (StatusCode::NO_CONTENT, Json(Value::Null))
+    StatusCode::NO_CONTENT
 }
 
 async fn refunds(State(s): State<GopayStub>, headers: HeaderMap, Path(id): Path<String>) -> Answer {

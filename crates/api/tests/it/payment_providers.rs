@@ -343,9 +343,7 @@ impl StandIn {
             Self::Tatrapay => *c.tatra.unexpected_reads.lock().unwrap(),
             Self::Paypal => c.paypal.asked()[0],
             Self::Besteron => *c.besteron.unexpected_reads.lock().unwrap(),
-            Self::Gopay => {
-                *c.gopay.unexpected_reads.lock().unwrap() + *c.gopay.deletes.lock().unwrap()
-            }
+            Self::Gopay => *c.gopay.unexpected_reads.lock().unwrap(),
         }
     }
 
@@ -362,7 +360,7 @@ impl StandIn {
             Self::Tatrapay => c.tatra.authorisation(payment) == "CANCELLED_BY_TPP",
             Self::Paypal => unreachable!("PayPal cancels nothing"),
             Self::Besteron => c.besteron.status(payment) == "Timeouted",
-            Self::Gopay => ["TIMEOUTED", "CANCELED"].contains(&c.gopay.state(payment).as_str()),
+            Self::Gopay => c.gopay.state(payment) == "TIMEOUTED",
         };
         let release = async {
             for _ in 0..1_000 {

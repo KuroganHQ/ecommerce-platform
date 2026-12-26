@@ -24,7 +24,6 @@ use crate::orders::{
     status::{PaymentCommand, PaymentStatus},
 };
 use crate::payments::deadline;
-use crate::payments::provider::EndedBy;
 use crate::payments::{self, Attempt, MethodKind, OpenPayment, Payments, RefundDetails, bank};
 use crate::pricing::cart::{
     CartInput, ChargeKind, Fees, PricedCart, PricedCharge, PricedLine, ShippingFee, add_up,
@@ -973,7 +972,7 @@ pub async fn apply(
     };
     let mut step = price_and_write(db, tenant_id, &request, &[]).await?;
     if let Step::CancelFirst(open) = &step {
-        payments::cancel_payments(db, cfg, tenant_id, open, EndedBy::Person).await?;
+        payments::cancel_payments(db, cfg, tenant_id, open).await?;
         step = price_and_write(db, tenant_id, &request, open).await?;
     }
     match step {
@@ -1391,7 +1390,7 @@ pub(crate) async fn drop_waiting(
             return Err(payments::in_progress());
         }
         tx.rollback().await?;
-        payments::cancel_payments(db, cfg, tenant_id, &open, EndedBy::Person).await?;
+        payments::cancel_payments(db, cfg, tenant_id, &open).await?;
         cancelled = open;
     }
 }

@@ -100,15 +100,6 @@ export function gopayRoutes(app: Hono) {
     if (no) return refused(c, no);
     return own(c) ? c.json(details(c.req.param("id"))) : refused(c, 404);
   });
-  app.delete("/gopay/payments/:id", async (c) => {
-    const no = mayNot(c, "payment:write");
-    if (no) return refused(c, no);
-    const payment = own(c);
-    if (!payment) return refused(c, 404);
-    if (stateOf(payment) !== "CREATED") return refused(c, 409);
-    await becomes(c.req.param("id"), payment, "CANCELED");
-    return c.body(null, 204);
-  });
 
   app.get("/gopay/payments/:id/refunds", (c) => {
     const no = mayNot(c, "payment:read");

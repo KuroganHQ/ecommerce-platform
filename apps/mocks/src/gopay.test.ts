@@ -102,15 +102,11 @@ test("a payment starts untouched, refuses unknown fields and ends as the custome
   }
 });
 
-test("only an untouched payment is ended, and each way of paying has its time", async () => {
-  const { call, start, page, state } = await gopay();
+test("each way of paying has its time", async () => {
+  const { start, page, state } = await gopay();
   const [untouched, bank, qr] = [await start(), await start(), await start()];
   await page(bank.id, "bank");
   await page(qr.id, "qr");
-  expect((await call("DELETE", `/payments/${bank.id}`)).status).toBe(409);
-  const other = await start();
-  expect((await call("DELETE", `/payments/${other.id}`)).status).toBe(204);
-  expect(await state(other.id)).toBe("CANCELED");
   const now = Date.now();
   const states = () => [untouched, bank, qr].map(({ id }) => state(id));
   vi.useFakeTimers({ now: now + 600_000, toFake: ["Date"] });

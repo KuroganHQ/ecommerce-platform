@@ -1,16 +1,10 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT coalesce(asked_since, created_at) AS \"started!\", chosen_at\n               FROM payment_attempts WHERE method = 'gopay' AND provider_ref = $1",
+  "query": "SELECT chosen_at FROM payment_attempts WHERE method = 'gopay' AND provider_ref = $1",
   "describe": {
     "columns": [
       {
         "ordinal": 0,
-        "name": "started!",
-        "type_info": "Timestamptz",
-        "origin": "Expression"
-      },
-      {
-        "ordinal": 1,
         "name": "chosen_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -27,9 +21,8 @@
       ]
     },
     "nullable": [
-      null,
       true
     ]
   },
-  "hash": "d1256b8af40c4ffe3063239a6668a007e79588a91b2b6f256bdd1281258d23b6"
+  "hash": "fc900bca71c054d5ede90a9bca2783fe531a5ed937dc22da0cf18526c19ffb2d"
 }

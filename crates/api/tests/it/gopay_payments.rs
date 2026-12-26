@@ -245,32 +245,26 @@ async fn a_payment_gopay_lets_run_out_closes_the_order_at_its_deadline(db: PgPoo
 }
 
 #[sqlx::test(migrations = "../../migrations")]
-async fn staff_end_an_untouched_payment_but_none_with_a_qr_code_out(db: PgPool) {
+async fn staff_cancel_only_here_and_a_transfer_that_still_comes_is_seen(db: PgPool) {
     let c = shop(&db).await;
     *c.gopay.stays_open.lock().unwrap() = true;
-    for (minutes, begun, ends) in [
-        (30, "CREATED", true),
-        (90, "CREATED", false),
-        (30, "PAYMENT_METHOD_CHOSEN", false),
+    for (minutes, begun) in [
+        (5, "CREATED"),
+        (90, "CREATED"),
+        (5, "PAYMENT_METHOD_CHOSEN"),
     ] {
         let (placed, attempt, id) = started(&c).await;
         minutes_ago(&c, BEGAN, attempt, minutes).await;
         c.gopay.becomes(&id, begun);
         assert_eq!(c.cancel(placed.id).await.0, StatusCode::OK);
-        let state = c.gopay.state(&id);
-        assert_eq!(state == "CANCELED", ends, "{minutes} {begun}");
+        assert_eq!(c.gopay.state(&id), begun, "{minutes}: a QR code may be out");
 
-        c.gopay.becomes(&id, "PAID");
-        c.gopay_sends(&format!("?id={id}")).await;
-        c.bank_is_asked(attempt).await;
-        c.pay.process_events().await;
-        let order = c.order(placed.id).await["order"].clone();
-        assert_eq!(
-            (&order["status"], &order["exception"]),
-            (&json!("cancelled"), &json!("late_payment")),
-            "{minutes} {begun}: money that still comes is seen"
-        );
+        let late = c.gopay_says(attempt, &id, "PAID").await;
+        assert_eq!(late, ["cancelled", "paid"], "{minutes} {begun}");
+        let exception = c.order(placed.id).await["order"]["exception"].clone();
+        assert_eq!(exception, "late_payment", "{minutes} {begun}");
     }
+    assert_eq!(*c.gopay.deletes.lock().unwrap(), 0);
 }
 
 #[sqlx::test(migrations = "../../migrations")]
