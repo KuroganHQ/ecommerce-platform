@@ -1,10 +1,10 @@
-import { LoadingState, ToastRegion } from "@platform/ui";
+import { LoadingState, showToast, ToastRegion } from "@platform/ui";
 import { Navigate, Route, Router, type RouteSectionProps, useLocation } from "@solidjs/router";
 import { QueryClientProvider } from "@tanstack/solid-query";
 import { lazy, Match, onMount, Switch } from "solid-js";
 import { ReauthDialog } from "./components/ReauthDialog.tsx";
 import { Shell } from "./components/Shell.tsx";
-import { t } from "./i18n/index.ts";
+import { onLocaleFailure, t } from "./i18n/index.ts";
 import { queryClient } from "./lib/api.ts";
 import { openAssistant } from "./lib/assistant.ts";
 import { bootstrapSession, status } from "./lib/session.ts";
@@ -77,6 +77,10 @@ const Settings = lazy(() => import("./pages/Settings.tsx"));
 const Customers = lazy(() => import("./pages/Customers.tsx"));
 const CustomerDetail = lazy(() => import("./pages/CustomerDetail.tsx"));
 const NotFound = lazy(() => import("./pages/NotFound.tsx"));
+
+onLocaleFailure(() =>
+  showToast({ title: t("errors.network"), tone: "error", closeLabel: t("common.close") }),
+);
 
 function Root(props: RouteSectionProps) {
   return (

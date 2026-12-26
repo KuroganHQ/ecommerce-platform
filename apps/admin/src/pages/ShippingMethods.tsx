@@ -19,7 +19,6 @@ import { createSignal, createUniqueId, For, Index, Show } from "solid-js";
 import { ApiProblem, MarketSettings, TranslationFields } from "../components/CheckoutSettings.tsx";
 import { PageHeader, QueryState, Th, tableClass, tdClass } from "../components/Page.tsx";
 import { RowButton, RowMenu } from "../components/Row.tsx";
-import { en } from "../i18n/en.ts";
 import { locale, t } from "../i18n/index.ts";
 import { api, type Schemas, submission, tenantHeader, unwrap } from "../lib/api.ts";
 import { tenantKey, useMembership } from "../lib/me.ts";
@@ -35,7 +34,18 @@ import {
   shippingInput,
 } from "../lib/shipping-form.ts";
 
-const carriers = Object.keys(en.carriers) as Schemas["Carrier"][];
+const carriers = Object.keys({
+  packeta_pickup: true,
+  packeta_home: true,
+  ppl: true,
+  gls_address: true,
+  inpost_address: true,
+  inpost_point: true,
+  dpd_cz_address: true,
+  gls_point: true,
+  dpd_cz_point: true,
+  personal_pickup: true,
+} satisfies Record<Schemas["Carrier"], true>) as Schemas["Carrier"][];
 type Market = Schemas["Market"];
 type Method = Schemas["ShippingMethod"];
 type Target = Method | "new";

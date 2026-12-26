@@ -1,5 +1,17 @@
+import { flatten } from "@solid-primitives/i18n";
 import { describe, expect, it } from "vitest";
-import { type Access, findPages, locate, sections, visibleSections } from "./nav.ts";
+import { cs } from "../i18n/cs.ts";
+import { en } from "../i18n/en.ts";
+import { sk } from "../i18n/sk.ts";
+import {
+  type Access,
+  accountSecurity,
+  findPages,
+  locate,
+  sections,
+  settingsOverview,
+  visibleSections,
+} from "./nav.ts";
 
 const owner: Access = { role: "owner", superadmin: false };
 const staff: Access = { role: "staff", superadmin: false };
@@ -153,6 +165,18 @@ describe("finding a page by typing", () => {
       expect(found(name), name).toEqual(["/marketing/subscribers"]);
     for (const name of ["Přesměrování", "Presmerovania", "Redirects"])
       expect(found(name), name).toContain("/content/redirects");
+  });
+
+  it("finds every page and section by its name in each language", () => {
+    const access: Access = { role: "owner", superadmin: true };
+    const pages = [settingsOverview, accountSecurity, ...sections.flatMap((s) => s.pages)];
+    for (const names of [cs, sk, en].map((d) => flatten(d))) {
+      for (const page of pages) expect(found(names[page.label], access)).toContain(page.href);
+      for (const { label, pages } of sections)
+        expect(found(names[label], access)).toEqual(
+          expect.arrayContaining(pages.map((p) => p.href)),
+        );
+    }
   });
 
   it("finds the pages outside the menu and the AI page by the names the admin shows", () => {
