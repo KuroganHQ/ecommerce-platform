@@ -224,6 +224,18 @@ fn fit(file: &Value, saved: &Value) -> Value {
     json!({ "colors": group("colors"), "fonts": group("fonts"), "radius": group("radius") })
 }
 
+pub(super) fn with_panel_ink(mut tokens: Value) -> Value {
+    let card = tokens["colors"]["card"].clone();
+    if card.is_string() && !tokens["colors"]["panel-ink"].is_string() {
+        tokens["colors"]["panel-ink"] = card;
+    }
+    tokens
+}
+
+pub(super) fn dress(file: &Value, look: &Value) -> Value {
+    fit(file, &with_panel_ink(look.clone()))
+}
+
 fn without_control_characters(mut tokens: Value) -> Value {
     for group in GROUPS {
         for (_, value) in tokens[group].as_object_mut().into_iter().flatten() {
@@ -261,7 +273,7 @@ impl Stored {
         .ok_or(Error::NotFound)?;
         Ok(Self {
             artifact: row.artifact,
-            saved: row.id.zip(row.saved),
+            saved: row.id.zip(row.saved.map(with_panel_ink)),
             file: row.file.map(without_control_characters),
         })
     }
@@ -675,7 +687,7 @@ pub async fn restore_look(tx: &mut TenantTx, actor: &str, id: Uuid) -> Result<()
         .fetch_optional(&mut **tx)
         .await?
         .ok_or(Error::NotFound)?;
-    let number = go_live(tx, actor, &live, &fit(&live.look, &from.tokens)).await?;
+    let number = go_live(tx, actor, &live, &dress(&live.look, &from.tokens)).await?;
     let diff = json!({ "number": number, "restored": from.number });
     audit::record(tx, actor, "look.restored", "look", None, &diff).await?;
     Ok(())

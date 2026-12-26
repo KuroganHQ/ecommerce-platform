@@ -245,8 +245,17 @@ fn apply(
         .get(TOKENS_FILE)
         .and_then(|b| archive::parse_tokens(b).ok())
         .ok_or_else(|| Error::Internal("the live theme has no valid tokens".into()))?;
-    let defaults = from.get(&from.active.preset).map(|p| &p.tokens);
-    let overrides = own_values(&look, defaults, &from.active, looks);
+    let has_ink = target.tokens["colors"]["panel-ink"].is_string();
+    let inked = |tokens: Value| {
+        if has_ink {
+            look::with_panel_ink(tokens)
+        } else {
+            tokens
+        }
+    };
+    let defaults = from.get(&from.active.preset);
+    let defaults = defaults.map(|p| inked(p.tokens.clone()));
+    let overrides = own_values(&inked(look), defaults.as_ref(), &from.active, looks);
     let (tokens, left_out) = look::readable_with(&target.key, &target.tokens, &overrides);
     let active = Active {
         preset: target.key.clone(),

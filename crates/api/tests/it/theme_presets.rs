@@ -506,6 +506,50 @@ async fn going_back_to_the_standard_theme_keeps_the_own_look_only(db: PgPool) {
     assert_eq!(json_file(&files, "theme.tokens.json"), tokens);
 }
 
+fn repainted(mut source: Source, colors: &[(&str, &str)]) -> Source {
+    let paint = |tokens: &mut Value| {
+        for (key, value) in colors {
+            tokens["colors"][key] = json!(value);
+        }
+    };
+    let mut registry = json_file(&source.files, "src/theme/presets.json");
+    for preset in registry.as_array_mut().unwrap() {
+        paint(&mut preset["tokens"]);
+    }
+    let mut tokens = json_file(&source.files, "theme.tokens.json");
+    paint(&mut tokens);
+    let registry = serde_json::to_vec(&registry).unwrap();
+    source
+        .files
+        .insert("src/theme/presets.json".into(), registry);
+    source
+        .files
+        .insert("theme.tokens.json".into(), archive::tokens_file(&tokens));
+    source
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_preset_from_before_the_ink_on_dark_chrome_goes_back_with_its_own_colour_there(
+    db: PgPool,
+) {
+    let old = repainted(source(), &[("card", "#ffffff")]);
+    let c = setup(&db, "preset-ink", &old).await;
+    switch(&c, "quiet", "a0000000000000000000000000000001").await;
+    change_look(&c, "colors", "card", "#fdf6e3").await;
+
+    let new = repainted(old, &[("panel-ink", "#ffffff")]);
+    put_source(&c, "theme-sources/default/x.tar.gz", &new).await;
+    let reset = ok(
+        &c,
+        Call::post("/admin/v1/themes/revisions/reset", json!({})),
+    )
+    .await;
+    let files = stored(&c, reset["id"].as_str().unwrap()).await;
+    let tokens = json_file(&files, "theme.tokens.json");
+    assert_eq!(tokens["colors"]["card"], "#fdf6e3");
+    assert_eq!(tokens["colors"]["panel-ink"], "#fdf6e3");
+}
+
 #[sqlx::test(migrations = "../../migrations")]
 async fn a_list_that_points_out_of_the_theme_is_not_shown(db: PgPool) {
     let mut uploaded = source();
