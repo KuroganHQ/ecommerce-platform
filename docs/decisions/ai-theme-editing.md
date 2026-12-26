@@ -4,8 +4,8 @@ Status: accepted for M3. Spec: §12.3, §16 (M3 e2e), §17 WP24, amendments A6, 
 Builds on `ai-helpers.md` (WP22 provider, quota, metering), `theme-builder-sandbox.md` (WP23
 gates) and `ai-edit-prompts.md` (WP2 feasibility study).
 Code: `crates/platform/src/ai.rs` (`Client::converse`), `crates/commerce/src/themes/ai_edit/`
-(runs, tools, loop, fake agent, system prompt), `crates/commerce/src/themes/wish.rs` (wishes that need no edit), `crates/api/src/admin_themes.rs`
-(`/admin/v1/themes/ai-runs*`, `/revisions/{id}/diff`), worker `themes.ai_edit`,
+(runs, tools, loop, fake agent, system prompt), `crates/commerce/src/themes/wish.rs` and `direct.rs` (wishes that need no edit), `crates/api/src/admin_themes.rs`
+(`/admin/v1/themes/ai-runs*`, `/ai-wishes`, `/direct-changes*`, `/revisions/{id}/diff`), worker `themes.ai_edit`,
 `apps/admin/src/components/ThemeAiEditor.tsx`, `e2e/admin/theme-ai.spec.ts`.
 
 ## 1. Shape
@@ -72,7 +72,8 @@ page models' own schemas (`ai_edit/page_data.rs`); a test compares the methods w
 1280 × 860). The purchase test takes them last, also when it fails. A version that does not build has none.
 The result of `run_checks` carries the two of the page the model named, whether it passed or failed, and
 `see_pages` gives the others of the last checked version. The full check takes none and sends none. A
-picture the model has is named again and never sent twice.
+picture the model has is never sent twice: the answer says which it has already and lists only the ones that come
+with it, in their order.
 
 - `messages` and the stored transcript hold a storage key per picture. The client puts the bytes in when
   it builds a request (`with_pictures` in `platform::ai`), so every later request of the run carries the
@@ -152,42 +153,76 @@ not use (`look_usage`) or a buy colour in a theme whose button text does not fol
 
 - **The answer is checked, not trusted.** Colours, fonts and corners go through the check of the look form
   (`look::allowed`), a text through the check of its section. An unknown name, a value given twice, a language
-  the shop does not have or a hidden section is refused. A text has to stand in the wish word for word, so
-  the model cannot write one.
-- **It writes nothing.** The admin shows every value before and after, with the live preview, and publishes
-  through `POST /themes/look` and `PUT /home/draft` + `POST /home/publish`, with their roles, audit and
-  A/B test locks. "Take it back" restores the version before.
+  the shop does not have or a hidden section is refused. A text has to stand in the wish. The model only points
+  at it, and what is published are the merchant's own letters and spaces from the wish (`as_written`).
+- **Sorting writes nothing.** The admin shows every value before and after, with the live preview.
+- **A change names the shop it was made for** (`made_for`: theme revision, saved look, live home page). A shop
+  that changed since refuses it with `409 shop_changed`, also when only another part changed. The admin says so and
+  offers to prepare the wish again.
+- **The next wish is sorted against what waits.** The admin sends the waiting change along (`waiting`), and the
+  answer is the whole new change. "White again" on a white shop takes a waiting green back (`as_today`).
+  `no_change` means that what waits, or else the shop, looks like that already, and it leaves both alone.
+- **All or nothing.** `POST /themes/direct-changes` (`direct::publish`) puts the look and the home page live in
+  one transaction, with the checks, audit and A/B test locks of the two forms, and returns the versions it made.
+  It writes the texts into a new version of the live home page. An unpublished home page is neither published nor
+  touched; its editor says that the live page changed after it.
+- **Take it back** (`POST /themes/direct-changes/undo`) names those versions. They have to be live still, in the
+  same theme. Then the version before each of them goes live again, so earlier wishes stay.
+- **The wish belongs to its shop.** When the merchant switches the shop or leaves the page while a wish is being
+  sorted, no full edit starts.
 - **Hard to read** colours are shown with the reason and cannot be published. The full edit is offered.
-- A home page with an unpublished draft holds a text back, because the draft would go live with it.
-- The next wish joins one that still waits. The merchant can choose the full edit for them instead.
+- The merchant can choose the full edit for the waiting wishes instead.
 - The wish is not stored and not logged. The call counts towards the monthly allowance.
-- A shop that looks like that already gets `no_change`, and no edit starts.
 
 A follow-up of an AI edit always goes to the full edit: the look and the home page belong to the live
 version, not to the one that waits.
 
 ## 2b. What a request costs
 
-Measured with `crates/commerce/tests/it/theme_ai_tokens.rs`: the scripted fake provider, the shipped
-theme, the real prompts and tools, about 4 characters per token and the documented formula for pictures.
-**No real provider was called**, so the thinking tokens and the number of turns of a real run are not in it.
-Dollars assume that every turn after the first reads the turn before from the cache.
+The same scripted work before and now: a scripted agent reads the same files, makes the same edits and writes
+the same check on the shipped theme, with the real prompts and tools.
 
 | Request | Before | Now | Now, calls put together |
 |---|---|---|---|
-| "Change the buy button to green" | 42,752 tokens, 5 calls, $0.079 | **1,529 tokens, 1 small call, $0.0002** | (a full edit: 18,551, 3 calls, $0.046) |
-| "Change the headline to “…”" | 14,608 tokens, 2 calls, $0.042, and nothing changed: the agent only said where to do it | **1,533 tokens, 1 small call, $0.0002**, and it is done | |
-| "Move the reviews above the description" | 56,966 tokens, 5 calls, $0.100 | 44,312 tokens, 5 calls, $0.070 | 25,702 tokens, 3 calls, $0.066 |
-| A follow-up of it: "and a larger product name" | 69,482 tokens, 5 calls, $0.117 | 56,826 tokens, 5 calls, $0.087 | 32,042 tokens, 3 calls, $0.081 |
+| "Change the buy button to green" | 42,945 tokens, 5 calls, $0.079 | **1,776 tokens, 1 small call, $0.0002** | |
+| "Change the headline to “…”" | 14,705 tokens, 2 calls, $0.042, and nothing changed: the agent only said where to do it | **1,780 tokens, 1 small call, $0.0002**, and it is done | |
+| "Move the reviews above the description" | 57,158 tokens, 5 calls, $0.101 | 46,262 tokens, 5 calls and the small one, $0.071 | 27,575 tokens, 3 calls and the small one, $0.066 |
+| A follow-up of it: "and a larger product name" | 70,481 tokens, 5 calls, $0.118 | 57,825 tokens, 5 calls, $0.088 | 32,561 tokens, 3 calls, $0.082 |
+| For comparison: the green button as a full edit | 42,945 tokens, 5 calls, $0.079 | 42,304 tokens, 6 calls, $0.072 | 30,605 tokens, 4 calls, $0.069 |
 
-A wish that goes on to the full edit costs 1,511 tokens ($0.0002) more for the first look.
+- **Now** makes the calls one by one, as the old prompt asked. The last column puts the edits and the check into
+  one turn, as the new prompt asks. The model decides, so the table has both.
+- A colour shows on every page, so the full edit of it also looks at the other two pages with `see_pages`, as the
+  prompt asks. One by one it then saves next to nothing.
+- A wish that goes on to the full edit pays for the first look too: 1,758 tokens, $0.0002, which the third row holds.
+
+Assumptions:
+
+- **No real provider was called.** Thinking tokens, retries and failed checks are not in it, and the scripts fix
+  the number of turns.
+- About 4 characters per token of the request: prompt, tools or schema, and messages. Pictures by the documented formula.
+- Dollars at the list prices of Opus 5.6 and Haiku 5.5. Every turn reads the input of the turn before from the
+  cache and writes the rest to it.
+- The small call really does the job in the test: its answer is published and taken back.
+
+`theme_ai_tokens.rs` and `theme_wish_tokens.rs` in `crates/commerce/tests/it/` print the numbers of now. The
+requests of before are recorded there (`BEFORE`), made at `e59d7189e`, the last `main` without this change:
+
+```bash
+here=$PWD; dir=$(mktemp -d)
+git archive e59d7189e | tar -x -C "$dir"
+cp crates/commerce/tests/it/theme_ai{,_tokens}.rs "$dir/crates/commerce/tests/it/"
+echo 'mod theme_ai_tokens;' >> "$dir/crates/commerce/tests/it/main.rs"
+cd "$dir" && THEME_TOOLS=before CARGO_TARGET_DIR="$here/target" scripts/with-test-db.sh \
+  cargo nextest run -p commerce --locked --no-capture -E 'test(the_same_work_costs)'
+```
 
 What changed:
 
 - The pictures of one page instead of three after a check.
 - `page_data` on request instead of in every turn.
 - `run_checks` starts with the quick check, so edits and check fit into one turn. The prompt asks for all
-  reads in one turn and all edits with the check in the next. The model decides, so the table has both.
+  reads in one turn and all edits with the check in the next.
 - A file the model has and that did not change is not sent again.
 
 **Cache.** Two breakpoints: after tools and system prompt, and at the end of the history. A test compares

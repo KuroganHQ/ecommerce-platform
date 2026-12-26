@@ -639,8 +639,11 @@ impl Fake {
             .map_err(|e| AiError::InvalidOutput(format!("fixture {}: {e}", req.feature)))?;
         let estimate = |chars: usize| (chars as u64).div_ceil(4).max(1);
         let usage = Usage {
-            input_tokens: estimate(req.system.len() + user_content(req.task, req.data).len())
-                + req.image.map_or(0, |_| FAKE_IMAGE_TOKENS),
+            input_tokens: estimate(
+                req.system.len()
+                    + req.schema.to_string().len()
+                    + user_content(req.task, req.data).len(),
+            ) + req.image.map_or(0, |_| FAKE_IMAGE_TOKENS),
             output_tokens: estimate(rendered.len()),
             ..Usage::default()
         };
