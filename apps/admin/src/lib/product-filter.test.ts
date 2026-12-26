@@ -1,5 +1,12 @@
 import { expect, test, vi } from "vitest";
-import { levelFilter, productFilter, productParams } from "./product-filter.ts";
+import {
+  levelFilter,
+  productFilter,
+  productParams,
+  productView,
+  productViewParams,
+} from "./product-filter.ts";
+import { todoRows } from "./todo.ts";
 
 vi.hoisted(() =>
   Object.assign(globalThis, {
@@ -75,6 +82,54 @@ test("what the server would refuse is ignored", () => {
 test("a filter that is taken off leaves the address", () => {
   expect(productParams({ category_id: undefined, allow_backorder: undefined })).toEqual({
     category: undefined,
+    allow_backorder: undefined,
+  });
+});
+
+const shown = (address: string) => {
+  const params: Record<string, string[]> = {};
+  for (const [key, value] of new URL(address, "http://admin.localhost").searchParams)
+    params[key] = [...(params[key] ?? []), value];
+  return productView(productFilter(params));
+};
+
+test("Home opens the products that run low as their own view", () => {
+  const access = { role: "staff", superadmin: false } as const;
+  const todo = {
+    orders_to_ship: 0,
+    payment_exceptions: 0,
+    withdrawals: 0,
+    products_to_restock: 4,
+    reviews: 0,
+    new_shop: false,
+  };
+  expect(todoRows(todo, access).map((row) => shown(row.href))).toEqual(["low"]);
+});
+
+test("a view stays open with more filters and closes when one of its own changes", () => {
+  const low = "/products?status=active&stock=low&allow_backorder=false";
+  expect(shown("/products")).toBe("all");
+  expect(shown(`${low}&brand=Lipa&q=tee`)).toBe("low");
+  expect(shown("/products?status=active&stock=out&allow_backorder=false")).toBe("out");
+  expect(shown("/products?stock=low")).toBe("all");
+  expect(shown(`${low}&stock=out`)).toBe("all");
+  expect(shown(`${low}&status=draft`)).toBe("all");
+});
+
+test("choosing a view sets its filters and takes off those of the last one", () => {
+  expect(productViewParams("low")).toEqual({
+    status: ["active"],
+    stock: ["low"],
+    allow_backorder: false,
+  });
+  expect(productViewParams("out")).toEqual({
+    status: ["active"],
+    stock: ["out"],
+    allow_backorder: false,
+  });
+  expect(productViewParams("all")).toEqual({
+    status: undefined,
+    stock: undefined,
     allow_backorder: undefined,
   });
 });

@@ -17,7 +17,11 @@ import { type Change, type ProductFilter, STATUSES } from "../../lib/product-fil
 import { categoryOptions, useBrands, useCategoryTree, useMarkets } from "../../lib/queries.ts";
 import { backorderField, stockField } from "./stock-fields.tsx";
 
-export function ProductFilters(props: { filter: ProductFilter; onChange: Change<ProductFilter> }) {
+export function ProductFilters(props: {
+  filter: ProductFilter;
+  inView: boolean;
+  onChange: Change<ProductFilter>;
+}) {
   const markets = useMarkets();
   const brands = useBrands();
   const tree = useCategoryTree();
@@ -149,6 +153,7 @@ export function ProductFilters(props: { filter: ProductFilter; onChange: Change<
       doneLabel={t("orders.filter.done")}
       removeLabel={(name) => t("orders.filter.remove", { name })}
       fields={fields}
+      viewFields={props.inView ? ["status", "stock", "backorder"] : []}
     />
   );
 }

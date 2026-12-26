@@ -2754,6 +2754,11 @@ export const sk: Dictionary = {
       few: "{{count}} otvorené odstúpenia",
       other: "{{count}} otvorených odstúpení",
     },
+    productsToRestock: {
+      one: "{{count}} produkt dochádza",
+      few: "{{count}} produkty dochádzajú",
+      other: "{{count}} produktov dochádza",
+    },
     reviews: {
       one: "{{count}} recenzia na schválenie",
       few: "{{count}} recenzie na schválenie",
@@ -2766,6 +2771,7 @@ export const sk: Dictionary = {
     ship: "Zabaliť a odoslať",
     checkPayments: "Skontrolovať",
     handleReturns: "Vybaviť vrátenie",
+    restock: "Čo doplniť",
     approveReviews: "Prečítať a schváliť",
     more: "o {{change}} viac ako predtým",
     less: "o {{change}} menej ako predtým",
@@ -2896,8 +2902,13 @@ export const sk: Dictionary = {
     category: "Kategória",
     colName: "Názov",
     colStatus: "Stav",
-    emptyTitle: "Zatiaľ žiadne produkty",
-    emptyDesc: "Vytvorte prvý produkt a začnite predávať.",
+    views: { label: "Zobraziť", all: "Všetky", low: "Dochádzajú", out: "Vypredané" },
+    none: { all: "Zatiaľ žiadne produkty", low: "Nič nedochádza", out: "Nič nie je vypredané" },
+    noneDesc: {
+      all: "Vytvorte prvý produkt a začnite predávať.",
+      low: "Sem patria aktívne produkty, ktorých zostáva najviac 5 kusov a nepredávajú sa po vypredaní.",
+      out: "Sem patria aktívne produkty, ktoré sa minuli a nepredávajú sa po vypredaní.",
+    },
     noMatches: "Filtrom nezodpovedá žiadny produkt.",
     clearFilters: "Zrušiť filtre",
     filter: {
@@ -2962,6 +2973,16 @@ export const sk: Dictionary = {
       one: "v {{count}} variante",
       few: "v {{count}} variantoch",
       other: "v {{count}} variantoch",
+    },
+    soldOutVariants: {
+      one: "{{count}} variant vypredaný",
+      few: "{{count}} varianty vypredané",
+      other: "{{count}} variantov vypredaných",
+    },
+    lowVariants: {
+      one: "{{count}} variant dochádza",
+      few: "{{count}} varianty dochádzajú",
+      other: "{{count}} variantov dochádza",
     },
     priceEach: "{{price}} každý",
     regularPrice: "bežná cena {{price}}",

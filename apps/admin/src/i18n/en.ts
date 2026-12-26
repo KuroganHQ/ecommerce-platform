@@ -2763,6 +2763,11 @@ export const en = {
       few: "{{count}} open withdrawals",
       other: "{{count}} open withdrawals",
     },
+    productsToRestock: {
+      one: "{{count}} product is running low",
+      few: "{{count}} products are running low",
+      other: "{{count}} products are running low",
+    },
     reviews: {
       one: "{{count}} review to approve",
       few: "{{count}} reviews to approve",
@@ -2775,6 +2780,7 @@ export const en = {
     ship: "Pack and ship",
     checkPayments: "Check",
     handleReturns: "Handle returns",
+    restock: "See what to restock",
     approveReviews: "Read and approve",
     more: "{{change}} more than before",
     less: "{{change}} less than before",
@@ -2904,8 +2910,13 @@ export const en = {
     category: "Category",
     colName: "Name",
     colStatus: "Status",
-    emptyTitle: "No products yet",
-    emptyDesc: "Create your first product to start selling.",
+    views: { label: "Show", all: "All", low: "Running low", out: "Out of stock" },
+    none: { all: "No products yet", low: "Nothing is running low", out: "Nothing is out of stock" },
+    noneDesc: {
+      all: "Create your first product to start selling.",
+      low: "Active products with 5 or fewer pieces left that are not sold when out of stock belong here.",
+      out: "Active products that are gone and are not sold when out of stock belong here.",
+    },
     noMatches: "No products match these filters.",
     clearFilters: "Clear filters",
     filter: {
@@ -2970,6 +2981,16 @@ export const en = {
       one: "in {{count}} variant",
       few: "in {{count}} variants",
       other: "in {{count}} variants",
+    },
+    soldOutVariants: {
+      one: "{{count}} variant out of stock",
+      few: "{{count}} variants out of stock",
+      other: "{{count}} variants out of stock",
+    },
+    lowVariants: {
+      one: "{{count}} variant running low",
+      few: "{{count}} variants running low",
+      other: "{{count}} variants running low",
     },
     priceEach: "{{price}} each",
     regularPrice: "regular price {{price}}",

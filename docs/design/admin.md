@@ -94,7 +94,7 @@ hex or `oklch` in pages.
 | `Breadcrumb` | Shell only (derived from the nav), above the title of a page inside a section. A record page has its `back` link instead. |
 | `TextField` (`multiline` = textarea), `SelectField` (native), `Checkbox`, `Radio`, `Toggle`, `SearchBox`, `FormGroup` + `describedBy` | Labels above controls, bold. Help text under the control; `error` replaces it. Radio for 2-5 exclusive options, select for more. Toggle only for settings that apply immediately; Checkbox inside forms with a Save button. `SearchBox` for list filters (its `clearLabel` must differ from any "Clear filters" button). `FormGroup` wraps raw inputs/pickers. |
 | `FieldGroup` | Titled section inside a long form (fieldset + legend). |
-| `FilterBar` `fields`, `FilterOptions` | The filters of a list: "Add filter" opens a panel, each filter that is on is a removable chip. `FilterOptions` = any number of values; radios or a small form for the rest. |
+| `FilterBar` `fields`, `viewFields`, `FilterOptions` | The filters of a list: "Add filter" opens a panel, each filter that is on is a removable chip, except those the chosen view sets. `FilterOptions` = any number of values; radios or a small form for the rest. |
 | `SegmentedControl` | Switch between 2-5 views/filters of the same data. |
 | `Menu` (`items` with `icon`, `danger`, `separatorBefore`; `header`) | Disclosure dropdown of actions (row "more" menus, account menu). |
 | `RowMenu`, `RowButton`, `rowTitleClass` (admin `components/Row.tsx`) | List rows: the "more" menu named after its row; a title that opens a dialog, or a link, and makes the whole `relative` row clickable. |
@@ -184,7 +184,15 @@ menu in place of the shop's: the page's registry entry decides which one shows, 
 Yellow counts come from `GET /admin/v1/todo` through `useTodo` (one cache with Home) and `waitingCounts`
 (`lib/todo.ts`): a page counts its own waiting work, a section everything inside it. While the answer is
 missing or failed there is no count. A new kind of waiting work is one row in `todoRows`; add the paths that
-change it to `waitingWork` (`lib/queries.ts`), which counts again after every successful write to them.
+change it to `waitingWork` (`lib/queries.ts`), which counts again after every successful write to them. Writes
+to orders, returns and bank transfers also move stock, so the same hook refreshes the product and stock lists.
+
+"Running low" has one definition on the server, `StockFilter` (`crates/commerce/src/inventory.rs`): stock is
+tracked and 5 or fewer are available, sold out included. The filters of Products and Inventory, both exports,
+the stock column (`ProductStock`) and the count use it. The count leaves out drafts, archived products and
+what may be sold when empty, because nobody has to act on them. The view "Running low" of Products is that
+list with that count; "Out of stock" is the part of it with nothing left. The filter panel can change what a
+view sets, so all tabs of Products share one `content` element: a new one would close the open panel.
 
 The top bar has the search (`components/AdminSearch.tsx`, Ctrl+K or Cmd+K: pages from the registry, and
 orders, products and customers through their `q`), a link to the shop, the assistant button, language and

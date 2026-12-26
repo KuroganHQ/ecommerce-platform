@@ -257,6 +257,21 @@ async fn purchases_rollups_and_the_dashboard(db: PgPool) {
     assert_eq!((again.counters, again.replayed_tenants), (0, 1));
 
     let mut tx = tenant_tx(&runtime, shop.tenant).await.unwrap();
+    sqlx::query(
+        "WITH a AS (INSERT INTO assets (tenant_id, key, status, variants)
+             VALUES ($1, 'original', 'ready', $3) RETURNING id)
+         INSERT INTO product_media (tenant_id, product_id, asset_id, position)
+         SELECT $1, $2, id, 0 FROM a",
+    )
+    .bind(shop.tenant)
+    .bind(shop.product)
+    .bind(json!([
+        { "key": "tee-640.webp", "width": 640, "height": 640, "format": "webp", "bytes": 1 },
+        { "key": "tee-160.webp", "width": 160, "height": 160, "format": "webp", "bytes": 1 },
+    ]))
+    .execute(&mut *tx)
+    .await
+    .unwrap();
     let d = analytics::dashboard(
         &mut tx,
         &DashboardQuery {
@@ -285,6 +300,7 @@ async fn purchases_rollups_and_the_dashboard(db: PgPool) {
     let funnel: Vec<i64> = d.traffic.funnel.iter().map(|s| s.sessions).collect();
     assert_eq!(funnel, [2, 2, 2, 0, 1]);
     assert_eq!(d.top_products[0].units, 4);
+    assert_eq!(d.top_products[0].image.as_deref(), Some("tee-160.webp"));
     assert_eq!(
         d.top_searches.len(),
         1,

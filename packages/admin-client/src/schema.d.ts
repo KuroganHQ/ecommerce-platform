@@ -4148,7 +4148,7 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * How many orders, payments, withdrawals and reviews wait for staff. Each count uses the
+         * How many orders, payments, withdrawals, products to restock and reviews wait for staff. Each count uses the
          *     condition of the list its field names; the payment exceptions show at most 100 bank
          *     transactions and 100 orders and the withdrawals at most 200, the counts have no limit.
          */
@@ -13316,6 +13316,12 @@ export interface components {
             payment_exceptions: number;
             /**
              * Format: int64
+             * @description Active products with a variant that runs low or is sold out and may not be sold when nothing
+             *     is available. The list: `GET /admin/v1/products?status=active&stock=low&allow_backorder=false`.
+             */
+            products_to_restock: number;
+            /**
+             * Format: int64
              * @description Reviews waiting for moderation. The list: `GET /admin/v1/reviews?status=pending`.
              */
             reviews: number;
@@ -13335,6 +13341,8 @@ export interface components {
         Tone: "neutral" | "friendly" | "premium" | "technical" | "playful";
         TopProduct: {
             currency: string;
+            /** @description Public-bucket key of a small rendition of the product's first picture. */
+            image?: string | null;
             name: string;
             /** Format: uuid */
             product_id?: string | null;

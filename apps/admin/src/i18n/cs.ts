@@ -2741,6 +2741,11 @@ export const cs: Dictionary = {
       few: "{{count}} otevřená odstoupení",
       other: "{{count}} otevřených odstoupení",
     },
+    productsToRestock: {
+      one: "{{count}} produkt dochází",
+      few: "{{count}} produkty docházejí",
+      other: "{{count}} produktů dochází",
+    },
     reviews: {
       one: "{{count}} recenze ke schválení",
       few: "{{count}} recenze ke schválení",
@@ -2753,6 +2758,7 @@ export const cs: Dictionary = {
     ship: "Zabalit a odeslat",
     checkPayments: "Zkontrolovat",
     handleReturns: "Vyřídit vrácení",
+    restock: "Co doplnit",
     approveReviews: "Přečíst a schválit",
     more: "o {{change}} více než předtím",
     less: "o {{change}} méně než předtím",
@@ -2882,8 +2888,13 @@ export const cs: Dictionary = {
     category: "Kategorie",
     colName: "Název",
     colStatus: "Stav",
-    emptyTitle: "Zatím žádné produkty",
-    emptyDesc: "Vytvořte první produkt a začněte prodávat.",
+    views: { label: "Zobrazit", all: "Všechny", low: "Docházejí", out: "Vyprodané" },
+    none: { all: "Zatím žádné produkty", low: "Nic nedochází", out: "Nic není vyprodané" },
+    noneDesc: {
+      all: "Vytvořte první produkt a začněte prodávat.",
+      low: "Sem patří aktivní produkty, kterých zbývá nejvýš 5 kusů a neprodávají se po vyprodání.",
+      out: "Sem patří aktivní produkty, které došly a neprodávají se po vyprodání.",
+    },
     noMatches: "Filtrům neodpovídá žádný produkt.",
     clearFilters: "Zrušit filtry",
     filter: {
@@ -2948,6 +2959,16 @@ export const cs: Dictionary = {
       one: "v {{count}} variantě",
       few: "ve {{count}} variantách",
       other: "v {{count}} variantách",
+    },
+    soldOutVariants: {
+      one: "{{count}} varianta vyprodaná",
+      few: "{{count}} varianty vyprodané",
+      other: "{{count}} variant vyprodaných",
+    },
+    lowVariants: {
+      one: "{{count}} varianta dochází",
+      few: "{{count}} varianty docházejí",
+      other: "{{count}} variant dochází",
     },
     priceEach: "{{price}} každá",
     regularPrice: "běžná cena {{price}}",
