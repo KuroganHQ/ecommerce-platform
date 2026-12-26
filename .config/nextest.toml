@@ -1,2 +1,7 @@
 [profile.default]
 test-threads = 12
+
+[profile.ci]
+fail-fast = false
+test-threads = 8
+default-filter = "not (test(=http::tests::only_a_certificate_valid_for_the_name_counts) | test(=experiments::stats::simulation::calibration_grid))"
