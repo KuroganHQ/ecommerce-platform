@@ -6423,6 +6423,9 @@ export interface components {
         };
         /** @description One row of the admin's order lists. */
         AdminOrderSummary: components["schemas"]["OrderSummary"] & {
+            carrier: components["schemas"]["Carrier"];
+            /** @description Added goods wait for the customer's payment; nothing can be sent until then. */
+            change_waits: boolean;
             /** @description The name on the billing address. */
             customer_name?: string | null;
             exception_money?: components["schemas"]["ExceptionMoney"] | null;
@@ -6431,8 +6434,19 @@ export interface components {
              * @description Pieces, not lines.
              */
             item_count: number;
+            /** Format: int64 */
+            line_count: number;
             /** @description A withdrawal of it is not settled yet. */
             open_return: boolean;
+            /**
+             * @description Public-bucket keys of small pictures, one for each of its first three lines; `null` for a
+             *     line without one.
+             */
+            pictures: (string | null)[];
+            /** @description A refund the card processor has not confirmed yet. */
+            refund_on_its_way: boolean;
+            /** @description Goods of a withdrawal, refunded or not, have not arrived yet. */
+            return_awaited: boolean;
             /**
              * Format: date-time
              * @description The soonest refund deadline of its open withdrawals money is still owed for.

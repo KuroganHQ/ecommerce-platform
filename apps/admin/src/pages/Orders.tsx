@@ -1,5 +1,4 @@
 import {
-  Badge,
   Button,
   buttonClass,
   Card,
@@ -13,15 +12,16 @@ import { A, useSearchParams } from "@solidjs/router";
 import { createInfiniteQuery } from "@tanstack/solid-query";
 import { createEffect, createMemo, createSignal, For, Show } from "solid-js";
 import { BulkDocuments } from "../components/order/BulkDocuments.tsx";
+import { Journey } from "../components/order/Journey.tsx";
 import { OrderExport } from "../components/order/OrderExport.tsx";
 import { OrderFilters } from "../components/order/OrderFilters.tsx";
-import { customerName, ProblemBadge, ReturnBadge, viewMoney } from "../components/order/shared.tsx";
+import { customerName, Picture, viewMoney } from "../components/order/shared.tsx";
 import { PageHeader, QueryState, Th, tableClass, tdClass } from "../components/Page.tsx";
 import { formatDateTime, plural, t } from "../i18n/index.ts";
 import { api, type Schemas, tenantHeader, unwrap } from "../lib/api.ts";
 import { tenantKey, useMembership } from "../lib/me.ts";
 import { orderFilter, VIEWS } from "../lib/order-filter.ts";
-import { isErased, paymentState, shippingState } from "../lib/orders.ts";
+import { isErased } from "../lib/orders.ts";
 import { useSearchText } from "../lib/search-text.ts";
 
 export default function Orders() {
@@ -204,13 +204,37 @@ export default function Orders() {
   );
 }
 
+const MAX_PICTURES = 3;
+
+function Goods(props: { order: Schemas["AdminOrderSummary"] }) {
+  const rest = () => props.order.line_count - MAX_PICTURES;
+  return (
+    <div class="flex w-max shrink-0 items-center gap-1.5">
+      <div class="flex">
+        <For each={props.order.pictures}>
+          {(image, i) => (
+            <span class={`shrink-0 rounded-md ring-2 ring-background ${i() ? "-ml-3" : ""}`}>
+              <Picture image={image} />
+            </span>
+          )}
+        </For>
+      </div>
+      <Show when={rest() > 0}>
+        <span aria-hidden="true" class="figures text-xs font-semibold text-foreground">
+          +{rest()}
+        </span>
+      </Show>
+    </div>
+  );
+}
+
 function OrderTable(props: {
   rows: Schemas["AdminOrderSummary"][];
   selected: Set<string>;
   onSelect: (id: string, checked: boolean) => void;
 }) {
   const wide = "hidden @3xl:table-cell";
-  const state = "hidden @2xl:table-cell";
+  const widest = "hidden @5xl:table-cell";
   return (
     <table class={tableClass}>
       <thead>
@@ -220,23 +244,26 @@ function OrderTable(props: {
           </Th>
           <Th>{t("orders.order")}</Th>
           <Th class={wide}>{t("orders.customer")}</Th>
-          <Th class="hidden text-right @4xl:table-cell">{t("orders.items")}</Th>
-          <Th class={state}>{t("orders.payment")}</Th>
-          <Th class={state}>{t("orders.shipping")}</Th>
+          <Th class={wide}>{t("orders.goods")}</Th>
+          <Th class={wide}>{t("journey.column")}</Th>
+          <Th class={widest}>{t("orders.payAndShip")}</Th>
           <Th class="text-right @max-3xl:pl-1">{t("orders.total")}</Th>
         </tr>
       </thead>
       <tbody>
         <For each={props.rows}>
           {(order) => {
-            const payment = paymentState(order);
-            const shipping = shippingState(order);
-            const paymentBadge = () => (
-              <Badge tone={payment.tone}>{t(`paymentStatuses.${payment.key}`)}</Badge>
+            const name = () => (
+              <>
+                <p class="wrap-anywhere">{customerName(order.customer_name, order.email)}</p>
+                <Show when={order.customer_name && !isErased(order.email)}>
+                  <p class="wrap-anywhere text-xs text-muted-foreground">{order.email}</p>
+                </Show>
+              </>
             );
-            const shippingBadge = () => (
-              <Badge tone={shipping.tone}>{t(`shippingStates.${shipping.key}`)}</Badge>
-            );
+            const method = () => t(`paymentKinds.${order.payment_method}`);
+            const carrier = () => t(`carriers.${order.carrier}`);
+            const pieces = () => plural("orders.pieces", order.item_count);
             return (
               <tr class="relative hover:bg-subtle">
                 <td class={`${tdClass} relative z-10 align-top @max-3xl:pr-0 @3xl:align-middle`}>
@@ -251,62 +278,45 @@ function OrderTable(props: {
                   />
                 </td>
                 <td class={`${tdClass} @max-3xl:w-full @max-3xl:max-w-0 @max-3xl:pr-0`}>
-                  <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
-                    <A
-                      class="font-semibold text-heading after:absolute after:inset-0 hover:text-accent-700 hover:underline"
-                      href={`/orders/${order.id}`}
-                    >
-                      {order.number}
-                    </A>
-                    <Show when={order.exception_money}>
-                      {(money) => <ProblemBadge money={money()} />}
-                    </Show>
-                    <ReturnBadge order={order} />
-                  </div>
-                  <p class="figures text-xs text-muted-foreground">
+                  <A
+                    class="font-semibold text-heading after:absolute after:inset-0 hover:text-accent-700 hover:underline"
+                    href={`/orders/${order.id}`}
+                  >
+                    {order.number}
+                  </A>
+                  <p class="figures whitespace-nowrap text-xs text-muted-foreground">
                     {formatDateTime(order.placed_at)}
                   </p>
-                  <div class="mt-1 grid grid-cols-1 gap-1.5 @3xl:hidden">
-                    <div>
-                      <p class="wrap-anywhere">{customerName(order.customer_name, order.email)}</p>
-                      <Show when={order.customer_name && !isErased(order.email)}>
-                        <p class="wrap-anywhere text-xs text-muted-foreground">{order.email}</p>
-                      </Show>
+                  <div class="mt-1 grid grid-cols-1 gap-2 @3xl:hidden">
+                    <div>{name()}</div>
+                    <Journey order={order} />
+                    <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
+                      <Goods order={order} />
+                      <p class="min-w-28 flex-1 text-xs text-muted-foreground">
+                        {method()}, {carrier()}
+                      </p>
                     </div>
-                    <p class="flex flex-wrap items-center gap-x-1.5 gap-y-1 @2xl:hidden">
-                      {paymentBadge()}
-                      <Show when={payment.key !== "on_delivery"}>
-                        <span class="text-xs text-muted-foreground">
-                          {t(`paymentKinds.${order.payment_method}`)}
-                        </span>
-                      </Show>
-                      {shippingBadge()}
-                    </p>
                   </div>
                 </td>
+                <td class={`${tdClass} ${wide} @min-[66rem]:min-w-48`}>{name()}</td>
                 <td class={`${tdClass} ${wide}`}>
-                  <p class="wrap-anywhere">{customerName(order.customer_name, order.email)}</p>
-                  <Show when={order.customer_name && !isErased(order.email)}>
-                    <p class="wrap-anywhere text-xs text-muted-foreground">{order.email}</p>
-                  </Show>
+                  <Goods order={order} />
                 </td>
-                <td class={`${tdClass} figures hidden text-right @4xl:table-cell`}>
-                  {order.item_count}
-                </td>
-                <td class={`${tdClass} ${state}`}>
-                  {paymentBadge()}
-                  <p class="mt-0.5 whitespace-nowrap text-xs text-muted-foreground">
-                    {t(`paymentKinds.${order.payment_method}`)}
+                <td class={`${tdClass} ${wide} min-w-48`}>
+                  <Journey order={order} />
+                  <p class="mt-1 text-xs text-muted-foreground @5xl:hidden">
+                    {method()}, {carrier()}
                   </p>
                 </td>
-                <td class={`${tdClass} ${state}`}>{shippingBadge()}</td>
+                <td class={`${tdClass} ${widest} min-w-44 max-w-52`}>
+                  <p>{method()}</p>
+                  <p class="text-xs text-muted-foreground">{carrier()}</p>
+                </td>
                 <td
                   class={`${tdClass} figures whitespace-nowrap text-right align-top @max-3xl:pl-1 @3xl:align-middle`}
                 >
                   <span class="font-semibold text-heading">{viewMoney(order.total)}</span>
-                  <p class="text-xs text-muted-foreground @4xl:hidden">
-                    {plural("orders.pieces", order.item_count)}
-                  </p>
+                  <p class="text-xs text-muted-foreground">{pieces()}</p>
                 </td>
               </tr>
             );

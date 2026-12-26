@@ -412,14 +412,9 @@ mod tests {
         let methods = MethodKind::ALL
             .iter()
             .map(|m| (m.as_str(), payment_method(*m)));
-        let parcels = FulfillmentStatus::ALL
-            .iter()
-            .filter(|s| **s != FulfillmentStatus::Unfulfilled)
-            .map(|s| (s.as_str(), fulfillment_status(*s)));
         let expected: Vec<_> = (orders.map(|w| ("orderStatuses", w)))
             .chain(payments.map(|w| ("paymentStatuses", w)))
             .chain(methods.map(|w| ("paymentKinds", w)))
-            .chain(parcels.map(|w| ("shippingStates", w)))
             .collect();
         for (locale, texts) in admin {
             for (section, (key, words)) in &expected {

@@ -61,21 +61,23 @@ test.afterAll(async () => {
 
 const main = () => page.getByRole("main");
 const rows = () => main().locator("tbody tr");
+const journey = () => main().getByRole("region", { name: "Where the order is" });
 const story = () =>
   main()
     .getByRole("listitem")
     .filter({ has: page.locator("time") });
 const tab = (name: string) => page.getByRole("tab", { name, exact: true });
 
-test("the list names the customer, the pieces and both states, and opens the order", async () => {
+test("the list names the customer, shows the goods and where the order is, and opens it", async () => {
   await page.goto(`/orders?q=${placed.number}`);
   await expect(main().getByRole("status").filter({ hasText: "1 order" })).toBeVisible();
   const row = rows().first();
   await expect(row).toContainText("Jana Nováková");
   await expect(row).toContainText(email);
-  await expect(row.getByRole("cell", { name: "2", exact: true })).toBeVisible();
-  await expect(row).toContainText("Paid");
-  await expect(row).toContainText("To ship");
+  await expect(row).toContainText("2 items");
+  await expect(row).toContainText("Step 2 of 4: Packed.");
+  await expect(row).toContainText("Pack and ship it");
+  await expect(row.locator("img:visible")).toHaveCount(1);
   await row.click();
   await expect(page).toHaveURL(`/orders/${id}`);
 });
@@ -122,9 +124,14 @@ test("the order shows what was bought, by whom, its state and one next step", as
     page.getByRole("heading", { name: `Order ${placed.number}`, level: 1 }),
   ).toBeVisible();
   const header = main().locator("header");
-  await expect(header).toContainText("Paid");
-  await expect(header).toContainText("To ship");
   await expect(header).toContainText("Jana Nováková");
+  await expect(journey().getByRole("listitem")).toHaveText([
+    "Paid, done",
+    "Packed, waits for you",
+    "Shipped, not yet",
+    "Delivered, not yet",
+  ]);
+  await expect(journey()).toContainText("Pack the goods and create the label");
   const item = rows().first();
   await expect(item.getByRole("link", { name: "Tričko Henley" })).toHaveAttribute(
     "href",
@@ -142,17 +149,13 @@ test("the order shows what was bought, by whom, its state and one next step", as
   await expectAccessible(page, "an order to ship");
 
   await moreAction(page, "Start processing");
-  await expect(header).toContainText("Being prepared");
-  await header.getByRole("button", { name: "Create label" }).click();
+  await expect(journey()).toContainText("Being prepared");
+  await journey().getByRole("button", { name: "Create label" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Create label" }).click();
-  await expect(header).toContainText("Label ready");
+  await expect(journey()).toContainText("Packed, hand it to the carrier");
   await expect(main().getByRole("heading", { name: "Shipments", exact: true })).toBeVisible();
-  await expect(header.getByRole("button", { name: "Mark as shipped" })).toBeVisible();
-  await expect(header.getByRole("button")).toHaveText([
-    /Download label/,
-    /Mark as shipped/,
-    /More actions/,
-  ]);
+  await expect(journey().getByRole("button")).toHaveText([/Download label/, /Mark as shipped/]);
+  await expect(header.getByRole("button")).toHaveText([/More actions/]);
   await page.getByRole("button", { name: "More actions", exact: true }).click();
   await expect(page.getByRole("menuitem")).toHaveText([
     "Cancel label",
@@ -277,7 +280,7 @@ test("a payment problem is said in a sentence and settled from the row", async (
   ).split("\n")[0];
   sql(`UPDATE orders SET exception = 'duplicate_payment' WHERE id = '${id}'`);
   await page.goto(`/orders?exception=true&q=${placed.number}`);
-  await expect(rows().first()).toContainText("CZK 500.00 to refund");
+  await expect(rows().first()).toContainText("Extra money came in, refund CZK 500.00");
   await page.goto(`/orders/${id}`);
   const alert = "The customer paid twice. CZK 500.00 is still to be refunded.";
   await expect(main().getByText(alert)).toBeVisible();
@@ -297,7 +300,7 @@ test("a payment problem is said in a sentence and settled from the row", async (
        SELECT tenant_id, order_id, id, amount_minor, currency, 'pending', 'duplicate_payment refund', 'test'
        FROM payment_attempts WHERE id = '${second}'`);
   await page.goto(`/orders?exception=true&q=${placed.number}`);
-  await expect(rows().first()).toContainText("Refund on its way");
+  await expect(rows().first()).toContainText("The refund of the extra money is on its way");
   await page.goto(`/orders/${id}`);
   await expect(
     main().getByText("The refund of CZK 500.00 is on its way, waiting for the payment provider."),
@@ -325,7 +328,7 @@ test("a payment problem is said in a sentence and settled from the row", async (
   await close.getByRole("button", { name: "Close" }).click();
   await expect(row).toHaveCount(0);
   await page.goto(`/orders?q=${placed.number}`);
-  await expect(rows().first()).not.toContainText("ready to close");
+  await expect(rows().first()).not.toContainText("close the problem");
   await page.goto(`/orders/${id}`);
   await expect(main().getByRole("listitem").filter({ hasText: "settled" })).toContainText(
     "Agreed with the customer",
@@ -485,8 +488,8 @@ test("an unpaid order names the day it will be cancelled", async () => {
     data.order.payment.expires_at = "2026-12-24T09:30:00Z";
   });
   await page.goto(`/orders/${id}`);
-  await expect(main().locator("header")).toContainText(
-    /Waiting for payment.*Will be cancelled if not paid by Dec 24, 2026/,
+  await expect(journey()).toContainText(
+    /Waiting for the (customer to pay|bank transfer).*Will be cancelled if not paid by Dec 24, 2026/,
   );
   await page.unrouteAll();
 });
@@ -499,9 +502,8 @@ test("an order that waits for its provider says so, and until when", async () =>
     data.order.payment.checking_until = "2026-12-25T09:30:00Z";
   });
   await page.goto(`/orders/${id}`);
-  const header = main().locator("header");
-  await expect(header).toContainText(/time to pay is over.*until Dec 25, 2026/);
-  await expect(header).not.toContainText("Will be cancelled");
+  await expect(journey()).toContainText(/time to pay is over.*until Dec 25, 2026/);
+  await expect(journey()).not.toContainText("Will be cancelled");
   await page.unrouteAll();
 });
 
@@ -512,7 +514,7 @@ test("the reason of a cancellation stays with the order", async () => {
   await dialog.getByLabel("Reason").fill("Sold out");
   await expectAccessible(page, "cancel an order");
   await dialog.getByRole("button", { name: "Cancel order" }).click();
-  await expect(main().locator("header")).toContainText("Cancelled");
+  await expect(journey()).toContainText("Cancelled");
   await expect(story().filter({ hasText: "Sold out" })).toHaveCount(1);
   await expect(main().getByRole("button", { name: "Create label" })).toHaveCount(0);
 });
@@ -535,7 +537,7 @@ test("the filters and the selection say what they cover", async () => {
   await page.keyboard.press("Escape");
   await expect(panel).toHaveCount(0);
   await expect(add).toBeFocused();
-  await expect(rows().getByText("To ship")).toHaveCount(0);
+  await expect(rows().getByText("Pack and ship it")).toHaveCount(0);
   await add.click();
   await panel.getByRole("tab", { name: "Order status" }).click();
   await panel.getByRole("checkbox", { name: "Confirmed" }).focus();
@@ -545,10 +547,14 @@ test("the filters and the selection say what they cover", async () => {
   const chip = page.getByRole("list", { name: "Filter orders" }).getByRole("listitem");
   await expect(chip.getByText("Confirmed +1", { exact: true })).toBeVisible();
   await expect(chip.getByText("Confirmed, Processing", { exact: true })).toBeAttached();
-  await expect(rows().getByText("To ship").filter({ visible: true }).first()).toBeVisible();
+  await expect(
+    rows().getByText("Pack and ship it").filter({ visible: true }).first(),
+  ).toBeVisible();
   await page.getByRole("button", { name: "Remove filter: Order status" }).click();
   await expect(page).toHaveURL("/orders?to_ship=true");
-  await expect(rows().getByText("To ship").filter({ visible: true }).first()).toBeVisible();
+  await expect(
+    rows().getByText("Pack and ship it").filter({ visible: true }).first(),
+  ).toBeVisible();
   await page.goto(`/orders?q=${placed.number}`);
   await page.getByRole("checkbox", { name: "Select the 1 shown" }).focus();
   await page.keyboard.press("Space");
@@ -667,16 +673,17 @@ test("an active return leads the order, and its confirmation never changes to an
     sql(`UPDATE withdrawals SET return_proof_at = now() WHERE id = '${withdrawal}'`);
   try {
     await page.goto(`/orders/${returned}`);
-    const header = main().locator("header");
-    await expect(header).toContainText("Return: waiting for the goods");
-    await expect(header.getByRole("button")).toHaveText([/Confirm goods received/, /More actions/]);
+    await expect(journey()).toContainText("The customer is returning goods, waiting for them");
+    await expect(journey().getByRole("button")).toHaveText([/Confirm goods received/]);
     await expect(main()).toContainText("11 days left to refund");
     await expectAccessible(page, "an order with a return");
     back(first);
     back(declare(1));
     await moreAction(page, "Refresh");
-    await expect(header).toContainText("Return: refund the customer");
-    await header.getByRole("button", { name: /^Refund / }).click();
+    await expect(journey()).toContainText("The customer sent goods back, refund them");
+    await journey()
+      .getByRole("button", { name: /^Refund / })
+      .click();
     const dialog = page.getByRole("dialog");
     const asked = await dialog.getByRole("heading").textContent();
     await page.evaluate(() => window.dispatchEvent(new Event("visibilitychange")));
@@ -685,7 +692,12 @@ test("an active return leads the order, and its confirmation never changes to an
     sql(`UPDATE withdrawals SET status = 'refunded', refunded_at = now() WHERE id = '${first}'`);
     await page.evaluate(() => window.dispatchEvent(new Event("visibilitychange")));
     await expect(dialog).toHaveCount(0);
-    await expect(header.getByRole("button", { name: /^Refund / })).not.toHaveText(asked ?? "");
+    await expect(journey().getByRole("button", { name: /^Refund / })).not.toHaveText(asked ?? "");
+    sql(`UPDATE withdrawals SET status = 'refunded', refunded_at = now()
+         WHERE declaration = 'orders-${run}'`);
+    await moreAction(page, "Refresh");
+    await expect(journey()).toContainText("The customer is returning goods, waiting for them");
+    await expect(journey().getByRole("button")).toHaveText([/Confirm goods received/]);
   } finally {
     sql(
       `DELETE FROM return_lines r USING withdrawals w WHERE w.id = r.withdrawal_id AND w.declaration = 'orders-${run}'`,
@@ -926,15 +938,18 @@ test("an open return is named in the lists, with how late its refund is", async 
       late.return_due_at = new Date(Date.now() - 2 * day).toISOString();
       late.payment_status = "paid";
     }
-    if (open) open.open_return = true;
+    if (open) {
+      open.open_return = true;
+      open.return_awaited = true;
+    }
     await route.fulfill({ response, json: list });
   });
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/orders");
   await expect(rows().first()).toContainText("Refund 2 days overdue");
-  await expect(rows().nth(1)).toContainText("Open withdrawal");
+  await expect(rows().nth(1)).toContainText("The customer is returning goods");
   await expect(rows().first()).toContainText(
-    /Paid(Bank transfer|Cash on delivery|Online payment|Test payment|GoPay)/,
+    /(Bank transfer|Cash on delivery|Online payment \(Stripe\)|Test payment|GoPay), /,
   );
   expect(await tooWide(page)).toEqual([]);
   await expectAccessible(page, "orders with returns on a phone");
