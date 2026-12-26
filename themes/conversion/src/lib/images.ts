@@ -155,7 +155,7 @@ export function capped(img: Image, max: number, min = 1): Image {
 }
 
 /** A product-card photo (a grid's LCP preload must use this same image). */
-export const cardImage = (img: Image) => capped(img, 720);
+export const cardImage = (img: Image) => capped(img, 720, variants.card === "facts" ? 160 : 320);
 
 /** Category and search grids beside the filter sidebar: 2 columns, 3 from 64rem. */
 export const LISTING_SIZES = inVariant("listing", {
