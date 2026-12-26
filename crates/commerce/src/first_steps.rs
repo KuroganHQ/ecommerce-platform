@@ -155,7 +155,7 @@ pub async fn first_steps(
     domains: &DomainConfig,
     urls: &PublicUrls,
 ) -> Result<Vec<FirstStep>, Error> {
-    if has_real_order(tx).await? {
+    if has_real_order(tx, payments).await? {
         return Ok(Vec::new());
     }
     let domains = tenancy::domains(tx, domains).await?;
@@ -236,7 +236,7 @@ pub async fn first_steps(
     Ok(steps)
 }
 
-async fn has_real_order(tx: &mut TenantTx) -> Result<bool, Error> {
+async fn has_real_order(tx: &mut TenantTx, payments: &Payments) -> Result<bool, Error> {
     let orders = sqlx::query!(
         r#"SELECT EXISTS (SELECT FROM orders WHERE payment_method IN ('cod', 'bank_transfer'))
                       AS "real!",
@@ -247,13 +247,20 @@ async fn has_real_order(tx: &mut TenantTx) -> Result<bool, Error> {
     if orders.real || !orders.paid {
         return Ok(orders.real);
     }
+    let live_now: Vec<String> = MethodKind::ALL
+        .into_iter()
+        .filter(|kind| !payments.is_test(*kind))
+        .map(|kind| kind.as_str().to_owned())
+        .collect();
     Ok(sqlx::query_scalar!(
         r#"SELECT EXISTS (SELECT FROM payment_attempts a
-                          JOIN platform.provider_events e
+                          LEFT JOIN platform.provider_events e
                             ON e.tenant_id = a.tenant_id AND e.provider = a.method
-                           AND right(e.detail, 36) = a.id::text
-                          WHERE a.status = 'succeeded' AND e.outcome = 'applied' AND e.livemode)
-               AS "real!""#
+                           AND right(e.detail, 36) = a.id::text AND e.outcome = 'applied'
+                          WHERE a.status = 'succeeded'
+                            AND coalesce(e.livemode, a.method = ANY($1::text[])))
+               AS "real!""#,
+        &live_now
     )
     .fetch_one(&mut **tx)
     .await?)
