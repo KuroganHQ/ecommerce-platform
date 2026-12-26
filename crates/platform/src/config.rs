@@ -686,6 +686,11 @@ pub struct PaymentsConfig {
     /// `PAYPAL_NOTIFY_URL`: the public address of `/webhooks/paypal`. Unset: nobody can pay with
     /// PayPal.
     pub paypal_notify_url: Option<Url>,
+    /// `BESTERON_API_URL`: Besteron, with `SERVICE` where its services differ (`gate`, `passive`).
+    pub besteron_api_url: String,
+    /// `BESTERON_NOTIFY_URL`: the public address of `/webhooks/besteron`. Unset: nobody can pay
+    /// with Besteron.
+    pub besteron_notify_url: Option<Url>,
 }
 
 impl PaymentsConfig {
@@ -719,6 +724,16 @@ impl PaymentsConfig {
         let payu_notify_url = public("PAYU_NOTIFY_URL")?;
         let tatrapay_return_url = public("TATRAPAY_RETURN_URL")?;
         let paypal_notify_url = public("PAYPAL_NOTIFY_URL")?;
+        let besteron_notify_url = public("BESTERON_NOTIFY_URL")?;
+        let besteron_api_url = get(lookup, "BESTERON_API_URL")
+            .unwrap_or_else(|| "https://SERVICE.besteron.com/api/v1".into());
+        let gate = Url::parse(&besteron_api_url.replace("SERVICE", "gate"));
+        let off = besteron_notify_url.is_none();
+        let safe = |url: Url| off || env != AppEnv::Prod || url.scheme() == "https";
+        if !besteron_api_url.contains("SERVICE") || !gate.is_ok_and(safe) {
+            let expected = "expected an https address with SERVICE in it";
+            return Err(invalid("BESTERON_API_URL", expected));
+        }
         let webhook_secret = get(lookup, "STRIPE_WEBHOOK_SECRET");
         if webhook_secret.as_ref().is_some_and(|s| s.len() < 16) {
             return Err(invalid(
@@ -781,6 +796,8 @@ impl PaymentsConfig {
             tatrapay_return_url,
             paypal_api_url,
             paypal_notify_url,
+            besteron_api_url,
+            besteron_notify_url,
         })
     }
 }
@@ -859,6 +876,32 @@ mod tests {
     }
 
     #[test]
+    fn besterons_address_must_be_https_once_customers_can_pay() {
+        let stand_in = "http://mocks:4010/besteron/SERVICE/api/v1";
+        let sandbox = "https://SERVICE.snd.besteron.com/api/v1";
+        let on = Some("https://api.shop.example/webhooks/besteron");
+        for (address, notify, env, starts) in [
+            (stand_in, None, AppEnv::Prod, true),
+            (stand_in, Some(""), AppEnv::Prod, true),
+            (stand_in, on, AppEnv::Prod, false),
+            (stand_in, on, AppEnv::Dev, true),
+            (sandbox, on, AppEnv::Prod, true),
+            (
+                "https://gate.besteron.com/api/v1",
+                None,
+                AppEnv::Prod,
+                false,
+            ),
+            ("https://gate.besteron.com/api/v1", on, AppEnv::Prod, false),
+        ] {
+            let mut vars = vec![("BESTERON_API_URL", address)];
+            vars.extend(notify.map(|url| ("BESTERON_NOTIFY_URL", url)));
+            let config = payments(&vars, env);
+            assert_eq!(config.is_ok(), starts, "{address} {notify:?} {env:?}");
+        }
+    }
+
+    #[test]
     fn payments_config_modes() {
         let none = payments(&[], AppEnv::Dev).unwrap();
         assert!(none.stripe.is_none());
@@ -885,6 +928,7 @@ mod tests {
                 assert_eq!(config.is_ok(), starts, "{name} {address}");
             }
         }
+        assert_eq!(none.besteron_api_url, "https://SERVICE.besteron.com/api/v1");
 
         let sim = payments(
             &[

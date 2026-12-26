@@ -17,6 +17,7 @@ use base64::Engine;
 use chrono::Utc;
 use commerce::marketing::deliverability::{self, Applied};
 use commerce::marketing::sns::SnsEnvelope;
+use commerce::payments::provider::ProviderKind;
 use commerce::payments::{self, FakeEvent, paypal, payu, stripe, tatrapay};
 use platform::Error;
 use platform::db::tenant_tx;
@@ -39,6 +40,8 @@ pub fn routes() -> OpenApiRouter<AppState> {
         .routes(routes!(payu_webhook))
         .route(TATRAPAY_RETURN, get(back_from_tatrapay))
         .route(PAYPAL, paypal_hints())
+        .route(BESTERON, get(besteron_message))
+        .route(BESTERON_RETURN, get(back_from_besteron))
         .routes(routes!(ses_webhook))
 }
 
@@ -125,6 +128,8 @@ async fn payu_webhook(
 }
 
 const TATRAPAY_RETURN: &str = "/webhooks/tatrapay/return";
+const BESTERON: &str = "/webhooks/besteron";
+const BESTERON_RETURN: &str = "/webhooks/besteron/return";
 
 #[derive(Deserialize)]
 struct FromTheBank {
@@ -137,7 +142,15 @@ async fn back_from_tatrapay(
     query: Result<Query<FromTheBank>, QueryRejection>,
 ) -> Result<Response, Error> {
     let payment = query.map(|Query(q)| q.payment_id).unwrap_or_default();
-    let shop = tatrapay::questions::came_back(&s.db, &payment).await?;
+    back_to_the_shop(&s, ProviderKind::Tatrapay, &payment).await
+}
+
+async fn back_to_the_shop(
+    s: &AppState,
+    provider: ProviderKind,
+    payment: &str,
+) -> Result<Response, Error> {
+    let shop = tatrapay::questions::came_back(&s.db, provider, payment).await?;
     let no_store = [(CACHE_CONTROL, "no-store")];
     Ok(match shop {
         Some(shop) => (no_store, Redirect::to(&shop)).into_response(),
@@ -145,8 +158,32 @@ async fn back_from_tatrapay(
     })
 }
 
+#[derive(Deserialize)]
+struct FromBesteron {
+    #[serde(rename = "transactionId", default)]
+    transaction_id: String,
+}
+
+async fn back_from_besteron(
+    State(s): State<AppState>,
+    query: Result<Query<FromBesteron>, QueryRejection>,
+) -> Result<Response, Error> {
+    let payment = query.map(|Query(q)| q.transaction_id).unwrap_or_default();
+    back_to_the_shop(&s, ProviderKind::Besteron, &payment).await
+}
+
+/// The message has no signature: it only makes us ask sooner, and its answer tells nothing.
+async fn besteron_message(
+    State(s): State<AppState>,
+    query: Result<Query<FromBesteron>, QueryRejection>,
+) -> Result<StatusCode, Error> {
+    let payment = query.map(|Query(q)| q.transaction_id).unwrap_or_default();
+    tatrapay::questions::came_back(&s.db, ProviderKind::Besteron, &payment).await?;
+    Ok(StatusCode::OK)
+}
+
 const NOT_OURS: &str = "<!doctype html><html lang=\"sk\"><meta charset=\"utf-8\">\
-    <meta name=\"viewport\" content=\"width=device-width\"><title>TatraPay</title>\
+    <meta name=\"viewport\" content=\"width=device-width\"><title>Platba</title>\
     <p>Stav objednávky nájdete v odkaze v e-maile z obchodu.</p>\
     <p lang=\"en\">You will find your order through the link in the e-mail from the shop.</p>";
 

@@ -37,6 +37,15 @@ test("a customer back from the bank finds the order each payment was for", () =>
   expect(orderPaidFrom("")).toBeNull();
 });
 
+test("a note behind the hash is remembered and taken off before the customer leaves", () => {
+  browser();
+  leaveToPay("https://gate.example/widget?sh=secret#paymentId=one", ORDER);
+  expect(location.assign).toHaveBeenCalledWith("https://gate.example/widget?sh=secret");
+  expect(orderPaidFrom("?paymentId=one")).toBe(new URL(ORDER).pathname);
+  leaveToPay("https://pay.example/#section", ORDER);
+  expect(location.assign).toHaveBeenLastCalledWith("https://pay.example/#section");
+});
+
 test("the last few payments are remembered, and a page without storage still leads to the bank", () => {
   const kept = browser();
   for (let i = 0; i < 30; i++) leaveToPay(bank(`p${i}`), `https://shop.example/o/${i}`);

@@ -36,6 +36,12 @@ const partOf = (f: Field) => (f.group ? f.key.slice(f.group.length + 1) : f.key)
 export const labelOf = (m: Module, f: Field) => text(`modules.${m.key}_${partOf(f)}_label`);
 export const helpOf = (m: Module, f: Field) => text(`modules.${m.key}_${partOf(f)}_help`);
 
+export function refusedPart(m: Module): string {
+  const part = m.check?.part ?? "";
+  const field = m.fields.find((f) => f.key.toUpperCase() === part);
+  return field ? labelOf(m, field) : part;
+}
+
 const sells = (m: Module) => m.group === "payment" && m.open_to_customers;
 const WHEN_IT_SELLS: Record<string, string> = {
   then_on: "open_on",

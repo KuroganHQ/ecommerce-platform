@@ -37,6 +37,7 @@ describe("refund input", () => {
     expect(needsRefundIban("bank_transfer")).toBe(true);
     expect(needsRefundIban("cod")).toBe(true);
     expect(needsRefundIban("tatrapay")).toBe(true);
+    expect(needsRefundIban("besteron")).toBe(true);
     expect(needsRefundIban("payu")).toBe(false);
     expect(needsRefundIban("stripe")).toBe(false);
   });

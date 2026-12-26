@@ -6,7 +6,7 @@ type Result = "passed" | "refused" | "unreachable";
 type Field = {
   key: string;
   group?: string;
-  kind: "text" | "password" | "country" | "parcel_size";
+  kind: "text" | "password" | "country" | "parcel_size" | "payment_methods";
   secret: boolean;
   required: boolean;
   min_length: number;
@@ -176,6 +176,18 @@ const newShop = () => ({
       secret("client_secret", "password", 1, 200),
     ],
   }),
+  besteron: carrier("besteron", {
+    group: "payment",
+    services: [],
+    countries: ["SK", "CZ"],
+    currencies: ["EUR", "CZK"],
+    fields: [
+      { ...secret("client_id", "text", 1, 20), secret: false },
+      secret("payment_key", "password", 1, 200),
+      secret("api_key", "password", 1, 200),
+      { ...secret("methods", "text", 1, 200), kind: "payment_methods", secret: false },
+    ],
+  }),
 });
 type Shop = ReturnType<typeof newShop>;
 
@@ -250,11 +262,9 @@ async function open(
       );
       const cardsOnly = module.settings.client_id === CARDS_ONLY;
       const full = module.settings.client_id === FULL_APP;
-      const part = cardsOnly
-        ? "BANK_TRANSFER"
-        : full
-          ? "ADDRESSES"
-          : module.fields.find((f) => wrong?.[0].endsWith(` ${f.key}`))?.group;
+      const field = module.fields.find((f) => wrong?.[0].endsWith(` ${f.key}`));
+      const key = module.key === "besteron" ? field?.key.toUpperCase() : field?.group;
+      const part = cardsOnly ? "BANK_TRANSFER" : full ? "ADDRESSES" : key;
       const result = state.answers || (wrong || cardsOnly || full ? "refused" : "passed");
       const banks = module.key === "tatrapay" && result === "passed" ? BANKS : [];
       module.check = { result, at: "2026-12-25T09:30:00Z", part, banks };
@@ -656,7 +666,7 @@ test("payment methods show what they cover and their state, and lead to their se
 }) => {
   await open(page);
   const payments = page.getByRole("region", { name: "Payment methods" });
-  await expect(payments.getByRole("listitem")).toHaveCount(6);
+  await expect(payments.getByRole("listitem")).toHaveCount(7);
   await expect(row(page, "Online payment (Stripe)")).toContainText("On");
   await expect(row(page, "Bank transfer")).toContainText("Off");
   await expect(row(page, "Cash on delivery")).toContainText("Not set up");
@@ -665,9 +675,11 @@ test("payment methods show what they cover and their state, and lead to their se
   );
   await expect(row(page, "Packeta")).toContainText("Countries: Czechia, Slovakia.");
   const setUps = payments.getByRole("button", { name: /^Set up: / });
-  await expect(setUps).toHaveCount(3);
+  await expect(setUps).toHaveCount(4);
   await expect(setUps.first()).toHaveAccessibleName("Set up: PayU");
-  await expect(setUps.last()).toHaveAccessibleName("Set up: PayPal");
+  await expect(setUps.nth(1)).toHaveAccessibleName("Set up: TatraPay");
+  await expect(setUps.nth(2)).toHaveAccessibleName("Set up: PayPal");
+  await expect(setUps.last()).toHaveAccessibleName("Set up: Besteron");
   await expect(
     payments.getByRole("link", { name: /Payment settings.*Bank transfer/ }),
   ).toHaveAttribute("href", "/settings/payments");
@@ -1374,4 +1386,79 @@ for (const [lang, setUp, unavailable] of [
     );
     expect(wide).toBeLessThanOrEqual(0);
     await expectAccessible(page, `PayPal on a phone, ${lang}`);
+  });
+
+test("a shop sets up Besteron by keyboard and ticks the methods of its contract", async ({
+  page,
+}) => {
+  const state = await open(page);
+  const besteron = row(page, "Besteron");
+  const tick = (name: string) => besteron.getByRole("checkbox", { name, exact: true });
+  await expect(besteron).toContainText("Countries: Slovakia, Czechia. Currencies: EUR, CZK.");
+  await button(page, "Set up", "Besteron").focus();
+  await page.keyboard.press("Enter");
+  await expect(besteron.getByLabel("Client ID (CID)")).toBeFocused();
+  await page.keyboard.type("123456");
+  await page.keyboard.press("Tab");
+  await page.keyboard.type(GOOD);
+  await page.keyboard.press("Tab");
+  await page.keyboard.type(OTHER);
+  await page.keyboard.press("Enter");
+  await expect(tick("Tatra banka")).toBeFocused();
+  await expect(
+    besteron.getByRole("group", { name: "Payment methods in your contract" }),
+  ).toHaveAccessibleDescription("Fill in this field.");
+  expect(calls(state)).toEqual([]);
+  await page.keyboard.press("Space");
+  await tick("Card").focus();
+  await page.keyboard.press("Space");
+  await besteron.getByRole("button", { name: "Save and check" }).focus();
+  await page.keyboard.press("Enter");
+  await expect(besteron.getByRole("status")).toContainText("check your ticks yourself");
+  await expect(button(page, "Switch on", "Besteron")).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect.poll(() => state.shop.besteron.enabled).toBe(true);
+  expect(state.shop.besteron.settings).toEqual({ client_id: "123456", methods: "TATRSKBX,CARD" });
+  await button(page, "Change the account", "Besteron").click();
+  await expect(tick("Tatra banka")).toBeChecked();
+  await expect(tick("Fio banka")).not.toBeChecked();
+});
+
+test("Besteron's refusal names the key to copy again", async ({ page }) => {
+  await open(page);
+  const besteron = row(page, "Besteron");
+  await button(page, "Set up", "Besteron").click();
+  await besteron.getByLabel("Client ID (CID)").fill("123456");
+  await besteron.getByLabel("Payment Key").fill(GOOD);
+  await besteron.getByLabel("API Key").fill(WRONG);
+  await besteron.getByText("Card", { exact: true }).click();
+  await saveAndCheck(page, "Besteron");
+  await expect(besteron).toContainText("Besteron refused the API Key");
+  await expect(besteron).toContainText("copy the Client ID and the API Key again");
+  await expect(button(page, "Switch on", "Besteron")).toHaveCount(0);
+});
+
+for (const [lang, change, notes] of [
+  ["cs", "Změnit účet", "do 15 minut"],
+  ["sk", "Zmeniť účet", "do 15 minút"],
+  ["en", "Change the account", "within 15 minutes"],
+] as const)
+  test(`Besteron open to customers fits a phone and passes axe in ${lang}`, async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await open(page, {
+      lang,
+      before: ({ besteron }) => {
+        const settings = { client_id: "123456", methods: "TATRSKBX,CARD" };
+        Object.assign(running(besteron), { open_to_customers: true, settings });
+      },
+    });
+    await expect(row(page, "Besteron")).toContainText(notes);
+    await button(page, change, "Besteron").click();
+    await expect(row(page, "Besteron").getByRole("checkbox")).toHaveCount(16);
+    await expect(page.getByRole("main")).not.toContainText(/undefined|modules\.|{{/);
+    const wide = await page.evaluate(
+      () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+    );
+    expect(wide).toBeLessThanOrEqual(0);
+    await expectAccessible(page, `Besteron on a phone, ${lang}`);
   });

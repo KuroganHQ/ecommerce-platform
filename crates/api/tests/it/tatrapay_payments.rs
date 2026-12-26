@@ -709,7 +709,7 @@ async fn a_question_that_fails_follows_the_plan_and_ends_with_it(db: PgPool) {
     let account = || Call::delete("/admin/v1/modules/tatrapay/account");
     let next_after = async |age: &str| -> Option<f64> {
         let mut tx = c.tx().await;
-        let sql = "UPDATE payment_attempts SET created_at = now() - $1::text::interval,
+        let sql = "UPDATE payment_attempts SET asked_since = now() - $1::text::interval,
                        ask_at = now()";
         sqlx::query(sql).bind(age).execute(&mut *tx).await.unwrap();
         tx.commit().await.unwrap();

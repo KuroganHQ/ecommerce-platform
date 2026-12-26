@@ -4,13 +4,13 @@ use reqwest::Method;
 use serde_json::{Value, json};
 use uuid::Uuid;
 
-use super::questions;
+use super::questions::{self, Asked};
 use super::state::{State, state};
 use super::{CLIENT_ID, CLIENT_SECRET, TRANSFER, TatraPay, method_named, unavailable};
 use crate::carriers::decimal;
 use crate::modules::{ModuleKind, accounts};
 use crate::payments::events::Message;
-use crate::payments::provider::{Cancel, Start};
+use crate::payments::provider::{Cancel, ProviderKind, Start};
 use crate::payments::start::{self, Made, Turn};
 use crate::payments::{NextAction, Payments};
 
@@ -29,6 +29,18 @@ pub(crate) struct Connection {
 pub(crate) struct Answer {
     pub state: State,
     pub said: Value,
+}
+
+impl Asked for Connection {
+    const PROVIDER: ProviderKind = ProviderKind::Tatrapay;
+
+    async fn status(&self, payment: &str) -> Result<Answer, Error> {
+        Connection::status(self, payment).await
+    }
+
+    fn message(&self, tenant: Uuid, payment: &str, answer: Answer) -> Message {
+        Connection::message(self, tenant, payment, answer)
+    }
 }
 
 impl Connection {
@@ -159,7 +171,7 @@ impl Connection {
             self.call(Method::DELETE, &path, |request| request).await?;
             answer = self.status(payment).await?;
         }
-        questions::heard(db, tenant, payment, answer.state).await?;
+        questions::heard(db, tenant, Self::PROVIDER, payment, answer.state).await?;
         Ok(match answer.state {
             State::Refused => Cancel::Cancelled,
             State::Paid => Cancel::AlreadyPaid {

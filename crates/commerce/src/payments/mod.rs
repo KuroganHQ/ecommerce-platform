@@ -15,6 +15,7 @@
 //! ([`cod`], collected by the courier, A16).
 
 pub mod bank;
+pub mod besteron;
 pub mod cod;
 pub(crate) mod deadline;
 pub mod events;
@@ -61,6 +62,7 @@ pub enum MethodKind {
     Payu,
     Tatrapay,
     Paypal,
+    Besteron,
     BankTransfer,
     /// Cash on delivery: the fee comes from the shipping method, the order is confirmed on
     /// placement (A16).
@@ -70,12 +72,13 @@ pub enum MethodKind {
 }
 
 impl MethodKind {
-    pub const ALL: [Self; 7] = [
+    pub const ALL: [Self; 8] = [
         Self::Fake,
         Self::Stripe,
         Self::Payu,
         Self::Tatrapay,
         Self::Paypal,
+        Self::Besteron,
         Self::BankTransfer,
         Self::Cod,
     ];
@@ -86,6 +89,7 @@ impl MethodKind {
             Self::Payu => "payu",
             Self::Tatrapay => "tatrapay",
             Self::Paypal => "paypal",
+            Self::Besteron => "besteron",
             Self::BankTransfer => "bank_transfer",
             Self::Cod => "cod",
             Self::Fake => "fake",
@@ -103,7 +107,12 @@ impl MethodKind {
     /// 7 days); cash on delivery has none.
     pub fn default_timeout_minutes(self) -> Option<i32> {
         match self {
-            Self::Stripe | Self::Payu | Self::Tatrapay | Self::Paypal | Self::Fake => Some(60),
+            Self::Stripe
+            | Self::Payu
+            | Self::Tatrapay
+            | Self::Paypal
+            | Self::Besteron
+            | Self::Fake => Some(60),
             Self::BankTransfer => Some(7 * 24 * 60),
             Self::Cod => None,
         }
@@ -111,14 +120,19 @@ impl MethodKind {
 
     pub fn is_online(self) -> bool {
         match self {
-            Self::Stripe | Self::Payu | Self::Tatrapay | Self::Paypal | Self::Fake => true,
+            Self::Stripe
+            | Self::Payu
+            | Self::Tatrapay
+            | Self::Paypal
+            | Self::Besteron
+            | Self::Fake => true,
             Self::BankTransfer | Self::Cod => false,
         }
     }
 
     pub fn returned_by_hand(self) -> bool {
         match self {
-            Self::BankTransfer | Self::Cod | Self::Fake | Self::Tatrapay => true,
+            Self::BankTransfer | Self::Cod | Self::Fake | Self::Tatrapay | Self::Besteron => true,
             Self::Stripe | Self::Payu | Self::Paypal => false,
         }
     }
@@ -128,7 +142,10 @@ impl MethodKind {
     }
 
     fn is_set_up_in_modules(self) -> bool {
-        matches!(self, Self::Payu | Self::Tatrapay | Self::Paypal)
+        matches!(
+            self,
+            Self::Payu | Self::Tatrapay | Self::Paypal | Self::Besteron
+        )
     }
 
     pub fn is_cod(self) -> bool {
@@ -155,6 +172,7 @@ pub struct Payments {
     pub payu: Option<payu::PayU>,
     pub tatrapay: Option<tatrapay::TatraPay>,
     pub paypal: Option<paypal::PayPal>,
+    pub besteron: Option<besteron::Besteron>,
     /// `SECRETS_KEY`: encrypts stored provider credentials (Fio API tokens).
     pub secrets: Option<Arc<SecretBox>>,
 }
@@ -167,6 +185,7 @@ impl std::fmt::Debug for Payments {
             .field("payu", &self.payu)
             .field("tatrapay", &self.tatrapay)
             .field("paypal", &self.paypal)
+            .field("besteron", &self.besteron)
             .field("secrets", &self.secrets.is_some())
             .finish()
     }
@@ -188,6 +207,10 @@ impl Payments {
             MethodKind::Paypal => {
                 let paypal = self.paypal.as_ref();
                 paypal.is_some_and(paypal::PayPal::takes_payments)
+            }
+            MethodKind::Besteron => {
+                let besteron = self.besteron.as_ref();
+                besteron.is_some_and(besteron::Besteron::takes_payments)
             }
         }
     }
@@ -463,6 +486,9 @@ pub async fn methods(
                 MethodKind::Paypal => {
                     paypal::connection::not_ready(tx, payments, market_id).await?
                 }
+                MethodKind::Besteron => {
+                    besteron::connection::not_ready(tx, payments, market_id).await?
+                }
                 MethodKind::Cod | MethodKind::Fake => None,
             }
         };
@@ -713,7 +739,7 @@ pub async fn init(
     let mut tx = platform::db::tenant_tx(db, tenant_id).await?;
     let a = attempt(&mut tx, attempt_id).await?;
     let window = sqlx::query!(
-        "SELECT status, payment_expires_at, number, locale FROM orders WHERE id = $1",
+        "SELECT status, payment_expires_at, number, locale, email FROM orders WHERE id = $1",
         a.order_id
     )
     .fetch_one(&mut *tx)
@@ -772,7 +798,11 @@ pub async fn init(
             provider_ref: format!("vs_{}", a.variable_symbol.clone().unwrap_or_default()),
             action: NextAction::None,
         },
-        MethodKind::Stripe | MethodKind::Payu | MethodKind::Tatrapay | MethodKind::Paypal => {
+        MethodKind::Stripe
+        | MethodKind::Payu
+        | MethodKind::Tatrapay
+        | MethodKind::Paypal
+        | MethodKind::Besteron => {
             let start = Start {
                 tenant_id,
                 order_id: a.order_id,
@@ -782,6 +812,7 @@ pub async fn init(
                 description: format!("{shop} {}", window.number),
                 platform_fee_bps: fee_bps,
                 order_number: window.number.to_string(),
+                email: window.email,
                 locale: window.locale,
                 checkout_origin: payer.checkout_origin.to_owned(),
                 return_url: format!("{}{}", payer.checkout_origin, payer.order_page),
@@ -793,6 +824,7 @@ pub async fn init(
                 Connection::Payu(c) => return c.start(db, &start).await,
                 Connection::Tatrapay(c) => return c.start(db, &start).await,
                 Connection::Paypal(c) => return c.start(db, &start).await,
+                Connection::Besteron(c) => return c.start(db, &start).await,
             }
         }
     };
@@ -898,9 +930,17 @@ async fn is_final(tx: &mut TenantTx, provider: ProviderKind, payment: &str) -> R
     )
     .fetch_optional(&mut **tx)
     .await?;
-    let Some(order_id) = order_id else {
-        return Ok(());
-    };
+    match order_id {
+        Some(order_id) => free_without_money_on_its_way(tx, provider, order_id).await,
+        None => Ok(()),
+    }
+}
+
+async fn free_without_money_on_its_way(
+    tx: &mut TenantTx,
+    provider: ProviderKind,
+    order_id: Uuid,
+) -> Result<(), Error> {
     let mut order = orders::lock(tx, order_id).await?;
     if order.payment_status == "authorized"
         && money_on_its_way(tx, order_id, None, None).await?.is_none()
@@ -971,7 +1011,7 @@ pub(crate) async fn cancel_payments(
 ) -> Result<(), Error> {
     for payment in open {
         match ask_to_cancel(db, payments, tenant_id, payment).await? {
-            Cancel::Cancelled => {}
+            Cancel::Cancelled | Cancel::RanOut => {}
             Cancel::TooLate => return Err(in_progress()),
             Cancel::AlreadyPaid { success } => {
                 record_paid(db, tenant_id, payment, &success).await?;
@@ -998,7 +1038,7 @@ pub(crate) async fn cancel_or_collect_paid(
     for payment in open {
         match ask_to_cancel(db, payments, tenant_id, &payment).await {
             Ok(Cancel::AlreadyPaid { success }) => paid.push((payment, success)),
-            Ok(Cancel::Cancelled | Cancel::TooLate) => {}
+            Ok(Cancel::Cancelled | Cancel::RanOut | Cancel::TooLate) => {}
             Err(e) => tracing::warn!(order = %order_id, error = %e, "payment not cancelled"),
         }
     }

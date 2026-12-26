@@ -22,9 +22,11 @@ function rememberIfPossible(payment: string, orderPage: string) {
 }
 
 export function leaveToPay(link: string, orderPage: string) {
-  const payment = new URL(link, location.href).searchParams.get("paymentId");
+  const url = new URL(link, location.href);
+  const note = new URLSearchParams(url.hash.slice(1)).get("paymentId");
+  const payment = note ?? url.searchParams.get("paymentId");
   if (payment) rememberIfPossible(payment, new URL(orderPage, location.href).pathname);
-  location.assign(link);
+  location.assign(note ? link.slice(0, link.indexOf("#")) : link);
 }
 
 export function orderPaidFrom(search: string): string | null {

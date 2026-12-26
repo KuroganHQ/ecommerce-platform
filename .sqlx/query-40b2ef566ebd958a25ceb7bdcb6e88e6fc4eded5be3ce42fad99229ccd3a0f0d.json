@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT status, payment_expires_at, number, locale FROM orders WHERE id = $1",
+  "query": "SELECT status, payment_expires_at, number, locale, email FROM orders WHERE id = $1",
   "describe": {
     "columns": [
       {
@@ -46,6 +46,17 @@
             "name": "locale"
           }
         }
+      },
+      {
+        "ordinal": 4,
+        "name": "email",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "orders",
+            "name": "email"
+          }
+        }
       }
     ],
     "parameters": {
@@ -57,8 +68,9 @@
       false,
       true,
       false,
+      false,
       false
     ]
   },
-  "hash": "f978c487e6ab96d735c2de91fb9ab110fac822433a55552b65d852087345ae69"
+  "hash": "40b2ef566ebd958a25ceb7bdcb6e88e6fc4eded5be3ce42fad99229ccd3a0f0d"
 }

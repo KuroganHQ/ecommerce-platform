@@ -28308,14 +28308,14 @@
             "items": {
               "type": "string"
             },
-            "description": "The banks customers can pay from under the contract (TatraPay)."
+            "description": "The banks customers can pay from under the contract (TatraPay), or the codes of the ticked\nmethods (Besteron)."
           },
           "part": {
             "type": [
               "string",
               "null"
             ],
-            "description": "The part of the account that was refused: the currency of a point of sale, `BANK_TRANSFER`\nwhen the contract has no bank transfers, or `ADDRESSES` when the PayPal app has no room for\nours."
+            "description": "The part of the account that was refused: the currency of a point of sale, `BANK_TRANSFER`\nwhen the contract has no bank transfers, `ADDRESSES` when the PayPal app has no room for\nours, or one of Besteron's keys."
           },
           "result": {
             "$ref": "#/components/schemas/CheckResult"
@@ -36757,7 +36757,8 @@
           "text",
           "password",
           "country",
-          "parcel_size"
+          "parcel_size",
+          "payment_methods"
         ]
       },
       "FieldRef": {
@@ -41053,6 +41054,7 @@
           "payu",
           "tatrapay",
           "paypal",
+          "besteron",
           "bank_transfer",
           "cod",
           "fake"

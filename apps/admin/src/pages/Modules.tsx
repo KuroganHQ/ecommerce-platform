@@ -12,6 +12,7 @@ import { A, useLocation } from "@solidjs/router";
 import { createMutation, useQueryClient } from "@tanstack/solid-query";
 import { createSignal, For, type JSX, Match, onMount, Show, Switch } from "solid-js";
 import { PageHeader, QueryState, showSection } from "../components/Page.tsx";
+import { PaymentMethodTicks } from "../components/PaymentMethodTicks.tsx";
 import { errorMessage, formatDateTime, t } from "../i18n/index.ts";
 import { ApiError, api, type Schemas, tenantHeader, tenantId, unwrap } from "../lib/api.ts";
 import { tenantKey, useMembership } from "../lib/me.ts";
@@ -31,6 +32,7 @@ import {
   nameOf,
   nextStep,
   otherSteps,
+  refusedPart,
   say,
   useModules,
   useStripe,
@@ -142,6 +144,9 @@ function Row(props: {
       </div>
       <p class="text-sm">{aboutOf(props.module)}</p>
       <p class="text-sm text-muted-foreground">{coverage(props.module)}</p>
+      <Show when={props.module.key === "besteron" && props.module.open_to_customers}>
+        <p class="text-sm">{t("modules.besteron_open_notes")}</p>
+      </Show>
       <Show when={props.module.return_url}>
         {(address) => (
           <>
@@ -370,7 +375,7 @@ function State(props: { module: Module; checking: boolean }) {
   const params = () => ({
     carrier: nameOf(props.module),
     date: props.module.check ? formatDateTime(props.module.check.at) : "",
-    part: props.module.check?.part ?? "",
+    part: refusedPart(props.module),
     banks: (props.module.check?.banks ?? []).join(", "),
   });
   const tell = (key: string) => say(props.module, key, params());
@@ -439,6 +444,18 @@ function AccountForm(props: {
       inputs[f.key] = el;
     };
     const set = (v: string) => setTyped({ ...typed(), [f.key]: v });
+    if (f.kind === "payment_methods")
+      return (
+        <PaymentMethodTicks
+          ref={ref}
+          label={labelOf(module, f)}
+          description={help(f)}
+          disabled={props.pending}
+          value={value(f)}
+          onChange={set}
+          error={problem(f)}
+        />
+      );
     return (
       <Show
         when={(f.kind === "text" || f.kind === "password") && f.kind}

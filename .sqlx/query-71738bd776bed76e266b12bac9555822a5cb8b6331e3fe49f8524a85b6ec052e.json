@@ -1,18 +1,13 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT id, chosen_at FROM payment_attempts\n         WHERE order_id = $1 AND method = 'tatrapay' AND status = 'pending'\n           AND provider_ref IS NOT NULL",
+  "query": "SELECT coalesce(asked_since, created_at) AS \"started!\", chosen_at\n           FROM payment_attempts WHERE id = $1 AND ask_at <= now() FOR UPDATE",
   "describe": {
     "columns": [
       {
         "ordinal": 0,
-        "name": "id",
-        "type_info": "Uuid",
-        "origin": {
-          "Table": {
-            "table": "payment_attempts",
-            "name": "id"
-          }
-        }
+        "name": "started!",
+        "type_info": "Timestamptz",
+        "origin": "Expression"
       },
       {
         "ordinal": 1,
@@ -32,9 +27,9 @@
       ]
     },
     "nullable": [
-      false,
+      null,
       true
     ]
   },
-  "hash": "ad1b16dc5ace5f9edb8c89c3bc3ca2e194148c77cae2eafa65ce0434cda6b3c7"
+  "hash": "71738bd776bed76e266b12bac9555822a5cb8b6331e3fe49f8524a85b6ec052e"
 }

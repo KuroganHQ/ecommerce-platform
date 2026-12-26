@@ -1,0 +1,30 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE payment_attempts SET authorized_at = NULL, ask_at = $3\n         WHERE method = $1 AND provider_ref = $2 AND final_at IS NULL AND status <> 'pending'\n         RETURNING order_id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "order_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "payment_attempts",
+            "name": "order_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text",
+        "Timestamptz"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "f6293a4560f714d140df5d8922b93f6760d2a2130b3e9bcc853aeb8659e67c96"
+}

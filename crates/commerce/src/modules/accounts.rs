@@ -14,7 +14,7 @@ use crate::audit;
 use crate::carriers::{Carriers, Field, Module, SENDER_LABEL, Settings};
 use crate::markets::invalid;
 use crate::payments::Payments;
-use crate::payments::{paypal, payu, tatrapay};
+use crate::payments::{besteron, paypal, payu, tatrapay};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
@@ -48,10 +48,11 @@ impl CheckResult {
 pub struct AccountCheck {
     pub result: CheckResult,
     /// The part of the account that was refused: the currency of a point of sale, `BANK_TRANSFER`
-    /// when the contract has no bank transfers, or `ADDRESSES` when the PayPal app has no room for
-    /// ours.
+    /// when the contract has no bank transfers, `ADDRESSES` when the PayPal app has no room for
+    /// ours, or one of Besteron's keys.
     pub part: Option<String>,
-    /// The banks customers can pay from under the contract (TatraPay).
+    /// The banks customers can pay from under the contract (TatraPay), or the codes of the ticked
+    /// methods (Besteron).
     pub banks: Vec<String>,
     pub at: DateTime<Utc>,
 }
@@ -98,13 +99,17 @@ fn settings_from(
 }
 
 fn has_client_id(kind: ModuleKind) -> bool {
-    matches!(kind, ModuleKind::Tatrapay | ModuleKind::Paypal)
+    matches!(
+        kind,
+        ModuleKind::Tatrapay | ModuleKind::Paypal | ModuleKind::Besteron
+    )
 }
 
 async fn every_payment_is_final(tx: &mut TenantTx, kind: ModuleKind) -> Result<(), Error> {
     match kind {
         ModuleKind::Tatrapay => tatrapay::connection::every_payment_is_final(tx).await,
         ModuleKind::Paypal => paypal::connection::every_payment_is_final(tx).await,
+        ModuleKind::Besteron => besteron::connection::every_payment_is_final(tx).await,
         ModuleKind::Carrier(_) | ModuleKind::Payu => Ok(()),
     }
 }
@@ -115,6 +120,7 @@ fn sealed_name(kind: ModuleKind) -> String {
         ModuleKind::Payu => "Payu".into(),
         ModuleKind::Tatrapay => "Tatrapay".into(),
         ModuleKind::Paypal => "Paypal".into(),
+        ModuleKind::Besteron => "Besteron".into(),
     }
 }
 
@@ -142,7 +148,10 @@ pub async fn configure(
         .filter(|f| f.secret || f.group.is_some());
     let reads_stored = kept_when_blank.any(blank);
     let in_use = match kind {
-        ModuleKind::Carrier(_) | ModuleKind::Tatrapay | ModuleKind::Paypal => Vec::new(),
+        ModuleKind::Carrier(_)
+        | ModuleKind::Tatrapay
+        | ModuleKind::Paypal
+        | ModuleKind::Besteron => Vec::new(),
         ModuleKind::Payu => payu::connection::awaited(tx).await?,
     };
     let stored = match stored {
@@ -152,9 +161,10 @@ pub async fn configure(
         _ => Settings::default(),
     };
     let mut settings = match kind {
-        ModuleKind::Carrier(_) | ModuleKind::Tatrapay | ModuleKind::Paypal => {
-            settings_from(module, values, &stored)?
-        }
+        ModuleKind::Carrier(_)
+        | ModuleKind::Tatrapay
+        | ModuleKind::Paypal
+        | ModuleKind::Besteron => settings_from(module, values, &stored)?,
         ModuleKind::Payu => Settings(payu::account(values, &stored.0)?),
     };
     let moved = |p: &&payu::connection::Awaited| {
@@ -419,6 +429,19 @@ pub async fn check(
                 paypal::Checked::Refused => (CheckResult::Refused, None),
                 paypal::Checked::NoRoom => (CheckResult::Refused, Some(paypal::ADDRESSES)),
                 paypal::Checked::Unreachable => (CheckResult::Unreachable, None),
+            }
+        }
+        ModuleKind::Besteron => {
+            let besteron = payments.besteron.as_ref();
+            let besteron =
+                besteron.ok_or_else(|| Error::Unavailable("Besteron is not configured".into()))?;
+            match besteron.check(&settings.0).await {
+                besteron::Checked::Passed => {
+                    banks = besteron::codes(&settings.0);
+                    (CheckResult::Passed, None)
+                }
+                besteron::Checked::Refused(field) => (CheckResult::Refused, Some(field)),
+                besteron::Checked::Unreachable => (CheckResult::Unreachable, None),
             }
         }
     };

@@ -44,6 +44,7 @@ fn settings() -> Settings {
             payu: None,
             tatrapay: None,
             paypal: None,
+            besteron: None,
             stripe: None,
             secrets: Some(Arc::new(SecretBox::new(&[7; 32]))),
         },

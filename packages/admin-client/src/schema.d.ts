@@ -6136,12 +6136,15 @@ export interface components {
         AccountCheck: {
             /** Format: date-time */
             at: string;
-            /** @description The banks customers can pay from under the contract (TatraPay). */
+            /**
+             * @description The banks customers can pay from under the contract (TatraPay), or the codes of the ticked
+             *     methods (Besteron).
+             */
             banks: string[];
             /**
              * @description The part of the account that was refused: the currency of a point of sale, `BANK_TRANSFER`
-             *     when the contract has no bank transfers, or `ADDRESSES` when the PayPal app has no room for
-             *     ours.
+             *     when the contract has no bank transfers, `ADDRESSES` when the PayPal app has no room for
+             *     ours, or one of Besteron's keys.
              */
             part?: string | null;
             result: components["schemas"]["CheckResult"];
@@ -8739,7 +8742,7 @@ export interface components {
             old: string;
         };
         /** @enum {string} */
-        FieldKind: "text" | "password" | "country" | "parcel_size";
+        FieldKind: "text" | "password" | "country" | "parcel_size" | "payment_methods";
         FieldRef: {
             field: string;
             locale: string;
@@ -10046,7 +10049,7 @@ export interface components {
             to_email: string;
         };
         /** @enum {string} */
-        MethodKind: "stripe" | "payu" | "tatrapay" | "paypal" | "bank_transfer" | "cod" | "fake";
+        MethodKind: "stripe" | "payu" | "tatrapay" | "paypal" | "besteron" | "bank_transfer" | "cod" | "fake";
         /**
          * @description What the file needs and the document lacks.
          * @enum {string}

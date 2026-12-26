@@ -209,6 +209,8 @@ const FIX = {
   tatrapay_currency: undefined,
   paypal_off: undefined,
   paypal_currency: undefined,
+  besteron_off: undefined,
+  besteron_currency: undefined,
 } as const;
 
 function Unavailable(props: { reason: string; marketId: string }) {
@@ -224,7 +226,7 @@ function Unavailable(props: { reason: string; marketId: string }) {
           </button>
         )}
       </Show>
-      <Show when={/^(payu|tatrapay|paypal)_/.test(reason())}>
+      <Show when={/^(payu|tatrapay|paypal|besteron)_/.test(reason())}>
         <A class={linkClass} href="/settings/modules">
           {t("payments.toModules")}
         </A>

@@ -821,6 +821,8 @@ export const en = {
     about_stripe: "Card, Apple Pay, Google Pay and, in zloty, BLIK and Przelewy24.",
     about_payu:
       "Card and bank payments on PayU's page. Which banks and methods it offers depends on your contract with PayU.",
+    about_besteron:
+      "Payment with the buttons of Slovak and Czech banks or by card, on Besteron's page.",
     about_tatrapay:
       "Payment from a bank account on the page of Tatra banka, also from other Slovak banks.",
     about_paypal: "Payment with a PayPal account or by card on PayPal's page.",
@@ -942,6 +944,9 @@ export const en = {
     unavailable_payu_off: "It needs PayU switched on among carriers and payments first.",
     unavailable_payu_currency:
       "Your PayU account has no point of sale for the currency of this market.",
+    unavailable_besteron_off: "It needs Besteron switched on among carriers and payments first.",
+    unavailable_besteron_currency:
+      "None of the methods ticked for Besteron takes the currency of this market.",
     unavailable_tatrapay_off: "It needs TatraPay switched on among carriers and payments first.",
     unavailable_tatrapay_currency:
       "TatraPay takes euros only, and this market has another currency.",
@@ -1108,6 +1113,7 @@ export const en = {
     fake: "Test payment",
     stripe: "Online payment (Stripe)",
     payu: "PayU",
+    besteron: "Besteron",
     tatrapay: "TatraPay",
     paypal: "PayPal",
     bank_transfer: "Bank transfer",
@@ -2287,6 +2293,8 @@ export const en = {
     carrier_account_changed: "Somebody changed this account meanwhile. Open it again.",
     payu_open_payments:
       "A payment or refund through this PayU account may still be on its way. You can change or remove the account or currency when PayU has the result, {{until}} at the latest.",
+    besteron_open_payments:
+      "A payment through this Besteron account may still be on its way. You can change or remove the account when Besteron has the result, in 8 days at the latest.",
     tatrapay_open_payments:
       "A payment through this TatraPay account may still be on its way. You can change or remove the account when Tatra banka has the result, in 8 days at the latest.",
     paypal_open_payments:
@@ -5315,6 +5323,7 @@ export const en = {
     paymentHint: {
       stripe: "The customer gets a payment link and has 7 days to pay.",
       payu: "The customer gets a payment link and has 7 days to pay.",
+      besteron: "The customer gets a payment link and has 7 days to pay.",
       tatrapay: "The customer gets a payment link and has 7 days to pay.",
       paypal: "The customer gets a payment link and has 7 days to pay.",
       bank_transfer: "The customer gets a QR code and has 7 days to pay.",
@@ -5351,6 +5360,7 @@ export const en = {
     sent: {
       stripe: "We emailed {{email}} the order with a payment link.",
       payu: "We emailed {{email}} the order with a payment link.",
+      besteron: "We emailed {{email}} the order with a payment link.",
       tatrapay: "We emailed {{email}} the order with a payment link.",
       paypal: "We emailed {{email}} the order with a payment link.",
       bank_transfer: "We emailed {{email}} the order with a QR code for the payment.",
@@ -5469,12 +5479,12 @@ export const en = {
     title: "Carriers and payments",
     description: "What the shop can offer at checkout, and whether each part is running.",
     adminOnly:
-      "Only owners and admins can set up carriers, PayU, TatraPay and PayPal and switch them on or off.",
+      "Only owners and admins can set up carriers, PayU, TatraPay, PayPal and Besteron and switch them on or off.",
     carriers: "Carriers",
     carriersDesc: "Set up your account with the carrier, check it and switch the carrier on.",
     payments: "Payment methods",
     paymentsDesc:
-      "Stripe, bank transfer and cash on delivery are set up in the payment settings, PayU, TatraPay and PayPal right here.",
+      "Stripe, bank transfer and cash on delivery are set up in the payment settings, PayU, TatraPay, PayPal and Besteron right here.",
     paymentSettings: "Payment settings",
     stripeOffers: "What your Stripe account offers",
     offer_offered: "Offered",
@@ -5598,6 +5608,29 @@ export const en = {
     payu_second_key_label: "Second key",
     payu_second_key_help:
       "32 characters. In the same place, as Second key (MD5). The check cannot find out whether it is right, so copy it with care.",
+    besteron_name: "Besteron",
+    besteron_about:
+      "Payments with the buttons of Slovak and Czech banks and by card, on Besteron's page. You need a contract with Besteron. Customers cannot choose Besteron yet: for now you can set up your account here and check it. It was built from Besteron's documents and no payment was ever made with it. Besteron's test environment is described for card payments only: how payments with bank buttons run, we know from the documents alone.",
+    besteron_open_about:
+      "Payments with the buttons of Slovak and Czech banks and by card, on Besteron's page. You need a contract with Besteron. It was built from Besteron's documents and was never tried with a real account: before you rely on it, make one real payment yourself. Besteron's test environment is described for card payments only: how payments with bank buttons run, we know from the documents alone.",
+    besteron_open_notes:
+      "Refunds are made by hand: you send them from your bank yourself, and the shop records them. A payment has to be finished within 15 minutes, then the customer starts a new one. Money can still come after the order was cancelled: you see it as a late payment and return it by hand. When you import bank statements, money from Besteron stays among the unmatched payments.",
+    besteron_client_id_label: "Client ID (CID)",
+    besteron_client_id_help:
+      "Digits only. Sign in to the client zone of Besteron and open Integration.",
+    besteron_payment_key_label: "Payment Key",
+    besteron_payment_key_help: "In the same place, as Payment Key. It starts payments.",
+    besteron_api_key_label: "API Key",
+    besteron_api_key_help: "In the same place, as API Key. It asks how a payment ended.",
+    besteron_methods_label: "Payment methods in your contract",
+    besteron_methods_help:
+      "Besteron does not tell us which methods your contract has. Tick only those, customers will see exactly what you tick.",
+    besteron_result_passed:
+      "{{carrier}} accepts both keys (checked {{date}}). It does not tell us which payment methods your contract has, so check your ticks yourself.",
+    besteron_result_refused: "{{carrier}} refused the {{part}} ({{date}})",
+    besteron_advice_refused:
+      "Choose Change the account, copy the Client ID and the {{part}} again from the client zone of Besteron, and save. If they are right, ask Besteron whether its interface is enabled for your account.",
+    besteron_card: "Card",
     payu_result_passed:
       "{{carrier}} accepts these keys (checked {{date}}). The second key and the currency of each point of sale cannot be checked this way.",
     tatrapay_name: "TatraPay",

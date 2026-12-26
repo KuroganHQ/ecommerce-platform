@@ -814,6 +814,7 @@ export const cs: Dictionary = {
     about_stripe: "Karta, Apple Pay, Google Pay a ve zlotých také BLIK a Przelewy24.",
     about_payu:
       "Platby kartou a přes banku na stránce PayU. Které banky a způsoby platby PayU nabídne, záleží na vaší smlouvě s PayU.",
+    about_besteron: "Platba tlačítkem slovenské nebo české banky či kartou, na stránce Besteronu.",
     about_tatrapay:
       "Platba z bankovního účtu na stránce Tatra banky, i z dalších slovenských bank.",
     about_paypal: "Platba účtem PayPal nebo kartou na stránce PayPalu.",
@@ -931,6 +932,9 @@ export const cs: Dictionary = {
     unavailable_stripe_onboarding: "Nejdříve potřebuje dokončený účet Stripe.",
     unavailable_payu_off: "Nejdřív je třeba zapnout PayU mezi dopravci a platbami.",
     unavailable_payu_currency: "Váš účet PayU nemá platební místo pro měnu tohoto trhu.",
+    unavailable_besteron_off: "Nejdřív je třeba zapnout Besteron mezi dopravci a platbami.",
+    unavailable_besteron_currency:
+      "Žádná z metod zaškrtnutých u Besteronu nepřijímá měnu tohoto trhu.",
     unavailable_tatrapay_off: "Nejdřív je třeba zapnout TatraPay mezi dopravci a platbami.",
     unavailable_tatrapay_currency: "TatraPay přijímá jen eura a tento trh má jinou měnu.",
     unavailable_paypal_off: "Nejdřív je třeba zapnout PayPal mezi dopravci a platbami.",
@@ -1097,6 +1101,7 @@ export const cs: Dictionary = {
     fake: "Testovací platba",
     stripe: "Online platba (Stripe)",
     payu: "PayU",
+    besteron: "Besteron",
     tatrapay: "TatraPay",
     paypal: "PayPal",
     bank_transfer: "Bankovní převod",
@@ -2271,6 +2276,8 @@ export const cs: Dictionary = {
     carrier_account_changed: "Účet mezitím někdo změnil. Otevřete ho znovu.",
     payu_open_payments:
       "Platba nebo vrácení peněz přes tento účet PayU může být ještě na cestě. Účet nebo měnu půjde změnit, až PayU oznámí výsledek, nejpozději {{until}}.",
+    besteron_open_payments:
+      "Platba přes tento účet Besteron může být ještě na cestě. Účet půjde změnit nebo odpojit, až Besteron oznámí výsledek, nejpozději za 8 dní.",
     tatrapay_open_payments:
       "Platba přes tento účet TatraPay může být ještě na cestě. Účet půjde změnit nebo odpojit, až Tatra banka oznámí výsledek, nejpozději za 8 dní.",
     paypal_open_payments:
@@ -5276,6 +5283,7 @@ export const cs: Dictionary = {
     paymentHint: {
       stripe: "Zákazník dostane odkaz k platbě a na zaplacení má 7 dní.",
       payu: "Zákazník dostane platební odkaz a na zaplacení má 7 dní.",
+      besteron: "Zákazník dostane platební odkaz a na zaplacení má 7 dní.",
       tatrapay: "Zákazník dostane platební odkaz a na zaplacení má 7 dní.",
       paypal: "Zákazník dostane platební odkaz a na zaplacení má 7 dní.",
       bank_transfer: "Zákazník dostane QR kód a na zaplacení má 7 dní.",
@@ -5313,6 +5321,7 @@ export const cs: Dictionary = {
     sent: {
       stripe: "Na {{email}} jsme poslali objednávku s odkazem k platbě.",
       payu: "Na {{email}} jsme poslali objednávku s odkazem k platbě.",
+      besteron: "Na {{email}} jsme poslali objednávku s odkazem k platbě.",
       tatrapay: "Na {{email}} jsme poslali objednávku s odkazem k platbě.",
       paypal: "Na {{email}} jsme poslali objednávku s odkazem k platbě.",
       bank_transfer: "Na {{email}} jsme poslali objednávku s QR kódem k platbě.",
@@ -5429,12 +5438,12 @@ export const cs: Dictionary = {
     title: "Dopravci a platby",
     description: "Co může obchod nabídnout v pokladně a jestli to běží.",
     adminOnly:
-      "Nastavit, zapnout a vypnout dopravce, PayU, TatraPay a PayPal může jen vlastník nebo administrátor.",
+      "Nastavit, zapnout a vypnout dopravce, PayU, TatraPay, PayPal a Besteron může jen vlastník nebo administrátor.",
     carriers: "Dopravci",
     carriersDesc: "Nastavte svůj účet u dopravce, ověřte ho a dopravce zapněte.",
     payments: "Platební metody",
     paymentsDesc:
-      "Stripe, bankovní převod a dobírku nastavíte v nastavení plateb, PayU, TatraPay a PayPal přímo tady.",
+      "Stripe, bankovní převod a dobírku nastavíte v nastavení plateb, PayU, TatraPay, PayPal a Besteron přímo tady.",
     paymentSettings: "Nastavení plateb",
     stripeOffers: "Co nabízí váš účet Stripe",
     offer_offered: "Nabízí se",
@@ -5556,6 +5565,29 @@ export const cs: Dictionary = {
     payu_second_key_label: "Druhý klíč",
     payu_second_key_help:
       "32 znaků. Na stejném místě jako Druhý klíč (MD5). Ověření nepozná, jestli je správný, zkopírujte ho proto pečlivě.",
+    besteron_name: "Besteron",
+    besteron_about:
+      "Platby tlačítky slovenských a českých bank a kartou, na stránce Besteronu. Potřebujete smlouvu s Besteronem. Zákazníci si Besteron zatím vybrat nemohou: tady můžete svůj účet nastavit a ověřit. Vznikl podle dokumentace Besteronu a žádná platba jím ještě neprošla. Testovací prostředí Besteronu je popsané jen pro platby kartou: jak probíhají platby tlačítky bank, víme jen z dokumentace.",
+    besteron_open_about:
+      "Platby tlačítky slovenských a českých bank a kartou, na stránce Besteronu. Potřebujete smlouvu s Besteronem. Vznikl podle dokumentace Besteronu a na skutečném účtu ho nikdo nezkusil: než se na něj spolehnete, udělejte sami jednu skutečnou platbu. Testovací prostředí Besteronu je popsané jen pro platby kartou: jak probíhají platby tlačítky bank, víme jen z dokumentace.",
+    besteron_open_notes:
+      "Peníze se vracejí ručně: posíláte je ze své banky sami a obchod je zaznamená. Platbu je třeba dokončit do 15 minut, potom zákazník začne novou. Peníze mohou přijít i po zrušení objednávky: uvidíte je jako pozdní platbu a vrátíte ručně. Při importu bankovních výpisů zůstanou peníze z Besteronu mezi nespárovanými platbami.",
+    besteron_client_id_label: "Client ID (CID)",
+    besteron_client_id_help:
+      "Jen číslice. Přihlaste se do klientské zóny Besteronu a otevřete Integration.",
+    besteron_payment_key_label: "Payment Key",
+    besteron_payment_key_help: "Na stejném místě, jako Payment Key. Zakládá platby.",
+    besteron_api_key_label: "API Key",
+    besteron_api_key_help: "Na stejném místě, jako API Key. Ptá se, jak platba dopadla.",
+    besteron_methods_label: "Platební metody ve vaší smlouvě",
+    besteron_methods_help:
+      "Besteron nám neřekne, které metody máte ve smlouvě. Zaškrtněte jen ty, zákazníci uvidí přesně to, co zaškrtnete.",
+    besteron_result_passed:
+      "{{carrier}} oba klíče přijal (ověřeno {{date}}). Neřekne nám, které platební metody máte ve smlouvě, zaškrtnuté metody si proto zkontrolujte sami.",
+    besteron_result_refused: "{{carrier}} odmítl {{part}} ({{date}})",
+    besteron_advice_refused:
+      "Zvolte Změnit účet, zkopírujte znovu Client ID a {{part}} z klientské zóny Besteronu a uložte. Jsou-li správně, zeptejte se Besteronu, zda má váš účet zapnuté rozhraní.",
+    besteron_card: "Karta",
     payu_result_passed:
       "{{carrier}} tyto klíče přijímá (ověřeno {{date}}). Druhý klíč a měnu platebních míst takto ověřit nejde.",
     tatrapay_name: "TatraPay",

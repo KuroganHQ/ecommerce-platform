@@ -8,27 +8,32 @@ use tokio::task::JoinSet;
 use uuid::Uuid;
 
 use super::NotTold;
-use super::connection::Connection;
+use super::connection::{Answer, Connection};
 use super::state::{State, state};
 use crate::orders::{self, status::PaymentCommand};
+use crate::payments::besteron;
 use crate::payments::events::{self, Amount, Message, PaymentReport, Processed, payment_reported};
 use crate::payments::paypal::{self, settle::settle};
 use crate::payments::provider::{ProviderKind, Start};
-use crate::payments::{MethodKind, Outcome, Payments, apply_outcome, at_bank, attempt, is_final};
+use crate::payments::{
+    MethodKind, Outcome, Payments, apply_outcome, at_bank, attempt, free_without_money_on_its_way,
+    is_final,
+};
 
 pub const ASK_JOB: &str = "payments.ask";
 pub const ASK_ALL_JOB: &str = "payments.ask_all";
 const ASKED_AT_ONCE: usize = 8;
 const NEW_PAYMENT_AFTER: Duration = Duration::minutes(15);
+const LAST_QUESTION_AFTER: Duration = Duration::hours(24);
 
 pub(crate) fn again_from(chosen_at: DateTime<Utc>) -> DateTime<Utc> {
     chosen_at + NEW_PAYMENT_AFTER
 }
 
-fn next_question(created_at: DateTime<Utc>, chosen_at: Option<DateTime<Utc>>) -> Option<Duration> {
+fn next_question(started: DateTime<Utc>, chosen_at: Option<DateTime<Utc>>) -> Option<Duration> {
     let now = Utc::now();
     let just_chosen = chosen_at.is_some_and(|at| now - at < Duration::minutes(2));
-    match now - created_at {
+    match now - started {
         _ if just_chosen => Some(Duration::minutes(1)),
         age if age < Duration::hours(1) => Some(Duration::minutes(5)),
         age if age < Duration::days(1) => Some(Duration::hours(1)),
@@ -37,10 +42,17 @@ fn next_question(created_at: DateTime<Utc>, chosen_at: Option<DateTime<Utc>>) ->
     }
 }
 
-pub(super) async fn will_be_asked(db: &sqlx::PgPool, start: &Start) -> Result<(), Error> {
+pub(crate) trait Asked {
+    const PROVIDER: ProviderKind;
+    async fn status(&self, payment: &str) -> Result<Answer, Error>;
+    fn message(&self, tenant: Uuid, payment: &str, answer: Answer) -> Message;
+}
+
+pub(crate) async fn will_be_asked(db: &sqlx::PgPool, start: &Start) -> Result<(), Error> {
     let mut tx = platform::db::tenant_tx(db, start.tenant_id).await?;
     sqlx::query!(
-        "UPDATE payment_attempts SET started_from = $2, ask_at = now() + interval '5 minutes'
+        "UPDATE payment_attempts SET started_from = $2, asked_since = now(),
+             ask_at = now() + interval '5 minutes'
          WHERE id = $1 AND status = 'pending' AND provider_ref IS NULL",
         start.attempt_id,
         start.checkout_origin
@@ -51,11 +63,11 @@ pub(super) async fn will_be_asked(db: &sqlx::PgPool, start: &Start) -> Result<()
     Ok(())
 }
 
-pub(super) async fn link_must_still_work(
+pub(crate) async fn link_must_still_work<B: Asked>(
     db: &sqlx::PgPool,
     tenant: Uuid,
     attempt_id: Uuid,
-    bank: &Connection,
+    bank: &B,
 ) -> Result<(), Error> {
     match look(db, tenant, attempt_id, bank).await? {
         State::New => Ok(()),
@@ -63,11 +75,11 @@ pub(super) async fn link_must_still_work(
     }
 }
 
-async fn look(
+async fn look<B: Asked>(
     db: &sqlx::PgPool,
     tenant: Uuid,
     attempt_id: Uuid,
-    bank: &Connection,
+    bank: &B,
 ) -> Result<State, Error> {
     let mut tx = platform::db::tenant_tx(db, tenant).await?;
     let payment = attempt(&mut tx, attempt_id).await?.provider_ref;
@@ -77,16 +89,70 @@ async fn look(
     let seen = answer.state;
     if matches!(seen, State::Paid | State::Refused) {
         let message = bank.message(tenant, &payment, answer);
-        events::store(db, ProviderKind::Tatrapay, message).await?;
+        let word = message.id.clone();
+        if !events::store(db, B::PROVIDER, message).await? {
+            said_again(db, tenant, B::PROVIDER, &payment, &word).await?;
+        }
         return Ok(seen);
     }
-    heard(db, tenant, &payment, seen).await?;
+    heard(db, tenant, B::PROVIDER, &payment, seen).await?;
     Ok(seen)
 }
 
-pub(super) async fn heard(
+async fn said_again(
     db: &sqlx::PgPool,
     tenant: Uuid,
+    provider: ProviderKind,
+    payment: &str,
+    word: &str,
+) -> Result<(), Error> {
+    let mut tx = platform::db::tenant_tx(db, tenant).await?;
+    let first_heard = sqlx::query_scalar!(
+        "SELECT received_at FROM platform.provider_events
+         WHERE provider = $1 AND event_id = $2 AND processed_at IS NOT NULL",
+        provider.as_str(),
+        word
+    )
+    .fetch_optional(&mut *tx)
+    .await?;
+    if let Some(first_heard) = first_heard {
+        over_for_now(&mut tx, provider, payment, first_heard).await?;
+    }
+    tx.commit().await?;
+    Ok(())
+}
+
+/// The payment holds nothing any more, and is asked about once more: money may still come.
+pub(crate) async fn over_for_now(
+    tx: &mut TenantTx,
+    provider: ProviderKind,
+    payment: &str,
+    since: DateTime<Utc>,
+) -> Result<(), Error> {
+    let last_question = since + LAST_QUESTION_AFTER;
+    let order_id = sqlx::query_scalar!(
+        "UPDATE payment_attempts SET authorized_at = NULL, ask_at = $3
+         WHERE method = $1 AND provider_ref = $2 AND final_at IS NULL AND status <> 'pending'
+         RETURNING order_id",
+        provider.as_str(),
+        payment,
+        last_question
+    )
+    .fetch_optional(&mut **tx)
+    .await?;
+    let Some(order_id) = order_id else {
+        return Ok(());
+    };
+    if last_question <= Utc::now() {
+        return is_final(tx, provider, payment).await;
+    }
+    free_without_money_on_its_way(tx, provider, order_id).await
+}
+
+pub(crate) async fn heard(
+    db: &sqlx::PgPool,
+    tenant: Uuid,
+    provider: ProviderKind,
     payment: &str,
     seen: State,
 ) -> Result<(), Error> {
@@ -95,34 +161,43 @@ pub(super) async fn heard(
     }
     let mut tx = platform::db::tenant_tx(db, tenant).await?;
     let a = sqlx::query!(
-        "SELECT order_id, created_at, chosen_at FROM payment_attempts
-         WHERE method = 'tatrapay' AND provider_ref = $1",
-        payment
+        r#"SELECT order_id, coalesce(asked_since, created_at) AS "started!", chosen_at
+           FROM payment_attempts WHERE method = $2 AND provider_ref = $1"#,
+        payment,
+        provider.as_str()
     )
     .fetch_one(&mut *tx)
     .await?;
     let mut order = orders::lock(&mut tx, a.order_id).await?;
-    let chosen_at = a.chosen_at.or((seen != State::New).then(Utc::now));
-    let next = next_question(a.created_at, chosen_at).map(|wait| Utc::now() + wait);
+    let from = match provider {
+        ProviderKind::Besteron => a.started,
+        _ => Utc::now(),
+    };
+    let chosen_at = a.chosen_at.or((seen != State::New).then_some(from));
+    let next = next_question(a.started, chosen_at).map(|wait| Utc::now() + wait);
     let known = sqlx::query!(
         r#"UPDATE payment_attempts SET asked_at = now(), chosen_at = coalesce(chosen_at, $2),
                authorized_at = CASE WHEN $3 THEN coalesce(authorized_at, now())
                                     ELSE authorized_at END,
                ask_at = CASE WHEN ask_at IS NOT NULL THEN $4::timestamptz END
-           WHERE method = 'tatrapay' AND provider_ref = $1 AND final_at IS NULL
-           RETURNING edit_id, $3 AND authorized_at = now() AS "first_authorised!""#,
+           WHERE method = $5 AND provider_ref = $1 AND final_at IS NULL
+           RETURNING edit_id, status, $3 AND authorized_at = now() AS "first_authorised!""#,
         payment,
         chosen_at,
         seen == State::Authorised,
-        next
+        next,
+        provider.as_str()
     )
     .fetch_optional(&mut *tx)
     .await?;
+    if provider == ProviderKind::Besteron && known.as_ref().is_some_and(|a| a.status != "pending") {
+        besteron::connection::let_running_out_be_news_again(&mut tx, payment).await?;
+    }
     let first = known.is_some_and(|a| a.first_authorised && a.edit_id.is_none());
     let owes = matches!(order.payment_status.as_str(), "unpaid" | "failed");
     if first && owes && order.status == "pending" {
         let command = PaymentCommand::Authorize;
-        orders::apply_payment(&mut tx, &mut order, command, "tatrapay").await?;
+        orders::apply_payment(&mut tx, &mut order, command, provider.as_str()).await?;
     }
     tx.commit().await?;
     Ok(())
@@ -136,8 +211,8 @@ pub async fn ask_now(
 ) -> Result<(), Error> {
     let mut tx = platform::db::tenant_tx(db, tenant).await?;
     let due = sqlx::query!(
-        "SELECT created_at, chosen_at FROM payment_attempts
-         WHERE id = $1 AND ask_at <= now() FOR UPDATE",
+        r#"SELECT coalesce(asked_since, created_at) AS "started!", chosen_at
+           FROM payment_attempts WHERE id = $1 AND ask_at <= now() FOR UPDATE"#,
         attempt_id
     )
     .fetch_optional(&mut *tx)
@@ -160,7 +235,7 @@ pub async fn ask_now(
         }
         return Ok(());
     }
-    let next = next_question(due.created_at, due.chosen_at).map(|wait| Utc::now() + wait);
+    let next = next_question(due.started, due.chosen_at).map(|wait| Utc::now() + wait);
     sqlx::query!(
         "UPDATE payment_attempts SET ask_at = $2, asked_at = now() WHERE id = $1",
         attempt_id,
@@ -168,6 +243,14 @@ pub async fn ask_now(
     )
     .execute(&mut *tx)
     .await?;
+    if attempt(&mut tx, attempt_id).await?.method == MethodKind::Besteron {
+        let besteron = besteron::connection::Connection::open(&mut tx, payments).await?;
+        tx.commit().await?;
+        if let Some(besteron) = besteron {
+            look(db, tenant, attempt_id, &besteron).await?;
+        }
+        return Ok(());
+    }
     let bank = Connection::open(&mut tx, payments).await?;
     tx.commit().await?;
     let Some(bank) = bank else {
@@ -200,46 +283,60 @@ pub async fn ask_due(db: &sqlx::PgPool, payments: &Payments, max: i32) -> Result
             });
         }
         match running.join_next().await {
-            Some(Err(e)) => tracing::error!(error = %e, "TatraPay question"),
+            Some(Err(e)) => tracing::error!(error = %e, "question about a payment"),
             Some(Ok(())) => {}
             None => return Ok(asked),
         }
     }
 }
 
-pub async fn came_back(db: &sqlx::PgPool, payment: &str) -> Result<Option<String>, Error> {
+pub async fn came_back(
+    db: &sqlx::PgPool,
+    provider: ProviderKind,
+    payment: &str,
+) -> Result<Option<String>, Error> {
     let Ok(payment) = payment.parse::<Uuid>() else {
         return Ok(None);
     };
-    let known = sqlx::query!(
-        r#"SELECT tenant_id AS "tenant!", attempt_id AS "attempt!"
-           FROM platform.tatrapay_payment($1)"#,
-        payment.to_string()
-    )
-    .fetch_optional(db)
-    .await?;
-    let Some(known) = known else {
+    let known = if provider == ProviderKind::Besteron {
+        let known = sqlx::query!(
+            r#"SELECT tenant_id AS "tenant!", attempt_id AS "attempt!"
+               FROM platform.besteron_payment($1)"#,
+            payment.to_string()
+        );
+        let known = known.fetch_optional(db).await?;
+        known.map(|k| (k.tenant, k.attempt))
+    } else {
+        let known = sqlx::query!(
+            r#"SELECT tenant_id AS "tenant!", attempt_id AS "attempt!"
+               FROM platform.tatrapay_payment($1)"#,
+            payment.to_string()
+        );
+        let known = known.fetch_optional(db).await?;
+        known.map(|k| (k.tenant, k.attempt))
+    };
+    let Some((tenant, attempt)) = known else {
         return Ok(None);
     };
-    let mut tx = platform::db::tenant_tx(db, known.tenant).await?;
+    let mut tx = platform::db::tenant_tx(db, tenant).await?;
     let due = sqlx::query_scalar!(
         r#"UPDATE payment_attempts
            SET ask_at = greatest(now(), asked_at + interval '20 seconds')
            WHERE id = $1 AND ask_at > greatest(now(), asked_at + interval '20 seconds')
            RETURNING ask_at <= now() AS "due!""#,
-        known.attempt
+        attempt
     )
     .fetch_optional(&mut *tx)
     .await?;
     if due == Some(true) {
-        let payload = json!({ "attempt_id": known.attempt });
+        let payload = json!({ "attempt_id": attempt });
         let mut job = platform::queue::NewJob::new(ASK_JOB, payload);
-        job.tenant_id = Some(known.tenant);
+        job.tenant_id = Some(tenant);
         platform::queue::enqueue(&mut *tx, &job).await?;
     }
     let shop = sqlx::query_scalar!(
         "SELECT started_from FROM payment_attempts WHERE id = $1",
-        known.attempt
+        attempt
     )
     .fetch_one(&mut *tx)
     .await?;
@@ -255,14 +352,15 @@ pub async fn give_up_left(
 ) -> Result<(), Error> {
     let mut tx = platform::db::tenant_tx(db, tenant).await?;
     let left = sqlx::query!(
-        "SELECT id, chosen_at FROM payment_attempts
-         WHERE order_id = $1 AND method = 'tatrapay' AND status = 'pending'
+        "SELECT id, method, chosen_at FROM payment_attempts
+         WHERE order_id = $1 AND method IN ('tatrapay', 'besteron') AND status = 'pending'
            AND provider_ref IS NOT NULL",
         order_id
     )
     .fetch_optional(&mut *tx)
     .await?;
     let bank = Connection::open(&mut tx, payments).await?;
+    let besteron = besteron::connection::Connection::open(&mut tx, payments).await?;
     tx.commit().await?;
     let Some(left) = left else {
         return Ok(());
@@ -270,8 +368,13 @@ pub async fn give_up_left(
     if left.chosen_at.is_none_or(|at| again_from(at) > Utc::now()) {
         return Err(at_bank());
     }
-    let bank = bank.ok_or_else(|| Error::Unavailable("TatraPay has no account".into()))?;
-    if look(db, tenant, left.id, &bank).await? != State::Waiting {
+    let gone = || Error::Unavailable("the provider has no account".into());
+    let seen = if left.method == ProviderKind::Besteron.as_str() {
+        look(db, tenant, left.id, &besteron.ok_or_else(gone)?).await?
+    } else {
+        look(db, tenant, left.id, &bank.ok_or_else(gone)?).await?
+    };
+    if seen != State::Waiting {
         return Err(at_bank());
     }
     let mut tx = platform::db::tenant_tx(db, tenant).await?;

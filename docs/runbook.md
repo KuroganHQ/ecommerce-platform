@@ -329,6 +329,13 @@ M1 is verified locally against mocks (spec §17). Before a real shop launches:
       `/webhooks/paypal`. With `docker-compose.yml` an empty value keeps PayPal off; left out, it
       falls back to a local address and the API does not start in production. Our server registers
       it at PayPal, with an ending of its own for each merchant.
+- [ ] **Besteron**: set `BESTERON_NOTIFY_URL` to the public https address of the API plus
+      `/webhooks/besteron` and `BESTERON_API_URL` to `https://SERVICE.besteron.com/api/v1`; the word
+      `SERVICE` stays in it. With `docker-compose.yml` an empty notify address keeps Besteron off;
+      left out, both fall back to local addresses and the API does not start in production. Built
+      from Besteron's public documents and only tried against `apps/mocks`. Verify with a real
+      account before a shop launches: both keys, one payment by bank and one by card, a payment left
+      to run out, and the message that arrives without the shopper's return. Refunds are sent by hand.
 - [ ] **Packeta + PPL**: sandbox labels and tracking; the real Packeta widget (`library.js` +
       callback) in the checkout CSP; the chosen pickup point verified against the API. Verify:
       test order end to end, label PDF, tracking status. WP12 specifics: the request shapes of
