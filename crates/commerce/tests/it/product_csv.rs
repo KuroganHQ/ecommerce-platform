@@ -795,10 +795,11 @@ async fn a_large_import_waits_until_the_jobs_of_its_last_rows_are_taken(db: PgPo
     tx.commit().await.unwrap();
     let queue = async |sql: &'static str, reaches: i64| {
         sqlx::query(sql).execute(&c.owner).await.unwrap();
-        for _ in 0..600 {
-            if c.count("SELECT count(*) FROM products").await >= reaches {
-                break;
-            }
+        let asked = std::time::Instant::now();
+        let before_the_import_gives_up = std::time::Duration::from_secs(20);
+        while asked.elapsed() < before_the_import_gives_up
+            && c.count("SELECT count(*) FROM products").await < reaches
+        {
             tokio::time::sleep(std::time::Duration::from_millis(50)).await;
         }
         tokio::time::sleep(std::time::Duration::from_millis(1500)).await;

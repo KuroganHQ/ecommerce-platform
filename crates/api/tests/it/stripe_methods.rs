@@ -175,8 +175,12 @@ async fn the_order_and_its_mails_name_the_method_the_customer_used(db: PgPool) {
         let (said, paid) = (c.paid_with(&placed).await, "later_word");
         assert_eq!(said, if word.is_null() { json!(paid) } else { word });
         let text = order.to_string();
-        let mut words = text.split(|c: char| c != '-' && !c.is_ascii_alphanumeric());
-        assert!(!words.any(|word| word == "4242"), "the word only");
+        let random_id = |value: &str| {
+            let mut runs = value.split(|c: char| c != '-' && !c.is_ascii_hexdigit());
+            runs.any(|run| run.len() >= 32)
+        };
+        let mut said = text.split('"').filter(|value| !random_id(value));
+        assert!(!said.any(|value| value.contains("4242")), "the word only");
         let (db, tenant) = (&c.pay.runtime, c.pay.shop.tenant);
         staff_mail::new_order(db, "http://admin.test", tenant, placed.id, PAID_EVENT)
             .await
