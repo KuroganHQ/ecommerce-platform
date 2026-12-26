@@ -73,9 +73,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: api 1/3, crates: --package api, slice: 1/3, search: true, openapi: true }
+          - { name: api 1/3, crates: --package api, slice: 1/3, search: true }
           - { name: api 2/3, crates: --package api, slice: 2/3 }
-          - { name: api 3/3, crates: --package api, slice: 3/3 }
+          - { name: api 3/3, crates: --package api, slice: 3/3, openapi: true }
           - { name: other crates, crates: --workspace --exclude api, slice: 1/1, search: true }
     env:
       TEST_CRATES: ${{ matrix.crates }}
