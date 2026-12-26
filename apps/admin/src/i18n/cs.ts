@@ -2301,6 +2301,12 @@ export const cs: Dictionary = {
       "U této platby je u poskytovatele otevřený spor, takže část peněz teď vrátit nejde. Vyřešte nejdřív spor v účtu u něj.",
     refund_look_there:
       "Poskytovatel platby už tuto starou platbu neukazuje, a tak nevíme, jestli peníze vrátil. Podívejte se do svého účtu u něj. Pokud neodešly, vraťte je zákazníkovi jiným způsobem.",
+    refund_not_there:
+      "GoPay to odmítla: tuto platbu tam teď vrátit nejde. Pošlete peníze ze své banky.",
+    refund_part_too_early:
+      "GoPay to odmítla. Platbu kartou jde zpočátku vrátit jen celou, část až po nějaké době. Zkuste to znovu za den nebo dva, nebo vraťte celou platbu.",
+    refund_sent_just_now:
+      "GoPay jsme se zeptali před chvílí a ještě neodpověděla. Aby peníze neodešly dvakrát, 10 minut nic znovu neposíláme. Potom to zkuste znovu.",
     nothing_to_refund: "Již není co vrátit.",
     goods_not_back: "Nejprve přijměte zboží nebo zaznamenejte doklad o odeslání.",
     already_received: "Toto zboží již bylo přijato.",

@@ -25,6 +25,9 @@ pub(crate) struct GopayStub {
     pub(crate) expected_reads: Arc<Mutex<Vec<String>>>,
     pub(crate) deletes: Arc<Mutex<usize>>,
     asked_after_a_refused_end: Arc<Mutex<Vec<String>>>,
+    pub(crate) refunds: Arc<Mutex<HashMap<String, Vec<Value>>>>,
+    pub(crate) refunds_are: Arc<Mutex<&'static str>>,
+    pub(crate) refunds_asked: Arc<Mutex<Vec<Value>>>,
     pub(crate) token: Arc<Mutex<usize>>,
     pub(crate) held: Arc<tokio::sync::RwLock<()>>,
 }
@@ -44,6 +47,7 @@ impl GopayStub {
             .route("/eshops/{goid}/events", get(events))
             .route("/eshops/{goid}/payments", post(create))
             .route("/payments/{id}", get(read).delete(end))
+            .route("/payments/{id}/refunds", get(refunds).post(refund))
             .with_state(self.clone());
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let url = format!("http://{}", listener.local_addr().unwrap());
@@ -69,6 +73,24 @@ impl GopayStub {
 
     pub(crate) fn change(&self, id: &str, field: &str, value: Value) {
         self.payments.lock().unwrap().get_mut(id).unwrap()[field] = value;
+    }
+
+    pub(crate) fn has_refunded(&self, id: &str, amount: i64, state: &str, minutes_ago: i64) {
+        let at = chrono::Utc::now() - chrono::Duration::minutes(minutes_ago);
+        let mut all = self.refunds.lock().unwrap();
+        let number: usize = all.values().map(Vec::len).sum();
+        all.entry(id.to_owned()).or_default().push(json!({
+            "id": (3_050_000_001 + number).to_string(),
+            "state": state,
+            "amount": amount,
+            "currency": "CZK",
+            "created_at": at.to_rfc3339(),
+        }));
+    }
+
+    pub(crate) fn refund_becomes(&self, id: &str, state: &str) {
+        let mut all = self.refunds.lock().unwrap();
+        all.get_mut(id).unwrap().last_mut().unwrap()["state"] = json!(state);
     }
 
     fn knows(&self, headers: &HeaderMap) -> bool {
@@ -184,4 +206,36 @@ async fn end(State(s): State<GopayStub>, headers: HeaderMap, Path(id): Path<Stri
     s.becomes(&id, "CANCELED");
     drop(s.held.read().await);
     (StatusCode::NO_CONTENT, Json(Value::Null))
+}
+
+async fn refunds(State(s): State<GopayStub>, headers: HeaderMap, Path(id): Path<String>) -> Answer {
+    if !s.knows(&headers) {
+        return refused(StatusCode::UNAUTHORIZED);
+    }
+    let all = s.refunds.lock().unwrap();
+    let mut newest_first = all.get(&id).cloned().unwrap_or_default();
+    newest_first.reverse();
+    (StatusCode::OK, Json(json!(newest_first)))
+}
+
+async fn refund(
+    State(s): State<GopayStub>,
+    headers: HeaderMap,
+    Path(id): Path<String>,
+    Json(asked): Json<Value>,
+) -> Answer {
+    if !s.knows(&headers) {
+        return refused(StatusCode::UNAUTHORIZED);
+    }
+    s.refunds_asked.lock().unwrap().push(asked.clone());
+    let answer = *s.refunds_are.lock().unwrap();
+    if let Ok(status) = answer.parse::<u16>() {
+        return refused(StatusCode::from_u16(status).unwrap());
+    }
+    if answer.is_empty() {
+        return DOWN;
+    }
+    s.has_refunded(&id, asked["amount"].as_i64().unwrap(), answer, 0);
+    let made = s.refunds.lock().unwrap()[&id].last().unwrap().clone();
+    (StatusCode::CREATED, Json(made))
 }

@@ -1,0 +1,40 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE refunds r SET sent_at = now() FROM payment_attempts a\n             WHERE r.id = $1 AND a.id = r.attempt_id\n               AND (r.sent_at IS NULL OR r.sent_at < now() - interval '10 minutes')\n             RETURNING a.id AS attempt_id, a.amount_minor",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "attempt_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "payment_attempts",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "amount_minor",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "payment_attempts",
+            "name": "amount_minor"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "99ab20b83a9c28bdbc10608bc0abb7d4634cd84934b64e88f313c408dc73dd56"
+}

@@ -2319,6 +2319,12 @@ export const en = {
       "There is an open dispute about this payment at the provider, so a part of the money cannot be returned now. Settle the dispute in your account there first.",
     refund_look_there:
       "The payment provider no longer shows this old payment, so we do not know whether the money was returned. Look into your account there. If it was not sent, pay the customer back another way.",
+    refund_not_there:
+      "GoPay refused it: this payment cannot be returned there now. Return the money from your bank.",
+    refund_part_too_early:
+      "GoPay refused it. A card payment can at first be returned only whole; a part works some time later. Try it again in a day or two, or return the whole payment.",
+    refund_sent_just_now:
+      "GoPay was asked a moment ago and has not answered. So that the money does not go out twice, nothing is sent again for 10 minutes. Then try it again.",
     nothing_to_refund: "There is nothing left to refund.",
     goods_not_back: "Receive the goods or record proof of dispatch first.",
     already_received: "These goods have already been received.",

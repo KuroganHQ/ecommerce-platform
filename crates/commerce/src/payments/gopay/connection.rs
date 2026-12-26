@@ -31,14 +31,14 @@ pub(crate) fn is_id(id: &str) -> bool {
     (1..=20).contains(&id.len()) && id.bytes().all(|b| b.is_ascii_digit())
 }
 
-fn path(payment: &str) -> Result<String, Error> {
+pub(super) fn path(payment: &str) -> Result<String, Error> {
     if !is_id(payment) {
         return Err(Error::Internal("stored GoPay payment ID".into()));
     }
     Ok(format!("/payments/{payment}"))
 }
 
-fn no(what: &str, status: u16, answer: &Value) -> Error {
+pub(super) fn no(what: &str, status: u16, answer: &Value) -> Error {
     let word = |field: &str| answer[field].as_str().unwrap_or("-");
     let (message, detail) = (word("message"), word("detail"));
     unavailable(&format!("{what}, HTTP {status}, {message}, {detail}"))
@@ -90,7 +90,7 @@ impl Connection {
         }))
     }
 
-    async fn call(
+    pub(super) async fn call(
         &self,
         method: Method,
         path: &str,
@@ -248,14 +248,17 @@ pub(crate) async fn every_payment_is_final(tx: &mut TenantTx) -> Result<(), Erro
     let open = sqlx::query_scalar!(
         r#"SELECT EXISTS (SELECT 1 FROM payment_attempts
                WHERE method = 'gopay' AND provider_ref IS NOT NULL
-                 AND ask_at IS NOT NULL) AS "open!""#
+                 AND ask_at IS NOT NULL)
+           OR EXISTS (SELECT 1 FROM refunds r JOIN payment_attempts a ON a.id = r.attempt_id
+               WHERE a.method = 'gopay' AND r.status = 'pending'
+                 AND r.created_at > now() - interval '8 days') AS "open!""#
     )
     .fetch_one(&mut **tx)
     .await?;
     if open {
         return Err(Error::Conflict {
             code: "gopay_open_payments",
-            detail: "a GoPay payment is not final yet".into(),
+            detail: "a GoPay payment or refund is not final yet".into(),
         });
     }
     Ok(())

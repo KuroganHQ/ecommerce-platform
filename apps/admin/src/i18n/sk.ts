@@ -2314,6 +2314,12 @@ export const sk: Dictionary = {
       "Pri tejto platbe je u poskytovateľa otvorený spor, takže časť peňazí teraz vrátiť nejde. Najprv vyriešte spor v účte u neho.",
     refund_look_there:
       "Poskytovateľ platby už túto starú platbu neukazuje, a tak nevieme, či peniaze vrátil. Pozrite sa do svojho účtu u neho. Ak neodišli, vráťte ich zákazníkovi iným spôsobom.",
+    refund_not_there:
+      "GoPay to odmietla: túto platbu tam teraz vrátiť nejde. Pošlite peniaze zo svojej banky.",
+    refund_part_too_early:
+      "GoPay to odmietla. Platbu kartou sa dá spočiatku vrátiť len celú, časť až po nejakom čase. Skúste to znova o deň alebo dva, alebo vráťte celú platbu.",
+    refund_sent_just_now:
+      "GoPay sme sa spýtali pred chvíľou a ešte neodpovedala. Aby peniaze neodišli dvakrát, 10 minút nič znova neposielame. Potom to skúste znova.",
     nothing_to_refund: "Už nie je čo vrátiť.",
     goods_not_back: "Najprv prijmite tovar alebo zaznamenajte doklad o odoslaní.",
     already_received: "Tento tovar už bol prijatý.",

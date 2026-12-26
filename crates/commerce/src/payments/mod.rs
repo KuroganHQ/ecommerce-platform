@@ -1626,7 +1626,7 @@ async fn settle_with_provider(
             let mut tx = platform::db::tenant_tx(db, tenant_id).await?;
             return refund_row(&mut tx, refund_id).await;
         }
-        None => connection.refund(&repay).await,
+        None => connection.refund(db, tenant_id, &repay).await,
     };
     let name = provider.name();
     let (status, provider_ref, outcome) = match result {
@@ -1665,6 +1665,13 @@ async fn settle_with_provider(
                 detail: format!("{name} no longer shows whether the refund was made"),
             };
             (RefundStatus::Pending, None, Err(ask))
+        }
+        Ok(Sent::JustAsked) => {
+            let wait = Error::Conflict {
+                code: "refund_sent_just_now",
+                detail: format!("{name} was asked a moment ago and has not answered yet"),
+            };
+            (RefundStatus::Pending, None, Err(wait))
         }
         Err(e) => {
             tracing::warn!(refund = %refund_id, name, error = %e, "refund outcome unknown");

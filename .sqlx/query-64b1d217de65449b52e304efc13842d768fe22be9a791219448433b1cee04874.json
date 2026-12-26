@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT coalesce(asked_since, created_at) AS \"started!\", chosen_at,\n                  final_at IS NOT NULL AS \"final!\"\n           FROM payment_attempts WHERE id = $1 AND ask_at <= now() FOR UPDATE",
+  "query": "SELECT coalesce(asked_since, created_at) AS \"started!\", chosen_at,\n                  final_at IS NOT NULL AND NOT EXISTS (\n                      SELECT 1 FROM refunds r\n                      WHERE r.attempt_id = payment_attempts.id AND r.status = 'pending'\n                  ) AS \"over!\"\n           FROM payment_attempts WHERE id = $1 AND ask_at <= now() FOR UPDATE",
   "describe": {
     "columns": [
       {
@@ -22,7 +22,7 @@
       },
       {
         "ordinal": 2,
-        "name": "final!",
+        "name": "over!",
         "type_info": "Bool",
         "origin": "Expression"
       }
@@ -38,5 +38,5 @@
       null
     ]
   },
-  "hash": "0528e87fecd6d8a949398369d01c4284dc3a0ee34e68c345314490ce58613443"
+  "hash": "64b1d217de65449b52e304efc13842d768fe22be9a791219448433b1cee04874"
 }

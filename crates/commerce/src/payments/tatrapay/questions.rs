@@ -218,7 +218,10 @@ pub async fn ask_now(
     let mut tx = platform::db::tenant_tx(db, tenant).await?;
     let due = sqlx::query!(
         r#"SELECT coalesce(asked_since, created_at) AS "started!", chosen_at,
-                  final_at IS NOT NULL AS "final!"
+                  final_at IS NOT NULL AND NOT EXISTS (
+                      SELECT 1 FROM refunds r
+                      WHERE r.attempt_id = payment_attempts.id AND r.status = 'pending'
+                  ) AS "over!"
            FROM payment_attempts WHERE id = $1 AND ask_at <= now() FOR UPDATE"#,
         attempt_id
     )
@@ -242,7 +245,7 @@ pub async fn ask_now(
         }
         return Ok(());
     }
-    let next = next_question(due.started, due.chosen_at).filter(|_| !due.r#final);
+    let next = next_question(due.started, due.chosen_at).filter(|_| !due.over);
     let next = next.map(|wait| Utc::now() + wait);
     sqlx::query!(
         "UPDATE payment_attempts SET ask_at = $2, asked_at = now() WHERE id = $1",
@@ -264,6 +267,7 @@ pub async fn ask_now(
         tx.commit().await?;
         if let Some(gopay) = gopay {
             look(db, tenant, attempt_id, &gopay).await?;
+            gopay::refunds::catch_up(db, &gopay, tenant, attempt_id).await?;
         }
         return Ok(());
     }

@@ -84,6 +84,8 @@ pub(crate) enum Sent {
     No(&'static str),
     /// Only a look into the provider's own pages tells whether the refund was made.
     LookThere,
+    /// Sent a moment ago without an answer; a repeat could pay twice.
+    JustAsked,
 }
 
 impl MethodKind {
@@ -285,7 +287,7 @@ impl Connection {
         }
     }
 
-    pub async fn refund(&self, r: &Repay) -> Result<Sent, Error> {
+    pub async fn refund(&self, db: &sqlx::PgPool, tenant: Uuid, r: &Repay) -> Result<Sent, Error> {
         match self {
             Self::Stripe(c) => c.refund(&r.payment, r.refund_id, r.amount_minor).await,
             Self::Payu(c) => c.refund(r).await,
@@ -296,7 +298,7 @@ impl Connection {
             Self::Besteron(_) => Ok(Sent::Refused(
                 "refunds through Besteron are made by hand".into(),
             )),
-            Self::Gopay(_) => Ok(Sent::Refused("not possible through GoPay yet".into())),
+            Self::Gopay(c) => c.refund(db, tenant, r).await,
         }
     }
 
@@ -309,8 +311,9 @@ impl Connection {
         let found = match self {
             Self::Stripe(c) => c.find_refund(&r.payment, r.refund_id).await?,
             Self::Payu(c) => c.find_refund(&r.payment, &r.currency, r.refund_id).await?,
-            Self::Tatrapay(_) | Self::Besteron(_) | Self::Gopay(_) => None,
+            Self::Tatrapay(_) | Self::Besteron(_) => None,
             Self::Paypal(c) => return c.find_refund(db, tenant, r).await,
+            Self::Gopay(c) => return c.find_refund(db, tenant, r).await,
         };
         Ok(found.map(Sent::Accepted))
     }

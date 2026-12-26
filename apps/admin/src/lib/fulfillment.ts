@@ -14,6 +14,9 @@ const refundRefusals = [
   "refund_too_late",
   "refund_disputed",
   "refund_look_there",
+  "refund_not_there",
+  "refund_part_too_early",
+  "refund_sent_just_now",
 ] as const;
 
 export const refundRefusalOf = (error: unknown) =>
