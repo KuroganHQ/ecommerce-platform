@@ -571,10 +571,11 @@ async fn ensure_made_from(tx: &mut TenantTx, live: Option<Uuid>, r: &Row) -> Res
         return Ok(());
     }
     let look_changed_since = sqlx::query_scalar!(
-        r#"SELECT EXISTS (SELECT 1 FROM theme_looks
-                          WHERE revision_id = $1 AND created_at > $2) AS "changed!""#,
-        live,
-        r.created_at
+        r#"SELECT r.made_from_look IS DISTINCT FROM
+                      (SELECT max(number) FROM theme_looks WHERE revision_id = r.parent_id)
+                  AS "changed!"
+           FROM theme_revisions r WHERE r.id = $1"#,
+        r.id
     )
     .fetch_one(&mut **tx)
     .await?;

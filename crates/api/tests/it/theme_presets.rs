@@ -638,13 +638,23 @@ async fn a_theme_tried_before_the_live_version_changed_is_prepared_again(db: PgP
 }
 
 #[sqlx::test(migrations = "../../migrations")]
-async fn a_theme_tried_before_a_new_colour_is_prepared_again(db: PgPool) {
+async fn a_theme_tried_while_a_new_colour_was_being_saved_is_prepared_again(db: PgPool) {
     let c = setup(&db, "preset-new-colour", &source()).await;
     change_look(&c, "colors", "buy", "#1f5140").await;
+    let mut saving = tenant_tx(&c.runtime, c.shop.tenant).await.unwrap();
+    sqlx::query(
+        r##"INSERT INTO theme_looks (tenant_id, number, revision_id, tokens, created_by)
+            SELECT tenant_id, number + 1, revision_id,
+                   jsonb_set(tokens, '{colors,buy}', '"#7a1f1f"'), created_by
+            FROM theme_looks ORDER BY number DESC LIMIT 1"##,
+    )
+    .execute(&mut *saving)
+    .await
+    .unwrap();
     let tried = ok(&c, Call::post(SWITCH, json!({ "preset": "quiet" }))).await;
     let tried = tried["id"].as_str().unwrap();
+    saving.commit().await.unwrap();
     build(&c, tried, "a0000000000000000000000000000001").await;
-    change_look(&c, "colors", "buy", "#7a1f1f").await;
 
     let uri = format!("/admin/v1/themes/revisions/{tried}/publish");
     let (status, body) = as_user(&c, "boss", Call::post(&uri, json!({}))).await;

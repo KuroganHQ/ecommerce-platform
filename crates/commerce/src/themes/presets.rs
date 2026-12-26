@@ -152,6 +152,12 @@ pub async fn switch_preset(
             .into(),
     };
     let live = active_id(tx).await?.ok_or_else(no_presets)?;
+    let made_from_look = sqlx::query_scalar!(
+        "SELECT max(number) FROM theme_looks WHERE revision_id = $1",
+        live
+    )
+    .fetch_one(&mut **tx)
+    .await?;
     let mut source = revision_source(tx, storage, live).await?;
     let presets = Presets::of(&source).ok_or_else(no_presets)?;
     let target = presets.get(key).ok_or(Error::NotFound)?;
@@ -177,10 +183,11 @@ pub async fn switch_preset(
     )
     .await?;
     sqlx::query!(
-        "UPDATE theme_revisions SET left_out = $2, preset = $3 WHERE id = $1",
+        "UPDATE theme_revisions SET left_out = $2, preset = $3, made_from_look = $4 WHERE id = $1",
         revision.id,
         json!(left_out),
-        key
+        key,
+        made_from_look
     )
     .execute(&mut **tx)
     .await?;
