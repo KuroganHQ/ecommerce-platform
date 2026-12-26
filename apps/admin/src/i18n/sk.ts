@@ -1503,7 +1503,6 @@ export const sk: Dictionary = {
     rounding: "Zaokrúhlenie",
   },
   app: {
-    viewShop: "Zobraziť obchod",
     waiting: "Čaká na vás: {{count}}",
     name: "Administrácia obchodu",
     skip: "Prejsť na obsah",

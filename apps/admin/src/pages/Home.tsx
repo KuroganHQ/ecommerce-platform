@@ -111,7 +111,6 @@ function Today() {
   );
 }
 
-/** The yellow frame says that something waits; without work it is a plain card. */
 function Todo(props: { waits: boolean; children: JSX.Element }) {
   return (
     <section
@@ -234,7 +233,10 @@ function Sales(props: {
         labelledBy="last-30-days"
         title={t("dashboard.last30")}
         actions={
-          <A href="/analytics" class={`text-sm font-semibold ${linkClass}`}>
+          <A
+            href="/analytics"
+            class={`text-sm font-semibold max-md:-my-2.75 max-md:py-2.75 ${linkClass}`}
+          >
             {t("home.fullReport")}
           </A>
         }
@@ -293,7 +295,7 @@ function Sales(props: {
 
 function BestSeller(props: { product: Report["top_products"][number] }) {
   return (
-    <li class="flex min-h-row items-center justify-between gap-4 px-4 py-2.5 text-sm sm:px-5">
+    <li class="relative flex min-h-row items-center justify-between gap-4 has-[a:hover]:bg-subtle px-4 py-2.5 text-sm sm:px-5">
       <span class="flex min-w-0 flex-col">
         <Show
           when={props.product.product_id}
@@ -302,7 +304,7 @@ function BestSeller(props: { product: Report["top_products"][number] }) {
           {(id) => (
             <A
               href={`/products/${id()}`}
-              class="font-semibold wrap-anywhere text-heading hover:text-accent-700 hover:underline"
+              class="font-semibold wrap-anywhere text-heading after:absolute after:inset-0 hover:text-accent-700 hover:underline"
             >
               {props.product.name}
             </A>
@@ -374,7 +376,9 @@ function Stat(props: { label: string; value: string; change?: number | null }) {
   return (
     <div class="flex min-h-13 flex-col gap-0.5">
       <dt class="text-sm text-muted-foreground">{props.label}</dt>
-      <dd class="text-xl font-bold tracking-tight whitespace-nowrap text-heading">{props.value}</dd>
+      <dd class="text-[1.6875rem] leading-8.5 font-bold tracking-tight whitespace-nowrap text-heading">
+        {props.value}
+      </dd>
       <Show when={change()}>
         {(by) => <dd class={`figures text-xs ${by().class}`}>{by().text}</dd>}
       </Show>

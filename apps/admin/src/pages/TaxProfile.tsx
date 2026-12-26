@@ -202,7 +202,7 @@ export default function TaxProfile() {
                   />
                 </Show>
               </div>
-              {/* Two exclusive options: Pajamas radio group, not a select. */}
+              {/* Two exclusive options: radios, not a select. */}
               <fieldset class="flex flex-col gap-2">
                 <legend class={`${labelClass} mb-2`}>{t("taxProfile.distanceMode")}</legend>
                 <For each={DISTANCE_MODES}>

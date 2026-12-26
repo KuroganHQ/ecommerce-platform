@@ -3,7 +3,6 @@
 
 @source "../../../packages/ui/src";
 
-/* What the phone's bottom bar covers: the page, sticky save bars and toasts stay above it. */
 :root {
   --bottom-bar: 0px;
 }

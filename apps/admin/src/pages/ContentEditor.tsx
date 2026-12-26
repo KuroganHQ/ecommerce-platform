@@ -335,7 +335,10 @@ export function PageEditor(props: { id: string | undefined; blog: boolean; besid
                     when={translation(l).title.trim() || translation(l).blocks?.length}
                     fallback={<span class="ml-1 text-xs">{t("content.noText")}</span>}
                   >
-                    <span class="ml-1 text-success-700" aria-hidden="true">
+                    <span
+                      class="ml-1 text-success-700 group-data-[selected]:text-current"
+                      aria-hidden="true"
+                    >
                       •
                     </span>
                   </Show>

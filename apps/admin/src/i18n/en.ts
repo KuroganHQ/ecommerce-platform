@@ -1505,7 +1505,6 @@ export const en = {
     rounding: "Rounding",
   },
   app: {
-    viewShop: "View shop",
     waiting: "Waiting for you: {{count}}",
     name: "Commerce admin",
     skip: "Skip to content",

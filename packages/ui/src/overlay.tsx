@@ -156,6 +156,7 @@ export interface DrawerProps {
   closeLabel: string;
   side?: "left" | "right";
   children: JSX.Element;
+  returnFocus?: ReturnFocus;
 }
 
 /** A modal side panel for secondary content or small-screen navigation. */
@@ -165,10 +166,17 @@ export function Drawer(props: DrawerProps) {
       <KDialog.Portal>
         <KDialog.Overlay class="fixed inset-0 z-40 bg-overlay" />
         <KDialog.Content
+          onCloseAutoFocus={focusOnClose(props.returnFocus)}
           class="fixed inset-y-0 z-50 flex w-80 max-w-[calc(100vw-3rem)] flex-col bg-ground shadow-overlay outline-none"
           classList={{ "left-0": props.side !== "right", "right-0": props.side === "right" }}
         >
-          <div class="flex items-center justify-between gap-2 px-3 pt-3">
+          <div
+            class="flex items-center justify-between gap-2"
+            classList={{
+              "px-3 pt-3": !props.hideTitle,
+              "absolute top-3 right-3 z-10": props.hideTitle,
+            }}
+          >
             <KDialog.Title
               class={props.hideTitle ? "sr-only" : "text-base font-semibold text-heading"}
             >

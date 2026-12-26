@@ -62,7 +62,6 @@ export function todoRows(todo: Schemas["Todo"], access: Access, now = new Date()
 
 const total = (rows: readonly TodoRow[]) => rows.reduce((sum, row) => sum + row.count, 0);
 
-/** What waits behind each menu entry: a section counts everything inside it. */
 export function waitingCounts(rows: readonly TodoRow[]) {
   return {
     page: (href: string) => total(rows.filter((row) => pathOf(row) === href)),

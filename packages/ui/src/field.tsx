@@ -164,6 +164,8 @@ export function SelectField(props: SelectFieldProps) {
   );
 }
 
+const oneLineTarget = "max-md:py-2.75";
+
 export interface CheckboxProps {
   label: JSX.Element;
   checked: boolean;
@@ -176,7 +178,7 @@ export interface CheckboxProps {
 export function Checkbox(props: CheckboxProps) {
   return (
     <KCheckbox
-      class={`relative flex items-start gap-2.5 max-md:py-2.75 ${props.class ?? ""}`}
+      class={`relative flex items-start gap-2.5 ${props.description ? "" : oneLineTarget} ${props.class ?? ""}`}
       checked={props.checked}
       onChange={props.onChange}
       disabled={props.disabled}
@@ -282,7 +284,7 @@ export function Radio(
   const [local, rest] = splitProps(props, ["label", "description", "class"]);
   return (
     <label
-      class={`flex items-start gap-2.5 text-sm text-foreground max-md:py-2.75 ${local.class ?? ""}`}
+      class={`flex items-start gap-2.5 text-sm text-foreground ${local.description ? "" : oneLineTarget} ${local.class ?? ""}`}
     >
       <input type="radio" {...rest} class={`mt-0.5 ${radioClass}`} />
       <span class="flex flex-col">
@@ -309,7 +311,7 @@ export interface ToggleProps {
 export function Toggle(props: ToggleProps) {
   return (
     <KSwitch
-      class={`flex items-start gap-3 max-md:py-2.5 ${props.class ?? ""}`}
+      class={`flex items-start gap-3 ${props.description ? "" : "max-md:py-2.5"} ${props.class ?? ""}`}
       checked={props.checked}
       onChange={props.onChange}
       disabled={props.disabled}

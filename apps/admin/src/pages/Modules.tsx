@@ -130,7 +130,7 @@ function Row(props: {
   children?: JSX.Element;
 }) {
   return (
-    <li ref={props.ref} class="flex flex-col gap-1 px-4 py-3">
+    <li ref={props.ref} class="flex flex-col gap-1 px-4 sm:px-5 py-3">
       <div class="flex min-h-control flex-wrap items-center justify-between gap-x-3 gap-y-2">
         <div class="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
           <h3 id={`module-${props.module.key}`} class="text-sm font-semibold text-heading">

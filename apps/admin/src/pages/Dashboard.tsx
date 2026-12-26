@@ -172,7 +172,7 @@ function Filters(props: {
     <fieldset class="mb-4 flex min-w-0 flex-wrap items-start gap-x-3 gap-y-2">
       <legend class="sr-only">{t("dashboard.filters")}</legend>
       <SelectField
-        class="w-44"
+        class="w-52"
         label={t("dashboard.period")}
         value={props.range.preset === null ? "custom" : String(props.range.preset)}
         options={[
@@ -714,7 +714,7 @@ function VitalsList(props: { rows: readonly Schemas["VitalP75"][] }) {
     <ul class="divide-y divide-border">
       <For each={pages()}>
         {(template) => (
-          <li class="grid gap-x-4 gap-y-2 px-4 py-3 text-sm @2xl:grid-cols-4">
+          <li class="grid gap-x-4 gap-y-2 px-4 sm:px-5 py-3 text-sm @2xl:grid-cols-4">
             <h3 class="font-semibold text-heading">{templateLabel(template, t)}</h3>
             <For each={METRICS}>
               {(metric) => (

@@ -46,7 +46,6 @@ const itemClass =
   "flex w-full items-center gap-3 rounded-md px-3 font-medium text-neutral-700 hover:bg-muted hover:text-heading";
 const activeClass = "bg-nav-current font-semibold text-heading shadow-raised hover:bg-nav-current";
 
-/** Work that waits, read once for the whole menu. Nothing while it loads or when it fails. */
 function useWaiting() {
   const { access } = useMembership();
   const location = useLocation();
@@ -67,9 +66,10 @@ type Waiting = ReturnType<ReturnType<typeof useWaiting>>;
 function WaitingCount(props: { id: string; count: number; class: string }) {
   return (
     <span
+      aria-hidden="true"
       class={`figures pointer-events-none absolute min-w-5.5 rounded-full bg-turn px-1.5 text-center text-xs font-bold text-turn-foreground ${props.class}`}
     >
-      <span aria-hidden="true">{props.count}</span>
+      {props.count}
       <span id={props.id} class="sr-only">
         {t("app.waiting", { count: String(props.count) })}
       </span>
@@ -219,10 +219,14 @@ const barSections: Record<string, TextKey | undefined> = {
   store: "nav.design",
 };
 const barItemClass =
-  "relative flex min-h-12 min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-md px-0.5 text-[0.75rem] leading-4 font-semibold";
+  "relative flex min-h-12 min-w-0 flex-auto flex-col items-center justify-center gap-0.5 rounded-md px-0.5 text-[0.75rem] leading-4 font-semibold";
 
-/** The phone's bottom bar: the four places opened most, and the whole menu behind "More". */
-function PhoneBar(props: { waiting: Waiting; menuOpen: boolean; onMenu: () => void }) {
+function PhoneBar(props: {
+  waiting: Waiting;
+  menuOpen: boolean;
+  menuRef: (el: HTMLButtonElement) => void;
+  onMenu: () => void;
+}) {
   const { access } = useMembership();
   const location = useLocation();
   const barId = createUniqueId();
@@ -268,6 +272,7 @@ function PhoneBar(props: { waiting: Waiting; menuOpen: boolean; onMenu: () => vo
         )}
       </For>
       <button
+        ref={props.menuRef}
         type="button"
         class={`${barItemClass} text-muted-foreground`}
         aria-haspopup="dialog"
@@ -288,6 +293,7 @@ export function Shell(props: { children: JSX.Element }) {
   const [drawerOpen, setDrawerOpen] = createSignal(false);
   const [searchOpen, setSearchOpen] = createSignal(false);
   let searchButton: HTMLButtonElement | undefined;
+  let menuButton: HTMLButtonElement | undefined;
   const [sidebarOpen, setSidebarOpen] = createSignal(
     localStorage.getItem(SIDEBAR_KEY) !== "hidden",
   );
@@ -357,7 +363,10 @@ export function Shell(props: { children: JSX.Element }) {
                 );
                 const shopClass = "flex w-full min-w-0 items-center gap-2.5 rounded-md p-2";
                 const sidebar = (docked: boolean) => (
-                  <div class="flex h-full flex-col gap-3 px-3 py-3">
+                  <div
+                    class="flex h-full flex-col gap-3 px-3 py-3"
+                    classList={{ "[&>:first-child]:w-[calc(100%-3rem)]": !docked }}
+                  >
                     <Show
                       when={data().memberships.length > 1}
                       fallback={
@@ -405,16 +414,14 @@ export function Shell(props: { children: JSX.Element }) {
                 );
                 const crumbs = (): BreadcrumbItem[] => {
                   const { area, section, page } = locate(location.pathname);
+                  if (page?.href !== location.pathname) return [];
                   const items: BreadcrumbItem[] = [];
-                  const link = (label: TextKey, href: string) =>
-                    items.push({
-                      label: t(label),
-                      href: location.pathname === href ? undefined : href,
-                    });
-                  if (area === "settings") link("nav.settings", settingsOverview.href);
-                  if (section && section.label !== page?.label)
+                  if (page === settingsOverview) return [];
+                  if (area === "settings")
+                    items.push({ label: t("nav.settings"), href: settingsOverview.href });
+                  if (section && section.label !== page.label)
                     items.push({ label: t(section.label) });
-                  if (page && page !== settingsOverview) link(page.label, page.href);
+                  items.push({ label: t(page.label) });
                   return items;
                 };
                 return (
@@ -436,6 +443,7 @@ export function Shell(props: { children: JSX.Element }) {
                       title={t("app.menu")}
                       hideTitle
                       closeLabel={t("common.close")}
+                      returnFocus={() => menuButton}
                     >
                       {sidebar(false)}
                     </Drawer>
@@ -474,7 +482,7 @@ export function Shell(props: { children: JSX.Element }) {
                               class={buttonClass({}, "@max-4xl:w-control @max-4xl:px-0")}
                             >
                               <Icon name="external-link" />
-                              <span class="@max-4xl:sr-only">{t("app.viewShop")}</span>
+                              <span class="@max-4xl:sr-only">{t("themes.viewShop")}</span>
                             </a>
                           )}
                         </Show>
@@ -549,6 +557,9 @@ export function Shell(props: { children: JSX.Element }) {
                     <PhoneBar
                       waiting={waiting()}
                       menuOpen={drawerOpen()}
+                      menuRef={(el) => {
+                        menuButton = el;
+                      }}
                       onMenu={() => setDrawerOpen(true)}
                     />
                     <AssistantPanel />

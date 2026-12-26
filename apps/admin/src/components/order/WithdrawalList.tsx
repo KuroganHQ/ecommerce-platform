@@ -93,7 +93,7 @@ function Row(props: { withdrawal: Withdrawal; order?: Schemas["OrderView"] }) {
       ? props.withdrawal.rest
       : undefined;
   return (
-    <article class="grid gap-3 px-4 py-3 text-sm @3xl:grid-cols-[minmax(0,1fr)_12rem_16rem] @3xl:grid-rows-[auto_1fr] @3xl:gap-x-6">
+    <article class="grid gap-3 px-4 sm:px-5 py-3 text-sm @3xl:grid-cols-[minmax(0,1fr)_12rem_16rem] @3xl:grid-rows-[auto_1fr] @3xl:gap-x-6">
       <div class="min-w-0">
         <p>
           <Show when={!props.order}>

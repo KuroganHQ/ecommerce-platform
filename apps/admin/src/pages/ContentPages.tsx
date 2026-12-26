@@ -96,7 +96,7 @@ export default function ContentPages() {
               }
             >
               <Card padding="none">
-                <p class="border-b border-border bg-subtle px-3 py-2 text-sm text-muted-foreground">
+                <p class="border-b border-border bg-subtle px-4 sm:px-5 py-2 text-sm text-muted-foreground">
                   {plural(blog() ? "content.postCount" : "content.pageCount", rows().length)}
                 </p>
                 <table class={tableClass} aria-label={t(blog() ? "content.blog" : "content.pages")}>

@@ -74,7 +74,6 @@ export function useMarkets() {
   }));
 }
 
-/** What waits for staff. The menu and Home read one cache; Home asks again each time it opens. */
 export function useTodo(options: { refetchOnMount?: "always" } = {}) {
   return createQuery(() => ({
     ...options,

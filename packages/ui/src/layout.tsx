@@ -143,7 +143,7 @@ export function Breadcrumb(props: { label: string; items: readonly BreadcrumbIte
                 >
                   <a
                     href={item.href}
-                    class="truncate rounded-sm text-muted-foreground hover:text-heading hover:underline"
+                    class="truncate rounded-sm text-muted-foreground hover:text-heading hover:underline max-md:-my-3.25 max-md:py-3.25"
                   >
                     {item.label}
                   </a>

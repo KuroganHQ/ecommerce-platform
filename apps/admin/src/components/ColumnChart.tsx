@@ -8,17 +8,11 @@ const day = (iso: string) =>
     new Date(`${iso}T00:00:00Z`),
   );
 
-/**
- * One series of daily columns (single hue, today darker, one axis). The chart is an image with a
- * text summary; the exact values are in the table under it.
- * ponytail: one column per day; bucket by week if ranges near 366 days need to be readable.
- */
 export function ColumnChart(props: {
   title: string;
   days: readonly DayValue[];
   value: (d: DayValue) => number;
   format: (n: number) => string;
-  /** Leave out the table of values, when the page links to one. */
   withoutTable?: boolean;
 }) {
   const today = presetRange(1).to;

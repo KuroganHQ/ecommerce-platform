@@ -469,7 +469,7 @@ function Prices(props: { list: Schemas["PriceList"]; sheet: Sheet }) {
             >
               <p
                 role="status"
-                class="border-b border-border bg-subtle px-3 py-2 text-sm text-muted-foreground"
+                class="border-b border-border bg-subtle px-4 sm:px-5 py-2 text-sm text-muted-foreground"
               >
                 {plural("priceLists.products", data.pages[0]?.total ?? 0)}
               </p>

@@ -91,7 +91,7 @@ const groupOf = (order: Schemas["AdminOrderSummary"]): (typeof groups)[number] =
 };
 
 const rowClass =
-  "grid gap-3 px-4 py-3 text-sm @4xl:grid-cols-[minmax(0,1fr)_10rem_21rem] @4xl:items-start @4xl:gap-6";
+  "grid gap-3 px-4 sm:px-5 py-3 text-sm @4xl:grid-cols-[minmax(0,1fr)_10rem_21rem] @4xl:items-start @4xl:gap-6";
 const amountClass = "figures text-base font-semibold text-heading @4xl:text-right";
 
 /**

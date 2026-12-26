@@ -150,7 +150,7 @@ export default function ContentLegal() {
               <ul class="divide-y divide-border">
                 <For each={data.checks}>
                   {(check) => (
-                    <li class="px-4 py-3">
+                    <li class="px-4 sm:px-5 py-3">
                       <div class="flex flex-wrap items-center gap-2">
                         <h3 class="text-sm font-semibold text-heading">
                           {t(`content.${check.code}`)}

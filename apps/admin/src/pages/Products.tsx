@@ -204,7 +204,7 @@ export default function Products() {
           </A>
         }
       />
-      {/* Filter bar (Pajamas list page): search grows, selects keep their size. */}
+      {/* Filter bar: search grows, selects keep their size. */}
       <div class="mb-4 flex flex-wrap items-center gap-2">
         <SearchBox
           class="min-w-60 flex-1 basis-full @2xl:basis-0"
@@ -315,7 +315,7 @@ export default function Products() {
                 </Show>
               }
             >
-              <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-b border-border bg-subtle px-3 py-2.5">
+              <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-b border-border bg-subtle px-4 sm:px-5 py-2.5">
                 <Checkbox
                   label={
                     products.hasNextPage

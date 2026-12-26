@@ -174,7 +174,7 @@ export default function CheckoutOrigins() {
                 <ul class="divide-y divide-border">
                   <For each={data.items}>
                     {(o) => (
-                      <li class="flex flex-col gap-3 px-4 py-4">
+                      <li class="flex flex-col gap-3 px-4 sm:px-5 py-4">
                         <h2 class="text-base font-semibold wrap-anywhere text-heading">
                           {shopHost(o)}
                         </h2>

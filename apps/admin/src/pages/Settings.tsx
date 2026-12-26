@@ -37,7 +37,10 @@ export default function Settings() {
                 <For each={topic.pages}>
                   {(page) => (
                     <li>
-                      <A href={page.href} class={`inline-block py-1 ${linkClass}`}>
+                      <A
+                        href={page.href}
+                        class={`inline-flex items-center py-1 max-md:min-h-control ${linkClass}`}
+                      >
                         {t(page.label)}
                       </A>
                       <Show when={page.hint}>
@@ -48,7 +51,10 @@ export default function Settings() {
                 </For>
                 <Show when={topic.id === "team"}>
                   <li>
-                    <A href={accountSecurity.href} class={`inline-block py-1 ${linkClass}`}>
+                    <A
+                      href={accountSecurity.href}
+                      class={`inline-flex items-center py-1 max-md:min-h-control ${linkClass}`}
+                    >
                       {t(accountSecurity.label)}
                     </A>
                   </li>

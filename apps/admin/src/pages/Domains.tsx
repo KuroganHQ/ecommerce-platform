@@ -246,7 +246,7 @@ export default function Domains() {
   const Row = (props: { host: string }) => (
     <Show when={domain(props.host)}>
       {(d) => (
-        <li class="flex flex-col gap-3 px-4 py-4">
+        <li class="flex flex-col gap-3 px-4 sm:px-5 py-4">
           <div class="flex items-start gap-2">
             <div class="flex min-w-0 flex-1 flex-wrap items-center gap-2">
               <h3
@@ -346,7 +346,7 @@ export default function Domains() {
               <Card padding="none" title={markets.data?.items.find((m) => m.id === id)?.name}>
                 <Show
                   when={hosts(id).length > 0}
-                  fallback={<p class="px-4 py-4 text-sm">{t("domains.none")}</p>}
+                  fallback={<p class="px-4 sm:px-5 py-4 text-sm">{t("domains.none")}</p>}
                 >
                   <ul class="divide-y divide-border">
                     <For each={hosts(id)}>{(host) => <Row host={host} />}</For>

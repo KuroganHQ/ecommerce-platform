@@ -156,7 +156,6 @@ export function salesMeasures(now: readonly Sales[], before: readonly Sales[]) {
   });
 }
 
-/** The currency to show first: amounts in different currencies cannot be compared, orders can. */
 export const mainCurrency = (sales: readonly Sales[]): string | undefined =>
   [...sales].sort((a, b) => b.orders - a.orders)[0]?.currency;
 
