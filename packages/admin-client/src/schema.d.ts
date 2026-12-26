@@ -3900,6 +3900,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/v1/themes/ai-wishes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Whether a wish is a colour, a font, corners or a given text of the home page, which need no AI
+         *     edit of the theme (Admin). A small model sorts it, which counts towards the monthly allowance.
+         *     It changes nothing: publish the answer with `POST /themes/look` and `PUT /home/draft`.
+         */
+        post: operations["ask_for_change"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/admin/v1/themes/look": {
         parameters: {
             query?: never;
@@ -6736,6 +6757,10 @@ export interface components {
             prompt: string;
             test_goal?: components["schemas"]["AiThemeTestGoal"] | null;
         };
+        AiThemeNewWish: {
+            /** @description What the merchant wants changed (1–4000 characters). It is not stored. */
+            wish: string;
+        };
         /** @description A picture uploaded for an AI theme request. */
         AiThemePicture: {
             /** Format: uuid */
@@ -6837,7 +6862,7 @@ export interface components {
             path?: string | null;
             /**
              * @description `list_files`, `read_file`, `write_file`, `replace_in_file`, `delete_file`, `quick_check`,
-             *     `run_checks`, or `full_check` (started by the platform).
+             *     `run_checks`, `see_pages`, `page_data`, or `full_check` (started by the platform).
              */
             tool: string;
         };
@@ -6846,6 +6871,26 @@ export interface components {
          * @enum {string}
          */
         AiThemeTestGoal: "add_to_cart" | "reach_checkout" | "find_products" | "other";
+        AiThemeWishAnswer: {
+            /** @enum {string} */
+            answer: "changes";
+            texts: components["schemas"]["HomeText"][];
+            /**
+             * @description Only the values that change, in the groups `colors`, `fonts` and `radius`. They can
+             *     still make a pair of colours too hard to read, which publishing refuses.
+             */
+            tokens: {
+                [key: string]: {
+                    [key: string]: string;
+                };
+            };
+        } | {
+            /** @enum {string} */
+            answer: "no_change";
+        } | {
+            /** @enum {string} */
+            answer: "needs_edit";
+        };
         Alternate: {
             href: string;
             /** @description hreflang value (`cs-CZ`, `x-default`). */
@@ -9415,6 +9460,16 @@ export interface components {
             /** @description Unique on the page; stays the same when the section moves. */
             id: string;
         };
+        /** @description A text for one place of the home page in one language. */
+        HomeText: {
+            locale: string;
+            part: components["schemas"]["HomeTextPart"];
+            /** @description The id of the section. */
+            section: string;
+            text: string;
+        };
+        /** @enum {string} */
+        HomeTextPart: "heading" | "text" | "button";
         /** @description A published version; the newest is live. */
         HomeVersion: {
             /** @description Absent for the page before its first change and for people who left the team. */
@@ -24752,6 +24807,66 @@ export interface operations {
             };
             /** @description invalid_transition */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    ask_for_change: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The tenant to act in; the caller must be a member. */
+                "X-Tenant-Id": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AiThemeNewWish"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AiThemeWishAnswer"];
+                };
+            };
+            /** @description ai_quota_exceeded */
+            402: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description invalid_body | invalid_prompt */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -309,14 +309,51 @@ pub struct LookEditor {
     pub theme_test: Option<ThemeTest>,
 }
 
-struct Live {
+pub(super) struct Live {
     revision: Uuid,
     stored: Stored,
     look: Value,
 }
 
 impl Live {
-    fn fonts(&self) -> Vec<String> {
+    pub(super) fn look(&self) -> &Value {
+        &self.look
+    }
+
+    pub(super) fn artifact(&self) -> Option<&str> {
+        self.stored.artifact.as_deref()
+    }
+
+    pub(super) fn changed(&self, wanted: &Value) -> Result<Value, Error> {
+        let known = GROUPS.iter().all(|group| {
+            let keys = wanted[*group].as_object().into_iter().flatten();
+            keys.map(|(key, _)| &self.look[*group][key.as_str()])
+                .all(Value::is_string)
+        });
+        if !known {
+            return Err(invalid("invalid_look", "the look has no such value"));
+        }
+        Ok(self.differing(&allowed(self, &fit(&self.look, wanted))?))
+    }
+
+    fn differing(&self, tokens: &Value) -> Value {
+        let mut changed = Map::new();
+        for group in GROUPS {
+            let values: Map<String, Value> = tokens[group]
+                .as_object()
+                .into_iter()
+                .flatten()
+                .filter(|(key, value)| self.look[group][key.as_str()] != **value)
+                .map(|(key, value)| (key.clone(), value.clone()))
+                .collect();
+            if !values.is_empty() {
+                changed.insert(group.to_owned(), Value::Object(values));
+            }
+        }
+        Value::Object(changed)
+    }
+
+    pub(super) fn fonts(&self) -> Vec<String> {
         let mut fonts: Vec<String> = Vec::new();
         let built = [self.stored.file.as_ref(), Some(&self.look)];
         let in_use = built
@@ -348,9 +385,13 @@ async fn live(tx: &mut TenantTx, revision: Option<Uuid>) -> Result<Live, Error> 
     })
 }
 
-pub async fn look_editor(tx: &mut TenantTx) -> Result<LookEditor, Error> {
+pub(super) async fn live_look(tx: &mut TenantTx) -> Result<Live, Error> {
     let revision = super::active_id(tx).await?;
-    let live = live(tx, revision).await?;
+    live(tx, revision).await
+}
+
+pub async fn look_editor(tx: &mut TenantTx) -> Result<LookEditor, Error> {
+    let live = live_look(tx).await?;
     Ok(LookEditor {
         fonts: live.fonts(),
         revision_id: live.revision,
@@ -371,8 +412,7 @@ pub struct LookUsage {
 }
 
 pub async fn live_artifact_and_look(tx: &mut TenantTx) -> Result<(Option<String>, Value), Error> {
-    let revision = super::active_id(tx).await?;
-    let live = live(tx, revision).await?;
+    let live = live_look(tx).await?;
     Ok((live.stored.artifact, live.look))
 }
 
@@ -435,7 +475,7 @@ pub struct NewLook {
     pub tokens: Value,
 }
 
-fn check(live: &Live, input: &Value) -> Result<Value, Error> {
+fn allowed(live: &Live, input: &Value) -> Result<Value, Error> {
     let fonts = live.fonts();
     let live = &live.look;
     let bad = |detail: String| invalid("invalid_look", detail);
@@ -472,9 +512,14 @@ fn check(live: &Live, input: &Value) -> Result<Value, Error> {
             return Err(bad(format!("fonts.{key}: choose one of the listed fonts")));
         }
     }
+    Ok(tokens)
+}
+
+fn check(live: &Live, input: &Value) -> Result<Value, Error> {
+    let tokens = allowed(live, input)?;
     let changed = |key: &str| {
         let key = if key == BUY_LABEL { "buy" } else { key };
-        tokens["colors"][key] != live["colors"][key]
+        tokens["colors"][key] != live.look["colors"][key]
     };
     let refused: Vec<String> = unreadable(&tokens)
         .into_iter()
@@ -553,29 +598,16 @@ pub async fn publish_look(tx: &mut TenantTx, actor: &str, input: &NewLook) -> Re
 }
 
 pub(crate) async fn changed_values(tx: &mut TenantTx, input: &NewLook) -> Result<Value, Error> {
-    let revision = super::active_id(tx).await?;
-    let live = live(tx, revision).await?;
+    let live = live_look(tx).await?;
     let tokens = check_input(&live, input)?;
-    let mut changed = Map::new();
-    for group in GROUPS {
-        let values: Map<String, Value> = tokens[group]
-            .as_object()
-            .into_iter()
-            .flatten()
-            .filter(|(key, value)| live.look[group][key.as_str()] != **value)
-            .map(|(key, value)| (key.clone(), value.clone()))
-            .collect();
-        if !values.is_empty() {
-            changed.insert(group.to_owned(), Value::Object(values));
-        }
-    }
-    if changed.is_empty() {
+    let changed = live.differing(&tokens);
+    if changed == json!({}) {
         return Err(Error::Conflict {
             code: "nothing_to_test",
             detail: "the look is the live one; change a value to test it".into(),
         });
     }
-    Ok(Value::Object(changed))
+    Ok(changed)
 }
 
 pub(crate) async fn live_with(

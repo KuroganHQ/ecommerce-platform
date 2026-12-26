@@ -17942,6 +17942,91 @@
         ]
       }
     },
+    "/admin/v1/themes/ai-wishes": {
+      "post": {
+        "tags": [
+          "themes"
+        ],
+        "summary": "Whether a wish is a colour, a font, corners or a given text of the home page, which need no AI\nedit of the theme (Admin). A small model sorts it, which counts towards the monthly allowance.\nIt changes nothing: publish the answer with `POST /themes/look` and `PUT /home/draft`.",
+        "operationId": "ask_for_change",
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "The tenant to act in; the caller must be a member.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AiThemeNewWish"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiThemeWishAnswer"
+                }
+              }
+            }
+          },
+          "402": {
+            "description": "ai_quota_exceeded",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "invalid_body | invalid_prompt",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "staff_jwt": []
+          }
+        ]
+      }
+    },
     "/admin/v1/themes/look": {
       "get": {
         "tags": [
@@ -30696,6 +30781,19 @@
         },
         "additionalProperties": false
       },
+      "AiThemeNewWish": {
+        "type": "object",
+        "required": [
+          "wish"
+        ],
+        "properties": {
+          "wish": {
+            "type": "string",
+            "description": "What the merchant wants changed (1–4000 characters). It is not stored."
+          }
+        },
+        "additionalProperties": false
+      },
       "AiThemePicture": {
         "type": "object",
         "description": "A picture uploaded for an AI theme request.",
@@ -30976,7 +31074,7 @@
           },
           "tool": {
             "type": "string",
-            "description": "`list_files`, `read_file`, `write_file`, `replace_in_file`, `delete_file`, `quick_check`,\n`run_checks`, or `full_check` (started by the platform)."
+            "description": "`list_files`, `read_file`, `write_file`, `replace_in_file`, `delete_file`, `quick_check`,\n`run_checks`, `see_pages`, `page_data`, or `full_check` (started by the platform)."
           }
         }
       },
@@ -30988,6 +31086,79 @@
           "reach_checkout",
           "find_products",
           "other"
+        ]
+      },
+      "AiThemeWishAnswer": {
+        "oneOf": [
+          {
+            "type": "object",
+            "description": "The look and home page forms can do it. Nothing is changed yet.",
+            "required": [
+              "tokens",
+              "texts",
+              "answer"
+            ],
+            "properties": {
+              "answer": {
+                "type": "string",
+                "enum": [
+                  "changes"
+                ]
+              },
+              "texts": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/HomeText"
+                }
+              },
+              "tokens": {
+                "type": "object",
+                "description": "Only the values that change, in the groups `colors`, `fonts` and `radius`. They can\nstill make a pair of colours too hard to read, which publishing refuses.",
+                "additionalProperties": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "propertyNames": {
+                    "type": "string"
+                  }
+                },
+                "propertyNames": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "The shop looks like that already.",
+            "required": [
+              "answer"
+            ],
+            "properties": {
+              "answer": {
+                "type": "string",
+                "enum": [
+                  "no_change"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "Only an AI edit of the theme can do it, or the wish is not clear enough.",
+            "required": [
+              "answer"
+            ],
+            "properties": {
+              "answer": {
+                "type": "string",
+                "enum": [
+                  "needs_edit"
+                ]
+              }
+            }
+          }
         ]
       },
       "Alternate": {
@@ -39501,6 +39672,39 @@
           }
         ],
         "description": "One section of the home page, ready to render. Sections without content are left out."
+      },
+      "HomeText": {
+        "type": "object",
+        "description": "A text for one place of the home page in one language.",
+        "required": [
+          "section",
+          "part",
+          "locale",
+          "text"
+        ],
+        "properties": {
+          "locale": {
+            "type": "string"
+          },
+          "part": {
+            "$ref": "#/components/schemas/HomeTextPart"
+          },
+          "section": {
+            "type": "string",
+            "description": "The id of the section."
+          },
+          "text": {
+            "type": "string"
+          }
+        }
+      },
+      "HomeTextPart": {
+        "type": "string",
+        "enum": [
+          "heading",
+          "text",
+          "button"
+        ]
       },
       "HomeVersion": {
         "type": "object",

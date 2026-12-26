@@ -62,8 +62,7 @@ pub const FEATURE: &str = "theme_edit";
 const SYSTEM: &str = include_str!("system.md");
 const TASK: &str = "Implement the merchant's request (`request` below) in this shop's theme. \
 `locale` is the shop's main language; `pages` are real paths of this shop you can use in the \
-functional check; `files` are the theme files you can edit (path and size in bytes); `page_data` \
-is what each method of `storefront(Astro.request)` returns, with the fields of every type.";
+functional check; `files` are the theme files you can edit (path and size in bytes).";
 const FOLLOW_UP: &str = " This request continues an earlier edit. The files are the version that \
 edit ended with, not the theme the shop serves. `earlier` are the requests that led to it, oldest \
 first, with how each ended; `last_check` is the last check report among them. Keep what they \
@@ -89,6 +88,7 @@ const MAX_DIFF_BYTES: usize = 1_000_000;
 /// Check failures handed back to the model (count, characters each).
 const MAX_FAILURES: usize = 20;
 const MAX_FAILURE_CHARS: usize = 1_500;
+const EDITS: [&str; 3] = ["write_file", "replace_in_file", "delete_file"];
 
 /// Hard limits of one run (spec §12.3: 25 tool turns, 3 check-repair cycles).
 #[derive(Debug, Clone, Copy)]
@@ -212,7 +212,7 @@ pub struct RunSummary {
 pub struct Step {
     pub at: DateTime<Utc>,
     /// `list_files`, `read_file`, `write_file`, `replace_in_file`, `delete_file`, `quick_check`,
-    /// `run_checks`, or `full_check` (started by the platform).
+    /// `run_checks`, `see_pages`, `page_data`, or `full_check` (started by the platform).
     pub tool: String,
     pub path: Option<String>,
     pub ok: bool,
@@ -317,6 +317,17 @@ async fn fetch(tx: &mut TenantTx, id: Uuid, lock: bool) -> Result<Row, Error> {
     Ok(row(&r)?)
 }
 
+pub(super) fn valid_prompt(prompt: &str) -> Result<&str, Error> {
+    let prompt = prompt.trim();
+    if prompt.is_empty() || prompt.chars().count() > MAX_PROMPT_CHARS {
+        return Err(invalid(
+            "invalid_prompt",
+            format!("describe the change in 1 to {MAX_PROMPT_CHARS} characters"),
+        ));
+    }
+    Ok(prompt)
+}
+
 /// Starts a run: validates the prompt, the pictures and where it starts, checks the AI quota,
 /// queues the agent loop.
 pub async fn start(
@@ -326,13 +337,7 @@ pub async fn start(
     actor: &str,
     input: &NewRun,
 ) -> Result<RunSummary, Error> {
-    let prompt = input.prompt.trim();
-    if prompt.is_empty() || prompt.chars().count() > MAX_PROMPT_CHARS {
-        return Err(invalid(
-            "invalid_prompt",
-            format!("describe the change in 1 to {MAX_PROMPT_CHARS} characters"),
-        ));
-    }
+    let prompt = valid_prompt(&input.prompt)?;
     ai::ensure_quota(tx, ai).await?;
     let origin = chain::origin(tx, input).await?;
     pictures::validate(storage, tx.tenant_id(), &input.pictures).await?;
@@ -675,6 +680,7 @@ struct Agent<'a> {
     files: BTreeMap<String, Vec<u8>>,
     messages: Vec<Value>,
     shown: BTreeSet<String>,
+    told: BTreeMap<String, Vec<u8>>,
     /// Each is read once: the API refuses a history that changed since the last turn.
     pictures: Pictures,
     steps: Vec<Step>,
@@ -743,7 +749,6 @@ pub async fn run(
         "locale": locale,
         "pages": pages,
         "files": tools::list(&source.files, "").content,
-        "page_data": page_data::describe(),
     });
     if let Some((earlier, last_check)) = history {
         task.push_str(FOLLOW_UP);
@@ -787,6 +792,7 @@ pub async fn run(
         files: source.files,
         messages: vec![first],
         shown: references.into_iter().collect(),
+        told: BTreeMap::new(),
         pictures: Pictures::new(),
         steps: Vec::new(),
         turns: 0,
@@ -840,6 +846,14 @@ fn check_outcome(passed: bool, revision: i32, report: &Value) -> tools::Outcome 
     } else {
         tools::Outcome::err(content)
     }
+}
+
+fn only_pages(mut out: tools::Outcome, pages: &[String]) -> tools::Outcome {
+    out.picture_keys.retain(|key| {
+        let name = key.rsplit('/').next().unwrap_or_default();
+        pages.iter().any(|page| name.starts_with(page.as_str()))
+    });
+    out
 }
 
 async fn read_picture(storage: &Storage, key: &str) -> Result<Picture, String> {
@@ -1009,27 +1023,24 @@ impl Agent<'_> {
             // Every tool_use gets its result, all in one user message.
             let mut results = Vec::with_capacity(calls.len());
             let mut ended = None;
+            let mut edit_failed = false;
             for call in &calls {
                 let name = call["name"].as_str().unwrap_or_default();
                 let input = &call["input"];
                 let out = if ended.is_some() {
                     tools::Outcome::err("not run: the run is stopping")
-                } else if name == "run_checks" || name == "quick_check" {
-                    let checked = if name == "run_checks" {
-                        self.run_checks().await?
-                    } else {
-                        self.quick_check().await?
-                    };
-                    match checked {
+                } else if edit_failed && ["run_checks", "quick_check"].contains(&name) {
+                    tools::Outcome::err("not run: an edit before it in this turn failed")
+                } else {
+                    match self.use_tool(name, input).await? {
                         Ok(out) => out,
                         Err(end) => {
                             ended = Some(end);
                             tools::Outcome::err("not run: the run is stopping")
                         }
                     }
-                } else {
-                    tools::run(&mut self.files, name, input)
                 };
+                edit_failed |= out.is_error && EDITS.contains(&name);
                 self.step(name, input["path"].as_str(), &out);
                 results.push(self.tool_result(&call["id"], out));
             }
@@ -1048,6 +1059,57 @@ impl Agent<'_> {
                 return Ok(self.repair_limit());
             }
         }
+    }
+
+    async fn use_tool(
+        &mut self,
+        name: &str,
+        input: &Value,
+    ) -> Result<Result<tools::Outcome, End>, Error> {
+        let answered = match name {
+            "run_checks" => match tools::page_to_check(input) {
+                Ok(page) => {
+                    let checked = self.check_changes().await?;
+                    return Ok(checked.map(|out| only_pages(out, &page)));
+                }
+                Err(refused) => Err(refused),
+            },
+            "quick_check" => return self.quick_check().await,
+            "see_pages" => tools::pages_to_see(input).and_then(|pages| self.see_pages(&pages)),
+            "page_data" => tools::page_data(input),
+            "read_file" | "write_file" => Ok(self.read_or_write(name, input)),
+            _ => Ok(tools::run(&mut self.files, name, input)),
+        };
+        Ok(Ok(answered.unwrap_or_else(|refused| refused)))
+    }
+
+    fn read_or_write(&mut self, name: &str, input: &Value) -> tools::Outcome {
+        let path = input["path"].as_str().unwrap_or_default();
+        let now = self.files.get(path);
+        if name == "read_file" && now.is_some() && self.told.get(path) == now {
+            return tools::Outcome::ok(format!(
+                "You have this file already: {path} is as you read or wrote it last."
+            ));
+        }
+        let out = tools::run(&mut self.files, name, input);
+        if let Some(text) = self.files.get(path).filter(|_| !out.is_error) {
+            self.told.insert(path.to_owned(), text.clone());
+        }
+        out
+    }
+
+    fn see_pages(&self, pages: &[String]) -> Result<tools::Outcome, tools::Outcome> {
+        let no_pictures = || tools::Outcome::err("no checked version has pictures of these pages");
+        let last = self.last_check.as_ref().ok_or_else(no_pictures)?;
+        let seen = tools::Outcome {
+            picture_keys: last.outcome.picture_keys.clone(),
+            ..tools::Outcome::ok(format!("Version {}", last.number))
+        };
+        let seen = only_pages(seen, pages);
+        if seen.picture_keys.is_empty() {
+            return Err(no_pictures());
+        }
+        Ok(seen)
     }
 
     fn tool_result(&mut self, id: &Value, out: tools::Outcome) -> Value {
@@ -1119,7 +1181,7 @@ impl Agent<'_> {
     }
 
     fn step(&mut self, tool: &str, path: Option<&str>, out: &tools::Outcome) {
-        let detail = if tool == "read_file" && !out.is_error {
+        let detail = if ["read_file", "page_data"].contains(&tool) && !out.is_error {
             "read"
         } else {
             &out.content
@@ -1251,11 +1313,9 @@ impl Agent<'_> {
         Ok(cancel.then_some(End::Cancelled))
     }
 
-    async fn quick_check(&self) -> Result<Result<tools::Outcome, End>, Error> {
+    async fn quick_problems(&self) -> Result<Result<Option<Vec<String>>, End>, Error> {
         let Some(builder) = self.builder else {
-            return Ok(Ok(tools::Outcome::err(
-                "the quick check is not available; go on with run_checks",
-            )));
+            return Ok(Ok(None));
         };
         let source = archive::write(&Source {
             files: self.files.clone(),
@@ -1265,29 +1325,47 @@ impl Agent<'_> {
             end = self.watch() => return Ok(Err(end?)),
         };
         Ok(Ok(match answer {
-            Ok(failures) if failures.is_empty() => tools::Outcome::ok("passed"),
-            Ok(failures) => tools::Outcome::err(
+            Ok(failures) => Some(
                 failures
                     .iter()
                     .take(MAX_FAILURES)
                     .map(|f| cap(f, MAX_FAILURE_CHARS))
-                    .collect::<Vec<_>>()
-                    .join("\n"),
+                    .collect(),
             ),
             Err(e) => {
                 tracing::warn!(run = %self.id, error = %e, "quick theme check did not run");
-                tools::Outcome::err("the quick check did not run; go on with run_checks")
+                None
             }
         }))
     }
 
-    /// `run_checks`: the workspace becomes an AI revision, built and gated by the WP23 builder.
-    /// `Err(end)`: the run was cancelled or timed out while waiting.
-    async fn run_checks(&mut self) -> Result<Result<tools::Outcome, End>, Error> {
+    async fn quick_check(&self) -> Result<Result<tools::Outcome, End>, Error> {
+        Ok(self.quick_problems().await?.map(|found| match found {
+            None => tools::Outcome::err("the quick check did not run; go on with run_checks"),
+            Some(problems) if problems.is_empty() => tools::Outcome::ok("passed"),
+            Some(problems) => tools::Outcome::err(problems.join("\n")),
+        }))
+    }
+
+    async fn check_changes(&mut self) -> Result<Result<tools::Outcome, End>, Error> {
+        if let Some(answer) = self.answer_without_a_build() {
+            return Ok(Ok(answer));
+        }
+        match self.quick_problems().await? {
+            Err(end) => Ok(Err(end)),
+            Ok(Some(problems)) if !problems.is_empty() => Ok(Ok(tools::Outcome::err(format!(
+                "No check run was used, the quick check found problems:\n{}",
+                problems.join("\n")
+            )))),
+            Ok(_) => self.run_checks().await,
+        }
+    }
+
+    fn answer_without_a_build(&self) -> Option<tools::Outcome> {
         if self.files == self.started_from {
-            return Ok(Ok(tools::Outcome::err(
+            return Some(tools::Outcome::err(
                 "nothing changed yet: edit the theme before running the checks",
-            )));
+            ));
         }
         let has_check = self.files.iter().any(|(p, b)| {
             p.starts_with("checks/")
@@ -1295,17 +1373,24 @@ impl Agent<'_> {
                 && self.started_from.get(p) != Some(b)
         });
         if !has_check {
-            return Ok(Ok(tools::Outcome::err(
+            return Some(tools::Outcome::err(
                 "write a functional check for this change at checks/<name>.spec.ts first",
-            )));
+            ));
         }
         if let Some(c) = &self.last_check
             && c.files == self.files
         {
-            return Ok(Ok(c.outcome.clone()));
+            return Some(c.outcome.clone());
         }
-        if self.checks_run >= self.limits.max_checks {
-            return Ok(Ok(tools::Outcome::err("no check runs left")));
+        (self.checks_run >= self.limits.max_checks)
+            .then(|| tools::Outcome::err("no check runs left"))
+    }
+
+    /// `run_checks`: the workspace becomes an AI revision, built and gated by the WP23 builder.
+    /// `Err(end)`: the run was cancelled or timed out while waiting.
+    async fn run_checks(&mut self) -> Result<Result<tools::Outcome, End>, Error> {
+        if let Some(answer) = self.answer_without_a_build() {
+            return Ok(Ok(answer));
         }
         let source = Source {
             files: self.files.clone(),
@@ -1445,12 +1530,11 @@ impl Agent<'_> {
     }
 
     fn failed_to_change(&self) -> bool {
-        let edits = ["write_file", "replace_in_file", "delete_file"];
         self.checks_run > 0
             || self
                 .steps
                 .iter()
-                .any(|s| !s.ok && edits.contains(&s.tool.as_str()))
+                .any(|s| !s.ok && EDITS.contains(&s.tool.as_str()))
     }
 
     fn checked(&self) -> bool {

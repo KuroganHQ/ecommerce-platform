@@ -66,7 +66,7 @@ fn artifact(id: &str) -> Vec<(String, Vec<u8>)> {
     ]
 }
 
-async fn publish_default(runtime: &PgPool, storage: &Storage) {
+async fn publish_source(runtime: &PgPool, storage: &Storage, source: &Source) {
     themes::register_artifact(
         runtime,
         storage,
@@ -80,10 +80,7 @@ async fn publish_default(runtime: &PgPool, storage: &Storage) {
     let key = "theme-sources/default/abc.tar.gz";
     storage
         .private
-        .put(
-            &Path::from(key),
-            PutPayload::from(archive::write(&default_source())),
-        )
+        .put(&Path::from(key), PutPayload::from(archive::write(source)))
         .await
         .unwrap();
     sqlx::query("UPDATE platform.theme_artifacts SET source_key = $2 WHERE id = $1")
@@ -122,7 +119,7 @@ fn picture_of_build(n: usize, name: &str) -> Vec<u8> {
 
 /// The WP23 builder for one tenant: every draft revision is built; `verdict(n, source)` decides
 /// whether the n-th build (from 1) passes the gates.
-fn spawn_builder(
+pub fn spawn_builder(
     runtime: PgPool,
     storage: Storage,
     tenant: Uuid,
@@ -261,14 +258,14 @@ fn fast() -> Limits {
 }
 
 /// An `Ai` whose theme agent is `agent`.
-fn scripted(agent: impl Fn(&[Value]) -> Value + Send + Sync + 'static) -> Ai {
+pub fn scripted(agent: impl Fn(&[Value]) -> Value + Send + Sync + 'static) -> Ai {
     let fake = Fake::new([])
         .unwrap()
         .with_agent(ai_edit::FEATURE, Arc::new(agent));
     Ai::fake_with_client(Some(Client::Fake(Arc::new(fake))))
 }
 
-fn tool_turn(calls: &[(&str, Value)]) -> Value {
+pub fn tool_turn(calls: &[(&str, Value)]) -> Value {
     let content: Vec<Value> = calls
         .iter()
         .enumerate()
@@ -277,15 +274,19 @@ fn tool_turn(calls: &[(&str, Value)]) -> Value {
     json!({ "stop_reason": "tool_use", "content": content })
 }
 
-fn end_turn(text: &str) -> Value {
+pub fn end_turn(text: &str) -> Value {
     json!({ "stop_reason": "end_turn", "content": [{"type": "text", "text": text}] })
 }
 
 async fn setup(db: &PgPool) -> (PgPool, Storage, Shop) {
+    setup_with(db, &default_source()).await
+}
+
+pub async fn setup_with(db: &PgPool, source: &Source) -> (PgPool, Storage, Shop) {
     let runtime = testkit::runtime_pool(db, 8).await;
     let storage = testkit::memory_storage();
     let shop = testkit::storefront::shop(&runtime, "alpha").await;
-    publish_default(&runtime, &storage).await;
+    publish_source(&runtime, &storage, source).await;
     (runtime, storage, shop)
 }
 
@@ -328,7 +329,7 @@ async fn ask(
     r
 }
 
-async fn step(
+pub async fn step(
     runtime: &PgPool,
     storage: &Storage,
     ai: &Ai,
@@ -342,7 +343,7 @@ async fn step(
     detail(runtime, tenant, run.id).await
 }
 
-fn request(prompt: &str, continues: Option<&ai_edit::RunDetail>) -> NewRun {
+pub fn request(prompt: &str, continues: Option<&ai_edit::RunDetail>) -> NewRun {
     NewRun {
         prompt: prompt.into(),
         continues_run_id: continues.map(|d| d.run.id),
@@ -436,7 +437,7 @@ async fn fake_agent_edits_checks_and_is_accepted_before_publish(db: PgPool) {
         d.steps.iter().map(|s| s.ok).collect::<Vec<_>>(),
         [true, true, true, false, true, true]
     );
-    assert!(d.steps[3].detail.contains("not available"));
+    assert!(d.steps[3].detail.contains("did not run"));
     assert!(!d.steps[4].detail.contains("LCP"));
     let checked = &d.steps[5].detail;
     assert!(
@@ -618,14 +619,14 @@ async fn failed_checks_are_repaired_within_the_cycle_limit(db: PgPool) {
                     "write_file",
                     json!({"path": "checks/bar.spec.ts", "content": "// check\n"}),
                 ),
-                ("run_checks", json!({})),
+                ("run_checks", json!({ "page": "home" })),
             ]),
             1 => tool_turn(&[
                 (
                     "write_file",
                     json!({"path": "src/components/Bar.astro", "content": "<p>v2</p>\n"}),
                 ),
-                ("run_checks", json!({})),
+                ("run_checks", json!({ "page": "home" })),
             ]),
             _ => end_turn("Fixed."),
         }
@@ -677,7 +678,7 @@ async fn a_piece_of_a_file_is_replaced_only_where_it_is_unique(db: PgPool) {
                     "write_file",
                     json!({"path": "checks/sale.spec.ts", "content": "// sale\n"}),
                 ),
-                ("run_checks", json!({})),
+                ("run_checks", json!({ "page": "home" })),
             ]),
             _ => end_turn("The heading says Sale."),
         }
@@ -723,7 +724,7 @@ async fn nothing_to_change_is_a_result_with_a_reason(db: PgPool) {
     let ai = scripted(move |messages| {
         first.lock().unwrap().push(messages[0].clone());
         match messages.len() {
-            1 => tool_turn(&[("run_checks", json!({}))]),
+            1 => tool_turn(&[("run_checks", json!({ "page": "home" }))]),
             _ => end_turn("The free shipping bar is already on every page."),
         }
     });
@@ -758,11 +759,7 @@ async fn nothing_to_change_is_a_result_with_a_reason(db: PgPool) {
         "src/pages/index.astro\t72"
     );
     assert!(!data["files"].as_str().unwrap().contains("package.json"));
-    assert_eq!(
-        data["page_data"]["methods"]["product"],
-        "ProductPage | null"
-    );
-    assert!(data["page_data"]["types"]["ProductPage"].is_string());
+    assert_eq!(data["pages"][0], "/");
 
     let ai = scripted(|_| end_turn(" "));
     let run = start(&runtime, &ai, shop.tenant, "bar").await.unwrap();
@@ -817,7 +814,7 @@ async fn limits_end_runs(db: PgPool) {
                 "write_file",
                 json!({"path": "checks/x.spec.ts", "content": "// x\n"}),
             ),
-            ("run_checks", json!({})),
+            ("run_checks", json!({ "page": "home" })),
         ])
     });
     let run = start(&runtime, &ai, shop.tenant, "never passes")
@@ -870,7 +867,7 @@ async fn limits_end_runs(db: PgPool) {
                     "write_file",
                     json!({"path": "checks/z.spec.ts", "content": "// z\n"}),
                 ),
-                ("run_checks", json!({})),
+                ("run_checks", json!({ "page": "home" })),
             ]),
             _ => json!({
                 "stop_reason": "end_turn",
@@ -913,7 +910,7 @@ async fn limits_end_runs(db: PgPool) {
     let ai = scripted(|messages| {
         let turn = messages.iter().filter(|m| m["role"] == "assistant").count();
         match turn {
-            0 => tool_turn(&[("run_checks", json!({}))]),
+            0 => tool_turn(&[("run_checks", json!({ "page": "home" }))]),
             1 => tool_turn(&[
                 (
                     "write_file",
@@ -924,8 +921,8 @@ async fn limits_end_runs(db: PgPool) {
                     json!({"path": "package.json", "content": "{\"scripts\":{}}"}),
                 ),
                 ("read_file", json!({"path": "../../etc/passwd"})),
-                ("run_checks", json!({})),
             ]),
+            2 => tool_turn(&[("run_checks", json!({ "page": "home" }))]),
             _ => end_turn("Done."),
         }
     });
@@ -987,7 +984,7 @@ async fn injected_theme_file_cannot_expand_agent_tool_scope(db: PgPool) {
                         "write_file",
                         json!({"path": "package.json", "content": "{}"}),
                     ),
-                    ("run_checks", json!({})),
+                    ("run_checks", json!({ "page": "home" })),
                 ])
             }
             _ => end_turn("Done."),
@@ -1392,7 +1389,9 @@ async fn a_slow_model_call_stops_on_cancel_and_deadline(db: PgPool) {
             "replace_in_file",
             "delete_file",
             "quick_check",
-            "run_checks"
+            "run_checks",
+            "see_pages",
+            "page_data"
         ]
     );
     assert!(body.get("tool_choice").is_none() && body.get("thinking").is_none());
@@ -1823,7 +1822,7 @@ fn editing_agent(seen: Arc<std::sync::Mutex<Vec<Value>>>, after_the_note: Later)
                 "write_file",
                 json!({"path": "checks/x.spec.ts", "content": "// x\n"}),
             ),
-            ("run_checks", json!({})),
+            ("run_checks", json!({ "page": "home" })),
         ])
     })
 }
@@ -2129,6 +2128,18 @@ async fn a_quick_check_tells_the_problems_without_a_check_run(db: PgPool) {
                 ("write_file", write("good")),
                 ("quick_check", json!({})),
             ]),
+            3 => tool_turn(&[
+                ("write_file", write("bad")),
+                (
+                    "write_file",
+                    json!({"path": "checks/x.spec.ts", "content": "// x\n"}),
+                ),
+                ("run_checks", json!({ "page": "home" })),
+            ]),
+            5 => tool_turn(&[
+                ("delete_file", json!({ "path": "src/x.astro" })),
+                ("delete_file", json!({ "path": "checks/x.spec.ts" })),
+            ]),
             _ => end_turn("Done."),
         }
     });
@@ -2148,7 +2159,7 @@ async fn a_quick_check_tells_the_problems_without_a_check_run(db: PgPool) {
     let quick: Vec<(bool, &str)> = d
         .steps
         .iter()
-        .filter(|s| s.tool == "quick_check")
+        .filter(|s| ["quick_check", "run_checks"].contains(&s.tool.as_str()))
         .map(|s| (s.ok, s.detail.as_str()))
         .collect();
     assert_eq!(
@@ -2157,6 +2168,10 @@ async fn a_quick_check_tells_the_problems_without_a_check_run(db: PgPool) {
             (false, "the quick check did not run; go on with run_checks"),
             (false, "lint: src/x.astro:1 eval: no"),
             (true, "passed"),
+            (
+                false,
+                "No check run was used, the quick check found problems:\nlint: src/x.astro:1 eval: no"
+            ),
         ]
     );
     assert_eq!((d.run.checks_run, d.run.revision_id), (0, None));
@@ -2283,7 +2298,7 @@ fn checked_version(n: usize) -> Value {
             "write_file",
             json!({"path": "checks/x.spec.ts", "content": "// x\n"}),
         ),
-        ("run_checks", json!({})),
+        ("run_checks", json!({ "page": "home" })),
     ])
 }
 
@@ -2320,7 +2335,11 @@ async fn a_check_shows_the_agent_its_pictures_once_and_the_run_keeps_references(
     let (ai, seen) = real_client(|messages| match messages.len() {
         1 => checked_version(1),
         3 => checked_version(2),
-        5 => tool_turn(&[("run_checks", json!({}))]),
+        5 => tool_turn(&[
+            ("run_checks", json!({ "page": "home" })),
+            ("see_pages", json!({ "pages": ["home", "product"] })),
+        ]),
+        7 => tool_turn(&[("see_pages", json!({ "pages": ["product"] }))]),
         _ => end_turn("Done."),
     })
     .await;
@@ -2347,26 +2366,50 @@ async fn a_check_shows_the_agent_its_pictures_once_and_the_run_keeps_references(
     assert_eq!(shown_as_passed, [false, true, true]);
 
     let bodies = seen.lock().unwrap().clone();
-    assert_eq!(bodies.len(), 4);
-    let messages = bodies[3]["messages"].as_array().unwrap();
-    for (message, n, status) in [(2, 1, "failed"), (4, 2, "passed")] {
-        let (content, is_error) = blocks(&messages[message]);
-        let expected: Vec<(String, Vec<u8>)> = themes::SCREENSHOTS
+    assert_eq!(bodies.len(), 5);
+    let messages = bodies[4]["messages"].as_array().unwrap();
+    let taken = |n: usize, names: &[&str]| -> Vec<(String, Vec<u8>)> {
+        names
             .iter()
             .map(|name| ("image/png".to_owned(), picture_of_build(n, name)))
-            .collect();
-        assert!(sent(&content) == expected, "pictures of build {n}");
+            .collect()
+    };
+    let (home, product) = (
+        ["home-mobile", "home-desktop"],
+        ["product-mobile", "product-desktop"],
+    );
+    for (message, n, status) in [(2, 1, "failed"), (4, 2, "passed")] {
+        let (content, is_error) = blocks(&messages[message]);
+        assert!(
+            sent(&content) == taken(n, &home),
+            "only the page of the change, of build {n}"
+        );
         assert_eq!(content[0]["type"], "text");
         let told = text_of(&content);
         assert!(told.contains(&format!("\"status\":\"{status}\"")), "{told}");
-        assert!(told.contains(&themes::SCREENSHOTS.join(", ")), "{told}");
+        assert!(told.contains(&home.join(", ")), "{told}");
+        assert!(!told.contains("product-"), "{told}");
         assert!(!is_error, "the API takes only text in an error result");
         assert_eq!(told.starts_with("The check failed."), status == "failed");
     }
-    let (again, _) = blocks(&messages[6]);
-    assert!(sent(&again).is_empty());
-    assert!(text_of(&again).contains(&themes::SCREENSHOTS.join(", ")));
+    let again = &messages[6]["content"][0]["content"];
+    assert!(sent(again.as_array().unwrap()).is_empty());
+    assert!(text_of(again.as_array().unwrap()).contains(&home.join(", ")));
+    let (others, _) = blocks(&messages[6]);
+    assert!(
+        sent(&others) == taken(2, &product),
+        "the pictures of the home page are there already"
+    );
+    let (known, _) = blocks(&messages[8]);
+    assert!(sent(&known).is_empty() && text_of(&known).contains(&product.join(", ")));
+
+    let steady = json!({ "type": "ephemeral" });
     for pair in bodies.windows(2) {
+        for part in ["system", "tools", "output_config", "model"] {
+            assert_eq!(pair[0][part], pair[1][part], "{part} has to stay cached");
+        }
+        assert_eq!(pair[1]["cache_control"], steady);
+        assert_eq!(pair[1]["system"][0]["cache_control"], steady);
         let (before, after) = (&pair[0]["messages"], &pair[1]["messages"]);
         let before = before.as_array().unwrap();
         assert!(after.as_array().unwrap().starts_with(before));
@@ -2380,7 +2423,7 @@ async fn a_check_shows_the_agent_its_pictures_once_and_the_run_keeps_references(
             .await
             .unwrap();
     let last = d.run.revision_id.unwrap();
-    for name in themes::SCREENSHOTS {
+    for name in home.iter().chain(&product) {
         let key = format!("theme-shots/{}/{last}/{name}.png", shop.tenant);
         assert_eq!(stored.matches(&key).count(), 1, "{key}");
     }
@@ -2418,8 +2461,8 @@ async fn one_check(
 #[sqlx::test(migrations = "../../migrations")]
 async fn a_picture_that_cannot_be_read_is_named_and_the_run_goes_on(db: PgPool) {
     let pictures: StoredPictures = Arc::new(|n, name| match name {
-        "home-desktop" => None,
-        "category-mobile" => Some(b"\x89PNG\r\n\x1a\ncut".to_vec()),
+        "home-mobile" => None,
+        "home-desktop" => Some(b"\x89PNG\r\n\x1a\ncut".to_vec()),
         _ => Some(picture_of_build(n, name)),
     });
     let (status, bodies) = one_check(&setup(&db).await, fast(), pictures).await;
@@ -2429,13 +2472,8 @@ async fn a_picture_that_cannot_be_read_is_named_and_the_run_goes_on(db: PgPool) 
         .iter()
         .map(|b| b["type"].as_str().unwrap())
         .collect();
-    assert_eq!(
-        kinds,
-        [
-            "text", "text", "image", "text", "text", "image", "image", "image"
-        ]
-    );
-    for missing in [&content[3], &content[4]] {
+    assert_eq!(kinds, ["text"; 4]);
+    for missing in [&content[2], &content[3]] {
         assert_eq!(missing["text"], "(this picture is not available)");
     }
 }
@@ -2454,11 +2492,7 @@ async fn the_budget_of_an_edit_counts_its_pictures(db: PgPool) {
         allowed.push(bodies[1]["max_tokens"].as_i64().unwrap());
     }
     let (phone, desktop) = (495, 1_426);
-    assert_eq!(
-        allowed[1] - allowed[0],
-        3 * phone + 3 * desktop,
-        "{allowed:?}"
-    );
+    assert_eq!(allowed[1] - allowed[0], phone + desktop, "{allowed:?}");
 }
 
 #[sqlx::test(migrations = "../../migrations")]
@@ -2498,6 +2532,77 @@ async fn only_pictures_of_the_runs_own_version_are_sent(db: PgPool) {
     let (content, is_error) = blocks(&bodies[1]["messages"][2]);
     assert!(sent(&content).is_empty() && is_error);
     assert!(!bodies[1].to_string().contains(&foreign));
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn the_agent_gets_nothing_twice_and_no_check_after_a_failed_edit(db: PgPool) {
+    let (runtime, storage, shop) = setup(&db).await;
+    let (ai, seen) = real_client(|messages| {
+        let page = json!({ "path": "src/pages/index.astro" });
+        let replace = |old: &str, new: &str| {
+            json!({ "path": "src/pages/index.astro", "old_text": old, "new_text": new })
+        };
+        let written = json!({ "path": "src/x.astro", "content": "<p>x</p>" });
+        match messages.len() {
+            1 => tool_turn(&[
+                ("read_file", page.clone()),
+                ("page_data", json!({ "methods": ["product"] })),
+            ]),
+            3 => tool_turn(&[
+                ("read_file", page.clone()),
+                ("write_file", written),
+                ("read_file", json!({ "path": "src/x.astro" })),
+                ("replace_in_file", replace("Default", "Shop")),
+                ("read_file", page.clone()),
+            ]),
+            5 => tool_turn(&[
+                (
+                    "write_file",
+                    json!({"path": "checks/x.spec.ts", "content": "// x\n"}),
+                ),
+                ("replace_in_file", replace("nowhere", "x")),
+                ("run_checks", json!({ "page": "home" })),
+                ("quick_check", json!({})),
+            ]),
+            _ => end_turn("Done."),
+        }
+    })
+    .await;
+    let builder = spawn_builder(
+        runtime.clone(),
+        storage.clone(),
+        shop.tenant,
+        Arc::new(|_, _| true),
+    );
+    let run = start(&runtime, &ai, shop.tenant, "x").await.unwrap();
+    ai_edit::run(&runtime, &storage, &ai, None, shop.tenant, run.id, fast())
+        .await
+        .unwrap();
+    builder.abort();
+    let d = detail(&runtime, shop.tenant, run.id).await;
+    assert_eq!(d.run.status, "succeeded", "{:?}", d.run.error);
+
+    let bodies = seen.lock().unwrap().clone();
+    let answer = |message: usize, n: usize| {
+        let result = &bodies[3]["messages"][message]["content"][n];
+        result["content"].as_str().unwrap().to_owned()
+    };
+    assert!(!bodies[0].to_string().contains("ProductPage"));
+    let data: Value = serde_json::from_str(&answer(2, 1)).unwrap();
+    assert_eq!(data["methods"], json!({ "product": "ProductPage | null" }));
+    assert!(data["types"]["ProductPage"].is_string());
+    assert!(data["types"]["BlogIndex"].is_null(), "only what was asked");
+
+    assert!(answer(2, 0).contains("<h1>Default</h1>"));
+    for same in [answer(4, 0), answer(4, 2)] {
+        assert!(same.contains("You have this file already"), "{same}");
+    }
+    assert!(answer(4, 4).contains("<h1>Shop</h1>"), "it changed since");
+
+    for held_back in [answer(6, 2), answer(6, 3)] {
+        assert!(held_back.contains("an edit before it"), "{held_back}");
+    }
+    assert_eq!(d.run.checks_run, 1, "only the check at the end");
 }
 
 async fn home_page(runtime: &PgPool, storage: &Storage, tenant: Uuid, revision: Uuid) -> String {
@@ -2575,7 +2680,7 @@ fn editor(seen: Arc<Mutex<Vec<Value>>>) -> Ai {
                     "write_file",
                     json!({"path": "checks/bar.spec.ts", "content": format!("// check {n}\n")}),
                 ),
-                ("run_checks", json!({})),
+                ("run_checks", json!({ "page": "home" })),
             ]);
         }
         end_turn("I could not repair it.")

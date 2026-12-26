@@ -61,6 +61,7 @@ import {
 } from "../lib/themes.ts";
 import { ACCEPTED_TYPES, checkFile } from "../lib/upload.ts";
 import { QueryState } from "./Page.tsx";
+import { DirectAnswer, useDirectChange } from "./theme/DirectChange.tsx";
 import {
   fittingScreen,
   PreviewFrame,
@@ -168,6 +169,9 @@ export function VersionChanges(props: { id: string }) {
   );
 }
 
+const startRun = (body: NewRun) =>
+  unwrap(api.POST("/admin/v1/themes/ai-runs", { params: { header: tenantHeader() }, body }));
+
 export function RequestForm(props: {
   children?: JSX.Element;
   label: string;
@@ -180,6 +184,7 @@ export function RequestForm(props: {
   busy: boolean;
   locked?: boolean;
   onStarted: (run: Run) => void;
+  answer?: (wish: string) => Promise<boolean>;
   ref?: (el: HTMLFormElement) => void;
 }) {
   const fileId = createUniqueId();
@@ -193,26 +198,21 @@ export function RequestForm(props: {
   const qc = useQueryClient();
   const presence = usePresence();
   const start = createMutation(() => ({
-    mutationFn: () =>
-      unwrap(
-        api.POST("/admin/v1/themes/ai-runs", {
-          params: { header: tenantHeader() },
-          body: {
-            prompt: props.draft.prompt.trim(),
-            pictures: pictures().length ? pictures() : undefined,
-            ...props.origin,
-          },
-        }),
-      ),
+    mutationFn: async () => {
+      const prompt = props.draft.prompt.trim();
+      const sent = pictures();
+      if (!sent.length && (await props.answer?.(prompt))) return undefined;
+      return startRun({ prompt, pictures: sent.length ? sent : undefined, ...props.origin });
+    },
     onMutate: () => {
       setError(undefined);
       return { here: presence(), runs: tenantKey("theme-ai-runs") };
     },
-    onSuccess: (r: Run, _: unknown, { here, runs }) => {
+    onSuccess: (r: Run | undefined, _: unknown, { here, runs }) => {
       void qc.invalidateQueries({ queryKey: runs });
       if (!here()) return;
       props.setDraft(emptyDraft());
-      props.onStarted(r);
+      if (r) props.onStarted(r);
     },
     onError: (e: unknown) => {
       setError(e);
@@ -411,6 +411,8 @@ export function ThemeAiEditor(props: {
   const presence = usePresence();
   const preparation = submission();
   const navigate = useNavigate();
+  const direct = useDirectChange();
+  const [already, setAlready] = createSignal(false);
   const initialPrompt = props.initialPrompt ?? "";
   const [draft, setDraft] = createSignal(emptyDraft(initialPrompt));
   const [next, setNext] = createSignal(emptyDraft());
@@ -481,6 +483,21 @@ export function ThemeAiEditor(props: {
     await refresh();
     setSelected(r.id);
   };
+  const answer = async (prompt: string) => {
+    setAlready(false);
+    const said = await direct.ask(prompt);
+    setAlready(said === "no_change");
+    return said !== "needs_edit";
+  };
+  const full = createMutation(() => ({
+    mutationFn: () => startRun({ prompt: direct.wish() }),
+    onMutate: () => setError(undefined),
+    onSuccess: (r: Run) => {
+      direct.drop();
+      return show(r);
+    },
+    onError: (e: unknown) => setError(e),
+  }));
   const act = createMutation(() => ({
     mutationFn: (v: { id: string; action: "cancel" | "accept" | "discard" }) => {
       const opts = { params: { header: tenantHeader(), path: { id: v.id } } };
@@ -557,6 +574,7 @@ export function ThemeAiEditor(props: {
             setDraft={setDraft}
             origin={{ insight_id: insightId() }}
             busy={busy()}
+            answer={insightId() ? undefined : answer}
             onStarted={(r) => {
               setInsightId(undefined);
               props.onStarted?.();
@@ -567,6 +585,30 @@ export function ThemeAiEditor(props: {
               if (initialPrompt) focusPrompt();
             }}
           />
+        </Show>
+        <Show when={already()}>
+          <Alert live>{t("themes.direct.noChange")}</Alert>
+        </Show>
+        <Show when={direct.change()}>
+          {(change) => (
+            <section
+              aria-labelledby="direct-h"
+              class="grid gap-4 rounded-md border border-border p-4 @4xl:grid-cols-[minmax(0,2fr)_minmax(0,5fr)] @4xl:gap-6"
+            >
+              <div class="flex min-w-0 flex-col gap-3">
+                <h3 id="direct-h" class="text-base font-semibold text-heading">
+                  {t("themes.direct.title")}
+                </h3>
+                <DirectAnswer
+                  direct={direct}
+                  change={change()}
+                  starting={full.isPending}
+                  onFull={busy() ? undefined : full.mutate}
+                />
+              </div>
+              <PreviewFrame title={t("homePage.preview")} {...direct.preview()} />
+            </section>
+          )}
         </Show>
         <Show when={error()}>
           <Alert tone="error">{errorMessage(error())}</Alert>

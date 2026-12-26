@@ -660,8 +660,9 @@ impl Fake {
 const DEFAULT_HELPER_MODEL: &str = "claude-sonnet-5-6";
 const SMALL_MODEL: &str = "claude-haiku-5-5";
 
-const MODEL_KEYS: [(&str, Option<&str>); 9] = [
+const MODEL_KEYS: [(&str, Option<&str>); 10] = [
     ("alt_text", Some(SMALL_MODEL)),
+    ("theme_wish", Some(SMALL_MODEL)),
     ("review_summary", Some(SMALL_MODEL)),
     ("translate", None),
     ("product_description", None),
