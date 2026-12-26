@@ -1975,5 +1975,14 @@ test("a cancelled order and a return say that their refund is not confirmed yet"
   await page.getByRole("button", { name: "More actions", exact: true }).click();
   await page.getByRole("menuitem", { name: "Cancel order" }).click();
   await asked.getByRole("button", { name: "Cancel order" }).click();
-  await expect(main.getByText(/is recorded.*has not confirmed it yet/)).toBeVisible();
+  const waits = main.getByText(/is recorded.*has not confirmed it yet/);
+  await expect(waits).toBeVisible();
+  server.order.more = { refunds: [refund("r1", "pending", false, 10_000)] };
+  await page.evaluate(() => window.dispatchEvent(new Event("visibilitychange")));
+  await expect(main.getByRole("button", { name: "Check the status" })).toBeVisible();
+  await expect(waits).toBeVisible();
+  server.order.more = { refunds: [refund("r1", "succeeded", false, 10_000)] };
+  await page.evaluate(() => window.dispatchEvent(new Event("visibilitychange")));
+  await expect(main.getByRole("button", { name: "Check the status" })).toHaveCount(0);
+  await expect(waits).toHaveCount(0);
 });

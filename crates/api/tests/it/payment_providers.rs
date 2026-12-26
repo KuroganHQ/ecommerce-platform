@@ -692,7 +692,12 @@ impl Ctx {
         (id, one)
     }
 
-    async fn refund_with_key(&self, id: Uuid, body: &Value, key: &str) -> (StatusCode, Value) {
+    pub(crate) async fn refund_with_key(
+        &self,
+        id: Uuid,
+        body: &Value,
+        key: &str,
+    ) -> (StatusCode, Value) {
         let url = format!("/admin/v1/orders/{id}/refunds");
         let call = Call::post(&url, body.clone()).key(key);
         self.pay.admin(call, &self.pay.owner).await
