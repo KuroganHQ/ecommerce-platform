@@ -13,8 +13,8 @@ const { reduced, before } = reduction(p);
 
 <article class="group relative flex w-full rounded-lg border border-border bg-card outline-identity hover:border-input has-[h3_a:focus-visible]:outline-2">
   <div class="flex w-full flex-col gap-3 p-2 @min-[16rem]/rows:flex-row">
-    <div class="relative @min-[16rem]/rows:w-32 @min-[16rem]/rows:shrink-0">
-      <CardPhotos {...Astro.props} photoRail={false} class="aspect-square bg-card! [&_img]:object-contain [&_ul]:top-1.5 [&_ul]:left-1.5 [&_li.bg-card]:bg-muted [&_ul>li]:rounded-sm [&_ul>li]:px-1.5 [&_ul>li]:py-0.5" />
+    <div class="relative @min-[16rem]/rows:w-24 @min-[16rem]/rows:shrink-0 @min-[19rem]/rows:w-32">
+      <CardPhotos {...Astro.props} photoRail={false} class="aspect-square bg-[var(--photo-mat,var(--color-card))]! [&_img]:object-contain [&_ul]:top-1.5 [&_ul]:left-1.5 [&_li.bg-card]:bg-muted [&_ul>li]:rounded-sm [&_ul>li]:px-1.5 [&_ul>li]:py-0.5" />
       {!p.images?.length && <span aria-hidden="true" class="absolute inset-0 grid place-items-center rounded-lg bg-muted px-2 text-center text-lg font-bold text-subtle">{shop.name}</span>}
     </div>
     <div class="flex min-w-0 flex-1 flex-col gap-1 px-1 pb-1 @min-[16rem]/rows:pt-1">

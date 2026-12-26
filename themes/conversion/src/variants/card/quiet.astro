@@ -15,21 +15,21 @@ const soldOut = p.stock === "out_of_stock";
 <article class="group relative flex w-full flex-col outline-identity has-[h3_a:focus-visible]:outline-2">
   <div class="relative">
     <CardPhotos {...Astro.props} class={`aspect-[var(--card-ratio,0.75)] [&_ul>li]:rounded-[var(--badge-radius,0)] ${soldOut ? "[&_img]:opacity-60" : ""}`} />
-    {!p.images?.length && <span aria-hidden="true" class="absolute inset-0 grid place-items-center px-4 text-center font-display text-2xl text-subtle">{shop.name}</span>}
+    {!p.images?.length && <span aria-hidden="true" class="absolute inset-0 grid place-items-center bg-muted px-4 text-center font-display text-2xl text-subtle">{shop.name}</span>}
   </div>
-  <div class="flex flex-1 flex-col gap-1 px-3 pt-3 pb-1 [text-align:var(--card-align,start)] md:px-1">
+  <div class="flex flex-1 flex-col gap-1 px-3 pt-3 pb-1 card-text md:px-1">
     <h3 class="text-[0.9375rem] leading-snug text-pretty">
       <a href={productHref(shop, p.slug)} class="outline-none after:absolute after:inset-0">{p.name}</a>
     </h3>
     {p.brand && p.brand !== shop.name && <p class="order-first text-[0.8125rem] text-muted-foreground">{p.brand}</p>}
-    <p class="flex flex-wrap items-baseline [justify-content:var(--card-align,start)] gap-x-2">
+    <p class="flex flex-wrap items-baseline gap-x-2">
       {reduced && <span class="sr-only">{t("price.current")}:</span>}
       <span class:list={["price text-[0.9375rem]", reduced && "text-sale"]}>{p.price_varies ? t("product.price_from", { price: p.price.formatted }) : p.price.formatted}</span>
       {reduced && <s class="price text-[0.8125rem] text-subtle"><span class="sr-only">{t("price.original")}: </span>{before}</s>}
     </p>
     {reduced && <p class="text-[0.8125rem] leading-snug text-muted-foreground">{t("price.lowest_30_days_short", { price: before })}</p>}
     {p.unit_price && <p class="text-[0.8125rem] text-muted-foreground">{t("price.unit", { price: p.unit_price.price.formatted, unit: p.unit_price.unit })}</p>}
-    <div class="mt-1 flex flex-wrap items-center [justify-content:var(--card-align,start)] gap-x-4 gap-y-1 empty:hidden">
+    <div class="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 empty:hidden">
       {p.stock !== "in_stock" && <StockLine state={p.stock} label={t(`product.${p.stock}`)} />}
       <CardSwatches product={p} shop={shop} />
     </div>

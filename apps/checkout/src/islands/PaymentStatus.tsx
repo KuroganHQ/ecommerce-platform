@@ -204,7 +204,11 @@ function StripePayment(props: { m: M; action: StripeAction; onError: (e: string)
   onMount(async () => {
     try {
       stripe = await loadStripe(props.action.publishable_key, props.action.account_id);
-      elements = stripe.elements({ clientSecret: props.action.client_secret });
+      const dark = getComputedStyle(document.documentElement).colorScheme === "dark";
+      elements = stripe.elements({
+        clientSecret: props.action.client_secret,
+        appearance: { theme: dark ? "night" : "stripe" },
+      });
       if (host) elements.create("payment", { wallets: { link: "never" } }).mount(host);
       setReady(true);
     } catch {

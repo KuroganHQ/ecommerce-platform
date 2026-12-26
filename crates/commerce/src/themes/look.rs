@@ -36,7 +36,9 @@ const WCAG_TEXT: f64 = 4.5;
 const WCAG_NON_TEXT: f64 = 3.0;
 const FOOTER_TEXT_BEFORE_ITS_OPACITY: f64 = 7.5;
 
-const PAIRS: &[(f64, &str, &[&str])] = &[
+type Pairs = &'static [(f64, &'static str, &'static [&'static str])];
+
+const PAIRS: Pairs = &[
     (
         WCAG_TEXT,
         "foreground",
@@ -48,7 +50,6 @@ const PAIRS: &[(f64, &str, &[&str])] = &[
             "review-wash",
             "guarantee-wash",
             "sale-wash",
-            "panel-foreground",
         ],
     ),
     (
@@ -79,14 +80,7 @@ const PAIRS: &[(f64, &str, &[&str])] = &[
     (
         WCAG_TEXT,
         "card",
-        &[
-            "foreground",
-            "identity",
-            "panel",
-            "panel-raised",
-            "sale",
-            "stock-in",
-        ],
+        &["foreground", "identity", "sale", "stock-in"],
     ),
     (
         WCAG_TEXT,
@@ -110,6 +104,16 @@ const PAIRS: &[(f64, &str, &[&str])] = &[
     ),
 ];
 
+const CHROME: Pairs = &[(
+    WCAG_TEXT,
+    "panel-ink",
+    &["panel", "panel-raised", "panel-deep"],
+)];
+const CHROME_WITHOUT_INK: Pairs = &[
+    (WCAG_TEXT, "card", &["panel", "panel-raised"]),
+    (WCAG_TEXT, "foreground", &["panel-foreground"]),
+];
+
 /// Two colours that meet on a page.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, ToSchema)]
 pub struct ContrastPair {
@@ -122,9 +126,15 @@ pub struct ContrastPair {
     pub min: f64,
 }
 
-fn pairs() -> impl Iterator<Item = ContrastPair> {
+fn pairs(tokens: &Value) -> impl Iterator<Item = ContrastPair> {
+    let chrome = if tokens["colors"]["panel-ink"].is_string() {
+        CHROME
+    } else {
+        CHROME_WITHOUT_INK
+    };
     PAIRS
         .iter()
+        .chain(chrome)
         .flat_map(|(min, text, grounds)| grounds.iter().map(move |on| (*min, *text, *on)))
         .map(|(min, text, on)| ContrastPair { text, on, min })
 }
@@ -139,7 +149,7 @@ fn color(tokens: &Value, key: &str) -> Option<String> {
 }
 
 fn unreadable(tokens: &Value) -> Vec<(ContrastPair, String)> {
-    pairs()
+    pairs(tokens)
         .filter_map(|pair| {
             let (text, on) = (color(tokens, pair.text)?, color(tokens, pair.on)?);
             let ratio = wcag_contrast(&text, &on);
@@ -364,12 +374,13 @@ async fn live(tx: &mut TenantTx, revision: Option<Uuid>) -> Result<Live, Error> 
 pub async fn look_editor(tx: &mut TenantTx) -> Result<LookEditor, Error> {
     let revision = super::active_id(tx).await?;
     let live = live(tx, revision).await?;
+    let contrast = pairs(&live.look).collect();
     Ok(LookEditor {
         fonts: live.fonts(),
         revision_id: live.revision,
         version: live.stored.saved.map(|(id, _)| id),
         tokens: live.look,
-        contrast: pairs().collect(),
+        contrast,
         theme_test: running_theme_test(tx).await?,
     })
 }
@@ -672,13 +683,30 @@ mod tests {
         }
         let file = include_bytes!("../../../../themes/conversion/theme.tokens.json");
         let tokens = archive::parse_tokens(file).unwrap();
-        for pair in pairs() {
+        for pair in pairs(&tokens) {
             assert!(color(&tokens, pair.text).is_some(), "{}", pair.text);
             assert!(color(&tokens, pair.on).is_some(), "{}", pair.on);
         }
         for (_, font) in tokens["fonts"].as_object().unwrap() {
             assert!(SHIPPED_OR_SYSTEM_FONTS.iter().any(|f| font == f), "{font}");
         }
+    }
+
+    #[test]
+    fn the_ink_on_dark_chrome_is_its_own_colour_and_the_card_in_a_theme_without_one() {
+        let refused = |colors: Value| -> Vec<String> {
+            let tokens = json!({ "colors": colors });
+            unreadable(&tokens)
+                .into_iter()
+                .map(|(_, why)| why)
+                .collect()
+        };
+        let dark = json!({ "card": "#151b27", "panel": "#0f1a2e", "panel-ink": "#ffffff" });
+        assert_eq!(refused(dark), [""; 0]);
+        let lost = json!({ "card": "#ffffff", "panel": "#0f1a2e", "panel-ink": "#2b3a55" });
+        assert_eq!(refused(lost).len(), 1);
+        let older = json!({ "card": "#151b27", "panel": "#0f1a2e" });
+        assert_eq!(refused(older), ["card on panel is 1.01:1, below 4.5:1"]);
     }
 
     #[test]

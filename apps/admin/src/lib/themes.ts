@@ -180,7 +180,7 @@ export const COLOR_SECTIONS = {
     "review-wash",
     "guarantee-wash",
   ],
-  footer: ["panel", "panel-foreground", "panel-raised", "panel-deep"],
+  footer: ["panel", "panel-foreground", "panel-ink", "panel-raised", "panel-deep"],
 } as const;
 
 export type ColorKey = (typeof COLOR_SECTIONS)[keyof typeof COLOR_SECTIONS][number];

@@ -8,13 +8,13 @@ const { title, subtitle, cta, image } = section;
 ---
 
 <section class="container-shop mt-3 md:mt-4">
-  <div class:list={["grid overflow-hidden rounded-xl bg-[var(--hero-ground,var(--color-panel))] text-[color:var(--hero-text,var(--color-panel-foreground))] [--focus-ring:var(--color-card)]", image && "grid-cols-[minmax(0,1fr)_minmax(0,38%)] md:grid-cols-[minmax(0,1fr)_minmax(0,36%)]"]}>
+  <div class:list={["grid overflow-hidden rounded-xl bg-[var(--hero-ground,var(--color-panel))] text-[color:var(--hero-text,var(--color-panel-foreground))] [--focus-ring:var(--color-panel-ink)]", image && "grid-cols-[minmax(0,1fr)_minmax(0,38%)] md:grid-cols-[minmax(0,1fr)_minmax(0,36%)]"]}>
     <div class="grid content-center justify-items-start gap-3 p-4 md:min-h-[var(--hero-height,13rem)] md:gap-3 md:px-10 md:py-6">
-      <h1 class="text-[1.75rem] text-[color:var(--hero-ink,var(--color-card))] md:text-[2.5rem]">{title}</h1>
+      <h1 class="text-[1.75rem] text-[color:var(--hero-ink,var(--color-panel-ink))] md:text-[2.5rem]">{title}</h1>
       <p class="max-w-lg leading-snug md:text-lg">{subtitle}</p>
       <div class="mt-1 flex flex-wrap items-center gap-x-5 gap-y-1">
-        <a href={cta.href} class="btn bg-[var(--hero-ink,var(--color-card))] text-[color:var(--hero-on-ink,var(--color-foreground))] hover:underline">{cta.label}</a>
-        {firstRow && <a href={`#${firstRow.id}`} class="hidden min-h-11 items-center font-semibold text-[color:var(--hero-ink,var(--color-card))] md:inline-flex underline underline-offset-4">{firstRow.title}</a>}
+        <a href={cta.href} class="btn bg-[var(--hero-ink,var(--color-panel-ink))] text-[color:var(--hero-on-ink,var(--color-panel))] hover:underline">{cta.label}</a>
+        {firstRow && <a href={`#${firstRow.id}`} class="hidden min-h-11 items-center font-semibold text-[color:var(--hero-ink,var(--color-panel-ink))] md:inline-flex underline underline-offset-4">{firstRow.title}</a>}
       </div>
     </div>
     {

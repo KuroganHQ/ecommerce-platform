@@ -36,6 +36,8 @@ Seen for the trades of the later themes (SHOP-268), same day:
 | The room fills the screen, a small label with the link lies on it | [Urban Outfitters, home](https://mobbin.com/screens/d7c15651-4f21-49e1-bbf5-26aa046140a4), [Waka Waka, chairs](https://mobbin.com/sites/sections/44dd154c-2490-4622-9940-fcbccf9d2cd4) | home `poster`, Drevo |
 | One campaign photo fills the screen, the words stand on solid labels at its lower left | [adidas, home](https://mobbin.com/screens/4e1e3859-915e-4f14-818b-9acdbcd40adc), [Nike, home](https://mobbin.com/screens/079db756-39dc-4b61-96e8-b794b80ce47b), [lululemon, home](https://mobbin.com/screens/984e580f-04df-49ce-81b3-4856c0796842) | home `poster`, Štart |
 | Children's goods on tiles of several bright colours, a coloured banner with a big photo | [Blinkit, kids](https://mobbin.com/screens/6d6daf65-f660-45ee-9784-24a23cbc9d11), [Selfridges, kids](https://mobbin.com/screens/de3a680b-e8ee-41ce-8a2c-22e3ea151980), [Target, toys](https://mobbin.com/screens/c91836ae-d55e-43ca-9bda-56164779482c) | Škôlka |
+| A dark page with light product photos, the specs listed beside or under them | [Oura, specifications](https://mobbin.com/sites/sections/9db806a4-abfc-4190-acc1-bc23cea12a01), [Shopify Supply](https://mobbin.com/sites/sections/09182990-8de0-47ae-b4ce-4b6bc70862a9) | Volt |
+| Fine goods on a near black ground, a quiet serif, much space around each piece | [In Common With](https://mobbin.com/sites/sections/ccb238a7-2d59-4b67-8225-5db269bcbd0b), [Oura, rings](https://mobbin.com/sites/sections/1d4e7f70-0eba-45bd-88d6-7a73aedc5732) | Klenot |
 
 Not taken: countdowns, "bought recently", sponsored rows, and anything that needs a fact the shop did not
 give. No name, logo, photo or text of these shops is used.
@@ -60,7 +62,7 @@ admin ─ POST /admin/v1/themes/revisions/preset {preset} ─► the LIVE versio
   reaches a page. The component of a part picks its variant while the page is rendered, so islands of
   other variants are not loaded. The stylesheet is made without the files of the other variants and
   the fonts the look does not name (`packages/theme-kit/src/vite.ts`): 11 kB (gzip) for Základ, 13 kB
-  with the classes of all three themes, and more with every theme to come.
+  with the classes of three themes, and more with every theme to come.
 - **Layout belongs in the variant file.** Classes that only one layout needs in a shared component
   would be in every theme's stylesheet, so the variant passes them in (`FacetLook`, the listing's grid).
 - **Own colours, fonts and corners** are the values that differ from the preset's. They are kept by name
@@ -98,8 +100,7 @@ and the two files in `src/theme/`, which it cannot write.
 
 ## 3. The ten presets
 
-The first eight rows exist. The others are the plan; each is a combination of the same variants. No two
-rows have the same five variants (tested). What sets themes with a shared variant apart is in `style`: the
+Each is a combination of the same variants. No two rows have the same five variants (tested). What sets themes with a shared variant apart is in `style`: the
 shape of the photos, the side the text stands on, the weight of the headings.
 
 | Preset | For | Header | Card | Gallery | Home | Listing | Colours and corners | Font |
@@ -112,12 +113,8 @@ shape of the photos, the side the text stands on, the weight of the headings.
 | Drevo | furniture, home | centered | quiet | stack | **poster** | wide | birch, walnut; 2 px | Hanken Grotesk |
 | Štart | sport, outdoor | bar | price | stack | **poster** | wide | white, black, flame button; square | Archivo, its widest cut; text in the system font |
 | Škôlka | children, toys | bar | price | strip | shelves | sidebar | sky, sun yellow; very round | Nunito, extra bold; text in the system font |
-| Volt | electronics, gaming | search | facts | rail | panels | dense | dark ground, ice blue button; 8 px | Sora |
-| Klenot | jewellery, gifts | centered | quiet | rail | editorial | wide | pine, champagne; square | Cormorant Garamond |
-
-Volt and Klenot in the gallery draft are dark. The theme can be: text on dark chrome uses `card`, which a
-dark theme turns dark, so the first dark preset needs one more token for it (20 places in the footer and
-the menu sheet).
+| Volt | electronics, gaming | search | facts | rail | panels | dense | near black, white buttons, ice blue money button; 8 px | Sora, semibold; text in the system font |
+| Klenot | jewellery, gifts | centered | quiet | rail | editorial | wide | pine, ivory buttons, champagne money button; square | Cormorant Garamond, semibold; text in the system font |
 
 ### Ateliér: the photo leads
 
@@ -197,6 +194,34 @@ take turns in pink, green and yellow, goods on white cards on a sky ground. The 
 draws `ľ` and `ť` with a loose apostrophe. Nunito has the right letters. An age or a size on the card would
 help here, but a card has no such data today; both are in the filters when the shop has them as parameters.
 
+### Volt: light photos on a dark page
+
+For electronics, gaming gear and accessories. The combination of the plan: search and compact cards of
+Dielňa for people who compare, the large panels of Základ for the first screen. Buttons that lead on are
+white, ice blue is the money button alone. Photos lie on a white mat, so one with a white ground fills its
+box without an edge.
+
+### Klenot: a dark display case
+
+For jewellery, watches and gifts. The combination of the plan. Next to Ateliér, which has the same first
+screen, the photo stands on the right and the text sits in a fine frame like the lid of a box. Photos are
+square, names and prices centred under them. On the product page the parameters (metal, stone, size) stand
+beside the photo. Champagne is the money button alone, other buttons are ivory.
+
+### What a dark theme needs
+
+- **`panel-ink`**, one more colour: headings, icons and the focus ring on dark chrome. They used `card`, which
+  a dark theme turns dark. In the light themes it has the value of `card`, so nothing changed there. A shop
+  whose theme is older has no such colour, and the contrast rules keep checking `card` for it.
+- **`color-scheme`** follows the `background` (`tokensToCss`): fields, lists, scrollbars and what the browser
+  fills in are dark on a dark ground, in the shop, in the checkout, and when a merchant changes the colour.
+- **Photos** keep a light mat (`photo-mat`), so a dark product on a transparent ground can be seen.
+- **Hover** of a light button may not turn it dark: `primary-hover`.
+- **Checkout.** Labels of its buttons use `card` instead of white. The card form of Stripe takes its `night`
+  look on a dark page. The QR code of a bank transfer keeps its white ground.
+- **Mail is light also for a dark shop**, with the shop's `panel` colour on its buttons. Mail apps recolour
+  dark mail each in their own way, and links without a colour of their own are blue on any ground.
+
 ## 4. Adding a preset
 
 1. A new entry in `src/theme/presets.json`: texts in cs, sk and en, five variants, `style`, tokens.
@@ -221,6 +246,12 @@ help here, but a card has no such data today; both are in the filters when the s
   grid Trh took 1952 to 2102 ms, without them 1803. Štart and Škôlka went from 2103 to 1803 the same way: a
   page over about 30.5 kB (gzip) needs one more round trip. The homes `shelves` and `poster` leave them out of their small cards.
 - Rosa took 1803 to 2103 ms with the kerning table of its font and 1802 without it (1 kB less).
+- Klenot began at 2105 ms. Its headings are small, so the sections were short and a fourth heavy photo came
+  within Chrome's reach: more room between sections on a phone (`section-gap`) keeps it out. The ligatures of
+  its font cost 2.6 kB (`theme-font.py --no-ligatures`). The rest was the stylesheet: at 12.25 kB (gzip) it
+  needs one more round trip than at 12.1. Values of `style` that belong together now share one class, and
+  the colours in `@theme reference` are one placeholder, because Tailwind writes them beside every variable
+  (0.14 kB in every theme).
 - `content-visibility: auto` on the photos of a text with a picture brought every theme to 1353 ms, but a
   photo then loads only when its box is already on the screen. A visitor on a slow phone would scroll into
   an empty box, so it is not used.
@@ -235,6 +266,8 @@ help here, but a card has no such data today; both are in the filters when the s
 | Drevo | 1802 ms (1503 to 1806 over 5 runs) |
 | Štart | 1803 ms |
 | Škôlka | 1802 ms |
+| Volt | 1802 ms (1354 to 1806 over 9 runs) |
+| Klenot | 1653 ms (1652 to 1953 over 5 runs) |
 
 No API, admin, database or checkout change. `theme-kit lint` refuses a preset without its variant, picture
 or text; a Rust test checks the contrast of every entry; `theme-kit preset <dir> <key>` chooses one for a

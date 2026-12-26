@@ -7,7 +7,7 @@ English text and the full licence in its metadata, and the CSS with a fallback f
 widths, so the swap moves nothing.
 
     scripts/theme-font.py <font.ttf> <Family> <OFL.txt> <out-dir> [--weights 400:700]
-                         [--axes SOFT=100,opsz=96] [--like serif|sans] [--no-kerning]
+                         [--axes SOFT=100,opsz=96] [--like serif|sans] [--no-kerning] [--no-ligatures]
 
 Prints the CSS for src/styles/fonts.css. Needs the metric twins of Arial and Times New Roman
 (fonts-liberation).
@@ -59,6 +59,7 @@ def main() -> None:
     p.add_argument("--axes", default="", help="values of the other axes, else the font's defaults")
     p.add_argument("--like", choices=TWINS, default="sans")
     p.add_argument("--no-kerning", action="store_true", help="a fifth less for a variable font")
+    p.add_argument("--no-ligatures", action="store_true", help="a tenth less for a font with many")
     a = p.parse_args()
     if not re.fullmatch(r"[A-Za-z0-9 ]+", a.family):
         sys.exit("the family name takes letters, digits and spaces")
@@ -77,7 +78,9 @@ def main() -> None:
     if missing:
         sys.exit(f"the font has no {' '.join(missing)}")
     options = Options()
-    options.flavor, options.layout_features = "woff2", ["liga", "mark", "mkmk", "ccmp", "locl", "tnum", "lnum"]
+    options.flavor, options.layout_features = "woff2", ["mark", "mkmk", "ccmp", "locl", "tnum", "lnum"]
+    if not a.no_ligatures:
+        options.layout_features.append("liga")
     if not a.no_kerning:
         options.layout_features.append("kern")
     options.name_IDs = [0, 1, 2, 3, 4, 6, 13, 14]
@@ -106,7 +109,7 @@ def main() -> None:
           f"  font-weight: {weight};\n  font-display: swap;\n}}")
     twin, faces = TWINS[a.like]
     for step, locals_ in faces.items():
-        if step > high or (high == low and step != (700 if low >= 600 else 400)):
+        if step > high if high > low else step != (700 if low >= 600 else 400):
             continue
         shown = instantiateVariableFont(TTFont(a.out / name), {"wght": step}) if high > low else font
         style = "Bold" if step == 700 else "Regular"

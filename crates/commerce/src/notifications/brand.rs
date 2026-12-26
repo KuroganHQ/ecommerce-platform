@@ -127,19 +127,28 @@ pub fn colors(tokens: &Value) -> Colors {
             .and_then(to_hex)
             .unwrap_or(fallback)
     };
-    let d = Colors::default();
+    let mut d = Colors::default();
+    if oklch_lightness(&get("background", d.background.clone())).is_some_and(|l| l < 0.5) {
+        d.accent = get("panel", d.accent);
+        d.accent_ink = readable_on(&d.accent);
+        return d;
+    }
     let accent = get("identity", d.accent);
     Colors {
         background: get("background", d.background),
         card: get("card", d.card),
         ink: get("foreground", d.ink),
         muted: get("muted-foreground", d.muted),
-        accent_ink: if wcag_contrast("#ffffff", &accent) < wcag_contrast("#111111", &accent) {
-            "#111111".into()
-        } else {
-            "#ffffff".into()
-        },
+        accent_ink: readable_on(&accent),
         accent,
+    }
+}
+
+fn readable_on(accent: &str) -> String {
+    if wcag_contrast("#ffffff", accent) < wcag_contrast("#111111", accent) {
+        "#111111".into()
+    } else {
+        "#ffffff".into()
     }
 }
 
@@ -273,5 +282,18 @@ mod tests {
         assert_eq!(light.accent_ink, "#111111");
         let middle = colors(&json!({"colors": {"identity": "#8a8a8a"}}));
         assert_eq!(middle.accent_ink, "#111111", "white is 3.45:1 there");
+    }
+
+    #[test]
+    fn a_dark_shop_sends_light_mail_with_its_dark_chrome_as_the_accent() {
+        let dark = colors(&json!({"colors": {
+            "background": "#0b0f17", "card": "#151b27", "foreground": "#e8edf6",
+            "muted-foreground": "#a9b4c7", "identity": "#e6edf8", "panel": "#0f1a2e"
+        }}));
+        let expected = Colors {
+            accent: "#0f1a2e".into(),
+            ..Colors::default()
+        };
+        assert_eq!(dark, expected);
     }
 }

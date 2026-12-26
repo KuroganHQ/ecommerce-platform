@@ -35,7 +35,7 @@ const BLANK = "data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAI
 const { reduced } = reduction(p);
 ---
 
-<div class:list={["card-photos relative", ratio, "overflow-hidden rounded-lg bg-muted"]}>
+<div class:list={["card-photos relative", ratio, "overflow-hidden rounded-lg bg-[var(--photo-mat,var(--color-muted))]"]}>
   {
     slides.length > 0 && (
       <div class="card-rail relative z-[1] focus-visible:-outline-offset-2 md:hidden" tabindex="0" role="group" aria-label={t("product.photos_of", { name: p.name })}>

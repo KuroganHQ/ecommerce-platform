@@ -1892,6 +1892,7 @@ export const sk: Dictionary = {
       "guarantee-wash": "Pozadie záruky",
       panel: "Pozadie",
       "panel-foreground": "Text",
+      "panel-ink": "Nadpisy a ikony",
       "panel-raised": "Polia a riadok pod myšou",
       "panel-deep": "Pás úplne dole",
     },

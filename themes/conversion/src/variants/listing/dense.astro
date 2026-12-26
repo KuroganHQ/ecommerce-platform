@@ -60,13 +60,13 @@ const LOOK = {
         (page.total > 0 || chosen > 0) && (
           <div class="mb-3 flex items-center justify-between gap-3">
             {hasFacets && (
-              <button type="button" popovertarget="filter-sheet" class="btn btn-secondary px-4 md:hidden">
+              <button type="button" popovertarget="filter-sheet" class="btn btn-secondary shrink-0 px-4 md:hidden">
                 <Icon name="sliders" />
                 {t("listing.filters")}
                 {chosen > 0 && <span class="grid h-5 min-w-5 place-items-center rounded-full bg-foreground px-1.5 text-xs text-card">{chosen}</span>}
               </button>
             )}
-            <div class="ml-auto flex min-w-0 items-center gap-2 text-[15px] [&_label]:sr-only md:[&_label]:not-sr-only">
+            <div class="ml-auto flex min-w-0 items-center gap-2 text-[15px] [&_select]:min-w-0 [&_label]:sr-only md:[&_label]:not-sr-only">
               <Sort page={page} shop={shop} />
             </div>
           </div>

@@ -31,7 +31,7 @@ const { m, receipt, shopUrl } = Astro.props;
   {receipt.payment_due && <p>{t(m, "checkout.payment_not_completed")}</p>}
   <a
     href={`/o/${receipt.order_id}`}
-    class="inline-flex h-control items-center justify-self-start rounded-md bg-accent-600 px-3 text-sm font-medium text-white hover:bg-accent-700"
+    class="inline-flex h-control items-center justify-self-start rounded-md bg-accent-600 px-3 text-sm font-medium text-card hover:bg-accent-700"
   >
     {t(m, "checkout.continue_to_order")}
   </a>

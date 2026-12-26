@@ -1,4 +1,5 @@
 import { expect, test } from "vitest";
+import standard from "../../../../themes/conversion/theme.tokens.json" with { type: "json" };
 import type { Schemas } from "./api.ts";
 import {
   aiReview,
@@ -202,6 +203,10 @@ test("colours are sorted into sections, unknown ones last under their own name",
     { section: "footer", keys: ["panel"] },
     { section: "other", keys: ["glow"] },
   ]);
+});
+
+test("every colour of the standard theme has a place and a name in the look editor", () => {
+  expect(colorSections(standard.colors).map((s) => s.section)).not.toContain("other");
 });
 
 test("a checked AI version shows the state of its edit until that is accepted", () => {

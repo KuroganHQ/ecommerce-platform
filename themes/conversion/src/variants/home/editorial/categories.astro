@@ -16,7 +16,7 @@ const List = large ? "div" : "nav";
 
 {
   tiles.length > 0 && (
-    <section id={section.id} {...label} class="mx-auto mt-14 w-full max-w-[96rem] md:mt-24 md:px-8">
+    <section id={section.id} {...label} class="mx-auto mt-[var(--section-gap,3.5rem)] w-full max-w-[96rem] md:mt-24 md:px-8">
       {title && <SectionHeading id={headingId} title={title} />}
       <List aria-label={large ? undefined : t("home.categories")}>
         <ul class:list={large ? ["grid gap-y-8 md:gap-x-2", tiles.length > 1 && "md:grid-cols-2", tiles.length > 2 && "lg:grid-cols-3"] : "flex flex-wrap justify-center gap-x-0.5 gap-y-6 md:gap-x-2"}>

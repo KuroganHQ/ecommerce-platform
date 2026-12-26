@@ -114,7 +114,7 @@ export default function Gallery(props: { images: Image[]; sizes: string; labels:
                   type="button"
                   onClick={() => go(i())}
                   aria-current={current() === i() ? "true" : undefined}
-                  class="block w-20 overflow-hidden rounded-sm bg-muted ring-offset-2 hover:ring-2 hover:ring-border aria-[current=true]:ring-2 aria-[current=true]:ring-foreground"
+                  class="block w-20 overflow-hidden rounded-sm bg-muted ring-offset-2 ring-offset-background hover:ring-2 hover:ring-border aria-[current=true]:ring-2 aria-[current=true]:ring-foreground"
                 >
                   <Show
                     when={hydrated()}

@@ -47,6 +47,18 @@ export function validateTokens(input: unknown): ThemeTokens {
   };
 }
 
+const OKLCH_LIGHTNESS = /^oklch\(\s*([0-9.]+)(%?)/;
+
+function isDark(color: string): boolean {
+  const [, lightness, percent] = OKLCH_LIGHTNESS.exec(color) ?? [];
+  if (lightness) return Number(lightness) / (percent ? 100 : 1) < 0.5;
+  const [r = 0, g = 0, b = 0] = [1, 3, 5].map((i) => {
+    const v = Number.parseInt(color.slice(i, i + 2), 16) / 255;
+    return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+  });
+  return Math.cbrt(0.2126 * r + 0.7152 * g + 0.0722 * b) < 0.5;
+}
+
 /**
  * Unlayered `:root` custom properties. They override the defaults a stylesheet declares in
  * Tailwind's `@theme` (which live in `@layer theme`), so the same tokens restyle any app.
@@ -56,6 +68,7 @@ export function tokensToCss(tokens: ThemeTokens): string {
     ...Object.entries(tokens.colors).map(([k, v]) => `--color-${k}:${v};`),
     ...Object.entries(tokens.fonts).map(([k, v]) => `--font-${k}:${v};`),
     ...Object.entries(tokens.radius).map(([k, v]) => `--radius-${k}:${v};`),
+    ...(tokens.colors.background && isDark(tokens.colors.background) ? ["color-scheme:dark;"] : []),
   ];
   return `:root{${lines.join("")}}\n`;
 }

@@ -39,7 +39,7 @@ const current = (h: string) => path === h || path.startsWith(`${h}/`);
     </div>
   </div>
 </header>
-<nav aria-label={t("nav.main")} class="hidden bg-panel text-card [--focus-ring:var(--color-card)] md:block">
+<nav aria-label={t("nav.main")} class="hidden bg-panel text-panel-ink [--focus-ring:var(--color-panel-ink)] md:block">
   <div class="container-shop">
     <ul class="-ml-4 flex overflow-x-auto [scrollbar-width:none]">
       {shop.menus.main.map((item) => <li class="shrink-0"><a href={item.href} aria-current={current(item.href) ? "page" : undefined} class="flex h-11 items-center px-4 font-semibold decoration-2 underline-offset-8 -outline-offset-2 hover:bg-panel-raised aria-[current=page]:bg-panel-raised aria-[current=page]:underline">{item.label}</a></li>)}

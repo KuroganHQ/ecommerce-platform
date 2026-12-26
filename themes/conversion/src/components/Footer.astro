@@ -51,30 +51,30 @@ const languageName = (code: string) => {
   const name = new Intl.DisplayNames([code], { type: "language" }).of(code) ?? code;
   return name.charAt(0).toLocaleUpperCase(code) + name.slice(1);
 };
-const heading = "mb-4 text-base font-bold text-card";
+const heading = "mb-4 text-base font-bold text-panel-ink";
 const link =
-  "inline-flex min-h-9 items-center text-panel-foreground/85 underline-offset-4 hover:text-card hover:underline";
+  "inline-flex min-h-9 items-center text-panel-foreground/85 underline-offset-4 hover:text-panel-ink hover:underline";
 ---
 
 <TrustStrip shop={shop} edge="top" />
-<footer class="bg-panel text-sm text-panel-foreground [--focus-ring:var(--color-card)]">
+<footer class="bg-panel text-sm text-panel-foreground [--focus-ring:var(--color-panel-ink)]">
   <div class="container-shop grid gap-10 py-12 md:grid-cols-2 md:py-16 lg:grid-cols-[1.4fr_1fr_1fr_1fr] lg:gap-8">
     <section aria-labelledby="footer-newsletter" class="md:col-span-2 lg:col-span-1 lg:pr-8">
-      <p class="mb-5 font-display text-3xl font-bold tracking-tight text-card">{shop.name}</p>
+      <p class="mb-5 font-display text-3xl font-bold tracking-tight text-panel-ink">{shop.name}</p>
       <h2 id="footer-newsletter" class={heading}>{t("newsletter.title")}</h2>
       <p class="mb-4 max-w-sm text-panel-foreground/85">{t("footer.newsletter_text")}</p>
       {
         newsletter === "ok" ? (
-          <p role="status" class="font-semibold text-card">{t("newsletter.done")}</p>
+          <p role="status" class="font-semibold text-panel-ink">{t("newsletter.done")}</p>
         ) : (
           <form id="newsletter" method="post" action="/_p/newsletter" class="flex max-w-sm flex-col gap-2 sm:flex-row">
             <label for="nl-email" class="sr-only">{t("newsletter.email")}</label>
-            <input id="nl-email" name="email" type="email" required autocomplete="email" placeholder={t("newsletter.placeholder")} aria-invalid={newsletter === "invalid" ? "true" : undefined} aria-describedby={newsletter === "invalid" ? "nl-error" : undefined} class="h-12 min-w-0 rounded-full border border-white/45 bg-panel-raised px-5 text-base text-card sm:flex-1 placeholder:text-panel-foreground/70 focus-visible:outline-card" />
-            <button type="submit" class="btn h-12 bg-card text-foreground hover:bg-panel-foreground">{t("newsletter.submit")}</button>
+            <input id="nl-email" name="email" type="email" required autocomplete="email" placeholder={t("newsletter.placeholder")} aria-invalid={newsletter === "invalid" ? "true" : undefined} aria-describedby={newsletter === "invalid" ? "nl-error" : undefined} class="h-12 min-w-0 rounded-full border border-white/45 bg-panel-raised px-5 text-base text-panel-ink sm:flex-1 placeholder:text-panel-foreground/70 focus-visible:outline-panel-ink" />
+            <button type="submit" class="btn h-12 bg-panel-ink text-panel hover:bg-panel-foreground">{t("newsletter.submit")}</button>
           </form>
         )
       }
-      {newsletter === "invalid" && <p id="nl-error" role="alert" class="mt-2 text-card">{t("newsletter.invalid")}</p>}
+      {newsletter === "invalid" && <p id="nl-error" role="alert" class="mt-2 text-panel-ink">{t("newsletter.invalid")}</p>}
     </section>
     <nav aria-labelledby="footer-shop">
       <h2 id="footer-shop" class={heading}>{t("footer.shop")}</h2>
@@ -137,7 +137,7 @@ const link =
           )
         }
       </div>
-      <a href="#" class="inline-flex min-h-11 items-center gap-2 font-semibold text-card hover:underline">
+      <a href="#" class="inline-flex min-h-11 items-center gap-2 font-semibold text-panel-ink hover:underline">
         <Icon name="arrowUp" class="size-4" />
         {t("footer.back_to_top")}
       </a>
@@ -146,7 +146,7 @@ const link =
           <nav aria-label={t("footer.region")} class="flex flex-wrap items-center gap-x-4 gap-y-2">
             <Icon name="globe" class="size-4" />
             {shop.markets.map((m) => (
-              <a href={m.current ? undefined : (same(m.locale) ?? m.href)} aria-current={m.current ? "true" : undefined} class={m.current ? "font-semibold text-card" : link}>
+              <a href={m.current ? undefined : (same(m.locale) ?? m.href)} aria-current={m.current ? "true" : undefined} class={m.current ? "font-semibold text-panel-ink" : link}>
                 {m.name} ({m.currency})
               </a>
             ))}
@@ -158,7 +158,7 @@ const link =
                   hreflang={l.locale}
                   lang={l.locale}
                   aria-current={l.locale === shop.locale ? "true" : undefined}
-                  class={l.locale === shop.locale ? "font-semibold text-card" : link}
+                  class={l.locale === shop.locale ? "font-semibold text-panel-ink" : link}
                 >
                   {languageName(l.locale)}
                 </a>

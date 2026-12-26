@@ -34,6 +34,7 @@
         "identity-wash": "#f2f3f5",
         "panel": "#111317",
         "panel-foreground": "#e9eaee",
+        "panel-ink": "#ffffff",
         "panel-raised": "#272a30",
         "panel-deep": "#0a0b0d",
         "buy": "#2448c9",
@@ -99,6 +100,7 @@
         "identity-wash": "#eceeea",
         "panel": "#1b2a23",
         "panel-foreground": "#e6ebe6",
+        "panel-ink": "#ffffff",
         "panel-raised": "#2b3d34",
         "panel-deep": "#121d18",
         "buy": "#1f5140",
@@ -144,7 +146,8 @@
     },
     "style": {
       "button-radius": "4px",
-      "heading-tracking": "-0.005em"
+      "heading-tracking": "-0.005em",
+      "hero-on-ink": "var(--color-foreground)"
     },
     "tokens": {
       "colors": {
@@ -161,6 +164,7 @@
         "identity-wash": "#e3edf1",
         "panel": "#0f3a4b",
         "panel-foreground": "#e8f0f3",
+        "panel-ink": "#ffffff",
         "panel-raised": "#1c4d60",
         "panel-deep": "#0a2935",
         "buy": "#ffc21a",
@@ -234,6 +238,7 @@
         "identity-wash": "#fdefee",
         "panel": "#4c1a2d",
         "panel-foreground": "#f9e9ea",
+        "panel-ink": "#ffffff",
         "panel-raised": "#672a40",
         "panel-deep": "#37111f",
         "buy": "#b02358",
@@ -302,6 +307,7 @@
         "identity-wash": "#e6f2d8",
         "panel": "#1c4f28",
         "panel-foreground": "#edf5e4",
+        "panel-ink": "#ffffff",
         "panel-raised": "#26562f",
         "panel-deep": "#133a1c",
         "buy": "#2c7a2f",
@@ -368,6 +374,7 @@
         "identity-wash": "#eee5d6",
         "panel": "#3a2a1f",
         "panel-foreground": "#f4ebdf",
+        "panel-ink": "#fffdf9",
         "panel-raised": "#523d2f",
         "panel-deep": "#291d15",
         "buy": "#8c4a1d",
@@ -452,6 +459,7 @@
         "identity-wash": "#f1f1ef",
         "panel": "#0d0d0e",
         "panel-foreground": "#ededea",
+        "panel-ink": "#ffffff",
         "panel-raised": "#2a2a2c",
         "panel-deep": "#000000",
         "buy": "#ff5416",
@@ -530,6 +538,7 @@
         "identity-wash": "#ffe8a3",
         "panel": "#123f68",
         "panel-foreground": "#e8f3fc",
+        "panel-ink": "#ffffff",
         "panel-raised": "#1a4e7b",
         "panel-deep": "#0c2d4b",
         "buy": "#ffc21f",
@@ -551,6 +560,150 @@
         "md": "18px",
         "lg": "26px",
         "xl": "36px"
+      }
+    }
+  },
+  {
+    "key": "volt",
+    "name": {
+      "cs": "Volt",
+      "sk": "Volt",
+      "en": "Volt"
+    },
+    "audience": {
+      "cs": "Pro elektroniku, herní techniku a příslušenství: tmavá plocha, světlé fotky a parametry hned vedle.",
+      "sk": "Pre elektroniku, hernú techniku a príslušenstvo: tmavá plocha, svetlé fotky a parametre hneď vedľa.",
+      "en": "For electronics, gaming gear and accessories: a dark page, light photos and the specs right beside them."
+    },
+    "variants": {
+      "header": "search",
+      "card": "facts",
+      "gallery": "rail",
+      "home": "panels",
+      "listing": "dense"
+    },
+    "style": {
+      "button-radius": "8px",
+      "heading-weight": "600",
+      "heading-tracking": "-0.02em",
+      "price-weight": "600",
+      "primary-hover": "var(--color-identity-ink)",
+      "photo-mat": "white",
+      "photo-ink": "oklch(0.2 0.02 260)",
+      "display-space": "0.09em"
+    },
+    "tokens": {
+      "colors": {
+        "background": "#0b0f17",
+        "foreground": "#e9eef7",
+        "card": "#151b27",
+        "muted": "#1b2332",
+        "border": "#2b3548",
+        "input": "#6f7d95",
+        "muted-foreground": "#abb6c9",
+        "subtle": "#9ba7bb",
+        "identity": "#e4ecf8",
+        "identity-ink": "#8fd8ff",
+        "identity-wash": "#16304a",
+        "panel": "#101a2c",
+        "panel-foreground": "#dfe8f6",
+        "panel-ink": "#ffffff",
+        "panel-raised": "#1e2d47",
+        "panel-deep": "#070b12",
+        "buy": "#3cc8ff",
+        "buy-hover": "#74d9ff",
+        "stock-in": "#62d490",
+        "stock-low": "#ffbf66",
+        "sale": "#ff8d84",
+        "sale-wash": "#3a1a1f",
+        "rating": "#ffc44d",
+        "review-wash": "#151b27",
+        "guarantee-wash": "#16263c"
+      },
+      "fonts": {
+        "display": "Sora, \"Sora Fallback\", Arial, sans-serif",
+        "sans": "system-ui, sans-serif"
+      },
+      "radius": {
+        "sm": "6px",
+        "md": "8px",
+        "lg": "10px",
+        "xl": "12px"
+      }
+    }
+  },
+  {
+    "key": "klenot",
+    "name": {
+      "cs": "Klenot",
+      "sk": "Klenot",
+      "en": "Jewel"
+    },
+    "audience": {
+      "cs": "Pro šperky, hodinky a dárky, které si zaslouží tmavou vitrínu a klid.",
+      "sk": "Pre šperky, hodinky a darčeky, ktoré si zaslúžia tmavú vitrínu a pokoj.",
+      "en": "For jewellery, watches and gifts that deserve a dark display case and calm."
+    },
+    "variants": {
+      "header": "centered",
+      "card": "quiet",
+      "gallery": "rail",
+      "home": "editorial",
+      "listing": "wide"
+    },
+    "style": {
+      "button-radius": "0px",
+      "button-font": "var(--font-sans)",
+      "price-font": "var(--font-sans)",
+      "price-weight": "500",
+      "heading-weight": "600",
+      "heading-tracking": "-0.01em",
+      "card-ratio": "1",
+      "card-align": "center",
+      "hero-photo-order": "2",
+      "hero-frame": "1px solid var(--color-input)",
+      "primary-hover": "var(--color-identity-ink)",
+      "photo-mat": "oklch(0.96 0.01 90)",
+      "photo-ink": "oklch(0.2 0.02 160)",
+      "section-gap": "5.5rem"
+    },
+    "tokens": {
+      "colors": {
+        "background": "#0f1f1a",
+        "foreground": "#f4eee1",
+        "card": "#15291f",
+        "muted": "#1a3228",
+        "border": "#31493d",
+        "input": "#7a917f",
+        "muted-foreground": "#c3cab9",
+        "subtle": "#aeb8a7",
+        "identity": "#f0e6cf",
+        "identity-ink": "#e6cf98",
+        "identity-wash": "#24402f",
+        "panel": "#0a1713",
+        "panel-foreground": "#ebe4d3",
+        "panel-ink": "#fffaf0",
+        "panel-raised": "#1b3329",
+        "panel-deep": "#050d0a",
+        "buy": "#dcbb6a",
+        "buy-hover": "#e8cd88",
+        "stock-in": "#8fd6a8",
+        "stock-low": "#f1c47c",
+        "sale": "#ff9f8c",
+        "sale-wash": "#40221c",
+        "rating": "#dfb85a",
+        "review-wash": "#15291f",
+        "guarantee-wash": "#1f3a2e"
+      },
+      "fonts": {
+        "display": "\"Cormorant Garamond\", \"Cormorant Garamond Fallback\", \"Times New Roman\", serif",
+        "sans": "system-ui, sans-serif"
+      },
+      "radius": {
+        "sm": "0",
+        "md": "0",
+        "lg": "0",
+        "xl": "0"
       }
     }
   }
