@@ -189,7 +189,7 @@ describe("next step", () => {
       admin = true,
       returning = false,
       payment = "paid" as Schemas["PaymentStatus"],
-      refunds = [] as Pick<Schemas["RefundView"], "status">[],
+      refunds = [] as Pick<Schemas["RefundView"], "status" | "owed">[],
       problem = undefined as Schemas["ExceptionMoney"] | undefined,
     } = {},
   ) =>
@@ -271,9 +271,23 @@ describe("next step", () => {
     expect(steps("cancelled", refund)).toEqual({ next: "refund", more: [] });
     expect(steps("returned", refund)).toEqual({ next: "refund", more: [] });
     const left = { more: ["refund"] };
-    expect(steps("returned", refund, [], { payment: "partially_refunded" })).toEqual(left);
-    for (const status of ["pending", "failed"])
-      expect(steps("cancelled", refund, [], { refunds: [{ status }] })).toEqual(left);
+    for (const status of ["returned", "cancelled"] as const)
+      expect(steps(status, refund, [], { payment: "partially_refunded" })).toEqual({
+        next: "refund",
+        more: [],
+      });
+    for (const last of [
+      { status: "pending", owed: false },
+      { status: "failed", owed: true },
+    ])
+      expect(steps("cancelled", refund, [], { refunds: [last] })).toEqual(left);
+    const paidAgain = [
+      { status: "failed", owed: false },
+      { status: "succeeded", owed: false },
+    ];
+    expect(
+      steps("returned", refund, [], { payment: "partially_refunded", refunds: paidAgain }),
+    ).toEqual({ next: "refund", more: [] });
     const amount = { amount_minor: 500, currency: "CZK", formatted: "" } as const;
     const problem = { amount, to_return: amount, on_its_way: amount, by_hand: false };
     expect(steps("cancelled", refund, [], { problem })).toEqual(left);

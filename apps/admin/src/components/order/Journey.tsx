@@ -14,8 +14,6 @@ const bars: Record<StepState, string> = {
   done: "bg-success-600",
   turn: "bg-turn",
   now: "bg-info-600",
-  problem: "bg-error-600",
-  closed: "bg-border-strong",
   ahead: "bg-border",
 };
 const words: Record<JourneyTone, string> = {

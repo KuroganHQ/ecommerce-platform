@@ -10,7 +10,8 @@ import {
 } from "./orders.ts";
 
 export type JourneyTone = "problem" | "turn" | "now" | "done" | "closed";
-export type StepState = JourneyTone | "ahead";
+type StepTone = "turn" | "now" | "done";
+export type StepState = StepTone | "ahead";
 type StepKey = "paid" | "accepted" | "packed" | "shipped" | "ready" | "delivered" | "collected";
 
 const states = {
@@ -43,6 +44,7 @@ const states = {
   cancelled_refunding: { tone: "now" },
   cancelled_refunded: { tone: "closed" },
   returned: { tone: "closed" },
+  returned_awaited: { tone: "now" },
   returned_owes: { tone: "turn" },
   returned_refunding: { tone: "now" },
   returned_refunded: { tone: "closed" },
@@ -54,9 +56,15 @@ const states = {
   return_late: { tone: "problem" },
   return_to_refund: { tone: "turn" },
   return_waiting: { tone: "now" },
+  return_received: { tone: "closed" },
+  owes_refund: { tone: "turn" },
+  refunding: { tone: "now" },
   part_refunded: { tone: "closed" },
   erased: { tone: "closed" },
-} as const satisfies Record<string, { at?: 0 | 1 | 2 | 3 | 4; tone: JourneyTone }>;
+} as const satisfies Record<
+  string,
+  { at: 0 | 1 | 2 | 3 | 4; tone: StepTone } | { at?: undefined; tone: JourneyTone }
+>;
 
 type StateKey = keyof typeof states;
 
@@ -72,6 +80,7 @@ export type JourneyFacts = Pick<
   | "exception_money"
   | "open_return"
   | "return_to_refund"
+  | "return_awaited"
   | "return_due_at"
   | "email"
 >;
@@ -88,14 +97,18 @@ export interface Journey {
   lines: [JourneyLine, ...JourneyLine[]];
 }
 
+const isPaid = (o: JourneyFacts) =>
+  o.payment_status === "paid" || o.payment_status === "partially_refunded";
+
 function place(o: JourneyFacts): StateKey {
-  const cod = o.payment_method === "cod";
+  const cod = o.payment_method === "cod" && o.payment_status !== "refunded";
   const pickup = o.carrier === "personal_pickup";
-  const paid = o.payment_status === "paid" || o.payment_status === "partially_refunded";
+  const paid = isPaid(o);
   switch (o.status) {
     case "cancelled":
     case "returned": {
-      if (o.exception_money || o.open_return) return o.status;
+      if (o.status === "returned" && o.return_awaited) return "returned_awaited";
+      if (o.exception_money || o.return_to_refund) return o.status;
       if (o.payment_status === "refunded") return `${o.status}_refunded`;
       if (owesMoney(o.status, o.payment_status))
         return o.refund_on_its_way ? `${o.status}_refunding` : `${o.status}_owes`;
@@ -116,12 +129,10 @@ function place(o: JourneyFacts): StateKey {
       if (o.status === "processing") return pickup ? "preparing" : "packing";
       return pickup ? "to_prepare" : "to_pack";
     case "shipped":
-      if (o.payment_status === "refunded") return "refunded";
       if (pickup) return cod && !paid ? "to_collect_cod" : "to_collect";
       if (cod) return paid ? "on_the_way_paid" : "on_the_way_cod";
       return "on_the_way";
     case "delivered":
-      if (o.payment_status === "refunded") return "refunded";
       if (cod && !paid) return pickup ? "cash_to_record_pickup" : "cash_to_record";
       if (cod) return pickup ? "collected_paid" : "delivered_paid";
       return pickup ? "collected" : "delivered";
@@ -134,7 +145,7 @@ const line = (key: StateKey, more?: Pick<JourneyLine, "amount" | "days">): Journ
   ...more,
 });
 
-function besides(o: JourneyFacts, now: Date): JourneyLine[] {
+function besides(o: JourneyFacts, at: StateKey, now: Date): JourneyLine[] {
   const found: JourneyLine[] = [];
   const problem = o.exception_money;
   if (problem) {
@@ -143,11 +154,23 @@ function besides(o: JourneyFacts, now: Date): JourneyLine[] {
     else if (state === "on_its_way") found.push(line("problem_on_its_way"));
     else found.push(line("problem_to_return", { amount: problem.to_return }));
   }
-  if (o.open_return) {
-    const due = o.return_due_at;
-    if (due && new Date(due) < now) found.push(line("return_late", { days: daysLate(due, now) }));
-    else found.push(line(o.return_to_refund ? "return_to_refund" : "return_waiting"));
+  const due = o.return_due_at;
+  if (o.open_return && due && new Date(due) < now)
+    found.push(line("return_late", { days: daysLate(due, now) }));
+  else if (o.return_to_refund) found.push(line("return_to_refund"));
+  else if (o.status !== "returned") {
+    if (o.return_awaited) found.push(line("return_waiting"));
+    else if (o.open_return) found.push(line("return_received"));
   }
+  if (o.refund_on_its_way && !problem?.on_its_way.amount_minor && !at.endsWith("_refunding"))
+    found.push(line("refunding"));
+  else if (at === "returned_awaited" && isPaid(o) && !problem && !o.return_to_refund)
+    found.push(line("owes_refund"));
+  if (
+    o.payment_status === "refunded" &&
+    (o.status === "shipped" || o.status === "delivered" || at === "returned_awaited")
+  )
+    found.push(line("refunded"));
   if (o.payment_status === "partially_refunded" && o.status !== "cancelled")
     found.push(line("part_refunded"));
   if (isErased(o.email)) found.push(line("erased"));
@@ -158,12 +181,12 @@ const urgency: Record<JourneyTone, number> = { problem: 0, turn: 1, now: 2, done
 
 export function journey(o: JourneyFacts, now = new Date()): Journey {
   const key = place(o);
-  const { tone, ...state } = states[key];
-  const others = besides(o, now);
+  const state = states[key];
+  const others = besides(o, key, now);
   const lines: Journey["lines"] = [line(key), ...others];
   lines.sort((a, b) => urgency[a.tone] - urgency[b.tone]);
   if (!("at" in state) || others.length) return { lines };
-  const cod = o.payment_method === "cod";
+  const cod = o.payment_method === "cod" && !(isPaid(o) && o.status !== "delivered");
   const pickup = o.carrier === "personal_pickup";
   const names: StepKey[] = [
     cod ? "accepted" : "paid",
@@ -175,7 +198,7 @@ export function journey(o: JourneyFacts, now = new Date()): Journey {
     lines,
     steps: names.map((name, i) => ({
       key: name,
-      state: i < state.at ? "done" : i === state.at ? tone : "ahead",
+      state: i < state.at ? "done" : i === state.at ? state.tone : "ahead",
     })),
   };
 }
@@ -198,6 +221,7 @@ export function journeyFacts(data: Details): JourneyFacts {
     exception_money,
     open_return: open.length > 0,
     return_to_refund: open.some((w) => w.to_refund),
+    return_awaited: withdrawals.some((w) => !w.goods_received_at),
     return_due_at: due.toSorted((a, b) => Date.parse(a) - Date.parse(b))[0],
   };
 }

@@ -6445,6 +6445,8 @@ export interface components {
             pictures: (string | null)[];
             /** @description A refund the card processor has not confirmed yet. */
             refund_on_its_way: boolean;
+            /** @description Goods of a withdrawal, refunded or not, have not arrived yet. */
+            return_awaited: boolean;
             /**
              * Format: date-time
              * @description The soonest refund deadline of its open withdrawals money is still owed for.

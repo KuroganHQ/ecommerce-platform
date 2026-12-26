@@ -43,8 +43,8 @@ export type MainStep = (typeof parcelSteps)[number] | CashStep | "refund";
 export type OrderStep = MainStep | "cod_deliver" | "cancel_label" | "returned_to_sender" | "cancel";
 
 export const owesMoney = (status: Schemas["OrderStatus"], payment: Schemas["PaymentStatus"]) =>
-  (payment === "paid" && (status === "returned" || status === "cancelled")) ||
-  (payment === "partially_refunded" && status === "cancelled");
+  (status === "returned" || status === "cancelled") &&
+  (payment === "paid" || payment === "partially_refunded");
 
 export function orderSteps(
   data: {
@@ -52,15 +52,14 @@ export function orderSteps(
     actions: Schemas["OrderActions"];
     attempts: readonly Schemas["Attempt"][];
     withdrawals: readonly (Returned & { id: string })[];
-    refunds: readonly Pick<Schemas["RefundView"], "status">[];
+    refunds: readonly Pick<Schemas["RefundView"], "status" | "owed">[];
     exception_money?: Schemas["ExceptionMoney"] | null;
   },
   admin: boolean,
 ): { returning?: string; next?: MainStep; cash?: CashStep; more: Exclude<OrderStep, CashStep>[] } {
   const { actions, order } = data;
-  const returning = data.withdrawals.find(
-    (w) => w.status === "open" && withdrawalSteps(w, admin).next,
-  )?.id;
+  const returns = data.withdrawals.filter((w) => withdrawalSteps(w, admin).next);
+  const open = returns.find((w) => w.status === "open");
   const parcel = parcelSteps.filter((step) => actions[step]);
   const cod =
     admin && order.status !== "cancelled"
@@ -71,14 +70,15 @@ export function orderSteps(
     return cod?.cod_status === "collected" && cod.collector === "carrier" ? "remit" : undefined;
   })();
   const cashDue = order.status === "shipped" || order.status === "delivered" ? cash : undefined;
-  const settled = returning !== undefined || order.payment.status === "refunded";
+  const settled = open !== undefined || order.payment.status === "refunded";
   const refundDue =
     admin &&
     actions.refund &&
     owesMoney(order.status, order.payment.status) &&
     !data.exception_money &&
-    data.refunds.every((refund) => refund.status === "succeeded");
+    data.refunds.every((refund) => refund.status !== "pending" && !refund.owed);
   const next = settled ? undefined : (parcel[0] ?? cashDue ?? (refundDue ? "refund" : undefined));
+  const returning = (open ?? (next ? undefined : returns[0]))?.id;
   const onTheWay = ["confirmed", "processing", "shipped"].includes(order.status);
   const more: Exclude<OrderStep, CashStep>[] = parcel.filter((step) => step !== next);
   if (actions.cancel_label) more.push("cancel_label");

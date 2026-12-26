@@ -25,6 +25,7 @@ const card: JourneyFacts = {
   refund_on_its_way: false,
   open_return: false,
   return_to_refund: false,
+  return_awaited: false,
 };
 const cod: JourneyFacts = { ...card, payment_method: "cod", payment_status: "unpaid" };
 const transfer: JourneyFacts = { ...card, payment_method: "bank_transfer" };
@@ -120,8 +121,20 @@ describe("the way of an order", () => {
     [
       "the carrier reported the cash before the delivery",
       { ...cod, ...sent, payment_status: "paid" },
-      "accepted done, packed done, shipped done, paid now",
+      "paid done, packed done, shipped done, delivered now",
       "on_the_way_paid now",
+    ],
+    [
+      "the cash was recorded before the parcel was packed",
+      { ...cod, payment_status: "paid" },
+      "paid done, packed turn, shipped ahead, delivered ahead",
+      "to_pack turn",
+    ],
+    [
+      "a pickup is paid before the customer takes it",
+      { ...cod, ...sent, carrier: "personal_pickup", payment_status: "paid" },
+      "paid done, packed done, ready done, collected now",
+      "to_collect now",
     ],
     [
       "the cash is not recorded yet",
@@ -236,7 +249,7 @@ describe("the way of an order", () => {
     [
       "came back, a part is refunded",
       { ...card, status: "returned", payment_status: "partially_refunded" },
-      ["returned closed", "part_refunded closed"],
+      ["returned_owes turn", "part_refunded closed"],
     ],
     [
       "refunded before it was sent",
@@ -246,7 +259,22 @@ describe("the way of an order", () => {
     [
       "refunded after the delivery",
       { ...card, ...there, payment_status: "refunded" },
-      ["refunded closed"],
+      ["delivered done", "refunded closed"],
+    ],
+    [
+      "refunded while the parcel is on its way",
+      { ...card, ...sent, payment_status: "refunded" },
+      ["on_the_way now", "refunded closed"],
+    ],
+    [
+      "cash on delivery refunded while the parcel is on its way",
+      { ...cod, ...sent, payment_status: "refunded" },
+      ["on_the_way now", "refunded closed"],
+    ],
+    [
+      "refunded while the goods wait for the customer",
+      { ...pickup, ...sent, payment_status: "refunded" },
+      ["to_collect now", "refunded closed"],
     ],
     [
       "a part is refunded and the rest is to be packed",
@@ -275,7 +303,13 @@ describe("the way of an order", () => {
     ],
     [
       "the customer sends goods back",
-      { ...card, ...there, open_return: true, return_due_at: "2026-12-30T10:00:00" },
+      {
+        ...card,
+        ...there,
+        open_return: true,
+        return_awaited: true,
+        return_due_at: "2026-12-30T10:00:00",
+      },
       ["return_waiting now", "delivered done"],
     ],
     [
@@ -285,18 +319,81 @@ describe("the way of an order", () => {
     ],
     [
       "the refund of a return is late",
-      { ...card, ...there, open_return: true, return_due_at: "2026-12-21T10:00:00" },
+      {
+        ...card,
+        ...there,
+        open_return: true,
+        return_awaited: true,
+        return_due_at: "2026-12-21T10:00:00",
+      },
       ["return_late problem", "delivered done"],
     ],
     [
       "a return nobody has to refund",
-      { ...card, ...there, open_return: true, return_due_at: null },
+      { ...card, ...there, open_return: true, return_awaited: true, return_due_at: null },
       ["return_waiting now", "delivered done"],
     ],
     [
       "everything came back and waits for its refund",
       { ...card, status: "returned", open_return: true, return_to_refund: true },
       ["return_to_refund turn", "returned closed"],
+    ],
+    [
+      "the goods are back, the bank has not confirmed the refund",
+      { ...card, ...there, open_return: true, refund_on_its_way: true },
+      ["refunding now", "delivered done", "return_received closed"],
+    ],
+    [
+      "the return is settled, the bank has not confirmed the refund",
+      { ...card, ...there, refund_on_its_way: true },
+      ["refunding now", "delivered done"],
+    ],
+    [
+      "everything is back, the bank has not confirmed the refund",
+      { ...card, status: "returned", open_return: true, refund_on_its_way: true },
+      ["returned_refunding now"],
+    ],
+    [
+      "a proof of dispatch came, the bank has not confirmed the refund",
+      { ...card, ...there, open_return: true, return_awaited: true, refund_on_its_way: true },
+      ["return_waiting now", "refunding now", "delivered done"],
+    ],
+    [
+      "a part was refunded on a proof of dispatch",
+      { ...card, ...there, payment_status: "partially_refunded", return_awaited: true },
+      ["return_waiting now", "delivered done", "part_refunded closed"],
+    ],
+    [
+      "everything was refunded on a proof of dispatch",
+      { ...card, status: "returned", payment_status: "refunded", return_awaited: true },
+      ["returned_awaited now", "refunded closed"],
+    ],
+    [
+      "everything is on its way back, and so is the money",
+      { ...card, status: "returned", return_awaited: true, refund_on_its_way: true },
+      ["returned_awaited now", "refunding now"],
+    ],
+    [
+      "everything is on its way back and the refund failed afterwards",
+      { ...card, status: "returned", return_awaited: true },
+      ["owes_refund turn", "returned_awaited now"],
+    ],
+    [
+      "one return is refunded on its proof, the goods of the other are here",
+      {
+        ...card,
+        status: "returned",
+        payment_status: "partially_refunded",
+        open_return: true,
+        return_to_refund: true,
+        return_awaited: true,
+      },
+      ["return_to_refund turn", "returned_awaited now", "part_refunded closed"],
+    ],
+    [
+      "the goods are back and the customer never paid",
+      { ...cod, ...there, open_return: true },
+      ["cash_to_record turn", "return_received closed"],
     ],
     [
       "the customer's details are removed",
@@ -362,9 +459,36 @@ describe("every state an order can be stored in", () => {
     }
   });
 
+  const flags = [false, true];
+  const returns = all
+    .filter((o) => ["shipped", "delivered", "returned"].includes(o.status))
+    .flatMap((o) => flags.map((open_return) => ({ ...o, open_return })))
+    .flatMap((o) => flags.map((return_awaited) => ({ ...o, return_awaited })))
+    .flatMap((o) =>
+      flags.map((to_refund) => ({ ...o, return_to_refund: to_refund && o.open_return })),
+    )
+    .flatMap((o) => flags.map((refund_on_its_way) => ({ ...o, refund_on_its_way })));
+
+  it("never says that awaited goods are here, and never hides money on its way", () => {
+    const here = /^(returned|returned_(owes|refunding|refunded)|return_received)$/;
+    for (const o of returns) {
+      const said = journey(o, now).lines.map((line) => line.key);
+      if (o.return_awaited) expect(said.filter((key) => here.test(key))).toEqual([]);
+      if (o.refund_on_its_way && o.payment_status !== "refunded")
+        expect(said.some((key) => key.endsWith("refunding"))).toBe(true);
+    }
+  });
+
+  it("is yellow for every returned order whose money is still with the shop", () => {
+    for (const o of returns.filter((o) => o.status === "returned" && !o.refund_on_its_way)) {
+      const owes = ["paid", "partially_refunded"].includes(o.payment_status) || o.return_to_refund;
+      expect(journey(o, now).lines.some((line) => line.tone === "turn")).toBe(owes);
+    }
+  });
+
   it("has four steps or none, and a sentence and step names in every language", () => {
     const texts = [en, cs, sk].map((dictionary) => flatten(dictionary) as Record<string, unknown>);
-    for (const o of all) {
+    for (const o of [...all, ...returns]) {
       const { steps, lines } = journey(o, now);
       expect(steps?.length ?? 4).toBe(4);
       const keys = [
@@ -393,10 +517,11 @@ describe("what the main button is for", () => {
     may: Partial<Schemas["OrderActions"]>,
     carrier: Schemas["Carrier"] = "ppl",
     withdrawals: Parameters<typeof nextAction>[0]["withdrawals"] = [],
+    payment: Schemas["PaymentStatus"] = "paid",
   ) =>
     nextAction(
       {
-        order: { status, payment: { status: "paid" }, shipping: { carrier } },
+        order: { status, payment: { status: payment }, shipping: { carrier } },
         actions: { ...none, ...may },
         attempts: [],
         refunds: [],
@@ -419,6 +544,25 @@ describe("what the main button is for", () => {
     const goods = { ...back, goods_received_at: "2026-12-22T10:00:00Z" };
     expect(next("delivered", {}, "ppl", [back])).toEqual({ key: "receive", turn: false });
     expect(next("delivered", {}, "ppl", [goods])).toEqual({ key: "refund_return", turn: true });
+  });
+  it("still receives goods that were refunded on a proof of dispatch", () => {
+    const proof = "2026-12-22T10:00:00Z";
+    const refunded = { id: "w1", status: "refunded", refund: "refunded" } as const;
+    const awaited = [{ ...refunded, return_proof_at: proof }];
+    const receive = { key: "receive", turn: false };
+    expect(next("returned", {}, "ppl", awaited, "refunded")).toEqual(receive);
+    expect(next("delivered", { refund: true }, "ppl", awaited, "partially_refunded")).toEqual(
+      receive,
+    );
+    expect(next("shipped", { deliver: true }, "ppl", awaited)?.key).toBe("deliver");
+    const arrived = [{ ...refunded, goods_received_at: proof }];
+    expect(next("returned", {}, "ppl", arrived, "refunded")).toBeUndefined();
+  });
+  it("refunds the rest of a parcel that came back after a partial refund", () => {
+    expect(next("returned", { refund: true }, "ppl", [], "partially_refunded")).toEqual({
+      key: "refund",
+      turn: true,
+    });
   });
   it("is missing when there is nothing to do", () => {
     expect(next("delivered", { refund: true })).toBeUndefined();

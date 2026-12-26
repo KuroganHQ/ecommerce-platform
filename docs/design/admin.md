@@ -29,8 +29,9 @@ sentence that says the same without colour. Never show the order, payment and pa
 - The steps follow the order: "paid" first, or "accepted" first and "paid" last with cash on delivery; "ready" and
   "picked up" with personal pickup.
 - Yellow is the merchant's turn, blue waits for somebody else, green is done, red is a problem.
-- A cancelled, returned or refunded order, an open return, a payment problem and an erased customer have no steps, only
-  sentences, the most urgent first. A new state is one row of the table and one text in `journey.said`.
+- A cancelled, returned or refunded order, a return, a refund on its way, a payment problem and an erased customer have
+  no steps, only sentences, the most urgent first. Goods and money each have their own sentence: a refund says nothing
+  about where the parcel is. A new state is one row of the table and one text in `journey.said`.
 
 ## Bringing the old look back
 

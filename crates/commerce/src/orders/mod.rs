@@ -1121,6 +1121,8 @@ pub struct AdminOrderSummary {
     pub open_return: bool,
     /// The goods of such a withdrawal, or a proof of dispatch, are here: the merchant refunds now.
     pub return_to_refund: bool,
+    /// Goods of a withdrawal, refunded or not, have not arrived yet.
+    pub return_awaited: bool,
     /// The soonest refund deadline of its open withdrawals money is still owed for.
     pub return_due_at: Option<DateTime<Utc>>,
     /// Only while nobody settled the exception.
@@ -1160,7 +1162,10 @@ pub async fn admin_list(
                         WHERE e.order_id = o.id AND e.status = 'waiting') AS \"change_waits!\",
                 EXISTS (SELECT FROM refunds r
                         WHERE r.order_id = o.id AND r.status = 'pending')
-                    AS \"refund_on_its_way!\"
+                    AS \"refund_on_its_way!\",
+                EXISTS (SELECT FROM withdrawals w
+                        WHERE w.order_id = o.id AND w.goods_received_at IS NULL)
+                    AS \"return_awaited!\"
          FROM orders o WHERE o.id = ANY($1)",
         &ids
     )
@@ -1195,6 +1200,7 @@ pub async fn admin_list(
                 refund_on_its_way: f.refund_on_its_way,
                 open_return: of_order().next().is_some(),
                 return_to_refund: of_order().any(|r| r.to_refund),
+                return_awaited: f.return_awaited,
                 return_due_at: of_order().filter_map(|r| r.refund_due_at).min(),
                 exception_money: money.remove(&order.id),
                 order,

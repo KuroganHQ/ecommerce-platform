@@ -1075,6 +1075,7 @@ async fn a_return_waits_for_the_merchant_once_the_goods_or_a_proof_are_here(db: 
             Ok((
                 withdrawal["to_refund"].clone(),
                 row["return_to_refund"].clone(),
+                row["return_awaited"].clone(),
             ))
         })
         .await
@@ -1082,13 +1083,16 @@ async fn a_return_waits_for_the_merchant_once_the_goods_or_a_proof_are_here(db: 
     };
 
     let proven = declare(0).await;
-    assert_eq!(waits(proven).await, (false.into(), false.into()));
+    assert_eq!(
+        waits(proven).await,
+        (false.into(), false.into(), true.into())
+    );
     run(&runtime, t, async |tx| {
         withdrawals::record_proof(tx, ACTOR, proven).await
     })
     .await
     .unwrap();
-    assert_eq!(waits(proven).await, (true.into(), true.into()));
+    assert_eq!(waits(proven).await, (true.into(), true.into(), true.into()));
     let refund = async |id: Uuid| {
         let urls = PublicUrls::default();
         withdrawals::refund(&runtime, &settings().payments, &urls, t, ACTOR, id)
@@ -1096,19 +1100,41 @@ async fn a_return_waits_for_the_merchant_once_the_goods_or_a_proof_are_here(db: 
             .unwrap();
     };
     refund(proven).await;
-    assert_eq!(waits(proven).await, (false.into(), false.into()));
+    assert_eq!(
+        waits(proven).await,
+        (false.into(), false.into(), true.into()),
+        "refunded on a proof, the goods are still on their way"
+    );
+    run(&runtime, t, async |tx| {
+        withdrawals::receive(tx, ACTOR, proven).await
+    })
+    .await
+    .unwrap();
+    assert_eq!(
+        waits(proven).await,
+        (false.into(), false.into(), false.into())
+    );
 
     let received = declare(1).await;
-    assert_eq!(waits(received).await, (false.into(), false.into()));
+    assert_eq!(
+        waits(received).await,
+        (false.into(), false.into(), true.into())
+    );
     run(&runtime, t, async |tx| {
         withdrawals::receive(tx, ACTOR, received).await
     })
     .await
     .unwrap();
-    assert_eq!(waits(received).await, (true.into(), true.into()));
+    assert_eq!(
+        waits(received).await,
+        (true.into(), true.into(), false.into())
+    );
 
     refund(received).await;
-    assert_eq!(waits(received).await, (false.into(), false.into()));
+    assert_eq!(
+        waits(received).await,
+        (false.into(), false.into(), false.into())
+    );
 }
 
 #[sqlx::test(migrations = "../../migrations")]
