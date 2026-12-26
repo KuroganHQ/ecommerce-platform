@@ -167,24 +167,20 @@ for (const locale of ["sk", "cs", "en"])
     const tab = await page.context().newPage();
     await tab.addInitScript((l) => localStorage.setItem("admin.locale", l), locale);
     await tab.setViewportSize({ width: 1280, height: 900 });
-    const oneOfEachSection = [
-      "/orders",
-      "/products",
-      "/customers",
-      "/marketing/campaigns",
-      "/sales",
-    ]
-      .concat("/themes", "/analytics", "/content/legal", "/settings/payments", "/settings/shipping")
-      .concat("/settings/emails", "/data/privacy", "/feeds", "/imports", "/settings/ai");
-    for (const path of oneOfEachSection) {
-      await tab.goto(path);
+    for (const start of ["/", "/settings"]) {
+      await tab.goto(start);
       await expect(tab.locator("html")).toHaveAttribute("lang", locale);
       const names = tab.locator("aside nav a > span");
-      await expect(names.first()).toBeVisible();
-      const cut = await names.evaluateAll((all) =>
-        all.filter((e) => e.scrollWidth > e.clientWidth + 1).map((e) => e.textContent),
-      );
-      expect(cut, path).toEqual([]);
+      const sections = tab.locator("aside nav a[aria-expanded]");
+      await expect(sections.first()).toBeVisible();
+      for (const section of await sections.all()) {
+        await section.click();
+        await expect(section).toHaveAttribute("aria-expanded", "true");
+        const cut = await names.evaluateAll((all) =>
+          all.filter((e) => e.scrollWidth > e.clientWidth + 1).map((e) => e.textContent),
+        );
+        expect(cut).toEqual([]);
+      }
     }
     await tab.close();
   });
