@@ -169,6 +169,16 @@ const EDIT = `
     if (!moved) return location.reload();
     location.replace(prefix() + to);
   };
+  const inParagraphs = (first, text) => {
+    const [, ...rest] = [...first.parentElement.children].filter((el) => el.localName === "p");
+    for (const el of rest) el.remove();
+    const shown = text.split("\\n").map((line) => line.trim()).filter(Boolean).map((line) => {
+      const el = first.cloneNode();
+      el.textContent = line;
+      return el;
+    });
+    first.replaceWith(...shown);
+  };
   const show = ({ texts, marketLocale }) => {
     const here = inShop(location.pathname);
     for (const { id, part, text, locale } of texts) {
@@ -179,7 +189,9 @@ const EDIT = `
         text: box?.querySelector("p"),
         button: [...(box?.querySelectorAll("a[href]") ?? [])].find((a) => !onThisPage(a)),
       }[part];
-      if (el && !el.childElementCount && text.length <= 300) el.textContent = text;
+      if (!el || el.childElementCount || [...text].length > 600) continue;
+      if (part === "text" && box.id === id && id !== "hero") inParagraphs(el, text);
+      else el.textContent = text;
     }
   };
 `;
