@@ -9628,9 +9628,14 @@
           {
             "name": "status",
             "in": "query",
+            "description": "Any of these. In the query, repeat the key for each value.",
             "required": false,
             "schema": {
-              "$ref": "#/components/schemas/OrderStatus"
+              "type": "array",
+              "items": {
+                "$ref": "#/components/schemas/OrderStatus"
+              },
+              "maxItems": 50
             }
           },
           {
@@ -9692,26 +9697,41 @@
           {
             "name": "market_id",
             "in": "query",
+            "description": "Any of these. In the query, repeat the key for each value.",
             "required": false,
             "schema": {
-              "type": "string",
-              "format": "uuid"
+              "type": "array",
+              "items": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "maxItems": 50
             }
           },
           {
             "name": "payment_status",
             "in": "query",
+            "description": "Any of these. In the query, repeat the key for each value.",
             "required": false,
             "schema": {
-              "$ref": "#/components/schemas/PaymentStatus"
+              "type": "array",
+              "items": {
+                "$ref": "#/components/schemas/PaymentStatus"
+              },
+              "maxItems": 50
             }
           },
           {
             "name": "payment_method",
             "in": "query",
+            "description": "Any of these. In the query, repeat the key for each value.",
             "required": false,
             "schema": {
-              "$ref": "#/components/schemas/MethodKind"
+              "type": "array",
+              "items": {
+                "$ref": "#/components/schemas/MethodKind"
+              },
+              "maxItems": 50
             }
           },
           {
@@ -9769,6 +9789,15 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/AdminOrderPage"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
                 }
               }
             }
@@ -42788,7 +42817,7 @@
       },
       "OrderFilter": {
         "type": "object",
-        "description": "Which orders to list or export.",
+        "description": "Which orders to list or export. Different fields combine with AND, the values of one field\nwith OR.",
         "properties": {
           "currency": {
             "oneOf": [
@@ -42812,31 +42841,29 @@
             "description": "Only orders with an unresolved exception (`late_payment`, `duplicate_payment`): money to\nrefund (A10)."
           },
           "market_id": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "format": "uuid"
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Any of these. In the query, repeat the key for each value.",
+            "maxItems": 50
           },
           "payment_method": {
-            "oneOf": [
-              {
-                "$ref": "#/components/schemas/MethodKind"
-              },
-              {
-                "type": "null"
-              }
-            ]
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MethodKind"
+            },
+            "description": "Any of these. In the query, repeat the key for each value.",
+            "maxItems": 50
           },
           "payment_status": {
-            "oneOf": [
-              {
-                "$ref": "#/components/schemas/PaymentStatus"
-              },
-              {
-                "type": "null"
-              }
-            ]
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PaymentStatus"
+            },
+            "description": "Any of these. In the query, repeat the key for each value.",
+            "maxItems": 50
           },
           "placed_from": {
             "type": [
@@ -42862,14 +42889,12 @@
             "description": "The start of an order number, or part of the customer's email or name\n(case-insensitive), at most 100 characters."
           },
           "status": {
-            "oneOf": [
-              {
-                "$ref": "#/components/schemas/OrderStatus"
-              },
-              {
-                "type": "null"
-              }
-            ]
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OrderStatus"
+            },
+            "description": "Any of these. In the query, repeat the key for each value.",
+            "maxItems": 50
           },
           "to_ship": {
             "type": "boolean",

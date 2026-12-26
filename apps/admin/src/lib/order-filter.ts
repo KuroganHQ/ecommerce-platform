@@ -34,6 +34,7 @@ export const PAYMENT_METHODS: readonly Schemas["MethodKind"][] = [
   "cod",
   "fake",
 ];
+const MAX_VALUES = 50;
 export const VIEWS = ["all", "to_ship", "unpaid", "exception"] as const;
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -48,27 +49,31 @@ export function orderFilter(params: Record<string, string | string[] | undefined
     const v = params[key];
     return typeof v === "string" && valid(v) ? v : undefined;
   };
-  const one = <T extends string>(key: string, values: readonly T[]) =>
-    values.find((v) => v === params[key]);
+  const several = (key: string, valid: (v: string) => boolean) => {
+    const found = new Set([params[key] ?? []].flat().filter(valid));
+    return found.size ? [...found].slice(0, MAX_VALUES) : undefined;
+  };
+  const known = <T extends string>(key: string, values: readonly T[]) =>
+    several(key, (v) => values.some((value) => value === v)) as T[] | undefined;
   const minor = (key: string) => {
     const v = text(key, (s) => /^\d{1,15}$/.test(s));
     return v === undefined ? undefined : Number(v);
   };
   const [total_min, total_max] = [minor("total_min"), minor("total_max")];
   const bounded = total_min !== undefined || total_max !== undefined;
-  const currency = bounded ? one("currency", CURRENCIES) : undefined;
+  const currency = bounded ? CURRENCIES.find((c) => c === params.currency) : undefined;
   const view = VIEWS.find((v) => v !== "all" && params[v] === "true");
   return Object.fromEntries(
     Object.entries({
       q: text("q", Boolean),
       customer_id: text("customer_id", (v) => UUID.test(v)),
       ...(view && { [view]: true }),
-      status: one("status", ORDER_STATUSES),
+      status: known("status", ORDER_STATUSES),
       placed_from: text("placed_from", isDay),
       placed_to: text("placed_to", isDay),
-      market_id: text("market_id", (v) => UUID.test(v)),
-      payment_status: one("payment_status", PAYMENT_STATUSES),
-      payment_method: one("payment_method", PAYMENT_METHODS),
+      market_id: several("market_id", (v) => UUID.test(v)),
+      payment_status: known("payment_status", PAYMENT_STATUSES),
+      payment_method: known("payment_method", PAYMENT_METHODS),
       ...(currency && { currency, total_min, total_max }),
     }).filter(([, v]) => v !== undefined),
   );

@@ -861,12 +861,19 @@ pub struct OrderPage {
     pub next_cursor: Option<Uuid>,
 }
 
-/// Which orders to list or export.
+const MAX_VALUES: usize = 50;
+
+/// Which orders to list or export. Different fields combine with AND, the values of one field
+/// with OR.
 #[derive(Debug, Clone, Default, Deserialize, IntoParams, ToSchema)]
 #[into_params(parameter_in = Query)]
 pub struct OrderFilter {
     pub customer_id: Option<Uuid>,
-    pub status: Option<OrderStatus>,
+    /// Any of these. In the query, repeat the key for each value.
+    #[serde(default)]
+    #[param(max_items = 50)]
+    #[schema(max_items = 50)]
+    pub status: Vec<OrderStatus>,
     /// Only orders with an unresolved exception (`late_payment`, `duplicate_payment`): money to
     /// refund (A10).
     #[serde(default)]
@@ -886,9 +893,21 @@ pub struct OrderFilter {
     pub placed_from: Option<NaiveDate>,
     /// The last day the order was placed on (included), in Czech/Slovak time.
     pub placed_to: Option<NaiveDate>,
-    pub market_id: Option<Uuid>,
-    pub payment_status: Option<PaymentStatus>,
-    pub payment_method: Option<MethodKind>,
+    /// Any of these. In the query, repeat the key for each value.
+    #[serde(default)]
+    #[param(max_items = 50)]
+    #[schema(max_items = 50)]
+    pub market_id: Vec<Uuid>,
+    /// Any of these. In the query, repeat the key for each value.
+    #[serde(default)]
+    #[param(max_items = 50)]
+    #[schema(max_items = 50)]
+    pub payment_status: Vec<PaymentStatus>,
+    /// Any of these. In the query, repeat the key for each value.
+    #[serde(default)]
+    #[param(max_items = 50)]
+    #[schema(max_items = 50)]
+    pub payment_method: Vec<MethodKind>,
     pub currency: Option<Currency>,
     /// The smallest total in minor units of `currency`, which it requires.
     pub total_min: Option<i64>,
@@ -901,6 +920,18 @@ impl OrderFilter {
         let q = self.q.as_deref();
         if q.is_some_and(|q| q.trim().chars().count() > 100) {
             return Err(invalid("invalid_query", "q is at most 100 characters"));
+        }
+        let lengths = [
+            self.status.len(),
+            self.market_id.len(),
+            self.payment_status.len(),
+            self.payment_method.len(),
+        ];
+        if lengths.into_iter().any(|len| len > MAX_VALUES) {
+            return Err(invalid(
+                "too_many_values",
+                format!("a filter takes at most {MAX_VALUES} values"),
+            ));
         }
         if self.currency.is_none() && (self.total_min.is_some() || self.total_max.is_some()) {
             return Err(invalid(
@@ -918,6 +949,10 @@ impl OrderFilter {
     }
 }
 
+fn names<T: Copy>(values: &[T], name: fn(T) -> &'static str) -> Vec<&'static str> {
+    values.iter().map(|value| name(*value)).collect()
+}
+
 macro_rules! matching_orders {
     ($select:literal, $filter:expr, $tail:literal $(, $arg:expr)*) => {{
         let filter: &OrderFilter = $filter;
@@ -928,7 +963,7 @@ macro_rules! matching_orders {
             $select
                 + " FROM orders
          WHERE ($1::uuid IS NULL OR customer_id = $1)
-           AND ($2::text IS NULL OR status = $2)
+           AND (cardinality($2::text[]) = 0 OR status = ANY($2))
            AND (NOT $3 OR (exception IS NOT NULL AND exception_resolved_at IS NULL))
            AND (NOT $4 OR (status IN ('confirmed', 'processing') AND payment_status <> 'refunded'
                            AND NOT EXISTS (SELECT FROM order_edits e
@@ -941,15 +976,15 @@ macro_rules! matching_orders {
                            AND (payment_method <> 'cod' OR status = 'delivered')))
            AND ($8::timestamptz IS NULL OR placed_at >= $8)
            AND ($9::timestamptz IS NULL OR placed_at < $9)
-           AND ($10::uuid IS NULL OR market_id = $10)
-           AND ($11::text IS NULL OR payment_status = $11)
-           AND ($12::text IS NULL OR payment_method = $12)
+           AND (cardinality($10::uuid[]) = 0 OR market_id = ANY($10))
+           AND (cardinality($11::text[]) = 0 OR payment_status = ANY($11))
+           AND (cardinality($12::text[]) = 0 OR payment_method = ANY($12))
            AND ($13::text IS NULL OR currency = $13)
            AND ($14::bigint IS NULL OR total_minor >= $14)
            AND ($15::bigint IS NULL OR total_minor <= $15) "
                 + $tail,
             filter.customer_id,
-            filter.status.map(OrderStatus::as_str),
+            names(&filter.status, OrderStatus::as_str) as Vec<&str>,
             filter.exception,
             filter.to_ship,
             contains,
@@ -957,9 +992,9 @@ macro_rules! matching_orders {
             filter.unpaid,
             placed_from,
             placed_before,
-            filter.market_id,
-            filter.payment_status.map(PaymentStatus::as_str),
-            filter.payment_method.map(MethodKind::as_str),
+            &filter.market_id,
+            names(&filter.payment_status, PaymentStatus::as_str) as Vec<&str>,
+            names(&filter.payment_method, MethodKind::as_str) as Vec<&str>,
             filter.currency.map(Currency::code),
             filter.total_min,
             filter.total_max

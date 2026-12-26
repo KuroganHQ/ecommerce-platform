@@ -177,14 +177,96 @@ async fn orders_are_filtered_by_day_market_payment_and_total(db: PgPool) {
     for unknown in [
         "payment_status=maybe",
         "payment_method=barter",
+        "status=confirmed&status=lost",
+        "market_id=cz",
         "currency=USD",
         "placed_from=yesterday",
     ] {
         assert_eq!(
             c.list(unknown).await.0,
-            StatusCode::BAD_REQUEST,
+            StatusCode::UNPROCESSABLE_ENTITY,
             "{unknown}"
         );
+    }
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_filter_takes_several_values_and_the_export_holds_what_the_list_counts(db: PgPool) {
+    let c = setup(db).await;
+    c.orders().await;
+    c.order(
+        &c.shop,
+        c.shop.cz,
+        ("CZK", 300_000),
+        "number = 4, payment_method = 'stripe', payment_status = 'refunded', status = 'shipped',
+         placed_at = '2027-01-02T10:00:00Z'",
+    )
+    .await;
+    let (cz, sk) = (c.shop.cz, c.shop.sk);
+    for (query, filter, expected) in [
+        (
+            "status=confirmed&status=pending".to_owned(),
+            json!({"status": ["confirmed", "pending"]}),
+            &["3", "2", "1"][..],
+        ),
+        (
+            "payment_status=paid&payment_status=refunded".to_owned(),
+            json!({"payment_status": ["paid", "refunded"]}),
+            &["4", "1"],
+        ),
+        (
+            "payment_method=stripe&payment_method=cod".to_owned(),
+            json!({"payment_method": ["stripe", "cod"]}),
+            &["4", "2"],
+        ),
+        (
+            format!("market_id={cz}&market_id={sk}"),
+            json!({"market_id": [cz, sk]}),
+            &["4", "3", "2", "1"],
+        ),
+        (
+            format!("market_id={sk}&market_id={}", c.other.cz),
+            json!({"market_id": [sk, c.other.cz]}),
+            &["3"],
+        ),
+        (
+            format!(
+                "status=confirmed&status=shipped&payment_method=stripe&payment_method=bank_transfer&market_id={cz}"
+            ),
+            json!({"status": ["confirmed", "shipped"], "market_id": [cz],
+                   "payment_method": ["stripe", "bank_transfer"]}),
+            &["4", "1"],
+        ),
+        (
+            "status=shipped&status=pending&payment_status=paid".to_owned(),
+            json!({"status": ["shipped", "pending"], "payment_status": ["paid"]}),
+            &[],
+        ),
+        (
+            "status=confirmed&status=confirmed".to_owned(),
+            json!({"status": ["confirmed", "confirmed"]}),
+            &["2", "1"],
+        ),
+    ] {
+        assert_eq!(c.numbers(&query).await, expected, "{query}");
+        let exported = c.exported(json!({"filter": filter})).await;
+        assert_eq!(exported, expected, "{filter}");
+    }
+
+    let markets = vec![sk.to_string(); 51];
+    let at_most = markets[..50].join("&market_id=");
+    assert_eq!(c.numbers(&format!("market_id={at_most}")).await, ["3"]);
+    let (status, body) = c
+        .list(&format!("market_id={}", markets.join("&market_id=")))
+        .await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(body["code"], "too_many_values");
+    for filter in [
+        json!({"market_id": markets}),
+        json!({"status": ["confirmed", "lost"]}),
+    ] {
+        let (status, body) = c.export(&claims("boss"), json!({"filter": filter})).await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{body}");
     }
 }
 
@@ -244,7 +326,7 @@ async fn an_export_holds_every_matching_order_in_the_order_of_the_list(db: PgPoo
         .await;
 
     assert_eq!(c.exported(json!({"filter": {}})).await, ["3", "2", "1"]);
-    let filter = json!({"payment_method": "bank_transfer", "placed_to": "2026-06-30"});
+    let filter = json!({"payment_method": ["bank_transfer"], "placed_to": "2026-06-30"});
     assert_eq!(c.exported(json!({"filter": filter})).await, ["1"]);
     assert_eq!(
         c.exported(json!({"ids": [first, foreign, second]})).await,
@@ -377,7 +459,7 @@ async fn an_export_is_refused_rather_than_cut(db: PgPool) {
     )
     .await;
     let rows = c
-        .exported(json!({"filter": {"status": "confirmed"}}))
+        .exported(json!({"filter": {"status": ["confirmed"]}}))
         .await
         .len();
     assert_eq!(rows, 50_000);

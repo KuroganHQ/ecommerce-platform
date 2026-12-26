@@ -348,7 +348,7 @@ struct ListOrders {
 
 async fn list_orders(c: &mut Ctx<'_>, input: ListOrders) -> Result<Value, Error> {
     let filter = OrderFilter {
-        status: input.status,
+        status: input.status.into_iter().collect(),
         ..OrderFilter::default()
     };
     let page = orders::list(c.tx, &filter, None, ORDERS).await?;

@@ -10616,7 +10616,10 @@ export interface components {
             /** @description These orders only. */
             ids: string[];
         };
-        /** @description Which orders to list or export. */
+        /**
+         * @description Which orders to list or export. Different fields combine with AND, the values of one field
+         *     with OR.
+         */
         OrderFilter: {
             currency?: components["schemas"]["Currency"] | null;
             /** Format: uuid */
@@ -10626,10 +10629,12 @@ export interface components {
              *     refund (A10).
              */
             exception?: boolean;
-            /** Format: uuid */
-            market_id?: string | null;
-            payment_method?: components["schemas"]["MethodKind"] | null;
-            payment_status?: components["schemas"]["PaymentStatus"] | null;
+            /** @description Any of these. In the query, repeat the key for each value. */
+            market_id?: string[];
+            /** @description Any of these. In the query, repeat the key for each value. */
+            payment_method?: components["schemas"]["MethodKind"][];
+            /** @description Any of these. In the query, repeat the key for each value. */
+            payment_status?: components["schemas"]["PaymentStatus"][];
             /**
              * Format: date
              * @description The first day the order was placed on, in Czech/Slovak time.
@@ -10645,7 +10650,8 @@ export interface components {
              *     (case-insensitive), at most 100 characters.
              */
             q?: string | null;
-            status?: components["schemas"]["OrderStatus"] | null;
+            /** @description Any of these. In the query, repeat the key for each value. */
+            status?: components["schemas"]["OrderStatus"][];
             /**
              * @description Only orders staff still have to send or hand over: status `confirmed` (paid, or cash on delivery) or
              *     `processing`, and not fully refunded.
@@ -19352,7 +19358,8 @@ export interface operations {
         parameters: {
             query?: {
                 customer_id?: string;
-                status?: components["schemas"]["OrderStatus"];
+                /** @description Any of these. In the query, repeat the key for each value. */
+                status?: components["schemas"]["OrderStatus"][];
                 /**
                  * @description Only orders with an unresolved exception (`late_payment`, `duplicate_payment`): money to
                  *     refund (A10).
@@ -19377,9 +19384,12 @@ export interface operations {
                 placed_from?: string;
                 /** @description The last day the order was placed on (included), in Czech/Slovak time. */
                 placed_to?: string;
-                market_id?: string;
-                payment_status?: components["schemas"]["PaymentStatus"];
-                payment_method?: components["schemas"]["MethodKind"];
+                /** @description Any of these. In the query, repeat the key for each value. */
+                market_id?: string[];
+                /** @description Any of these. In the query, repeat the key for each value. */
+                payment_status?: components["schemas"]["PaymentStatus"][];
+                /** @description Any of these. In the query, repeat the key for each value. */
+                payment_method?: components["schemas"]["MethodKind"][];
                 currency?: components["schemas"]["Currency"];
                 /** @description The smallest total in minor units of `currency`, which it requires. */
                 total_min?: number;
@@ -19405,6 +19415,14 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AdminOrderPage"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
                 };
             };
         };

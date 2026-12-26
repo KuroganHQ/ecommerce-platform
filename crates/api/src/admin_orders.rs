@@ -5,7 +5,7 @@
 use axum::Json;
 use axum::body::Bytes;
 use axum::extract::rejection::{PathRejection, QueryRejection};
-use axum::extract::{Path, Query, State};
+use axum::extract::{Path, Query, RawQuery, State};
 use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use commerce::customers;
@@ -23,8 +23,8 @@ use uuid::Uuid;
 
 use crate::AppState;
 use crate::admin::{
-    IdParam, IdempotencyHeader, TenantHeader, create_idempotent, in_tx, parse_json, path_id,
-    query_params,
+    IdParam, IdempotencyHeader, TenantHeader, create_idempotent, filter_params, in_tx, parse_json,
+    path_id, query_params,
 };
 use crate::auth::TenantStaff;
 
@@ -286,15 +286,18 @@ pub struct OrderPaging {
     tag = "checkout",
     security(("staff_jwt" = [])),
     params(TenantHeader, OrderFilter, OrderPaging),
-    responses((status = 200, body = AdminOrderPage))
+    responses(
+        (status = 200, body = AdminOrderPage),
+        (status = 422, body = platform::Problem, content_type = "application/problem+json"),
+    )
 )]
 async fn list_orders(
     staff: TenantStaff,
     State(s): State<AppState>,
-    filter: Result<Query<OrderFilter>, QueryRejection>,
+    filter: RawQuery,
     paging: Result<Query<OrderPaging>, QueryRejection>,
 ) -> Result<Json<AdminOrderPage>, Error> {
-    let filter = query_params(filter)?;
+    let filter: OrderFilter = filter_params(filter)?;
     let paging = query_params(paging)?;
     Ok(Json(
         in_tx(&s, staff.tenant_id, async |tx| {
