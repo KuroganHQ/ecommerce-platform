@@ -1,7 +1,7 @@
+import { flatten } from "@solid-primitives/i18n";
 import { describe, expect, it } from "vitest";
 import { cs } from "../i18n/cs.ts";
 import { en } from "../i18n/en.ts";
-import { flatTexts } from "../i18n/flat.ts";
 import { sk } from "../i18n/sk.ts";
 import type { Schemas } from "./api.ts";
 import {
@@ -755,7 +755,7 @@ it("an erased customer is recognised by the placeholder address", () => {
 describe("company order", () => {
   it("names the numbers as the country of the buyer does and leaves out missing ones", () => {
     const named = (c: Omit<Schemas["Company"], "name">) =>
-      companyNumbers({ name: "Vzor", ...c }).map(({ key, value }) => [flatTexts(sk)[key], value]);
+      companyNumbers({ name: "Vzor", ...c }).map(({ key, value }) => [flatten(sk)[key], value]);
     expect(
       named({
         country: "SK",
@@ -806,7 +806,7 @@ describe("company order", () => {
     const says = (text: string | undefined) =>
       text && !/^(No VAT was|DPH se neúčtovala|DPH sa neúčtovala)/.test(text);
     for (const dictionary of [en, cs, sk]) {
-      const texts = flatTexts(dictionary);
+      const texts = flatten(dictionary);
       const said = Object.keys(charged).map((reason) => {
         const key = vatReasonKey(reason as Schemas["VatReason"]);
         return [reason, says(key && texts[key])];
@@ -817,7 +817,7 @@ describe("company order", () => {
 
   it("does not say that the country of a pickup point is unknown when it is another one", () => {
     const key = vatReasonKey("delivery_country_unconfirmed");
-    expect([en, cs, sk].map((dictionary) => key && flatTexts(dictionary)[key])).toEqual([
+    expect([en, cs, sk].map((dictionary) => key && flatten(dictionary)[key])).toEqual([
       "VAT was charged because the carrier did not confirm that the pickup point is in the country of delivery.",
       "DPH se účtovala, protože dopravce nepotvrdil, že výdejní místo je v zemi doručení.",
       "DPH sa účtovala, pretože dopravca nepotvrdil, že výdajné miesto je v krajine doručenia.",
