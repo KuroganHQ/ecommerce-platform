@@ -1682,6 +1682,10 @@ export const cs: Dictionary = {
     rounding: "Zaokrouhlení",
   },
   app: {
+    pageFailed: "Stránku se nepodařilo otevřít",
+    pageFailedHint:
+      "Vypadlo připojení, nebo mezitím vyšla nová verze administrace. Načtěte stránku znovu.",
+    reload: "Načíst stránku znovu",
     waiting: "Čeká na vás: {{count}}",
     name: "Administrace obchodu",
     skip: "Přejít na obsah",
@@ -2944,7 +2948,8 @@ export const cs: Dictionary = {
     noTrafficButOrders:
       "V tomto období se nezapočítala žádná otevřená stránka, i když přišly objednávky.",
     noVisitsBefore: "předtím žádné návštěvy",
-    periods: "{{now}}, porovnáno s obdobím {{before}}. Dny se počítají v UTC.",
+    periods:
+      "{{now}}, porovnáno s obdobím {{before}}. Den se počítá od 1:00 středoevropského času, v létě od 2:00.",
     parts: "Části přehledu",
     longerPeriod: "Zkusit delší období",
     noOrdersBefore: "předtím žádné objednávky",
@@ -3035,7 +3040,7 @@ export const cs: Dictionary = {
       few: "{{count}} produkty se nezměnily",
       other: "{{count}} produktů se nezměnilo",
     },
-    selectShown: "Vybrat zobrazených {{n}}",
+    selectShown: "Vybrat {{n}} zobrazených",
     shown: "Zobrazeno {{n}}",
     variants: {
       one: "{{count}} varianta",
@@ -3057,7 +3062,6 @@ export const cs: Dictionary = {
       few: "{{count}} varianty docházejí",
       other: "{{count}} variant dochází",
     },
-    priceEach: "{{price}} každá",
     regularPrice: "běžná cena {{price}}",
     priceNow: "Cena teď {{price}}",
     pricesIn: "Ceny na trhu {{market}}",

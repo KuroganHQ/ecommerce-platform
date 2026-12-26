@@ -108,7 +108,7 @@ function NavLink(props: {
         onClick={() => props.onClick?.()}
       >
         <Show when={props.icon}>{(icon) => <Icon name={icon()} size={20} />}</Show>
-        <span class="truncate">{t(props.label)}</span>
+        <span class="min-w-0 py-1.5 leading-tight">{t(props.label)}</span>
       </a>
       <Show when={props.waiting}>
         {(count) => (
@@ -433,7 +433,10 @@ export function Shell(props: { children: JSX.Element }) {
                       {t("app.skip")}
                     </a>
                     <Show when={sidebarOpen()}>
-                      <aside class="sticky top-0 hidden h-dvh w-sidebar shrink-0 md:block">
+                      <aside
+                        aria-label={t("app.menu")}
+                        class="sticky top-0 hidden h-dvh w-sidebar shrink-0 md:block"
+                      >
                         {sidebar(true)}
                       </aside>
                     </Show>

@@ -188,41 +188,45 @@ export default function Recommendations() {
               <Show when={!can("admin")}>
                 <Alert tone="info">{t("recommendations.adminOnly")}</Alert>
               </Show>
-              <FieldGroup legend={t("recommendations.strategies")} description={fillText(f())}>
-                <For each={TOGGLES}>
-                  {(k) => (
-                    <Checkbox
-                      label={t(`recommendations.strategy_${k}`)}
-                      description={t(`recommendations.hint_${k}`)}
-                      checked={f()[k]}
-                      disabled={!can("admin")}
-                      onChange={(on) => set({ [k]: on })}
-                    />
-                  )}
-                </For>
-              </FieldGroup>
-              <FieldGroup
-                legend={t("recommendations.excluded")}
-                description={t("recommendations.excludedHint")}
-              >
-                <Show
-                  when={can("admin")}
-                  fallback={
-                    <p class="text-sm text-muted-foreground">
-                      {t("collections.nSelected", {
-                        n: String(f().excluded_product_ids?.length ?? 0),
-                      })}
-                    </p>
-                  }
-                >
-                  <Show when={`saved: ${settings.data?.excluded_product_ids}`} keyed>
-                    <ProductPicker
-                      value={f().excluded_product_ids ?? []}
-                      onChange={(excluded_product_ids) => set({ excluded_product_ids })}
-                    />
-                  </Show>
-                </Show>
-              </FieldGroup>
+              <Card aria-label={t("recommendations.title")}>
+                <div class="flex flex-col gap-6">
+                  <FieldGroup legend={t("recommendations.strategies")} description={fillText(f())}>
+                    <For each={TOGGLES}>
+                      {(k) => (
+                        <Checkbox
+                          label={t(`recommendations.strategy_${k}`)}
+                          description={t(`recommendations.hint_${k}`)}
+                          checked={f()[k]}
+                          disabled={!can("admin")}
+                          onChange={(on) => set({ [k]: on })}
+                        />
+                      )}
+                    </For>
+                  </FieldGroup>
+                  <FieldGroup
+                    legend={t("recommendations.excluded")}
+                    description={t("recommendations.excludedHint")}
+                  >
+                    <Show
+                      when={can("admin")}
+                      fallback={
+                        <p class="text-sm text-muted-foreground">
+                          {t("collections.nSelected", {
+                            n: String(f().excluded_product_ids?.length ?? 0),
+                          })}
+                        </p>
+                      }
+                    >
+                      <Show when={`saved: ${settings.data?.excluded_product_ids}`} keyed>
+                        <ProductPicker
+                          value={f().excluded_product_ids ?? []}
+                          onChange={(excluded_product_ids) => set({ excluded_product_ids })}
+                        />
+                      </Show>
+                    </Show>
+                  </FieldGroup>
+                </div>
+              </Card>
               <Show when={can("admin")}>
                 <SaveBar>
                   <Button type="submit" variant="confirm" loading={save.isPending}>

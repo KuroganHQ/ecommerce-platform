@@ -37,7 +37,11 @@ export function minorToInput(
 }
 
 export function formatMoney(minor: number, currency: string, locale: string): string {
-  return new Intl.NumberFormat(locale, { style: "currency", currency }).format(minor / 100);
+  const inWords = currency === "CZK" && !locale.startsWith("en");
+  const currencyDisplay = inWords ? "narrowSymbol" : "symbol";
+  return new Intl.NumberFormat(locale, { style: "currency", currency, currencyDisplay }).format(
+    minor / 100,
+  );
 }
 
 /** Percent text ("12.5") <-> basis points (1250). */
