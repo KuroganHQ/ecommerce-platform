@@ -86,7 +86,8 @@ test("size guide opens from the product page", async ({ page }) => {
 
 - `src/layouts/Base.astro`: `<head>` (SEO, LCP preload, font preload if the theme has one), skip link, header, main, footer, consent banner, RUM.
 - `src/pages/`: `index.astro` (home: loops over the sections of the page data, each rendered by `src/sections/<type>.astro`), `c/[...slug].astro` (category), `p/[slug].astro` (product), `search.astro`, `pages/[slug].astro`, `blog/`, `404.astro`. All of these routes are required.
-- `src/components/`: server-rendered parts (Header, Footer, ProductCard, ProductGrid, Listing, Facets, ProductDetails, TrustRow, Breadcrumbs, RecommendationSlot, Prose, Icon).
+- `src/components/`: server-rendered parts (Footer, ProductGrid, Facets, ProductDetails, TrustRow, Breadcrumbs, RecommendationSlot, Prose, Icon).
+- `src/variants/<part>/`: how this shop's theme lays out the header, product card, product page top (`gallery`), home sections and listing. `files` has only the variants it shows; edit those, not the component or section file that picks them. Choosing another theme is not a theme change: staff do it under Online store > Theme.
 - `src/islands/`: SearchBox, MiniCart/CartDrawer, BuyBox, Gallery, FacetForm, RecentlyViewed, ForYou, Sheets, Rum.
 - `src/lib/`: `storefront.ts`, `i18n.ts`, `images.ts`, `icons.ts`, `cart-store.ts`, `product-store.ts`.
 - `src/styles/global.css`: Tailwind entry, token mapping, utilities `btn`, `btn-buy`, `btn-primary`, `btn-secondary`, `chip`, `surface`, `sheet`, `container-shop`, `eyebrow`.

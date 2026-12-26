@@ -31,6 +31,7 @@ use super::ai_edit::pictures;
 use super::archive::{self, Source, TOKENS_FILE};
 use super::keys::{PREVIEW_TTL_SECS, ThemeKeys};
 use super::look;
+use super::presets::{self, LeftOut};
 use super::{ArtifactKind, DEFAULT_THEME, check_artifact, object_key, register_artifact};
 use crate::audit;
 use crate::home::{self, HomeSection, Shown};
@@ -57,7 +58,7 @@ pub const GC_AFTER_DAYS: i32 = 7;
 pub const KEEP_READY: i64 = 5;
 pub const CHAIN_MAX_AGE_DAYS: i32 = 30;
 /// A21: private objects are handed out as 5-minute presigned URLs.
-const PRESIGN_TTL: Duration = Duration::from_secs(300);
+pub(super) const PRESIGN_TTL: Duration = Duration::from_secs(300);
 /// Gate report size limit (it is shown in the admin, not a log store).
 const MAX_CHECKS_BYTES: usize = 256 * 1024;
 const MAX_SCREENSHOT_BYTES: usize = 5 * 1024 * 1024;
@@ -79,6 +80,7 @@ pub enum Change {
     Upload,
     Reset,
     Ai,
+    Preset,
 }
 
 impl Change {
@@ -89,6 +91,7 @@ impl Change {
             Self::Upload => "upload",
             Self::Reset => "reset",
             Self::Ai => "ai",
+            Self::Preset => "preset",
         }
     }
 }
@@ -100,7 +103,7 @@ pub struct RevisionSummary {
     pub parent_id: Option<Uuid>,
     /// `default` (follows the shared default theme) or `custom` (tenant-owned source).
     pub origin: String,
-    /// `default`, `fork`, `tokens`, `upload`, `reset` or `ai`.
+    /// `default`, `fork`, `tokens`, `upload`, `reset`, `ai` or `preset`.
     pub change: String,
     /// `draft`, `building`, `checking`, `ready`, `failed`, `published` or `superseded`.
     pub status: String,
@@ -138,6 +141,8 @@ pub struct RevisionDetail {
     /// The sections of the live home page that shoppers would no longer see with this version;
     /// empty until it is built.
     pub lost_sections: Vec<HomeSection>,
+    /// What of the shop's own changes this version does not show, after a switch of the preset.
+    pub left_out: LeftOut,
 }
 
 /// A presigned download (source archive).
@@ -170,6 +175,7 @@ struct Row {
     source_key: Option<String>,
     checks: Value,
     check_stage: Option<String>,
+    left_out: Option<Value>,
 }
 
 impl Row {
@@ -209,7 +215,8 @@ macro_rules! select {
         concat!(
             "SELECT r.id, r.number, r.parent_id, r.origin, r.change, r.status, r.artifact_id,
                 r.created_by, r.created_at, r.status_changed_at, r.published_at,
-                (a.revision_id IS NOT NULL) AS active, r.source_key, r.checks, r.check_stage
+                (a.revision_id IS NOT NULL) AS active, r.source_key, r.checks, r.check_stage,
+                r.left_out
              FROM theme_revisions r LEFT JOIN theme_active a ON a.revision_id = r.id ",
             $tail
         )
@@ -234,6 +241,7 @@ fn row(r: &sqlx::postgres::PgRow) -> Result<Row, sqlx::Error> {
         source_key: r.try_get("source_key")?,
         checks: r.try_get("checks")?,
         check_stage: r.try_get("check_stage")?,
+        left_out: r.try_get("left_out")?,
     })
 }
 
@@ -297,6 +305,10 @@ pub async fn detail(
         tokens,
         screenshots,
         lost_sections,
+        left_out: r
+            .left_out
+            .and_then(|v| serde_json::from_value(v).ok())
+            .unwrap_or_default(),
     })
 }
 
@@ -509,7 +521,8 @@ pub async fn fork(
     create(tx, storage, actor, Change::Fork, parent, &source, None).await
 }
 
-/// The latest default theme with the tenant's current design tokens.
+/// The latest default theme with the tenant's current design tokens; after a switch of the preset,
+/// with those of them that the tenant chose itself.
 pub async fn reset(
     tx: &mut TenantTx,
     storage: &Storage,
@@ -520,6 +533,9 @@ pub async fn reset(
     let tokens = super::active_tokens(tx).await?;
     if let Some(t) = tokens.and_then(|t| archive::validate_tokens(&t).ok()) {
         set_tokens(&mut source, &t);
+    }
+    if let Some(live) = parent {
+        presets::keep_own_look(&mut source, &revision_source(tx, storage, live).await?)?;
     }
     create(tx, storage, actor, Change::Reset, parent, &source, None).await
 }
