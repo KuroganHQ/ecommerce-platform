@@ -137,15 +137,15 @@ export const firstPhotoSizes = (count: number) =>
  * 960 w files only bloat the HTML (every card repeats its srcsets).
  */
 export function capped(img: Image, max: number, min = 1): Image {
-  const keep = (srcset: string) =>
-    srcset
+  const width = (candidate: string) => Number(/(\d+)w$/.exec(candidate)?.[1] ?? 0);
+  const keep = (srcset: string) => {
+    const fitting = srcset
       .split(",")
       .map((c) => c.trim())
-      .filter((c) => {
-        const w = Number(/(\d+)w$/.exec(c)?.[1] ?? 0);
-        return w >= min && w <= max;
-      })
-      .join(", ");
+      .filter((c) => width(c) <= max);
+    const least = Math.min(min, Math.max(...fitting.map(width)));
+    return fitting.filter((c) => width(c) >= least).join(", ");
+  };
   return {
     ...img,
     srcset: keep(img.srcset),
