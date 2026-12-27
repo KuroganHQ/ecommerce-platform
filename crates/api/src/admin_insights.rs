@@ -5,6 +5,7 @@ use axum::extract::{Path, State};
 use chrono::Utc;
 use commerce::experiments::Experiment;
 use commerce::insights::{self, Insight};
+use commerce::invoicing::prague;
 use commerce::tenancy::Role;
 use platform::Error;
 use serde::{Deserialize, Serialize};
@@ -44,7 +45,7 @@ async fn list_insights(
     staff: TenantStaff,
     State(s): State<AppState>,
 ) -> Result<Json<InsightList>, Error> {
-    let today = Utc::now().date_naive();
+    let today = prague::date(Utc::now());
     let mut items = in_tx(&s, staff.tenant_id, async |tx| {
         insights::list(tx, today).await
     })
@@ -76,7 +77,7 @@ async fn dismiss_insight(
     let id = path_id(id)?;
     let actor = &staff.user.user_id;
     let mut insight = in_tx(&s, staff.tenant_id, async |tx| {
-        insights::dismiss(tx, actor, id, Utc::now().date_naive()).await
+        insights::dismiss(tx, actor, id, prague::date(Utc::now())).await
     })
     .await?;
     if staff.role < Role::Admin {

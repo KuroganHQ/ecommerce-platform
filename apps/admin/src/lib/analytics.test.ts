@@ -11,6 +11,7 @@ import {
   rateDigits,
   resolveRange,
   salesMeasures,
+  shopDay,
   validRange,
   visitMeasures,
   vitalRating,
@@ -19,9 +20,22 @@ import {
 const now = new Date("2026-09-25T22:30:00Z");
 
 describe("date ranges", () => {
-  it("presets end today (UTC) and include both ends", () => {
-    expect(presetRange(7, now)).toEqual({ from: "2026-09-19", to: "2026-09-25" });
-    expect(presetRange(30, now)).toEqual({ from: "2026-08-27", to: "2026-09-25" });
+  it("presets include both ends and end on the day the merchant sees on the clock", () => {
+    expect(presetRange(7, now)).toEqual({ from: "2026-09-20", to: "2026-09-26" });
+    expect(presetRange(30, now)).toEqual({ from: "2026-08-28", to: "2026-09-26" });
+    const lastDay = (at: string) => presetRange(7, new Date(at)).to;
+    expect(lastDay("2026-03-29T00:30:00+01:00")).toBe("2026-03-29");
+    expect(lastDay("2026-03-29T23:30:00+02:00")).toBe("2026-03-29");
+    expect(lastDay("2026-03-30T00:30:00+02:00")).toBe("2026-03-30");
+    expect(lastDay("2026-10-25T00:30:00+02:00")).toBe("2026-10-25");
+    expect(lastDay("2026-10-25T23:30:00+01:00")).toBe("2026-10-25");
+    expect(lastDay("2026-10-26T00:30:00+01:00")).toBe("2026-10-26");
+  });
+
+  it("names the day of a moment as the clock on the wall does", () => {
+    expect(shopDay("2026-03-28T23:30:00Z")).toBe("2026-03-29");
+    expect(shopDay("2026-10-24T21:59:59Z")).toBe("2026-10-24");
+    expect(shopDay("2026-10-24T22:00:00Z")).toBe("2026-10-25");
   });
 
   it("accepts real dates in order, at most 366 days apart", () => {

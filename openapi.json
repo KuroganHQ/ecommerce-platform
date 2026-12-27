@@ -1484,7 +1484,7 @@
         "tags": [
           "analytics"
         ],
-        "summary": "Sales (from orders: placed, not cancelled), traffic (edge page counters without\nidentifiers; sessions, funnel and conversion over consented sessions only, A20), top\nproducts, top and zero-result searches, and Web Vitals p75 per template. Days are UTC.",
+        "summary": "Sales (from orders: placed, not cancelled), traffic (edge page counters without\nidentifiers; sessions, funnel and conversion over consented sessions only, A20), top\nproducts, top and zero-result searches, and Web Vitals p75 per template.",
         "operationId": "analytics_dashboard",
         "parameters": [
           {
@@ -1500,7 +1500,7 @@
           {
             "name": "from",
             "in": "query",
-            "description": "First day (UTC, inclusive).",
+            "description": "First day (inclusive).",
             "required": true,
             "schema": {
               "type": "string",
@@ -1510,7 +1510,7 @@
           {
             "name": "to",
             "in": "query",
-            "description": "Last day (UTC, inclusive); at most 366 days after `from`.",
+            "description": "Last day (inclusive); at most 366 days after `from`.",
             "required": true,
             "schema": {
               "type": "string",
@@ -2156,21 +2156,21 @@
           {
             "name": "from",
             "in": "query",
-            "description": "Only changes at this moment or later.",
+            "description": "Only changes of this day or later.",
             "required": false,
             "schema": {
               "type": "string",
-              "format": "date-time"
+              "format": "date"
             }
           },
           {
             "name": "to",
             "in": "query",
-            "description": "Only changes before this moment.",
+            "description": "Only changes of this day or earlier.",
             "required": false,
             "schema": {
               "type": "string",
-              "format": "date-time"
+              "format": "date"
             }
           },
           {
@@ -33674,8 +33674,8 @@
               "string",
               "null"
             ],
-            "format": "date-time",
-            "description": "Only changes at this moment or later."
+            "format": "date",
+            "description": "Only changes of this day or later."
           },
           "q": {
             "type": [
@@ -33689,8 +33689,8 @@
               "string",
               "null"
             ],
-            "format": "date-time",
-            "description": "Only changes before this moment."
+            "format": "date",
+            "description": "Only changes of this day or earlier."
           }
         }
       },
@@ -42323,11 +42323,11 @@
         "properties": {
           "after": {
             "$ref": "#/components/schemas/InsightWindow",
-            "description": "The 14 full UTC days after the publish day."
+            "description": "The 14 full days after the publish day."
           },
           "before": {
             "$ref": "#/components/schemas/InsightWindow",
-            "description": "The 14 full UTC days before the publish day."
+            "description": "The 14 full days before the publish day."
           },
           "published_at": {
             "type": "string",

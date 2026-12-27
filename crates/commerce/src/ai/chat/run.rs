@@ -14,6 +14,7 @@ use uuid::Uuid;
 use super::tools::{self, Ctx};
 use super::{AdminPage, Context, FEATURE, Prepared, ReplyError, stored, to_json};
 use crate::ai::{Ai, Outcome, quota_state, record_usage_in, safe_text};
+use crate::invoicing::prague;
 use crate::reviews::plain_text;
 use crate::staff;
 use crate::tenancy::Role;
@@ -381,7 +382,7 @@ async fn history(tx: &mut TenantTx, reply: &Pending) -> Result<Vec<Value>, Error
                 &json!({
                     "message": r.content,
                     "open_page": context.as_ref().map(open_page),
-                    "sent_on": r.created_at.format("%Y-%m-%d, %A").to_string(),
+                    "sent_on": prague::date(r.created_at).format("%Y-%m-%d, %A").to_string(),
                 }),
             )
         } else {

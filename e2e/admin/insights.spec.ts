@@ -45,8 +45,13 @@ let cookieVersion: string | undefined;
 
 const weakHeading = () => `${weakName}: rarely added to the cart`;
 
+const SHOP_CLOCK = "Europe/Prague";
 const day = (offset: number) =>
-  new Intl.DateTimeFormat("en", { dateStyle: "medium", timeZone: "UTC" }).format(
+  new Intl.DateTimeFormat("en", { dateStyle: "medium", timeZone: SHOP_CLOCK }).format(
+    new Date(Date.now() - offset * 86_400_000),
+  );
+const isoDay = (offset: number) =>
+  new Intl.DateTimeFormat("sv", { timeZone: SHOP_CLOCK }).format(
     new Date(Date.now() - offset * 86_400_000),
   );
 
@@ -147,7 +152,7 @@ test("detected insights are ranked, labelled, handed to the theme editor and dis
   const admin = await signInOwner(browser);
   await setInsightsSwitch(admin);
 
-  const yesterday = new Date(Date.now() - 86_400_000).toISOString().slice(0, 10);
+  const yesterday = isoDay(1);
   const job = enqueueJob("insights.run", DEMO, { day: yesterday });
   await eventually(() => sql(`SELECT status FROM queue.jobs WHERE id = ${job}`) === "done", 90_000);
 
@@ -303,7 +308,7 @@ test("detected insights are ranked, labelled, handed to the theme editor and dis
   ).toBe("dismissed");
 
   funnel(LATER, [20_000, 10_000, 600, 300, 150]);
-  const today = new Date().toISOString().slice(0, 10);
+  const today = isoDay(0);
   const rerun = enqueueJob("insights.run", DEMO, { day: today });
   await eventually(
     () => sql(`SELECT status FROM queue.jobs WHERE id = ${rerun}`) === "done",
@@ -339,7 +344,7 @@ test("a published theme change shows the weeks before and after", async ({ brows
                                     status, created_by, ai_run_id, published_at)
        SELECT ${DEMO}, (SELECT max(number) + 1 FROM theme_revisions WHERE tenant_id = ${DEMO}),
               r.artifact_id, 'custom', 'e2e/insights.tar.gz', 'ai', 'superseded', '${MARK}', run.id,
-              (current_date - 20) + time '12:00'
+              date '${isoDay(20)}' + time '12:00'
        FROM theme_active a JOIN theme_revisions r ON r.id = a.revision_id
        JOIN ai_theme_runs run ON run.tenant_id = a.tenant_id AND run.created_by = '${MARK}'
        WHERE a.tenant_id = ${DEMO}`);
@@ -377,7 +382,7 @@ test("a published theme change shows the weeks before and after", async ({ brows
   await screenshot(admin, "insights-readout-desktop");
 
   sql(
-    `UPDATE theme_revisions SET published_at = (current_date - 3) + time '12:00' WHERE ${seeded}`,
+    `UPDATE theme_revisions SET published_at = date '${isoDay(3)}' + time '12:00' WHERE ${seeded}`,
   );
   await admin.reload();
   await expect(change.getByRole("term").last()).toHaveText(`After (${day(2)} – ${day(-11)})`);

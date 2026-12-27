@@ -9,8 +9,8 @@ test("an old link into the activity log still says who, where and when", () => {
   expect(logAsked(filter)).toEqual({
     actor: ["u1"],
     area: ["orders"],
-    from: new Date("2026-07-01T00:00").toISOString(),
-    to: new Date("2026-08-01T00:00").toISOString(),
+    from: "2026-07-01",
+    to: "2026-07-31",
   });
   expect(logAsked(logFilter({ area: "nowhere" }))).toEqual({});
 });

@@ -365,6 +365,67 @@ async fn an_export_holds_every_matching_order_in_the_order_of_the_list(db: PgPoo
 }
 
 #[sqlx::test(migrations = "../../migrations")]
+async fn a_day_in_the_reports_holds_the_orders_the_list_shows_for_it(db: PgPool) {
+    let c = setup(db).await;
+    for (number, placed_at) in [
+        (1, "2026-03-28T23:30:00+01:00"),
+        (2, "2026-03-29T00:30:00+01:00"),
+        (3, "2026-03-29T23:30:00+02:00"),
+        (4, "2026-03-30T00:30:00+02:00"),
+        (5, "2026-10-24T23:30:00+02:00"),
+        (6, "2026-10-25T00:30:00+02:00"),
+        (7, "2026-10-25T23:30:00+01:00"),
+        (8, "2026-10-26T00:30:00+01:00"),
+    ] {
+        let set = format!("number = {number}, placed_at = '{placed_at}'");
+        c.order(&c.shop, c.shop.cz, ("CZK", 100), &set).await;
+    }
+    let report = async |from: &str, to: &str| -> Value {
+        let uri = format!("/admin/v1/analytics/dashboard?from={from}&to={to}");
+        let call = Call::get(&uri).tenant(c.shop.tenant);
+        let (status, body, _) = call.token(&sign(&claims("clerk"))).send(&c.s).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        body
+    };
+
+    for (from, to, expected) in [
+        ("2026-03-28", "2026-03-28", vec!["1"]),
+        ("2026-03-29", "2026-03-29", vec!["3", "2"]),
+        ("2026-03-30", "2026-03-30", vec!["4"]),
+        ("2026-10-24", "2026-10-24", vec!["5"]),
+        ("2026-10-25", "2026-10-25", vec!["7", "6"]),
+        ("2026-10-26", "2026-10-26", vec!["8"]),
+        ("2026-02-28", "2026-03-29", vec!["3", "2", "1"]),
+    ] {
+        let listed = c
+            .numbers(&format!("placed_from={from}&placed_to={to}"))
+            .await;
+        assert_eq!(listed, expected, "{from} to {to}");
+        let filter = json!({"placed_from": from, "placed_to": to});
+        assert_eq!(c.exported(json!({"filter": filter})).await, expected);
+        let counted = report(from, to).await;
+        assert_eq!(
+            counted["sales"][0]["orders"],
+            expected.len(),
+            "{from} to {to}"
+        );
+        let sold = &counted["top_products"][0]["units"];
+        assert_eq!(*sold, 2 * expected.len(), "{from} to {to}");
+    }
+
+    let year = report("2026-01-01", "2026-12-31").await;
+    let days: Vec<_> = year["daily_sales"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|d| (d["date"].as_str().unwrap(), d["orders"].as_i64().unwrap()))
+        .collect();
+    let spring = [("2026-03-28", 1), ("2026-03-29", 2), ("2026-03-30", 1)];
+    let autumn = [("2026-10-24", 1), ("2026-10-25", 2), ("2026-10-26", 1)];
+    assert_eq!(days, [spring, autumn].concat());
+}
+
+#[sqlx::test(migrations = "../../migrations")]
 async fn an_exported_order_opens_in_czech_excel(db: PgPool) {
     let c = setup(db).await;
     let id = c

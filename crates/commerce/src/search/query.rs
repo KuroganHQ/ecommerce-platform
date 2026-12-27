@@ -28,6 +28,7 @@ use uuid::Uuid;
 use super::meili::{Meili, quote};
 use super::{index_uid, lang, market_key};
 use crate::catalog::code_valid;
+use crate::invoicing::prague;
 use crate::markets::invalid;
 use crate::media::AssetVariant;
 use crate::money::{Currency, Locale, Money, MoneyView};
@@ -858,12 +859,13 @@ pub async fn record_zero_result(tx: &mut TenantTx, locale: &str, q: &str) -> Res
     let tenant_id = tx.tenant_id();
     sqlx::query!(
         "INSERT INTO search_zero_results (tenant_id, day, locale, query)
-         VALUES ($1, current_date, $2, $3)
+         VALUES ($1, $4, $2, $3)
          ON CONFLICT (tenant_id, day, locale, query)
          DO UPDATE SET count = search_zero_results.count + 1",
         tenant_id,
         locale,
-        normalized
+        normalized,
+        prague::date(Utc::now())
     )
     .execute(&mut **tx)
     .await?;

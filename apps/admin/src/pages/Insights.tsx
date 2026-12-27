@@ -4,7 +4,7 @@ import { createMutation, createQuery, useQueryClient } from "@tanstack/solid-que
 import { For, Show } from "solid-js";
 import { PageHeader, QueryState } from "../components/Page.tsx";
 import { errorMessage, locale, say, t } from "../i18n/index.ts";
-import { templateLabel } from "../lib/analytics.ts";
+import { shopDay, templateLabel } from "../lib/analytics.ts";
 import { api, type Schemas, tenantHeader, unwrap } from "../lib/api.ts";
 import { prepareRequest } from "../lib/assistant.ts";
 import { STATUS_TONE, stopMessage } from "../lib/experiments.ts";
@@ -238,7 +238,7 @@ function InsightCard(props: {
               </figure>
               <p class="text-xs text-muted-foreground">
                 {t("insights.written", {
-                  date: day(h().generated_at.slice(0, 10)),
+                  date: day(shopDay(h().generated_at)),
                   model: h().model,
                 })}
               </p>
@@ -260,7 +260,7 @@ function InsightCard(props: {
               <p class="text-xs text-muted-foreground">
                 {t("insights.change.published", {
                   number: c().revision_number,
-                  date: day(c().published_at.slice(0, 10)),
+                  date: day(shopDay(c().published_at)),
                 })}
               </p>
               <dl class="grid gap-3 sm:grid-cols-2">
