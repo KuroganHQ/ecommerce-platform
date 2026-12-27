@@ -16,7 +16,8 @@ use serde_json::json;
 use utoipa::ToSchema;
 use uuid::Uuid;
 
-use super::{Block, LegalType, PageInput, PageKind, PageStatus, PageTranslation};
+use super::blocks::plain_text;
+use super::{Block, LegalType, PageInput, PageKind, PageStatus, PageTranslation, internal};
 use crate::catalog::check_text;
 use crate::markets::invalid;
 use crate::storefront::MarketCtx;
@@ -655,8 +656,7 @@ struct LegalText {
 
 async fn legal_texts(tx: &mut TenantTx) -> Result<Vec<LegalText>, Error> {
     let rows = sqlx::query!(
-        r#"SELECT p.id, p.legal_type AS "legal_type!", p.status = 'published' AS "published!", t.locale,
-                  t.blocks = '[]'::jsonb AS "empty!",
+        r#"SELECT p.id, p.legal_type AS "legal_type!", p.status = 'published' AS "published!", t.locale, t.blocks,
                   t.blocks::text LIKE '%[DOPLŇTE:%' OR t.blocks::text LIKE '%[FILL IN:%' AS "fill_in!",
                   p.legal_type = 'reviews'
                       AND (t.blocks::text LIKE '%nezveřejňuje recenze%'
@@ -668,26 +668,28 @@ async fn legal_texts(tx: &mut TenantTx) -> Result<Vec<LegalText>, Error> {
     )
     .fetch_all(&mut **tx)
     .await?;
-    let mut texts: Vec<LegalText> = rows
-        .into_iter()
-        .filter_map(|r| {
-            Some(LegalText {
-                page_id: r.id,
-                legal_type: LegalType::parse(&r.legal_type)?,
-                published: r.published,
-                locale: r.locale,
-                gap: if r.empty {
-                    Some(LegalGap::Empty)
-                } else if r.fill_in {
-                    Some(LegalGap::FillIn)
-                } else if r.no_reviews {
-                    Some(LegalGap::NoReviews)
-                } else {
-                    None
-                },
-            })
-        })
-        .collect();
+    let mut texts = Vec::with_capacity(rows.len());
+    for r in rows {
+        let Some(legal_type) = LegalType::parse(&r.legal_type) else {
+            continue;
+        };
+        let blocks: Vec<Block> = serde_json::from_value(r.blocks).map_err(internal)?;
+        texts.push(LegalText {
+            page_id: r.id,
+            legal_type,
+            published: r.published,
+            locale: r.locale,
+            gap: if plain_text(&blocks).trim().is_empty() {
+                Some(LegalGap::Empty)
+            } else if r.fill_in {
+                Some(LegalGap::FillIn)
+            } else if r.no_reviews {
+                Some(LegalGap::NoReviews)
+            } else {
+                None
+            },
+        });
+    }
     texts.sort_by_key(|t| t.legal_type);
     Ok(texts)
 }
@@ -723,6 +725,7 @@ fn drafts(texts: &[LegalText]) -> LegalDrafts {
 pub async fn publish_finished(
     tx: &mut TenantTx,
     actor: &str,
+    now: DateTime<Utc>,
 ) -> Result<PublishedLegalPages, Error> {
     sqlx::query!(
         "SELECT id FROM pages WHERE legal_type IS NOT NULL AND status = 'draft'
@@ -737,7 +740,7 @@ pub async fn publish_finished(
             kind: page.kind,
             legal_type: page.legal_type,
             status: PageStatus::Published,
-            published_at: page.published_at,
+            published_at: page.published_at.map(|at| at.min(now)),
             image_asset_id: page.image_asset_id,
             translations: page.translations,
             still_covers_experiments: false,

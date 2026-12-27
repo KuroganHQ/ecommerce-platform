@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT p.id, p.legal_type AS \"legal_type!\", p.status = 'published' AS \"published!\", t.locale,\n                  t.blocks = '[]'::jsonb AS \"empty!\",\n                  t.blocks::text LIKE '%[DOPLŇTE:%' OR t.blocks::text LIKE '%[FILL IN:%' AS \"fill_in!\",\n                  p.legal_type = 'reviews'\n                      AND (t.blocks::text LIKE '%nezveřejňuje recenze%'\n                           OR t.blocks::text LIKE '%nezverejňuje recenzie%'\n                           OR t.blocks::text LIKE '%does not publish customer reviews%') AS \"no_reviews!\"\n           FROM pages p JOIN page_translations t ON t.page_id = p.id\n           WHERE p.legal_type IS NOT NULL\n           ORDER BY t.locale",
+  "query": "SELECT p.id, p.legal_type AS \"legal_type!\", p.status = 'published' AS \"published!\", t.locale, t.blocks,\n                  t.blocks::text LIKE '%[DOPLŇTE:%' OR t.blocks::text LIKE '%[FILL IN:%' AS \"fill_in!\",\n                  p.legal_type = 'reviews'\n                      AND (t.blocks::text LIKE '%nezveřejňuje recenze%'\n                           OR t.blocks::text LIKE '%nezverejňuje recenzie%'\n                           OR t.blocks::text LIKE '%does not publish customer reviews%') AS \"no_reviews!\"\n           FROM pages p JOIN page_translations t ON t.page_id = p.id\n           WHERE p.legal_type IS NOT NULL\n           ORDER BY t.locale",
   "describe": {
     "columns": [
       {
@@ -44,9 +44,14 @@
       },
       {
         "ordinal": 4,
-        "name": "empty!",
-        "type_info": "Bool",
-        "origin": "Expression"
+        "name": "blocks",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "page_translations",
+            "name": "blocks"
+          }
+        }
       },
       {
         "ordinal": 5,
@@ -69,10 +74,10 @@
       true,
       null,
       false,
-      null,
+      false,
       null,
       null
     ]
   },
-  "hash": "f3e06e43aa3f3b0319db4ffa26624299219c6499654a3e0861a35b8bc23b8d83"
+  "hash": "494b70679ed289583c446cc17cfb8eeabe3f4d8aaaa19361d2d660f633866f87"
 }

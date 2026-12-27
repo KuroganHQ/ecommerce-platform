@@ -352,7 +352,7 @@ async fn publish_legal_pages(
     let actor = &staff.user.user_id;
     Ok(Json(
         in_tx(&s, staff.tenant_id, async |tx| {
-            legal::publish_finished(tx, actor).await
+            legal::publish_finished(tx, actor, Utc::now()).await
         })
         .await?,
     ))

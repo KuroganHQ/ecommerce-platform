@@ -592,9 +592,7 @@ async fn idempotent_page_creation(db: PgPool) {
     );
 }
 
-#[sqlx::test(migrations = "../../migrations")]
-async fn finished_legal_pages_are_published_together(db: PgPool) {
-    let c = setup(db).await;
+async fn install_legal_pages(c: &Ctx) -> Value {
     let company = json!({
         "company_name": "Shop s.r.o.", "company_id": "12345678", "street": "Dlouhá 1",
         "city": "Praha", "postal_code": "110 00", "country": "CZ",
@@ -603,6 +601,85 @@ async fn finished_legal_pages_are_published_together(db: PgPool) {
     c.admin(Call::put("/admin/v1/legal-entity", company)).await;
     c.admin(Call::post("/admin/v1/legal/templates/install", json!({})))
         .await;
+    c.admin(Call::get("/admin/v1/go-live")).await.1["drafts"]["finished"].clone()
+}
+
+async fn edit_legal_page(
+    c: &Ctx,
+    installed: &Value,
+    legal_type: &str,
+    edit: impl FnOnce(&mut Value),
+) -> String {
+    let mut pages = installed.as_array().unwrap().iter();
+    let page = pages.find(|p| p["legal_type"] == legal_type).unwrap();
+    let id = page["page_id"].as_str().unwrap().to_owned();
+    let uri = format!("/admin/v1/pages/{id}");
+    let (_, mut page) = c.admin(Call::get(&uri)).await;
+    edit(&mut page);
+    for k in ["id", "created_at", "updated_at", "legal_template_version"] {
+        page.as_object_mut().unwrap().remove(k);
+    }
+    assert_eq!(c.admin(Call::put(&uri, page)).await.0, StatusCode::OK);
+    id
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_legal_page_without_visible_text_is_unfinished(db: PgPool) {
+    let c = setup(db).await;
+    let installed = install_legal_pages(&c).await;
+    for html in ["", "<p></p>", "<p> &nbsp;<br></p><ul><li></li></ul>"] {
+        let id = edit_legal_page(&c, &installed, "privacy", |page| {
+            page["status"] = json!("draft");
+            page["translations"][0]["blocks"] = json!([{ "type": "rich_text", "html": html }]);
+        })
+        .await;
+        let (_, report) = c.admin(Call::get("/admin/v1/go-live")).await;
+        assert_eq!(
+            report["drafts"]["unfinished"],
+            json!([{ "page_id": id, "legal_type": "privacy", "locale": "cs", "gap": "empty" }]),
+            "{html:?}"
+        );
+        edit_legal_page(&c, &installed, "privacy", |page| {
+            page["status"] = json!("published");
+        })
+        .await;
+        let (_, report) = c.admin(Call::get("/admin/v1/go-live")).await;
+        let mut checks = report["checks"].as_array().unwrap().iter();
+        let pages = checks.find(|c| c["code"] == "legal_pages").unwrap();
+        let missing = pages["missing"].as_array().unwrap();
+        assert!(
+            missing.contains(&json!("privacy:cs (unfinished)")),
+            "{html:?}: {missing:?}"
+        );
+    }
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_legal_page_taken_back_from_a_schedule_is_published_now(db: PgPool) {
+    let c = setup(db).await;
+    let installed = install_legal_pages(&c).await;
+    edit_legal_page(&c, &installed, "terms", |page| {
+        page["published_at"] = json!("2999-01-01T08:00:00Z");
+    })
+    .await;
+    let past = edit_legal_page(&c, &installed, "withdrawal", |page| {
+        page["published_at"] = json!("2026-01-01T08:00:00Z");
+    })
+    .await;
+    let (status, _) = c
+        .admin(Call::post("/admin/v1/legal/publish", json!({})))
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    let (status, _) = c.sf("/storefront/v1/pages/cms/obchodni-podminky").await;
+    assert_eq!(status, StatusCode::OK, "the shop shows it at once");
+    let (_, page) = c.admin(Call::get(&format!("/admin/v1/pages/{past}"))).await;
+    assert_eq!(page["published_at"], "2026-01-01T08:00:00Z");
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn finished_legal_pages_are_published_together(db: PgPool) {
+    let c = setup(db).await;
+    let pages = install_legal_pages(&c).await;
     let drafts = async || {
         let (_, report) = c.admin(Call::get("/admin/v1/go-live")).await;
         report["drafts"].clone()
@@ -626,17 +703,10 @@ async fn finished_legal_pages_are_published_together(db: PgPool) {
     assert_eq!(installed["unfinished"], json!([]));
 
     let edit = async |legal_type: &str, translation: usize, blocks: Value| {
-        let pages = installed["finished"].as_array().unwrap();
-        let page = pages.iter().find(|p| p["legal_type"] == legal_type);
-        let id = page.unwrap()["page_id"].as_str().unwrap().to_owned();
-        let uri = format!("/admin/v1/pages/{id}");
-        let (_, mut page) = c.admin(Call::get(&uri)).await;
-        page["translations"][translation]["blocks"] = blocks;
-        for k in ["id", "created_at", "updated_at", "legal_template_version"] {
-            page.as_object_mut().unwrap().remove(k);
-        }
-        assert_eq!(c.admin(Call::put(&uri, page)).await.0, StatusCode::OK);
-        id
+        edit_legal_page(&c, &pages, legal_type, |page| {
+            page["translations"][translation]["blocks"] = blocks;
+        })
+        .await
     };
     let marker = json!([{ "type": "rich_text", "html": "<p>[DOPLŇTE: vat_id]</p>" }]);
     let terms = edit("terms", 0, marker).await;
@@ -663,7 +733,10 @@ async fn finished_legal_pages_are_published_together(db: PgPool) {
         let (_, shop) = c.sf("/storefront/v1/shop").await;
         shop["legal_pages"].as_array().unwrap().len()
     };
-    let product = json!([{ "type": "product_grid", "product_ids": [c.shop.product] }]);
+    let product = json!([
+        { "type": "heading", "text": "Recenze", "level": 2 },
+        { "type": "product_grid", "product_ids": [c.shop.product] },
+    ]);
     edit("reviews", 0, product).await;
     let mut tx = platform::db::tenant_tx(&c.runtime, c.shop.tenant)
         .await
