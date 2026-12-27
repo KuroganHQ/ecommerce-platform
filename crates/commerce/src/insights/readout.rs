@@ -8,6 +8,7 @@ use uuid::Uuid;
 
 use super::detect::{self, Detection};
 use crate::analytics::{day_bounds, web_vitals_p75};
+use crate::invoicing::prague;
 
 const WINDOW_DAYS: u64 = 14;
 const ZERO_RESULT_RETENTION_DAYS: u64 = 90;
@@ -19,9 +20,9 @@ pub struct ThemeChange {
     pub revision_id: Uuid,
     pub revision_number: i32,
     pub published_at: DateTime<Utc>,
-    /// The 14 full UTC days before the publish day.
+    /// The 14 full days before the publish day.
     pub before: Window,
-    /// The 14 full UTC days after the publish day.
+    /// The 14 full days after the publish day.
     pub after: Window,
 }
 
@@ -59,7 +60,7 @@ pub(super) async fn theme_change(
     p: Published,
     today: NaiveDate,
 ) -> Result<ThemeChange, Error> {
-    let day = p.published_at.date_naive();
+    let day = prague::date(p.published_at);
     let before = (day - Days::new(WINDOW_DAYS), day - Days::new(1));
     let after = (day + Days::new(1), day + Days::new(WINDOW_DAYS));
     Ok(ThemeChange {

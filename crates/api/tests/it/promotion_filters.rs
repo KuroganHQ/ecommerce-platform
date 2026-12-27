@@ -238,7 +238,7 @@ async fn the_activity_log_leaves_as_sentences(db: PgPool) {
     .await;
     let boss = sign(&claims("boss"));
     let shown = async |query: &str| -> (Value, usize) {
-        let uri = format!("/admin/v1/audit-log?to=2026-08-01T00:00:00Z&{query}");
+        let uri = format!("/admin/v1/audit-log?to=2026-07-31&{query}");
         let call = Call::get(&uri).tenant(c.shop.tenant).token(&boss);
         let (status, body, _) = call.send(&c.s).await;
         assert_eq!(status, StatusCode::OK, "{query}: {body}");
@@ -251,11 +251,11 @@ async fn the_activity_log_leaves_as_sentences(db: PgPool) {
         ("area=discounts&actor=gone&actor=boss", 2),
         ("actor=gone", 1),
         ("q=novinky", 1),
-        ("area=discounts&from=2026-07-02T00:00:00Z", 1),
+        ("area=discounts&from=2026-07-02", 1),
     ] {
         assert_eq!(shown(query).await, (json!(expected), expected), "{query}");
     }
-    let old = json!({ "area": ["discounts", "store"], "to": "2026-08-01T00:00:00Z" });
+    let old = json!({ "area": ["discounts", "store"], "to": "2026-07-31" });
     assert_eq!(
         c.file("audit-log", "cs", old).await,
         [
@@ -265,7 +265,7 @@ async fn the_activity_log_leaves_as_sentences(db: PgPool) {
             "30.06.2026 23:59;boss@example.test;Slevy;Vytvořen kupón;'=JARO10",
         ]
     );
-    let set = json!({ "area": ["settings"], "from": "2026-07-01T00:00:00Z", "to": "2026-08-01T00:00:00Z" });
+    let set = json!({ "area": ["settings"], "from": "2026-07-01", "to": "2026-07-31" });
     let file = c.file("audit-log", "sk", set).await;
     assert!(file[1].ends_with(";obchod.example"), "{}", file[1]);
     assert!(file[2].ends_with(";Kuriér"), "{}", file[2]);

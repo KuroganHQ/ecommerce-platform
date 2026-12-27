@@ -15,6 +15,7 @@ use crate::analytics::{self, DashboardQuery};
 use crate::catalog::products::{self, ProductFilter, ProductStatus};
 use crate::insights;
 use crate::inventory;
+use crate::invoicing::prague;
 use crate::markets;
 use crate::money::{Currency, Locale, Money};
 use crate::orders::status::{OrderStatus, PaymentStatus};
@@ -107,7 +108,7 @@ impl Tool {
             ),
             Self::SalesReport => (
                 "sales_report",
-                "Revenue, orders and average order value per currency, top products and visits for a date range (UTC days, both included, at most 366 days), for the whole shop or one market. Ranges up to 31 days also list every day. Every result names the shop's markets.",
+                "Revenue, orders and average order value per currency, top products and visits for a date range (both days included, at most 366 days), for the whole shop or one market. Ranges up to 31 days also list every day. Every result names the shop's markets.",
                 json!({
                     "from": text("First day, YYYY-MM-DD"),
                     "to": text("Last day, YYYY-MM-DD"),
@@ -322,12 +323,16 @@ async fn get_product(c: &mut Ctx<'_>, input: GetProduct) -> Result<Value, Error>
     }))
 }
 
+fn placed_at(at: DateTime<Utc>) -> String {
+    prague::local(at).format("%Y-%m-%d %H:%M").to_string()
+}
+
 #[derive(Serialize)]
 struct OrderFacts {
     number: String,
     status: OrderStatus,
     payment_status: PaymentStatus,
-    placed_at: DateTime<Utc>,
+    placed_at: String,
     total: String,
 }
 
@@ -359,7 +364,7 @@ async fn list_orders(c: &mut Ctx<'_>, input: ListOrders) -> Result<Value, Error>
             number: o.number,
             status: o.status,
             payment_status: o.payment_status,
-            placed_at: o.placed_at,
+            placed_at: placed_at(o.placed_at),
             total: o.total.formatted,
         })
         .collect();
@@ -396,7 +401,7 @@ async fn get_order(c: &mut Ctx<'_>, input: GetOrder) -> Result<Value, Error> {
         number: o.number,
         status: o.status,
         payment_status: o.payment.status,
-        placed_at: o.placed_at,
+        placed_at: placed_at(o.placed_at),
         total: o.total.formatted,
     };
     Ok(
@@ -470,7 +475,7 @@ async fn sales_report(c: &mut Ctx<'_>, input: SalesReport) -> Result<Value, Erro
 }
 
 async fn open_insights(c: &mut Ctx<'_>) -> Result<Value, Error> {
-    let items: Vec<Value> = insights::list(c.tx, Utc::now().date_naive())
+    let items: Vec<Value> = insights::list(c.tx, prague::date(Utc::now()))
         .await?
         .into_iter()
         .filter(|i| i.status == insights::Status::Open)

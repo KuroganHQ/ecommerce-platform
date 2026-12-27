@@ -790,7 +790,7 @@ async fn a_cheaper_change_after_a_paid_one_returns_the_money_and_sales_count_it_
     c.ask_for_more(id, &c.one_more()).await;
     let order = c.pay_difference(id).await;
     c.issue(id).await;
-    let today = chrono::Utc::now().date_naive();
+    let today = commerce::invoicing::prague::date(chrono::Utc::now());
     let url = format!("/admin/v1/analytics/dashboard?from={today}&to={today}");
     let revenue = async || {
         let (_, d) = c.pay.admin(Call::get(&url), &c.pay.owner).await;

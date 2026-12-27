@@ -2,7 +2,6 @@ import { contentLocales, formatDateTime, languageInText, plural, t } from "../i1
 import type { Schemas } from "./api.ts";
 import { emailName } from "./emails.ts";
 import { carrierName } from "./modules.ts";
-import { fromLocalInput } from "./money.ts";
 
 type Entry = Schemas["AuditEntry"];
 type Fields = Record<string, unknown>;
@@ -289,12 +288,3 @@ export const peopleOptions = (people: Schemas["AuditPerson"][], me: string | und
       const mine = p.actor === me && p.actor_email;
       return { value: p.actor, label: mine ? `${label} (${t("staff.you")})` : label };
     });
-
-export function dayBounds(from: string, to: string) {
-  const after = new Date(`${to}T00:00`);
-  after.setDate(after.getDate() + 1);
-  return {
-    from: (from && fromLocalInput(`${from}T00:00`)) || undefined,
-    to: Number.isNaN(after.getTime()) ? undefined : after.toISOString(),
-  };
-}

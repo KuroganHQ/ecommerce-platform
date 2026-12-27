@@ -6,7 +6,7 @@ mod words;
 
 use std::collections::BTreeMap;
 
-use chrono::{DateTime, Utc};
+use chrono::{DateTime, NaiveDate, Utc};
 use platform::Error;
 use platform::db::TenantTx;
 use serde::{Deserialize, Serialize};
@@ -17,7 +17,7 @@ use uuid::Uuid;
 
 use crate::catalog::products::search_pattern;
 use crate::content::PageKind;
-use crate::list_filter::{check_values, page, page_size};
+use crate::list_filter::{check_values, days, page, page_size};
 
 /// Actor recorded for superadmin (CLI) operations.
 pub const PLATFORM_ACTOR: &str = "platform";
@@ -360,10 +360,10 @@ pub struct AuditFilter {
     /// (a whole one finds only its variant), a page title, an email address, a code.
     #[param(max_length = 100)]
     pub q: Option<String>,
-    /// Only changes at this moment or later.
-    pub from: Option<DateTime<Utc>>,
-    /// Only changes before this moment.
-    pub to: Option<DateTime<Utc>>,
+    /// Only changes of this day or later.
+    pub from: Option<NaiveDate>,
+    /// Only changes of this day or earlier.
+    pub to: Option<NaiveDate>,
 }
 
 struct Matching {
@@ -388,6 +388,7 @@ fn matching(f: &AuditFilter) -> Result<Matching, Error> {
             p.to_owned()
         }
     };
+    let (from, to) = days(f.from, f.to);
     let asked = ACTIONS.iter().filter(|(area, _)| f.area.contains(area));
     Ok(Matching {
         actors: f.actor.clone(),
@@ -397,8 +398,8 @@ fn matching(f: &AuditFilter) -> Result<Matching, Error> {
         in_json: pattern.as_deref().map(in_json),
         pattern,
         exact: f.q.as_deref().map(|q| q.trim().to_owned()),
-        from: f.from,
-        to: f.to,
+        from,
+        to,
     })
 }
 

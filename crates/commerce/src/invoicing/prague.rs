@@ -1,5 +1,5 @@
-//! Czech/Slovak civil time (CET/CEST) for document dates: the issue date and DUZP are
-//! calendar dates where the merchant is, not UTC dates. EU rule: summer time from the last
+//! Czech/Slovak civil time (CET/CEST) for every day a merchant or a document names: the days of
+//! reports, list filters and exports, the issue date and DUZP. EU rule: summer time from the last
 //! Sunday of March to the last Sunday of October, switching at 01:00 UTC.
 //! ponytail: CZ/SK only; take the tenant's zone (chrono-tz) when markets outside CET arrive.
 
@@ -37,6 +37,10 @@ pub fn from_local(t: chrono::NaiveDateTime) -> DateTime<Utc> {
     } else {
         t.and_utc() - Duration::hours(1)
     }
+}
+
+pub fn midnight(day: NaiveDate) -> DateTime<Utc> {
+    from_local(day.and_time(NaiveTime::MIN))
 }
 
 pub fn date(t: DateTime<Utc>) -> NaiveDate {

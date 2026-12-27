@@ -1,5 +1,4 @@
 import type { Schemas } from "./api.ts";
-import { dayBounds } from "./audit.ts";
 import { TEMPLATES } from "./emails.ts";
 import { type Filter, type Params, present, reader } from "./filter-params.ts";
 
@@ -40,8 +39,7 @@ export function logFilter(params: Params): LogFilter {
   });
 }
 
-export const logAsked = ({ who, from, to, ...rest }: LogFilter) =>
-  present({ ...rest, actor: who, ...dayBounds(from ?? "", to ?? "") });
+export const logAsked = ({ who, ...rest }: LogFilter) => present({ ...rest, actor: who });
 
 export function emailFilter(params: Params): EmailFilter {
   const read = reader(params);

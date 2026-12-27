@@ -1227,7 +1227,7 @@ async fn payments_expire(
 /// Hourly: today's and yesterday's `daily_metrics` of every tenant; once a day (02:00 UTC
 /// slot) the last 14 days, so an outage or late events leave no permanent gap.
 async fn analytics_rollup(ctx: Ctx, job: Job) -> Result<(), JobError> {
-    let today = chrono::Utc::now().date_naive();
+    let today = commerce::invoicing::prague::date(chrono::Utc::now());
     let slot = job.payload.get("slot").and_then(serde_json::Value::as_i64);
     let days: u64 = if slot.is_some_and(|s| s.rem_euclid(24) == 2) {
         14
