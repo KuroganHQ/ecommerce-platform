@@ -27,7 +27,7 @@ import {
   someChange,
   validKept,
 } from "../../lib/order-items.ts";
-import { nameOf } from "../../lib/orders.ts";
+import { nameOf, refusalKey } from "../../lib/orders.ts";
 import { ItemRow } from "./ItemRow.tsx";
 import { ItemSearch } from "./OrderSearch.tsx";
 import { useFulfillmentRefresh, viewMoney } from "./shared.tsx";
@@ -35,9 +35,9 @@ import { useFulfillmentRefresh, viewMoney } from "./shared.tsx";
 type Data = { data: Schemas["AdminOrder"] };
 type Changed = Schemas["ChangedItem"];
 
-export const refusalText = (error: unknown) => {
+export const refusalText = (error: unknown, carrier: Schemas["Carrier"]) => {
   const code = refusalOf(error);
-  return code ? t(`orderItems.refused.${code}`) : errorMessage(error);
+  return code ? t(refusalKey(code, carrier)) : errorMessage(error);
 };
 
 const askPreview = (id: string, body: Schemas["ItemChanges"]) =>
@@ -105,7 +105,9 @@ export function ChangeItems(props: Data) {
         <Match when={reason()}>
           {(code) => (
             <p class="text-sm text-muted-foreground">
-              {t("orderItems.locked", { reason: t(`orderItems.refused.${code()}`) })}
+              {t("orderItems.locked", {
+                reason: t(refusalKey(code(), props.data.order.shipping.carrier)),
+              })}
             </p>
           )}
         </Match>
@@ -257,9 +259,9 @@ function ItemsDialog(
       setUnanswered(undefined);
       const code = refusalOf(error);
       if (code === "iban_required" || code === "invalid_iban")
-        return stopAtIban(refusalText(error));
+        return stopAtIban(refusalText(error, props.data.order.shipping.carrier));
       const stale = code === "order_changed" || code === "nothing_to_change";
-      stop(stale ? "warning" : "error", refusalText(error));
+      stop(stale ? "warning" : "error", refusalText(error, props.data.order.shipping.carrier));
       void refresh();
       void preview.refetch();
     } finally {
@@ -270,7 +272,10 @@ function ItemsDialog(
   const problem = () =>
     notice() ??
     (someChange(asked()) && preview.isError
-      ? { tone: "error" as const, text: refusalText(preview.error) }
+      ? {
+          tone: "error" as const,
+          text: refusalText(preview.error, props.data.order.shipping.carrier),
+        }
       : undefined);
   const movedRow = (sign: string) => (item: Changed) => (
     <>

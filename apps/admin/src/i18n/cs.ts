@@ -1570,7 +1570,9 @@ export const cs: Dictionary = {
     shippedOn: "Připraveno k vyzvednutí od {{date}}",
     deliveredOn: "Předáno {{date}}",
     returnedConfirm: "Zákazník si zboží nepřevzal. Zboží se vrátí na sklad.",
-    bulk: "Objednávky k osobnímu odběru štítek nemají, Tisk štítků je jen označí jako zabalené: {{numbers}}.",
+    refused: {
+      order_shipped: "Zboží je připravené k vyzvednutí nebo už předané.",
+    },
   },
   orderEvents: {
     placed: "Objednávka vytvořena",
@@ -6021,7 +6023,7 @@ export const cs: Dictionary = {
       order_changed:
         "Objednávka nebo cena se mezitím změnila. Vaše změna se zatím neprovedla. Zkontrolujte nový výsledek a potvrďte ho znovu.",
       order_cancelled: "Objednávka je zrušená.",
-      order_shipped: "Zboží už odešlo nebo čeká na vyzvednutí.",
+      order_shipped: "Zásilka už odešla.",
       order_refunded: "Peníze se už zákazníkovi vrátily.",
       payment_on_its_way:
         "Peníze od zákazníka jsou na cestě. Počkejte, až bude objednávka zaplacená nebo platba selže.",

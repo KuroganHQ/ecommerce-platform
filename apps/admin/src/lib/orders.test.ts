@@ -24,6 +24,7 @@ import {
   problemState,
   refundAction,
   refundReason,
+  refusalKey,
   shipmentKey,
   stepKey,
   timeline,
@@ -856,5 +857,17 @@ describe("goods handed over in person", () => {
   ] as const)("a shipment that is %s", (status, inPerson, sent) => {
     expect(said[shipmentKey(status, "personal_pickup")]).toBe(inPerson);
     expect(said[shipmentKey(status, "packeta_pickup")]).toBe(sent);
+  });
+  it.each([
+    [
+      "order_shipped",
+      "The goods are ready for pickup or already handed over.",
+      "The parcel has already left.",
+    ],
+    ["order_cancelled", "The order is cancelled.", "The order is cancelled."],
+  ] as const)("items locked by %s", (code, inPerson, sent) => {
+    expect(said[refusalKey(code, "personal_pickup")]).toBe(inPerson);
+    expect(said[refusalKey(code, "packeta_pickup")]).toBe(sent);
+    expect(said[refusalKey(code, "gls_point")]).toBe(sent);
   });
 });

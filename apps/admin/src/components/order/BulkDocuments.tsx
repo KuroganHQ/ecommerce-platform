@@ -1,15 +1,14 @@
 import { Alert, Button } from "@platform/ui";
 import { createSignal, For, onCleanup, Show } from "solid-js";
 import { locale, t } from "../../i18n/index.ts";
-import { ApiError, api, type Schemas, tenantHeader, unwrap } from "../../lib/api.ts";
+import { ApiError, api, tenantHeader, unwrap } from "../../lib/api.ts";
 import { requestDocument } from "../../lib/documents.ts";
 import { DocumentError, pollDocument } from "../../lib/fulfillment.ts";
-import { inPerson } from "../../lib/orders.ts";
 import { ApiProblem, problemText } from "../CheckoutSettings.tsx";
 import { downloadTab, showDownload, useFulfillmentRefresh } from "./shared.tsx";
 
 export function BulkDocuments(props: {
-  orders: Pick<Schemas["AdminOrderSummary"], "id" | "number" | "carrier" | "fulfillment_status">[];
+  orders: { id: string; number: string }[];
   onClear: () => void;
 }) {
   const [pending, setPending] = createSignal(false);
@@ -83,8 +82,6 @@ export function BulkDocuments(props: {
     setFailures([]);
     props.onClear();
   };
-  const toPack = () =>
-    props.orders.filter((o) => inPerson(o.carrier) && o.fulfillment_status === "unfulfilled");
   const shown = () =>
     props.orders.length > 0 || pending() || ready() || Boolean(error()) || failures().length > 0;
   return (
@@ -114,15 +111,6 @@ export function BulkDocuments(props: {
             {t("orders.clearSelection")}
           </Button>
         </div>
-        <Show when={toPack().length}>
-          <p class="text-sm text-muted-foreground">
-            {t("handover.bulk", {
-              numbers: toPack()
-                .map((o) => o.number)
-                .join(", "),
-            })}
-          </p>
-        </Show>
         <div role="status" aria-live="polite" class="text-sm text-muted-foreground empty:hidden">
           <Show when={pending()}>{t("fulfillment.generating")}</Show>
           <Show when={ready()}>{t("fulfillment.documentReady")}</Show>

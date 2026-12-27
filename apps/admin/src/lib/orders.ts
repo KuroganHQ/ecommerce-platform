@@ -1,6 +1,7 @@
 import type { Tone } from "@platform/ui";
 import type { TextKey } from "../i18n/index.ts";
 import { ApiError, type Schemas } from "./api.ts";
+import type { Refusal } from "./order-items.ts";
 
 type Facts = Pick<Schemas["OrderSummary"], "status" | "payment_status" | "payment_method">;
 
@@ -75,6 +76,12 @@ export function shipmentKey(status: Schemas["ShipmentStatus"], carrier: Schemas[
 export function eventKey(event: EntryKey, carrier: Schemas["Carrier"]) {
   const own = inPerson(carrier) && handoverEvents.find((e) => e === event);
   return own ? (`handover.events.${own}` as const) : (`orderEvents.${event}` as const);
+}
+
+export function refusalKey(code: Refusal, carrier: Schemas["Carrier"]) {
+  return code === "order_shipped" && inPerson(carrier)
+    ? (`handover.refused.${code}` as const)
+    : (`orderItems.refused.${code}` as const);
 }
 
 export const owesMoney = (status: Schemas["OrderStatus"], payment: Schemas["PaymentStatus"]) =>

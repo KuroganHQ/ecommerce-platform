@@ -1583,7 +1583,9 @@ export const en = {
     shippedOn: "Ready for pickup since {{date}}",
     deliveredOn: "Handed over on {{date}}",
     returnedConfirm: "The customer did not take the goods. They will be returned to stock.",
-    bulk: "Orders for personal pickup get no label, Print labels only marks them as packed: {{numbers}}.",
+    refused: {
+      order_shipped: "The goods are ready for pickup or already handed over.",
+    },
   },
   orderEvents: {
     placed: "Order placed",
@@ -6067,7 +6069,7 @@ export const en = {
       order_changed:
         "The order or a price changed meanwhile. Nothing was changed by you yet. Check the new result and confirm again.",
       order_cancelled: "The order is cancelled.",
-      order_shipped: "The goods have already left or are ready for pickup.",
+      order_shipped: "The parcel has already left.",
       order_refunded: "The money already went back to the customer.",
       payment_on_its_way:
         "The customer's money is on its way. Wait until the order is paid or the payment fails.",

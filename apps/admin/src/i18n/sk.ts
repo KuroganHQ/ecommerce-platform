@@ -1582,7 +1582,9 @@ export const sk: Dictionary = {
     shippedOn: "Pripravené na vyzdvihnutie od {{date}}",
     deliveredOn: "Odovzdané {{date}}",
     returnedConfirm: "Zákazník si tovar neprevzal. Tovar sa vráti na sklad.",
-    bulk: "Objednávky na osobný odber štítok nemajú, Tlač štítkov ich len označí ako zabalené: {{numbers}}.",
+    refused: {
+      order_shipped: "Tovar je pripravený na vyzdvihnutie alebo už odovzdaný.",
+    },
   },
   orderEvents: {
     placed: "Objednávka vytvorená",
@@ -6049,7 +6051,7 @@ export const sk: Dictionary = {
       order_changed:
         "Objednávka alebo cena sa medzitým zmenila. Vaša zmena sa zatiaľ neurobila. Skontrolujte nový výsledok a potvrďte ho znova.",
       order_cancelled: "Objednávka je zrušená.",
-      order_shipped: "Tovar už odišiel alebo čaká na vyzdvihnutie.",
+      order_shipped: "Zásielka už odišla.",
       order_refunded: "Peniaze sa už zákazníkovi vrátili.",
       payment_on_its_way:
         "Peniaze od zákazníka sú na ceste. Počkajte, kým bude objednávka zaplatená alebo platba zlyhá.",
