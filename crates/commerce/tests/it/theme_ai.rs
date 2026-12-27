@@ -11,6 +11,7 @@ use chrono::{Days, Utc};
 use commerce::ai::Ai;
 use commerce::experiments::{self, Change};
 use commerce::insights::{self, Measure, ThemeChange, Window};
+use commerce::invoicing::prague;
 use commerce::themes::ai_edit::{self, Limits, NewRun, RequestPicture, TestGoal, pictures};
 use commerce::themes::archive::{self, Source};
 use commerce::themes::{self, StatusUpdate, ThemeKeys};
@@ -1479,7 +1480,7 @@ async fn a_run_started_from_an_insight_links_the_revision_it_publishes(db: PgPoo
     tx.commit().await.unwrap();
 
     let published_at = published.published_at.unwrap();
-    let d = published_at.date_naive();
+    let d = prague::date(published_at);
     let mut tx = tenant_tx(&runtime, shop.tenant).await.unwrap();
     let listed = insights::list(&mut tx, d).await.unwrap();
     assert_eq!(listed.len(), 1);
@@ -1545,7 +1546,7 @@ async fn promoting_an_insights_experiment_records_its_change_as_a_publish_does(d
     tx.commit().await.unwrap();
 
     let mut tx = tenant_tx(&runtime, shop.tenant).await.unwrap();
-    let today = Utc::now().date_naive();
+    let today = prague::date(Utc::now());
     assert_eq!(
         insights::list(&mut tx, today).await.unwrap()[0].theme_change,
         None
@@ -1621,7 +1622,7 @@ async fn an_accepted_insight_revision_is_tested_once_as_a_draft_theme_experiment
     let mut tx = tenant_tx(&runtime, shop.tenant).await.unwrap();
     assert_eq!(experiments::list(&mut tx).await.unwrap().len(), 1);
     assert_eq!(
-        insights::list(&mut tx, Utc::now().date_naive())
+        insights::list(&mut tx, prague::date(Utc::now()))
             .await
             .unwrap()[0]
             .experiment_id,

@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO search_zero_results (tenant_id, day, locale, query)\n         VALUES ($1, $4, $2, $3)\n         ON CONFLICT (tenant_id, day, locale, query)\n         DO UPDATE SET count = search_zero_results.count + 1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Text",
+        "Date"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "22c20337b2518d93bd365338bbaee425ce89443a41e931e93d99fcab5a485651"
+}

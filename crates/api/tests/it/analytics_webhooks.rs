@@ -125,7 +125,7 @@ async fn beacon_events_follow_server_side_consent(db: PgPool) {
 #[sqlx::test(migrations = "../../migrations")]
 async fn counters_need_the_service_token_and_feed_the_dashboard(db: PgPool) {
     let c = setup(db).await;
-    let today = Utc::now().date_naive();
+    let today = commerce::invoicing::prague::date(Utc::now());
     let batch = json!({
         "batch_id": uuid::Uuid::now_v7(),
         "counters": [{ "tenant_id": c.shop.tenant, "market_id": c.shop.cz, "day": today,

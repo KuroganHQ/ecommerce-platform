@@ -178,7 +178,7 @@ model only explains the top findings and drafts a theme-editor request. Nothing 
   normalized term over 14 days, all locales, from `search_zero_results`). Score = affected
   visits per week; ties break by kind, then subject. Inputs are `daily_metrics`,
   `analytics_counters`, the web-vitals p75 the dashboard uses and the zero-result search log,
-  all markets summed, complete UTC days ending yesterday.
+  all markets summed, complete days ending yesterday.
 - **Lifecycle.** `insights.run` is hourly; every slot from 04:00 UTC queues one job per tenant
   for yesterday (`insights.run:<tenant>:<day>`, so the first slot that runs wins and a worker
   down at 04:00 catches up later that day). A job for a day older than yesterday does nothing.

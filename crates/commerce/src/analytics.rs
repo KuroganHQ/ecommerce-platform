@@ -2,7 +2,7 @@
 //!
 //! Two sources, two levels of trust:
 //! - **Counters** (before or without consent): the edge counts page requests per market,
-//!   route template and UTC day, with no identifiers and no query text ([`record_counters`]).
+//!   route template and day, with no identifiers and no query text ([`record_counters`]).
 //! - **Consented events**, stored only when the server-side consent records grant `analytics`
 //!   to the request's anonymous subject: the browser events (`page_view`, `view_item`,
 //!   `add_to_cart`, `begin_checkout`, `search`, `web_vitals`) from the beacon ([`ingest`];
@@ -13,11 +13,11 @@
 //!
 //! Hourly rollups ([`rollup`]) aggregate events into `daily_metrics`; the dashboard
 //! ([`dashboard`]) reads money from `orders` (authoritative) and traffic from counters and
-//! rollups. Days are UTC.
+//! rollups. Days are those of [`prague`].
 
 use std::collections::BTreeMap;
 
-use chrono::{DateTime, Days, NaiveDate, NaiveTime, Utc};
+use chrono::{DateTime, Days, NaiveDate, Utc};
 use platform::Error;
 use platform::db::{TenantTx, tenant_tx};
 use serde::{Deserialize, Serialize};
@@ -28,6 +28,7 @@ use utoipa::{IntoParams, ToSchema};
 use uuid::Uuid;
 
 use crate::consent::{self, ConsentPurpose, Subject};
+use crate::invoicing::prague;
 
 /// Route templates the edge counts and events carry.
 pub const TEMPLATES: [&str; 8] = [
@@ -432,11 +433,10 @@ pub(crate) const FUNNEL_METRICS: [&str; 5] = [
 ];
 
 pub(crate) fn day_bounds(day: NaiveDate) -> (DateTime<Utc>, DateTime<Utc>) {
-    let start = day.and_time(NaiveTime::MIN).and_utc();
-    (start, start + chrono::Duration::days(1))
+    (prague::midnight(day), prague::midnight(day + Days::new(1)))
 }
 
-/// Recomputes one UTC day of `daily_metrics` from the events (idempotent). Sessions and the
+/// Recomputes one day of `daily_metrics` from the events (idempotent). Sessions and the
 /// funnel count each session once, on the day it started (its steps may continue after
 /// midnight), so summing days never double-counts a session; page views and product
 /// views/adds count by event time. Rollups of one tenant wait for each other (transaction-scoped
@@ -529,9 +529,9 @@ pub async fn rollup(tx: &mut TenantTx, day: NaiveDate) -> Result<(), Error> {
 #[derive(Debug, Deserialize, IntoParams)]
 #[into_params(parameter_in = Query)]
 pub struct DashboardQuery {
-    /// First day (UTC, inclusive).
+    /// First day (inclusive).
     pub from: NaiveDate,
-    /// Last day (UTC, inclusive); at most 366 days after `from`.
+    /// Last day (inclusive); at most 366 days after `from`.
     pub to: NaiveDate,
     /// Only this market; all markets when omitted.
     pub market_id: Option<Uuid>,
@@ -657,12 +657,15 @@ async fn sales(
     to: NaiveDate,
     m: Option<Uuid>,
 ) -> Result<(Vec<SalesTotals>, Vec<DailySales>), Error> {
-    let (start, _) = day_bounds(from);
-    let (_, end) = day_bounds(to);
+    let midnights: Vec<_> = from
+        .iter_days()
+        .take_while(|day| *day <= to)
+        .map(prague::midnight)
+        .collect();
     let rows = sqlx::query!(
         r#"SELECT day AS "day?", currency AS "currency!", sum(net)::bigint AS "revenue_minor!",
                   sum(orders)::bigint AS "orders!", (sum(net) / sum(orders))::bigint AS "aov_minor!"
-           FROM (SELECT (placed_at AT TIME ZONE 'UTC')::date AS day, currency, sum(net) AS net,
+           FROM (SELECT width_bucket(placed_at, $4::timestamptz[]) AS day, currency, sum(net) AS net,
                         count(*) AS orders
                  FROM (SELECT o.currency, o.market_id, o.placed_at, o.status,
                               CASE WHEN o.payment_status = 'refunded' THEN 0 ELSE
@@ -677,17 +680,18 @@ async fn sales(
                    AND ($3::uuid IS NULL OR market_id = $3)
                  GROUP BY 1, 2) days
            GROUP BY GROUPING SETS ((currency), (day, currency)) ORDER BY day, currency"#,
-        start,
-        end,
-        m
+        prague::midnight(from),
+        day_bounds(to).1,
+        m,
+        &midnights
     )
     .fetch_all(&mut **tx)
     .await?;
     let (mut totals, mut daily) = (vec![], vec![]);
     for r in rows {
         match r.day {
-            Some(date) => daily.push(DailySales {
-                date,
+            Some(nth) => daily.push(DailySales {
+                date: from + chrono::Duration::days(i64::from(nth) - 1),
                 currency: r.currency,
                 revenue_minor: r.revenue_minor,
                 orders: r.orders,

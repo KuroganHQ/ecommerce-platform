@@ -7,6 +7,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use chrono::{DateTime, Duration, NaiveDate, Utc};
 use commerce::analytics::{self, CounterBatch, DashboardQuery, PageCounter, SalesTotals};
 use commerce::consent::{self, ConsentChoice, Purposes, Source, Subject, new_anon_id};
+use commerce::invoicing::prague;
 use platform::db::tenant_tx;
 use serde_json::json;
 use sqlx::PgPool;
@@ -180,7 +181,7 @@ async fn purchases_rollups_and_the_dashboard(db: PgPool) {
     let shop = shop(&runtime, "an").await;
     let other = testkit::storefront::shop(&runtime, "other").await;
     let now = Utc::now();
-    let today = now.date_naive();
+    let today = prague::date(now);
 
     // Two consented visitors; one buys.
     let (buyer, browser) = (new_anon_id(), new_anon_id());
@@ -380,6 +381,40 @@ async fn purchases_rollups_and_the_dashboard(db: PgPool) {
 }
 
 #[sqlx::test(migrations = "../../migrations")]
+async fn a_visit_at_half_past_midnight_belongs_to_the_new_day(db: PgPool) {
+    let runtime = testkit::runtime_pool(&db, 3).await;
+    let shop = shop(&runtime, "an").await;
+    let (late, early, day): (DateTime<Utc>, DateTime<Utc>, NaiveDate) = sqlx::query_as(
+        "SELECT (d - interval '30 minutes') AT TIME ZONE 'Europe/Prague',
+                (d + interval '30 minutes') AT TIME ZONE 'Europe/Prague', d::date
+         FROM date_trunc('day', now() AT TIME ZONE 'Europe/Prague' - interval '2 days') d",
+    )
+    .fetch_one(&runtime)
+    .await
+    .unwrap();
+    for at in [late, early, early] {
+        let visitor = new_anon_id();
+        consent(&runtime, &shop, &visitor, true).await;
+        ingest(&runtime, &shop, Some(&visitor), at).await;
+    }
+
+    let mut tx = tenant_tx(&runtime, shop.tenant).await.unwrap();
+    for (day, visits) in [(day - chrono::Days::new(1), 1), (day, 2)] {
+        analytics::rollup(&mut tx, day).await.unwrap();
+        let query = DashboardQuery {
+            from: day,
+            to: day,
+            market_id: None,
+        };
+        let d = analytics::dashboard(&mut tx, &query).await.unwrap();
+        assert_eq!(d.traffic.consented_sessions, visits, "{day}");
+        assert_eq!(d.traffic.consented_page_views, visits, "{day}");
+        assert_eq!(d.top_searches[0].count, visits, "{day}");
+        assert_eq!(d.web_vitals[0].samples, 2 * visits, "{day}");
+    }
+}
+
+#[sqlx::test(migrations = "../../migrations")]
 async fn best_sellers_are_ranked_within_each_currency(db: PgPool) {
     let runtime = testkit::runtime_pool(&db, 3).await;
     let shop = shop(&runtime, "best").await;
@@ -400,7 +435,7 @@ async fn best_sellers_are_ranked_within_each_currency(db: PgPool) {
     sell(shop.sk, "EUR", "sk-1".into(), 1).await;
     sell(shop.sk, "EUR", "sk-2".into(), 2).await;
 
-    let today = Utc::now().date_naive();
+    let today = prague::date(Utc::now());
     let mut tx = tenant_tx(&runtime, shop.tenant).await.unwrap();
     let query = DashboardQuery {
         from: today,
@@ -430,7 +465,7 @@ async fn best_sellers_are_ranked_within_each_currency(db: PgPool) {
 async fn concurrent_rollups_of_one_tenant_wait_for_each_other(db: PgPool) {
     let runtime = testkit::runtime_pool(&db, 3).await;
     let shop = shop(&runtime, "lock").await;
-    let day = Utc::now().date_naive() - chrono::Days::new(1);
+    let day = prague::date(Utc::now()) - chrono::Days::new(1);
     let mut tx = tenant_tx(&runtime, shop.tenant).await.unwrap();
     sqlx::query(
         "INSERT INTO events (id, tenant_id, at, type, market_id)
@@ -503,7 +538,7 @@ async fn partitions_are_created_ahead_and_dropped_after_retention(db: PgPool) {
 async fn the_dashboard_carries_the_period_before_by_the_same_rules(db: PgPool) {
     let runtime = testkit::runtime_pool(&db, 3).await;
     let shop = shop(&runtime, "an").await;
-    let today = Utc::now().date_naive();
+    let today = prague::date(Utc::now());
     let ago = |days: u64| today - chrono::Days::new(days);
 
     for (market, currency, total, status, days) in [
@@ -601,7 +636,7 @@ async fn the_dashboard_carries_the_period_before_by_the_same_rules(db: PgPool) {
 async fn a_fully_refunded_short_paid_order_brought_nothing_in_either_period(db: PgPool) {
     let runtime = testkit::runtime_pool(&db, 3).await;
     let shop = shop(&runtime, "an").await;
-    let today = Utc::now().date_naive();
+    let today = prague::date(Utc::now());
     let ago = |days: u64| today - chrono::Days::new(days);
 
     for days in [0, 7] {
@@ -769,7 +804,7 @@ async fn a_beacon_keeps_its_valid_events_in_order_each_time_it_is_sent(db: PgPoo
 }
 
 #[sqlx::test(migrations = "../../migrations")]
-async fn sales_and_traffic_add_up_by_utc_day_and_currency(db: PgPool) {
+async fn sales_and_traffic_add_up_by_prague_day_and_currency(db: PgPool) {
     let runtime = testkit::runtime_pool(&db, 3).await;
     let shop = shop(&runtime, "an").await;
     let day = |d| NaiveDate::from_ymd_opt(2026, 3, d).unwrap();
@@ -780,22 +815,22 @@ async fn sales_and_traffic_add_up_by_utc_day_and_currency(db: PgPool) {
             "CZK",
             70_000,
             "confirmed",
-            "2026-03-27T23:59:59.999999Z",
+            "2026-03-27T22:59:59.999999Z",
         ),
-        (shop.cz, "CZK", 10_000, "confirmed", "2026-03-28T00:00:00Z"),
+        (shop.cz, "CZK", 10_000, "confirmed", "2026-03-27T23:00:00Z"),
         (
             shop.cz,
             "CZK",
             5_001,
             "delivered",
-            "2026-03-28T23:59:59.999999Z",
+            "2026-03-28T22:59:59.999999Z",
         ),
         (shop.sk, "EUR", 1_000, "confirmed", "2026-03-28T12:00:00Z"),
         (shop.cz, "CZK", 99_000, "cancelled", "2026-03-28T12:00:00Z"),
-        (shop.cz, "CZK", 20_000, "delivered", "2026-03-30T00:00:00Z"),
+        (shop.cz, "CZK", 20_000, "delivered", "2026-03-29T22:00:00Z"),
         (shop.cz, "CZK", 8_000, "returned", "2026-03-30T01:30:00Z"),
-        (shop.sk, "EUR", 2_001, "confirmed", "2026-03-31T23:30:00Z"),
-        (shop.cz, "CZK", 60_000, "confirmed", "2026-04-01T00:00:00Z"),
+        (shop.sk, "EUR", 2_001, "confirmed", "2026-03-31T21:30:00Z"),
+        (shop.cz, "CZK", 60_000, "confirmed", "2026-03-31T22:00:00Z"),
     ] {
         let order = raw_order(&runtime, &shop, market, currency, total, 1, status).await;
         let mut tx = tenant_tx(&runtime, shop.tenant).await.unwrap();

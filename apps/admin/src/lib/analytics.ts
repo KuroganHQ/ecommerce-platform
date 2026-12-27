@@ -1,6 +1,7 @@
 import type { Schemas } from "./api.ts";
 
 const DAY_MS = 86_400_000;
+export const SHOP_CLOCK = "Europe/Prague";
 export const PRESETS = [7, 30, 90] as const;
 const DEFAULT_PRESET = 30;
 /** The API accepts `to` at most this many days after `from`. */
@@ -21,11 +22,13 @@ function dayMs(s: string | undefined): number | null {
   return Number.isNaN(ms) || isoDay(ms) !== s ? null : ms;
 }
 
-/** The last `days` UTC days, today included. */
-export function presetRange(days: number, now = new Date()): DayRange {
-  const today = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
-  return { from: isoDay(today - (days - 1) * DAY_MS), to: isoDay(today) };
-}
+const shopClock = new Intl.DateTimeFormat("sv", { timeZone: SHOP_CLOCK });
+
+export const shopDay = (at: string | Date) => shopClock.format(new Date(at));
+
+/** The last `days` days, today included. */
+export const presetRange = (days: number, now = new Date()): DayRange =>
+  daysUntil(shopDay(now), days);
 
 export function validRange(from: string, to: string): boolean {
   const f = dayMs(from);

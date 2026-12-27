@@ -302,7 +302,7 @@ async fn the_log_finds_entries_by_order_number_name_and_changed_text(db: PgPool)
 }
 
 #[sqlx::test(migrations = "../../migrations")]
-async fn the_log_filters_by_time(db: PgPool) {
+async fn the_log_filters_by_the_days_of_the_shop(db: PgPool) {
     let log = Log::new(&db, "log").await;
     let mut tx = platform::db::tenant_tx(&log.s.db, log.shop.tenant)
         .await
@@ -325,14 +325,10 @@ async fn the_log_filters_by_time(db: PgPool) {
     }
     tx.commit().await.unwrap();
 
-    let day = "from=2026-12-01T23:00:00Z&to=2026-12-02T23:00:00Z";
+    let day = "from=2026-12-02&to=2026-12-02";
     assert_eq!(log.actions(day).await, ["sale.updated"]);
-    assert_eq!(
-        log.actions("area=discounts&to=2026-12-02T23:00:00Z")
-            .await
-            .len(),
-        2
-    );
+    let before = log.actions("area=discounts&to=2026-12-02").await;
+    assert_eq!(before.len(), 2);
 }
 
 #[sqlx::test(migrations = "../../migrations")]
