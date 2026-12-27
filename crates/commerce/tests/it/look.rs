@@ -232,6 +232,56 @@ async fn a_new_default_theme_keeps_the_look_the_shop_published(db: PgPool) {
 }
 
 #[sqlx::test(migrations = "../../migrations")]
+async fn a_look_from_before_the_ink_on_dark_chrome_keeps_its_own_colour_there(db: PgPool) {
+    let c = setup(&db, "look-ink").await;
+    c.publish("colors", "card", "#fdf6e3").await.unwrap();
+    let mut next = tokens("#2448c9", "#575b63");
+    next["colors"]["panel-ink"] = json!("#ffffff");
+    c.default_theme(SECOND, &next).await;
+    assert_eq!(c.live().await["colors"]["panel-ink"], "#fdf6e3");
+
+    c.publish("colors", "panel-ink", "#ffffff").await.unwrap();
+    c.publish("colors", "card", "#f4ead0").await.unwrap();
+    assert_eq!(c.live().await["colors"]["panel-ink"], "#ffffff");
+    c.restore(2).await.unwrap();
+    assert_eq!(c.live().await["colors"]["panel-ink"], "#fdf6e3");
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_copy_of_the_standard_theme_has_every_value_of_it(db: PgPool) {
+    let c = setup(&db, "look-reset").await;
+    let mut own = tokens("#005500", "#333333");
+    own["colors"]["card"] = json!("#fdf6e3");
+    own["colors"]["brand"] = json!("#123456");
+    c.artifact(CUSTOM, &own).await;
+    let custom = revision(&c.runtime, c.tenant, 9, "ready", Some(CUSTOM)).await;
+    c.publish_theme(custom).await;
+    c.publish("radius", "md", "2px").await.unwrap();
+
+    let mut next = tokens("#2448c9", "#575b63");
+    next["colors"]["panel-ink"] = json!("#ffffff");
+    c.default_theme(SECOND, &next).await;
+
+    let mut source = Source::default();
+    source
+        .files
+        .insert("theme.tokens.json".into(), archive::tokens_file(&own));
+    let bytes = PutPayload::from(archive::write(&source));
+    let key = Path::from("theme-sources/x.tar.gz");
+    c.storage.private.put(&key, bytes).await.unwrap();
+    let mut tx = tenant_tx(&c.runtime, c.tenant).await.unwrap();
+    let fork = themes::fork(&mut tx, &c.storage, "o").await.unwrap();
+    let reset = themes::reset(&mut tx, &c.storage, "o").await.unwrap();
+    tx.commit().await.unwrap();
+    let mut expected = tokens("#005500", "#333333");
+    expected["colors"]["card"] = json!("#fdf6e3");
+    expected["colors"]["panel-ink"] = json!("#fdf6e3");
+    expected["radius"]["md"] = json!("2px");
+    assert_eq!(c.source_tokens(reset.id).await, expected);
+    assert_eq!(c.source_tokens(fork.id).await, expected);
+}
+
+#[sqlx::test(migrations = "../../migrations")]
 async fn colours_published_on_the_standard_theme_are_a_look_of_ones_own(db: PgPool) {
     let c = setup(&db, "look-steps").await;
     let mut tx = tenant_tx(&c.runtime, c.tenant).await.unwrap();

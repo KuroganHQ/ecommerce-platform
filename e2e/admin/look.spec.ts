@@ -73,7 +73,7 @@ test("the owner sees a colour while typing and shoppers see it after publishing"
   await state(DRAFT);
   await page.getByLabel("Products and boxes").fill("2px");
   await previews("2px", "--radius-lg");
-  await page.getByLabel("Headings").selectOption({ label: "Georgia" });
+  await page.getByLabel("Headings", { exact: true }).selectOption({ label: "Georgia" });
   await previews('Georgia, "Times New Roman", serif', "--font-display");
   await buy().fill("#7a1");
   await expect(page.getByText("Use a colour code like #2448c9.")).toBeVisible();
@@ -326,7 +326,7 @@ test("staff see the look and cannot change it", async () => {
   await page.reload();
   await expect(page.getByText("Only owners and admins can change these settings.")).toBeVisible();
   await expect(buy()).not.toBeEditable();
-  await expect(page.getByLabel("Headings")).toBeDisabled();
+  await expect(page.getByLabel("Headings", { exact: true })).toBeDisabled();
   await expect(button("Publish")).toHaveCount(0);
   await previews("#402080");
   await page.getByText("Earlier versions").click();

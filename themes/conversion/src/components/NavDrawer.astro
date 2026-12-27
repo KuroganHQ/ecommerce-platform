@@ -15,7 +15,7 @@ const current = (h: string) => path === h || path.startsWith(`${h}/`);
 ---
 
 <Sheets client:idle />
-<nav id="nav-drawer" popover aria-label={t("nav.main")} class="sheet bg-panel! text-card [--focus-ring:var(--color-card)]">
+<nav id="nav-drawer" popover aria-label={t("nav.main")} class="sheet bg-panel! text-panel-ink [--focus-ring:var(--color-panel-ink)]">
   <div class="flex h-16 items-center justify-between border-b border-white/15 px-5">
     <a href={href("/")} class="font-display text-xl font-bold tracking-tight">{shop.name}</a>
     <button type="button" popovertarget="nav-drawer" popovertargetaction="hide" class="-mr-2 grid size-11 place-items-center rounded-full hover:bg-panel-raised">
@@ -27,12 +27,12 @@ const current = (h: string) => path === h || path.startsWith(`${h}/`);
     {
       shop.menus.main.map((item) => (
         <li class="py-0.5">
-          <a href={item.href} aria-current={current(item.href) ? "page" : undefined} class="flex min-h-12 items-center text-xl font-bold text-card">{item.label}</a>
+          <a href={item.href} aria-current={current(item.href) ? "page" : undefined} class="flex min-h-12 items-center text-xl font-bold text-panel-ink">{item.label}</a>
           {item.children.length > 0 && (
             <ul class="grid pb-2 pl-1">
               {item.children.map((c) => (
                 <li>
-                  <a href={c.href} class="flex min-h-11 items-center text-panel-foreground/85 hover:text-card">{c.label}</a>
+                  <a href={c.href} class="flex min-h-11 items-center text-panel-foreground/85 hover:text-panel-ink">{c.label}</a>
                 </li>
               ))}
             </ul>
@@ -42,7 +42,7 @@ const current = (h: string) => path === h || path.startsWith(`${h}/`);
     }
   </ul>
   <div class="grid gap-1 border-t border-white/15 px-5 py-4 text-panel-foreground">
-    <a href={accountUrl} class="flex min-h-11 items-center gap-3 font-semibold hover:text-card"><Icon name="user" />{t("nav.account")}</a>
-    {shop.menus.footer.map((m) => <a href={m.href} class="flex min-h-11 items-center font-semibold hover:text-card">{m.label}</a>)}
+    <a href={accountUrl} class="flex min-h-11 items-center gap-3 font-semibold hover:text-panel-ink"><Icon name="user" />{t("nav.account")}</a>
+    {shop.menus.footer.map((m) => <a href={m.href} class="flex min-h-11 items-center font-semibold hover:text-panel-ink">{m.label}</a>)}
   </div>
 </nav>

@@ -10,7 +10,10 @@ export interface StripeElements {
 }
 
 export interface StripeJs {
-  elements(options: { clientSecret: string }): StripeElements;
+  elements(options: {
+    clientSecret: string;
+    appearance: { theme: "stripe" | "night" };
+  }): StripeElements;
   confirmPayment(options: {
     elements: StripeElements;
     confirmParams: { return_url: string };

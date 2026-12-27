@@ -2028,6 +2028,7 @@ export const cs: Dictionary = {
       "guarantee-wash": "Pozadí záruky",
       panel: "Pozadí",
       "panel-foreground": "Text",
+      "panel-ink": "Nadpisy a ikony",
       "panel-raised": "Pole a řádek pod myší",
       "panel-deep": "Pruh úplně dole",
     },

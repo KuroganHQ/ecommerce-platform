@@ -21,10 +21,10 @@ const buttonBase =
   "transition-colors duration-75 disabled:cursor-not-allowed disabled:opacity-55";
 
 const variants: Record<ButtonVariant, string> = {
-  primary: "bg-accent-600 text-white hover:bg-accent-700",
+  primary: "bg-accent-600 text-card hover:bg-accent-700",
   secondary: "border border-input bg-card text-foreground hover:bg-muted",
   ghost: "text-foreground hover:bg-muted",
-  danger: "bg-error-600 text-white hover:bg-error-700",
+  danger: "bg-error-600 text-card hover:bg-error-700",
 };
 
 /** Decorative spinner; the button keeps its label for screen readers. */
@@ -244,7 +244,7 @@ export function Checkbox(props: {
     >
       <KCheckbox.Input class="peer" />
       <KCheckbox.Control
-        class="mt-0.5 grid size-4 shrink-0 place-items-center rounded-[min(var(--radius-sm,0.25rem),0.25rem)] border border-input bg-card text-white
+        class="mt-0.5 grid size-4 shrink-0 place-items-center rounded-[min(var(--radius-sm,0.25rem),0.25rem)] border border-input bg-card text-card
           data-[checked]:border-accent-600 data-[checked]:bg-accent-600 peer-focus-visible:outline-2 peer-focus-visible:outline-ring
           data-[disabled]:opacity-55"
       >

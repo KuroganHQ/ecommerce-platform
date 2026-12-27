@@ -2,9 +2,8 @@
 import CardPhotos from "../../components/CardPhotos.astro";
 import CardSwatches from "../../components/CardSwatches.astro";
 import StockLine from "../../components/StockLine.astro";
-import { type CardProps, reduction } from "../../lib/card";
+import { type CardProps, isLong, reduction } from "../../lib/card";
 import { i18n, productHref } from "../../lib/i18n";
-import { pricesAreWide } from "../../lib/theme";
 
 type Props = CardProps;
 const { product: p, shop } = Astro.props;
@@ -12,7 +11,7 @@ const { t } = i18n(shop);
 const href = productHref(shop, p.slug);
 const { reduced, before } = reduction(p);
 const { formatted } = p.price;
-const long = formatted.length > (pricesAreWide ? 9 : 11);
+const long = isLong(formatted);
 ---
 
 <article class="group relative card-box flex w-full flex-col">

@@ -10,12 +10,12 @@ const { title, subtitle, cta, image } = section;
 <section class:list={["bg-muted md:grid", image && "md:min-h-[min(44rem,82svh)] md:grid-cols-2"]}>
   {
     image && (
-      <div class="relative aspect-[4/5] md:aspect-auto">
+      <div class="relative aspect-[4/5] md:order-[var(--hero-photo-order,0)] md:aspect-auto">
         <img {...imageAttrs(image, { sizes: HERO_SIZES, width: 720, priority: true })} class="absolute inset-0 size-full object-cover" />
       </div>
     )
   }
-  <div class="grid content-center justify-items-center gap-5 px-5 py-10 text-center md:px-12 md:py-20">
+  <div class="grid content-center justify-items-center gap-5 px-5 py-10 text-center md:px-12 md:py-20 md:[outline-offset:-1.5rem] md:[outline:var(--hero-frame,none)]">
     <h1 class="text-[2.5rem] leading-[1.08] md:text-[3.25rem] lg:text-[4rem]">{title}</h1>
     <p class="max-w-md text-[1.0625rem] leading-relaxed text-muted-foreground">{subtitle}</p>
     <div class="mt-2 grid justify-items-center gap-2">

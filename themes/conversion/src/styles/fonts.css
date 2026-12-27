@@ -138,3 +138,35 @@
   descent-override: 35.7%;
   line-gap-override: 0%;
 }
+
+@font-face {
+  font-family: Sora;
+  src: url("../fonts/sora-latin-ext.woff2") format("woff2");
+  font-weight: 600;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Sora Fallback";
+  src: local("Arial Bold"), local("Arial-BoldMT");
+  font-weight: 600;
+  size-adjust: 106.4%;
+  ascent-override: 91.2%;
+  descent-override: 27.3%;
+  line-gap-override: 0%;
+}
+
+@font-face {
+  font-family: "Cormorant Garamond";
+  src: url("../fonts/cormorant-garamond-latin-ext.woff2") format("woff2");
+  font-weight: 600;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Cormorant Garamond Fallback";
+  src: local("Times New Roman Bold"), local("TimesNewRomanPS-BoldMT");
+  font-weight: 600;
+  size-adjust: 90.5%;
+  ascent-override: 102.2%;
+  descent-override: 31.7%;
+  line-gap-override: 0%;
+}

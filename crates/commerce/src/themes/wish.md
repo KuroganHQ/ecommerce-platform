@@ -26,7 +26,7 @@ The value is `#rrggbb`. Use a code from the wish as it is. For a colour given as
 - `identity`: the brand or main colour of the shop. `identity-ink` (links and icons) and `identity-wash` (a highlighted row, a very pale tint) belong to it: change the three together.
 - `background`: the page. `card`: boxes and windows. `muted`: shaded areas. `foreground`: text and headings. `muted-foreground`: secondary text. `subtle`: hints. `border`: lines. `input`: the outline of form fields.
 - `sale` and `sale-wash`: a reduced price and its background. `stock-in`, `stock-low`: in stock, last pieces. `rating`: review stars. `review-wash`, `guarantee-wash`: backgrounds of the reviews and of the guarantee.
-- `panel`, `panel-foreground`, `panel-raised`, `panel-deep`: the footer and the phone menu: background, text, fields, the strip at the bottom.
+- `panel`, `panel-foreground`, `panel-ink`, `panel-raised`, `panel-deep`: the footer and the phone menu: background, text, headings and icons, fields, the strip at the bottom.
 
 A wish for "the buttons" means `buy` and `buy-hover`. Text has to stay readable on its background: at least 4.5:1.
 

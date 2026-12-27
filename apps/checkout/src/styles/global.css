@@ -55,6 +55,11 @@
     font-family: var(--font-sans);
     font-synthesis-weight: none;
   }
+  h1,
+  h2,
+  h3 {
+    font-variant-numeric: lining-nums;
+  }
   @media (width < 48rem) {
     html:has([data-summary-bar]) {
       scroll-padding-top: 4rem;

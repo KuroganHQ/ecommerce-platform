@@ -392,10 +392,13 @@ pub(crate) async fn revision_source(
     Ok(source)
 }
 
-fn set_tokens(source: &mut Source, tokens: &Value) {
+fn set_tokens(source: &mut Source, look: &Value) {
+    let file = source.files.get(TOKENS_FILE);
+    let file = file.and_then(|bytes| archive::parse_tokens(bytes).ok());
+    let tokens = file.map_or_else(|| look.clone(), |file| look::dress(&file, look));
     source
         .files
-        .insert(TOKENS_FILE.to_owned(), archive::tokens_file(tokens));
+        .insert(TOKENS_FILE.to_owned(), archive::tokens_file(&tokens));
 }
 
 pub(crate) async fn active_id(tx: &mut TenantTx) -> Result<Option<Uuid>, Error> {

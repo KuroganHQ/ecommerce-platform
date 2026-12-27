@@ -1,4 +1,5 @@
 import type { ProductCard, ShopModel } from "@platform/storefront-sdk/types";
+import { pricesAreWide } from "./theme";
 
 export interface CardProps {
   product: ProductCard;
@@ -12,6 +13,8 @@ export interface CardProps {
   wide?: boolean;
   photoRail?: boolean;
 }
+
+export const isLong = (price: string) => price.length > (pricesAreWide ? 9 : 11);
 
 /** A18: a reduction (badge, strikethrough, %) only with the page model's reference price. */
 export const reduction = (p: ProductCard) =>

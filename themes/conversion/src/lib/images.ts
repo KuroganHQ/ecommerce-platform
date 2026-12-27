@@ -12,6 +12,8 @@ import { type Variants, variants } from "./theme";
 const inVariant = <P extends keyof Variants>(part: P, sizes: Record<Variants[P], string>) =>
   sizes[variants[part]];
 
+const inBox = variants.card === "facts" || variants.card === "tag";
+
 /** Product grids: 2 columns, 3 from 48rem, 4 from 64rem, inside the 80rem container. */
 export const CARD_SIZES =
   "(min-width: 80rem) 18.5rem, (min-width: 64rem) calc(25vw - 2rem), (min-width: 48rem) calc(33vw - 2rem), calc(50vw - 1.5rem)";
@@ -65,13 +67,13 @@ const SHELF_SIZES =
   "(min-width: 80rem) 14.8rem, (min-width: 64rem) calc(20vw - 1.2rem), (min-width: 48rem) calc(25vw - 1.31rem), min(44vw, 13rem)";
 const SHELF_GRID_SIZES =
   "(min-width: 80rem) 14.8rem, (min-width: 64rem) calc(20vw - 1.2rem), (min-width: 48rem) calc(33.3vw - 1.5rem), calc(50vw - 1.25rem)";
-const inBox = variants.card === "facts" || variants.card === "tag";
 
 /** Home best-seller rail: 68vw (max 18rem) cards on phones, 4 per view from 48rem. Costs ~150 ms
     of lab home LCP against 44vw (SHOP-92 moved the hard limit to 2 s for it). */
 export const CAROUSEL_SIZES = inVariant("home", {
-  panels:
-    "(min-width: 80rem) 18.125rem, (min-width: 48rem) calc(25vw - 1.875rem), min(68vw, 18rem)",
+  panels: inBox
+    ? "(min-width: 80rem) 17rem, (min-width: 48rem) calc(25vw - 3rem), min(68vw - 1.125rem, 16.875rem)"
+    : "(min-width: 80rem) 18.125rem, (min-width: 48rem) calc(25vw - 1.875rem), min(68vw, 18rem)",
   editorial:
     "(min-width: 96rem) 30.4rem, (min-width: 48rem) calc(33.3vw - 1.7rem), min(66vw, 20rem)",
   shelves: {
@@ -85,8 +87,9 @@ export const CAROUSEL_SIZES = inVariant("home", {
 
 /** Home category spotlight: the lead product spans 2 of 4 columns (all 2 on phones). */
 export const SPOTLIGHT_SIZES = inVariant("home", {
-  panels:
-    "(min-width: 80rem) 37.75rem, (min-width: 48rem) calc(50vw - 2.25rem), calc(100vw - 2rem)",
+  panels: inBox
+    ? "(min-width: 80rem) 36.625rem, (min-width: 48rem) calc(50vw - 3.375rem), calc(100vw - 3.125rem)"
+    : "(min-width: 80rem) 37.75rem, (min-width: 48rem) calc(50vw - 2.25rem), calc(100vw - 2rem)",
   editorial:
     "(min-width: 96rem) 61rem, (min-width: 48rem) calc(66.7vw - 2.9rem), calc(100vw - 1px)",
   shelves: inBox
@@ -97,8 +100,9 @@ export const SPOTLIGHT_SIZES = inVariant("home", {
 
 /** Home category spotlight, the other cards: 4 columns from 48rem, 2 on phones. */
 export const SPOTLIGHT_CARD_SIZES = inVariant("home", {
-  panels:
-    "(min-width: 80rem) 18.125rem, (min-width: 48rem) calc(25vw - 1.875rem), calc(50vw - 1.375rem)",
+  panels: inBox
+    ? "(min-width: 80rem) 17rem, (min-width: 48rem) calc(25vw - 3rem), calc(50vw - 2.5rem)"
+    : "(min-width: 80rem) 18.125rem, (min-width: 48rem) calc(25vw - 1.875rem), calc(50vw - 1.375rem)",
   editorial:
     "(min-width: 96rem) 30.4rem, (min-width: 48rem) calc(33.3vw - 1.7rem), calc(50vw - 1px)",
   shelves: inBox
