@@ -458,15 +458,13 @@ pub fn render(
         Some(Value::Bool(true)) => format!("{name}.pickup_"),
         _ => format!("{name}."),
     };
-    let subject_key = format!("{words}subject");
-    let subject = match brand.text(locale, &subject_key) {
+    let subject = match brand.text(locale, &format!("{name}.subject")) {
         Some(custom) => fill(custom, &subject_args),
-        None => text(locale, &subject_key, &subject_args),
+        None => text(locale, &format!("{words}subject"), &subject_args),
     };
-    let intro_key = format!("{words}intro");
     let mut overrides = serde_json::Map::new();
-    if let Some(intro) = brand.text(locale, &intro_key) {
-        overrides.insert(intro_key, json!(intro));
+    if let Some(intro) = brand.text(locale, &format!("{name}.intro")) {
+        overrides.insert(format!("{words}intro"), json!(intro));
     }
     let mut ctx = match vars {
         Value::Object(map) => map.clone(),
@@ -1184,6 +1182,36 @@ mod tests {
             assert_eq!(subject(Template::OrderShipped, locale, true), ready);
             assert_eq!(subject(Template::OrderDelivered, locale, false), delivered);
             assert_eq!(subject(Template::OrderDelivered, locale, true), handed_over);
+        }
+    }
+
+    #[test]
+    fn a_pickup_order_gets_the_shops_own_texts_first() {
+        let vars = json!({
+            "in_person": true,
+            "order": {"number": "7", "lines": [], "totals": [], "total": "1 Kč", "url": "u"},
+            "shipment": {"carrier": "Prodejna", "tracking_url": null, "pickup_point": null},
+            "withdraw_url": "w"
+        });
+        for (template, words) in [
+            (Template::OrderShipped, "is ready for pickup"),
+            (Template::OrderDelivered, "was handed over"),
+        ] {
+            let mail = |field: &str, own: &str| {
+                let mut brand = brand();
+                let key = format!("en:{}.{field}", template.name());
+                brand.texts.insert(key, own.into());
+                render(template, "en", &brand, &vars).unwrap()
+            };
+            let subject = mail("subject", "Come and get {number}");
+            assert_eq!(subject.subject, "Come and get 7");
+            assert!(subject.text.contains(words), "{}", subject.text);
+
+            let intro = mail("intro", "We are open till six at {shop}.");
+            assert!(intro.subject.contains(words), "{}", intro.subject);
+            for body in [&intro.html, &intro.text] {
+                assert!(body.contains("We are open till six at"), "{body}");
+            }
         }
     }
 
