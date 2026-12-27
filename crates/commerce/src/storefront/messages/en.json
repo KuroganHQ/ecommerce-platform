@@ -378,6 +378,8 @@
   "order.status.processing": "Being prepared",
   "order.status.returned": "Returned",
   "order.status.shipped": "Shipped",
+  "order.status.pickup.delivered": "Handed over",
+  "order.status.pickup.shipped": "Ready for pickup",
   "order.stripe_loading": "Loading the payment form…",
   "order.stripe_pay": "Pay",
   "order.stripe_sim_fail": "Simulate a declined payment",

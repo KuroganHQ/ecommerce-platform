@@ -163,6 +163,7 @@ test("the order shows what was bought, by whom, its state and one next step", as
     "Refresh",
     "Cancel order",
   ]);
+  await expectAccessible(page, "order actions");
   await page.keyboard.press("Escape");
 });
 

@@ -36,7 +36,7 @@ const PLACE: Record<Exclude<Gap, "test_order">, (step: Step) => string> = {
   company: () => "/content/legal#legal-entity",
   tax: () => "/settings/tax",
   legal_pages: () => "/content/legal#legal-pages",
-  legal_pages_draft: () => "/content/pages",
+  legal_pages_draft: () => "/content/legal#legal-checklist",
   logo: () => "/settings/brand",
   look: () => "/themes",
   domain: () => "/settings/domains",

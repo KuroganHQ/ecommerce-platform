@@ -597,6 +597,24 @@ export const en = {
     emptyPosts: "No articles yet",
     emptyPostsDesc:
       "Write about news or how to choose the right product. Articles also help people find your shop.",
+    draftsTitle: "Legal pages not in the shop yet",
+    draftsFinished: "Finished",
+    draftsUnfinished: "Not finished yet",
+    publishLegal: {
+      one: "Publish {{count}} page",
+      few: "Publish {{count}} pages",
+      other: "Publish {{count}} pages",
+    },
+    publishedLegal: {
+      one: "{{count}} page is in the shop",
+      few: "{{count}} pages are in the shop",
+      other: "{{count}} pages are in the shop",
+    },
+    legalGaps: {
+      empty: "the text is missing",
+      fill_in: "some marked details are still to be filled in",
+      no_reviews: "it says that the shop publishes no reviews",
+    },
     pageCount: {
       one: "{{count}} page",
       few: "{{count}} pages",
@@ -1328,13 +1346,12 @@ export const en = {
     },
     nextHint: {
       create_label: "Carrier: {{carrier}}. The label is made from the customer's address.",
-      prepare:
-        "The customer comes in person. Creating the label marks the goods as packed, nothing is printed.",
+      prepare: "The customer comes in person, no label is needed.",
       start_processing: "Your colleagues will see that somebody is preparing it.",
       ship: "Print the label, stick it on, and mark the order as shipped once the carrier has it. The customer gets an email.",
-      announce: "When you mark the order as shipped, the customer gets an email.",
+      announce: "When you mark the order as ready for pickup, the customer gets an email.",
       deliver: "If the carrier reports the delivery, you do not have to do anything.",
-      hand_out: "Mark the order as delivered.",
+      hand_out: "Then mark the order as handed over.",
       collect: "The customer has the goods. Choose how they paid and who has the money.",
       remit: "The customer paid the carrier.",
       refund: "The order is closed, but you still have the money.",
@@ -1538,6 +1555,37 @@ export const en = {
         "No VAT was charged. The EU register VIES confirmed the VAT number and the goods go to another EU country.",
     },
     viesCheck: "VIES check: {{date}}.",
+  },
+  handover: {
+    title: "Handover",
+    steps: {
+      create_label: "Mark as packed",
+      cancel_label: "Mark as not packed",
+      ship: "Mark as ready for pickup",
+      deliver: "Mark as handed over",
+      cod_deliver: "Mark as handed over",
+      returned_to_sender: "The customer did not come",
+    },
+    states: {
+      label_created: "Packed",
+      shipped: "Ready for pickup",
+      delivered: "Handed over",
+    },
+    events: {
+      label_created: "Goods packed",
+      label_cancelled: "Goods no longer packed",
+      shipped: "Ready for pickup",
+      delivered: "Handed over",
+      cod_delivered: "Handed over, payment not recorded yet",
+      returned_to_sender: "The customer did not come",
+    },
+    labelOn: "Packed on {{date}}",
+    shippedOn: "Ready for pickup since {{date}}",
+    deliveredOn: "Handed over on {{date}}",
+    returnedConfirm: "The customer did not take the goods. They will be returned to stock.",
+    refused: {
+      order_shipped: "The goods are ready for pickup or already handed over.",
+    },
   },
   orderEvents: {
     placed: "Order placed",

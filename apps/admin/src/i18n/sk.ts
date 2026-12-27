@@ -602,6 +602,24 @@ export const sk: Dictionary = {
     emptyPosts: "Zatiaľ žiadne články",
     emptyPostsDesc:
       "Napíšte o novinkách alebo ako vybrať správny produkt. Články tiež pomáhajú ľuďom váš obchod nájsť.",
+    draftsTitle: "Právne stránky, ktoré ešte nie sú v obchode",
+    draftsFinished: "Hotové",
+    draftsUnfinished: "Nedokončené",
+    publishLegal: {
+      one: "Zverejniť {{count}} stránku",
+      few: "Zverejniť {{count}} stránky",
+      other: "Zverejniť {{count}} stránok",
+    },
+    publishedLegal: {
+      one: "{{count}} stránka je v obchode",
+      few: "{{count}} stránky sú v obchode",
+      other: "{{count}} stránok je v obchode",
+    },
+    legalGaps: {
+      empty: "chýba text",
+      fill_in: "ešte treba doplniť označené údaje",
+      no_reviews: "píše sa v nej, že obchod nezverejňuje recenzie",
+    },
     pageCount: {
       one: "{{count}} stránka",
       few: "{{count}} stránky",
@@ -1327,13 +1345,12 @@ export const sk: Dictionary = {
     },
     nextHint: {
       create_label: "Dopravca: {{carrier}}. Štítok sa pripraví z adresy zákazníka.",
-      prepare:
-        "Zákazník si príde osobne. Vytvorením štítka označíte tovar ako zabalený, nič sa netlačí.",
+      prepare: "Zákazník si príde osobne, štítok nie je potrebný.",
       start_processing: "Kolegovia uvidia, že ju už niekto pripravuje.",
       ship: "Vytlačte štítok, nalepte ho a po odovzdaní označte objednávku ako odoslanú. Zákazník dostane e-mail.",
-      announce: "Keď objednávku označíte ako odoslanú, zákazník dostane e-mail.",
+      announce: "Keď objednávku označíte ako pripravenú na vyzdvihnutie, zákazník dostane e-mail.",
       deliver: "Ak doručenie hlási dopravca sám, nemusíte robiť nič.",
-      hand_out: "Označte objednávku ako doručenú.",
+      hand_out: "Potom označte objednávku ako odovzdanú.",
       collect: "Tovar je u zákazníka. Vyberte, ako zaplatil a kto má peniaze.",
       remit: "Zákazník zaplatil dopravcovi.",
       refund: "Objednávka je uzavretá, ale peniaze sú stále u vás.",
@@ -1537,6 +1554,37 @@ export const sk: Dictionary = {
         "DPH sa neúčtovala. Európsky register VIES potvrdil IČ DPH a tovar ide do inej krajiny EÚ.",
     },
     viesCheck: "Kontrola vo VIES: {{date}}.",
+  },
+  handover: {
+    title: "Odovzdanie",
+    steps: {
+      create_label: "Označiť ako zabalené",
+      cancel_label: "Označiť ako nezabalené",
+      ship: "Označiť ako pripravené na vyzdvihnutie",
+      deliver: "Označiť ako odovzdané",
+      cod_deliver: "Označiť ako odovzdané",
+      returned_to_sender: "Zákazník neprišiel",
+    },
+    states: {
+      label_created: "Zabalené",
+      shipped: "Pripravené na vyzdvihnutie",
+      delivered: "Odovzdané",
+    },
+    events: {
+      label_created: "Tovar zabalený",
+      label_cancelled: "Tovar už nie je zabalený",
+      shipped: "Pripravené na vyzdvihnutie",
+      delivered: "Odovzdané",
+      cod_delivered: "Odovzdané, platba zatiaľ nie je zaznamenaná",
+      returned_to_sender: "Zákazník neprišiel",
+    },
+    labelOn: "Zabalené {{date}}",
+    shippedOn: "Pripravené na vyzdvihnutie od {{date}}",
+    deliveredOn: "Odovzdané {{date}}",
+    returnedConfirm: "Zákazník si tovar neprevzal. Tovar sa vráti na sklad.",
+    refused: {
+      order_shipped: "Tovar je pripravený na vyzdvihnutie alebo už odovzdaný.",
+    },
   },
   orderEvents: {
     placed: "Objednávka vytvorená",

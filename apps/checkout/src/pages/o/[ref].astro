@@ -8,6 +8,7 @@ import PaymentStatus from "../../islands/PaymentStatus";
 import Checkout from "../../layouts/Checkout.astro";
 import { checkoutApi, grantPageToken, messages, pageToken, shopUrl } from "../../lib/api";
 import { day, dayAndTime } from "../../lib/day";
+import { statusText } from "../../lib/delivery";
 
 const api = checkoutApi(Astro.request);
 const ref = Astro.params.ref ?? "";
@@ -64,7 +65,7 @@ const due = order?.payment.expires_at ? day(shop?.locale ?? "cs", order.payment.
         </div>
         <section aria-labelledby="order-status" class="grid gap-2 rounded-lg border border-identity bg-identity-wash p-4">
           <h2 id="order-status" class="font-display text-lg font-bold">
-            {t(m, "order.status")}: <span data-testid="order-status">{t(m, `order.status.${order.status}`)}</span>
+            {t(m, "order.status")}: <span data-testid="order-status">{statusText(m, order.status, order.shipping.carrier)}</span>
           </h2>
           <OrderChange payment={order.payment} m={m} due={due} />
           <PaymentStatus

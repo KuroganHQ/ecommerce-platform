@@ -5,6 +5,7 @@ import {
   inState,
   lacksLegalPage,
   legalInput,
+  legalPageOf,
   menuFromCategories,
   missingLabel,
   moveItem,
@@ -185,6 +186,16 @@ describe("content forms", () => {
     expect(lacksLegalPage(["terms:sk"], pages), "a translation is missing").toBe(false);
     expect(lacksLegalPage(["terms:cs (unfinished)"], pages)).toBe(false);
     expect(lacksLegalPage([], [])).toBe(false);
+  });
+  it("opens the page behind a missing legal text, published or not", () => {
+    const pages = [
+      { id: "about", legal_type: null },
+      { id: "p1", legal_type: "terms" as const },
+    ];
+    expect(legalPageOf("terms:cs", pages)?.id).toBe("p1");
+    expect(legalPageOf("terms:cs (unfinished)", pages)?.id).toBe("p1");
+    expect(legalPageOf("cookies:cs", pages)).toBeUndefined();
+    expect(legalPageOf("company_name", pages)).toBeUndefined();
   });
 });
 

@@ -378,6 +378,8 @@
   "order.status.processing": "Připravujeme",
   "order.status.returned": "Vrácená",
   "order.status.shipped": "Odeslaná",
+  "order.status.pickup.delivered": "Předaná",
+  "order.status.pickup.shipped": "Připravená k vyzvednutí",
   "order.stripe_loading": "Načítáme platební formulář…",
   "order.stripe_pay": "Zaplatit",
   "order.stripe_sim_fail": "Simulovat zamítnutou platbu",

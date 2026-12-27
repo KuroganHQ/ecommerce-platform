@@ -12108,9 +12108,13 @@
           "payment_status",
           "fulfillment_status",
           "payment_method",
-          "total"
+          "total",
+          "carrier"
         ],
         "properties": {
+          "carrier": {
+            "$ref": "#/components/schemas/Carrier"
+          },
           "email": {
             "type": "string"
           },

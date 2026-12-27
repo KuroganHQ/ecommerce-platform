@@ -88,6 +88,31 @@ test("owner saves legal entity and installs Czech templates", async () => {
   await expect(createMissing).toHaveCount(0);
 });
 
+test("publishes every finished legal page in one step", async () => {
+  const drafts = page.getByRole("region", { name: "Legal pages not in the shop yet", exact: true });
+  await drafts.getByRole("link", { name: "Terms", exact: true }).click();
+  await page.getByRole("textbox", { name: "Body text", exact: true }).first().fill("[DOPLŇTE: x]");
+  await page.getByRole("button", { name: /^Save/ }).click();
+  await saved();
+  await openPage(page, "Settings", "Shop", "Legal & go-live");
+  await expect(drafts.getByRole("listitem")).toHaveText([
+    "Privacy",
+    "Cookies",
+    "Withdrawal",
+    "Complaints",
+    "Reviews",
+    "Terms (Czech): some marked details are still to be filled in",
+  ]);
+  await expectAccessible(page, "content-legal-drafts");
+  await drafts.getByRole("button", { name: "Publish 5 pages", exact: true }).click();
+  await expect(page.getByText("5 pages are in the shop", { exact: true })).toBeVisible();
+  await expect(drafts.getByRole("listitem")).toHaveCount(1);
+  await expect(drafts.getByRole("button")).toHaveCount(0);
+  const checklist = page.getByRole("region", { name: "Legal checklist", exact: true });
+  await checklist.getByRole("link", { name: "Terms (Czech)", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Obchodní podmínky", level: 1 })).toBeVisible();
+});
+
 test("publishes Terms and a CMS page with heading, rich text and FAQ", async () => {
   await openPage(page, "Online store", "Pages");
   const table = page.getByRole("table", { name: "Pages", exact: true });

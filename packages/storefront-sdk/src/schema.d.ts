@@ -2559,6 +2559,7 @@ export interface components {
         OrderStatus: "pending" | "confirmed" | "processing" | "shipped" | "delivered" | "cancelled" | "returned";
         /** @description One row of an order list. */
         OrderSummary: {
+            carrier: components["schemas"]["Carrier"];
             email: string;
             exception?: string | null;
             fulfillment_status: components["schemas"]["FulfillmentStatus"];
