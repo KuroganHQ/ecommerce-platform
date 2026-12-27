@@ -14432,7 +14432,7 @@
           },
           "past_deadline": {
             "type": "boolean",
-            "description": "The 14-day period is over, and so are the days that a weekend or public holidays can add to\nit."
+            "description": "The 14-day period is over. The declaration can still be sent for the shop to review."
           },
           "placed_at": {
             "type": "string",

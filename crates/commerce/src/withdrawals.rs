@@ -79,8 +79,7 @@ pub struct WithdrawalForm {
     /// The last moment of the 14th day after the day of delivery, in Czech/Slovak time (later
     /// declarations are still recorded).
     pub deadline: Option<DateTime<Utc>>,
-    /// The 14-day period is over, and so are the days that a weekend or public holidays can add to
-    /// it.
+    /// The 14-day period is over. The declaration can still be sent for the shop to review.
     pub past_deadline: bool,
     /// The order has left the warehouse (before that it is cancelled, not withdrawn).
     pub eligible: bool,
@@ -189,7 +188,7 @@ pub async fn form(tx: &mut TenantTx, order_id: Uuid) -> Result<WithdrawalForm, E
         placed_at: o.placed_at,
         delivered_at: delivered,
         deadline: delivered.map(period_end),
-        past_deadline: delivered.is_some_and(|d| is_late(d, Utc::now())),
+        past_deadline: delivered.is_some_and(|d| Utc::now() > period_end(d)),
         eligible: matches!(o.status.as_str(), "shipped" | "delivered"),
         needs_iban: MethodKind::parse(&o.payment_method)?.needs_iban(),
         lines,

@@ -3268,10 +3268,7 @@ export interface components {
             /** @description Bank transfer and cash on delivery are refunded to a bank account: the form asks for it. */
             needs_iban: boolean;
             order_number: string;
-            /**
-             * @description The 14-day period is over, and so are the days that a weekend or public holidays can add to
-             *     it.
-             */
+            /** @description The 14-day period is over. The declaration can still be sent for the shop to review. */
             past_deadline: boolean;
             /** Format: date-time */
             placed_at: string;

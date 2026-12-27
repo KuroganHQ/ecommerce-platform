@@ -977,7 +977,7 @@ async fn the_withdrawal_period_is_the_whole_14th_day_after_the_delivery_day(db: 
     }
     let ago = |days| Utc::now() - chrono::Duration::days(days);
     assert!(!form(ago(14)).await.past_deadline, "the last day");
-    assert!(form(ago(25)).await.past_deadline);
+    assert!(form(ago(15)).await.past_deadline, "the day after");
 }
 
 #[sqlx::test(migrations = "../../migrations")]

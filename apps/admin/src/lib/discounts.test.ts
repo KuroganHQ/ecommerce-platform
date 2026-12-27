@@ -21,7 +21,7 @@ describe("state of a sale or coupon", () => {
 describe("when it changes", () => {
   it("counts the last two weeks in calendar days, later ends are dates", () => {
     expect(discountWhen({ ends_at: at(26, 1) }, now)).toEqual({ key: "endsIn", days: 3 });
-    expect(discountWhen({ ends_at: at(23, 22) }, now)).toEqual({ key: "endsToday" });
+    expect(discountWhen({ ends_at: at(23, 23) }, now)).toEqual({ key: "endsToday" });
     const later = new Date(2027, 1, 1).toISOString();
     expect(discountWhen({ ends_at: later }, now)).toEqual({ key: "endsOn", date: later });
   });
