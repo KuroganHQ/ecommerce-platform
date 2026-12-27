@@ -17,7 +17,7 @@ import { PageHeader, QueryState } from "../components/Page.tsx";
 import { languageInText, languageName, plural, t } from "../i18n/index.ts";
 import { api, type Schemas, tenantHeader, unwrap } from "../lib/api.ts";
 import { contentError, refusal, useContentPages } from "../lib/content-api.ts";
-import { lacksLegalPage, legalInput, missingLabel } from "../lib/content-form.ts";
+import { lacksLegalPage, legalInput, legalPageOf, missingLabel } from "../lib/content-form.ts";
 import { tenantKey, useMembership } from "../lib/me.ts";
 import { CONTENT_LOCALES } from "../lib/product-form.ts";
 import { countryName, EU_COUNTRIES } from "./TaxProfile.tsx";
@@ -140,6 +140,8 @@ export default function ContentLegal() {
   const countries = () => [...new Set([draft().country, ...EU_COUNTRIES])];
   const labels = () =>
     Object.fromEntries([...FIELDS, ...TYPES].map((key) => [key, t(`content.${key}`)]));
+  const label = (missing: string) =>
+    missingLabel(missing, labels(), languageInText, t("content.unfinished"));
   return (
     <>
       <PageHeader title={t("content.legal")} description={t("content.legalDesc")} />
@@ -147,6 +149,7 @@ export default function ContentLegal() {
         <QueryState query={report}>
           {(data) => (
             <Card
+              id="legal-checklist"
               aria-label={t("content.checklist")}
               padding="none"
               title={t("content.checklist")}
@@ -195,12 +198,19 @@ export default function ContentLegal() {
                         <For each={check.missing}>
                           {(value) => (
                             <li>
-                              {missingLabel(
-                                value,
-                                labels(),
-                                languageInText,
-                                t("content.unfinished"),
-                              )}
+                              <Show
+                                when={
+                                  check.code === "legal_pages" &&
+                                  legalPageOf(value, pages.data?.items ?? [])
+                                }
+                                fallback={label(value)}
+                              >
+                                {(page) => (
+                                  <A href={`/content/pages/${page().id}`} class={linkClass}>
+                                    {label(value)}
+                                  </A>
+                                )}
+                              </Show>
                             </li>
                           )}
                         </For>
@@ -217,6 +227,66 @@ export default function ContentLegal() {
             </Card>
           )}
         </QueryState>
+        <Show
+          when={
+            report.data?.drafts.finished.length || report.data?.drafts.unfinished.length
+              ? report.data.drafts
+              : undefined
+          }
+        >
+          {(drafts) => (
+            <Card
+              aria-label={t("content.draftsTitle")}
+              title={t("content.draftsTitle")}
+              description={t("content.notice")}
+            >
+              <div class="flex flex-col gap-4 text-sm">
+                <Show when={drafts().finished.length}>
+                  <div class="flex flex-col gap-2">
+                    <h3 class="font-semibold text-heading">{t("content.draftsFinished")}</h3>
+                    <ul class="flex flex-wrap gap-x-4 gap-y-1">
+                      <For each={drafts().finished}>
+                        {(page) => (
+                          <li>
+                            <A href={`/content/pages/${page.page_id}`} class={linkClass}>
+                              {t(`content.${page.legal_type}`)}
+                            </A>
+                          </li>
+                        )}
+                      </For>
+                    </ul>
+                    <Button
+                      class="self-start"
+                      variant="confirm"
+                      category="secondary"
+                      loading={publish.isPending}
+                      onClick={() => publish.mutate()}
+                    >
+                      {plural("content.publishLegal", drafts().finished.length)}
+                    </Button>
+                  </div>
+                </Show>
+                <Show when={drafts().unfinished.length}>
+                  <div class="flex flex-col gap-2">
+                    <h3 class="font-semibold text-heading">{t("content.draftsUnfinished")}</h3>
+                    <ul class="flex flex-col gap-1">
+                      <For each={drafts().unfinished}>
+                        {(page) => (
+                          <li>
+                            <A href={`/content/pages/${page.page_id}`} class={linkClass}>
+                              {t(`content.${page.legal_type}`)} ({languageInText(page.locale)})
+                            </A>
+                            : {t(`content.legalGaps.${page.gap}`)}
+                          </li>
+                        )}
+                      </For>
+                    </ul>
+                  </div>
+                </Show>
+              </div>
+            </Card>
+          )}
+        </Show>
         <Show when={error()}>
           <Alert tone="error">{error()}</Alert>
         </Show>
@@ -281,67 +351,6 @@ export default function ContentLegal() {
             )}
           </QueryState>
         </Card>
-        <Show
-          when={
-            report.data?.drafts.finished.length || report.data?.drafts.unfinished.length
-              ? report.data.drafts
-              : undefined
-          }
-        >
-          {(drafts) => (
-            <Card
-              id="legal-drafts"
-              aria-label={t("content.draftsTitle")}
-              title={t("content.draftsTitle")}
-              description={t("content.notice")}
-            >
-              <div class="flex flex-col gap-4 text-sm">
-                <Show when={drafts().finished.length}>
-                  <div class="flex flex-col gap-2">
-                    <h3 class="font-semibold text-heading">{t("content.draftsFinished")}</h3>
-                    <ul class="flex flex-wrap gap-x-4 gap-y-1">
-                      <For each={drafts().finished}>
-                        {(page) => (
-                          <li>
-                            <A href={`/content/pages/${page.page_id}`} class={linkClass}>
-                              {t(`content.${page.legal_type}`)}
-                            </A>
-                          </li>
-                        )}
-                      </For>
-                    </ul>
-                    <Button
-                      class="self-start"
-                      variant="confirm"
-                      category="secondary"
-                      loading={publish.isPending}
-                      onClick={() => publish.mutate()}
-                    >
-                      {plural("content.publishLegal", drafts().finished.length)}
-                    </Button>
-                  </div>
-                </Show>
-                <Show when={drafts().unfinished.length}>
-                  <div class="flex flex-col gap-2">
-                    <h3 class="font-semibold text-heading">{t("content.draftsUnfinished")}</h3>
-                    <ul class="flex flex-col gap-1">
-                      <For each={drafts().unfinished}>
-                        {(page) => (
-                          <li>
-                            <A href={`/content/pages/${page.page_id}`} class={linkClass}>
-                              {t(`content.${page.legal_type}`)} ({languageInText(page.locale)})
-                            </A>
-                            : {t(`content.legalGaps.${page.gap}`)}
-                          </li>
-                        )}
-                      </For>
-                    </ul>
-                  </div>
-                </Show>
-              </div>
-            </Card>
-          )}
-        </Show>
         <Card
           id="legal-pages"
           aria-label={t("content.installTitle")}

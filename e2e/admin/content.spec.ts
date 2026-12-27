@@ -108,6 +108,9 @@ test("publishes every finished legal page in one step", async () => {
   await expect(page.getByText("5 pages are in the shop", { exact: true })).toBeVisible();
   await expect(drafts.getByRole("listitem")).toHaveCount(1);
   await expect(drafts.getByRole("button")).toHaveCount(0);
+  const checklist = page.getByRole("region", { name: "Legal checklist", exact: true });
+  await checklist.getByRole("link", { name: "Terms (Czech)", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Obchodní podmínky", level: 1 })).toBeVisible();
 });
 
 test("publishes Terms and a CMS page with heading, rich text and FAQ", async () => {

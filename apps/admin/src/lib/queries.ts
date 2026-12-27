@@ -108,6 +108,16 @@ api.use({
   },
 });
 
+api.use({
+  onResponse({ request, response, schemaPath }) {
+    if (!response.ok || request.method === "GET") return;
+    if (/^\/admin\/v1\/pages\b/.test(schemaPath))
+      void queryClient.invalidateQueries({ queryKey: tenantKey("go-live") });
+    if (schemaPath === "/admin/v1/legal/publish")
+      queryClient.removeQueries({ queryKey: tenantKey("content-page") });
+  },
+});
+
 const POLL_MS = 3000;
 const PICTURES_FRESH_MS = 4 * 60_000;
 
