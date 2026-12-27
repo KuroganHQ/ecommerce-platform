@@ -22,12 +22,15 @@ import {
   cameTooLate,
   carrierWords,
   companyNumbers,
+  eventKey,
+  inPerson,
   isErased,
   labelTask,
   paidBy,
   paymentState,
   refundAction,
   refundReason,
+  shipmentKey,
   type TimelineEntry,
   timeline,
   transferGap,
@@ -223,9 +226,27 @@ function VatRecap(props: { order: Schemas["OrderView"] }) {
 const rowClass =
   "flex flex-wrap items-start justify-between gap-x-4 gap-y-2 px-4 sm:px-5 py-3 text-sm";
 
+const SENT = {
+  deliveredOn: "orders.deliveredOn",
+  shippedOn: "orders.shippedOn",
+  labelOn: "orders.labelOn",
+} as const;
+const HANDED_OVER = {
+  deliveredOn: "handover.deliveredOn",
+  shippedOn: "handover.shippedOn",
+  labelOn: "handover.labelOn",
+} as const;
+const at = (shipment: Schemas["ShipmentView"]) => (inPerson(shipment.carrier) ? HANDED_OVER : SENT);
+
 export function Shipments(props: Data) {
   return (
-    <Card class={afterDelivery} title={t("fulfillment.shipments")} padding="none">
+    <Card
+      class={afterDelivery}
+      title={t(
+        inPerson(props.data.order.shipping.carrier) ? "handover.title" : "fulfillment.shipments",
+      )}
+      padding="none"
+    >
       <ul class="divide-y divide-border">
         <For each={props.data.shipments}>
           {(shipment) => (
@@ -237,7 +258,12 @@ export function Shipments(props: Data) {
                   </span>
                   <Show
                     when={shipment.status === "creating" && labelTask(shipment)}
-                    fallback={<FulfillmentState value={shipment.status} />}
+                    fallback={
+                      <FulfillmentState
+                        value={shipment.status}
+                        label={t(shipmentKey(shipment.status, shipment.carrier))}
+                      />
+                    }
                   >
                     <Badge tone="turn">{t("fulfillment.labelMissing")}</Badge>
                   </Show>
@@ -280,10 +306,10 @@ export function Shipments(props: Data) {
                 </Show>
                 <p class="text-muted-foreground">
                   {shipment.delivered_at
-                    ? t("orders.deliveredOn", { date: formatDateTime(shipment.delivered_at) })
+                    ? t(at(shipment).deliveredOn, { date: formatDateTime(shipment.delivered_at) })
                     : shipment.shipped_at
-                      ? t("orders.shippedOn", { date: formatDateTime(shipment.shipped_at) })
-                      : t("orders.labelOn", { date: formatDateTime(shipment.created_at) })}
+                      ? t(at(shipment).shippedOn, { date: formatDateTime(shipment.shipped_at) })
+                      : t(at(shipment).labelOn, { date: formatDateTime(shipment.created_at) })}
                 </p>
               </div>
               <Show when={labelReady(shipment)}>
@@ -466,7 +492,7 @@ export function Timeline(props: Data) {
       return same;
     });
   const title = (entry: TimelineEntry) =>
-    t(`orderEvents.${entry.key}`, {
+    t(eventKey(entry.key, props.data.order.shipping.carrier), {
       amount: entry.amount === undefined ? "" : orderMoney(props.data.order, entry.amount),
       method: entry.method ? t(paidBy(entry.method, entry.paidWith)) : "",
       number: entry.number ?? "",

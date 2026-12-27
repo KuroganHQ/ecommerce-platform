@@ -158,3 +158,33 @@ it("reading, a preview, a refused write and other work leave the counts alone", 
   status = 409;
   expect(await outdated(ship)).toBe(false);
 });
+
+const save = () =>
+  api.PUT("/admin/v1/pages/{id}", {
+    params: params(),
+    body: { kind: "legal", translations: [] },
+  });
+const publishLegal = () =>
+  api.POST("/admin/v1/legal/publish", { params: { header: tenantHeader() } });
+
+it("the go-live report is read again after a page is saved", async () => {
+  const report = async () => {
+    queryClient.setQueryData(tenantKey("go-live"), {});
+    await save();
+    return queryClient.getQueryState(tenantKey("go-live"))?.isInvalidated;
+  };
+  expect(await report()).toBe(true);
+  status = 422;
+  expect(await report()).toBe(false);
+});
+
+it("no page opens as the draft it was before all of them were published", async () => {
+  const opened = async () => {
+    queryClient.setQueryData(tenantKey("content-page", "1"), { status: "draft" });
+    await publishLegal();
+    return queryClient.getQueryData(tenantKey("content-page", "1"));
+  };
+  expect(await opened()).toBeUndefined();
+  status = 422;
+  expect(await opened()).toEqual({ status: "draft" });
+});

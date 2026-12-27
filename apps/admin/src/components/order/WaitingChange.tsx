@@ -50,7 +50,11 @@ export function WaitingChange(props: { data: Schemas["AdminOrder"] }) {
     await refresh();
     if (!alive) return;
     if (failure && change()?.id === edit)
-      setProblem(noAnswer(failure) ? t("orderItems.waiting.stillWaits") : refusalText(failure));
+      setProblem(
+        noAnswer(failure)
+          ? t("orderItems.waiting.stillWaits")
+          : refusalText(failure, props.data.order.shipping.carrier),
+      );
     else close(Boolean(failure));
     setDropping(false);
     if (!failure)

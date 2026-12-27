@@ -852,6 +852,7 @@ pub struct OrderSummary {
     pub exception: Option<String>,
     pub payment_method: MethodKind,
     pub total: MoneyView,
+    pub carrier: Carrier,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
@@ -1012,6 +1013,41 @@ pub async fn count(
     Ok((r.count, r.oldest))
 }
 
+macro_rules! page_of {
+    ($rows:expr, $limit:expr) => {{
+        let more = $rows.len() > usize::try_from($limit).unwrap_or(100);
+        let items = $rows
+            .into_iter()
+            .take(usize::try_from($limit).unwrap_or(100))
+            .map(|r| {
+                let currency = Currency::parse(&r.currency)
+                    .ok_or_else(|| Error::Internal(format!("stored currency {}", r.currency)))?;
+                Ok(OrderSummary {
+                    id: r.id,
+                    number: r.number.to_string(),
+                    placed_at: r.placed_at,
+                    email: r.email,
+                    status: stored(&r.status)?,
+                    payment_status: stored(&r.payment_status)?,
+                    fulfillment_status: stored(&r.fulfillment_status)?,
+                    exception: r.exception,
+                    payment_method: MethodKind::parse(&r.payment_method)?,
+                    total: money(r.total_minor, currency, Locale::from_tag(&r.locale)),
+                    carrier: Carrier::parse(&r.carrier)?,
+                })
+            })
+            .collect::<Result<Vec<_>, Error>>()?;
+        Ok(OrderPage {
+            next_cursor: if more {
+                items.last().map(|o| o.id)
+            } else {
+                None
+            },
+            items,
+        })
+    }};
+}
+
 /// Orders newest first; keyset-paginated by id (UUIDv7, so id order is placement order).
 pub async fn list(
     tx: &mut TenantTx,
@@ -1023,7 +1059,8 @@ pub async fn list(
     filter.check()?;
     let rows = matching_orders!(
         "SELECT id, number, placed_at, email, status, payment_status, fulfillment_status,
-                exception, payment_method, total_minor, currency, locale",
+                exception, payment_method, total_minor, currency, locale,
+                shipping_method_snapshot->>'carrier' AS \"carrier!\"",
         filter,
         "AND ($17::uuid IS NULL OR id < $17) ORDER BY id DESC LIMIT $18",
         cursor,
@@ -1031,35 +1068,22 @@ pub async fn list(
     )
     .fetch_all(&mut **tx)
     .await?;
-    let more = rows.len() > usize::try_from(limit).unwrap_or(100);
-    let items = rows
-        .into_iter()
-        .take(usize::try_from(limit).unwrap_or(100))
-        .map(|r| {
-            let currency = Currency::parse(&r.currency)
-                .ok_or_else(|| Error::Internal(format!("stored currency {}", r.currency)))?;
-            Ok(OrderSummary {
-                id: r.id,
-                number: r.number.to_string(),
-                placed_at: r.placed_at,
-                email: r.email,
-                status: stored(&r.status)?,
-                payment_status: stored(&r.payment_status)?,
-                fulfillment_status: stored(&r.fulfillment_status)?,
-                exception: r.exception,
-                payment_method: MethodKind::parse(&r.payment_method)?,
-                total: money(r.total_minor, currency, Locale::from_tag(&r.locale)),
-            })
-        })
-        .collect::<Result<Vec<_>, Error>>()?;
-    Ok(OrderPage {
-        next_cursor: if more {
-            items.last().map(|o| o.id)
-        } else {
-            None
-        },
-        items,
-    })
+    page_of!(rows, limit)
+}
+
+pub async fn of_customer(tx: &mut TenantTx, customer_id: Uuid) -> Result<OrderPage, Error> {
+    const LIMIT: i64 = 50;
+    let rows = sqlx::query!(
+        "SELECT id, number, placed_at, email, status, payment_status, fulfillment_status,
+                exception, payment_method, total_minor, currency, locale,
+                shipping_method_snapshot->>'carrier' AS \"carrier!\"
+         FROM orders WHERE customer_id = $1 ORDER BY id DESC LIMIT $2",
+        customer_id,
+        LIMIT + 1
+    )
+    .fetch_all(&mut **tx)
+    .await?;
+    page_of!(rows, LIMIT)
 }
 
 async fn matching_ids(
@@ -1107,7 +1131,6 @@ pub struct AdminOrderSummary {
     /// Public-bucket keys of small pictures, one for each of its first three lines; `null` for a
     /// line without one.
     pub pictures: Vec<Option<String>>,
-    pub carrier: Carrier,
     /// Added goods wait for the customer's payment; nothing can be sent until then.
     pub change_waits: bool,
     /// A refund the card processor has not confirmed yet.
@@ -1152,7 +1175,6 @@ pub async fn admin_list(
                 (SELECT count(*) FROM order_lines l WHERE l.order_id = o.id) AS \"line_count!\",
                 ARRAY(SELECT l.id FROM order_lines l WHERE l.order_id = o.id
                       ORDER BY l.position LIMIT 3) AS \"first_lines!\",
-                o.shipping_method_snapshot->>'carrier' AS \"carrier!\",
                 EXISTS (SELECT FROM order_edits e
                         WHERE e.order_id = o.id AND e.status = 'waiting') AS \"change_waits!\",
                 EXISTS (SELECT FROM refunds r
@@ -1190,7 +1212,6 @@ pub async fn admin_list(
                     .iter()
                     .map(|line| pictures.remove(line).flatten())
                     .collect(),
-                carrier: Carrier::parse(&f.carrier)?,
                 change_waits: f.change_waits,
                 refund_on_its_way: f.refund_on_its_way,
                 open_return: of_order().next().is_some(),

@@ -594,6 +594,24 @@ export const cs: Dictionary = {
     emptyPosts: "Zatím žádné články",
     emptyPostsDesc:
       "Napište o novinkách nebo jak vybrat správný produkt. Články také pomáhají lidem váš obchod najít.",
+    draftsTitle: "Právní stránky, které ještě nejsou v obchodě",
+    draftsFinished: "Hotové",
+    draftsUnfinished: "Nedokončené",
+    publishLegal: {
+      one: "Zveřejnit {{count}} stránku",
+      few: "Zveřejnit {{count}} stránky",
+      other: "Zveřejnit {{count}} stránek",
+    },
+    publishedLegal: {
+      one: "{{count}} stránka je v obchodě",
+      few: "{{count}} stránky jsou v obchodě",
+      other: "{{count}} stránek je v obchodě",
+    },
+    legalGaps: {
+      empty: "chybí text",
+      fill_in: "zbývá doplnit označené údaje",
+      no_reviews: "píše se v ní, že obchod nezveřejňuje recenze",
+    },
     pageCount: {
       one: "{{count}} stránka",
       few: "{{count}} stránky",
@@ -1315,13 +1333,12 @@ export const cs: Dictionary = {
     },
     nextHint: {
       create_label: "Dopravce: {{carrier}}. Štítek se připraví z adresy zákazníka.",
-      prepare:
-        "Zákazník si přijde osobně. Vytvořením štítku označíte zboží jako zabalené, nic se netiskne.",
+      prepare: "Zákazník si přijde osobně, štítek není potřeba.",
       start_processing: "Kolegové uvidí, že ji už někdo připravuje.",
       ship: "Vytiskněte štítek, nalepte ho a po předání označte objednávku jako odeslanou. Zákazník dostane e-mail.",
-      announce: "Když objednávku označíte jako odeslanou, zákazník dostane e-mail.",
+      announce: "Když objednávku označíte jako připravenou k vyzvednutí, zákazník dostane e-mail.",
       deliver: "Pokud doručení hlásí dopravce sám, nemusíte dělat nic.",
-      hand_out: "Označte objednávku jako doručenou.",
+      hand_out: "Potom označte objednávku jako předanou.",
       collect: "Zboží je u zákazníka. Vyberte, jak zaplatil a kdo má peníze.",
       remit: "Zákazník zaplatil dopravci.",
       refund: "Objednávka je uzavřená, ale peníze jsou stále u vás.",
@@ -1525,6 +1542,37 @@ export const cs: Dictionary = {
         "DPH se neúčtovala. Evropský registr VIES potvrdil číslo plátce DPH a zboží jde do jiné země EU.",
     },
     viesCheck: "Kontrola ve VIES: {{date}}.",
+  },
+  handover: {
+    title: "Předání",
+    steps: {
+      create_label: "Označit jako zabalené",
+      cancel_label: "Označit jako nezabalené",
+      ship: "Označit jako připravené k vyzvednutí",
+      deliver: "Označit jako předané",
+      cod_deliver: "Označit jako předané",
+      returned_to_sender: "Zákazník nepřišel",
+    },
+    states: {
+      label_created: "Zabaleno",
+      shipped: "Připraveno k vyzvednutí",
+      delivered: "Předáno",
+    },
+    events: {
+      label_created: "Zboží zabaleno",
+      label_cancelled: "Zboží už není zabalené",
+      shipped: "Připraveno k vyzvednutí",
+      delivered: "Předáno",
+      cod_delivered: "Předáno, platba zatím není zaznamenaná",
+      returned_to_sender: "Zákazník nepřišel",
+    },
+    labelOn: "Zabaleno {{date}}",
+    shippedOn: "Připraveno k vyzvednutí od {{date}}",
+    deliveredOn: "Předáno {{date}}",
+    returnedConfirm: "Zákazník si zboží nepřevzal. Zboží se vrátí na sklad.",
+    refused: {
+      order_shipped: "Zboží je připravené k vyzvednutí nebo už předané.",
+    },
   },
   orderEvents: {
     placed: "Objednávka vytvořena",

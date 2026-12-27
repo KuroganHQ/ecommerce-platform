@@ -44,6 +44,7 @@ function newOrder(id: string, number: string) {
     number,
     version: 1,
     method: "stripe",
+    carrier: "ppl",
     paid: true,
     items: [
       { id: `${id}-shirt`, sku: "SHIRT-1", name: "Shirt", quantity: 2, unit: 10_000 },
@@ -244,7 +245,7 @@ async function open(page: Page, { role = "owner", lang = "en", at = "/orders/o1"
         change: o.waiting ?? null,
         checking_until: o.checking_until,
       },
-      shipping: { carrier: "ppl", name: "PPL" },
+      shipping: { carrier: o.carrier, name: "PPL" },
       ...Object.fromEntries(
         ["discount", "payment_fee", "rounding", "shipping_total", "vat_total"].map((k) => [
           k,
@@ -1639,6 +1640,19 @@ test("a slow check holds up nothing and does not land on another order", async (
   await page.waitForTimeout(300);
   expect(await opener(page).count()).toBe(0);
 });
+
+for (const [carrier, reason] of [
+  ["personal_pickup", "The goods are ready for pickup or already handed over."],
+  ["packeta_pickup", "The parcel has already left."],
+] as const)
+  test(`locked items of an order with ${carrier} say why`, async ({ page }) => {
+    const server = await open(page);
+    server.order.carrier = carrier;
+    server.order.locked = "order_shipped";
+    await page.reload();
+    await expect(page.getByRole("main")).toContainText(reason);
+    await expect(opener(page)).toHaveCount(0);
+  });
 
 test("a change, a label and a cancellation on the page ask again", async ({ page }) => {
   const server = await open(page);

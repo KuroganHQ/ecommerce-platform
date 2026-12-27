@@ -454,21 +454,24 @@ pub fn render(
     {
         subject_args.push(("number", number.to_owned()));
     }
-    let subject_key = format!("{name}.subject");
-    let subject = match brand.text(locale, &subject_key) {
-        Some(custom) => fill(custom, &subject_args),
-        None => text(locale, &subject_key, &subject_args),
+    let words = match vars.get("in_person") {
+        Some(Value::Bool(true)) => format!("{name}.pickup_"),
+        _ => format!("{name}."),
     };
-    let intro_key = format!("{name}.intro");
+    let subject = match brand.text(locale, &format!("{name}.subject")) {
+        Some(custom) => fill(custom, &subject_args),
+        None => text(locale, &format!("{words}subject"), &subject_args),
+    };
     let mut overrides = serde_json::Map::new();
-    if let Some(intro) = brand.text(locale, &intro_key) {
-        overrides.insert(intro_key, json!(intro));
+    if let Some(intro) = brand.text(locale, &format!("{name}.intro")) {
+        overrides.insert(format!("{words}intro"), json!(intro));
     }
     let mut ctx = match vars {
         Value::Object(map) => map.clone(),
         _ => serde_json::Map::new(),
     };
     ctx.insert("locale".into(), json!(locale));
+    ctx.insert("words".into(), json!(words));
     ctx.insert("subject".into(), json!(subject));
     ctx.insert("preview".into(), json!(subject));
     ctx.insert("overrides".into(), Value::Object(overrides));
@@ -1131,6 +1134,84 @@ mod tests {
             assert!(text.contains("Z-BOX, Dlouhá 1"), "{text}");
             assert!(text.contains("152,21 Kč"));
             assert!(text.contains("Zaplatíte při převzetí"));
+        }
+    }
+
+    #[test]
+    fn only_goods_a_carrier_takes_are_on_their_way() {
+        let vars = |in_person: bool| {
+            json!({
+                "in_person": in_person,
+                "order": {"number": "7", "lines": [], "totals": [], "total": "1 Kč", "url": "u"},
+                "shipment": {"carrier": "X", "tracking_url": null, "pickup_point": null},
+                "withdraw_url": "w"
+            })
+        };
+        let subject = |t, locale, in_person| {
+            let mail = render(t, locale, &brand(), &vars(in_person)).unwrap();
+            assert!(
+                !mail.html.contains(t.name()) && !mail.text.contains(t.name()),
+                "untranslated"
+            );
+            mail.subject
+        };
+        for (locale, shipped, ready, delivered, handed_over) in [
+            (
+                "cs",
+                "Objednávka 7 je na cestě",
+                "Objednávka 7 je připravená k vyzvednutí",
+                "Objednávka 7 byla doručena",
+                "Objednávka 7 byla předána",
+            ),
+            (
+                "sk",
+                "Objednávka 7 je na ceste",
+                "Objednávka 7 je pripravená na vyzdvihnutie",
+                "Objednávka 7 bola doručená",
+                "Objednávka 7 bola odovzdaná",
+            ),
+            (
+                "en",
+                "Your order 7 is on its way",
+                "Your order 7 is ready for pickup",
+                "Order 7 was delivered",
+                "Order 7 was handed over",
+            ),
+        ] {
+            assert_eq!(subject(Template::OrderShipped, locale, false), shipped);
+            assert_eq!(subject(Template::OrderShipped, locale, true), ready);
+            assert_eq!(subject(Template::OrderDelivered, locale, false), delivered);
+            assert_eq!(subject(Template::OrderDelivered, locale, true), handed_over);
+        }
+    }
+
+    #[test]
+    fn a_pickup_order_gets_the_shops_own_texts_first() {
+        let vars = json!({
+            "in_person": true,
+            "order": {"number": "7", "lines": [], "totals": [], "total": "1 Kč", "url": "u"},
+            "shipment": {"carrier": "Prodejna", "tracking_url": null, "pickup_point": null},
+            "withdraw_url": "w"
+        });
+        for (template, words) in [
+            (Template::OrderShipped, "is ready for pickup"),
+            (Template::OrderDelivered, "was handed over"),
+        ] {
+            let mail = |field: &str, own: &str| {
+                let mut brand = brand();
+                let key = format!("en:{}.{field}", template.name());
+                brand.texts.insert(key, own.into());
+                render(template, "en", &brand, &vars).unwrap()
+            };
+            let subject = mail("subject", "Come and get {number}");
+            assert_eq!(subject.subject, "Come and get 7");
+            assert!(subject.text.contains(words), "{}", subject.text);
+
+            let intro = mail("intro", "We are open till six at {shop}.");
+            assert!(intro.subject.contains(words), "{}", intro.subject);
+            for body in [&intro.html, &intro.text] {
+                assert!(body.contains("We are open till six at"), "{body}");
+            }
         }
     }
 

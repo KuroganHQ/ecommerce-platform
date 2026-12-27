@@ -24,6 +24,9 @@ import {
   problemState,
   refundAction,
   refundReason,
+  refusalKey,
+  shipmentKey,
+  stepKey,
   timeline,
   transferGap,
   vatReasonKey,
@@ -828,5 +831,43 @@ describe("what an unpaid order waits for", () => {
         "orders.moneyUntil",
         expected_until,
       ]);
+  });
+});
+
+describe("goods handed over in person", () => {
+  const said = flatten(en);
+  it.each([
+    ["create_label", "Mark as packed", "Create label"],
+    ["cancel_label", "Mark as not packed", "Cancel label"],
+    ["ship", "Mark as ready for pickup", "Mark as shipped"],
+    ["deliver", "Mark as handed over", "Mark as delivered"],
+    ["cod_deliver", "Mark as handed over", "Mark as delivered"],
+    ["returned_to_sender", "The customer did not come", "Parcel came back"],
+    ["refund", "Refund", "Refund"],
+  ] as const)("%s", (step, inPerson, sent) => {
+    expect(said[stepKey(step, "personal_pickup")]).toBe(inPerson);
+    expect(said[stepKey(step, "packeta_pickup")]).toBe(sent);
+    expect(said[stepKey(step, "gls_point")]).toBe(sent);
+  });
+  it.each([
+    ["label_created", "Packed", "Label created"],
+    ["shipped", "Ready for pickup", "Shipped"],
+    ["delivered", "Handed over", "Delivered"],
+    ["cancelled", "Cancelled", "Cancelled"],
+  ] as const)("a shipment that is %s", (status, inPerson, sent) => {
+    expect(said[shipmentKey(status, "personal_pickup")]).toBe(inPerson);
+    expect(said[shipmentKey(status, "packeta_pickup")]).toBe(sent);
+  });
+  it.each([
+    [
+      "order_shipped",
+      "The goods are ready for pickup or already handed over.",
+      "The parcel has already left.",
+    ],
+    ["order_cancelled", "The order is cancelled.", "The order is cancelled."],
+  ] as const)("items locked by %s", (code, inPerson, sent) => {
+    expect(said[refusalKey(code, "personal_pickup")]).toBe(inPerson);
+    expect(said[refusalKey(code, "packeta_pickup")]).toBe(sent);
+    expect(said[refusalKey(code, "gls_point")]).toBe(sent);
   });
 });

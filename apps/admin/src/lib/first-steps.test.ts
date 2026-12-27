@@ -75,7 +75,7 @@ describe("the first steps of a shop", () => {
     expect(place("company")).toBe("/content/legal#legal-entity");
     expect(place("tax")).toBe("/settings/tax");
     expect(place("legal_pages")).toBe("/content/legal#legal-pages");
-    expect(place("legal_pages_draft")).toBe("/content/pages");
+    expect(place("legal_pages_draft")).toBe("/content/legal#legal-checklist");
     expect(place("logo")).toBe("/settings/brand");
     expect(place("look")).toBe("/themes");
     expect(place("domain")).toBe("/settings/domains");

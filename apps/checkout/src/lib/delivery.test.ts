@@ -2,7 +2,7 @@ import { expect, test } from "vitest";
 import cs from "../../../../crates/commerce/src/storefront/messages/cs.json";
 import en from "../../../../crates/commerce/src/storefront/messages/en.json";
 import sk from "../../../../crates/commerce/src/storefront/messages/sk.json";
-import { deliveryText } from "./delivery";
+import { deliveryText, statusText } from "./delivery";
 
 const week = { from: "2027-01-05", to: "2027-01-07" };
 const said = (m: Record<string, string>, locale: string, method: object) =>
@@ -31,4 +31,18 @@ test('a single Monday never reads as "after" that date', () => {
 
 test("a method without days promises nothing", () => {
   expect(deliveryText(sk, "sk", { carrier: "ppl", delivery: null })).toBeNull();
+});
+
+test("goods handed over in person are ready and handed over, never shipped", () => {
+  for (const [m, ready, handedOver, shipped] of [
+    [cs, "Připravená k vyzvednutí", "Předaná", "Odeslaná"],
+    [sk, "Pripravená na vyzdvihnutie", "Odovzdaná", "Odoslaná"],
+    [en, "Ready for pickup", "Handed over", "Shipped"],
+  ] as const) {
+    expect(statusText(m, "shipped", "personal_pickup")).toBe(ready);
+    expect(statusText(m, "delivered", "personal_pickup")).toBe(handedOver);
+    expect(statusText(m, "processing", "personal_pickup")).toBe(m["order.status.processing"]);
+    expect(statusText(m, "shipped", "packeta_pickup")).toBe(shipped);
+    expect(statusText(m, "shipped", "gls_point")).toBe(shipped);
+  }
 });

@@ -9265,6 +9265,52 @@
         ]
       }
     },
+    "/admin/v1/legal/publish": {
+      "post": {
+        "tags": [
+          "content"
+        ],
+        "summary": "Publishes every finished legal page that is still a draft, all of them or none.",
+        "operationId": "publish_legal_pages",
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "The tenant to act in; the caller must be a member.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublishedLegalPages"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "staff_jwt": []
+          }
+        ]
+      }
+    },
     "/admin/v1/legal/templates/install": {
       "post": {
         "tags": [
@@ -31578,7 +31624,6 @@
               "item_count",
               "line_count",
               "pictures",
-              "carrier",
               "change_waits",
               "refund_on_its_way",
               "open_return",
@@ -31586,9 +31631,6 @@
               "return_awaited"
             ],
             "properties": {
-              "carrier": {
-                "$ref": "#/components/schemas/Carrier"
-              },
               "change_waits": {
                 "type": "boolean",
                 "description": "Added goods wait for the customer's payment; nothing can be sent until then."
@@ -40439,6 +40481,7 @@
         "required": [
           "ready",
           "checks",
+          "drafts",
           "notice"
         ],
         "properties": {
@@ -40447,6 +40490,9 @@
             "items": {
               "$ref": "#/components/schemas/GoLiveCheck"
             }
+          },
+          "drafts": {
+            "$ref": "#/components/schemas/LegalDrafts"
           },
           "notice": {
             "type": "string"
@@ -42744,6 +42790,29 @@
           }
         }
       },
+      "LegalDrafts": {
+        "type": "object",
+        "description": "Legal pages that are not published.",
+        "required": [
+          "finished",
+          "unfinished"
+        ],
+        "properties": {
+          "finished": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LegalPage"
+            }
+          },
+          "unfinished": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/UnfinishedLegalPage"
+            },
+            "description": "One entry for each unfinished translation."
+          }
+        }
+      },
       "LegalEntity": {
         "type": "object",
         "description": "The seller as it must be identified to consumers (CZ Civil Code §435, §1811/§1820;\nSK Act 108/2024 §3; GDPR art. 13). Fields may be saved incomplete; go-live lists the gaps.",
@@ -42818,6 +42887,30 @@
             }
           }
         ]
+      },
+      "LegalGap": {
+        "type": "string",
+        "enum": [
+          "empty",
+          "fill_in",
+          "no_reviews"
+        ]
+      },
+      "LegalPage": {
+        "type": "object",
+        "required": [
+          "page_id",
+          "legal_type"
+        ],
+        "properties": {
+          "legal_type": {
+            "$ref": "#/components/schemas/LegalType"
+          },
+          "page_id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
       },
       "LegalType": {
         "type": "string",
@@ -46280,9 +46373,13 @@
           "payment_status",
           "fulfillment_status",
           "payment_method",
-          "total"
+          "total",
+          "carrier"
         ],
         "properties": {
+          "carrier": {
+            "$ref": "#/components/schemas/Carrier"
+          },
           "email": {
             "type": "string"
           },
@@ -49487,6 +49584,20 @@
           }
         },
         "additionalProperties": false
+      },
+      "PublishedLegalPages": {
+        "type": "object",
+        "required": [
+          "published"
+        ],
+        "properties": {
+          "published": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LegalPage"
+            }
+          }
+        }
       },
       "Purpose": {
         "type": "string",
@@ -54408,6 +54519,31 @@
           "overpaid",
           "dismissed"
         ]
+      },
+      "UnfinishedLegalPage": {
+        "type": "object",
+        "required": [
+          "page_id",
+          "legal_type",
+          "locale",
+          "gap"
+        ],
+        "properties": {
+          "gap": {
+            "$ref": "#/components/schemas/LegalGap"
+          },
+          "legal_type": {
+            "$ref": "#/components/schemas/LegalType"
+          },
+          "locale": {
+            "type": "string",
+            "example": "cs"
+          },
+          "page_id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
       },
       "UnitMeasure": {
         "type": "string",

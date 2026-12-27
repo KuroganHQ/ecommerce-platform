@@ -16,7 +16,8 @@ use serde_json::json;
 use utoipa::ToSchema;
 use uuid::Uuid;
 
-use super::{Block, LegalType, PageInput, PageKind, PageStatus, PageTranslation};
+use super::blocks::plain_text;
+use super::{Block, LegalType, PageInput, PageKind, PageStatus, PageTranslation, internal};
 use crate::catalog::check_text;
 use crate::markets::invalid;
 use crate::storefront::MarketCtx;
@@ -602,7 +603,151 @@ pub struct GoLiveCheck {
 pub struct GoLiveReport {
     pub ready: bool,
     pub checks: Vec<GoLiveCheck>,
+    pub drafts: LegalDrafts,
     pub notice: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum LegalGap {
+    /// The page has no text.
+    Empty,
+    /// A template's "fill in" marker is still in the text.
+    FillIn,
+    /// The text says that the shop publishes no reviews.
+    NoReviews,
+}
+
+#[derive(Debug, Clone, Serialize, ToSchema)]
+pub struct LegalPage {
+    pub page_id: Uuid,
+    pub legal_type: LegalType,
+}
+
+#[derive(Debug, Clone, Serialize, ToSchema)]
+pub struct UnfinishedLegalPage {
+    pub page_id: Uuid,
+    pub legal_type: LegalType,
+    #[schema(example = "cs")]
+    pub locale: String,
+    pub gap: LegalGap,
+}
+
+/// Legal pages that are not published.
+#[derive(Debug, Clone, Serialize, ToSchema)]
+pub struct LegalDrafts {
+    pub finished: Vec<LegalPage>,
+    /// One entry for each unfinished translation.
+    pub unfinished: Vec<UnfinishedLegalPage>,
+}
+
+#[derive(Debug, Clone, Serialize, ToSchema)]
+pub struct PublishedLegalPages {
+    pub published: Vec<LegalPage>,
+}
+
+struct LegalText {
+    page_id: Uuid,
+    legal_type: LegalType,
+    published: bool,
+    locale: String,
+    gap: Option<LegalGap>,
+}
+
+async fn legal_texts(tx: &mut TenantTx) -> Result<Vec<LegalText>, Error> {
+    let rows = sqlx::query!(
+        r#"SELECT p.id, p.legal_type AS "legal_type!", p.status = 'published' AS "published!", t.locale, t.blocks,
+                  t.blocks::text LIKE '%[DOPLŇTE:%' OR t.blocks::text LIKE '%[FILL IN:%' AS "fill_in!",
+                  p.legal_type = 'reviews'
+                      AND (t.blocks::text LIKE '%nezveřejňuje recenze%'
+                           OR t.blocks::text LIKE '%nezverejňuje recenzie%'
+                           OR t.blocks::text LIKE '%does not publish customer reviews%') AS "no_reviews!"
+           FROM pages p JOIN page_translations t ON t.page_id = p.id
+           WHERE p.legal_type IS NOT NULL
+           ORDER BY t.locale"#
+    )
+    .fetch_all(&mut **tx)
+    .await?;
+    let mut texts = Vec::with_capacity(rows.len());
+    for r in rows {
+        let Some(legal_type) = LegalType::parse(&r.legal_type) else {
+            continue;
+        };
+        let blocks: Vec<Block> = serde_json::from_value(r.blocks).map_err(internal)?;
+        texts.push(LegalText {
+            page_id: r.id,
+            legal_type,
+            published: r.published,
+            locale: r.locale,
+            gap: if plain_text(&blocks).trim().is_empty() {
+                Some(LegalGap::Empty)
+            } else if r.fill_in {
+                Some(LegalGap::FillIn)
+            } else if r.no_reviews {
+                Some(LegalGap::NoReviews)
+            } else {
+                None
+            },
+        });
+    }
+    texts.sort_by_key(|t| t.legal_type);
+    Ok(texts)
+}
+
+fn drafts(texts: &[LegalText]) -> LegalDrafts {
+    let mut drafts = LegalDrafts {
+        finished: vec![],
+        unfinished: vec![],
+    };
+    for page in texts.chunk_by(|a, b| a.page_id == b.page_id) {
+        if page[0].published {
+            continue;
+        }
+        let gaps = drafts.unfinished.len();
+        drafts.unfinished.extend(page.iter().filter_map(|t| {
+            Some(UnfinishedLegalPage {
+                page_id: t.page_id,
+                legal_type: t.legal_type,
+                locale: t.locale.clone(),
+                gap: t.gap?,
+            })
+        }));
+        if drafts.unfinished.len() == gaps {
+            drafts.finished.push(LegalPage {
+                page_id: page[0].page_id,
+                legal_type: page[0].legal_type,
+            });
+        }
+    }
+    drafts
+}
+
+pub async fn publish_finished(
+    tx: &mut TenantTx,
+    actor: &str,
+    now: DateTime<Utc>,
+) -> Result<PublishedLegalPages, Error> {
+    sqlx::query!(
+        "SELECT id FROM pages WHERE legal_type IS NOT NULL AND status = 'draft'
+         ORDER BY id FOR UPDATE"
+    )
+    .fetch_all(&mut **tx)
+    .await?;
+    let published = drafts(&legal_texts(tx).await?).finished;
+    for draft in &published {
+        let page = super::get(tx, draft.page_id).await?;
+        let input = PageInput {
+            kind: page.kind,
+            legal_type: page.legal_type,
+            status: PageStatus::Published,
+            published_at: page.published_at.map(|at| at.min(now)),
+            image_asset_id: page.image_asset_id,
+            translations: page.translations,
+            still_covers_experiments: false,
+        };
+        super::update(tx, actor, page.id, &input).await?;
+    }
+    Ok(PublishedLegalPages { published })
 }
 
 pub async fn go_live(tx: &mut TenantTx, now: DateTime<Utc>) -> Result<GoLiveReport, Error> {
@@ -656,22 +801,13 @@ pub async fn go_live(tx: &mut TenantTx, now: DateTime<Utc>) -> Result<GoLiveRepo
     .await?;
     // Published but unfinished: empty, or still carrying a template "fill in" marker (e.g.
     // installed before the legal entity was complete), in any locale.
-    let unfinished: Vec<String> = sqlx::query_scalar!(
-        r#"SELECT p.legal_type || ':' || t.locale || ' (unfinished)' AS "missing!"
-           FROM pages p JOIN page_translations t ON t.page_id = p.id
-           WHERE p.legal_type = ANY($1::text[]) AND p.status = 'published'
-             AND (t.blocks = '[]'::jsonb OR t.blocks::text LIKE '%[DOPLŇTE:%'
-                  OR t.blocks::text LIKE '%[FILL IN:%'
-                  -- The pre-WP16 review template said the shop publishes no reviews.
-                  OR (p.legal_type = 'reviews'
-                      AND (t.blocks::text LIKE '%nezveřejňuje recenze%'
-                           OR t.blocks::text LIKE '%nezverejňuje recenzie%'
-                           OR t.blocks::text LIKE '%does not publish customer reviews%')))
-           ORDER BY 1"#,
-        &required as &[&str]
-    )
-    .fetch_all(&mut **tx)
-    .await?;
+    let texts = legal_texts(tx).await?;
+    let mut unfinished: Vec<String> = texts
+        .iter()
+        .filter(|t| t.published && t.gap.is_some() && required.contains(&t.legal_type.as_str()))
+        .map(|t| format!("{}:{} (unfinished)", t.legal_type.as_str(), t.locale))
+        .collect();
+    unfinished.sort();
     let mut pages_missing = pages_missing;
     pages_missing.extend(unfinished);
     let n = i64::try_from(pages_missing.len()).unwrap_or(i64::MAX);
@@ -694,6 +830,7 @@ pub async fn go_live(tx: &mut TenantTx, now: DateTime<Utc>) -> Result<GoLiveRepo
     Ok(GoLiveReport {
         ready: checks.iter().all(|c| c.ok),
         checks,
+        drafts: drafts(&texts),
         notice: NOTICE.into(),
     })
 }

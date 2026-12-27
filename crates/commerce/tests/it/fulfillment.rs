@@ -399,8 +399,18 @@ async fn prepaid_invoice_dispatch_and_partial_refund_with_credit_note(db: PgPool
     ship_and_deliver(&runtime, &s, order).await;
     let after = on_hand(&runtime, t, s.shop.variants[0]).await;
     assert_eq!((after.0, after.1), (before.0 - 2, before.1 - 2));
-    assert_eq!(emails(&runtime, t, "order_shipped").await.len(), 1);
-    assert_eq!(emails(&runtime, t, "order_delivered").await.len(), 1);
+    for (template, said) in [
+        ("order_shipped", "je připravená k vyzvednutí"),
+        ("order_delivered", "byla předána"),
+    ] {
+        let sent = emails(&runtime, t, template).await;
+        assert_eq!(sent.len(), 1);
+        let text = &sent[0].0;
+        assert!(text.contains(said), "{text}");
+        for shipping in ["na cestě", "dopravci", "doručena"] {
+            assert!(!text.contains(shipping), "{template} says {shipping}");
+        }
+    }
     let o = run(&runtime, t, async |tx| orders::view(tx, order).await)
         .await
         .unwrap();

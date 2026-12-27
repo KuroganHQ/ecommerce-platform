@@ -864,7 +864,8 @@ pub async fn ship(
         urls,
         order_id,
         Template::OrderShipped,
-        json!({ "shipment": { "carrier": method, "tracking_number": s.tracking_number,
+        json!({ "in_person": s.carrier == Carrier::PersonalPickup,
+                "shipment": { "carrier": method, "tracking_number": s.tracking_number,
                               "tracking_url": s.tracking_url, "pickup_point": pickup } }),
         format!("order_shipped:{}", s.id),
         &[],
@@ -912,7 +913,7 @@ pub async fn deliver(
         urls,
         order_id,
         Template::OrderDelivered,
-        json!({}),
+        json!({ "in_person": s.carrier == Carrier::PersonalPickup }),
         format!("order_delivered:{}", s.id),
         &[],
     )
