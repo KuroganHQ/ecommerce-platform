@@ -189,6 +189,16 @@ pub async fn shop(runtime: &PgPool, slug: &str) -> Shop {
     }
 }
 
+/// Dates the shop's prices back to 2025, so that a test can look at the shop on a fixed past day.
+pub async fn sold_since_2025(runtime: &PgPool, shop: &Shop) {
+    let mut tx = platform::db::tenant_tx(runtime, shop.tenant).await.unwrap();
+    sqlx::query("UPDATE price_intervals SET valid_from = '2025-01-01T00:00:00Z'")
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+}
+
 /// Inserts a placed order with one line of the shop's product straight into the tables (for
 /// reporting tests that only read orders); returns its id.
 pub async fn raw_order(

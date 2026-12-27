@@ -1028,6 +1028,36 @@ async fn a_withdrawal_is_late_only_when_no_weekend_or_holiday_can_have_moved_the
 }
 
 #[sqlx::test(migrations = "../../migrations")]
+async fn a_placed_order_keeps_its_vat_rate_when_a_new_one_starts(db: PgPool) {
+    let runtime = testkit::runtime_pool(&db, 4).await;
+    let s = setup(&runtime, "vat-kept").await;
+    let t = s.shop.tenant;
+    let (order, attempt) = place(&runtime, &s, MethodKind::BankTransfer).await;
+    sqlx::query(
+        "INSERT INTO platform.tax_categories (country, code, rate, valid_from)
+         VALUES ('CZ', 'standard', 25, '2025-08-01')",
+    )
+    .execute(&db)
+    .await
+    .unwrap();
+    pay(&runtime, t, attempt).await;
+    let Issued::New(invoice) = invoicing::issue(&runtime, &rates(), t, order, Utc::now())
+        .await
+        .unwrap()
+    else {
+        panic!("expected a new invoice");
+    };
+    let (_, doc, _) = run(&runtime, t, async |tx| invoicing::get(tx, invoice).await)
+        .await
+        .unwrap();
+    assert!(
+        doc.lines
+            .iter()
+            .all(|l| l.vat_rate == Some(commerce::tax::TaxRate(2100)))
+    );
+}
+
+#[sqlx::test(migrations = "../../migrations")]
 async fn wp12_tables_are_isolated_per_tenant(db: PgPool) {
     let runtime = testkit::runtime_pool(&db, 4).await;
     let a = setup(&runtime, "wp12-iso-a").await;

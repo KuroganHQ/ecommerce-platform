@@ -20,6 +20,7 @@ use commerce::catalog::products::{
     self, Product, ProductFilter, ProductInput, ProductPage, ProductStatus,
 };
 use commerce::catalog::tax::{self, TaxCategory};
+use commerce::invoicing::prague;
 use commerce::tenancy::Role;
 use platform::Error;
 use serde::{Deserialize, Serialize};
@@ -686,7 +687,7 @@ async fn list_tax_categories(
     query: Result<Query<TaxQuery>, QueryRejection>,
 ) -> Result<Json<TaxCategoryList>, Error> {
     let q = query_params(query)?;
-    let at = q.at.unwrap_or_else(|| Utc::now().date_naive());
+    let at = q.at.unwrap_or_else(|| prague::date(Utc::now()));
     let items = in_tx(&s, staff.tenant_id, async |tx| {
         tax::list(tx, q.country.as_deref(), at).await
     })

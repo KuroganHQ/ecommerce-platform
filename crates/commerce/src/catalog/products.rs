@@ -19,6 +19,7 @@ use super::{
 };
 use crate::audit;
 use crate::inventory::StockFilter;
+use crate::invoicing::prague;
 use crate::markets::{invalid, is_locale};
 use crate::storefront::cards::LOW_STOCK;
 
@@ -920,7 +921,7 @@ async fn check_references(tx: &mut TenantTx, p: &ProductInput) -> Result<(), Err
         })?;
         super::parameters::check_value(kind, &v.value)?;
     }
-    let today = Utc::now().date_naive();
+    let today = prague::date(Utc::now());
     for (country, code) in &p.tax_categories {
         if tax::rate(tx, country, code, today).await?.is_none() {
             return Err(invalid(
