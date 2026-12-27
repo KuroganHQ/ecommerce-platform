@@ -7,6 +7,7 @@ import OrderDocuments from "../../components/OrderDocuments.astro";
 import PaymentStatus from "../../islands/PaymentStatus";
 import Checkout from "../../layouts/Checkout.astro";
 import { checkoutApi, grantPageToken, messages, pageToken, shopUrl } from "../../lib/api";
+import { day, dayAndTime } from "../../lib/day";
 
 const api = checkoutApi(Astro.request);
 const ref = Astro.params.ref ?? "";
@@ -22,12 +23,7 @@ const token = order
 Astro.response.headers.set("Cache-Control", "no-store");
 if (!order) Astro.response.status = 404;
 // The edge sends `Referrer-Policy: no-referrer` for /o/*: the token never leaks through Referer.
-const placedAt = order
-  ? new Intl.DateTimeFormat(shop?.locale ?? "cs", {
-      dateStyle: "medium",
-      timeStyle: "short",
-    }).format(new Date(order.placed_at))
-  : "";
+const placedAt = order ? dayAndTime(shop?.locale ?? "cs", order.placed_at) : "";
 // Bank transfer (A25): the instructions stay visible until the money is matched.
 const change = order?.payment.change;
 const bank =
@@ -35,11 +31,7 @@ const bank =
   (change || (order.payment.status === "unpaid" && order.status === "pending"))
     ? order.payment.bank_transfer
     : null;
-const due = order?.payment.expires_at
-  ? new Intl.DateTimeFormat(shop?.locale ?? "cs", { dateStyle: "medium" }).format(
-      new Date(order.payment.expires_at),
-    )
-  : null;
+const due = order?.payment.expires_at ? day(shop?.locale ?? "cs", order.payment.expires_at) : null;
 ---
 
 <Checkout

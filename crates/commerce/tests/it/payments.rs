@@ -2597,3 +2597,46 @@ async fn refund_events_are_order_independent(db: PgPool) {
         orders::status::PaymentStatus::Paid
     );
 }
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn the_due_date_in_a_payment_mail_is_the_day_of_the_shop(db: PgPool) {
+    let runtime = testkit::runtime_pool(&db, 4).await;
+    let s = setup(&runtime, "due-day").await;
+    for (expires, day) in [
+        ("2031-01-15T22:30:00Z", "15. 1. 2031"),
+        ("2031-01-15T23:30:00Z", "16. 1. 2031"),
+        ("2031-07-15T21:30:00Z", "15. 7. 2031"),
+        ("2031-07-15T22:30:00Z", "16. 7. 2031"),
+        ("2031-03-29T23:30:00Z", "30. 3. 2031"),
+        ("2031-10-25T22:30:00Z", "26. 10. 2031"),
+    ] {
+        let placed = place(&runtime, &s, M::Cz, MethodKind::BankTransfer).await;
+        let mut tx = tenant_tx(&runtime, s.shop.tenant).await.unwrap();
+        for sql in [
+            "UPDATE payment_attempts SET created_at = now() - interval '73 hours', expires_at = $2
+             WHERE id = $1",
+            "UPDATE orders SET payment_expires_at = $2
+             WHERE id = (SELECT order_id FROM payment_attempts WHERE id = $1)",
+        ] {
+            sqlx::query(sql)
+                .bind(placed.attempt_id)
+                .bind(expires.parse::<chrono::DateTime<Utc>>().unwrap())
+                .execute(&mut *tx)
+                .await
+                .unwrap();
+        }
+        tx.commit().await.unwrap();
+        let sent = checkout::send_payment_reminders(&runtime, &PublicUrls::default(), 10).await;
+        assert_eq!(sent.unwrap(), 1);
+        let mut tx = tenant_tx(&runtime, s.shop.tenant).await.unwrap();
+        let body: String = sqlx::query_scalar(
+            "SELECT body_text FROM email_messages
+             WHERE template = 'payment_reminder' ORDER BY created_at DESC LIMIT 1",
+        )
+        .fetch_one(&mut *tx)
+        .await
+        .unwrap();
+        assert!(body.contains(&placed.number), "{body}");
+        assert!(body.contains(&format!(": {day}")), "{expires}: {body}");
+    }
+}

@@ -17,6 +17,7 @@ use super::images::Image;
 use super::listing::param_value;
 use super::{CacheHints, Context, Link, Seo, alternates, messages, plain_excerpt};
 use crate::catalog::products::{Gpsr, GpsrParty};
+use crate::invoicing::prague;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
 pub struct OptionValueView {
@@ -389,7 +390,7 @@ pub async fn product_page(
         .map(|v| v.stock)
         .min()
         .unwrap_or(StockState::OutOfStock);
-    let today = ctx.now.date_naive();
+    let today = prague::date(ctx.now);
     let delivery_estimate =
         matches!(best, StockState::InStock | StockState::LowStock).then(|| DeliveryEstimate {
             from: add_business_days(today, 1),
