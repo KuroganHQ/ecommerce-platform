@@ -82,7 +82,7 @@ export default function Gallery(props: { images: Image[]; sizes: string; labels:
             type="button"
             onClick={() => go(current() - 1)}
             disabled={current() === 0}
-            class="absolute top-1/2 left-3 hidden size-11 -translate-y-1/2 place-items-center rounded-full bg-card/90 shadow-md hover:bg-card disabled:opacity-0 md:grid"
+            class="focus-on-photo absolute top-1/2 left-3 hidden size-11 -translate-y-1/2 place-items-center rounded-full bg-card/90 shadow-md hover:bg-card disabled:opacity-0 md:grid"
           >
             <Icon d={chevronLeft} />
             <span class="sr-only">{l("product.prev_image")}</span>
@@ -91,7 +91,7 @@ export default function Gallery(props: { images: Image[]; sizes: string; labels:
             type="button"
             onClick={() => go(current() + 1)}
             disabled={current() === total() - 1}
-            class="absolute top-1/2 right-3 hidden size-11 -translate-y-1/2 place-items-center rounded-full bg-card/90 shadow-md hover:bg-card disabled:opacity-0 md:grid"
+            class="focus-on-photo absolute top-1/2 right-3 hidden size-11 -translate-y-1/2 place-items-center rounded-full bg-card/90 shadow-md hover:bg-card disabled:opacity-0 md:grid"
           >
             <Icon d={chevronRight} />
             <span class="sr-only">{l("product.next_image")}</span>
@@ -106,7 +106,7 @@ export default function Gallery(props: { images: Image[]; sizes: string; labels:
       </div>
       <Show when={total() > 1}>
         {/* Phones swipe and read the counter; thumbnails from 48rem. */}
-        <ul class="hidden gap-3 overflow-x-auto p-1 md:flex">
+        <ul class="-m-0.5 hidden gap-3 overflow-x-auto p-1.5 md:flex">
           <For each={props.images}>
             {(img, i) => (
               <li class="shrink-0">
@@ -114,7 +114,7 @@ export default function Gallery(props: { images: Image[]; sizes: string; labels:
                   type="button"
                   onClick={() => go(i())}
                   aria-current={current() === i() ? "true" : undefined}
-                  class="block w-20 overflow-hidden rounded-sm bg-muted ring-offset-2 hover:ring-2 hover:ring-border aria-[current=true]:ring-2 aria-[current=true]:ring-foreground"
+                  class="block w-20 overflow-hidden focus-visible:outline-offset-4 rounded-sm bg-muted ring-offset-2 ring-offset-background hover:ring-2 hover:ring-border aria-[current=true]:ring-2 aria-[current=true]:ring-foreground"
                 >
                   <Show
                     when={hydrated()}

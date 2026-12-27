@@ -8,7 +8,7 @@ const { title, paragraphs, image, image_side: side, button } = section;
 const headingId = `${section.id}-title`;
 ---
 
-<section id={section.id} aria-labelledby={headingId} class:list={["mt-14 bg-muted md:mt-24 md:grid", image && "md:grid-cols-2"]}>
+<section id={section.id} aria-labelledby={headingId} class:list={["mt-[var(--section-gap,3.5rem)] bg-muted md:mt-24 md:grid", image && "md:grid-cols-2"]}>
   {
     image && (
       <div class:list={["relative aspect-[4/5] md:aspect-auto md:min-h-[36rem]", side === "right" && "md:order-2"]}>

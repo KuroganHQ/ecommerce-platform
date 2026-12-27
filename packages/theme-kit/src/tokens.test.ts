@@ -14,6 +14,18 @@ test("valid tokens become unlayered CSS custom properties", () => {
 });
 
 test.each([
+  ["#0b0f17", true],
+  ["#7a7a7a", false],
+  ["#eef7fe", false],
+  ["oklch(0.22 0.03 160)", true],
+  ["oklch(22% 0.03 160)", true],
+  ["oklch(0.98 0.01 90)", false],
+])("a page on %s asks the browser for dark controls: %s", (background, dark) => {
+  const css = tokensToCss(validateTokens({ ...ok, colors: { background } }));
+  expect(css.includes("color-scheme:dark;")).toBe(dark);
+});
+
+test.each([
   ["CSS injection in a color", { ...ok, colors: { brand: "red;}body{display:none" } }],
   ["url() in a font", { ...ok, fonts: { sans: "url(https://evil.example/x)" } }],
   ["expression in a radius", { ...ok, radius: { control: "calc(1px + 1px)" } }],

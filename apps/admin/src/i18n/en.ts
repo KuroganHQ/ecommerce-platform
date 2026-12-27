@@ -2044,6 +2044,7 @@ export const en = {
       "guarantee-wash": "Background of the guarantee",
       panel: "Background",
       "panel-foreground": "Text",
+      "panel-ink": "Headings and icons",
       "panel-raised": "Fields and the row under the mouse",
       "panel-deep": "Strip at the very bottom",
     },

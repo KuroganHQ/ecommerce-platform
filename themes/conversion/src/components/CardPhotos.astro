@@ -35,10 +35,10 @@ const BLANK = "data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAI
 const { reduced } = reduction(p);
 ---
 
-<div class:list={["card-photos relative", ratio, "overflow-hidden rounded-lg bg-muted"]}>
+<div class:list={["card-photos relative", ratio, "overflow-hidden rounded-lg"]}>
   {
     slides.length > 0 && (
-      <div class="card-rail relative z-[1] focus-visible:-outline-offset-2 md:hidden" tabindex="0" role="group" aria-label={t("product.photos_of", { name: p.name })}>
+      <div class="card-rail relative z-[1] md:hidden" tabindex="0" role="group" aria-label={t("product.photos_of", { name: p.name })}>
         {slides.map((attrs) => (
           <a href={href} tabindex="-1" aria-hidden="true" class="block size-full">
             <img {...attrs} class="size-full object-cover" />
@@ -71,7 +71,7 @@ const { reduced } = reduction(p);
     (reduced || p.badges.includes("new")) && (
       <ul class:list={["absolute inset-x-3 top-3 flex flex-wrap items-center gap-1.5 whitespace-nowrap", (slides.length > 0 || !img) && "pointer-events-none z-[2]"]}>
         {reduced && <li class="rounded-full bg-sale px-2.5 py-1 text-[0.8125rem] font-bold text-card"><span aria-hidden="true">−{reduced} %</span><span class="sr-only">{t("price.discount", { percent: reduced })}</span></li>}
-        {p.badges.includes("new") && <li class="rounded-[var(--badge-radius,9999px)] bg-card px-2.5 py-1 text-[0.8125rem] font-bold text-foreground">{t("badge.new")}</li>}
+        {p.badges.includes("new") && <li class="mark bg-card px-2.5 py-1 text-[0.8125rem] font-bold text-foreground">{t("badge.new")}</li>}
       </ul>
     )
   }

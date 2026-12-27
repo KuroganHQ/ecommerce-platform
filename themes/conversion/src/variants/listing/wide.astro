@@ -31,7 +31,7 @@ const LOOK = {
 <div class="mx-auto w-full max-w-[96rem] pb-16">
   <div class="px-4 md:px-8">
     <Breadcrumbs items={page.breadcrumbs} label={t("nav.breadcrumbs")} />
-    <header class="grid gap-3 py-6 [justify-items:var(--listing-align,center)] [text-align:var(--listing-align,center)] md:py-12">
+    <header class="listing-head grid gap-3 py-6 md:py-12">
       <h1 class="text-[min(2.25rem,10vw)] md:text-[3.5rem]">{page.title}</h1>
       {
         page.category?.description_html && (
@@ -42,7 +42,7 @@ const LOOK = {
     {
       page.subcategories.length > 0 && (
         <nav aria-label={t("nav.categories")} class="mb-6">
-          <ul class="flex flex-wrap gap-x-7 [justify-content:var(--listing-align,center)]">
+          <ul class="listing-head flex flex-wrap gap-x-7">
             {page.subcategories.map((c) => <li><a href={c.href} class="flex min-h-11 items-center underline decoration-1 underline-offset-8 hover:decoration-2">{c.label}</a></li>)}
           </ul>
         </nav>

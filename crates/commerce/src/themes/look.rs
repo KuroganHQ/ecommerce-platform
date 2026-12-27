@@ -49,7 +49,6 @@ const PAIRS: Pairs = &[
             "identity-wash",
             "review-wash",
             "guarantee-wash",
-            "panel-foreground",
         ],
     ),
     (
@@ -72,14 +71,7 @@ const PAIRS: Pairs = &[
     (
         WCAG_TEXT,
         "card",
-        &[
-            "foreground",
-            "identity",
-            "panel",
-            "panel-raised",
-            "sale",
-            "stock-in",
-        ],
+        &["foreground", "identity", "sale", "stock-in"],
     ),
     (WCAG_TEXT, "sale", &["background"]),
     (WCAG_TEXT, "stock-in", &["background", "review-wash"]),
@@ -99,6 +91,16 @@ const PAIRS: Pairs = &[
     ),
 ];
 
+const CHROME: Pairs = &[(
+    WCAG_TEXT,
+    "panel-ink",
+    &["panel", "panel-raised", "panel-deep"],
+)];
+const CHROME_WITHOUT_INK: Pairs = &[
+    (WCAG_TEXT, "card", &["panel", "panel-raised"]),
+    (WCAG_TEXT, "foreground", &["panel-foreground"]),
+];
+
 const ONLY_IN: &[(&[&str], Pairs)] = &[
     (
         &["trh"],
@@ -114,8 +116,11 @@ const ONLY_IN: &[(&[&str], Pairs)] = &[
             (WCAG_TEXT, "foreground", &["sale-wash"]),
             (WCAG_TEXT, "muted-foreground", &["sale-wash"]),
             (WCAG_TEXT, "identity-ink", &["sale-wash", "guarantee-wash"]),
-            (WCAG_TEXT, "sale", &["card"]),
         ],
+    ),
+    (
+        &["skolka", "volt", "klenot"],
+        &[(WCAG_TEXT, "sale", &["card"])],
     ),
     (
         &["rosa", "trh", "skolka"],
@@ -135,13 +140,19 @@ pub struct ContrastPair {
     pub min: f64,
 }
 
-fn pairs(preset: Option<&str>) -> impl Iterator<Item = ContrastPair> {
+fn pairs(tokens: &Value, preset: Option<&str>) -> impl Iterator<Item = ContrastPair> {
+    let chrome = if tokens["colors"]["panel-ink"].is_string() {
+        CHROME
+    } else {
+        CHROME_WITHOUT_INK
+    };
     let of_the_preset = ONLY_IN
         .iter()
         .filter(move |(presets, _)| preset.is_some_and(|shown| presets.contains(&shown)))
         .flat_map(|(_, pairs)| pairs.iter());
     PAIRS
         .iter()
+        .chain(chrome)
         .chain(of_the_preset)
         .flat_map(|(min, text, grounds)| grounds.iter().map(move |on| (*min, *text, *on)))
         .map(|(min, text, on)| ContrastPair { text, on, min })
@@ -157,7 +168,7 @@ fn color(tokens: &Value, key: &str) -> Option<String> {
 }
 
 fn unreadable(tokens: &Value, preset: Option<&str>) -> Vec<(ContrastPair, String)> {
-    pairs(preset)
+    pairs(tokens, preset)
         .filter_map(|pair| {
             let (text, on) = (color(tokens, pair.text)?, color(tokens, pair.on)?);
             let ratio = wcag_contrast(&text, &on);
@@ -213,6 +224,18 @@ fn fit(file: &Value, saved: &Value) -> Value {
     json!({ "colors": group("colors"), "fonts": group("fonts"), "radius": group("radius") })
 }
 
+pub(super) fn with_panel_ink(mut tokens: Value) -> Value {
+    let card = tokens["colors"]["card"].clone();
+    if card.is_string() && !tokens["colors"]["panel-ink"].is_string() {
+        tokens["colors"]["panel-ink"] = card;
+    }
+    tokens
+}
+
+pub(super) fn dress(file: &Value, look: &Value) -> Value {
+    fit(file, &with_panel_ink(look.clone()))
+}
+
 fn without_control_characters(mut tokens: Value) -> Value {
     for group in GROUPS {
         for (_, value) in tokens[group].as_object_mut().into_iter().flatten() {
@@ -250,7 +273,7 @@ impl Stored {
         .ok_or(Error::NotFound)?;
         Ok(Self {
             artifact: row.artifact,
-            saved: row.id.zip(row.saved),
+            saved: row.id.zip(row.saved.map(with_panel_ink)),
             file: row.file.map(without_control_characters),
         })
     }
@@ -454,7 +477,7 @@ pub(super) async fn live_look(tx: &mut TenantTx) -> Result<Live, Error> {
 
 pub async fn look_editor(tx: &mut TenantTx) -> Result<LookEditor, Error> {
     let live = live_look(tx).await?;
-    let contrast = pairs(live.preset.as_deref()).collect();
+    let contrast = pairs(&live.look, live.preset.as_deref()).collect();
     Ok(LookEditor {
         fonts: live.fonts(),
         revision_id: live.revision,
@@ -713,7 +736,7 @@ pub async fn restore_look(tx: &mut TenantTx, actor: &str, id: Uuid) -> Result<()
         .fetch_optional(&mut **tx)
         .await?
         .ok_or(Error::NotFound)?;
-    let (_, number) = go_live(tx, actor, &live, &fit(&live.look, &from.tokens)).await?;
+    let (_, number) = go_live(tx, actor, &live, &dress(&live.look, &from.tokens)).await?;
     let diff = json!({ "number": number, "restored": from.number });
     audit::record(tx, actor, "look.restored", "look", None, &diff).await?;
     Ok(())
@@ -769,7 +792,7 @@ mod tests {
             let key = preset["key"].as_str();
             assert_eq!(unreadable(&preset["tokens"], key), [], "{key:?}");
             let on = |ground: &str, text: &str| {
-                pairs(key).any(|pair| (pair.text, pair.on) == (text, ground))
+                pairs(&preset["tokens"], key).any(|pair| (pair.text, pair.on) == (text, ground))
             };
             let tiles = preset["style"]["tile-1"].is_string();
             let label = preset["variants"]["card"] == "tag";
@@ -779,13 +802,30 @@ mod tests {
         }
         let file = include_bytes!("../../../../themes/conversion/theme.tokens.json");
         let tokens = archive::parse_tokens(file).unwrap();
-        for pair in pairs(None) {
+        for pair in pairs(&tokens, None) {
             assert!(color(&tokens, pair.text).is_some(), "{}", pair.text);
             assert!(color(&tokens, pair.on).is_some(), "{}", pair.on);
         }
         for (_, font) in tokens["fonts"].as_object().unwrap() {
             assert!(SHIPPED_OR_SYSTEM_FONTS.iter().any(|f| font == f), "{font}");
         }
+    }
+
+    #[test]
+    fn the_ink_on_dark_chrome_is_its_own_colour_and_the_card_in_a_theme_without_one() {
+        let refused = |colors: Value| -> Vec<String> {
+            let tokens = json!({ "colors": colors });
+            unreadable(&tokens, None)
+                .into_iter()
+                .map(|(_, why)| why)
+                .collect()
+        };
+        let dark = json!({ "card": "#151b27", "panel": "#0f1a2e", "panel-ink": "#ffffff" });
+        assert_eq!(refused(dark), [""; 0]);
+        let lost = json!({ "card": "#ffffff", "panel": "#0f1a2e", "panel-ink": "#2b3a55" });
+        assert_eq!(refused(lost).len(), 1);
+        let older = json!({ "card": "#151b27", "panel": "#0f1a2e" });
+        assert_eq!(refused(older), ["card on panel is 1.01:1, below 4.5:1"]);
     }
 
     #[test]

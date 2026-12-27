@@ -10,6 +10,9 @@ node_modules/
 dist/
 *.tsbuildinfo
 
+# Python
+__pycache__/
+
 # Local env and machine-specific compose tweaks
 .env
 .env.worktree.local
