@@ -194,7 +194,7 @@ export default function ContentLegal() {
                           </A>
                         </Show>
                       </div>
-                      <ul class="mt-1 list-inside list-disc text-sm text-muted-foreground">
+                      <ul class="mt-1 grid list-inside list-disc gap-1 text-sm text-muted-foreground">
                         <For each={check.missing}>
                           {(value) => (
                             <li>
