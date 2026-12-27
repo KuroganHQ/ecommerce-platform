@@ -6,7 +6,7 @@
 
 use std::sync::Arc;
 
-use chrono::Utc;
+use chrono::{DateTime, Utc};
 use commerce::analytics::{self, DashboardQuery};
 use commerce::carriers::Carriers;
 use commerce::cart::{self, NewLine};
@@ -814,10 +814,12 @@ async fn withdrawal_link_declaration_receipt_restock_and_refund(db: PgPool) {
     .await
     .unwrap();
     assert!(receipt.declaration.contains(&number));
+    let due = invoicing::prague::local(receipt.refund_due_at);
     assert_eq!(
-        receipt.refund_due_at - receipt.declared_at,
-        chrono::Duration::days(14)
+        due.date(),
+        invoicing::prague::date(receipt.declared_at) + chrono::Days::new(14)
     );
+    assert_eq!(due.time().to_string(), "23:59:59.999", "the whole last day");
     let r = emails(&runtime, t, "withdrawal_receipt").await;
     assert_eq!(r.len(), 1);
     assert!(
@@ -892,6 +894,137 @@ async fn withdrawal_link_declaration_receipt_restock_and_refund(db: PgPool) {
     );
 
     assert_eq!(w.iban.as_deref(), Some("CZ6508000000192000145399"));
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn the_withdrawal_period_is_the_whole_14th_day_after_the_delivery_day(db: PgPool) {
+    let runtime = testkit::runtime_pool(&db, 4).await;
+    let s = setup(&runtime, "withdraw-days").await;
+    let t = s.shop.tenant;
+    let (order, attempt) = place(&runtime, &s, MethodKind::BankTransfer).await;
+    pay(&runtime, t, attempt).await;
+    ship_and_deliver(&runtime, &s, order).await;
+    let form = async |delivered: DateTime<Utc>| {
+        run(&runtime, t, async |tx| {
+            sqlx::query("UPDATE shipments SET delivered_at = $2 WHERE order_id = $1")
+                .bind(order)
+                .bind(delivered)
+                .execute(&mut **tx)
+                .await?;
+            withdrawals::form(tx, order).await
+        })
+        .await
+        .unwrap()
+    };
+    for (delivered, deadline, case) in [
+        (
+            "2026-12-27T22:30:00Z",
+            "2027-01-10T22:59:59.999Z",
+            "winter 23:30",
+        ),
+        (
+            "2026-12-27T23:30:00Z",
+            "2027-01-11T22:59:59.999Z",
+            "winter 00:30",
+        ),
+        (
+            "2026-07-01T21:30:00Z",
+            "2026-07-15T21:59:59.999Z",
+            "summer 23:30",
+        ),
+        (
+            "2026-07-01T22:30:00Z",
+            "2026-07-16T21:59:59.999Z",
+            "summer 00:30",
+        ),
+        (
+            "2026-03-28T23:30:00Z",
+            "2026-04-12T21:59:59.999Z",
+            "29 March 00:30",
+        ),
+        (
+            "2026-03-29T21:30:00Z",
+            "2026-04-12T21:59:59.999Z",
+            "29 March 23:30",
+        ),
+        (
+            "2026-03-15T11:00:00Z",
+            "2026-03-29T21:59:59.999Z",
+            "ends 29 March",
+        ),
+        (
+            "2026-10-24T22:30:00Z",
+            "2026-11-08T22:59:59.999Z",
+            "25 October 00:30",
+        ),
+        (
+            "2026-10-25T22:30:00Z",
+            "2026-11-08T22:59:59.999Z",
+            "25 October 23:30",
+        ),
+        (
+            "2026-10-11T10:00:00Z",
+            "2026-10-25T22:59:59.999Z",
+            "ends 25 October",
+        ),
+    ] {
+        let deadline: DateTime<Utc> = deadline.parse().unwrap();
+        assert_eq!(
+            form(delivered.parse().unwrap()).await.deadline,
+            Some(deadline),
+            "{case}"
+        );
+    }
+    let ago = |days| Utc::now() - chrono::Duration::days(days);
+    assert!(!form(ago(14)).await.past_deadline, "the last day");
+    assert!(form(ago(25)).await.past_deadline);
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_withdrawal_is_late_only_when_no_weekend_or_holiday_can_have_moved_the_end(db: PgPool) {
+    let runtime = testkit::runtime_pool(&db, 4).await;
+    let shop = testkit::storefront::shop(&runtime, "withdraw-late").await;
+    let order =
+        testkit::storefront::raw_order(&runtime, &shop, shop.cz, "CZK", 12_900, 1, "delivered")
+            .await;
+    for (declared, late, case) in [
+        (
+            "2025-12-24T22:30:00Z",
+            false,
+            "Wednesday 24 December 23:30, the 14th day and a holiday",
+        ),
+        (
+            "2025-12-24T23:30:00Z",
+            false,
+            "Thursday 25 December 00:30, a holiday",
+        ),
+        (
+            "2025-12-29T22:30:00Z",
+            false,
+            "Monday 29 December 23:30, the next working day",
+        ),
+        ("2025-12-29T23:30:00Z", true, "Tuesday 30 December 00:30"),
+    ] {
+        let id = Uuid::now_v7();
+        let w = run(&runtime, shop.tenant, async |tx| {
+            sqlx::query(
+                "INSERT INTO withdrawals (id, tenant_id, order_id, email, locale, channel, declaration,
+                                          delivered_at, declared_at, refund_due_at)
+                 VALUES ($1, $2, $3, 'jana@example.test', 'cs', 'web', 'x',
+                         '2025-12-10T11:00:00Z', $4, now())",
+            )
+            .bind(id)
+            .bind(shop.tenant)
+            .bind(order)
+            .bind(declared.parse::<DateTime<Utc>>().unwrap())
+            .execute(&mut **tx)
+            .await?;
+            withdrawals::get(tx, id).await
+        })
+        .await
+        .unwrap();
+        assert_eq!(w.late, late, "{case}");
+    }
 }
 
 #[sqlx::test(migrations = "../../migrations")]

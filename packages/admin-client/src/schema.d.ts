@@ -14535,7 +14535,10 @@ export interface components {
             iban?: string | null;
             /** Format: uuid */
             id: string;
-            /** @description Declared after the 14-day period (the merchant decides). */
+            /**
+             * @description Declared after the 14-day period and the days that a weekend or public holidays can add to
+             *     it (the merchant decides).
+             */
             late: boolean;
             lines: components["schemas"]["ReturnLineView"][];
             note?: string | null;
@@ -14608,7 +14611,8 @@ export interface components {
         WithdrawalForm: {
             /**
              * Format: date-time
-             * @description delivered + 14 days (the statutory period; later declarations are still recorded).
+             * @description The last moment of the 14th day after the day of delivery, in Czech/Slovak time (later
+             *     declarations are still recorded).
              */
             deadline?: string | null;
             /** Format: date-time */
@@ -14619,6 +14623,11 @@ export interface components {
             /** @description Bank transfer and cash on delivery are refunded to a bank account: the form asks for it. */
             needs_iban: boolean;
             order_number: string;
+            /**
+             * @description The 14-day period is over, and so are the days that a weekend or public holidays can add to
+             *     it.
+             */
+            past_deadline: boolean;
             /** Format: date-time */
             placed_at: string;
             /** @description Earlier withdrawals of this order. */

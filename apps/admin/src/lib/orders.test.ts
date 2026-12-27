@@ -1,5 +1,5 @@
 import { flatten } from "@solid-primitives/i18n";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { cs } from "../i18n/cs.ts";
 import { en } from "../i18n/en.ts";
 import { sk } from "../i18n/sk.ts";
@@ -327,11 +327,22 @@ describe("withdrawal step", () => {
   });
 });
 
-it("days left count calendar days", () => {
-  const now = new Date("2026-12-23T18:00:00");
-  expect(daysLeft("2027-01-05T08:00:00", now)).toBe(13);
-  expect(daysLeft("2026-12-23T23:00:00", now)).toBe(0);
-  expect(daysLeft("2026-12-21T23:00:00", now)).toBe(-2);
+it("counts the days to a deadline on the shop's clock, whatever zone the browser is in", () => {
+  const now = new Date("2026-12-23T18:00:00+01:00");
+  expect(daysLeft("2027-01-05T08:00:00+01:00", now)).toBe(13);
+  expect(daysLeft("2026-12-23T23:00:00+01:00", now)).toBe(0);
+  expect(daysLeft("2026-12-21T23:00:00+01:00", now)).toBe(-2);
+  for (const zone of ["UTC", "Europe/Prague", "Pacific/Auckland"]) {
+    vi.stubEnv("TZ", zone);
+    const due = "2027-01-11T22:59:59.999Z";
+    expect(daysLeft(due, new Date("2026-12-27T23:30:00Z")), zone).toBe(14);
+    expect(daysLeft(due, new Date("2027-01-11T22:30:00Z")), zone).toBe(0);
+    const inSummer = "2026-04-12T21:59:59.999Z";
+    expect(daysLeft(inSummer, new Date("2026-03-28T23:30:00Z")), zone).toBe(14);
+    const inWinter = "2026-11-08T22:59:59.999Z";
+    expect(daysLeft(inWinter, new Date("2026-10-24T22:30:00Z")), zone).toBe(14);
+  }
+  vi.unstubAllEnvs();
 });
 
 describe("payment problem", () => {
