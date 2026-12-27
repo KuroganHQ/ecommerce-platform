@@ -39,6 +39,7 @@ const cards = [
     price: money("1 192 Kč"),
     reference_price: money("1 341 Kč"),
     discount_percent: 11,
+    unit_price: { price: money("2 980 Kč"), unit: "kg" },
   }),
   card("Čepice", { stock: "out_of_stock", images: [] }),
 ];
@@ -73,6 +74,7 @@ pages["/shop"] = {
   legal_pages: [],
   messages: {
     "price.lowest_30_days_short": "Nejnižší cena za 30 dní: {price}",
+    "price.unit": "{price} / {unit}",
     "price.lowest_30_days": "Nejnižší cena za 30 dní před slevou: {price}",
     "product.out_of_stock": "Vyprodáno",
     "listing.empty": "V této kategorii zatím nic není.",
@@ -159,6 +161,26 @@ pages["/pages/category/prazdna"] = {
   total: 0,
   pagination: { page: 1, pages: 1, prev: null, next: null },
 };
+const product = (name: string, variants: object[]) => ({
+  seo,
+  breadcrumbs: [{ label: "Domů", href: "/" }],
+  delivery_estimate: null,
+  reviews: { summary: null, items: [], verification_url: null, ai_summary: null },
+  product: {
+    id: name,
+    slug: name,
+    name,
+    brand: null,
+    short_description: null,
+    description_html: "<p>Popis</p>",
+    images: [image(name)],
+    options: [],
+    variants,
+    parameters: [],
+    gpsr: null,
+  },
+});
+pages["/pages/product/vyprodana"] = product("Vyprodaná", [{ ...variant, stock: "out_of_stock" }]);
 pages["/recommendations"] = { products: [], strategy: "none" };
 pages["/pages/product/mikina"] = {
   seo,
@@ -185,11 +207,28 @@ pages["/pages/product/mikina"] = {
   },
 };
 
+const luminance = (hex: string) => {
+  const [r = 0, g = 0, b = 0] = [1, 3, 5].map((i) => {
+    const v = Number.parseInt(hex.slice(i, i + 2), 16) / 255;
+    return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+};
+const contrast = (a: string, b: string) => {
+  const [dark = 0, light = 0] = [luminance(a), luminance(b)].sort((x, y) => x - y);
+  return (light + 0.05) / (dark + 0.05);
+};
+
 const order = (html: string, texts: string[]) => {
   const at = texts.map((text) => html.indexOf(text));
   expect(at, texts.join(" · ")).not.toContain(-1);
   expect(at).toEqual([...at].sort((a, b) => a - b));
 };
+
+test("no two presets lay the shop out the same", () => {
+  const layouts = presets.map((p) => Object.values(p.variants).join(" "));
+  expect(new Set(layouts).size).toBe(layouts.length);
+});
 
 describe.each(presets)("preset $key", (preset) => {
   beforeEach(() => {
@@ -197,7 +236,7 @@ describe.each(presets)("preset $key", (preset) => {
     vi.doMock("../src/theme/active.json", () => ({ default: { ...preset, overrides: {} } }));
   });
 
-  async function main(page: { default: AstroComponentFactory }, slug?: string) {
+  async function whole(page: { default: AstroComponentFactory }, slug?: string) {
     const container = await AstroContainer.create();
     container.addServerRenderer({ renderer: solid });
     container.addClientRenderer({ name: solid.name, entrypoint: "@astrojs/solid-js/client.js" });
@@ -207,6 +246,11 @@ describe.each(presets)("preset $key", (preset) => {
       partial: false,
     });
     expect(html.match(/<h1/g)).toHaveLength(1);
+    return html;
+  }
+
+  async function main(page: { default: AstroComponentFactory }, slug?: string) {
+    const html = await whole(page, slug);
     return html.slice(html.indexOf("<main"), html.indexOf("</main>"));
   }
 
@@ -224,6 +268,42 @@ describe.each(presets)("preset $key", (preset) => {
       expect(html).toContain(text);
     expect(html.match(/<img[^>]*fetchpriority="high"/g)).toHaveLength(1);
     expect(html).toContain('<section id="row"');
+  });
+
+  test("small cards of the home page swipe through their photos in Drevo, not in Štart", async () => {
+    const home = pages["/pages/home"] as { sections: { id: string }[] };
+    const photos = [image("a"), image("b")];
+    const grid = {
+      ...home.sections.find((s) => s.id === "grid"),
+      products: ["Stůl", "Lampa", "Police"].map((name) => card(name, { images: photos })),
+    };
+    pages["/pages/home"] = { ...home, sections: [home.sections[0], grid] };
+    const html = await main(await import("../src/pages/index.astro"));
+    pages["/pages/home"] = home;
+    const small = html.slice(html.indexOf("Lampa"));
+    if (preset.key === "drevo") expect(small).toContain("card-rail");
+    if (preset.key === "start") expect(small).not.toContain("card-rail");
+  });
+
+  test("the focus ring on a coloured first section stands out from it", async () => {
+    const html = await main(await import("../src/pages/index.astro"));
+    const [, ground, ring] =
+      html.match(/bg-\[(var\(--hero-ground.*?)\] .*?\[--focus-ring:(.*?)\]/) ?? [];
+    expect(Boolean(ground && ring)).toBe(preset.variants.home === "shelves");
+    if (!ground || !ring) return;
+    const values: Record<string, string> = { ...preset.style };
+    for (const [name, color] of Object.entries(preset.tokens.colors))
+      values[`color-${name}`] = color;
+    const color = (value: string): string => {
+      const [, name = "", fallback = ""] = value.match(/^var\(--([\w-]+),?(.*)\)$/) ?? [];
+      return name ? color(values[name] ?? fallback) : value;
+    };
+    expect(contrast(color(ground), color(ring))).toBeGreaterThanOrEqual(3);
+  });
+
+  test("goods sold by weight show the price of a kilogram on the card", async () => {
+    const html = await main(await import("../src/pages/c/[...slug].astro"), "trika");
+    expect(html).toContain("2 980 Kč / kg");
   });
 
   test("a reduced card shows the lowest price of 30 days, a sold out one says so", async () => {
@@ -258,5 +338,17 @@ describe.each(presets)("preset $key", (preset) => {
     ])
       expect(html).toContain(text);
     expect(html.match(/<img[^>]*fetchpriority="high"/g)).toHaveLength(1);
+  });
+
+  test("a product nobody can buy promises no delivery, only returns", async () => {
+    const paidDelivery = { ...(pages["/shop"] as object), free_shipping_threshold: null };
+    const shop = pages["/shop"];
+    pages["/shop"] = paidDelivery;
+    const product = await import("../src/pages/p/[slug].astro");
+    const [sold, sellable] = [await whole(product, "vyprodana"), await whole(product, "mikina")];
+    pages["/shop"] = shop;
+    expect(sellable).toContain("Do dvou dnů");
+    expect(sold).not.toContain("Do dvou dnů");
+    expect(sold).toContain("Vrácení 30 dní");
   });
 });

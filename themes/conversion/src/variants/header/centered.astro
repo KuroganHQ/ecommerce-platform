@@ -17,7 +17,9 @@ const path = Astro.url.pathname;
 const current = (h: string) => path === h || path.startsWith(`${h}/`);
 const promise = shop.free_shipping_threshold
   ? t("trust.free_shipping_from", { amount: shop.free_shipping_threshold.formatted })
-  : shop.trust.delivery;
+  : Astro.locals.soldOut
+    ? shop.trust.returns
+    : shop.trust.delivery;
 const icon = "grid size-11 shrink-0 place-items-center rounded-full hover:bg-muted";
 ---
 

@@ -36,7 +36,9 @@ const WCAG_TEXT: f64 = 4.5;
 const WCAG_NON_TEXT: f64 = 3.0;
 const FOOTER_TEXT_BEFORE_ITS_OPACITY: f64 = 7.5;
 
-const PAIRS: &[(f64, &str, &[&str])] = &[
+type Pairs = &'static [(f64, &'static str, &'static [&'static str])];
+
+const PAIRS: Pairs = &[
     (
         WCAG_TEXT,
         "foreground",
@@ -97,6 +99,30 @@ const PAIRS: &[(f64, &str, &[&str])] = &[
     ),
 ];
 
+const ONLY_IN: &[(&[&str], Pairs)] = &[
+    (
+        &["trh"],
+        &[
+            (WCAG_TEXT, "foreground", &["sale-wash"]),
+            (WCAG_TEXT, "muted-foreground", &["sale-wash"]),
+            (WCAG_TEXT, "sale", &["sale-wash"]),
+        ],
+    ),
+    (
+        &["skolka"],
+        &[
+            (WCAG_TEXT, "foreground", &["sale-wash"]),
+            (WCAG_TEXT, "muted-foreground", &["sale-wash"]),
+            (WCAG_TEXT, "identity-ink", &["sale-wash", "guarantee-wash"]),
+            (WCAG_TEXT, "sale", &["card"]),
+        ],
+    ),
+    (
+        &["rosa", "trh", "skolka"],
+        &[(WCAG_TEXT, "sale", &["muted"])],
+    ),
+];
+
 /// Two colours that meet on a page.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, ToSchema)]
 pub struct ContrastPair {
@@ -109,9 +135,14 @@ pub struct ContrastPair {
     pub min: f64,
 }
 
-fn pairs() -> impl Iterator<Item = ContrastPair> {
+fn pairs(preset: Option<&str>) -> impl Iterator<Item = ContrastPair> {
+    let of_the_preset = ONLY_IN
+        .iter()
+        .filter(move |(presets, _)| preset.is_some_and(|shown| presets.contains(&shown)))
+        .flat_map(|(_, pairs)| pairs.iter());
     PAIRS
         .iter()
+        .chain(of_the_preset)
         .flat_map(|(min, text, grounds)| grounds.iter().map(move |on| (*min, *text, *on)))
         .map(|(min, text, on)| ContrastPair { text, on, min })
 }
@@ -125,8 +156,8 @@ fn color(tokens: &Value, key: &str) -> Option<String> {
     value(key).and_then(to_hex)
 }
 
-fn unreadable(tokens: &Value) -> Vec<(ContrastPair, String)> {
-    pairs()
+fn unreadable(tokens: &Value, preset: Option<&str>) -> Vec<(ContrastPair, String)> {
+    pairs(preset)
         .filter_map(|pair| {
             let (text, on) = (color(tokens, pair.text)?, color(tokens, pair.on)?);
             let ratio = wcag_contrast(&text, &on);
@@ -141,7 +172,7 @@ fn unreadable(tokens: &Value) -> Vec<(ContrastPair, String)> {
         .collect()
 }
 
-pub(super) fn readable_with(defaults: &Value, own: &Value) -> (Value, Vec<String>) {
+pub(super) fn readable_with(preset: &str, defaults: &Value, own: &Value) -> (Value, Vec<String>) {
     let mut tokens = defaults.clone();
     for group in GROUPS {
         for (key, value) in own[group].as_object().into_iter().flatten() {
@@ -150,7 +181,7 @@ pub(super) fn readable_with(defaults: &Value, own: &Value) -> (Value, Vec<String
     }
     let mut left_out = BTreeSet::new();
     loop {
-        let hard_to_read: BTreeSet<&str> = unreadable(&tokens)
+        let hard_to_read: BTreeSet<&str> = unreadable(&tokens, Some(preset))
             .iter()
             .flat_map(|(pair, _)| [pair.text, pair.on])
             .map(|key| if key == BUY_LABEL { "buy" } else { key })
@@ -312,6 +343,7 @@ pub struct LookEditor {
 
 pub(super) struct Live {
     revision: Uuid,
+    preset: Option<String>,
     stored: Stored,
     look: Value,
 }
@@ -384,6 +416,22 @@ impl Live {
     }
 }
 
+async fn shown_preset(tx: &mut TenantTx, revision: Uuid) -> Result<Option<String>, Error> {
+    Ok(sqlx::query_scalar!(
+        r#"WITH RECURSIVE line AS (
+             SELECT id, parent_id, change, preset FROM theme_revisions WHERE id = $1
+             UNION ALL
+             SELECT r.id, r.parent_id, r.change, r.preset
+             FROM line JOIN theme_revisions r ON r.id = line.parent_id
+             WHERE line.change NOT IN ('default', 'fork', 'reset', 'preset')
+         )
+         SELECT preset AS "preset!" FROM line WHERE preset IS NOT NULL"#,
+        revision
+    )
+    .fetch_optional(&mut **tx)
+    .await?)
+}
+
 async fn live(tx: &mut TenantTx, revision: Option<Uuid>) -> Result<Live, Error> {
     let no_look = || Error::Conflict {
         code: "no_look",
@@ -393,6 +441,7 @@ async fn live(tx: &mut TenantTx, revision: Option<Uuid>) -> Result<Live, Error> 
     let stored = Stored::load(tx, revision).await?;
     Ok(Live {
         revision,
+        preset: shown_preset(tx, revision).await?,
         look: stored.look().ok_or_else(no_look)?,
         stored,
     })
@@ -405,12 +454,13 @@ pub(super) async fn live_look(tx: &mut TenantTx) -> Result<Live, Error> {
 
 pub async fn look_editor(tx: &mut TenantTx) -> Result<LookEditor, Error> {
     let live = live_look(tx).await?;
+    let contrast = pairs(live.preset.as_deref()).collect();
     Ok(LookEditor {
         fonts: live.fonts(),
         revision_id: live.revision,
         version: live.version(),
         tokens: live.look,
-        contrast: pairs().collect(),
+        contrast,
         theme_test: running_theme_test(tx).await?,
     })
 }
@@ -534,7 +584,7 @@ fn check(live: &Live, input: &Value) -> Result<Value, Error> {
         let key = if key == BUY_LABEL { "buy" } else { key };
         tokens["colors"][key] != live.look["colors"][key]
     };
-    let refused: Vec<String> = unreadable(&tokens)
+    let refused: Vec<String> = unreadable(&tokens, live.preset.as_deref())
         .into_iter()
         .filter(|(pair, _)| changed(pair.text) || changed(pair.on))
         .map(|(_, why)| why)
@@ -716,11 +766,20 @@ mod tests {
         let presets = include_bytes!("../../../../themes/conversion/src/theme/presets.json");
         let presets: Vec<Value> = serde_json::from_slice(presets).unwrap();
         for preset in presets {
-            assert_eq!(unreadable(&preset["tokens"]), [], "{}", preset["key"]);
+            let key = preset["key"].as_str();
+            assert_eq!(unreadable(&preset["tokens"], key), [], "{key:?}");
+            let on = |ground: &str, text: &str| {
+                pairs(key).any(|pair| (pair.text, pair.on) == (text, ground))
+            };
+            let tiles = preset["style"]["tile-1"].is_string();
+            let label = preset["variants"]["card"] == "tag";
+            assert_eq!(on("sale-wash", "foreground"), label || tiles, "{key:?}");
+            assert_eq!(on("sale-wash", "identity-ink"), tiles, "{key:?}");
+            assert_eq!(on("guarantee-wash", "identity-ink"), tiles, "{key:?}");
         }
         let file = include_bytes!("../../../../themes/conversion/theme.tokens.json");
         let tokens = archive::parse_tokens(file).unwrap();
-        for pair in pairs() {
+        for pair in pairs(None) {
             assert!(color(&tokens, pair.text).is_some(), "{}", pair.text);
             assert!(color(&tokens, pair.on).is_some(), "{}", pair.on);
         }

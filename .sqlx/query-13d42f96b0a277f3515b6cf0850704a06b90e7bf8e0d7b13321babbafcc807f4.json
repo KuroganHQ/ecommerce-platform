@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH RECURSIVE line AS (\n             SELECT id, parent_id, change, preset FROM theme_revisions WHERE id = $1\n             UNION ALL\n             SELECT r.id, r.parent_id, r.change, r.preset\n             FROM line JOIN theme_revisions r ON r.id = line.parent_id\n             WHERE line.change NOT IN ('default', 'fork', 'reset', 'preset')\n         )\n         SELECT preset AS \"preset!\" FROM line WHERE preset IS NOT NULL",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "preset!",
+        "type_info": "Text",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "13d42f96b0a277f3515b6cf0850704a06b90e7bf8e0d7b13321babbafcc807f4"
+}

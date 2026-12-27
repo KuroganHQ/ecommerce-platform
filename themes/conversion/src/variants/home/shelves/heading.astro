@@ -6,7 +6,7 @@ type Props = HeadingProps;
 const { id, title, subtitle, link } = Astro.props;
 ---
 
-<div class="mb-2 flex items-end justify-between gap-4 md:mb-3">
+<div class="mb-2 flex flex-wrap items-end justify-between gap-x-4 md:mb-3">
   <div>
     <h2 id={id} class="text-[1.375rem] md:text-[1.75rem]">{title}</h2>
     {subtitle && <p class="mt-1 text-[0.9375rem] text-muted-foreground">{subtitle}</p>}

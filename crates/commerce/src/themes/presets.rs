@@ -23,6 +23,7 @@ const REGISTRY: &str = "src/theme/presets.json";
 const ACTIVE: &str = "src/theme/active.json";
 const VARIANTS_DIR: &str = "src/variants/";
 const PICTURES: &str = "public/presets/";
+const FONT_LICENCES: &str = "src/fonts/OFL-";
 const PARKED_CHECK: &str = ".off";
 
 type Texts = BTreeMap<String, String>;
@@ -247,7 +248,7 @@ fn apply(
         .ok_or_else(|| Error::Internal("the live theme has no valid tokens".into()))?;
     let defaults = from.get(&from.active.preset).map(|p| &p.tokens);
     let overrides = own_values(&look, defaults, &from.active, looks);
-    let (tokens, left_out) = look::readable_with(&target.tokens, &overrides);
+    let (tokens, left_out) = look::readable_with(&target.key, &target.tokens, &overrides);
     let active = Active {
         preset: target.key.clone(),
         variants: target.variants.clone(),
@@ -451,5 +452,8 @@ pub(super) fn hidden_files(files: &BTreeMap<String, Vec<u8>>) -> impl Fn(&str) -
         .and_then(|b| serde_json::from_slice::<Active>(b).ok())
         .map(|a| a.variants)
         .unwrap_or_default();
-    move |path| (has_presets && path.starts_with(PICTURES)) || is_hidden(path, &variants)
+    move |path| {
+        let kept_apart = path.starts_with(PICTURES) || path.starts_with(FONT_LICENCES);
+        (has_presets && kept_apart) || is_hidden(path, &variants)
+    }
 }
