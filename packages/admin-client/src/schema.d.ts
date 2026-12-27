@@ -392,7 +392,7 @@ export interface paths {
         /**
          * Sales (from orders: placed, not cancelled), traffic (edge page counters without
          *     identifiers; sessions, funnel and conversion over consented sessions only, A20), top
-         *     products, top and zero-result searches, and Web Vitals p75 per template. Days are UTC.
+         *     products, top and zero-result searches, and Web Vitals p75 per template.
          */
         get: operations["analytics_dashboard"];
         put?: never;
@@ -7459,8 +7459,8 @@ export interface components {
             /** @description Any of these. In the query, repeat the key for each value. */
             area?: components["schemas"]["AuditArea"][];
             /**
-             * Format: date-time
-             * @description Only changes at this moment or later.
+             * Format: date
+             * @description Only changes of this day or later.
              */
             from?: string | null;
             /**
@@ -7469,8 +7469,8 @@ export interface components {
              */
             q?: string | null;
             /**
-             * Format: date-time
-             * @description Only changes before this moment.
+             * Format: date
+             * @description Only changes of this day or earlier.
              */
             to?: string | null;
         };
@@ -10169,9 +10169,9 @@ export interface components {
         InsightStatus: "open" | "dismissed" | "resolved";
         /** @description The latest theme revision published from an AI run started on this insight's draft. */
         InsightThemeChange: {
-            /** @description The 14 full UTC days after the publish day. */
+            /** @description The 14 full days after the publish day. */
             after: components["schemas"]["InsightWindow"];
-            /** @description The 14 full UTC days before the publish day. */
+            /** @description The 14 full days before the publish day. */
             before: components["schemas"]["InsightWindow"];
             /** Format: date-time */
             published_at: string;
@@ -15570,9 +15570,9 @@ export interface operations {
     analytics_dashboard: {
         parameters: {
             query: {
-                /** @description First day (UTC, inclusive). */
+                /** @description First day (inclusive). */
                 from: string;
-                /** @description Last day (UTC, inclusive); at most 366 days after `from`. */
+                /** @description Last day (inclusive); at most 366 days after `from`. */
                 to: string;
                 /** @description Only this market; all markets when omitted. */
                 market_id?: string;
@@ -15925,9 +15925,9 @@ export interface operations {
                  *     (a whole one finds only its variant), a page title, an email address, a code.
                  */
                 q?: string;
-                /** @description Only changes at this moment or later. */
+                /** @description Only changes of this day or later. */
                 from?: string;
-                /** @description Only changes before this moment. */
+                /** @description Only changes of this day or earlier. */
                 to?: string;
                 /** @description Also return `people`. */
                 with_people?: boolean;

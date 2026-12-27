@@ -49,6 +49,23 @@ test("counts per template and day; a failed batch is resent unchanged, then new 
   expect(JSON.stringify(sent)).not.toMatch(/ip|cookie|query/i);
 });
 
+test("a page opened at half past midnight counts for the new day of the shop", async () => {
+  const c = new Counters();
+  c.page(site, "home", new Date("2026-10-24T23:30:00+02:00"));
+  c.page(site, "home", new Date("2026-10-25T00:30:00+02:00"));
+  c.page(site, "home", new Date("2026-10-25T23:30:00+01:00"));
+  const days: unknown[] = [];
+  await c.flush("http://api", "tok", async (req) => {
+    const sent = (await req.json()) as { counters: { day: string; requests: number }[] };
+    days.push(...sent.counters.map((r) => [r.day, r.requests]));
+    return new Response(null, { status: 200 });
+  });
+  expect(days).toEqual([
+    ["2026-10-24", 1],
+    ["2026-10-25", 2],
+  ]);
+});
+
 test("concurrent flushes send each batch once and never lose a failed one", async () => {
   const c = new Counters();
   c.page(site, "home", now);

@@ -498,7 +498,7 @@ async fn prepaid_invoice_dispatch_and_partial_refund_with_credit_note(db: PgPool
     assert_eq!(o.payment.status.as_str(), "partially_refunded");
     assert_eq!(emails(&runtime, t, "order_refunded").await.len(), 2);
     // The dashboard nets refunds against the order's revenue (WP14 follow-up).
-    let today = Utc::now().date_naive();
+    let today = commerce::invoicing::prague::date(Utc::now());
     let d = run(&runtime, t, async |tx| {
         commerce::analytics::dashboard(
             tx,
@@ -1518,7 +1518,7 @@ async fn a_full_refund_of_a_short_transfer_returns_what_came_in(db: PgPool) {
     );
     let again = refund_all(&runtime, t, order).await;
     assert!(again.is_err(), "{again:?}");
-    let today = Utc::now().date_naive();
+    let today = commerce::invoicing::prague::date(Utc::now());
     let query = DashboardQuery {
         from: today,
         to: today,

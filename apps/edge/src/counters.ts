@@ -4,7 +4,7 @@ import type { Site } from "./sites.ts";
 
 /**
  * Cookieless page counters (spec A20): before (or without) analytics consent the platform only
- * learns how many requests each route template of a market got per UTC day. Nothing identifies
+ * learns how many requests each route template of a market got per day. Nothing identifies
  * a visitor: no IP, no cookie, no path or query beyond the template. Counts are kept in memory
  * and flushed to the API every few seconds in batches with an id; a batch that failed is resent
  * unchanged (same id), so the API never counts it twice.
@@ -50,7 +50,7 @@ const CHUNK = 2_000;
 /** Failed batches kept for resending; the oldest is dropped beyond this. */
 const MAX_PENDING = 20;
 
-const day = (now: Date) => now.toISOString().slice(0, 10);
+const day = new Intl.DateTimeFormat("sv", { timeZone: "Europe/Prague" });
 
 export class Counters {
   #pages = new Map<string, PageRow>();
@@ -59,7 +59,7 @@ export class Counters {
   dropped = 0;
 
   page(site: Site, template: Template, now = new Date()) {
-    const d = day(now);
+    const d = day.format(now);
     const key = `${site.tenant_id}|${site.market_id}|${d}|${template}`;
     const row = this.#pages.get(key);
     if (row) row.requests++;

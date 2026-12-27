@@ -3117,8 +3117,7 @@ export const sk: Dictionary = {
     noTrafficButOrders:
       "V tomto období sa nezapočítala žiadna otvorená stránka, aj keď prišli objednávky.",
     noVisitsBefore: "predtým žiadne návštevy",
-    periods:
-      "{{now}}, porovnané s obdobím {{before}}. Deň sa počíta od 1:00 stredoeurópskeho času, v lete od 2:00.",
+    periods: "{{now}}, porovnané s obdobím {{before}}.",
     parts: "Časti prehľadu",
     longerPeriod: "Skúsiť dlhšie obdobie",
     noOrdersBefore: "predtým žiadne objednávky",

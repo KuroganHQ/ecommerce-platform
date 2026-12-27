@@ -1,4 +1,4 @@
-use chrono::{DateTime, NaiveDate, NaiveTime, Utc};
+use chrono::{DateTime, NaiveDate, Utc};
 use platform::Error;
 use uuid::Uuid;
 
@@ -39,9 +39,8 @@ pub(crate) fn check_amounts(
 pub(crate) type Span = (Option<DateTime<Utc>>, Option<DateTime<Utc>>);
 
 pub(crate) fn days(first: Option<NaiveDate>, last: Option<NaiveDate>) -> Span {
-    let midnight = |day: NaiveDate| prague::from_local(day.and_time(NaiveTime::MIN));
     let after = last.and_then(|day| day.succ_opt());
-    (first.map(midnight), after.map(midnight))
+    (first.map(prague::midnight), after.map(prague::midnight))
 }
 
 pub(crate) fn names<T: Copy>(values: &[T], name: fn(T) -> &'static str) -> Vec<&'static str> {

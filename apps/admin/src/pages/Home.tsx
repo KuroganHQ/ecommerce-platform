@@ -25,6 +25,7 @@ import {
   type Measure,
   mainCurrency,
   presetRange,
+  SHOP_CLOCK,
   salesMeasures,
 } from "../lib/analytics.ts";
 import { api, type Schemas, tenantHeader, unwrap } from "../lib/api.ts";
@@ -41,6 +42,7 @@ const dateToday = () => {
     weekday: "long",
     day: "numeric",
     month: "long",
+    timeZone: SHOP_CLOCK,
   }).format(new Date());
   return text.charAt(0).toLocaleUpperCase(locale()) + text.slice(1);
 };
