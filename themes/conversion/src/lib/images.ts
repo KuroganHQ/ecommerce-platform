@@ -61,6 +61,12 @@ export const PROMO_LAST_SIZES =
 /** Home side-category card photos (the two next to the lead card): 6rem, 8rem from 48rem. */
 export const PROMO_SIDE_SIZES = "(min-width: 48rem) 8rem, 6rem";
 
+const SHELF_SIZES =
+  "(min-width: 80rem) 14.8rem, (min-width: 64rem) calc(20vw - 1.2rem), (min-width: 48rem) calc(25vw - 1.31rem), min(44vw, 13rem)";
+const SHELF_GRID_SIZES =
+  "(min-width: 80rem) 14.8rem, (min-width: 64rem) calc(20vw - 1.2rem), (min-width: 48rem) calc(33.3vw - 1.5rem), calc(50vw - 1.25rem)";
+const inBox = variants.card === "facts" || variants.card === "tag";
+
 /** Home best-seller rail: 68vw (max 18rem) cards on phones, 4 per view from 48rem. Costs ~150 ms
     of lab home LCP against 44vw (SHOP-92 moved the hard limit to 2 s for it). */
 export const CAROUSEL_SIZES = inVariant("home", {
@@ -68,10 +74,12 @@ export const CAROUSEL_SIZES = inVariant("home", {
     "(min-width: 80rem) 18.125rem, (min-width: 48rem) calc(25vw - 1.875rem), min(68vw, 18rem)",
   editorial:
     "(min-width: 96rem) 30.4rem, (min-width: 48rem) calc(33.3vw - 1.7rem), min(66vw, 20rem)",
-  shelves:
-    variants.card === "facts"
-      ? "8rem"
-      : "(min-width: 80rem) 13.6rem, (min-width: 64rem) calc(20vw - 2.325rem), (min-width: 48rem) calc(25vw - 2.44rem), min(44vw - 1.125rem, 11.875rem)",
+  shelves: {
+    facts: "8rem",
+    tag: "(min-width: 80rem) 13.6rem, (min-width: 64rem) calc(20vw - 2.325rem), (min-width: 48rem) calc(25vw - 2.44rem), min(44vw - 1.125rem, 11.875rem)",
+    price: SHELF_SIZES,
+    quiet: SHELF_SIZES,
+  }[variants.card],
   poster: "(min-width: 96rem) 22.25rem, (min-width: 48rem) calc(25vw - 1.75rem), min(72vw, 20rem)",
 });
 
@@ -81,8 +89,9 @@ export const SPOTLIGHT_SIZES = inVariant("home", {
     "(min-width: 80rem) 37.75rem, (min-width: 48rem) calc(50vw - 2.25rem), calc(100vw - 2rem)",
   editorial:
     "(min-width: 96rem) 61rem, (min-width: 48rem) calc(66.7vw - 2.9rem), calc(100vw - 1px)",
-  shelves:
-    "(min-width: 80rem) 13.6rem, (min-width: 64rem) calc(20vw - 2.2rem), (min-width: 48rem) calc(33vw - 2.2rem), calc(50vw - 2.3rem)",
+  shelves: inBox
+    ? "(min-width: 80rem) 13.6rem, (min-width: 64rem) calc(20vw - 2.2rem), (min-width: 48rem) calc(33vw - 2.2rem), calc(50vw - 2.3rem)"
+    : SHELF_GRID_SIZES,
   poster: "(min-width: 96rem) 45.5rem, (min-width: 48rem) calc(50vw - 2.5rem), calc(100vw - 2rem)",
 });
 
@@ -92,8 +101,9 @@ export const SPOTLIGHT_CARD_SIZES = inVariant("home", {
     "(min-width: 80rem) 18.125rem, (min-width: 48rem) calc(25vw - 1.875rem), calc(50vw - 1.375rem)",
   editorial:
     "(min-width: 96rem) 30.4rem, (min-width: 48rem) calc(33.3vw - 1.7rem), calc(50vw - 1px)",
-  shelves:
-    "(min-width: 80rem) 13.6rem, (min-width: 64rem) calc(20vw - 2.2rem), (min-width: 48rem) calc(33vw - 2.2rem), calc(50vw - 2.3rem)",
+  shelves: inBox
+    ? "(min-width: 80rem) 13.6rem, (min-width: 64rem) calc(20vw - 2.2rem), (min-width: 48rem) calc(33vw - 2.2rem), calc(50vw - 2.3rem)"
+    : SHELF_GRID_SIZES,
   poster:
     "(min-width: 96rem) 22.25rem, (min-width: 48rem) calc(25vw - 1.75rem), calc(50vw - 1.375rem)",
 });
@@ -126,16 +136,16 @@ export const firstPhotoSizes = (count: number) =>
  * Drops srcset candidates wider than `max` px: a card never renders wider than ~300 CSS px, so
  * 960 w files only bloat the HTML (every card repeats its srcsets).
  */
-export function capped(img: Image, max: number): Image {
-  const keep = (srcset: string) =>
-    srcset
+export function capped(img: Image, max: number, min = 1): Image {
+  const width = (candidate: string) => Number(/(\d+)w$/.exec(candidate)?.[1] ?? 0);
+  const keep = (srcset: string) => {
+    const fitting = srcset
       .split(",")
       .map((c) => c.trim())
-      .filter((c) => {
-        const w = Number(/(\d+)w$/.exec(c)?.[1] ?? 0);
-        return w > 0 && w <= max;
-      })
-      .join(", ");
+      .filter((c) => width(c) <= max);
+    const least = Math.min(min, Math.max(...fitting.map(width)));
+    return fitting.filter((c) => width(c) >= least).join(", ");
+  };
   return {
     ...img,
     srcset: keep(img.srcset),
@@ -145,7 +155,7 @@ export function capped(img: Image, max: number): Image {
 }
 
 /** A product-card photo (a grid's LCP preload must use this same image). */
-export const cardImage = (img: Image) => capped(img, 720);
+export const cardImage = (img: Image) => capped(img, 720, variants.card === "facts" ? 160 : 320);
 
 /** Category and search grids beside the filter sidebar: 2 columns, 3 from 64rem. */
 export const LISTING_SIZES = inVariant("listing", {

@@ -311,7 +311,7 @@ async fn the_same_work_costs_fewer_tokens_than_before(db: PgPool) {
         edits: vec![
             replace(
                 PRODUCT,
-                "class=\"text-3xl md:text-[2.5rem]\"",
+                "class=\"text-3xl normal-case md:text-[2.5rem]\"",
                 "class=\"text-4xl md:text-[3rem]\"",
             ),
             check_file(

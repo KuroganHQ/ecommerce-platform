@@ -270,6 +270,21 @@ describe.each(presets)("preset $key", (preset) => {
     expect(html).toContain('<section id="row"');
   });
 
+  test("small cards of the home page swipe through their photos in Drevo, not in Štart", async () => {
+    const home = pages["/pages/home"] as { sections: { id: string }[] };
+    const photos = [image("a"), image("b")];
+    const grid = {
+      ...home.sections.find((s) => s.id === "grid"),
+      products: ["Stůl", "Lampa", "Police"].map((name) => card(name, { images: photos })),
+    };
+    pages["/pages/home"] = { ...home, sections: [home.sections[0], grid] };
+    const html = await main(await import("../src/pages/index.astro"));
+    pages["/pages/home"] = home;
+    const small = html.slice(html.indexOf("Lampa"));
+    if (preset.key === "drevo") expect(small).toContain("card-rail");
+    if (preset.key === "start") expect(small).not.toContain("card-rail");
+  });
+
   test("the focus ring on a coloured first section stands out from it", async () => {
     const html = await main(await import("../src/pages/index.astro"));
     const [, ground, ring] =

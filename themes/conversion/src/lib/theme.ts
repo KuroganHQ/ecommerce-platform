@@ -10,6 +10,8 @@ export interface Variants {
 
 export const variants = active.variants as Variants;
 
+export const pricesAreWide = "price-advance" in active.style;
+
 const HEADER_ON_PHONES = { bar: undefined, centered: "65px", search: "60px" }[variants.header];
 
 export const style =

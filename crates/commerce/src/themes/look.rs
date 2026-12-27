@@ -108,7 +108,19 @@ const ONLY_IN: &[(&[&str], Pairs)] = &[
             (WCAG_TEXT, "sale", &["sale-wash"]),
         ],
     ),
-    (&["rosa", "trh"], &[(WCAG_TEXT, "sale", &["muted"])]),
+    (
+        &["skolka"],
+        &[
+            (WCAG_TEXT, "foreground", &["sale-wash"]),
+            (WCAG_TEXT, "muted-foreground", &["sale-wash"]),
+            (WCAG_TEXT, "identity-ink", &["sale-wash", "guarantee-wash"]),
+            (WCAG_TEXT, "sale", &["card"]),
+        ],
+    ),
+    (
+        &["rosa", "trh", "skolka"],
+        &[(WCAG_TEXT, "sale", &["muted"])],
+    ),
 ];
 
 /// Two colours that meet on a page.
@@ -756,12 +768,14 @@ mod tests {
         for preset in presets {
             let key = preset["key"].as_str();
             assert_eq!(unreadable(&preset["tokens"], key), [], "{key:?}");
-            let on_a_sale_tint = pairs(key).any(|pair| pair.on == "sale-wash");
-            assert_eq!(
-                on_a_sale_tint,
-                preset["variants"]["card"] == "tag",
-                "{key:?}"
-            );
+            let on = |ground: &str, text: &str| {
+                pairs(key).any(|pair| (pair.text, pair.on) == (text, ground))
+            };
+            let tiles = preset["style"]["tile-1"].is_string();
+            let label = preset["variants"]["card"] == "tag";
+            assert_eq!(on("sale-wash", "foreground"), label || tiles, "{key:?}");
+            assert_eq!(on("sale-wash", "identity-ink"), tiles, "{key:?}");
+            assert_eq!(on("guarantee-wash", "identity-ink"), tiles, "{key:?}");
         }
         let file = include_bytes!("../../../../themes/conversion/theme.tokens.json");
         let tokens = archive::parse_tokens(file).unwrap();
