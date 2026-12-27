@@ -122,16 +122,17 @@ export default function BuyBox(props: Props) {
     </button>
   );
 
+  const price = () => variant()?.price.formatted ?? first?.price.formatted ?? "";
   const Price = () => (
-    <p class="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+    <p
+      class="@container flex flex-wrap items-baseline gap-x-3 gap-y-1 text-[2rem] md:text-4xl"
+      style={{ "--chars": price().length }}
+    >
       <Show when={reduced()}>
         <span class="sr-only">{l("price.current")}:</span>
       </Show>
-      <span
-        class="price text-[2rem] leading-none md:text-4xl"
-        classList={{ "text-sale": Boolean(reduced()) }}
-      >
-        {variant()?.price.formatted ?? first?.price.formatted}
+      <span class="price price-fit leading-none" classList={{ "text-sale": Boolean(reduced()) }}>
+        {price()}
       </span>
       <Show when={reduced()}>
         {(v) => (
@@ -264,10 +265,11 @@ export default function BuyBox(props: Props) {
         inert={barVisible() ? undefined : true}
       >
         {/* Price and choice only: a struck reference here would need its Omnibus line too. */}
-        <div class="min-w-0 flex-1 leading-tight">
-          <p class="price text-[min(1.25rem,5.6vw)] leading-7">
-            {variant()?.price.formatted ?? first?.price.formatted}
-          </p>
+        <div
+          class="@container min-w-0 flex-1 text-xl leading-tight"
+          style={{ "--chars": price().length }}
+        >
+          <p class="price price-fit leading-7">{price()}</p>
           <p class="truncate text-[13px] text-muted-foreground">
             {[
               props.options.map(valueName).filter(Boolean).join(" / "),

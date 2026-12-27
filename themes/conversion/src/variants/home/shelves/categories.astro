@@ -22,8 +22,8 @@ const List = large ? "div" : "nav";
       <List aria-label={large ? undefined : t("home.categories")}>
         <ul class:list={["grid gap-2 md:gap-3", large ? ["min-[23rem]:grid-cols-2", tiles.length > 2 && "lg:grid-cols-3"] : "max-md:-mx-4 max-md:grid-flow-col max-md:auto-cols-max max-md:overflow-x-auto max-md:px-4 max-md:[scrollbar-width:none] md:grid-cols-4 lg:grid-cols-6"]}>
           {tiles.map((c, i) => (
-            <li class:list={["flex", large && "min-[23rem]:max-lg:last:odd:col-span-2"]}>
-              <a href={c.href} class="group flex w-full items-center gap-3 rounded-lg border border-border bg-card p-2 hover:border-input">
+            <li class:list={["flex nth-[3n+1]:[--tile:var(--tile-1)] nth-[3n+2]:[--tile:var(--tile-2)] nth-[3n]:[--tile:var(--tile-3)]", large && "min-[23rem]:max-lg:last:odd:col-span-2"]}>
+              <a href={c.href} class="group flex w-full items-center gap-3 rounded-lg border border-border bg-[var(--tile,var(--color-card))] p-2 hover:border-input">
                 {c.image && <img {...imageAttrs(c.image, { sizes: large ? PROMO_SIZES : TILE_SIZES, width: 96, priority: large && holdsLargestImage && i === 0 })} class:list={["shrink-0 rounded-[var(--tile-radius,var(--radius-md))] bg-muted object-cover", large ? "size-14 md:size-20" : "size-10 md:size-12"]} />}
                 <span class="grid min-w-0 flex-1 gap-0.5">
                   <span class:list={["font-bold leading-tight group-hover:underline", large ? "text-lg md:text-2xl" : "text-base max-md:pr-1"]}>{c.label}</span>

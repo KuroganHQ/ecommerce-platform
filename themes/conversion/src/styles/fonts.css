@@ -106,3 +106,35 @@
   descent-override: 31.8%;
   line-gap-override: 0%;
 }
+
+@font-face {
+  font-family: Archivo;
+  src: url("../fonts/archivo-latin-ext.woff2") format("woff2");
+  font-weight: 800;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Archivo Fallback";
+  src: local("Arial Bold"), local("Arial-BoldMT");
+  font-weight: 800;
+  size-adjust: 128.4%;
+  ascent-override: 68.4%;
+  descent-override: 16.4%;
+  line-gap-override: 0%;
+}
+
+@font-face {
+  font-family: Nunito;
+  src: url("../fonts/nunito-latin-ext.woff2") format("woff2");
+  font-weight: 800;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Nunito Fallback";
+  src: local("Arial Bold"), local("Arial-BoldMT");
+  font-weight: 800;
+  size-adjust: 98.8%;
+  ascent-override: 102.3%;
+  descent-override: 35.7%;
+  line-gap-override: 0%;
+}

@@ -34,6 +34,8 @@ Seen for the trades of the later themes (SHOP-268), same day:
 | Blush ground, one round frame, little text around the product | [Glossier](https://mobbin.com/sites/sections/a53f80e9-e6b1-407d-b7b9-ecf565f96e30), [Hims, skin care](https://mobbin.com/screens/502a37d5-2047-439a-893b-60190dde51e4) | Rosa |
 | Price first, name after it, five to seven goods in a row, round category pictures | [DoorDash, produce](https://mobbin.com/screens/aac80df9-0dfc-436c-bfe9-4d7724e2ac6b), [Instacart](https://mobbin.com/screens/4e273b8c-f9ef-4dd1-bd6d-61ba55e0d09a), [HelloFresh](https://mobbin.com/screens/e5ce638d-02ba-47b2-aa39-48fae01a6c0c) | card `tag`, Trh |
 | The room fills the screen, a small label with the link lies on it | [Urban Outfitters, home](https://mobbin.com/screens/d7c15651-4f21-49e1-bbf5-26aa046140a4), [Waka Waka, chairs](https://mobbin.com/sites/sections/44dd154c-2490-4622-9940-fcbccf9d2cd4) | home `poster`, Drevo |
+| One campaign photo fills the screen, the words stand on solid labels at its lower left | [adidas, home](https://mobbin.com/screens/4e1e3859-915e-4f14-818b-9acdbcd40adc), [Nike, home](https://mobbin.com/screens/079db756-39dc-4b61-96e8-b794b80ce47b), [lululemon, home](https://mobbin.com/screens/984e580f-04df-49ce-81b3-4856c0796842) | home `poster`, Štart |
+| Children's goods on tiles of several bright colours, a coloured banner with a big photo | [Blinkit, kids](https://mobbin.com/screens/6d6daf65-f660-45ee-9784-24a23cbc9d11), [Selfridges, kids](https://mobbin.com/screens/de3a680b-e8ee-41ce-8a2c-22e3ea151980), [Target, toys](https://mobbin.com/screens/c91836ae-d55e-43ca-9bda-56164779482c) | Škôlka |
 
 Not taken: countdowns, "bought recently", sponsored rows, and anything that needs a fact the shop did not
 give. No name, logo, photo or text of these shops is used.
@@ -96,7 +98,7 @@ and the two files in `src/theme/`, which it cannot write.
 
 ## 3. The ten presets
 
-The first six rows exist. The others are the plan; each is a combination of the same variants. No two
+The first eight rows exist. The others are the plan; each is a combination of the same variants. No two
 rows have the same five variants (tested). What sets themes with a shared variant apart is in `style`: the
 shape of the photos, the side the text stands on, the weight of the headings.
 
@@ -107,10 +109,10 @@ shape of the photos, the side the text stands on, the weight of the headings.
 | Dielňa | tools, electronics, parts | search | facts | rail | shelves | dense | light grey, petrol, signal yellow button; 4 px | Sofia Sans Semi Condensed |
 | Rosa | cosmetics, health | centered | quiet | strip | panels | sidebar | blush, plum, raspberry button; very round | Fraunces at its softest, text in the system font |
 | Trh | food, drinks | search | **tag** | strip | shelves | sidebar | warm white, leaf green; round | Bricolage Grotesque |
-| Volt | electronics, gaming | search | facts | rail | panels | dense | dark ground, ice blue button; 8 px | Sora |
 | Drevo | furniture, home | centered | quiet | stack | **poster** | wide | birch, walnut; 2 px | Hanken Grotesk |
-| Štart | sport, outdoor | bar | price | stack | editorial | wide | white, black, flame; square | Archivo, wide |
-| Škôlka | children, toys | bar | price | strip | shelves | sidebar | sky, sun yellow; very round | Baloo 2 |
+| Štart | sport, outdoor | bar | price | stack | **poster** | wide | white, black, flame button; square | Archivo, its widest cut; text in the system font |
+| Škôlka | children, toys | bar | price | strip | shelves | sidebar | sky, sun yellow; very round | Nunito, extra bold; text in the system font |
+| Volt | electronics, gaming | search | facts | rail | panels | dense | dark ground, ice blue button; 8 px | Sora |
 | Klenot | jewellery, gifts | centered | quiet | rail | editorial | wide | pine, champagne; square | Cormorant Garamond |
 
 Volt and Klenot in the gallery draft are dark. The theme can be: text on dark chrome uses `card`, which a
@@ -179,6 +181,22 @@ with their name on them, in a picture with text the text overlaps the photo. Tex
 without a ground, so it reads on any picture. Photos of products are landscape (6:5), as furniture is.
 Headings are of medium weight. The buy button is a warmer brown than the walnut chrome.
 
+### Štart: one photo, one loud word
+
+For sport, outdoor and gear. The plan had `editorial`, which would read as Ateliér in capitals. Sport shops
+lead with a campaign photo and set the words on it, so Štart shares the home sections `poster` with Drevo.
+The label is what differs: here each line of the title has its own white strip, in wide capitals, and the
+button is flame with black text. Headings carry a thick black rule, the trust line is black, corners are
+square. Names of products keep the letters the shop typed: capitals would change units such as `kg` and `mAh`.
+
+### Škôlka: big shapes and several colours
+
+For toys, children's clothes and baby gear. The combination of the plan. It has the home sections of Dielňa
+and Trh and looks like neither: a sun yellow banner with the photo in a round frame, categories on tiles that
+take turns in pink, green and yellow, goods on white cards on a sky ground. The plan named Baloo 2, which
+draws `ľ` and `ť` with a loose apostrophe. Nunito has the right letters. An age or a size on the card would
+help here, but a card has no such data today; both are in the filters when the shop has them as parameters.
+
 ## 4. Adding a preset
 
 1. A new entry in `src/theme/presets.json`: texts in cs, sk and en, five variants, `style`, tokens.
@@ -200,7 +218,8 @@ Headings are of medium weight. The buy button is a warmer brown than the walnut 
 - Chrome fetches lazy photos down to about 3000 px below the screen, and each one costs up to 150 ms. A
   compact layout brings more of them close: Dielňa began at 2103 ms with five and now has four.
 - Markup counts too. The swipe photos of a card are in the page five times over: with them in its rows and
-  grid Trh took 1952 to 2102 ms, without them 1803. A card in a row that itself swipes never has them.
+  grid Trh took 1952 to 2102 ms, without them 1803. Štart and Škôlka went from 2103 to 1803 the same way: a
+  page over about 30.5 kB (gzip) needs one more round trip. The homes `shelves` and `poster` leave them out of their small cards.
 - Rosa took 1803 to 2103 ms with the kerning table of its font and 1802 without it (1 kB less).
 - `content-visibility: auto` on the photos of a text with a picture brought every theme to 1353 ms, but a
   photo then loads only when its box is already on the screen. A visitor on a slow phone would scroll into
@@ -214,6 +233,8 @@ Headings are of medium weight. The buy button is a warmer brown than the walnut 
 | Rosa | 1802 ms |
 | Trh | 1803 ms (1353 to 1877 over 5 runs) |
 | Drevo | 1802 ms (1503 to 1806 over 5 runs) |
+| Štart | 1803 ms |
+| Škôlka | 1802 ms |
 
 No API, admin, database or checkout change. `theme-kit lint` refuses a preset without its variant, picture
 or text; a Rust test checks the contrast of every entry; `theme-kit preset <dir> <key>` chooses one for a

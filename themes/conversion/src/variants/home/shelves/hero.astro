@@ -20,7 +20,7 @@ const { title, subtitle, cta, image } = section;
     {
       image && (
         <div class="relative max-h-48 min-h-32 md:max-h-none">
-          <img {...imageAttrs(image, { sizes: HERO_SIZES, width: 480, priority: true })} class="absolute inset-0 size-full object-cover" />
+          <img {...imageAttrs(image, { sizes: HERO_SIZES, width: 480, priority: true })} class="absolute inset-[min(var(--hero-photo-inset,0px),2vw)] size-[calc(100%-2*min(var(--hero-photo-inset,0px),2vw))] rounded-[var(--hero-photo-radius,0)] object-cover" />
         </div>
       )
     }

@@ -16,12 +16,12 @@ const { title, subtitle, cta, image } = section;
     )
   }
   <div class:list={["relative mx-auto w-full max-w-[96rem] px-4 md:px-8", image && "-mt-14 md:mt-0 md:py-8"]}>
-    <div class="grid max-w-xl justify-items-start gap-4 rounded-lg bg-card p-6 md:p-9">
-      <h1 class="text-[2.25rem] md:text-[3.25rem]">{title}</h1>
-      <p class="max-w-md text-[1.0625rem] leading-relaxed text-muted-foreground">{subtitle}</p>
+    <div class="plate grid justify-items-start gap-4 rounded-lg">
+      <div class="plate-title"><h1 class="plate-line">{title}</h1></div>
+      <div class="max-w-md text-[1.0625rem] leading-relaxed text-muted-foreground"><p class="plate-line">{subtitle}</p></div>
       <div class="mt-1 flex flex-wrap items-center gap-x-6 gap-y-1">
-        <a href={cta.href} class="btn btn-primary h-13 px-7 text-base">{cta.label}</a>
-        {firstRow && <a href={`#${firstRow.id}`} class="inline-flex min-h-11 items-center font-semibold underline underline-offset-8 hover:decoration-2">{firstRow.title}</a>}
+        <a href={cta.href} class="btn btn-accent focus-on-photo h-13 px-7 text-base">{cta.label}</a>
+        {firstRow && <a href={`#${firstRow.id}`} class="focus-on-photo inline-flex min-h-11 items-center font-semibold underline underline-offset-8 hover:decoration-2 plate-link">{firstRow.title}</a>}
       </div>
     </div>
   </div>
