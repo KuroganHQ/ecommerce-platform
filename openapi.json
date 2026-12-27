@@ -55306,7 +55306,7 @@
           },
           "late": {
             "type": "boolean",
-            "description": "Declared after the 14-day period (the merchant decides)."
+            "description": "Declared after the 14-day period and the days that a weekend or public holidays can add to\nit (the merchant decides)."
           },
           "lines": {
             "type": "array",
@@ -55455,6 +55455,7 @@
         "required": [
           "order_number",
           "placed_at",
+          "past_deadline",
           "eligible",
           "needs_iban",
           "lines",
@@ -55467,7 +55468,7 @@
               "null"
             ],
             "format": "date-time",
-            "description": "delivered + 14 days (the statutory period; later declarations are still recorded)."
+            "description": "The last moment of the 14th day after the day of delivery, in Czech/Slovak time (later\ndeclarations are still recorded)."
           },
           "delivered_at": {
             "type": [
@@ -55492,6 +55493,10 @@
           },
           "order_number": {
             "type": "string"
+          },
+          "past_deadline": {
+            "type": "boolean",
+            "description": "The 14-day period is over. The declaration can still be sent for the shop to review."
           },
           "placed_at": {
             "type": "string",

@@ -97,6 +97,11 @@ test("guest withdrawal: emailed link, explicit confirmation, receipt, restock an
   } finally {
     release();
   }
+  const lastDay = sql(
+    `SELECT to_char((max(s.delivered_at) AT TIME ZONE 'Europe/Prague')::date + 14, 'FMDD. FMMM. YYYY')
+     FROM shipments s JOIN orders o ON o.id = s.order_id WHERE o.number = ${Number(o.number)}`,
+  );
+  await expect(guest.getByText(`Lhůta pro odstoupení: ${lastDay} 23:59`)).toBeVisible();
   await guest.getByRole("checkbox", { name: /Henley/ }).check();
   await expectAccessible(guest, "withdrawal form");
   await guest.getByRole("button", { name: "Pokračovat" }).click();

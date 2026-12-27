@@ -25,6 +25,7 @@ use uuid::Uuid;
 use crate::ai::review_summary::{self, ReviewSummary};
 use crate::audit;
 use crate::capability;
+use crate::invoicing::prague;
 use crate::link_access::{self, Scope};
 use crate::list_filter::{check_text, check_values, days, names, page, page_size};
 use crate::marketing::subscribers::like_pattern;
@@ -917,7 +918,7 @@ pub async fn for_product(
             body: r.body,
             verified: r.verified,
             locale: r.locale,
-            published_on: r.published_at.date_naive(),
+            published_on: prague::date(r.published_at),
             reply: r.reply,
         })
         .collect()

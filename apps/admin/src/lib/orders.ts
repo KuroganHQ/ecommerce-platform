@@ -1,5 +1,6 @@
 import type { Tone } from "@platform/ui";
 import type { TextKey } from "../i18n/index.ts";
+import { shopDay } from "./analytics.ts";
 import { ApiError, type Schemas } from "./api.ts";
 import type { Refusal } from "./order-items.ts";
 
@@ -150,8 +151,7 @@ export function withdrawalSteps(
 }
 
 export function daysLeft(iso: string, now = new Date()): number {
-  const day = (d: Date) => Date.UTC(d.getFullYear(), d.getMonth(), d.getDate());
-  return (day(new Date(iso)) - day(now)) / 86_400_000;
+  return (Date.parse(shopDay(iso)) - Date.parse(shopDay(now))) / 86_400_000;
 }
 
 export const daysLate = (iso: string, now = new Date()) => Math.max(0, -daysLeft(iso, now));

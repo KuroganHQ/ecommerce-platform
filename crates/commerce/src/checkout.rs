@@ -45,6 +45,7 @@ use crate::content::{self, LegalType, PageKind};
 use crate::customers::{self, AddressInput};
 use crate::idempotency;
 use crate::inventory::{self, MovementRef};
+use crate::invoicing::prague;
 use crate::markets::invalid;
 use crate::money::MoneyView;
 use crate::notifications::{self, Brand, Email, Template};
@@ -1620,10 +1621,13 @@ pub(crate) fn order_vars(o: &OrderView, url: String) -> Value {
 }
 
 pub(crate) fn due(o: &OrderView) -> Option<String> {
-    o.payment.expires_at.map(|d| match o.locale.as_str() {
-        "en" => d.format("%Y-%m-%d").to_string(),
-        _ => d.format("%-d. %-m. %Y").to_string(),
-    })
+    o.payment
+        .expires_at
+        .map(prague::date)
+        .map(|d| match o.locale.as_str() {
+            "en" => d.format("%Y-%m-%d").to_string(),
+            _ => d.format("%-d. %-m. %Y").to_string(),
+        })
 }
 
 /// Bank-transfer instructions for `bank_transfer.mjml` (null for other methods).

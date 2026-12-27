@@ -2,7 +2,7 @@
 //! A15, A16, A20): the placement transaction, idempotency, the four races, timeouts, late
 //! payments, guest linking and tenant isolation.
 
-use chrono::Utc;
+use chrono::{DateTime, Utc};
 use commerce::cart::{self, CartRef, NewLine};
 use commerce::checkout::{
     self, AddressesInput, CheckoutAddress, ContactInput, Details, PaymentInput, PlaceOrderInput,
@@ -1623,4 +1623,48 @@ async fn an_order_keeps_its_language_after_the_market_drops_it(db: PgPool) {
     .unwrap();
     assert_eq!(locale, "en");
     assert!(subject.starts_with("Order"), "{subject}");
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_new_vat_rate_applies_from_midnight_in_the_time_of_the_shop(db: PgPool) {
+    let runtime = testkit::runtime_pool(&db, 2).await;
+    let shop = testkit::storefront::shop(&runtime, "vat-midnight").await;
+    testkit::storefront::sold_since_2025(&runtime, &shop).await;
+    sqlx::query(
+        "INSERT INTO platform.tax_categories (country, code, rate, valid_from) VALUES
+             ('CZ', 'standard', 22, '2026-01-15'), ('CZ', 'standard', 23, '2026-03-29'),
+             ('CZ', 'standard', 24, '2026-03-30'), ('CZ', 'standard', 25, '2026-07-01'),
+             ('CZ', 'standard', 26, '2026-10-25'), ('CZ', 'standard', 27, '2026-10-26')",
+    )
+    .execute(&db)
+    .await
+    .unwrap();
+    let mut tx = tenant_tx(&runtime, shop.tenant).await.unwrap();
+    let mut ctx = ctx(&mut tx, shop.cz).await;
+    let (_, token) = cart::create(&mut tx, &ctx).await.unwrap();
+    let c = cart::find(&mut tx, &ctx, &token).await.unwrap();
+    let line = NewLine {
+        variant_id: shop.variants[0],
+        quantity: 1,
+    };
+    cart::add_line(&mut tx, &ctx, &c, &line).await.unwrap();
+    for (now, rate, case) in [
+        ("2026-01-14T22:30:00Z", "21", "winter 23:30"),
+        ("2026-01-14T23:30:00Z", "22", "winter 00:30"),
+        ("2026-03-28T22:30:00Z", "22", "28 March 23:30"),
+        ("2026-03-28T23:30:00Z", "23", "29 March 00:30"),
+        ("2026-03-29T21:30:00Z", "23", "29 March 23:30"),
+        ("2026-03-29T22:30:00Z", "24", "30 March 00:30"),
+        ("2026-06-30T21:30:00Z", "24", "summer 23:30"),
+        ("2026-06-30T22:30:00Z", "25", "summer 00:30"),
+        ("2026-10-24T21:30:00Z", "25", "24 October 23:30"),
+        ("2026-10-24T22:30:00Z", "26", "25 October 00:30"),
+        ("2026-10-25T22:30:00Z", "26", "25 October 23:30"),
+        ("2026-10-25T23:30:00Z", "27", "26 October 00:30"),
+    ] {
+        ctx.now = now.parse::<DateTime<Utc>>().unwrap();
+        let view = cart::view(&mut tx, &ctx, &c).await.unwrap();
+        let rates: Vec<&str> = view.vat.iter().map(|v| v.rate.as_str()).collect();
+        assert_eq!(rates, [rate], "{case}");
+    }
 }

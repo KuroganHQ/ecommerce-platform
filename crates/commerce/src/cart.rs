@@ -7,7 +7,7 @@
 
 use std::collections::{BTreeMap, HashMap};
 
-use chrono::{Duration, Utc};
+use chrono::{Duration, NaiveDate, Utc};
 use platform::Error;
 use platform::db::TenantTx;
 use serde::{Deserialize, Serialize};
@@ -15,6 +15,7 @@ use utoipa::ToSchema;
 use uuid::Uuid;
 
 use crate::catalog::tax as tax_categories;
+use crate::invoicing::prague;
 use crate::markets::invalid;
 use crate::money::{Currency, MoneyView};
 use crate::pricing::cart::{CartInput, LineInput, PricedCart};
@@ -548,9 +549,9 @@ async fn rates(
     tx: &mut TenantTx,
     product_ids: &[Uuid],
     ship_to: &str,
+    today: NaiveDate,
 ) -> Result<(bool, HashMap<Uuid, TaxRate>, TaxRate), Error> {
     let profile = tax::require(tx).await?;
-    let today = Utc::now().date_naive();
     let Some(country) = tax::liable_country(&profile, ship_to)?.map(str::to_owned) else {
         return Ok((false, HashMap::new(), TaxRate::ZERO));
     };
@@ -654,7 +655,7 @@ async fn price(tx: &mut TenantTx, ctx: &Context, cart_id: Uuid) -> Result<Priced
     let (vat_payer, product_rates, fallback_rate) = if product_ids.is_empty() {
         (false, HashMap::new(), TaxRate::ZERO)
     } else {
-        rates(tx, &product_ids, &ship_to).await?
+        rates(tx, &product_ids, &ship_to, prague::date(ctx.now)).await?
     };
 
     struct Line {

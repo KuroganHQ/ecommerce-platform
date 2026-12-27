@@ -13,6 +13,7 @@ import { A, useNavigate } from "@solidjs/router";
 import { createMutation } from "@tanstack/solid-query";
 import { createEffect, createSignal, For, Match, Show, Switch } from "solid-js";
 import { formatDate, formatDateTime, plural, t } from "../../i18n/index.ts";
+import { shopDay } from "../../lib/analytics.ts";
 import { api, type Schemas, tenantHeader, unwrap } from "../../lib/api.ts";
 import { useMembership } from "../../lib/me.ts";
 import {
@@ -296,7 +297,7 @@ function Details(props: { withdrawal: Withdrawal }) {
           )}
         </Show>
         <dt>{t("fulfillment.refundDue")}</dt>
-        <dd>{formatDateTime(props.withdrawal.refund_due_at)}</dd>
+        <dd>{formatDate(`${shopDay(props.withdrawal.refund_due_at)}T12:00`)}</dd>
         <Show when={props.withdrawal.iban}>
           <dt>{t("fulfillment.iban")}</dt>
           <dd class="figures">{props.withdrawal.iban}</dd>

@@ -1,5 +1,4 @@
 import type { Tone } from "@platform/ui";
-import { daysLeft } from "./orders.ts";
 
 interface Facts {
   starts_at?: string | null;
@@ -30,13 +29,15 @@ type DiscountWhen =
 
 const COUNTDOWN_DAYS = 14;
 
+const calendarDay = (d: Date) => Date.UTC(d.getFullYear(), d.getMonth(), d.getDate());
+
 export function discountWhen(d: Facts, now = new Date()): DiscountWhen | undefined {
   const state = discountState(d, now);
   if (state === "used_up") return undefined;
   if (state === "scheduled" && d.starts_at) return { key: "startsOn", date: d.starts_at };
   if (!d.ends_at) return { key: "noEnd" };
   if (state === "ended") return { key: "endedOn", date: d.ends_at };
-  const days = daysLeft(d.ends_at, now);
+  const days = (calendarDay(new Date(d.ends_at)) - calendarDay(now)) / 86_400_000;
   if (days < 1) return { key: "endsToday" };
   return days <= COUNTDOWN_DAYS ? { key: "endsIn", days } : { key: "endsOn", date: d.ends_at };
 }

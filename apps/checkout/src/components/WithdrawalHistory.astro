@@ -1,6 +1,7 @@
 ---
 import { t } from "@platform/storefront-sdk/format";
 import type { WithdrawalReceipt } from "@platform/storefront-sdk/types";
+import { dayAndTime } from "../lib/day";
 
 interface Props {
   receipts: WithdrawalReceipt[];
@@ -8,8 +9,7 @@ interface Props {
   locale: string;
 }
 const { receipts, m, locale } = Astro.props;
-const date = (v: string) =>
-  new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" }).format(new Date(v));
+const date = (v: string) => dayAndTime(locale, v);
 ---
 {receipts.length > 0 && <section aria-labelledby="withdrawal-history" class="grid gap-3">
   <h2 id="withdrawal-history" class="font-display text-lg font-bold">{t(m, "withdraw.history")}</h2>

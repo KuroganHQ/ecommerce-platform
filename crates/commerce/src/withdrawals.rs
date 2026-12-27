@@ -7,16 +7,16 @@
 //! stored (immutable) and emailed. Signed-in customers use the same form from their account.
 //!
 //! Tracked per withdrawal: `delivered_at`, `declared_at`, `goods_received_at` /
-//! `return_proof_at`, `refund_due_at` = declared + 14 days. The merchant confirms the goods
-//! (restock, A13) or a proof of dispatch, then refunds through the original payment method
-//! (bank refunds to the IBAN from the form); the standard outbound shipping (and the payment
-//! fee) is refunded once everything is withdrawn.
+//! `return_proof_at`, `refund_due_at` = the end of the 14th day after `declared_at`. The
+//! merchant confirms the goods (restock, A13) or a proof of dispatch, then refunds through the
+//! original payment method (bank refunds to the IBAN from the form); the standard outbound
+//! shipping (and the payment fee) is refunded once everything is withdrawn.
 
 pub mod export;
 
 use std::collections::HashMap;
 
-use chrono::{DateTime, Duration, NaiveDate, Utc};
+use chrono::{DateTime, Days, Duration, NaiveDate, Utc};
 use platform::Error;
 use platform::db::TenantTx;
 use platform::mail::Stream;
@@ -28,6 +28,7 @@ use uuid::Uuid;
 use crate::capability;
 use crate::inventory::{self, MovementRef};
 use crate::invoicing::document::RefundLine;
+use crate::invoicing::prague;
 use crate::link_access::{self, Scope};
 use crate::list_filter::{Span, check_values, days, page, page_size};
 use crate::markets::invalid;
@@ -45,7 +46,12 @@ use crate::refunds::{self, RefundInput, RefundOutcome};
 use crate::storefront::{self, Context, PlatformLink, PublicUrls};
 
 /// The statutory withdrawal period and the refund deadline (days).
-pub const PERIOD_DAYS: i64 = 14;
+pub const PERIOD_DAYS: u64 = 14;
+/// A period that ends on a weekend or a public holiday ends with the next working day (Regulation
+/// 1182/71 art. 3(4), Czech Civil Code § 607). The platform has no holiday calendar, so it calls a
+/// withdrawal late only after the longest such run in Czechia and Slovakia: a Wednesday 24 December
+/// moves to Monday 29 December.
+const END_MOVES_AT_MOST_DAYS: u64 = 5;
 /// Validity of the emailed confirmation link.
 pub const LINK_HOURS: i64 = 24;
 /// At most this many links per order and hour (the form is public).
@@ -70,8 +76,11 @@ pub struct WithdrawalForm {
     pub order_number: String,
     pub placed_at: DateTime<Utc>,
     pub delivered_at: Option<DateTime<Utc>>,
-    /// delivered + 14 days (the statutory period; later declarations are still recorded).
+    /// The last moment of the 14th day after the day of delivery, in Czech/Slovak time (later
+    /// declarations are still recorded).
     pub deadline: Option<DateTime<Utc>>,
+    /// The 14-day period is over. The declaration can still be sent for the shop to review.
+    pub past_deadline: bool,
     /// The order has left the warehouse (before that it is cancelled, not withdrawn).
     pub eligible: bool,
     /// Bank transfer and cash on delivery are refunded to a bank account: the form asks for it.
@@ -122,6 +131,17 @@ async fn delivered_at(tx: &mut TenantTx, order_id: Uuid) -> Result<Option<DateTi
     .await?)
 }
 
+/// The last moment of the 14th day after the day of `event`. The day of the event does not count
+/// (Regulation 1182/71 art. 3(1), Czech Civil Code § 605).
+fn period_end(event: DateTime<Utc>) -> DateTime<Utc> {
+    prague::midnight(prague::date(event) + Days::new(PERIOD_DAYS + 1)) - Duration::milliseconds(1)
+}
+
+fn is_late(delivered: DateTime<Utc>, declared: DateTime<Utc>) -> bool {
+    prague::date(declared)
+        > prague::date(delivered) + Days::new(PERIOD_DAYS + END_MOVES_AT_MOST_DAYS)
+}
+
 async fn receipts(tx: &mut TenantTx, order_id: Uuid) -> Result<Vec<WithdrawalReceipt>, Error> {
     Ok(sqlx::query_as!(
         WithdrawalReceipt,
@@ -167,7 +187,8 @@ pub async fn form(tx: &mut TenantTx, order_id: Uuid) -> Result<WithdrawalForm, E
         order_number: o.number.to_string(),
         placed_at: o.placed_at,
         delivered_at: delivered,
-        deadline: delivered.map(|d| d + Duration::days(PERIOD_DAYS)),
+        deadline: delivered.map(period_end),
+        past_deadline: delivered.is_some_and(|d| Utc::now() > period_end(d)),
         eligible: matches!(o.status.as_str(), "shipped" | "delivered"),
         needs_iban: MethodKind::parse(&o.payment_method)?.needs_iban(),
         lines,
@@ -316,7 +337,7 @@ async fn consume_link(tx: &mut TenantTx, link: &[u8]) -> Result<Uuid, Error> {
 }
 
 fn fmt_time(t: DateTime<Utc>, locale: Locale) -> String {
-    let local = crate::invoicing::prague::local(t);
+    let local = prague::local(t);
     match locale {
         Locale::En => local.format("%-d %b %Y %H:%M").to_string(),
         _ => local.format("%-d. %-m. %Y %H:%M").to_string(),
@@ -324,7 +345,7 @@ fn fmt_time(t: DateTime<Utc>, locale: Locale) -> String {
 }
 
 fn fmt_date(t: DateTime<Utc>, locale: Locale) -> String {
-    let local = crate::invoicing::prague::date(t);
+    let local = prague::date(t);
     match locale {
         Locale::En => local.format("%-d %b %Y").to_string(),
         _ => local.format("%-d. %-m. %Y").to_string(),
@@ -536,7 +557,7 @@ pub async fn declare(
         lb.channel
     ));
     let id = crate::id::new_id();
-    let due = now + Duration::days(PERIOD_DAYS);
+    let due = period_end(now);
     sqlx::query!(
         "INSERT INTO withdrawals (id, tenant_id, order_id, email, locale, channel, declaration,
              iban, note, delivered_at, declared_at, refund_due_at)
@@ -571,7 +592,7 @@ pub async fn declare(
         .execute(&mut **tx)
         .await?;
     }
-    let late = f.deadline.is_some_and(|d| now > d);
+    let late = f.delivered_at.is_some_and(|d| is_late(d, now));
     orders::event(
         tx,
         order_id,
@@ -681,7 +702,8 @@ pub struct Withdrawal {
     pub return_proof_at: Option<DateTime<Utc>>,
     pub refund_due_at: DateTime<Utc>,
     pub refunded_at: Option<DateTime<Utc>>,
-    /// Declared after the 14-day period (the merchant decides).
+    /// Declared after the 14-day period and the days that a weekend or public holidays can add to
+    /// it (the merchant decides).
     pub late: bool,
     /// The refund deadline has passed and money is still `owed`.
     pub overdue: bool,
@@ -993,9 +1015,7 @@ async fn load(tx: &mut TenantTx, ids: &[Uuid]) -> Result<Vec<Withdrawal>, Error>
                 declaration: w.declaration,
                 iban: w.iban,
                 note: w.note,
-                late: w
-                    .delivered_at
-                    .is_some_and(|d| w.declared_at > d + Duration::days(PERIOD_DAYS)),
+                late: w.delivered_at.is_some_and(|d| is_late(d, w.declared_at)),
                 delivered_at: w.delivered_at,
                 declared_at: w.declared_at,
                 goods_received_at: w.goods_received_at,
