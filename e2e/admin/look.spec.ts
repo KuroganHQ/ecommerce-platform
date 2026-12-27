@@ -193,7 +193,6 @@ const pendingPublish = async () => {
     const answered = page.waitForResponse((r) => post(r.request()));
     answer();
     await answered;
-    await page.unroute(url);
   };
 };
 
