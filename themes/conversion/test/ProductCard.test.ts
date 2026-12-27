@@ -1,7 +1,8 @@
 import type { ProductCard as Card, ShopModel } from "@platform/storefront-sdk/types";
 import { experimental_AstroContainer as AstroContainer } from "astro/container";
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 import ProductCard from "../src/components/ProductCard.astro";
+import active from "../src/theme/active.json";
 
 const shop = {
   base_path: "",
@@ -76,4 +77,25 @@ test("an eager card loads its main photo eagerly without high fetch priority", a
   expect(main?.match(/ loading=/g)).toHaveLength(1);
   expect(main).toContain('loading="eager"');
   expect(main).toContain('fetchpriority="auto"');
+});
+
+test("a shelf label has the price, the price of a kilogram and only then the name", async () => {
+  vi.resetModules();
+  vi.doMock("../src/theme/active.json", () => ({
+    default: { ...active, variants: { ...active.variants, card: "tag" } },
+  }));
+  const { default: Label } = await import("../src/components/ProductCard.astro");
+  const container = await AstroContainer.create();
+  const html = await container.renderToString(Label, {
+    props: {
+      shop: { ...shop, messages: { ...shop.messages, "price.unit": "{price} / {unit}" } },
+      product: {
+        ...preSwatchCard,
+        unit_price: { price: { ...preSwatchCard.price, formatted: "1 996 Kč" }, unit: "kg" },
+      },
+    },
+  });
+  const at = ["499 Kč", "1 996 Kč / kg", "Tričko</a>", "Skladem"].map((t) => html.indexOf(t));
+  expect(at).not.toContain(-1);
+  expect(at).toEqual([...at].sort((a, b) => a - b));
 });

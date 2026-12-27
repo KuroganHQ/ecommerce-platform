@@ -247,7 +247,7 @@ fn apply(
         .ok_or_else(|| Error::Internal("the live theme has no valid tokens".into()))?;
     let defaults = from.get(&from.active.preset).map(|p| &p.tokens);
     let overrides = own_values(&look, defaults, &from.active, looks);
-    let (tokens, left_out) = look::readable_with(&target.tokens, &overrides);
+    let (tokens, left_out) = look::readable_with(&target.key, &target.tokens, &overrides);
     let active = Active {
         preset: target.key.clone(),
         variants: target.variants.clone(),

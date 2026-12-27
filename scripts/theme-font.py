@@ -7,7 +7,7 @@ English text and the full licence in its metadata, and the CSS with a fallback f
 widths, so the swap moves nothing.
 
     scripts/theme-font.py <font.ttf> <Family> <OFL.txt> <out-dir> [--weights 400:700]
-                         [--like serif|sans] [--no-kerning]
+                         [--axes SOFT=100,opsz=96] [--like serif|sans] [--no-kerning]
 
 Prints the CSS for src/styles/fonts.css. Needs the metric twins of Arial and Times New Roman
 (fonts-liberation).
@@ -56,6 +56,7 @@ def main() -> None:
     p.add_argument("ofl", type=Path)
     p.add_argument("out", type=Path)
     p.add_argument("--weights", default="400")
+    p.add_argument("--axes", default="", help="values of the other axes, else the font's defaults")
     p.add_argument("--like", choices=TWINS, default="sans")
     p.add_argument("--no-kerning", action="store_true", help="a fifth less for a variable font")
     a = p.parse_args()
@@ -75,10 +76,6 @@ def main() -> None:
                and chr(u) in "áäčďéěíĺľňóôŕřšťúůýžÁÄČĎÉĚÍĹĽŇÓÔŔŘŠŤÚŮÝŽ"]
     if missing:
         sys.exit(f"the font has no {' '.join(missing)}")
-    if "fvar" in font:
-        limits = {axis.axisTag: axis.defaultValue for axis in font["fvar"].axes}
-        limits["wght"] = (low, high) if high > low else low
-        font = instantiateVariableFont(font, limits)
     options = Options()
     options.flavor, options.layout_features = "woff2", ["liga", "mark", "mkmk", "ccmp", "locl", "tnum", "lnum"]
     if not a.no_kerning:
@@ -87,6 +84,14 @@ def main() -> None:
     subsetter = Subsetter(options)
     subsetter.populate(unicodes=UNICODES)
     subsetter.subset(font)
+    if "fvar" in font:
+        limits = {axis.axisTag: axis.defaultValue for axis in font["fvar"].axes}
+        chosen = dict(pair.split("=") for pair in a.axes.split(",") if pair)
+        if unknown := chosen.keys() - limits.keys():
+            sys.exit(f"the font has no axis {', '.join(sorted(unknown))}")
+        limits.update({tag: float(value) for tag, value in chosen.items()})
+        limits["wght"] = (low, high) if high > low else low
+        font = instantiateVariableFont(font, limits)
     for record in font["name"].names:
         if record.nameID in (1, 3, 4, 6, 16, 25):
             record.string = a.family.replace(" ", "") if record.nameID == 6 else a.family
@@ -101,7 +106,7 @@ def main() -> None:
           f"  font-weight: {weight};\n  font-display: swap;\n}}")
     twin, faces = TWINS[a.like]
     for step, locals_ in faces.items():
-        if step > high:
+        if step > high or (high == low and step != (700 if low >= 600 else 400)):
             continue
         shown = instantiateVariableFont(TTFont(a.out / name), {"wght": step}) if high > low else font
         style = "Bold" if step == 700 else "Regular"

@@ -13,7 +13,7 @@ const { reduced, before } = reduction(p);
 ---
 
 <article class="group relative flex w-full flex-col">
-  <CardPhotos {...Astro.props} class="aspect-[4/5]" />
+  <CardPhotos {...Astro.props} class="aspect-[var(--card-ratio,0.8)]" />
   <div class="flex flex-1 flex-col gap-1 pt-3">
     <h3 class="text-[0.9375rem] leading-snug font-medium text-pretty md:text-base">
       <a href={href} class="outline-none after:absolute after:inset-0 after:rounded-lg focus-visible:after:outline-2 focus-visible:after:outline-offset-2 focus-visible:after:outline-identity">{p.name}</a>

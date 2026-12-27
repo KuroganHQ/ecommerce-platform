@@ -64,7 +64,7 @@ const LOOK = {
               <Facets page={page} shop={shop} selected={chosen} clearHref={filters.clearHref} look={LOOK} />
             </>
           )}
-          <div class="ml-auto flex items-center gap-2 text-[15px] [&_label]:sr-only [&_select]:rounded-none [&_select]:border-0 [&_select]:pl-0 [&_select]:text-right">
+          <div class="ml-auto flex items-center gap-2 text-[15px] [&_label]:sr-only [&_select]:rounded-none [&_select]:border-0 [&_select]:bg-transparent [&_select]:pl-0 [&_select]:text-right">
             <p class="hidden text-muted-foreground sm:block">{tn("listing.count", page.total)}</p>
             <Sort page={page} shop={shop} />
           </div>

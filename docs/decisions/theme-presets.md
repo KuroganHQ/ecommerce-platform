@@ -1,4 +1,4 @@
-# Decision record: theme presets (SHOP-260)
+# Decision record: theme presets (SHOP-260, SHOP-268)
 
 Status: accepted. Parent: SHOP-254. Builds on `theme-builder-sandbox.md` (versions, checks, previews),
 `ai-theme-editing.md` (AI edits) and `themes/conversion/README.md` (the theme contract).
@@ -26,6 +26,14 @@ phone. What carries the sale, and what we take from it:
 | Search takes the width of the header; on a phone it has its own row | [Amazon, home](https://mobbin.com/screens/fb53cc4c-f068-43c8-924f-e330fa566531), [Amazon, phone](https://mobbin.com/screens/e2c7635a-1ddc-484a-9ddd-4de230ba57cc) | header `search` |
 | Results as rows on a phone: small photo left, name, rating and price right | [Yami](https://mobbin.com/screens/eca68e81-d652-4659-a0f7-f79f23ae2ec6), [eBay in Klarna](https://mobbin.com/screens/29b53ce2-dd12-4a4f-96fc-cf7054af006d) | card `facts`, listing `dense` |
 | Price and button stay at the bottom of the phone, whatever the page shows | [talabat](https://mobbin.com/screens/8233702d-f7e2-4355-ab33-52c888cb3fba), [Swiggy](https://mobbin.com/screens/a60bc9d8-d2bb-4d3f-ac49-b8cc7ca2a64d) | every preset |
+
+Seen for the trades of the later themes (SHOP-268), same day:
+
+| Pattern | Seen at | Used in |
+|---|---|---|
+| Blush ground, one round frame, little text around the product | [Glossier](https://mobbin.com/sites/sections/a53f80e9-e6b1-407d-b7b9-ecf565f96e30), [Hims, skin care](https://mobbin.com/screens/502a37d5-2047-439a-893b-60190dde51e4) | Rosa |
+| Price first, name after it, five to seven goods in a row, round category pictures | [DoorDash, produce](https://mobbin.com/screens/aac80df9-0dfc-436c-bfe9-4d7724e2ac6b), [Instacart](https://mobbin.com/screens/4e273b8c-f9ef-4dd1-bd6d-61ba55e0d09a), [HelloFresh](https://mobbin.com/screens/e5ce638d-02ba-47b2-aa39-48fae01a6c0c) | card `tag`, Trh |
+| The room fills the screen, a small label with the link lies on it | [Urban Outfitters, home](https://mobbin.com/screens/d7c15651-4f21-49e1-bbf5-26aa046140a4), [Waka Waka, chairs](https://mobbin.com/sites/sections/44dd154c-2490-4622-9940-fcbccf9d2cd4) | home `poster`, Drevo |
 
 Not taken: countdowns, "bought recently", sponsored rows, and anything that needs a fact the shop did not
 give. No name, logo, photo or text of these shops is used.
@@ -88,17 +96,19 @@ and the two files in `src/theme/`, which it cannot write.
 
 ## 3. The ten presets
 
-The first three rows exist. The others are the plan; each is a combination of the same variants.
+The first six rows exist. The others are the plan; each is a combination of the same variants. No two
+rows have the same five variants (tested). What sets themes with a shared variant apart is in `style`: the
+shape of the photos, the side the text stands on, the weight of the headings.
 
 | Preset | For | Header | Card | Gallery | Home | Listing | Colours and corners | Font |
 |---|---|---|---|---|---|---|---|---|
 | Základ | any shop | bar | price | strip | panels | sidebar | white, ink, cobalt button; soft | Figtree |
 | Ateliér | fashion, accessories, home | centered | quiet | stack | editorial | wide | white, mist, bottle green; square | Atelier Display, text in the system font |
 | Dielňa | tools, electronics, parts | search | facts | rail | shelves | dense | light grey, petrol, signal yellow button; 4 px | Sofia Sans Semi Condensed |
-| Rosa | cosmetics, health | centered | quiet | strip | panels | sidebar | blush, raspberry; very round | a soft serif, text in the system font |
-| Trh | food, drinks | search | price | strip | shelves | sidebar | warm white, leaf green; round | Bricolage Grotesque |
+| Rosa | cosmetics, health | centered | quiet | strip | panels | sidebar | blush, plum, raspberry button; very round | Fraunces at its softest, text in the system font |
+| Trh | food, drinks | search | **tag** | strip | shelves | sidebar | warm white, leaf green; round | Bricolage Grotesque |
 | Volt | electronics, gaming | search | facts | rail | panels | dense | dark ground, ice blue button; 8 px | Sora |
-| Drevo | furniture, home | centered | quiet | stack | panels | wide | birch, walnut; 2 px | Hanken Grotesk |
+| Drevo | furniture, home | centered | quiet | stack | **poster** | wide | birch, walnut; 2 px | Hanken Grotesk |
 | Štart | sport, outdoor | bar | price | stack | editorial | wide | white, black, flame; square | Archivo, wide |
 | Škôlka | children, toys | bar | price | strip | shelves | sidebar | sky, sun yellow; very round | Baloo 2 |
 | Klenot | jewellery, gifts | centered | quiet | rail | editorial | wide | pine, champagne; square | Cormorant Garamond |
@@ -143,10 +153,39 @@ For tools, parts and electronics, where people compare.
 - **Type.** Sofia Sans Semi Condensed, one variable file without its kerning table (23.5 kB with its licence), so long names
   and parameters fit.
 
+### Rosa: gentle and round
+
+For cosmetics, drugstores and health, where a soft look and trust decide. The combination of the plan. It
+shares the home sections with Základ, so the shapes carry the difference: the first photo stands in an arch
+on a blush panel with the text centred beside it, small categories are circles in the middle of the page,
+section headings and the text of the cards are centred. Plum is the chrome, raspberry only the money button.
+Fraunces is set with its corners fully soft and cut for sizes from 20 px, so short headings keep their spaces.
+
+### Trh: a shelf with price labels
+
+For food, drinks and farm shops. The plan had the `price` card. Food is compared by the kilogram, and the
+other cards show that price as the smallest line, so Trh has a new card, `tag`: a square photo, under it a
+label like the one on a shelf with the price, the price per kilogram or litre in bold and, on a reduction,
+the old and the 30-day lowest price on a warm ground. Then the name, whole. The unit price is shown when the
+product has one, nothing is made up. Five goods in a row on the home page and four in a listing, two on a
+phone. The banner is light green with dark text, so it does not read as Dielňa's.
+
+### Drevo: one piece, one large photo
+
+For furniture, homeware and craft. The plan had `panels`; a piece of furniture needs the room around it, so
+Drevo has the new home sections `poster`: the first photo fills the width of the window, and a plain label
+with the name and the button lies on its lower corner (on a phone over its lower edge). Categories are photos
+with their name on them, in a picture with text the text overlaps the photo. Text never lies on a photo
+without a ground, so it reads on any picture. Photos of products are landscape (6:5), as furniture is.
+Headings are of medium weight. The buy button is a warmer brown than the walnut chrome.
+
 ## 4. Adding a preset
 
 1. A new entry in `src/theme/presets.json`: texts in cs, sk and en, five variants, `style`, tokens.
-2. A font, if it needs one: `scripts/theme-font.py` makes the woff2 with the whole licence in its
+   `style` holds CSS variables that the variants read with today's look as the fallback: `card-ratio`,
+   `card-align`, `hero-align`, `heading-align`, `heading-weight`, `tile-radius` and the like.
+2. A font, if it needs one: `scripts/theme-font.py` (`--axes SOFT=100,opsz=40` for a font with more of
+   them) makes the woff2 with the whole licence in its
    metadata (OFL, condition 2: 1.5 kB per font) and prints its CSS for
    `styles/fonts.css`, which the checkout loads too; the file goes into `lib/fonts.ts`. The script checks
    the open licence, the reserved name, and the Czech and Slovak letters.
@@ -160,12 +199,21 @@ For tools, parts and electronics, where people compare.
 - One web font per preset. Ateliér with a second one (Figtree for text) had an LCP of 1952 ms, without it 1804.
 - Chrome fetches lazy photos down to about 3000 px below the screen, and each one costs up to 150 ms. A
   compact layout brings more of them close: Dielňa began at 2103 ms with five and now has four.
+- Markup counts too. The swipe photos of a card are in the page five times over: with them in its rows and
+  grid Trh took 1952 to 2102 ms, without them 1803. A card in a row that itself swipes never has them.
+- Rosa took 1803 to 2103 ms with the kerning table of its font and 1802 without it (1 kB less).
+- `content-visibility: auto` on the photos of a text with a picture brought every theme to 1353 ms, but a
+  photo then loads only when its box is already on the screen. A visitor on a slow phone would scroll into
+  an empty box, so it is not used.
 
 | Home page, sections at their limits | LCP (median, limit 2000) |
 |---|---|
 | Základ, before and after this change | 1802 ms |
 | Ateliér | 1653 ms |
 | Dielňa | 1803 ms (1354 to 1804 over 8 runs) |
+| Rosa | 1802 ms |
+| Trh | 1803 ms (1353 to 1877 over 5 runs) |
+| Drevo | 1802 ms (1503 to 1806 over 5 runs) |
 
 No API, admin, database or checkout change. `theme-kit lint` refuses a preset without its variant, picture
 or text; a Rust test checks the contrast of every entry; `theme-kit preset <dir> <key>` chooses one for a

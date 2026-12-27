@@ -40,3 +40,69 @@
   descent-override: 34.7%;
   line-gap-override: 0%;
 }
+
+@font-face {
+  font-family: Fraunces;
+  src: url("../fonts/fraunces-latin-ext.woff2") format("woff2");
+  font-weight: 400;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Fraunces Fallback";
+  src: local("Times New Roman");
+  font-weight: 400;
+  size-adjust: 112.2%;
+  ascent-override: 87.1%;
+  descent-override: 22.7%;
+  line-gap-override: 0%;
+}
+
+@font-face {
+  font-family: "Bricolage Grotesque";
+  src: url("../fonts/bricolage-grotesque-latin-ext.woff2") format("woff2");
+  font-weight: 400 700;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Bricolage Grotesque Fallback";
+  src: local("Arial");
+  font-weight: 400 500;
+  size-adjust: 102.0%;
+  ascent-override: 91.2%;
+  descent-override: 26.5%;
+  line-gap-override: 0%;
+}
+@font-face {
+  font-family: "Bricolage Grotesque Fallback";
+  src: local("Arial Bold"), local("Arial-BoldMT");
+  font-weight: 600 700;
+  size-adjust: 99.9%;
+  ascent-override: 93.1%;
+  descent-override: 27.0%;
+  line-gap-override: 0%;
+}
+
+@font-face {
+  font-family: "Hanken Grotesk";
+  src: url("../fonts/hanken-grotesk-latin-ext.woff2") format("woff2");
+  font-weight: 400 700;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Hanken Grotesk Fallback";
+  src: local("Arial");
+  font-weight: 400 500;
+  size-adjust: 100.3%;
+  ascent-override: 99.7%;
+  descent-override: 30.2%;
+  line-gap-override: 0%;
+}
+@font-face {
+  font-family: "Hanken Grotesk Fallback";
+  src: local("Arial Bold"), local("Arial-BoldMT");
+  font-weight: 600 700;
+  size-adjust: 95.4%;
+  ascent-override: 104.9%;
+  descent-override: 31.8%;
+  line-gap-override: 0%;
+}
