@@ -218,6 +218,12 @@ impl Browser<'_> {
         self.finishes(&back).await
     }
 
+    async fn signs_nobody_in(&mut self, answer: &str, why: &str) {
+        let back = self.c.returns(answer).await;
+        assert!(code_in(&back).is_some(), "{why}: names its attempt");
+        assert_eq!(self.finishes(&back).await.outcome, "failed", "{why}");
+    }
+
     async fn link_sent_to(&self, email: &str) -> String {
         let mut tx = platform::db::tenant_tx(&self.c.runtime, self.shop.tenant)
             .await
@@ -436,7 +442,7 @@ async fn a_state_works_once_in_time_and_only_with_its_own_code(db: PgPool) {
         state: mine.state,
         code: theirs.code,
     };
-    assert_eq!(c.returns(&swapped.path()).await, SIGN_IN_PAGE, "swapped");
+    browser.signs_nobody_in(&swapped.path(), "swapped").await;
     assert_eq!(c.connections().await + c.mails().await, 0);
 }
 
@@ -511,12 +517,12 @@ async fn only_a_token_google_signed_for_this_attempt_counts(db: PgPool) {
     for (what, change) in changes {
         let url = browser.starts().await;
         let answer = c.google.answers(&url, &JANA, Key::A, change);
-        assert_eq!(c.returns(&answer.path()).await, SIGN_IN_PAGE, "{what}");
+        browser.signs_nobody_in(&answer.path(), what).await;
     }
 
     let url = browser.starts().await;
     let answer = c.google.answers(&url, &JANA, Key::B, |_| {});
-    assert_eq!(c.returns(&answer.path()).await, SIGN_IN_PAGE, "unknown key");
+    browser.signs_nobody_in(&answer.path(), "unknown key").await;
 
     let url = browser.starts().await;
     let claims = json!({
@@ -528,18 +534,16 @@ async fn only_a_token_google_signed_for_this_attempt_counts(db: PgPool) {
     let secret = jsonwebtoken::EncodingKey::from_secret(b"google-secret");
     let forged = jsonwebtoken::encode(&header, &claims, &secret).unwrap();
     let answer = c.google.answers_with_token(&url, forged);
-    assert_eq!(c.returns(&answer.path()).await, SIGN_IN_PAGE, "HS256");
+    browser.signs_nobody_in(&answer.path(), "HS256").await;
 
     let url = browser.starts().await;
     let mixed_up = format!(
         "{}&iss=https%3A%2F%2Fattacker.example",
         c.google.agrees(&url, &JANA).path()
     );
-    assert_eq!(
-        c.returns(&mixed_up).await,
-        SIGN_IN_PAGE,
-        "iss of the answer"
-    );
+    browser
+        .signs_nobody_in(&mixed_up, "iss of the answer")
+        .await;
 }
 
 #[sqlx::test(migrations = "../../migrations")]
@@ -579,8 +583,7 @@ async fn a_refusal_or_an_outage_at_google_leads_back_to_the_sign_in_page(db: PgP
         let url = browser.starts().await;
         let answer = c.google.agrees(&url, &JANA);
         *c.google.trouble.lock().unwrap() = trouble;
-        let back = c.returns(&answer.path()).await;
-        assert_eq!(browser.finishes(&back).await.outcome, "failed");
+        browser.signs_nobody_in(&answer.path(), "trouble").await;
     }
 
     let mut without_addresses = c.s.clone();
