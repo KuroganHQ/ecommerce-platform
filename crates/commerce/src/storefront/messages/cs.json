@@ -92,6 +92,7 @@
   "checkout.back_to_shop": "Zpět do obchodu",
   "checkout.billing_address": "Fakturační adresa",
   "checkout.changed": "Košík nebo ceny se mezitím změnily. Zkontrolujte souhrn a objednejte znovu.",
+  "checkout.cod_balikovna_box": "V boxu Balíkovny zaplatíte předem online: Česká pošta vám pošle odkaz e-mailem nebo SMS.",
   "checkout.cod_dpd_box": "V boxu DPD zaplatíte online: DPD vám pošle odkaz a box se otevře po zaplacení.",
   "checkout.cod_inpost_point": "U InPostu zaplatíte online: přes odkaz nebo v jeho aplikaci, schránka se otevře po zaplacení.",
   "checkout.cod_needs_shipping": "Jen s dopravou, která umožňuje dobírku.",

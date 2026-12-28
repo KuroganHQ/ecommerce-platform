@@ -427,6 +427,26 @@ function State(props: { module: Module; checking: boolean }) {
   );
 }
 
+function choicesOf(module: Module, f: Field) {
+  if (f.kind === "country")
+    return [
+      { value: "", label: t("modules.chooseCountry") },
+      ...module.countries.map((c) => ({ value: c, label: countryName(c) })),
+    ];
+  if (f.kind === "cod_service")
+    return [
+      { value: "", label: t("modules.chooseCodService") },
+      ...(["41", "DU", "none"] as const).map((s) => ({
+        value: s,
+        label: t(`modules.codServices.${s}`),
+      })),
+    ];
+  return [
+    { value: "", label: t("modules.chooseParcelSize") },
+    ...PARCEL_SIZES.map((s) => ({ value: s, label: t(`modules.parcelSizes.${s}`) })),
+  ];
+}
+
 function AccountForm(props: {
   module: Module;
   pending: boolean;
@@ -444,7 +464,8 @@ function AccountForm(props: {
   const problem = (f: Field) => {
     const before = sent();
     if (!before) return undefined;
-    if (props.refused === f.key && before[f.key] === value(f)) return t("modules.refusedValue");
+    if (props.refused === f.key && before[f.key] === value(f))
+      return t(f.key === "cod_account" ? "modules.refusedAccount" : "modules.refusedValue");
     return fieldProblem(module, f, typed());
   };
   const help = (f: Field) =>
@@ -480,20 +501,7 @@ function AccountForm(props: {
             required={f.required}
             disabled={props.pending}
             value={value(f)}
-            options={
-              f.kind === "country"
-                ? [
-                    { value: "", label: t("modules.chooseCountry") },
-                    ...module.countries.map((c) => ({ value: c, label: countryName(c) })),
-                  ]
-                : [
-                    { value: "", label: t("modules.chooseParcelSize") },
-                    ...PARCEL_SIZES.map((s) => ({
-                      value: s,
-                      label: t(`modules.parcelSizes.${s}`),
-                    })),
-                  ]
-            }
+            options={choicesOf(module, f)}
             onChange={set}
             error={problem(f)}
           />

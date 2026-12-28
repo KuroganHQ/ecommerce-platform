@@ -76,6 +76,7 @@ base64 = "0.23.1"
 # WP24 unified diffs of theme sources (AI runs, revision diff view).
 similar = "3.2.0"
 csv = "1.4.0"
+encoding_rs = "0.8.44"
 tempfile = "3.27.0"
 zip = { version = "8.6.0", default-features = false, features = ["deflate-flate2"] }
 rustls-webpki = { version = "0.103.15", default-features = false, features = ["alloc", "aws-lc-rs"] }

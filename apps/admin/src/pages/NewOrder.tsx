@@ -241,6 +241,7 @@ function OrderForm(props: { markets: Schemas["Market"][]; first: Schemas["Market
     if (kind !== "cod") return hint;
     const carrier = pointList()?.carrier;
     if (carrier === "dpd_cz_point") return `${hint} ${t("newOrder.codDpdBox")}`;
+    if (carrier === "balikovna_point") return `${hint} ${t("newOrder.codBalikovnaBox")}`;
     return carrier === "inpost_point" ? `${hint} ${t("newOrder.codInpostPoint")}` : hint;
   };
   const payments = () => (checkout()?.payment_methods ?? []).filter((p) => p.selectable);

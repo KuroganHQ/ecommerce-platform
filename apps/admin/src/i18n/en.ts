@@ -18,6 +18,10 @@ export const en = {
     dpdLabelStays:
       "DPD cannot cancel a label, it is cancelled only here. Destroy the label with the number {{parcel}}: if it stays on a parcel, DPD carries and charges it.",
     dpdLabelDestroyed: "I destroyed the label with the number {{parcel}} and want a new one.",
+    postParcelStays:
+      "Česká pošta keeps the parcel, it is cancelled only here. Cancel it in Podání Online ({{parcel}}) and destroy a printed label.",
+    postParcelCancelled:
+      "The parcel {{parcel}} is not in Podání Online or I cancelled it there, and I want a new label.",
     parcelSize: "Parcel size",
     usualParcelSize: "The usual size of the account",
     reason: "Reason",
@@ -850,6 +854,7 @@ export const en = {
     dpd_cz_address: "DPD – home delivery",
     gls_point: "GLS – pickup point or box",
     dpd_cz_point: "DPD – pickup point or box",
+    balikovna_point: "Balíkovna – pickup point or box",
     personal_pickup: "Personal pickup",
   },
   payments: {
@@ -2710,6 +2715,18 @@ export const en = {
       "It is cancelled here, but the label may be paid at InPost. Before you create a new one, look at InPost for the parcel with the ID {{parcel}}.",
     cancelled_label_still_valid:
       "It is cancelled here, but DPD cannot cancel a label. Before you create a new one, destroy the label with the number {{parcel}}: if it stays on a parcel, DPD carries and charges it.",
+    cancelled_label_at_post:
+      "It is cancelled here, but Česká pošta may still have the parcel. Before you create a new label, find the parcel {{parcel}} in Podání Online and cancel it. Destroy a printed label.",
+    parcel_maybe_sent:
+      "We do not know whether Česká pošta got the parcel, it did not answer. We do not send it again, so that there are not two. Look in Podání Online for a parcel with the note {{parcel}}. If it is there, cancel it. Then cancel the label here and create a new one.",
+    post_recipient_refused:
+      "Česká pošta does not take the details of the recipient. Check the name, company, phone and email in the order and create the label again.",
+    post_sender_refused:
+      "Česká pošta does not take something from your account: the technological number, the postcode of the posting post office or the number of the posting place. Correct the Balíkovna account in the settings of carriers and create the label again.",
+    cod_not_in_contract:
+      "Your contract with Česká pošta has no cash on delivery. Agree on it with Česká pošta, or agree on another payment with the customer.",
+    parcel_too_valuable:
+      "Balíkovna takes only parcels worth up to {{limit}}. Send it with another carrier.",
     dpd_name_refused:
       "DPD does not take the name of the recipient. It has to fit on two lines of 31 characters. Shorten it in the order and create the label again.",
     dpd_street_refused:
@@ -6167,6 +6184,8 @@ export const en = {
     noPayment: "The shop offers no payment method for this order.",
     codDpdBox:
       "At a DPD box the customer pays online: DPD sends them a link and the box opens after they pay.",
+    codBalikovnaBox:
+      "At a Balíkovna box the customer pays online beforehand: Česká pošta sends them a link by email or SMS.",
     codInpostPoint:
       "With InPost the customer pays online: by a link or in its app, the locker opens after they pay.",
     codLater: "Cash on delivery appears with a shipping method that allows it.",
@@ -6390,6 +6409,8 @@ export const en = {
     between: "Number of characters allowed: {{min}} to {{max}}. Now there are {{count}}.",
     refusedValue:
       "This value contains characters that do not belong there. Copy it again from the place described here.",
+    refusedAccount:
+      "This is not a valid Czech account number. Enter it like 19-2000145399/0800. The service Dobírka – účet needs it.",
     methodOff: "{{carrier}} is switched off, so customers are not offered this method.",
     methodCurrency:
       "{{carrier}} takes orders in {{currency}} only, so customers in this market are not offered this method.",
@@ -6569,6 +6590,12 @@ export const en = {
     pay_disconnectTitle: "Disconnect {{carrier}}?",
     pay_disconnectDesc:
       "This deletes the saved account with its keys and also switches {{carrier}} off. To use it again, you have to enter the keys again.",
+    chooseCodService: "Choose the service from your contract",
+    codServices: {
+      "41": "Bezdokladová dobírka (41)",
+      DU: "Dobírka – účet (DU)",
+      none: "My contract has no cash on delivery",
+    },
     chooseParcelSize: "Choose a size",
     parcelSizes: {
       A: "A – up to 8 × 38 × 64 cm",
@@ -6598,6 +6625,32 @@ export const en = {
     dpd_cz_address_id_label: "ID of the pickup address (it4em)",
     dpd_cz_address_id_help:
       "The number of the address where DPD collects your parcels. You get it from DPD support. DPD uses this address as the sender.",
+    balikovna_name: "Balíkovna",
+    balikovna_about:
+      "Delivery to a Balíkovna pickup point, post office or box in Czechia. You need a contract with Česká pošta for Balíkovna and access to its B2B interface. We have not tried it with a real account of Česká pošta yet. A parcel can weigh at most 15\u00a0kg and be worth at most CZK\u00a050,000. Cash on delivery goes up to CZK\u00a050,000, only in Czech crowns, and has to be in your contract. We cannot cancel a parcel from here, you cancel it in Podání Online.",
+    balikovna_api_token_label: "Api-Token",
+    balikovna_api_token_help:
+      "You generate it in the user application of Česká pošta (Pošta Online), in the part for the B2B interface.",
+    balikovna_secret_key_label: "Secret key (secretKey)",
+    balikovna_secret_key_help: "It is made together with the Api-Token. Copy it right away.",
+    balikovna_contract_id_label: "Contract ID (ID CČK složky)",
+    balikovna_contract_id_help:
+      "A number from your contract with Česká pošta, at most 12 digits. Your sales contact at Česká pošta tells you.",
+    balikovna_customer_id_label: "Technological number (technologické číslo)",
+    balikovna_customer_id_help:
+      "It is in your contract with Česká pošta, for example U219. The connection check does not prove it, a mistake shows with the first label.",
+    balikovna_post_code_label: "Postcode of the posting post office",
+    balikovna_post_code_help:
+      "The post office where you hand over parcels under your contract. The connection check does not prove it, a mistake shows with the first label.",
+    balikovna_location_number_label: "Number of the posting place (podací místo)",
+    balikovna_location_number_help:
+      "You find it in the settings of posting places in Podání Online, often it is 1. Česká pošta takes the address of the sender from it.",
+    balikovna_cod_service_label: "Cash on delivery in your contract",
+    balikovna_cod_service_help:
+      "Your contract (Dohoda) with Česká pošta names it among the additional services. For Bezdokladová dobírka you also signed an Evidenční list with Česká pošta. If you choose that you have none, we do not offer customers cash on delivery with Balíkovna.",
+    balikovna_cod_account_label: "Account for the cash collected",
+    balikovna_cod_account_help:
+      "Only for Dobírka – účet: the Czech account Česká pošta sends the collected money to, for example 19-2000145399/0800. With Bezdokladová dobírka the account in the Evidenční list applies, leave this empty.",
   },
   signup: {
     title: "Create your shop",

@@ -18,8 +18,43 @@ pub(crate) const SHOP: &str = "CZ10000-PSHOP901";
 const SLOVAK_SHOP: &str = "SK81101-PSHOP901";
 pub(crate) const BOX: &str = "CZ14000-PLOCKER003";
 
+#[derive(Clone, Default)]
+pub(crate) struct Gate {
+    asked: Arc<AtomicUsize>,
+    shut: Arc<tokio::sync::Mutex<()>>,
+}
+
+impl Gate {
+    pub(crate) async fn pass(&self) {
+        self.asked.fetch_add(1, Ordering::SeqCst);
+        drop(self.shut.lock().await);
+    }
+
+    pub(crate) async fn while_asked<A, B>(
+        &self,
+        asking: impl Future<Output = A>,
+        meanwhile: impl Future<Output = B>,
+    ) -> (A, B) {
+        let shut = self.shut.lock().await;
+        let before = self.asked.load(Ordering::SeqCst);
+        let meanwhile = async {
+            let mut tries = 0;
+            while self.asked.load(Ordering::SeqCst) == before {
+                assert!(tries < 500, "nobody asked for the points");
+                tries += 1;
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+            let done = meanwhile.await;
+            drop(shut);
+            done
+        };
+        tokio::join!(asking, meanwhile)
+    }
+}
+
 pub(crate) struct Gls {
     pub(crate) url: String,
+    pub(crate) gate: Gate,
     asked: Arc<AtomicUsize>,
     items: Arc<Mutex<Option<Vec<Value>>>>,
 }
@@ -35,12 +70,14 @@ impl Gls {
         items.push(slovak);
         let gls = Self {
             url: String::new(),
+            gate: Gate::default(),
             asked: Arc::default(),
             items: Arc::new(Mutex::new(Some(items))),
         };
-        let (asked, items) = (gls.asked.clone(), gls.items.clone());
+        let (gate, asked, items) = (gls.gate.clone(), gls.asked.clone(), gls.items.clone());
         let handler = || async move {
             asked.fetch_add(1, Ordering::SeqCst);
+            gate.pass().await;
             match &*items.lock().unwrap() {
                 Some(items) => Ok(axum::Json(json!({ "items": items }))),
                 None => Err(StatusCode::BAD_GATEWAY),

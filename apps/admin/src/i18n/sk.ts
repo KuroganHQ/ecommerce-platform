@@ -18,6 +18,10 @@ export const sk: Dictionary = {
     dpdLabelStays:
       "DPD štítok zrušiť nevie, zruší sa len tu. Štítok s číslom {{parcel}} zničte: keď zostane na balíku, DPD ho odvezie a naúčtuje.",
     dpdLabelDestroyed: "Štítok s číslom {{parcel}} mám zničený a chcem nový.",
+    postParcelStays:
+      "Česká pošta si zásielku nechá, zruší sa len tu. Stornujte ju v Podání Online ({{parcel}}) a vytlačený štítok zničte.",
+    postParcelCancelled:
+      "Zásielka {{parcel}} v Podání Online nie je alebo ju mám stornovanú, a chcem nový štítok.",
     parcelSize: "Veľkosť balíka",
     usualParcelSize: "Obvyklá veľkosť z účtu",
     reason: "Dôvod",
@@ -853,6 +857,7 @@ export const sk: Dictionary = {
     dpd_cz_address: "DPD – kuriér na adresu",
     gls_point: "GLS – výdajné miesto alebo box",
     dpd_cz_point: "DPD – výdajné miesto alebo box",
+    balikovna_point: "Balíkovna – výdajné miesto alebo box",
     personal_pickup: "Osobný odber",
   },
   payments: {
@@ -2701,6 +2706,18 @@ export const sk: Dictionary = {
       "Tu je zrušené, ale štítok môže byť u InPostu zaplatený. Skôr než vytvoríte nový, nájdite u InPostu zásielku s ID {{parcel}}.",
     cancelled_label_still_valid:
       "Tu je zrušené, ale DPD štítok zrušiť nevie. Skôr než vytvoríte nový, zničte štítok s číslom {{parcel}}: keď zostane na balíku, DPD ho odvezie a naúčtuje.",
+    cancelled_label_at_post:
+      "Tu je zrušené, ale Česká pošta môže zásielku stále mať. Skôr než vytvoríte nový štítok, nájdite v Podání Online zásielku {{parcel}} a stornujte ju. Vytlačený štítok zničte.",
+    parcel_maybe_sent:
+      "Nevieme, či Česká pošta zásielku dostala, neodpovedala nám. Znova ju neposielame, aby nevznikli dve. Nájdite v Podání Online zásielku s poznámkou {{parcel}}. Keď tam je, stornujte ju. Potom zrušte štítok tu a vytvorte nový.",
+    post_recipient_refused:
+      "Česká pošta údaje príjemcu neprijala. Skontrolujte v objednávke meno, firmu, telefón a e-mail a vytvorte štítok znova.",
+    post_sender_refused:
+      "Česká pošta neprijala údaj z vášho účtu: technologické číslo, PSČ podacej pošty alebo číslo podacieho miesta. Opravte účet Balíkovny v nastaveniach dopravcov a vytvorte štítok znova.",
+    cod_not_in_contract:
+      "V zmluve s Českou poštou nemáte dobierku. Dohodnite si ju s Poštou, alebo sa so zákazníkom dohodnite na inej platbe.",
+    parcel_too_valuable:
+      "Balíkovna prijme len balík s hodnotou do {{limit}}. Pošlite ho iným dopravcom.",
     dpd_name_refused:
       "DPD meno príjemcu neprijme. Musí sa zmestiť na dva riadky po 31 znakov. Skráťte ho v objednávke a vytvorte štítok znova.",
     dpd_street_refused:
@@ -6144,6 +6161,8 @@ export const sk: Dictionary = {
     noPayment: "Pre túto objednávku obchod nemá žiadnu platbu.",
     codDpdBox:
       "V boxe DPD zákazník zaplatí online: DPD mu pošle odkaz a box sa otvorí po zaplatení.",
+    codBalikovnaBox:
+      "V boxe Balíkovny zákazník zaplatí vopred online: Česká pošta mu pošle odkaz e-mailom alebo SMS.",
     codInpostPoint:
       "V InPoste zákazník zaplatí online: cez odkaz alebo v jeho aplikácii, schránka sa otvorí po zaplatení.",
     codLater: "Dobierka sa ponúkne pri doprave, ktorá ju umožňuje.",
@@ -6367,6 +6386,8 @@ export const sk: Dictionary = {
     between: "Povolený počet znakov: {{min}} až {{max}}. Teraz ich je {{count}}.",
     refusedValue:
       "Hodnota obsahuje znaky, ktoré do nej nepatria. Skopírujte ju znova z opísaného miesta.",
+    refusedAccount:
+      "Toto nie je platné číslo českého účtu. Zadajte ho ako 19-2000145399/0800. Pri službe Dobírka – účet ho vyplniť musíte.",
     methodOff: "{{carrier}}: dopravca je vypnutý, takže sa tento spôsob zákazníkom neponúka.",
     methodCurrency:
       "{{carrier}} berie len objednávky v {{currency}}, takže sa tento spôsob zákazníkom na tomto trhu neponúka.",
@@ -6544,6 +6565,12 @@ export const sk: Dictionary = {
     pay_disconnectTitle: "Odpojiť {{carrier}}?",
     pay_disconnectDesc:
       "Uložený účet sa vymaže aj s kľúčmi a {{carrier}} sa zároveň vypne. Ak ho budete chcieť znova používať, zadáte kľúče znova.",
+    chooseCodService: "Vyberte dobierku zo zmluvy",
+    codServices: {
+      "41": "Bezdokladová dobírka (41)",
+      DU: "Dobírka – účet (DU)",
+      none: "Dobierku v zmluve nemám",
+    },
     chooseParcelSize: "Vyberte veľkosť",
     parcelSizes: {
       A: "A – do 8 × 38 × 64 cm",
@@ -6572,6 +6599,32 @@ export const sk: Dictionary = {
     dpd_cz_address_id_label: "ID adresy zvozu (it4em)",
     dpd_cz_address_id_help:
       "Číslo adresy, kde DPD vaše balíky vyzdvihuje. Dostanete ho od podpory DPD. Túto adresu má DPD ako odosielateľa.",
+    balikovna_name: "Balíkovna",
+    balikovna_about:
+      "Doručenie na výdajné miesto, na poštu a do boxu Balíkovny v Česku. Potrebujete zmluvu s Českou poštou na Balíkovnu a prístup k jej rozhraniu B2B. So skutočným účtom Českej pošty sme to zatiaľ neskúšali. Balík smie vážiť najviac 15\u00a0kg a mať hodnotu najviac 50\u00a0000\u00a0Kč. Dobierka ide do 50\u00a0000\u00a0Kč, len v korunách, a musíte ju mať v zmluve. Zásielku odtiaľto zrušiť nevieme, stornujete ju v Podání Online.",
+    balikovna_api_token_label: "Api-Token",
+    balikovna_api_token_help:
+      "Vygenerujete ho v používateľskej aplikácii Českej pošty (Pošta Online), v časti pre rozhranie B2B.",
+    balikovna_secret_key_label: "Tajný kľúč (secretKey)",
+    balikovna_secret_key_help: "Vznikne spolu s Api-Tokenom. Skopírujte ho hneď.",
+    balikovna_contract_id_label: "ID CČK zložky",
+    balikovna_contract_id_help:
+      "Číslo z vašej zmluvy s Českou poštou, najviac 12 číslic. Povie vám ho obchodný zástupca Pošty.",
+    balikovna_customer_id_label: "Technologické číslo",
+    balikovna_customer_id_help:
+      "Máte ho v zmluve s Českou poštou, napríklad U219. Overenie spojenia ho neskontroluje, chyba sa ukáže až pri prvom štítku.",
+    balikovna_post_code_label: "PSČ podacej pošty",
+    balikovna_post_code_help:
+      "Pošta, na ktorej podľa zmluvy balíky podávate. Overenie spojenia ho neskontroluje, chyba sa ukáže až pri prvom štítku.",
+    balikovna_location_number_label: "Číslo podacieho miesta",
+    balikovna_location_number_help:
+      "Nájdete ho v nastavení podacích miest v Podání Online, často je to 1. Pošta z neho vezme adresu odosielateľa.",
+    balikovna_cod_service_label: "Dobierka v zmluve",
+    balikovna_cod_service_help:
+      "Ktorú dobierku máte dohodnutú, nájdete v Dohode s Českou poštou medzi doplnkovými službami. Pri Bezdokladovej dobírke ste s Poštou podpísali Evidenční list. Keď vyberiete, že dobierku nemáte, zákazníkom ju s Balíkovnou neponúkneme.",
+    balikovna_cod_account_label: "Účet na výplatu dobierky",
+    balikovna_cod_account_help:
+      "Len pre službu Dobírka – účet: český účet, na ktorý vám Pošta pošle vybraté peniaze, napríklad 19-2000145399/0800. Pri Bezdokladovej dobírke platí účet z Evidenčního listu a toto pole nechajte prázdne.",
   },
   signup: {
     title: "Založte si obchod",

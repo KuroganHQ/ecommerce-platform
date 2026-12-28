@@ -73,6 +73,7 @@ pub struct ShipmentView {
     pub id: Uuid,
     pub carrier: Carrier,
     pub status: ShipmentStatus,
+    /// What staff find the parcel by at the carrier.
     pub carrier_ref: Option<String>,
     pub tracking_number: Option<String>,
     pub tracking_url: Option<String>,
@@ -116,7 +117,10 @@ pub async fn shipments(tx: &mut TenantTx, order_id: Uuid) -> Result<Vec<Shipment
                 && !released
                 && CarrierKind::of(carrier)
                     .is_some_and(CarrierKind::cancelled_parcel_blocks_a_new_label),
-            carrier_ref: r.carrier_ref,
+            carrier_ref: r.carrier_ref.map(|parcel| {
+                let shown = CarrierKind::of(carrier).map(|c| c.shown_to_staff(&parcel).to_owned());
+                shown.unwrap_or(parcel)
+            }),
             tracking_number: r.tracking_number,
             tracking_url: r.tracking_url,
             carrier_status: r.carrier_status,
@@ -729,7 +733,7 @@ pub(crate) async fn withdrawn(
         return Ok(());
     };
     tracing::warn!(%shipment, error = %e, "parcel of a cancelled label is still at the carrier");
-    Err(parcel_left(code, words, parcel))
+    Err(parcel_left(code, words, kind.shown_to_staff(parcel)))
 }
 
 fn parcel_left(code: &'static str, words: &str, parcel: &str) -> Error {
@@ -747,7 +751,7 @@ async fn note_on_cancelled(
     note: Option<&str>,
 ) -> Result<(), Error> {
     sqlx::query!(
-        "UPDATE shipments SET carrier_status = $2, carrier_ref = coalesce(carrier_ref, $3)
+        "UPDATE shipments SET carrier_status = $2, carrier_ref = $3
          WHERE id = $1 AND status = 'cancelled'",
         shipment,
         note,

@@ -361,6 +361,7 @@ services:
       GLS_API_URL: ${GLS_API_URL:-http://mocks:4010/gls/COUNTRY}
       INPOST_API_URL: ${INPOST_API_URL:-http://mocks:4010/inpost}
       DPD_CZ_API_URL: ${DPD_CZ_API_URL:-http://mocks:4010/dpd-cz}
+      BALIKOVNA_API_URL: ${BALIKOVNA_API_URL:-http://mocks:4010/balikovna}
       PAYU_API_URL: ${PAYU_API_URL:-http://mocks:4010/payu}
       TATRAPAY_API_URL: ${TATRAPAY_API_URL:-http://mocks:4010/tatrapay}
       TATRAPAY_RETURN_URL: ${TATRAPAY_RETURN_URL-http://api.localhost:${HTTP_PORT:-8080}/webhooks/tatrapay/return}
@@ -371,6 +372,7 @@ services:
       BESTERON_NOTIFY_URL: ${BESTERON_NOTIFY_URL-http://api.localhost:${HTTP_PORT:-8080}/webhooks/besteron}
       GLS_POINTS_URL: ${GLS_POINTS_URL:-http://mocks:4010/gls-points/COUNTRY.json}
       DPD_CZ_POINTS_URL: ${DPD_CZ_POINTS_URL:-http://mocks:4010/dpd-cz-points}
+      BALIKOVNA_POINTS_URL: ${BALIKOVNA_POINTS_URL:-http://mocks:4010/balikovna-points/ZV_BALIKOVNY.zip}
       INPOST_POINTS_URL: ${INPOST_POINTS_URL:-http://mocks:4010/inpost-points}
       PAYPAL_API_URL: ${PAYPAL_API_URL:-http://mocks:4010/paypal}
       PAYPAL_NOTIFY_URL: ${PAYPAL_NOTIFY_URL-http://api:8000/webhooks/paypal}
@@ -459,6 +461,7 @@ services:
       GLS_API_URL: ${GLS_API_URL:-http://mocks:4010/gls/COUNTRY}
       INPOST_API_URL: ${INPOST_API_URL:-http://mocks:4010/inpost}
       DPD_CZ_API_URL: ${DPD_CZ_API_URL:-http://mocks:4010/dpd-cz}
+      BALIKOVNA_API_URL: ${BALIKOVNA_API_URL:-http://mocks:4010/balikovna}
       CNB_RATES_URL: ${CNB_RATES_URL:-http://mocks:4010/cnb/denni_kurz.txt}
       ECB_RATES_URL: ${ECB_RATES_URL:-http://mocks:4010/ecb/EXR}
       # Dev only (WP20): every ad-platform call goes to the vendor mocks (ignored unless
