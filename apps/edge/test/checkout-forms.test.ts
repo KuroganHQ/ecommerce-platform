@@ -604,6 +604,19 @@ describe("the place-order form places through the edge and answers by navigation
       ],
       { ...NOTHING_TICKED, email_marketing: true },
     ],
+    [
+      "a Heureka questionnaire that was offered and not refused",
+      [["heureka_offered", "1"]],
+      { ...NOTHING_TICKED, heureka_refused: false },
+    ],
+    [
+      "a refused Heureka questionnaire",
+      [
+        ["heureka_offered", "1"],
+        ["heureka_refused", "1"],
+      ],
+      { ...NOTHING_TICKED, heureka_refused: true },
+    ],
   ] as [string, [string, string][], unknown][])("the body for %s", async (_, fields, expected) => {
     answers[PLACE_ORDER_API] = () => problem(422, "invalid_body");
     await post(ROUTE, placeForm(fields));

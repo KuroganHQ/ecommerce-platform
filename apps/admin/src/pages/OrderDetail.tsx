@@ -2,6 +2,7 @@ import { Alert, Card, type Tone } from "@platform/ui";
 import { useParams } from "@solidjs/router";
 import { createQuery } from "@tanstack/solid-query";
 import { Show } from "solid-js";
+import { HeurekaReview } from "../components/order/HeurekaReview.tsx";
 import { LabelCash } from "../components/order/LabelCash.tsx";
 import { OrderHeader } from "../components/order/OrderHeader.tsx";
 import {
@@ -135,6 +136,9 @@ export default function OrderDetail() {
                   <Payment data={data()} cash={steps(data()).cash} />
                   <Show when={data().invoices.length}>
                     <Documents data={data()} />
+                  </Show>
+                  <Show when={data().heureka}>
+                    {(report) => <HeurekaReview report={report()} />}
                   </Show>
                 </aside>
                 <Timeline data={data()} />
