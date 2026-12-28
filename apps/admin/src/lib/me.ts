@@ -48,10 +48,13 @@ export function tenantKey(...parts: unknown[]): unknown[] {
   return ["t", claims()?.sub, tenantId(), ...parts];
 }
 
+export function isSameShop(key: readonly unknown[] | undefined): boolean {
+  return tenantKey().every((part, i) => key?.[i] === part);
+}
+
 export function keepRowsOfSameShop<T>(
   rows: T | undefined,
   query: { queryKey: readonly unknown[] } | undefined,
 ): T | undefined {
-  const mine = tenantKey();
-  return mine.every((part, i) => query?.queryKey[i] === part) ? rows : undefined;
+  return isSameShop(query?.queryKey) ? rows : undefined;
 }

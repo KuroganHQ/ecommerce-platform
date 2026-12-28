@@ -1,6 +1,6 @@
 use std::time::Duration;
 
-use chrono::{DateTime, Days, NaiveDate, TimeDelta, Utc};
+use chrono::{DateTime, NaiveDate, TimeDelta, Utc};
 use jsonwebtoken::{Algorithm, EncodingKey, Header};
 use platform::Error;
 use platform::config::SearchConsoleConfig;
@@ -9,7 +9,7 @@ use reqwest::{RequestBuilder, Url, redirect};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use super::Problem;
+use super::{Problem, WINDOW_DAYS};
 
 const SCOPE: &str = "https://www.googleapis.com/auth/webmasters.readonly";
 const TOKEN_SECS: i64 = 600;
@@ -17,8 +17,8 @@ const TIMEOUT: Duration = Duration::from_secs(60);
 const MAX_ANSWER: usize = 32 * 1024 * 1024;
 /// The most rows of one answer, and the most answers of one day: Google keeps no more than
 /// 50,000 rows a day. <https://developers.google.com/webmaster-tools/v1/how-tos/all-your-data>
-const ROWS: usize = 25_000;
-const PAGES: usize = 2;
+pub(super) const ROWS: usize = 25_000;
+pub(super) const PAGES: usize = 2;
 /// Google's advice after a refusal for load:
 /// <https://developers.google.com/webmaster-tools/limits>
 const WAIT: Duration = Duration::from_secs(15 * 60);
@@ -185,56 +185,53 @@ impl Session<'_> {
         self.google.send(request.bearer_auth(&self.token)).await
     }
 
-    /// The last day whose numbers do not change any more. Google counts days in Pacific time,
-    /// which is at most 8 hours behind UTC, and names the first unfinished day only when it knows
-    /// one: <https://developers.google.com/webmaster-tools/v1/searchanalytics/query>
-    pub async fn finished(&self, now: DateTime<Utc>) -> Result<NaiveDate, Refusal> {
+    /// The last day whose numbers do not change any more. Google names the first unfinished day
+    /// when its answer has one, and leaves out days without numbers. Its days are in Pacific time,
+    /// 7 or 8 hours behind UTC: <https://developers.google.com/webmaster-tools/v1/searchanalytics/query>
+    pub async fn finished(&self, now: DateTime<Utc>) -> Result<Option<NaiveDate>, Refusal> {
         let today = (now - TimeDelta::hours(8)).date_naive();
         let answer = self
             .query(&json!({
-                "startDate": today - Days::new(10),
+                "startDate": today - TimeDelta::days(i64::from(WINDOW_DAYS)),
                 "endDate": today,
                 "dimensions": ["date"],
                 "dataState": "all",
             }))
             .await?;
-        let unfinished = answer["metadata"]["first_incomplete_date"].as_str();
-        let unfinished = unfinished.and_then(|d| d.parse::<NaiveDate>().ok());
-        Ok(match unfinished {
-            Some(day) => day.min(today) - Days::new(1),
-            None => today - Days::new(3),
-        })
+        let date = |v: &Value| v.as_str()?.parse::<NaiveDate>().ok();
+        if let Some(unfinished) = date(&answer["metadata"]["first_incomplete_date"]) {
+            return Ok(unfinished.pred_opt());
+        }
+        let rows = answer["rows"].as_array().into_iter().flatten();
+        Ok(rows.filter_map(|row| date(&row["keys"][0])).max())
     }
 
-    pub async fn day(&self, day: NaiveDate, pages: &str) -> Result<Vec<Row>, Refusal> {
-        let mut all = Vec::new();
-        for page in 0..PAGES {
-            let answer = self
-                .query(&json!({
-                    "startDate": day,
-                    "endDate": day,
-                    "type": "web",
-                    "dimensions": ["page", "query"],
-                    "dataState": "final",
-                    "rowLimit": ROWS,
-                    "startRow": page * ROWS,
-                    "dimensionFilterGroups": [{ "filters": [{
-                        "dimension": "page",
-                        "operator": "includingRegex",
-                        "expression": pages,
-                    }] }],
-                }))
-                .await?;
-            let answer: Rows = serde_json::from_value(answer).map_err(|e| {
-                tracing::warn!(error = %e, "Google answered in an unknown form");
-                Problem::Unreachable
-            })?;
-            let last = answer.rows.len() < ROWS;
-            all.extend(answer.rows);
-            if last {
-                break;
-            }
-        }
-        Ok(all)
+    pub async fn rows(
+        &self,
+        day: NaiveDate,
+        start: usize,
+        pages: &str,
+    ) -> Result<Vec<Row>, Refusal> {
+        let answer = self
+            .query(&json!({
+                "startDate": day,
+                "endDate": day,
+                "type": "web",
+                "dimensions": ["page", "query"],
+                "dataState": "final",
+                "rowLimit": ROWS,
+                "startRow": start,
+                "dimensionFilterGroups": [{ "filters": [{
+                    "dimension": "page",
+                    "operator": "includingRegex",
+                    "expression": pages,
+                }] }],
+            }))
+            .await?;
+        let answer: Rows = serde_json::from_value(answer).map_err(|e| {
+            tracing::warn!(error = %e, "Google answered in an unknown form");
+            Problem::Unreachable
+        })?;
+        Ok(answer.rows)
     }
 }

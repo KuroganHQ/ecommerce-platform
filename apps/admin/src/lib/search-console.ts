@@ -1,5 +1,6 @@
 import type { Tone } from "@platform/ui";
-import type { Schemas } from "./api.ts";
+import { api, queryClient, type Schemas, tenantHeader, unwrap } from "./api.ts";
+import { isSameShop, tenantKey } from "./me.ts";
 
 type Connection = Schemas["SearchConsoleConnection"];
 type Page = Schemas["SearchConsolePage"];
@@ -44,4 +45,30 @@ export function readable(address: string): string {
   }
 }
 
-export const NOT_ON_PAGE = "not_on_page:";
+export function wordNotOnPage(warning: string): { field: string; word: string } | undefined {
+  const [, field, word] = /^not_on_page:([a-z_]+):(.+)$/.exec(warning) ?? [];
+  return field && word ? { field, word } : undefined;
+}
+
+export function tickedAtFirst(p: Pick<Schemas["Proposal"], "changes" | "warnings">) {
+  const doubtful = p.warnings.map((w) => wordNotOnPage(w)?.field);
+  return p.changes.filter((c) => !doubtful.includes(c.field));
+}
+
+export async function checkProperty(property: string): Promise<boolean> {
+  const key = tenantKey("search-console");
+  try {
+    const state = await unwrap(
+      api.PUT("/admin/v1/search-console", {
+        params: { header: tenantHeader() },
+        body: { property },
+      }),
+    );
+    if (!isSameShop(key)) return false;
+    queryClient.setQueryData(key, state);
+    return true;
+  } catch (err) {
+    if (!isSameShop(key)) return false;
+    throw err;
+  }
+}

@@ -13167,7 +13167,8 @@ export interface components {
             updated_at: string;
             /**
              * @description Things to check before accepting: a sentence (e.g. a glossary term not kept), or
-             *     `not_on_page:<word>` for a word that comes from a search and not from the page.
+             *     `not_on_page:<field>:<word>` for a word of that proposed field that comes from a search
+             *     and not from the page: a person has to choose that field.
              */
             warnings: string[];
         };
@@ -14002,7 +14003,7 @@ export interface components {
         };
         /** @enum {string} */
         SearchConsoleProblem: "not_covered" | "no_access" | "busy" | "unreachable" | "platform_key";
-        /** @description The product, category or page behind an address, in the language of the address. */
+        /** @description The product, category or page behind an address, in the language of the text it shows. */
         SearchConsoleRecord: {
             entity_type: components["schemas"]["EntityType"];
             /** Format: uuid */
@@ -14023,7 +14024,10 @@ export interface components {
             enough: boolean;
             /** Format: date */
             from?: string | null;
-            /** Format: int64 */
+            /**
+             * Format: int64
+             * @description Of the searches that are looked at: on addresses the shop has now, shown at least 10 times.
+             */
             impressions: number;
             /** @description Pages just below the first results, the most shown first; at most 50. */
             pages: components["schemas"]["SearchConsolePage"][];

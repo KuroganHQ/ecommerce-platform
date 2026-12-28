@@ -5581,12 +5581,12 @@ export const sk: Dictionary = {
         "Google odmieta prístup tejto platformy. Nemusíte nič robiť, opraviť to musí prevádzkovateľ platformy.",
     },
     reading: "Načítavame prvé čísla. Stránka sa obnoví sama.",
-    early: "Na závery je zatiaľ priskoro",
+    early: "Zatiaľ nie je nič vidieť",
     earlyHint: {
-      one: "Zatiaľ máme {{count}} uzavretý deň a málo vyhľadávaní. Potrebujeme aspoň 7 dní a 200 zobrazení na Googli. Vráťte sa o týždeň.",
-      few: "Zatiaľ máme {{count}} uzavreté dni a málo vyhľadávaní. Potrebujeme aspoň 7 dní a 200 zobrazení na Googli. Vráťte sa o týždeň.",
+      one: "Zatiaľ máme {{count}} uzavretý deň. Potrebujeme aspoň 7 a k tomu 200 zobrazení na Googli z vyhľadávaní, z ktorých sa každé ukázalo aspoň 10-krát. Vráťte sa neskôr.",
+      few: "Zatiaľ máme {{count}} uzavreté dni. Potrebujeme aspoň 7 a k tomu 200 zobrazení na Googli z vyhľadávaní, z ktorých sa každé ukázalo aspoň 10-krát. Vráťte sa neskôr.",
       other:
-        "Zatiaľ máme {{count}} uzavretých dní a málo vyhľadávaní. Potrebujeme aspoň 7 dní a 200 zobrazení na Googli. Vráťte sa o týždeň.",
+        "Zatiaľ máme {{count}} uzavretých dní. Potrebujeme aspoň 7 a k tomu 200 zobrazení na Googli z vyhľadávaní, z ktorých sa každé ukázalo aspoň 10-krát. Vráťte sa neskôr.",
     },
     none: "Žiadna stránka nie je tesne pod prvými výsledkami",
     noneHint: "Nič medzi 8. a 20. pozíciou sa v tomto období neukázalo aspoň 50-krát.",

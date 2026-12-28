@@ -4,7 +4,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use chrono::NaiveDate;
+use chrono::{DateTime, NaiveDate, Utc};
 use platform::Error;
 use platform::db::TenantTx;
 use serde::Serialize;
@@ -210,13 +210,30 @@ pub(crate) fn breadcrumb_ld(ctx: &Context, trail: &[Link]) -> Value {
     })
 }
 
-/// The product page for `slug` (in the request locale, else any locale), or `None` when the
-/// product does not exist, is not active or is not sold in this market.
-pub async fn product_page(
+pub(crate) struct ProductText {
+    pub locale: String,
+    pub name: String,
+    slug: String,
+    description_html: String,
+    short_description: String,
+    seo_title: Option<String>,
+    seo_description: Option<String>,
+    brand: Option<String>,
+    gpsr: Value,
+    unit_measure: Option<String>,
+    unit_quantity: Option<f64>,
+    created_at: DateTime<Utc>,
+    size_guide_id: Option<Uuid>,
+    category_ids: Vec<Uuid>,
+}
+
+/// The product at `slug` (in the request locale, else any locale) with its best translation, or
+/// `None` when the product does not exist, is not active or is not sold in this market.
+pub(crate) async fn find(
     tx: &mut TenantTx,
     ctx: &Context,
     slug: &str,
-) -> Result<Option<ProductPage>, Error> {
+) -> Result<Option<(Uuid, Vec<VariantData>, ProductText)>, Error> {
     let Some(product_id) = sqlx::query_scalar!(
         "SELECT pt.product_id FROM product_translations pt
          JOIN products p ON p.id = pt.product_id
@@ -234,8 +251,9 @@ pub async fn product_page(
     if variants.is_empty() {
         return Ok(None);
     }
-    let Some(p) = sqlx::query!(
-        r#"SELECT p.brand, p.gpsr, p.unit_measure, p.unit_quantity::float8 AS unit_quantity,
+    let text = sqlx::query_as!(
+        ProductText,
+        r#"SELECT t.locale AS "locale!", p.brand, p.gpsr, p.unit_measure, p.unit_quantity::float8 AS unit_quantity,
                   p.created_at, p.size_guide_id, t.name AS "name!", t.slug AS "slug!",
                   ARRAY(SELECT c.category_id FROM product_categories c WHERE c.product_id = p.id
                         ORDER BY c.position, c.category_id) AS "category_ids!",
@@ -251,8 +269,17 @@ pub async fn product_page(
         ctx.market.default_locale
     )
     .fetch_optional(&mut **tx)
-    .await?
-    else {
+    .await?;
+    Ok(text.map(|text| (product_id, variants, text)))
+}
+
+/// The product page for `slug`; `None` as in [`find`].
+pub async fn product_page(
+    tx: &mut TenantTx,
+    ctx: &Context,
+    slug: &str,
+) -> Result<Option<ProductPage>, Error> {
+    let Some((product_id, variants, p)) = find(tx, ctx, slug).await? else {
         return Ok(None);
     };
     let row = cards::ProductRow {

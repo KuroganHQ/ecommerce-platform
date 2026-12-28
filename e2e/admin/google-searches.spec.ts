@@ -85,7 +85,7 @@ test("a property is refused in plain words until it is ours and we are let in", 
 test("with too little data no page is named", async () => {
   await grant([row(`pages/${SLUG}`, "hrnek", 1, 9)], 3);
   await connect().click();
-  await expect(main().getByText("It is too early to say anything")).toBeVisible({
+  await expect(main().getByText("Nothing can be seen yet")).toBeVisible({
     timeout: 30_000,
   });
   await expect(main().getByRole("table")).toHaveCount(0);
@@ -125,6 +125,11 @@ test("a page just below the first results gets a title a person approves", async
   await expectAccessible(page, "google searches, proposal");
   const shop = async () => (await page.request.get(`${property}pages/${SLUG}`)).text();
   expect(await shop()).not.toContain("Ukázkový meta popis od demo AI");
+  await expect(hrnek.getByRole("checkbox", { name: "SEO title (CS)" })).toBeChecked();
+  const description = hrnek.getByRole("checkbox", { name: "Meta description (CS)" });
+  await expect(description).not.toBeChecked();
+  await expect(hrnek.getByRole("button", { name: "Approve selected (1)" })).toBeVisible();
+  await description.press("Space");
   await hrnek.getByRole("button", { name: "Approve selected (2)" }).press("Enter");
   await expect(hrnek.getByText("The approved texts are saved", { exact: false })).toBeVisible();
   await expect
@@ -146,4 +151,22 @@ test("a refusal later is said and the older numbers stay", async () => {
     "Google does not let us read this property",
   );
   await expect(main().getByText("2 pages just below the first results")).toBeVisible();
+});
+
+test("an open proposal goes with the searches when the shop disconnects", async () => {
+  await grant([row(`pages/${SLUG}`, "keramický hrnek", 20, 11, 1)]);
+  await main().getByRole("button", { name: "Check again" }).click();
+  await expect(main().getByRole("alert")).toHaveCount(0);
+  const hrnek = card("Hrnek z kameniny");
+  await hrnek.getByRole("button", { name: /^Suggest a title/ }).press("Enter");
+  await expect(hrnek.getByRole("button", { name: "Approve selected (1)" })).toBeVisible();
+  const proposals = () =>
+    sql(`SELECT string_agg(status, ',' ORDER BY status) FROM ai_proposals
+         WHERE tenant_id = ${DEMO} AND params->>'search_page' LIKE '%${SLUG}'`);
+  expect(proposals()).toBe("accepted,ready");
+  await main().getByRole("button", { name: "Disconnect" }).press("Enter");
+  const ask = page.getByRole("dialog", { name: "Disconnect Google Search Console?" });
+  await ask.getByRole("button", { name: "Disconnect" }).press("Enter");
+  await expect(connect()).toBeVisible();
+  expect(proposals()).toBe("accepted");
 });

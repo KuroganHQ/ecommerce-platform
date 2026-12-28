@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE search_console_connections\n             SET read_through = $2, read_from = least(coalesce(read_from, $2), $2),\n                 reading_until = greatest(reading_until, now() + interval '10 minutes')\n             WHERE connected_at = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Timestamptz",
+        "Date"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "c0e8637ab6fb2b26cb1b3bb857ff1084c539f37ce6306d00d71fda7df74bd830"
+}

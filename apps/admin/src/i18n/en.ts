@@ -5599,12 +5599,12 @@ export const en = {
         "Google refuses the access of this platform. You do not have to do anything; the operator of the platform has to fix it.",
     },
     reading: "The first numbers are being read. This page refreshes by itself.",
-    early: "It is too early to say anything",
+    early: "Nothing can be seen yet",
     earlyHint: {
-      one: "So far there is {{count}} finished day and few searches. We need at least 7 days and 200 views in Google. Come back in a week.",
-      few: "So far there are {{count}} finished days and few searches. We need at least 7 days and 200 views in Google. Come back in a week.",
+      one: "So far there is {{count}} finished day. We need at least 7, and 200 views in Google from searches that were shown at least 10 times each. Come back later.",
+      few: "So far there are {{count}} finished days. We need at least 7, and 200 views in Google from searches that were shown at least 10 times each. Come back later.",
       other:
-        "So far there are {{count}} finished days and few searches. We need at least 7 days and 200 views in Google. Come back in a week.",
+        "So far there are {{count}} finished days. We need at least 7, and 200 views in Google from searches that were shown at least 10 times each. Come back later.",
     },
     none: "No page stands just below the first results",
     noneHint: "Nothing between positions 8 and 20 was shown at least 50 times in this period.",

@@ -525,6 +525,23 @@ async fn tenant_export_zips_every_table_without_secrets(db: PgPool) {
     .execute(&mut *tx)
     .await
     .unwrap();
+    for (status, word) in [
+        ("ready", "otevrene-slovo"),
+        ("discarded", "zahozene-slovo"),
+        ("accepted", "schvalene-slovo"),
+    ] {
+        sqlx::query(
+            "INSERT INTO ai_proposals (tenant_id, kind, entity_type, entity_id, params, status, changes, created_by)
+             VALUES ($1, 'seo', 'product', 'x', jsonb_build_object('search_page', 'https://shop.localhost/'), $2,
+                     jsonb_build_array($3::text), 'boss')",
+        )
+        .bind(c.shop.tenant)
+        .bind(status)
+        .bind(word)
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+    }
     tx.commit().await.unwrap();
     let mut tx = tenant_tx(&c.runtime, other.tenant).await.unwrap();
     sqlx::query(
@@ -608,6 +625,8 @@ async fn tenant_export_zips_every_table_without_secrets(db: PgPool) {
         "another tenant's data leaked"
     );
     assert!(!all.contains("argon2id") && !all.contains("password_hash"));
+    assert!(all.contains("schvalene-slovo"));
+    assert!(!all.contains("otevrene-slovo") && !all.contains("zahozene-slovo"));
     assert!(all.contains(&order.to_string()) && !all.contains("key=signed"));
     assert!(
         !all.contains("confirm_token_hash") && !all.contains("\\\\x"),

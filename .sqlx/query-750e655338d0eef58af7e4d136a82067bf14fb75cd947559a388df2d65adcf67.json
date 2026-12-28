@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "DELETE FROM search_console_connections RETURNING property",
+  "query": "DELETE FROM search_console_connections WHERE property IS DISTINCT FROM $1\n         RETURNING property",
   "describe": {
     "columns": [
       {
@@ -16,11 +16,13 @@
       }
     ],
     "parameters": {
-      "Left": []
+      "Left": [
+        "Text"
+      ]
     },
     "nullable": [
       false
     ]
   },
-  "hash": "5ce8f86e4f8446266baba5df3cd50a7c1dd2a35006fa95f5a9f9c274cd1b666a"
+  "hash": "750e655338d0eef58af7e4d136a82067bf14fb75cd947559a388df2d65adcf67"
 }

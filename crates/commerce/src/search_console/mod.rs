@@ -2,6 +2,9 @@ mod google;
 mod property;
 mod read;
 
+use std::collections::HashMap;
+use std::collections::hash_map::Entry;
+
 use chrono::{DateTime, NaiveDate, Utc};
 use platform::Error;
 use platform::db::{TenantTx, tenant_tx};
@@ -19,6 +22,7 @@ pub use read::{due, read};
 use crate::ai::fields::EntityType;
 use crate::audit;
 use crate::markets::invalid;
+use crate::storefront::{self, Context, MarketCtx, PublicUrls, content, pages, product};
 
 pub const DUE_JOB: &str = "search_console.due";
 pub const READ_JOB: &str = "search_console.read";
@@ -111,7 +115,7 @@ pub struct Connection {
     pub problem_at: Option<DateTime<Utc>>,
 }
 
-/// The product, category or page behind an address, in the language of the address.
+/// The product, category or page behind an address, in the language of the text it shows.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
 #[schema(as = SearchConsoleRecord)]
 pub struct Record {
@@ -156,6 +160,7 @@ pub struct Report {
     pub through: Option<NaiveDate>,
     /// Days read so far.
     pub days: i64,
+    /// Of the searches that are looked at: on addresses the shop has now, shown at least 10 times.
     pub impressions: i64,
     /// `false`: too little data to say anything; `pages` is empty.
     pub enough: bool,
@@ -234,12 +239,7 @@ pub async fn connect(
     }
 
     let mut tx = tenant_tx(db, tenant).await?;
-    sqlx::query!(
-        "DELETE FROM search_console_connections WHERE property <> $1",
-        property
-    )
-    .execute(&mut *tx)
-    .await?;
+    forget_all_but(&mut tx, Some(&property)).await?;
     sqlx::query!(
         "INSERT INTO search_console_connections (tenant_id, property) VALUES ($1, $2)
          ON CONFLICT (tenant_id) DO UPDATE
@@ -281,11 +281,26 @@ pub fn read_job(tenant: Uuid) -> NewJob<'static> {
     job
 }
 
-pub async fn disconnect(tx: &mut TenantTx, actor: &str) -> Result<(), Error> {
-    let property = sqlx::query_scalar!("DELETE FROM search_console_connections RETURNING property")
-        .fetch_optional(&mut **tx)
+async fn forget_all_but(tx: &mut TenantTx, keep: Option<&str>) -> Result<Option<String>, Error> {
+    let property = sqlx::query_scalar!(
+        "DELETE FROM search_console_connections WHERE property IS DISTINCT FROM $1
+         RETURNING property",
+        keep
+    )
+    .fetch_optional(&mut **tx)
+    .await?;
+    if property.is_some() {
+        sqlx::query!(
+            "DELETE FROM ai_proposals WHERE params ? 'search_page' AND status <> 'accepted'"
+        )
+        .execute(&mut **tx)
         .await?;
-    if let Some(property) = property {
+    }
+    Ok(property)
+}
+
+pub async fn disconnect(tx: &mut TenantTx, actor: &str) -> Result<(), Error> {
+    if let Some(property) = forget_all_but(tx, None).await? {
         audit::record(
             tx,
             actor,
@@ -303,10 +318,15 @@ async fn report(tx: &mut TenantTx, hosts: &[property::Host]) -> Result<Report, E
     let seen = sqlx::query!(
         r#"SELECT greatest(c.read_from, c.read_through - $1::integer + 1) AS "from?",
                   c.read_through AS "through?",
-                  coalesce((SELECT sum(impressions) FROM search_console_rows
-                            WHERE day > c.read_through - $1::integer), 0)::bigint AS "impressions!"
+                  coalesce((SELECT sum(shown) FROM (
+                      SELECT sum(impressions) AS shown FROM search_console_rows
+                      WHERE day > c.read_through - $1::integer AND page ~ $2
+                      GROUP BY page, query HAVING sum(impressions)::bigint >= $3
+                  ) looked_at), 0)::bigint AS "impressions!"
            FROM search_console_connections c"#,
-        WINDOW_DAYS
+        WINDOW_DAYS,
+        property::pages(hosts),
+        RARE
     )
     .fetch_one(&mut **tx)
     .await?;
@@ -336,7 +356,7 @@ async fn pages(tx: &mut TenantTx, hosts: &[property::Host]) -> Result<Vec<Page>,
                       sum(clicks)::bigint AS clicks,
                       sum(r.position * impressions) / sum(impressions) AS place
                FROM search_console_rows r, search_console_connections c
-               WHERE day > c.read_through - $1::integer
+               WHERE day > c.read_through - $1::integer AND page ~ $8
                GROUP BY page, query HAVING sum(impressions)::bigint >= $2
            ), judged AS (
                SELECT *, place BETWEEN $3 AND $4 AND impressions >= $5 AS just_below FROM searches
@@ -359,15 +379,13 @@ async fn pages(tx: &mut TenantTx, hosts: &[property::Host]) -> Result<Vec<Page>,
         JUST_BELOW.end(),
         OFTEN,
         MAX_PAGES,
-        MAX_SEARCHES
+        MAX_SEARCHES,
+        property::pages(hosts)
     )
     .fetch_all(&mut **tx)
     .await?;
     let mut pages: Vec<Page> = vec![];
     for r in rows {
-        if property::own(&r.page, hosts).is_none() {
-            continue;
-        }
         if pages.last().is_none_or(|p| p.address != r.page) {
             pages.push(Page {
                 address: r.page,
@@ -395,124 +413,133 @@ async fn pages(tx: &mut TenantTx, hosts: &[property::Host]) -> Result<Vec<Page>,
     Ok(pages)
 }
 
-pub(crate) async fn searches(tx: &mut TenantTx, address: &str) -> Result<Vec<String>, Error> {
-    Ok(sqlx::query_scalar!(
-        "SELECT query FROM search_console_rows r, search_console_connections c
-         WHERE page = $1 AND day > c.read_through - $2::integer
-         GROUP BY query HAVING sum(impressions)::bigint >= $3
-         ORDER BY sum(impressions) DESC, query LIMIT $4",
+pub(crate) async fn searches(
+    tx: &mut TenantTx,
+    address: &str,
+) -> Result<(Vec<String>, Option<NaiveDate>), Error> {
+    let hosts = property::hosts(tx).await?;
+    if property::own(address, &hosts).is_none() {
+        return Ok((vec![], None));
+    }
+    let rows = sqlx::query!(
+        r#"WITH searches AS (
+               SELECT query, sum(impressions)::bigint AS impressions, min(day) AS oldest,
+                      sum(r.position * impressions) / sum(impressions) AS place
+               FROM search_console_rows r, search_console_connections c
+               WHERE page = $1 AND day > c.read_through - $2::integer
+               GROUP BY query HAVING sum(impressions)::bigint >= $3
+           )
+           SELECT query, oldest AS "oldest!" FROM searches
+           ORDER BY place BETWEEN $4 AND $5 AND impressions >= $6 DESC, impressions DESC, query
+           LIMIT $7"#,
         address,
         WINDOW_DAYS,
         RARE,
+        JUST_BELOW.start(),
+        JUST_BELOW.end(),
+        OFTEN,
         MAX_SEARCHES
     )
     .fetch_all(&mut **tx)
-    .await?)
+    .await?;
+    let oldest = rows.iter().map(|r| r.oldest).min();
+    Ok((rows.into_iter().map(|r| r.query).collect(), oldest))
 }
 
 pub async fn record(tx: &mut TenantTx, address: &str) -> Result<Option<Record>, Error> {
     Ok(records(tx, &[address]).await?.pop().flatten())
 }
 
-struct Place {
-    kind: &'static str,
-    slug: String,
-    locale: String,
-    market_code: String,
-    market_name: String,
+struct Place<'a> {
+    kind: &'a str,
+    slug: &'a str,
+    locale: &'a str,
+    market: &'a MarketCtx,
 }
 
-struct Market {
-    host: String,
-    code: String,
-    name: String,
-    default_locale: String,
-    locales: Vec<String>,
-}
-
-fn place(markets: &[Market], address: &str) -> Option<Place> {
-    let url = Url::parse(address).ok()?;
-    let market = markets
-        .iter()
-        .find(|m| Some(m.host.as_str()) == url.host_str())?;
+fn place<'a>(market: &'a MarketCtx, url: &'a Url) -> Option<Place<'a>> {
     let mut parts: Vec<&str> = url.path_segments()?.collect();
     parts.pop_if(|last| last.is_empty());
     let first = parts.first()?;
-    let foreign = |l: &&String| **l != market.default_locale && l.as_str() == *first;
-    let locale = match market.locales.iter().find(foreign) {
-        Some(locale) => {
-            parts.remove(0);
-            locale
-        }
-        None => &market.default_locale,
-    };
+    let foreign = market.locales_default_first().skip(1).find(|l| l == first);
+    if foreign.is_some() {
+        parts.remove(0);
+    }
     let [kind, slug] = parts[..] else {
         return None;
     };
-    let kind = ["p", "c", "pages", "blog"]
-        .into_iter()
-        .find(|k| *k == kind)?;
     Some(Place {
         kind,
-        slug: slug.to_owned(),
-        locale: locale.clone(),
-        market_code: market.code.clone(),
-        market_name: market.name.clone(),
+        slug,
+        locale: foreign.unwrap_or(&market.default_locale),
+        market,
     })
 }
 
 async fn records(tx: &mut TenantTx, addresses: &[&str]) -> Result<Vec<Option<Record>>, Error> {
-    let markets = sqlx::query_as!(
-        Market,
-        "SELECT d.hostname AS host, m.code, m.name, m.default_locale, m.locales
-         FROM platform.domains d JOIN markets m ON m.id = d.market_id
+    let (urls, now) = (PublicUrls::default(), Utc::now());
+    let markets = storefront::markets(tx, &urls).await?;
+    let hosts: HashMap<String, Uuid> = sqlx::query!(
+        "SELECT d.hostname, m.id FROM platform.domains d JOIN markets m ON m.id = d.market_id
          WHERE d.tenant_id = $1 AND d.verified_at IS NOT NULL",
         tx.tenant_id()
     )
     .fetch_all(&mut **tx)
-    .await?;
-    let places: Vec<Option<Place>> = addresses.iter().map(|a| place(&markets, a)).collect();
-    let column = |of: fn(&Place) -> &str| -> Vec<String> {
-        let texts = places.iter().map(|p| p.as_ref().map_or("", of));
-        texts.map(str::to_owned).collect()
-    };
-    let found = sqlx::query!(
-        r#"SELECT w.at AS "at!", e.id AS "id!", e.name AS "name!"
-           FROM unnest($1::text[], $2::text[], $3::text[]) WITH ORDINALITY w(kind, locale, slug, at)
-           JOIN LATERAL (
-               SELECT p.id, t.name FROM product_translations t JOIN products p ON p.id = t.product_id
-               WHERE w.kind = 'p' AND t.locale = w.locale AND t.slug = w.slug AND p.status = 'active'
-               UNION ALL
-               SELECT t.category_id, t.name FROM category_translations t
-               WHERE w.kind = 'c' AND t.locale = w.locale AND t.slug = w.slug
-               UNION ALL
-               SELECT p.id, t.title FROM page_translations t JOIN pages p ON p.id = t.page_id
-               WHERE w.kind = CASE p.kind WHEN 'blog_post' THEN 'blog' ELSE 'pages' END
-                 AND t.locale = w.locale AND t.slug = w.slug AND p.status = 'published'
-           ) e ON true"#,
-        &column(|p| p.kind),
-        &column(|p| &p.locale),
-        &column(|p| &p.slug)
-    )
-    .fetch_all(&mut **tx)
-    .await?;
-    let mut records: Vec<Option<Record>> = places.iter().map(|_| None).collect();
-    for hit in found {
-        let at = usize::try_from(hit.at - 1).unwrap_or(usize::MAX);
-        if let (Some(Some(place)), Some(record)) = (places.get(at), records.get_mut(at)) {
-            *record = Some(Record {
-                entity_type: match place.kind {
-                    "p" => EntityType::Product,
-                    "c" => EntityType::Category,
-                    _ => EntityType::Page,
-                },
-                id: hit.id,
-                name: hit.name,
-                locale: place.locale.clone(),
-                market_code: place.market_code.clone(),
-                market_name: place.market_name.clone(),
-            });
-        }
+    .await?
+    .into_iter()
+    .map(|r| (r.hostname, r.id))
+    .collect();
+    let mut contexts: HashMap<(Uuid, String), Context> = HashMap::new();
+    let mut records = vec![];
+    for address in addresses {
+        let url = Url::parse(address).ok();
+        let place = url.as_ref().and_then(|url| {
+            let market = hosts.get(url.host_str()?)?;
+            place(markets.iter().find(|m| m.id == *market)?, url)
+        });
+        let Some(place) = place else {
+            records.push(None);
+            continue;
+        };
+        let key = (place.market.id, place.locale.to_owned());
+        let ctx = match contexts.entry(key) {
+            Entry::Occupied(known) => known.into_mut(),
+            Entry::Vacant(new) => {
+                let (market, locale) = (place.market.id, Some(place.locale));
+                new.insert(storefront::context(tx, &urls, market, locale, now).await?)
+            }
+        };
+        records.push(shown(tx, ctx, place.kind, place.slug).await?);
     }
     Ok(records)
+}
+
+async fn shown(
+    tx: &mut TenantTx,
+    ctx: &Context,
+    kind: &str,
+    slug: &str,
+) -> Result<Option<Record>, Error> {
+    let page = |p: content::Found| (EntityType::Page, p.id, p.title, p.locale);
+    let found = match kind {
+        "p" => product::find(tx, ctx, slug)
+            .await?
+            .map(|(id, _, text)| (EntityType::Product, id, text.name, text.locale)),
+        "c" => pages::find_category(tx, ctx, slug)
+            .await?
+            .map(|c| (EntityType::Category, c.id, c.name, c.locale)),
+        "pages" => content::find(tx, ctx, slug, content::CMS).await?.map(page),
+        "blog" => content::find(tx, ctx, slug, content::POSTS)
+            .await?
+            .map(page),
+        _ => None,
+    };
+    Ok(found.map(|(entity_type, id, name, locale)| Record {
+        entity_type,
+        id,
+        name,
+        locale,
+        market_code: ctx.market.code.clone(),
+        market_name: ctx.market.name.clone(),
+    }))
 }

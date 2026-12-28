@@ -95,12 +95,16 @@ pub struct BlogPost {
 
 const BLOG_POSTS: i64 = 50;
 
-struct Found {
-    id: Uuid,
+pub(crate) const CMS: &[&str] = &["page", "legal"];
+pub(crate) const POSTS: &[&str] = &["blog_post"];
+
+pub(crate) struct Found {
+    pub id: Uuid,
+    pub locale: String,
     kind: String,
     published_at: DateTime<Utc>,
     image: Option<Value>,
-    title: String,
+    pub title: String,
     slug: String,
     excerpt: String,
     blocks: Value,
@@ -109,7 +113,7 @@ struct Found {
 }
 
 /// The visible page with `slug` (in any locale) among `kinds`, in the best translation.
-async fn find(
+pub(crate) async fn find(
     tx: &mut TenantTx,
     ctx: &Context,
     slug: &str,
@@ -134,7 +138,7 @@ async fn find(
     };
     Ok(sqlx::query_as!(
         Found,
-        r#"SELECT p.id, p.kind, p.published_at AS "published_at!", a.variants AS "image?",
+        r#"SELECT p.id, t.locale, p.kind, p.published_at AS "published_at!", a.variants AS "image?",
                   t.title, t.slug, t.excerpt, t.blocks, t.seo_title, t.seo_description
            FROM pages p
            CROSS JOIN LATERAL (
@@ -294,7 +298,7 @@ pub async fn cms_page(
     ctx: &Context,
     slug: &str,
 ) -> Result<Option<CmsPage>, Error> {
-    let Some(found) = find(tx, ctx, slug, &["page", "legal"]).await? else {
+    let Some(found) = find(tx, ctx, slug, CMS).await? else {
         return Ok(None);
     };
     let blocks = views(tx, ctx, parsed(&found.blocks)).await?;
@@ -463,7 +467,7 @@ pub async fn blog_post(
     ctx: &Context,
     slug: &str,
 ) -> Result<Option<BlogPost>, Error> {
-    let Some(found) = find(tx, ctx, slug, &["blog_post"]).await? else {
+    let Some(found) = find(tx, ctx, slug, POSTS).await? else {
         return Ok(None);
     };
     let blocks = views(tx, ctx, parsed(&found.blocks)).await?;

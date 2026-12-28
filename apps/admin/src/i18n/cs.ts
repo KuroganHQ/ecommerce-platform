@@ -5559,12 +5559,12 @@ export const cs: Dictionary = {
         "Google odmítá přístup této platformy. Nemusíte nic dělat, opravit to musí provozovatel platformy.",
     },
     reading: "Načítáme první čísla. Stránka se obnoví sama.",
-    early: "Na závěry je zatím brzy",
+    early: "Zatím není nic vidět",
     earlyHint: {
-      one: "Zatím máme {{count}} uzavřený den a málo hledání. Potřebujeme aspoň 7 dní a 200 zobrazení na Googlu. Vraťte se za týden.",
-      few: "Zatím máme {{count}} uzavřené dny a málo hledání. Potřebujeme aspoň 7 dní a 200 zobrazení na Googlu. Vraťte se za týden.",
+      one: "Zatím máme {{count}} uzavřený den. Potřebujeme aspoň 7 a k tomu 200 zobrazení na Googlu z hledání, z nichž se každé ukázalo aspoň 10krát. Vraťte se později.",
+      few: "Zatím máme {{count}} uzavřené dny. Potřebujeme aspoň 7 a k tomu 200 zobrazení na Googlu z hledání, z nichž se každé ukázalo aspoň 10krát. Vraťte se později.",
       other:
-        "Zatím máme {{count}} uzavřených dní a málo hledání. Potřebujeme aspoň 7 dní a 200 zobrazení na Googlu. Vraťte se za týden.",
+        "Zatím máme {{count}} uzavřených dní. Potřebujeme aspoň 7 a k tomu 200 zobrazení na Googlu z hledání, z nichž se každé ukázalo aspoň 10krát. Vraťte se později.",
     },
     none: "Žádná stránka není těsně pod prvními výsledky",
     noneHint: "Nic mezi 8. a 20. pozicí se v tomto období neukázalo aspoň 50krát.",

@@ -26,6 +26,8 @@ CREATE TABLE search_console_rows (
     PRIMARY KEY (tenant_id, day, page, query)
 );
 
+ALTER TABLE ai_proposals ADD COLUMN searches_from date;
+
 DO $$
 DECLARE
     t text;
@@ -60,11 +62,18 @@ CREATE POLICY retention_read ON search_console_rows FOR SELECT TO app_owner
     USING (day < current_date - 90);
 CREATE POLICY retention_purge ON search_console_rows FOR DELETE TO app_owner
     USING (day < current_date - 90);
+CREATE POLICY searches_retention_read ON ai_proposals FOR SELECT TO app_owner
+    USING (searches_from < current_date - 90 AND status <> 'accepted');
+CREATE POLICY searches_retention_purge ON ai_proposals FOR DELETE TO app_owner
+    USING (searches_from < current_date - 90 AND status <> 'accepted');
 CREATE FUNCTION platform.purge_search_console_rows() RETURNS bigint
 LANGUAGE sql VOLATILE SECURITY DEFINER
 SET search_path = ''
 AS $$
-    WITH gone AS (
+    WITH proposals AS (
+        DELETE FROM public.ai_proposals
+        WHERE searches_from < current_date - 90 AND status <> 'accepted'
+    ), gone AS (
         DELETE FROM public.search_console_rows WHERE day < current_date - 90 RETURNING 1
     )
     SELECT count(*) FROM gone

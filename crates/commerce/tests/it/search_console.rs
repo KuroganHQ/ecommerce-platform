@@ -48,6 +48,7 @@ struct Said {
     refusals: Vec<(u16, &'static str, Option<u64>)>,
     asked: Vec<(String, Value)>,
     first_incomplete: Option<NaiveDate>,
+    dates: Vec<NaiveDate>,
     token_refused: bool,
     hold: Option<(Arc<Notify>, Arc<Notify>)>,
 }
@@ -131,7 +132,15 @@ async fn query(
         let metadata = g
             .first_incomplete
             .map(|d| json!({ "first_incomplete_date": d }));
-        return Json(json!({ "rows": [], "metadata": metadata })).into_response();
+        let day = |key: &str| body[key].as_str().unwrap().parse::<NaiveDate>().unwrap();
+        let asked = day("startDate")..=day("endDate");
+        let rows: Vec<Value> = g
+            .dates
+            .iter()
+            .filter(|d| asked.contains(d))
+            .map(|d| json!({ "keys": [d], "clicks": 1, "impressions": 9, "position": 9.0 }))
+            .collect();
+        return Json(json!({ "rows": rows, "metadata": metadata })).into_response();
     }
     assert_eq!(body["dimensions"], json!(["page", "query"]));
     assert_eq!(body["startDate"], body["endDate"]);
@@ -140,11 +149,12 @@ async fn query(
         let (status, reason, wait) = g.refusals.remove(0);
         return refusal(status, reason, wait);
     }
-    let start = usize::try_from(body["startRow"].as_u64().unwrap_or(0)).unwrap();
+    let number = |key: &str| usize::try_from(body[key].as_u64().unwrap()).unwrap();
     let rows: Vec<Value> = g
         .rows
         .iter()
-        .skip(start)
+        .skip(number("startRow"))
+        .take(number("rowLimit"))
         .map(|r| {
             json!({ "keys": [r.page, r.query], "clicks": r.clicks, "impressions": r.impressions,
                 "ctr": 0.0, "position": r.position })
@@ -258,6 +268,48 @@ impl Stage {
 
     fn asked(&self) -> usize {
         self.google.lock().unwrap().asked.len()
+    }
+
+    fn asked_for(&self) -> Vec<String> {
+        let g = self.google.lock().unwrap();
+        let expression = |(_, body): &(String, Value)| {
+            body["dimensionFilterGroups"][0]["filters"][0]["expression"]
+                .as_str()
+                .unwrap()
+                .to_owned()
+        };
+        g.asked.iter().map(expression).collect()
+    }
+
+    async fn while_google_answers(&self, now: DateTime<Utc>, meanwhile: impl Future<Output = ()>) {
+        let (here, go) = (Arc::new(Notify::new()), Arc::new(Notify::new()));
+        self.google.lock().unwrap().hold = Some((here.clone(), go.clone()));
+        tokio::join!(self.read_at(now), async {
+            here.notified().await;
+            meanwhile.await;
+            go.notify_one();
+        });
+    }
+
+    async fn proposal(&self, ai: &commerce::ai::Ai, page: &str) -> Uuid {
+        let mut tx = tenant_tx(&self.runtime, self.shop.tenant).await.unwrap();
+        let p = proposals::create(&mut tx, ai, OWNER, &seo(&self.shop, page)).await;
+        tx.commit().await.unwrap();
+        p.unwrap().id
+    }
+
+    async fn write(&self, ai: &commerce::ai::Ai, id: Uuid) {
+        proposals::run(&self.runtime, ai, self.shop.tenant, id, true)
+            .await
+            .unwrap();
+    }
+
+    async fn proposals(&self) -> Vec<Uuid> {
+        let mut tx = tenant_tx(&self.runtime, self.shop.tenant).await.unwrap();
+        sqlx::query_scalar("SELECT id FROM ai_proposals ORDER BY id")
+            .fetch_all(&mut *tx)
+            .await
+            .unwrap()
     }
 }
 
@@ -566,7 +618,7 @@ async fn personal_data_and_rare_searches_are_left_out(db: PgPool) {
         .await;
     s.sql("INSERT INTO search_console_rows (tenant_id, day, page, query, clicks, impressions, position)
            SELECT tenant_id, current_date - 60, 'https://shop.localhost/p/tee-cs', q, 0, n, 9
-           FROM search_console_connections, (VALUES ('vzácné', 9), ('časté', 10)) v(q, n)").await;
+           FROM search_console_connections, (VALUES ('vzácné', 9), ('dřív časté', 99), ('tričko', 1)) v(q, n)").await;
     s.google.lock().unwrap().rows.pop();
     s.read().await;
     let old: Vec<String> = s
@@ -578,8 +630,8 @@ async fn personal_data_and_rare_searches_are_left_out(db: PgPool) {
         .collect();
     assert_eq!(
         old,
-        ["časté"],
-        "a rare search does not outlive the window that is shown"
+        ["tričko"],
+        "a search that is rare in the 28 days that are shown keeps no older days"
     );
     let window = s.view().await.report.unwrap();
     assert!(
@@ -676,6 +728,11 @@ async fn an_address_is_matched_in_the_market_of_its_host_and_the_language_of_its
     let hit = |l: &str, m: &str| Some((l.to_owned(), m.to_owned()));
     let (cs, en) = (slug("cs"), slug("en"));
     assert_eq!(
+        found(&mut tx, &format!("https://shop.localhost/en/p/{cs}")).await,
+        hit("en", "cz"),
+        "the shop finds a product by its name in any language"
+    );
+    assert_eq!(
         found(&mut tx, &format!("https://shop.localhost/p/{cs}")).await,
         hit("cs", "cz")
     );
@@ -696,7 +753,6 @@ async fn an_address_is_matched_in_the_market_of_its_host_and_the_language_of_its
         hit("sk", "sk")
     );
     for none in [
-        format!("https://shop.localhost/en/p/{cs}"),
         format!("https://shop.localhost/cs/p/{cs}"),
         format!("https://shop.localhost/c/{cs}"),
         format!("https://shop.localhost/p/{cs}/x"),
@@ -841,7 +897,7 @@ async fn a_proposal_gets_only_the_searches_of_its_page_and_as_data(db: PgPool) {
     let mut tx = tenant_tx(&s.runtime, s.shop.tenant).await.unwrap();
     let p = proposals::get(&mut tx, id).await.unwrap();
     assert_eq!(p.status, ProposalStatus::Ready);
-    assert_eq!(p.warnings, ["not_on_page:Vodotěsné"]);
+    assert_eq!(p.warnings, ["not_on_page:seo_title:Vodotěsné"]);
 }
 
 #[sqlx::test(migrations = "../../migrations")]
@@ -860,4 +916,383 @@ async fn another_shop_sees_nothing(db: PgPool) {
         .await
         .unwrap();
     assert_eq!(rows, 0);
+}
+
+async fn host(db: &PgPool, shop: &Shop, name: &str) {
+    sqlx::query(
+        "INSERT INTO platform.domains (hostname, tenant_id, market_id, verified_at)
+         VALUES ($1, $2, $3, now())",
+    )
+    .bind(name)
+    .bind(shop.tenant)
+    .bind(shop.cz)
+    .execute(db)
+    .await
+    .unwrap();
+}
+
+async fn lose(db: &PgPool, name: &str) {
+    sqlx::query(
+        "UPDATE platform.domains SET verified_at = NULL, is_primary = false WHERE hostname = $1",
+    )
+    .bind(name)
+    .execute(db)
+    .await
+    .unwrap();
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn an_address_lost_during_a_read_is_neither_asked_for_nor_stored(db: PgPool) {
+    let s = stage(&db).await;
+    host(&db, &s.shop, "a.kava.example").await;
+    host(&db, &s.shop, "b.kava.example").await;
+    s.allow("sc-domain:kava.example");
+    s.connect("sc-domain:kava.example").await.unwrap();
+    let day = today() - Days::new(4);
+    s.sql("UPDATE search_console_connections SET read_through = (now() - interval '4 days')::date")
+        .await;
+    let mut rows = vec![row("https://b.kava.example/p/tee", "tričko", 1, 20, 9.0)];
+    for n in 1..25_001 {
+        rows.push(row(
+            "https://a.kava.example/p/tee",
+            &format!("t{n}"),
+            1,
+            20,
+            9.0,
+        ));
+    }
+    s.rows(rows);
+    s.while_google_answers(Utc::now(), lose(&db, "b.kava.example"))
+        .await;
+    let asked = s.asked_for();
+    assert!(asked[0].contains(r"b\.kava"));
+    assert!(asked.len() > 1);
+    assert!(
+        asked[1..].iter().all(|e| !e.contains(r"b\.kava")),
+        "{asked:?}"
+    );
+    let stored = s.stored().await;
+    assert_eq!(stored.len(), 25_000);
+    assert!(
+        stored
+            .iter()
+            .all(|r| r.0 > day && r.1.contains("//a.kava.example/"))
+    );
+
+    s.sql("UPDATE search_console_connections SET read_through = read_through - 2, next_read_at = now()")
+        .await;
+    s.sql("DELETE FROM search_console_rows").await;
+    s.rows(vec![row(
+        "https://a.kava.example/p/tee",
+        "tričko",
+        1,
+        20,
+        9.0,
+    )]);
+    let before = s.asked();
+    s.while_google_answers(Utc::now(), lose(&db, "a.kava.example"))
+        .await;
+    assert_eq!(s.asked(), before + 1);
+    assert!(s.stored().await.is_empty());
+    assert_eq!(
+        s.view().await.connection.unwrap().problem,
+        Some(Problem::NotCovered)
+    );
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_proposal_asked_for_before_its_address_was_lost_gets_no_searches(db: PgPool) {
+    let s = stage(&db).await;
+    s.allow(PROPERTY);
+    s.connect(PROPERTY).await.unwrap();
+    s.rows(vec![row(PRODUCT, "tajné tričko", 1, 40, 9.0)]);
+    s.read().await;
+    let sent: Arc<Mutex<Vec<Value>>> = Arc::default();
+    let ai = super::ai::recording_ai(written("Tričko", "Tričko."), sent.clone()).await;
+    let id = s.proposal(&ai, PRODUCT).await;
+    lose(&db, "shop.localhost").await;
+    s.write(&ai, id).await;
+    let sent = sent.lock().unwrap();
+    assert_eq!(sent.len(), 1);
+    assert!(!sent[0].to_string().contains("tajné"));
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn rows_of_a_lost_address_neither_count_nor_take_places(db: PgPool) {
+    let s = stage(&db).await;
+    host(&db, &s.shop, "a.kava.example").await;
+    host(&db, &s.shop, "b.kava.example").await;
+    s.allow("sc-domain:kava.example");
+    s.connect("sc-domain:kava.example").await.unwrap();
+    let mut rows: Vec<Row> = (0..50)
+        .map(|n| row(&format!("https://b.kava.example/p/{n}"), "káva", 1, 90, 9.0))
+        .collect();
+    rows.push(row("https://a.kava.example/p/tee", "tričko", 1, 10, 9.0));
+    s.rows(rows);
+    s.read().await;
+    let report = s.view().await.report.unwrap();
+    assert_eq!((report.impressions, report.pages.len()), (28 * 4510, 50));
+
+    lose(&db, "b.kava.example").await;
+    let report = s.view().await.report.unwrap();
+    assert_eq!(report.impressions, 280);
+    let left: Vec<&str> = report.pages.iter().map(|p| &*p.address).collect();
+    assert_eq!(left, ["https://a.kava.example/p/tee"]);
+
+    s.sql("UPDATE search_console_rows SET impressions = 5 WHERE page LIKE '%//a.%'")
+        .await;
+    assert!(!s.view().await.report.unwrap().enough);
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_search_is_rare_by_the_days_that_are_shown(db: PgPool) {
+    let s = stage(&db).await;
+    s.allow(PROPERTY);
+    s.connect(PROPERTY).await.unwrap();
+    s.sql("UPDATE search_console_connections SET next_read_at = now() - interval '1 day'")
+        .await;
+    s.read().await;
+    s.sql("INSERT INTO search_console_rows (tenant_id, day, page, query, clicks, impressions, position)
+           SELECT tenant_id, read_through + 1 - n, 'https://shop.localhost/p/tee-cs', 'jen dvakrát', 0, 5, 9
+           FROM search_console_connections, (VALUES (0), (28)) v(n)").await;
+    s.google.lock().unwrap().first_incomplete = Some(today() - Days::new(1));
+    s.rows(vec![row(PRODUCT, "jen dvakrát", 0, 5, 9.0)]);
+    s.read_at(Utc::now() + Duration::hours(25)).await;
+    let last = today() - Days::new(2);
+    let stored: Vec<(NaiveDate, i64)> = s.stored().await.iter().map(|r| (r.0, r.3)).collect();
+    assert_eq!(stored, [(last, 5)]);
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn searches_too_rare_to_look_at_are_not_enough_data(db: PgPool) {
+    let s = stage(&db).await;
+    s.allow(PROPERTY);
+    s.connect(PROPERTY).await.unwrap();
+    s.read().await;
+    s.sql("INSERT INTO search_console_rows (tenant_id, day, page, query, clicks, impressions, position)
+           SELECT tenant_id, read_through, 'https://shop.localhost/p/tee-cs', 'dotaz ' || n, 0, 9, 9
+           FROM search_console_connections, generate_series(1, 100) n").await;
+    let report = s.view().await.report.unwrap();
+    assert_eq!(
+        (report.days, report.impressions, report.enough),
+        (28, 0, false)
+    );
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_text_in_a_fallback_language_is_found_and_a_product_not_sold_there_is_not(db: PgPool) {
+    let s = stage(&db).await;
+    s.sql("UPDATE markets SET locales = '{cs,en,de}' WHERE code = 'cz'")
+        .await;
+    s.sql("INSERT INTO pages (id, tenant_id, kind, status, published_at)
+           SELECT 'b0000000-0000-4000-8000-000000000001', tenant_id, 'blog_post', 'published', now() + interval '1 day'
+           FROM markets WHERE code = 'cz'").await;
+    s.sql("INSERT INTO page_translations (tenant_id, page_id, locale, title, slug, excerpt, blocks)
+           SELECT tenant_id, id, 'cs', 'Zítra', 'zitra', '', '[]' FROM pages WHERE kind = 'blog_post'")
+        .await;
+    let found = async |address: &str| {
+        let mut tx = tenant_tx(&s.runtime, s.shop.tenant).await.unwrap();
+        let record = search_console::record(&mut tx, address).await.unwrap();
+        record.map(|r| (r.id, r.locale, r.market_code))
+    };
+    let product = |l: &str, m: &str| Some((s.shop.product, l.to_owned(), m.to_owned()));
+    assert_eq!(
+        found("https://shop.localhost/de/p/tee-cs").await,
+        product("cs", "cz")
+    );
+    assert_eq!(
+        found("https://shop-sk.localhost/p/tee-cs").await,
+        product("cs", "sk")
+    );
+    assert_eq!(
+        found("https://shop.localhost/de/c/trika").await,
+        Some((s.shop.category, "cs".into(), "cz".into()))
+    );
+    assert_eq!(found("https://shop.localhost/blog/zitra").await, None);
+    s.sql("UPDATE pages SET published_at = now() - interval '1 day' WHERE kind = 'blog_post'")
+        .await;
+    assert!(
+        found("https://shop.localhost/de/blog/zitra")
+            .await
+            .is_some()
+    );
+    assert_eq!(found("https://shop.localhost/pages/zitra").await, None);
+
+    s.sql(
+        "DELETE FROM price_intervals WHERE price_list_id =
+               (SELECT price_list_id FROM markets WHERE code = 'sk')",
+    )
+    .await;
+    assert_eq!(found("https://shop-sk.localhost/p/tee-cs").await, None);
+    assert_eq!(
+        found("https://shop.localhost/p/tee-cs").await,
+        product("cs", "cz")
+    );
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn the_searches_that_put_the_page_on_the_list_reach_the_ai_first(db: PgPool) {
+    let s = stage(&db).await;
+    s.allow(PROPERTY);
+    s.connect(PROPERTY).await.unwrap();
+    let mut rows: Vec<Row> = (0..12)
+        .map(|n| row(PRODUCT, &format!("první {n:02}"), 9, 90 - n, 1.5))
+        .collect();
+    rows.push(row(PRODUCT, "skoro", 0, 3, 11.0));
+    s.rows(rows);
+    s.read().await;
+    let sent: Arc<Mutex<Vec<Value>>> = Arc::default();
+    let ai = super::ai::recording_ai(written("Tričko", "Tričko."), sent.clone()).await;
+    let id = s.proposal(&ai, PRODUCT).await;
+    s.write(&ai, id).await;
+    let sent = sent.lock().unwrap()[0]["messages"][0]["content"].to_string();
+    let at = |word: &str| sent.find(word);
+    assert!(
+        at("skoro").is_some_and(|first| Some(first) < at("první 00")),
+        "{sent}"
+    );
+    assert!(
+        at("první 08").is_some() && at("první 09").is_none(),
+        "{sent}"
+    );
+}
+
+fn written(title: &str, description: &str) -> Value {
+    let texts = json!({ "seo_title": title, "seo_description": description });
+    super::ai::text_reply("end_turn", &texts)
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_warning_names_the_text_its_word_is_in(db: PgPool) {
+    let s = stage(&db).await;
+    s.allow(PROPERTY);
+    s.connect(PROPERTY).await.unwrap();
+    s.rows(vec![row(PRODUCT, "vodotěsné", 1, 40, 9.0)]);
+    s.read().await;
+    let ai = super::ai::stub_ai(written("Dobrý výběr", "Vodotěsné, opravdu vodotěsný.")).await;
+    let id = s.proposal(&ai, PRODUCT).await;
+    s.write(&ai, id).await;
+    let mut tx = tenant_tx(&s.runtime, s.shop.tenant).await.unwrap();
+    let p = proposals::get(&mut tx, id).await.unwrap();
+    assert_eq!(p.warnings, ["not_on_page:seo_description:Vodotěsné"]);
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn proposals_nobody_approved_go_with_the_searches(db: PgPool) {
+    let s = stage(&db).await;
+    s.allow(PROPERTY);
+    s.allow("sc-domain:shop.localhost");
+    s.rows(vec![row(PRODUCT, "vodotěsné", 1, 40, 9.0)]);
+    let ai = super::ai::stub_ai(written("Vodotěsné", "Vodotěsné tričko.")).await;
+    s.connect(PROPERTY).await.unwrap();
+    s.read().await;
+
+    let approved = s.proposal(&ai, PRODUCT).await;
+    s.write(&ai, approved).await;
+    let mut tx = tenant_tx(&s.runtime, s.shop.tenant).await.unwrap();
+    let fields =
+        serde_json::from_value(json!({ "fields": [{ "locale": "cs", "field": "seo_title" }] }));
+    proposals::accept(&mut tx, OWNER, approved, &fields.unwrap())
+        .await
+        .unwrap();
+    let mut plain = seo(&s.shop, PRODUCT);
+    plain.search_page = None;
+    let plain = proposals::create(&mut tx, &ai, OWNER, &plain)
+        .await
+        .unwrap()
+        .id;
+    tx.commit().await.unwrap();
+    let kept = [approved, plain];
+
+    let open = s.proposal(&ai, PRODUCT).await;
+    s.write(&ai, open).await;
+    let discarded = s.proposal(&ai, PRODUCT).await;
+    s.write(&ai, discarded).await;
+    let mut tx = tenant_tx(&s.runtime, s.shop.tenant).await.unwrap();
+    proposals::discard(&mut tx, discarded).await.unwrap();
+    tx.commit().await.unwrap();
+    let waiting = s.proposal(&ai, PRODUCT).await;
+    s.connect(PROPERTY).await.unwrap();
+    assert_eq!(s.proposals().await.len(), 5, "checking again keeps them");
+    s.connect("sc-domain:shop.localhost").await.unwrap();
+    assert_eq!(s.proposals().await, kept, "another property");
+    s.write(&ai, waiting).await;
+
+    s.read().await;
+    let open = s.proposal(&ai, PRODUCT).await;
+    s.write(&ai, open).await;
+    let mut tx = tenant_tx(&s.runtime, s.shop.tenant).await.unwrap();
+    search_console::disconnect(&mut tx, OWNER).await.unwrap();
+    tx.commit().await.unwrap();
+    assert_eq!(s.proposals().await, kept, "disconnected");
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn proposals_nobody_approved_go_when_their_oldest_search_is_older_than_90_days(db: PgPool) {
+    let s = stage(&db).await;
+    s.allow(PROPERTY);
+    s.connect(PROPERTY).await.unwrap();
+    s.rows(vec![row(PRODUCT, "vodotěsné", 1, 40, 9.0)]);
+    s.read().await;
+    let ai = super::ai::stub_ai(written("Vodotěsné", "Vodotěsné tričko.")).await;
+    let id = s.proposal(&ai, PRODUCT).await;
+    s.write(&ai, id).await;
+    let purge = async |days: i32| {
+        let mut tx = tenant_tx(&s.runtime, s.shop.tenant).await.unwrap();
+        sqlx::query("UPDATE ai_proposals SET searches_from = searches_from - $1")
+            .bind(days)
+            .execute(&mut *tx)
+            .await
+            .unwrap();
+        tx.commit().await.unwrap();
+        sqlx::query("SELECT platform.purge_search_console_rows()")
+            .execute(&s.runtime)
+            .await
+            .unwrap();
+        s.proposals().await.len()
+    };
+    assert_eq!(purge(60).await, 1, "the oldest search is 90 days old");
+    assert_eq!(purge(1).await, 0);
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn the_dates_of_the_answer_say_which_days_are_finished(db: PgPool) {
+    let s = stage(&db).await;
+    s.allow(PROPERTY);
+    s.connect(PROPERTY).await.unwrap();
+    let through = async |s: &Stage, now| {
+        s.read_at(now).await;
+        s.view().await.connection.unwrap().read_through
+    };
+    s.google.lock().unwrap().first_incomplete = None;
+    assert_eq!(through(&s, Utc::now()).await, None, "Google has no day yet");
+    let last = today() - Days::new(2);
+    s.google.lock().unwrap().dates = last.iter_days().rev().take(5).collect();
+    let now = Utc::now() + Duration::hours(25);
+    assert_eq!(through(&s, now).await, Some(last));
+
+    let summer: DateTime<Utc> = "2100-07-10T07:30:00Z".parse().unwrap();
+    let yesterday = summer.date_naive() - Days::new(1);
+    s.google.lock().unwrap().dates = vec![yesterday];
+    assert_eq!(
+        through(&s, summer).await,
+        Some(yesterday),
+        "half past midnight in California: yesterday is over"
+    );
+    let next = summer + Duration::days(1);
+    s.google.lock().unwrap().first_incomplete = Some(next.date_naive());
+    assert_eq!(through(&s, next).await, Some(yesterday + Days::new(1)));
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn the_wait_google_asks_for_starts_with_the_refusal(db: PgPool) {
+    let s = stage(&db).await;
+    s.allow(PROPERTY);
+    s.connect(PROPERTY).await.unwrap();
+    s.google.lock().unwrap().refusals = vec![(429, "rateLimitExceeded", Some(1800))];
+    let now = Utc::now();
+    let slow = tokio::time::sleep(std::time::Duration::from_secs(3));
+    s.while_google_answers(now, slow).await;
+    let wait = s.view().await.connection.unwrap().next_read_at - now;
+    assert!(wait >= Duration::seconds(1803), "{wait}");
 }

@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM search_console_rows r USING search_console_connections c\n         WHERE r.day <= c.read_through - $2::integer AND NOT EXISTS (\n             SELECT 1 FROM (\n                 SELECT s.page, s.query FROM search_console_rows s, search_console_connections k\n                 WHERE s.day > k.read_through - $2::integer\n                 GROUP BY s.page, s.query HAVING sum(s.impressions)::bigint >= $1) shown\n             WHERE shown.page = r.page AND shown.query = r.query)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int4"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "3fe3b7b74c78ef0bd3e58cf2ebfc3c4145b3967f6b78631f2658ece12cfc67ed"
+}

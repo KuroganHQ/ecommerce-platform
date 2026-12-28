@@ -322,9 +322,13 @@ async fn write_tables(
             .map(|c| format!("'{c}'"))
             .collect::<Vec<_>>()
             .join(",");
+        let without_searches = match t.name.as_str() {
+            "ai_proposals" => "WHERE t.status = 'accepted' OR NOT t.params ? 'search_page'",
+            _ => "",
+        };
         sqlx::query(sqlx::AssertSqlSafe(format!(
             "DECLARE export_rows NO SCROLL CURSOR FOR
-             SELECT (to_jsonb(t) - ARRAY[{dropped}]::text[])::text FROM \"{}\" t",
+             SELECT (to_jsonb(t) - ARRAY[{dropped}]::text[])::text FROM \"{}\" t {without_searches}",
             t.name
         )))
         .execute(&mut **tx)

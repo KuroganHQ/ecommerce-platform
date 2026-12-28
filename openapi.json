@@ -51852,7 +51852,7 @@
             "items": {
               "type": "string"
             },
-            "description": "Things to check before accepting: a sentence (e.g. a glossary term not kept), or\n`not_on_page:<word>` for a word that comes from a search and not from the page."
+            "description": "Things to check before accepting: a sentence (e.g. a glossary term not kept), or\n`not_on_page:<field>:<word>` for a word of that proposed field that comes from a search\nand not from the page: a person has to choose that field."
           }
         }
       },
@@ -54251,7 +54251,7 @@
       },
       "SearchConsoleRecord": {
         "type": "object",
-        "description": "The product, category or page behind an address, in the language of the address.",
+        "description": "The product, category or page behind an address, in the language of the text it shows.",
         "required": [
           "entity_type",
           "id",
@@ -54310,7 +54310,8 @@
           },
           "impressions": {
             "type": "integer",
-            "format": "int64"
+            "format": "int64",
+            "description": "Of the searches that are looked at: on addresses the shop has now, shown at least 10 times."
           },
           "pages": {
             "type": "array",

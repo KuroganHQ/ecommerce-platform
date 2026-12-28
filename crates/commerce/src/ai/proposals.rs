@@ -227,7 +227,8 @@ pub struct Proposal {
     /// The address whose searches the texts were written with.
     pub search_page: Option<String>,
     /// Things to check before accepting: a sentence (e.g. a glossary term not kept), or
-    /// `not_on_page:<word>` for a word that comes from a search and not from the page.
+    /// `not_on_page:<field>:<word>` for a word of that proposed field that comes from a search
+    /// and not from the page: a person has to choose that field.
     pub warnings: Vec<String>,
     /// Failure code: `ai_quota_exceeded`, `ai_unavailable`, `ai_refused`,
     /// `ai_invalid_output`, `entity_missing`, `nothing_to_translate`.
@@ -511,7 +512,10 @@ pub async fn run(
 ) -> Result<Outcome, Error> {
     let (proposal, actor, doc) = {
         let mut tx = tenant_tx(db, tenant).await?;
-        let proposal = get(&mut tx, id).await?;
+        let proposal = match get(&mut tx, id).await {
+            Err(Error::NotFound) => return Ok(Outcome::Done),
+            proposal => proposal?,
+        };
         if proposal.status != ProposalStatus::Pending {
             return Ok(Outcome::Done);
         }
@@ -978,7 +982,14 @@ impl Gen<'_> {
         let searches = match &self.p.search_page {
             Some(address) => {
                 let mut tx = tenant_tx(self.db, self.tenant).await?;
-                let searches = search_console::searches(&mut tx, address).await?;
+                let (searches, oldest) = search_console::searches(&mut tx, address).await?;
+                sqlx::query!(
+                    "UPDATE ai_proposals SET searches_from = $2 WHERE id = $1",
+                    self.p.id,
+                    oldest
+                )
+                .execute(&mut *tx)
+                .await?;
                 tx.commit().await?;
                 searches
             }
@@ -1004,11 +1015,18 @@ impl Gen<'_> {
             .await?;
         let out: SeoOut = super::parse(out)?;
         let page = format!("{name} {} {text}", brand.unwrap_or_default());
-        let written = format!("{} {}", out.seo_title, out.seo_description);
-        let warnings = not_on_page(&written, &searches, &page, locale)
-            .into_iter()
-            .map(|word| format!("not_on_page:{word}"))
-            .collect();
+        let warnings = [
+            ("seo_title", &out.seo_title),
+            ("seo_description", &out.seo_description),
+        ]
+        .into_iter()
+        .flat_map(|(field, text)| {
+            let words = not_on_page(text, &searches, &page, locale);
+            words
+                .into_iter()
+                .map(move |word| format!("not_on_page:{field}:{word}"))
+        })
+        .collect();
         let changes = vec![
             self.change(
                 "seo_title",

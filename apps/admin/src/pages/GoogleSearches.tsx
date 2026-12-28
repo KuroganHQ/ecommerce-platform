@@ -31,7 +31,13 @@ import { formatNumber } from "../lib/analytics.ts";
 import { ApiError, api, type Schemas, tenantHeader, unwrap } from "../lib/api.ts";
 import { announcement, panelOpen } from "../lib/assistant.ts";
 import { tenantKey, useMembership } from "../lib/me.ts";
-import { readable, recordHref, STATE_TONES, stateOf } from "../lib/search-console.ts";
+import {
+  checkProperty,
+  readable,
+  recordHref,
+  STATE_TONES,
+  stateOf,
+} from "../lib/search-console.ts";
 import NotFound from "./NotFound.tsx";
 
 type State = Schemas["SearchConsoleState"];
@@ -45,14 +51,12 @@ const toast = (title: string) => showToast({ title, closeLabel: t("common.close"
 const params = () => ({ params: { header: tenantHeader() } });
 
 function useConnect(onDone: () => void) {
-  const qc = useQueryClient();
   const [error, setError] = createSignal<string>();
   const connect = createMutation(() => ({
-    mutationFn: (property: string) =>
-      unwrap(api.PUT("/admin/v1/search-console", { ...params(), body: { property } })),
+    mutationFn: checkProperty,
     onMutate: () => setError(undefined),
-    onSuccess: (state) => {
-      qc.setQueryData(tenantKey("search-console"), state);
+    onSuccess: (kept) => {
+      if (!kept) return;
       toast(t("searchConsole.checked"));
       onDone();
     },
