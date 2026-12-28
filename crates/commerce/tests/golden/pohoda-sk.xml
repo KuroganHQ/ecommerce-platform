@@ -366,11 +366,13 @@
       <inv:invoiceSummary>
         <inv:roundingDocument>none</inv:roundingDocument>
         <inv:roundingVAT>none</inv:roundingVAT>
-        <inv:typeCalculateVATForeignCurrency>foreignAmount</inv:typeCalculateVATForeignCurrency>
+        <inv:typeCalculateVATForeignCurrency>localAmount</inv:typeCalculateVATForeignCurrency>
         <inv:foreignCurrency>
           <typ:currency>
             <typ:ids>CZK</typ:ids>
           </typ:currency>
+          <typ:rate>25.346500</typ:rate>
+          <typ:amount>1</typ:amount>
           <typ:priceSum>58.46</typ:priceSum>
         </inv:foreignCurrency>
       </inv:invoiceSummary>

@@ -1,4 +1,4 @@
-import { Card, Icon, linkClass } from "@platform/ui";
+import { Card, Icon } from "@platform/ui";
 import { A } from "@solidjs/router";
 import { For, Show } from "solid-js";
 import { Jumps } from "../components/Jumps.tsx";
@@ -6,6 +6,9 @@ import { PageHeader } from "../components/Page.tsx";
 import { t } from "../i18n/index.ts";
 import { useMembership } from "../lib/me.ts";
 import { accountSecurity, visibleSections } from "../lib/nav.ts";
+
+const pageLink =
+  "flex min-h-control-sm items-center justify-between gap-2 rounded-md px-2 py-1.5 font-medium text-heading hover:bg-muted";
 
 export default function Settings() {
   const { access } = useMembership();
@@ -33,29 +36,39 @@ export default function Settings() {
               }
             >
               <p class="mb-2 text-sm text-muted-foreground">{t(topic.description)}</p>
-              <ul class="flex flex-col items-start text-sm">
+              <ul class="-mx-2 flex flex-col text-sm">
                 <For each={topic.pages}>
                   {(page) => (
                     <li>
                       <A
                         href={page.href}
-                        class={`inline-flex items-center py-1 max-md:min-h-control ${linkClass}`}
+                        aria-label={t(page.label)}
+                        aria-describedby={page.hint && `${topic.id}-${page.label}`}
+                        class={pageLink}
                       >
-                        {t(page.label)}
+                        <span>
+                          {t(page.label)}
+                          <Show when={page.hint}>
+                            {(hint) => (
+                              <span
+                                id={`${topic.id}-${page.label}`}
+                                class="block text-xs font-normal text-muted-foreground"
+                              >
+                                {t(hint())}
+                              </span>
+                            )}
+                          </Show>
+                        </span>
+                        <Icon name="chevron-right" size={16} class="text-faint-foreground" />
                       </A>
-                      <Show when={page.hint}>
-                        {(hint) => <p class="pb-1 text-xs text-muted-foreground">{t(hint())}</p>}
-                      </Show>
                     </li>
                   )}
                 </For>
                 <Show when={topic.id === "team"}>
                   <li>
-                    <A
-                      href={accountSecurity.href}
-                      class={`inline-flex items-center py-1 max-md:min-h-control ${linkClass}`}
-                    >
+                    <A href={accountSecurity.href} class={pageLink}>
                       {t(accountSecurity.label)}
+                      <Icon name="chevron-right" size={16} class="text-faint-foreground" />
                     </A>
                   </li>
                 </Show>

@@ -27,7 +27,7 @@ import { PriceListDialog } from "../components/PriceListDialog.tsx";
 import { RowMenu } from "../components/Row.tsx";
 import { errorMessage, locale, plural, productName, t } from "../i18n/index.ts";
 import { api, type Schemas, tenantHeader, unwrap } from "../lib/api.ts";
-import { tenantKey, useMembership } from "../lib/me.ts";
+import { keepRowsOfSameShop, tenantKey, useMembership } from "../lib/me.ts";
 import { formatMoney, minorToInput } from "../lib/money.ts";
 import {
   type KnownPrices,
@@ -124,6 +124,7 @@ function Prices(props: { list: Schemas["PriceList"]; sheet: Sheet }) {
         }),
       ),
     refetchOnMount: "always",
+    placeholderData: keepRowsOfSameShop,
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (last) => last.next_cursor ?? undefined,
   }));
@@ -345,7 +346,7 @@ function Prices(props: { list: Schemas["PriceList"]; sheet: Sheet }) {
               </div>
               <span class="flex flex-wrap items-center gap-x-2">
                 <A
-                  class="wrap-anywhere py-0.5 font-semibold text-accent-700 hover:underline"
+                  class="wrap-anywhere py-0.5 font-semibold text-heading hover:text-accent-700 hover:underline"
                   href={`/products/${p.id}`}
                 >
                   {name}

@@ -83,6 +83,7 @@ export function Composer(props: {
         />
         <Button
           type="submit"
+          icon="send"
           variant={props.main ? "confirm" : "default"}
           loading={props.sending}
           disabled={!ready()}

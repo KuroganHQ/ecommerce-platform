@@ -11,8 +11,9 @@
 //!    original allocations ([`document::reverse_units`]).
 //!
 //! Issuing is a job ([`ISSUE_JOB`], subscribed to `order.paid` and `order.shipped`) because
-//! a non-CZK document of a CZ VAT payer needs the ČNB fixing for its DUZP (a network call,
-//! never inside a transaction); if that fixing is not published yet the job retries and the
+//! a non-CZK document of a CZ VAT payer needs the ČNB fixing for its DUZP, and a non-EUR document
+//! of a Slovak one the ECB rate of the day before ([`ecb`]) (a network call, never inside a
+//! transaction); if that fixing is not published yet the job retries and the
 //! order shows `invoice_delayed`. Numbers are gapless: taken from the series row under its
 //! lock in the issuing transaction. Documents are immutable (the runtime role may only record
 //! the rendered PDF); the worker renders them with Typst into the private bucket
@@ -22,6 +23,7 @@
 
 pub mod cnb;
 pub mod document;
+pub mod ecb;
 pub mod pohoda;
 pub mod prague;
 pub mod ubl;
@@ -55,11 +57,12 @@ pub const RENDER_JOB: &str = "invoicing.render";
 /// Stores today's ČNB fixing (cron).
 pub const RATES_JOB: &str = "invoicing.rates";
 
-/// The ČNB client for the worker.
+/// The ČNB and ECB client for the worker.
 #[derive(Debug, Clone)]
 pub struct Rates {
     pub http: reqwest::Client,
     pub url: String,
+    pub ecb_url: String,
 }
 
 // ---------------------------------------------------------------------------------------
@@ -448,7 +451,7 @@ pub enum Issued {
     New(Uuid),
     Existing(Uuid),
     NotDue,
-    /// The ČNB rate for the DUZP is not published yet, or ČNB is unreachable: retry later.
+    /// The ČNB rate for the DUZP is not published yet, or ČNB or the ECB is unreachable: retry later.
     RateUnavailable,
 }
 
@@ -505,6 +508,26 @@ pub async fn issue(
     } else {
         None
     };
+    let eur_rate = if document::needs_eur_recap(src.vat_payer, &supplier.country, src.currency) {
+        match ecb::rate_for(db, &rates.http, &rates.ecb_url, src.currency, duzp).await {
+            Ok(r) => Some(r),
+            Err(e) => {
+                tracing::warn!(%order_id, error = %e, "ECB rates unavailable; invoice rescheduled");
+                warn_delayed(
+                    db,
+                    tenant_id,
+                    order_id,
+                    "exchange_rate_unavailable",
+                    src.currency,
+                    duzp,
+                )
+                .await?;
+                return Ok(Issued::RateUnavailable);
+            }
+        }
+    } else {
+        None
+    };
 
     let mut tx = platform::db::tenant_tx(db, tenant_id).await?;
     // Serializes with a concurrent issue of the same order (the unique index backs it up).
@@ -534,6 +557,7 @@ pub async fn issue(
             supplier,
             payment,
             rate,
+            eur_rate,
         },
     );
     let id = insert(&mut tx, series, order_id, edit, &doc, "system").await?;
@@ -649,7 +673,7 @@ pub async fn credits(
 }
 
 /// Issues the [`credits`] of an order in the caller's transaction, under the order lock. The CZK
-/// recap uses the original invoice's rate. None when no invoice exists yet: the one issued later
+/// and EUR recaps use the original invoice's rate. None when no invoice exists yet: the one issued later
 /// leaves out what went back.
 pub async fn issue_credit_notes(
     tx: &mut TenantTx,
@@ -677,6 +701,7 @@ pub async fn issue_credit_notes(
                     ..c.invoice.payment.clone()
                 },
                 rate: c.invoice.czk_recap.as_ref().map(|r| r.rate),
+                eur_rate: c.invoice.eur_recap.as_ref().map(|r| r.rate),
             },
             c.lines,
             c.original,
@@ -685,6 +710,7 @@ pub async fn issue_credit_notes(
         if let (Some(orig), Some(this)) = (&c.invoice.czk_recap, doc.czk_recap.as_mut()) {
             document::settle_czk_residual(&c.invoice, orig, &c.prior, &doc.vat_recap, this);
         }
+        document::settle_eur(&c.invoice, &c.prior, &mut doc);
         issued.push(insert(tx, series, order_id, edit_id, &doc, actor).await?);
     }
     Ok(issued)

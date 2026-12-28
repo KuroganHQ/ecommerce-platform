@@ -13,9 +13,10 @@ import { createMemo, createSignal, type JSX, mapArray, Show } from "solid-js";
 import { plural, type TextKey, t } from "../i18n/index.ts";
 import type { Change, Params } from "../lib/filter-params.ts";
 import { createListExport } from "../lib/list-export.ts";
-import { tenantKey, useMembership } from "../lib/me.ts";
+import { keepRowsOfSameShop, tenantKey, useMembership } from "../lib/me.ts";
 import { viewParams, viewQuery } from "../lib/saved-views.ts";
 import { useSearchText } from "../lib/search-text.ts";
+import { ExportButton } from "./ExportButton.tsx";
 import { QueryState } from "./Page.tsx";
 import { useSavedViews, ViewButton, ViewDialogs, type ViewTask } from "./SavedViews.tsx";
 
@@ -33,6 +34,7 @@ export function createFilteredList<F extends object, P extends Page>(options: {
     queryKey: tenantKey(options.name, filter()),
     queryFn: ({ pageParam }) => options.load(filter(), pageParam),
     refetchOnMount: options.refetchOnMount,
+    placeholderData: keepRowsOfSameShop,
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (last: P) => last.next_cursor ?? undefined,
   }));
@@ -94,94 +96,87 @@ export function FilteredList<F extends object, P extends Page>(props: {
     const query = view ? `view=${view.id}&${view.query}` : own?.query;
     navigate(query ? `${location.pathname}?${query}` : location.pathname);
   };
-  const bar = () => (
-    <div
-      class="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 bg-subtle px-4 py-2.5 text-sm text-muted-foreground sm:px-5"
-      classList={{ "border-b border-border": !props.cards, "rounded-lg": props.cards }}
-    >
-      <p role="status" class="min-w-0 flex-1 basis-56">
-        {props.count(props.total ?? 0)}
-        {props.summary}
-      </p>
-      <Show when={can("admin") && props.total}>
-        {(total) => (
-          <Button size="small" icon="export" loading={file.busy()} onClick={() => void file.save()}>
-            {plural("lists.export", total())}
-          </Button>
-        )}
-      </Show>
-    </div>
-  );
   const body = () => (
     <>
-      <div class="mb-4 flex flex-wrap items-center gap-2">
-        <Show when={props.search}>
-          {(label) => (
-            <SearchBox
-              class="min-w-60 flex-1"
-              label={label()}
-              placeholder={label()}
-              clearLabel={t("common.clearSearch")}
-              value={text()}
-              onChange={setText}
+      <FilterBar
+        label={t("lists.filters")}
+        addLabel={t("orders.filter.add")}
+        doneLabel={t("orders.filter.done")}
+        removeLabel={(name) => t("orders.filter.remove", { name })}
+        fields={props.fields}
+        busy={list.query.isPlaceholderData && t("common.loading")}
+        search={
+          <Show when={props.search}>
+            {(label) => (
+              <SearchBox
+                label={label()}
+                placeholder={label()}
+                clearLabel={t("common.clearSearch")}
+                value={text()}
+                onChange={setText}
+              />
+            )}
+          </Show>
+        }
+        actions={
+          <Show when={can("admin")}>
+            <ExportButton
+              name={plural("lists.export", props.total ?? 0)}
+              disabled={!props.total}
+              busy={file.busy()}
+              onClick={() => void file.save()}
             />
-          )}
-        </Show>
-        <FilterBar
-          label={t("lists.filters")}
-          addLabel={t("orders.filter.add")}
-          doneLabel={t("orders.filter.done")}
-          removeLabel={(name) => t("orders.filter.remove", { name })}
-          fields={props.fields}
-        />
-        <ViewButton open={saved()} query={narrowed() ? address() : ""} onAsk={setTask} />
-      </div>
-      <QueryState query={list.query}>
-        {() => (
-          <Show
-            when={list.rows().length}
-            fallback={
-              <Show when={narrowed() || "q" in list.filter()} fallback={props.empty}>
-                <EmptyState
-                  icon="search"
-                  title={props.noMatch.title}
-                  description={props.noMatch.description}
-                  action={
-                    <Button onClick={() => show(shown()?.value ?? "")}>{t("lists.clear")}</Button>
-                  }
-                />
-              </Show>
-            }
-          >
+          </Show>
+        }
+        summary={
+          <Show when={props.total != null}>
+            <p role="status">
+              {props.count(props.total ?? 0)}
+              {props.summary}
+            </p>
+          </Show>
+        }
+        aside={<ViewButton open={saved()} query={narrowed() ? address() : ""} onAsk={setTask} />}
+      />
+      <div inert={list.query.isPlaceholderData}>
+        <QueryState query={list.query}>
+          {() => (
             <Show
-              when={!props.cards}
+              when={list.rows().length}
               fallback={
-                <div class="grid gap-4">
-                  <Card padding="none">{bar()}</Card>
-                  {props.children}
-                </div>
+                <Show when={narrowed() || "q" in list.filter()} fallback={props.empty}>
+                  <EmptyState
+                    icon="search"
+                    title={props.noMatch.title}
+                    description={props.noMatch.description}
+                    action={
+                      <Button onClick={() => show(shown()?.value ?? "")}>{t("lists.clear")}</Button>
+                    }
+                  />
+                </Show>
               }
             >
-              <Card
-                padding="none"
-                footer={
-                  list.query.hasNextPage ? (
-                    <Button
-                      loading={list.query.isFetchingNextPage}
-                      onClick={() => void list.query.fetchNextPage()}
-                    >
-                      {t("common.loadMore")}
-                    </Button>
-                  ) : undefined
-                }
-              >
-                {bar()}
-                {props.children}
-              </Card>
+              <Show when={!props.cards} fallback={<div class="grid gap-4">{props.children}</div>}>
+                <Card
+                  padding="none"
+                  footer={
+                    list.query.hasNextPage ? (
+                      <Button
+                        loading={list.query.isFetchingNextPage}
+                        onClick={() => void list.query.fetchNextPage()}
+                      >
+                        {t("common.loadMore")}
+                      </Button>
+                    ) : undefined
+                  }
+                >
+                  {props.children}
+                </Card>
+              </Show>
             </Show>
-          </Show>
-        )}
-      </QueryState>
+          )}
+        </QueryState>
+      </div>
     </>
   );
   const fixedTabs = fixed.map(({ value, label }) => ({

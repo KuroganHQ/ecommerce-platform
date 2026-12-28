@@ -4,6 +4,7 @@ import {
   Button,
   Card,
   ConfirmDialog,
+  type IconName,
   linkClass,
   SelectField,
   TextField,
@@ -290,6 +291,7 @@ function AccountRow(props: { module: Module; editable: boolean }) {
       size={step.next ? "medium" : "small"}
       category={step.next ? "primary" : "tertiary"}
       variant={step.next && step.action !== "switchOff" && !open() ? "confirm" : "default"}
+      icon={step.next ? undefined : stepIcons[step.action]}
       loading={busy(step.action)}
       disabled={work.isPending}
       aria-label={`${stepLabel(step.action)}: ${name()}`}
@@ -324,7 +326,7 @@ function AccountRow(props: { module: Module; editable: boolean }) {
         <Alert tone="error">{errorMessage(work.error)}</Alert>
       </Show>
       <Show when={props.editable && otherSteps(props.module).length}>
-        <div class="-ml-2 flex flex-wrap gap-1">
+        <div class="-ml-3 flex flex-wrap gap-1">
           <For each={otherSteps(props.module)}>{(action) => <Step action={action} />}</For>
         </div>
       </Show>
@@ -368,6 +370,14 @@ function AccountRow(props: { module: Module; editable: boolean }) {
 
 const refusedField = (error: unknown) =>
   error instanceof ApiError && error.code === "invalid_carrier_account" ? error.field : undefined;
+
+const stepIcons: Record<Action, IconName> = {
+  change: "pencil",
+  check: "retry",
+  switchOn: "power",
+  switchOff: "power",
+  disconnect: "disconnect",
+};
 
 function State(props: { module: Module; checking: boolean }) {
   const on = () => props.module.enabled;

@@ -627,7 +627,11 @@ export function Customer(props: Data) {
         <div>
           <Show
             when={props.data.customer_id}
-            fallback={<p class="font-semibold text-heading">{name()}</p>}
+            fallback={
+              <Show when={isErased(order().email) || name() !== order().email}>
+                <p class="font-semibold text-heading">{name()}</p>
+              </Show>
+            }
           >
             {(id) => (
               <p class="font-semibold">
@@ -973,6 +977,10 @@ export function EditShippingAddress(props: { data: Schemas["AdminOrder"] }) {
     <Show when={props.data.actions.edit_address}>
       <Button
         size="small"
+        category="tertiary"
+        iconOnly
+        icon="pencil"
+        aria-label={t("orders.editAddress")}
         onClick={() => {
           const current = props.data.order.shipping_address;
           setAddress({
@@ -987,9 +995,7 @@ export function EditShippingAddress(props: { data: Schemas["AdminOrder"] }) {
           save.reset();
           setOpen(true);
         }}
-      >
-        {t("orders.editAddress")}
-      </Button>
+      />
       <Dialog
         open={open()}
         onOpenChange={(value) => !save.isPending && setOpen(value)}

@@ -1,8 +1,8 @@
 import type { Hono } from "hono";
 
 /** ČNB daily fixing text endpoint. Mock publishes at 00:00 Prague; real ČNB publishes around 14:30. */
-const DAY = 86_400_000;
-function easter(year: number): Date {
+export const DAY = 86_400_000;
+export function easter(year: number): Date {
   const a = year % 19,
     b = Math.floor(year / 100),
     c = year % 100;
@@ -80,17 +80,20 @@ function parseDate(value: string): Date | null {
     ? date
     : null;
 }
+export function pragueToday(): Date {
+  const parts = new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Europe/Prague",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(new Date());
+  const part = (type: string) => parts.find((part) => part.type === type)?.value ?? "";
+  return new Date(`${part("year")}-${part("month")}-${part("day")}T00:00:00Z`);
+}
 export function cnbRoutes(app: Hono) {
   app.get("/cnb/denni_kurz.txt", (c) => {
     c.header("content-type", "text/plain; charset=utf-8");
-    const parts = new Intl.DateTimeFormat("en-GB", {
-      timeZone: "Europe/Prague",
-      year: "numeric",
-      month: "2-digit",
-      day: "2-digit",
-    }).formatToParts(new Date());
-    const part = (type: string) => parts.find((part) => part.type === type)?.value ?? "";
-    const today = new Date(`${part("year")}-${part("month")}-${part("day")}T00:00:00Z`);
+    const today = pragueToday();
     const raw = c.req.query("date");
     const requested = raw === undefined ? today : parseDate(raw);
     if (!requested) return c.text("Invalid date; expected DD.MM.YYYY", 400);

@@ -776,7 +776,7 @@ export const en = {
     deliveryFrom: "Delivery from (working days)",
     deliveryTo: "Delivery to (working days)",
     deliveryHint:
-      "From the order to the handover, your packing included. Customers see the dates at checkout. Weekends are skipped, public holidays are not, so add days before them. Empty fields promise nothing.",
+      "From the order to the handover, your packing included. Customers see the dates for goods in stock on the product page and at checkout. The product page and the shop texts promise a time only when every active method has one. Weekends are skipped, public holidays are not, so add days before them. Empty fields promise nothing.",
     tierHint: "Heavier parcels than the last limit cannot use this method.",
     addTier: "Add a weight",
     upTo: "Up to {{weight}}",
@@ -1631,8 +1631,7 @@ export const en = {
     carrier_exception: "The carrier reports a problem",
     returned_to_sender: "Parcel came back undelivered",
     invoice_issued: "Invoice {{number}} issued",
-    invoice_delayed:
-      "ČNB exchange rate not published yet; the invoice will be issued automatically",
+    invoice_delayed: "Exchange rate not available yet; the invoice will be issued automatically",
     credit_note_issued: "Credit note {{number}} issued",
     address_changed: "Delivery address changed",
     items_changed: "Items changed",

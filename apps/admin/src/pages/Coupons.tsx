@@ -301,7 +301,7 @@ export default function Coupons() {
     />
   );
   const newButton = () => (
-    <Button variant="confirm" onClick={() => open("new")}>
+    <Button variant="confirm" icon="plus" onClick={() => open("new")}>
       {t("coupons.new")}
     </Button>
   );

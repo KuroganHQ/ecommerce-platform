@@ -71,6 +71,7 @@ pub struct Tracking {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
 pub struct Trust {
+    /// The slowest delivery of goods in stock in this market; empty when a method has no time set.
     pub delivery: String,
     pub returns: String,
     /// The labels of `payment_methods` (kept for themes written before the marks).
@@ -266,8 +267,17 @@ pub async fn shop(
             label: crate::checkout::payment_name(ctx, &m),
         })
         .collect();
-    let carriers = crate::shipping::offered(tx, &ctx.market, None)
-        .await?
+    let methods = crate::shipping::offered(tx, &ctx.market, None).await?;
+    let slowest = crate::shipping::DeliveryDays::across(&methods).map(|d| d.to.max(1));
+    let delivery = slowest.map_or_else(String::new, |days| {
+        let key = if days == 1 {
+            "trust.delivery.one"
+        } else {
+            "trust.delivery.other"
+        };
+        messages::format(&ctx.locale, key, &[("count", &days.to_string())])
+    });
+    let carriers = methods
         .into_iter()
         .map(|m| CarrierMark {
             carrier: m.carrier,
@@ -314,7 +324,7 @@ pub async fn shop(
             rum_sample_rate: 0.1,
         },
         trust: Trust {
-            delivery: t(ctx, "trust.delivery"),
+            delivery,
             returns: t(ctx, "trust.returns"),
             payments: payment_methods.iter().map(|m| m.label.clone()).collect(),
             payment_methods,
@@ -616,7 +626,7 @@ pub(crate) async fn render_home(
         featured_title: recommended.title,
         seo: Seo {
             title: ctx.shop_name.clone(),
-            description: t(ctx, "trust.delivery"),
+            description: t(ctx, "trust.returns"),
             canonical: ctx.page_url("/"),
             alternates: alternates(ctx, |_, _| Some("/".into())),
             json_ld: vec![serde_json::json!({

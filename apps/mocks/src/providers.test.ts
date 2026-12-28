@@ -315,6 +315,31 @@ test("ČNB fixing text, fallback, invalid dates, future clamp and Prague today",
   );
 });
 
+test("ECB reference rates come as CSV for business days only", async () => {
+  vi.useFakeTimers();
+  vi.setSystemTime(new Date("2026-12-28T16:00:00Z"));
+  const series = (query: string) =>
+    app.request(`/ecb/EXR/D.CZK.EUR.SP00.A?${query}&detail=dataonly&format=csvdata`);
+  const response = await series("startPeriod=2026-12-23&endPeriod=2026-12-29");
+  expect(response.headers.get("content-type")).toMatch(/^text\/csv/);
+  const rows = (await response.text()).trim().split(/\r?\n/);
+  expect(rows[0]).toBe(
+    "KEY,FREQ,CURRENCY,CURRENCY_DENOM,EXR_TYPE,EXR_SUFFIX,TIME_PERIOD,OBS_VALUE",
+  );
+  expect(rows.slice(1).map((row) => row.split(",")[6])).toEqual([
+    "2026-12-23",
+    "2026-12-24",
+    "2026-12-28",
+  ]);
+  expect(rows[1]).toMatch(/^EXR\.D\.CZK\.EUR\.SP00\.A,D,CZK,EUR,SP00,A,2026-12-23,24\.\d+$/);
+  expect((await series("startPeriod=2026-12-25&endPeriod=2026-12-27")).status).toBe(404);
+  expect((await series("startPeriod=nonsense&endPeriod=2026-12-27")).status).toBe(400);
+  expect(
+    (await app.request("/ecb/EXR/D.XXX.EUR.SP00.A?startPeriod=2026-12-23&endPeriod=2026-12-24"))
+      .status,
+  ).toBe(404);
+});
+
 test("Packeta rejects field faults with details and supports every documented status", async () => {
   const invalid = await xml(
     "createPacket",

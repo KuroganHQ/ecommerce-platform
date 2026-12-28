@@ -451,6 +451,7 @@ services:
       INPOST_API_URL: ${INPOST_API_URL:-http://mocks:4010/inpost}
       DPD_CZ_API_URL: ${DPD_CZ_API_URL:-http://mocks:4010/dpd-cz}
       CNB_RATES_URL: ${CNB_RATES_URL:-http://mocks:4010/cnb/denni_kurz.txt}
+      ECB_RATES_URL: ${ECB_RATES_URL:-http://mocks:4010/ecb/EXR}
       # Dev only (WP20): every ad-platform call goes to the vendor mocks (ignored unless
       # APP_ENV=dev).
       AD_PLATFORMS_BASE_URL: http://mocks:4010/ads

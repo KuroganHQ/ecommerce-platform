@@ -226,6 +226,7 @@ export function Pictures(props: {
               id={fileId}
               aria-describedby={describedBy(fileId, { description: hint() })}
               accept={ACCEPTED_TYPES.join(",")}
+              icon="image"
               chooseLabel={t("themes.ai.addPicture")}
               emptyLabel={upload.isPending ? t("themes.ai.uploading") : ""}
               disabled={props.off}

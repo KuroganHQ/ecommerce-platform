@@ -778,7 +778,7 @@ export const sk: Dictionary = {
     deliveryFrom: "Doručenie od (pracovné dni)",
     deliveryTo: "Doručenie do (pracovné dni)",
     deliveryHint:
-      "Od objednávky po odovzdanie zákazníkovi, aj s vaším balením. Zákazník uvidí dátumy v pokladni. Víkendy sa preskočia, sviatky nie, preto pred nimi dni pridajte. Prázdne polia nesľubujú nič.",
+      "Od objednávky po odovzdanie zákazníkovi, aj s vaším balením. Zákazník uvidí dátumy pri tovare na sklade na stránke produktu a v pokladni. Produkt a texty obchodu sľúbia čas, len keď ho majú všetky zapnuté spôsoby. Víkendy sa preskočia, sviatky nie, preto pred nimi dni pridajte. Prázdne polia nesľubujú nič.",
     tierHint: "Ťažšie zásielky než posledný limit tento spôsob nemôžu použiť.",
     addTier: "Pridať hmotnosť",
     upTo: "Do {{weight}}",
@@ -1626,7 +1626,7 @@ export const sk: Dictionary = {
     carrier_exception: "Dopravca hlási problém",
     returned_to_sender: "Zásielka sa vrátila nedoručená",
     invoice_issued: "Vystavená faktúra {{number}}",
-    invoice_delayed: "Kurz ČNB ešte nebol zverejnený; faktúra bude vystavená automaticky",
+    invoice_delayed: "Výmenný kurz ešte nie je k dispozícii; faktúra bude vystavená automaticky",
     credit_note_issued: "Vystavený dobropis {{number}}",
     address_changed: "Zmenená doručovacia adresa",
     items_changed: "Zmenené položky objednávky",

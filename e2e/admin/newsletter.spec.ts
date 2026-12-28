@@ -296,7 +296,7 @@ test("subscribers are counted by status, and a phone row opens to language and c
   await page.getByRole("searchbox").fill(email);
   await expect(count).toHaveText("1 subscriber: undeliverable 1");
   await page.getByRole("button", { name: "undeliverable 1" }).click();
-  await expect(page.getByLabel("Status")).toHaveValue("bounced");
+  await expect(page.getByRole("button", { name: "Remove filter: Status" })).toBeVisible();
   const row = page.getByRole("row", { name: new RegExp(email) });
   await row.getByText("Language, market and consent").click();
   await expect(row.getByRole("definition").first()).toHaveText("Slovak");

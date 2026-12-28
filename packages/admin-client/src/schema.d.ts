@@ -14288,6 +14288,7 @@ export interface components {
         Trust: {
             /** @description The delivery methods checkout offers in this market, in checkout order. */
             carriers: components["schemas"]["CarrierMark"][];
+            /** @description The slowest delivery of goods in stock in this market; empty when a method has no time set. */
             delivery: string;
             /** @description The payment methods checkout offers in this market, in checkout order. */
             payment_methods: components["schemas"]["PaymentMark"][];

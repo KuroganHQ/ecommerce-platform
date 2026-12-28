@@ -178,7 +178,7 @@ test("creates a product with variants and an uploaded image", async () => {
   await expectAccessible(page, "product-editor");
   await screenshot(page, "04-product-editor");
 
-  await page.getByRole("link", { name: "← Products" }).click();
+  await page.getByRole("main").getByRole("link", { name: "Products", exact: true }).click();
   const row = page.getByRole("row", { name: new RegExp(productName) });
   await expect(row).toBeVisible();
   await expect(row).toContainText("2 variants");

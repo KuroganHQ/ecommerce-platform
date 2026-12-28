@@ -29,7 +29,7 @@ import { PageHeader, QueryState, Th, tableClass, tdClass } from "../components/P
 import { RowMenu } from "../components/Row.tsx";
 import { errorMessage, formatDateTime, t } from "../i18n/index.ts";
 import { ApiError, api, type Schemas, tenantHeader, unwrap } from "../lib/api.ts";
-import { tenantKey, useMembership } from "../lib/me.ts";
+import { keepRowsOfSameShop, tenantKey, useMembership } from "../lib/me.ts";
 import { useMarkets } from "../lib/queries.ts";
 
 type Config = Schemas["AdPlatformConfig"];
@@ -186,6 +186,7 @@ export default function AdTracking() {
           },
         }),
       ),
+    placeholderData: keepRowsOfSameShop,
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (last) => last.next_cursor ?? undefined,
     enabled: can("admin") && list.isSuccess,

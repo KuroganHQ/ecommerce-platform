@@ -1,9 +1,9 @@
-import { buttonClass, Icon, Menu, type MenuItem } from "@platform/ui";
+import { buttonClass, Checkbox, Icon, Menu, type MenuItem } from "@platform/ui";
 import type { JSX } from "solid-js";
 import { t } from "../i18n/index.ts";
 
 export const rowTitleClass =
-  "wrap-anywhere text-left font-semibold text-accent-700 after:absolute after:inset-0 hover:underline";
+  "wrap-anywhere text-left font-semibold text-heading after:absolute after:inset-0 hover:text-accent-700 hover:underline";
 
 export function RowButton(props: { onClick: () => void; children: JSX.Element }) {
   return (
@@ -20,6 +20,22 @@ export function RowMenu(props: { name: string; items: readonly MenuItem[] }) {
       triggerClass={`relative z-10 ${buttonClass({ category: "tertiary", iconOnly: true })}`}
       trigger={<Icon name="ellipsis_v" />}
       items={props.items}
+    />
+  );
+}
+
+export function SelectAll(props: {
+  label: string;
+  rows: number;
+  chosen: number;
+  onChange: (all: boolean) => void;
+}) {
+  return (
+    <Checkbox
+      label={<span class="sr-only">{props.label}</span>}
+      checked={props.chosen === props.rows}
+      indeterminate={props.chosen > 0 && props.chosen < props.rows}
+      onChange={props.onChange}
     />
   );
 }

@@ -260,6 +260,17 @@ fn cash_rounding(d: &Document) -> Option<(&'static str, i64)> {
     (rounding != 0 && rounded == d.totals.gross_minor).then_some((name, rounding))
 }
 
+/// Crowns per `amount` of the currency in the Czech edition. In the Slovak one the currency per
+/// euro, with the amount 1, as in the vendor's sample `invoice_05_v2.0_CM.xml`.
+fn exchange_rate(d: &Document) -> Option<(String, i32)> {
+    if let Some(r) = d.czk_recap.as_ref().map(|r| r.rate) {
+        let rate = format!("{}.{:03}", r.rate_milli / 1_000, r.rate_milli % 1_000);
+        return Some((rate, r.amount));
+    }
+    let micro = d.eur_recap.as_ref()?.rate.rate_micro;
+    Some((format!("{}.{:06}", micro / 1_000_000, micro % 1_000_000), 1))
+}
+
 fn outside_vat(l: &DocLine) -> bool {
     l.kind == LineKind::Rounding && l.vat_rate.is_none()
 }
@@ -488,14 +499,16 @@ impl Xml {
         self.text("inv:roundingDocument", name)?;
         self.text("inv:roundingVAT", "none")?;
         if !is_home(t) {
-            self.text("inv:typeCalculateVATForeignCurrency", "foreignAmount")?;
+            let vat_from = match t.edition {
+                Edition::Czech => "foreignAmount",
+                Edition::Slovak => "localAmount",
+            };
+            self.text("inv:typeCalculateVATForeignCurrency", vat_from)?;
             return self.node("inv:foreignCurrency", |x| {
                 x.reference("typ:currency", d.currency.code())?;
-                if let Some(rate) = d.czk_recap.as_ref().map(|r| r.rate) {
-                    let milli = rate.rate_milli;
-                    let per_amount = format!("{}.{:03}", milli / 1000, milli % 1000);
-                    x.text("typ:rate", &per_amount)?;
-                    x.text("typ:amount", &rate.amount.to_string())?;
+                if let Some((rate, per)) = exchange_rate(d) {
+                    x.text("typ:rate", &rate)?;
+                    x.text("typ:amount", &per.to_string())?;
                 }
                 x.text("typ:priceSum", &amount(d.totals.gross_minor))
             });

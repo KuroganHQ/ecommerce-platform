@@ -39,6 +39,7 @@ export function ViewButton(props: {
         <Show when={props.query}>
           <Button
             category="tertiary"
+            size="small"
             icon="bookmark"
             onClick={() => props.onAsk({ kind: "save", query: props.query })}
           >
@@ -50,7 +51,7 @@ export function ViewButton(props: {
       {(view) => (
         <Menu
           triggerLabel={t("savedViews.edit")}
-          triggerClass={buttonClass({ category: "tertiary" })}
+          triggerClass={buttonClass({ category: "tertiary", size: "small" })}
           trigger={
             <>
               <Icon name="bookmark" />
@@ -61,10 +62,12 @@ export function ViewButton(props: {
           items={[
             {
               label: t("savedViews.rename"),
+              icon: "pencil",
               onSelect: () => props.onAsk({ kind: "rename", view: view() }),
             },
             {
               label: t("savedViews.remove"),
+              icon: "remove",
               onSelect: () => props.onAsk({ kind: "remove", view: view() }),
               danger: true,
             },

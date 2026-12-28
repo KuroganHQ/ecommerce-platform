@@ -1,8 +1,8 @@
 use chrono::NaiveDate;
 use commerce::company::{Company, VatTreatment};
 use commerce::invoicing::document::{
-    self, Customer, Document, Issue, LineKind, OrderSource, OriginalRef, PaymentInfo, Rate,
-    SourceCharge, SourceLine, Supplier, render_model, to_credit,
+    self, Customer, Document, EurRate, Issue, LineKind, OrderSource, OriginalRef, PaymentInfo,
+    Rate, SourceCharge, SourceLine, Supplier, render_model, to_credit,
 };
 use commerce::invoicing::pohoda::{self, Entry, PohodaExport, Rules, StatutoryRate};
 use commerce::money::{Currency, Locale, Money};
@@ -170,6 +170,11 @@ fn issue(number: &str, country: &str, method: &str) -> Issue {
             fixing_date: day(1, 4),
             amount: 1,
             rate_milli: 24_305,
+        }),
+        eur_rate: Some(EurRate {
+            currency: Currency::Czk,
+            fixing_date: day(1, 3),
+            rate_micro: 25_346_500,
         }),
     }
 }
@@ -484,6 +489,19 @@ fn euros_of_a_czech_shop_have_the_rate_of_the_invoice() {
     assert_eq!(values(&xml, "typ:amount"), ["1"]);
     assert!(values(&xml, "typ:currency")[0].contains("<typ:ids>EUR</typ:ids>"));
     assert_eq!(values(&xml, "typ:paymentType"), ["draft"]);
+}
+
+#[test]
+fn crowns_of_a_slovak_shop_have_the_rate_per_euro() {
+    let xml = one(&slovak_entries()[2]);
+    assert!(values(&xml, "inv:homeCurrency").is_empty());
+    assert!(values(&xml, "typ:currency")[0].contains("<typ:ids>CZK</typ:ids>"));
+    assert_eq!(values(&xml, "typ:rate"), ["25.346500"]);
+    assert_eq!(values(&xml, "typ:amount"), ["1"]);
+    assert_eq!(
+        values(&xml, "inv:typeCalculateVATForeignCurrency"),
+        ["localAmount"]
+    );
 }
 
 #[test]
