@@ -195,6 +195,7 @@ test("waiting work stays below the first steps", async ({ page }) => {
   await home(page, { steps: GAPS, waiting: { products_to_restock: 1 } });
   await expect(page.getByText("Let's get your shop ready")).toBeVisible();
   await expect(page.getByRole("main").getByRole("heading", { level: 2 })).toHaveText([
+    "A shop from a short description",
     "Before your first order",
     "Recommended",
     "Waiting for you",

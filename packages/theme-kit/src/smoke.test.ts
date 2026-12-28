@@ -74,6 +74,20 @@ test("a home page without categories does not stop the purchase", { timeout: 60_
   expect(code, log).toBe(0);
 });
 
+test("a shop with nothing to buy is checked on its home page alone", {
+  timeout: 60_000,
+}, async () => {
+  const empty = "<button>Odmítnout</button>";
+  const { code, log, taken } = await smoke(BUYABLE, "/", empty);
+  expect(code, log).toBe(0);
+  expect(taken).toEqual(["home-desktop.png", "home-mobile.png"]);
+
+  const broken = `${empty}<script>throw new Error("broken island")</script>`;
+  const refused = await smoke(BUYABLE, "/", broken);
+  expect(refused.code).toBe(1);
+  expect(refused.log).toContain("broken island");
+});
+
 test("a picture that cannot be taken does not hide why the purchase failed", {
   timeout: 60_000,
 }, async () => {

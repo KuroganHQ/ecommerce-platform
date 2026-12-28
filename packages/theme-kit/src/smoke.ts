@@ -10,6 +10,7 @@
  * WP23 (theme builder, preview hosts): `--preview` expects the edge's "checkout is disabled in
  * preview" page instead of the checkout origin; `--cookie name=value` carries the preview token;
  * `--pages /,/c/x,/p/y` adds merchant screenshots `<home|category|product>-<mobile|desktop>.png`.
+ * With `--preview`, `--pages /` means a shop with nothing to buy: only its home page is checked.
  */
 import { mkdir } from "node:fs/promises";
 import { parseArgs } from "node:util";
@@ -58,11 +59,38 @@ async function budget(p: Page) {
     throw new Error(`${p.url()}: ${n} storefront calls per render > ${BUDGET.maxSubrequests}`);
 }
 
+const nothingToBuy = values.preview && values.pages === "/";
+
 let failed: unknown;
 try {
   await page.goto(new URL("/", base).href);
   await budget(page);
   await page.getByRole("button", { name: /Odmítnout|Odmietnuť|Reject/ }).click();
+  if (!nothingToBuy) await purchase();
+  if (errors.length) throw new Error(`console errors:\n${errors.join("\n")}`);
+} catch (err) {
+  failed = err;
+  await page.screenshot({ path: `${values.shots}/failure.png` }).catch(() => {});
+}
+try {
+  await screenshots();
+} catch (err) {
+  if (failed) console.error(`smoke: screenshots: ${reason(err)}`);
+  failed ??= err;
+}
+if (failed) {
+  console.error(`smoke: FAILED — ${reason(failed)}`);
+  process.exitCode = 1;
+} else {
+  console.log(`smoke: ok (${page.url()}; calls ${calls.join(" ")})`);
+}
+await browser.close();
+
+function reason(err: unknown) {
+  return err instanceof Error ? err.message : String(err);
+}
+
+async function purchase() {
   const onHome = page
     .getByRole("navigation", { name: /^(Kategorie|Kategórie|Categories)$/ })
     .getByRole("link");
@@ -128,27 +156,6 @@ try {
     }
   }
   await page.screenshot({ path: `${values.shots}/checkout.png` });
-  if (errors.length) throw new Error(`console errors:\n${errors.join("\n")}`);
-} catch (err) {
-  failed = err;
-  await page.screenshot({ path: `${values.shots}/failure.png` }).catch(() => {});
-}
-try {
-  await screenshots();
-} catch (err) {
-  if (failed) console.error(`smoke: screenshots: ${reason(err)}`);
-  failed ??= err;
-}
-if (failed) {
-  console.error(`smoke: FAILED — ${reason(failed)}`);
-  process.exitCode = 1;
-} else {
-  console.log(`smoke: ok (${page.url()}; calls ${calls.join(" ")})`);
-}
-await browser.close();
-
-function reason(err: unknown) {
-  return err instanceof Error ? err.message : String(err);
 }
 
 /** Merchant screenshots (WP23): each `--pages` entry on a phone and a desktop viewport. */
