@@ -285,11 +285,6 @@ pub fn read(
     if woocommerce::is_export(&headers) {
         return woocommerce::read(reader, headers, &price_markets(Origin::WooCommerce));
     }
-    if woocommerce::is_in_another_language(bytes, &headers) {
-        return Err(FileError(
-            "the columns of this WooCommerce file are in a language we do not know; switch your WordPress profile to English, Czech or Slovak and export the products again with all columns".into(),
-        ));
-    }
     let mut columns: Vec<(usize, Col)> = Vec::new();
     let (mut ignored, mut markets, mut stamp) = (Vec::new(), Vec::new(), None);
     for (i, header) in headers.iter().enumerate() {
@@ -313,6 +308,12 @@ pub fn read(
             continue;
         };
         columns.push((i, col));
+    }
+    let is_ours = |(_, col): &(usize, Col)| matches!(col, Col::Title | Col::Price(_));
+    if !columns.iter().any(is_ours) && woocommerce::is_in_another_language(bytes, &headers) {
+        return Err(FileError(
+            "the columns of this WooCommerce file are in a language we do not know; switch your WordPress profile to English, Czech or Slovak and export the products again with all columns".into(),
+        ));
     }
     if !columns
         .iter()
@@ -384,6 +385,17 @@ pub fn category_paths(v: &str) -> Vec<Vec<String>> {
 mod tests {
     #![allow(clippy::unwrap_used)]
     use super::*;
+
+    #[test]
+    fn our_own_file_may_keep_the_id_and_type_of_a_woocommerce_export() {
+        let native = "ID,Type,SKU,Title,price_cz\n42,simple,MUG-1,Mug,149\n";
+        let f = read(native.as_bytes(), |_| Vec::new()).unwrap();
+        assert_eq!((f.origin, f.ignored.len()), (None, 2));
+        assert_eq!(f.lines[0].get(Col::Price(0)), Some("149"));
+        let german = "ID,Typ,SKU,Name,Regulärer Preis\n42,simple,MUG-1,Mug,149\n";
+        let refused = read(german.as_bytes(), |_| Vec::new()).unwrap_err();
+        assert!(refused.0.contains("language"));
+    }
 
     #[test]
     fn a_guarded_cell_comes_back_unchanged() {

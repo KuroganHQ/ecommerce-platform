@@ -403,9 +403,9 @@ fn pictures(
     let mut owners: HashMap<String, Option<&Arc<str>>> = HashMap::new();
     let variations = variants.iter().filter(|(v, _)| v.kind() == Kind::Variation);
     for (v, sku) in variations {
-        for address in v.pictures() {
+        if let Some(featured) = v.pictures().into_iter().next() {
             owners
-                .entry(address)
+                .entry(featured)
                 .and_modify(|owner| *owner = None)
                 .or_insert(Some(sku));
         }
@@ -618,6 +618,25 @@ mod tests {
         ] {
             assert_eq!(paragraphs(text), html);
         }
+    }
+
+    #[test]
+    fn a_variant_owns_its_first_picture_and_not_the_rest_of_its_gallery() {
+        let file = "ID,Type,SKU,Name,Regular price,Images,Parent,Attribute 1 name,Attribute 1 value(s)
+1,variable,TEE,Tee,,\"https://a.example/tee.jpg, https://a.example/detail.jpg\",,Size,S
+2,variation,TEE-S,Tee - S,10,\"https://a.example/small.jpg, https://a.example/detail.jpg\",TEE,Size,S
+";
+        let file = super::super::product_file::read(file.as_bytes(), |_| Vec::new()).unwrap();
+        let taken = file.lines.iter().find(|l| l.refused.is_none()).unwrap();
+        let owned = taken.pictures.iter().filter(|p| p.sku.is_some());
+        let owned: Vec<&str> = owned.map(|p| p.url.as_str()).collect();
+        assert_eq!(owned, ["https://a.example/small.jpg"]);
+        assert!(
+            taken
+                .pictures
+                .iter()
+                .any(|p| p.url.ends_with("/detail.jpg"))
+        );
     }
 
     #[test]
