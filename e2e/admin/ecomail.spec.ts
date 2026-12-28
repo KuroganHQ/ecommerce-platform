@@ -38,6 +38,7 @@ const inShop = (email: string) => sql(`SELECT status FROM subscribers WHERE emai
 
 test("newsletter contacts stay in step with a list at Ecomail", async ({ browser }) => {
   test.setTimeout(420_000);
+  sql("DELETE FROM ecomail_accounts");
   for (const email of [stays, leavesShop, leavesEcomail, waits, erased]) {
     const status = email === waits ? "pending" : "subscribed";
     sql(`WITH shop AS (
