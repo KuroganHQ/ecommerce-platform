@@ -487,12 +487,12 @@ pub async fn size_guide(
                SELECT up.leaf, c.id, c.parent_id, c.position, c.size_guide_id, up.steps + 1
                FROM categories c JOIN up ON c.id = up.parent_id WHERE up.steps < 32
            ), places AS (
-               SELECT leaf, array_agg(position ORDER BY steps DESC) AS place FROM up GROUP BY leaf
+               SELECT *, array_agg(position) OVER (PARTITION BY leaf ORDER BY steps DESC) AS place
+               FROM up
            )
-           SELECT up.id AS "category_id!", up.size_guide_id AS "page_id!"
-           FROM up JOIN places USING (leaf)
-           WHERE up.size_guide_id IS NOT NULL
-           ORDER BY up.steps, places.place LIMIT 1"#,
+           SELECT id AS "category_id!", size_guide_id AS "page_id!"
+           FROM places WHERE size_guide_id IS NOT NULL
+           ORDER BY steps, place LIMIT 1"#,
         category_ids
     )
     .fetch_optional(&mut **tx)

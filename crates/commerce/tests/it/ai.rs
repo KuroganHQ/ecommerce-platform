@@ -675,7 +675,7 @@ async fn pages_and_menus_translate_as_whole_units(db: PgPool) {
                 {"type": "heading", "text": "Doručení", "level": 2},
                 {"type": "rich_text", "html": "<p>Viz <a href=\"https://shop.example/x\">tabulka</a>.</p>"},
                 {"type": "faq", "items": [{"question": "Kdy?", "answer_html": "<p>Zítra.</p>"}]},
-                {"type": "table", "caption": "Rozměry", "columns": ["", "Hrudník"], "rows": [["Malá", "88-92"]]}
+                {"type": "table", "caption": "Rozměry", "columns": ["", "Hrudník"], "rows": [["Malá", "88-92"], ["< 70 cm", "> 70 cm"]]}
             ]
         }]
     }))
@@ -709,8 +709,8 @@ async fn pages_and_menus_translate_as_whole_units(db: PgPool) {
     assert_eq!(
         blocks[3],
         json!({ "type": "table", "caption": "Rozměry [en]", "columns": ["", "Hrudník [en]"],
-                "rows": [["Malá [en]", "88-92"]] }),
-        "words are translated, numbers stay"
+                "rows": [["Malá [en]", "88-92"], ["< 70 cm [en]", "> 70 cm [en]"]] }),
+        "words are translated, numbers and signs stay"
     );
     accept(&runtime, shop.tenant, id, &[("en", "blocks")])
         .await

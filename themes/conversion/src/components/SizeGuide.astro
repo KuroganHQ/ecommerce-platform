@@ -12,10 +12,10 @@ const { guide, shop } = Astro.props;
 const { t } = i18n(shop);
 ---
 
-<dialog id="size-guide" class="drawer md:w-[min(40rem,100vw)]!" aria-labelledby="size-guide-title" closedby="any">
+<dialog id="size-guide" lang={guide.locale} class="drawer md:w-[min(40rem,100vw)]!" aria-labelledby="size-guide-title" closedby="any">
   <div class="flex min-h-16 shrink-0 items-center justify-between gap-4 border-b border-border px-5 py-2">
     <h2 id="size-guide-title" class="min-w-0 text-xl font-bold break-words">{guide.title}</h2>
-    <form method="dialog" class="-mr-2 shrink-0">
+    <form method="dialog" lang={shop.locale} class="-mr-2 shrink-0">
       <button class="grid size-11 place-items-center rounded-full hover:bg-muted">
         <Icon name="close" class="size-6" />
         <span class="sr-only">{t("nav.close")}</span>

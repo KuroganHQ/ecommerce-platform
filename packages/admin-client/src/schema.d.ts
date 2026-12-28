@@ -14266,8 +14266,10 @@ export interface components {
         SizeGuide: {
             /** @description The blocks of the page without its product grids. */
             blocks: components["schemas"]["BlockView"][];
-            /** @description The guide as a page of its own. */
+            /** @description The guide as a page of its own, in `locale`. */
             href: string;
+            /** @description The language of the text: the request locale, else the market's default one. */
+            locale: string;
             title: string;
         };
         /** @enum {string} */

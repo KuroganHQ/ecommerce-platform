@@ -1073,6 +1073,9 @@ impl Gen<'_> {
                     &sanitize_translated(raw, &u.text),
                     max_len("description_html"),
                 )
+            } else if matches!(leaf, "cell" | "caption") {
+                let words: Vec<&str> = raw.split_whitespace().collect();
+                clip(&words.join(" "), max_len(leaf))
             } else {
                 clip(&plain(raw, 5000), max_len(leaf))
             };

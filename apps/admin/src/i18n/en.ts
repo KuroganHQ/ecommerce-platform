@@ -2567,7 +2567,8 @@ export const en = {
       error_negative_stock: "The stock would drop below zero.",
       error_below_reserved: "The stock would drop below what orders have reserved.",
       error_invalid_category: "A category has at most 10 levels of 200 characters.",
-      error_unknown_size_guide: "The shop has no page with this address.",
+      error_unknown_size_guide:
+        "The shop has no page with this address. If the page has no text in the shop's main language, write its language first, for example en/sizes.",
       error_too_long: "The text is too long.",
       error_invalid_text: "Line breaks are not allowed here.",
       error_missing_option_name: "The option has a value but no name.",
@@ -3707,6 +3708,8 @@ export const en = {
       "Holds for the products of this category and its subcategories. A product's own guide comes first.",
     bulkHint: "Products follow the guide of their category again.",
     shown: "Shoppers find a link to it beside the choice of size.",
+    where:
+      "It is shown where it has a text in the shopper's language or in the main language of the market. Languages of the page: {{languages}}.",
     hidden: "The page is hidden, so shoppers see no link.",
     fromCategory: "Shoppers see “{{guide}}” from the category “{{category}}”.",
     fromHidden: "“{{guide}}” from the category “{{category}}” is hidden, so shoppers see no link.",

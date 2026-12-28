@@ -54894,6 +54894,7 @@
         "description": "The size guide of a product: a page of the shop, to be read without leaving the product.",
         "required": [
           "title",
+          "locale",
           "href",
           "blocks"
         ],
@@ -54907,7 +54908,11 @@
           },
           "href": {
             "type": "string",
-            "description": "The guide as a page of its own."
+            "description": "The guide as a page of its own, in `locale`."
+          },
+          "locale": {
+            "type": "string",
+            "description": "The language of the text: the request locale, else the market's default one."
           },
           "title": {
             "type": "string"

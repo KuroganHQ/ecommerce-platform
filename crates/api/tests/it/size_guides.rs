@@ -4,6 +4,7 @@
 use std::time::Duration;
 
 use axum::http::StatusCode;
+use chrono::{DateTime, SubsecRound, TimeDelta, Utc};
 use serde_json::{Value, json};
 use sqlx::PgPool;
 use testkit::storefront::Shop;
@@ -112,7 +113,7 @@ impl Ctx {
         assert_eq!(status, StatusCode::OK, "{body}");
     }
 
-    async fn shown_in(&self, market: Uuid, locale: &str) -> Value {
+    async fn product_page(&self, market: Uuid, locale: &str) -> Value {
         let (status, body, _) = Call::get("/storefront/v1/pages/product/tee-cs")
             .header("x-storefront-token", self.shop.token.clone())
             .header("x-market", market.to_string())
@@ -120,7 +121,11 @@ impl Ctx {
             .send(&self.s)
             .await;
         assert_eq!(status, StatusCode::OK, "{body}");
-        body["size_guide"].clone()
+        body
+    }
+
+    async fn shown_in(&self, market: Uuid, locale: &str) -> Value {
+        self.product_page(market, locale).await["size_guide"].clone()
     }
 
     async fn shown(&self) -> Value {
@@ -274,15 +279,15 @@ async fn the_guide_speaks_the_language_of_the_shopper_or_of_the_market(db: PgPoo
         ))
         .await;
     c.give(Some(&id), &[]).await;
-    for (locale, title, href) in [
-        ("cs", "Velikosti", "/pages/velikosti"),
-        ("en", "Sizes", "/en/pages/sizes"),
-        ("sk", "Velikosti", "/sk/pages/velikosti"),
+    for (locale, title, href, speaks) in [
+        ("cs", "Velikosti", "/pages/velikosti", "cs"),
+        ("en", "Sizes", "/en/pages/sizes", "en"),
+        ("sk", "Velikosti", "/pages/velikosti", "cs"),
     ] {
         let shown = c.shown_in(c.shop.cz, locale).await;
         assert_eq!(
-            (shown["title"].as_str(), shown["href"].as_str()),
-            (Some(title), Some(href)),
+            (&shown["title"], &shown["href"], &shown["locale"]),
+            (&json!(title), &json!(href), &json!(speaks)),
             "{locale}"
         );
     }
@@ -290,6 +295,73 @@ async fn the_guide_speaks_the_language_of_the_shopper_or_of_the_market(db: PgPoo
         c.shown_in(c.shop.sk, "sk").await,
         Value::Null,
         "the Slovak market speaks neither Czech nor English"
+    );
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_translation_with_only_a_title_does_not_hide_the_text(db: PgPool) {
+    let c = setup(db).await;
+    c.languages(c.shop.cz, &["cs", "sk"]).await;
+    let grid =
+        json!([{ "type": "product_grid", "title": "Tipy", "product_ids": [c.shop.product] }]);
+    let readable = json!([table()]);
+    let id = c
+        .page(guide(
+            "published",
+            json!([
+                text("cs", "Velikosti", "velikosti", readable),
+                text("sk", "Veľkosti", "velkosti", grid),
+            ]),
+        ))
+        .await;
+    c.give(Some(&id), &[]).await;
+    let shown = c.shown_in(c.shop.cz, "sk").await;
+    assert_eq!(
+        (&shown["title"], &shown["locale"]),
+        (&json!("Velikosti"), &json!("cs"))
+    );
+    assert_eq!(c.shown_in(c.shop.sk, "sk").await, Value::Null);
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_cached_product_page_ends_when_its_guide_is_published(db: PgPool) {
+    let c = setup(db).await;
+    let texts = json!([text("cs", "Velikosti", "velikosti", json!([table()]))]);
+    let id = c.page(guide("draft", texts.clone())).await;
+    c.give(Some(&id), &[]).await;
+    let until = async || {
+        let page = c.product_page(c.shop.cz, "cs").await;
+        let until = page["cache"]["valid_until"].as_str()?.to_owned();
+        Some(until.parse::<DateTime<Utc>>().unwrap())
+    };
+    let before = until().await;
+    let soon = (Utc::now() + TimeDelta::seconds(5)).trunc_subsecs(0);
+    let later: DateTime<Utc> = "2099-01-01T00:00:00Z".parse().unwrap();
+    for (date, ends) in [
+        (soon, soon),
+        (later, before.map_or(later, |delivery| delivery.min(later))),
+    ] {
+        let mut scheduled = guide("published", texts.clone());
+        scheduled["published_at"] = json!(date);
+        c.ok(Call::put(&format!("/admin/v1/pages/{id}"), scheduled))
+            .await;
+        assert_eq!(until().await, Some(ends));
+    }
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn of_two_equally_near_guides_the_higher_category_with_a_guide_wins(db: PgPool) {
+    let c = setup(db).await;
+    let (outer, inner) = (c.simple("vnejsi").await, c.simple("vnitrni").await);
+    let root = c.category("obleceni", None, Some(&outer)).await;
+    let nested = c.category("mikiny", Some(&root), Some(&inner)).await;
+    let deep = c.category("s-kapuci", Some(&nested), None).await;
+    let shallow = c.category("ponozky", Some(&root), None).await;
+    c.give(None, &[&deep, &shallow]).await;
+    assert_eq!(c.shown().await["title"], "vnejsi");
+    assert_eq!(
+        c.applies(&[&deep, &shallow]).await["category_id"],
+        json!(root)
     );
 }
 

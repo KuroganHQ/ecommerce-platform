@@ -54,11 +54,22 @@ struct Shop {
 }
 
 impl Shop {
-    fn guide_at(&self, address: &str) -> Option<Uuid> {
+    fn guide_at(&self, written: &str) -> Option<Uuid> {
+        let address = written
+            .strip_prefix(&format!("{}/", self.locale))
+            .unwrap_or(written);
         self.guides
             .iter()
-            .find(|(_, slug)| slug == address)
+            .find(|(_, a)| a == address)
             .map(|(id, _)| *id)
+    }
+
+    fn guide_address(&self, guide: Option<Uuid>) -> String {
+        self.guides
+            .iter()
+            .find(|(id, _)| Some(*id) == guide)
+            .map(|(_, address)| address.clone())
+            .unwrap_or_default()
     }
 
     fn price_lists_of<'a>(&'a self, markets: &'a [String]) -> impl Iterator<Item = Uuid> + 'a {
@@ -156,17 +167,14 @@ async fn shop(tx: &mut TenantTx, storage: &Storage) -> Result<Shop, Error> {
         .map(|(id, path)| (id, path.join(" > ")))
         .collect();
     let guides = sqlx::query!(
-        "SELECT p.id, t.slug FROM pages p CROSS JOIN LATERAL (
-             SELECT slug, locale FROM page_translations WHERE page_id = p.id
-             ORDER BY (locale = $1) DESC, locale LIMIT 1
-         ) t
-         ORDER BY (t.locale = $1) DESC, p.id",
+        r#"SELECT page_id, CASE WHEN locale = $1 THEN slug ELSE locale || '/' || slug END AS "address!"
+           FROM page_translations ORDER BY page_id, (locale = $1) DESC, locale"#,
         locale
     )
     .fetch_all(&mut **tx)
     .await?
     .into_iter()
-    .map(|r| (r.id, r.slug))
+    .map(|r| (r.page_id, r.address))
     .collect();
     Ok(Shop {
         locale,
@@ -215,12 +223,7 @@ async fn load(
                     .iter()
                     .filter_map(|id| shop.categories.get(id).cloned())
                     .collect(),
-                size_guide: shop
-                    .guides
-                    .iter()
-                    .find(|(id, _)| Some(*id) == r.size_guide_id)
-                    .map(|(_, slug)| slug.clone())
-                    .unwrap_or_default(),
+                size_guide: shop.guide_address(r.size_guide_id),
                 options: Vec::new(),
                 pictures: Vec::new(),
                 variants: Vec::new(),
@@ -829,10 +832,13 @@ fn parse(shop: &Shop, col: Col, v: &str, item: Option<&Item>) -> table::CellResu
                 ("invalid_status", detail)
             }),
         Col::Categories => with_categories(item.map_or(&[], |i| &i.categories), v),
-        Col::SizeGuide if shop.guide_at(v).is_none() => {
-            let detail = format!("the shop has no page at {v:?}");
-            Err(("unknown_size_guide", detail))
-        }
+        Col::SizeGuide => match shop.guide_at(v) {
+            None => Err((
+                "unknown_size_guide",
+                format!("the shop has no page at {v:?}"),
+            )),
+            guide => Ok(shop.guide_address(guide)),
+        },
         Col::Sku if !sku_ok(v) => {
             let detail = "a SKU is 1-64 letters, digits or signs without spaces and accents";
             Err(("invalid_sku", detail.into()))

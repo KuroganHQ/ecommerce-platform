@@ -18,7 +18,7 @@ use super::cards::{self, ProductCard};
 use super::images::{self, Image};
 use super::pages::MenuItem;
 use super::product::{breadcrumb_ld, home_link};
-use super::{CacheHints, Context, Link, Seo, alternates, messages, plain_excerpt};
+use super::{CacheHints, Context, Link, Seo, alternates, locale_path, messages, plain_excerpt};
 use crate::content::blocks::{FaqItem, plain_text, table_html};
 use crate::content::menus::{MenuEntry, MenuLink};
 use crate::content::{Block, LegalType, PageKind};
@@ -340,45 +340,54 @@ pub async fn cms_page(
 #[derive(Debug, Clone, PartialEq, Serialize, ToSchema)]
 pub struct SizeGuide {
     pub title: String,
-    /// The guide as a page of its own.
+    /// The language of the text: the request locale, else the market's default one.
+    pub locale: String,
+    /// The guide as a page of its own, in `locale`.
     pub href: String,
     /// The blocks of the page without its product grids.
     pub blocks: Vec<BlockView>,
 }
 
-/// The page as a size guide, or `None` while it is hidden or has no text in the request locale or
-/// the market's default one. Unlike a page asked for by its address, it never shows a third language.
+/// The page as a size guide, or `None` while it is hidden or has nothing to read in the request
+/// locale and the market's default one. Unlike a page asked for by its address, it never shows a
+/// third language. For a page still to be published, also the moment when that happens.
 pub(super) async fn size_guide(
     tx: &mut TenantTx,
     ctx: &Context,
     page_id: Uuid,
-) -> Result<Option<SizeGuide>, Error> {
-    let Some(found) = sqlx::query!(
-        "SELECT p.kind, t.title, t.slug, t.blocks
-         FROM pages p JOIN page_translations t ON t.page_id = p.id
-         WHERE p.id = $1 AND p.status = 'published' AND p.published_at <= $2
-           AND t.locale IN ($3, $4)
-         ORDER BY (t.locale = $3) DESC LIMIT 1",
+) -> Result<(Option<SizeGuide>, Option<DateTime<Utc>>), Error> {
+    let texts = sqlx::query!(
+        r#"SELECT p.kind, p.published_at AS "published_at!", t.locale, t.title, t.slug, t.blocks
+           FROM pages p JOIN page_translations t ON t.page_id = p.id
+           WHERE p.id = $1 AND p.status = 'published' AND p.published_at IS NOT NULL
+             AND t.locale IN ($2, $3)
+           ORDER BY (t.locale = $2) DESC"#,
         page_id,
-        ctx.now,
         ctx.locale,
         ctx.market.default_locale
     )
-    .fetch_optional(&mut **tx)
-    .await?
-    else {
-        return Ok(None);
-    };
-    let mut blocks = parsed(&found.blocks);
-    blocks.retain(|b| !matches!(b, Block::ProductGrid { .. }));
-    let has_text = !plain_text(&blocks).is_empty();
-    let blocks = views(tx, ctx, blocks).await?;
-    let has_picture = blocks.iter().any(|b| matches!(b, BlockView::Image { .. }));
-    Ok((has_text || has_picture).then(|| SizeGuide {
-        title: found.title,
-        href: ctx.path(&PageKind::parse(&found.kind).path(&found.slug)),
-        blocks,
-    }))
+    .fetch_all(&mut **tx)
+    .await?;
+    for text in texts {
+        if text.published_at > ctx.now {
+            return Ok((None, Some(text.published_at)));
+        }
+        let mut blocks = parsed(&text.blocks);
+        blocks.retain(|b| !matches!(b, Block::ProductGrid { .. }));
+        let has_text = !plain_text(&blocks).is_empty();
+        let blocks = views(tx, ctx, blocks).await?;
+        if has_text || blocks.iter().any(|b| matches!(b, BlockView::Image { .. })) {
+            let path = PageKind::parse(&text.kind).path(&text.slug);
+            let guide = SizeGuide {
+                title: text.title,
+                href: locale_path(&ctx.market.default_locale, &text.locale, &path),
+                locale: text.locale,
+                blocks,
+            };
+            return Ok((Some(guide), None));
+        }
+    }
+    Ok((None, None))
 }
 
 pub(super) async fn newest_posts(

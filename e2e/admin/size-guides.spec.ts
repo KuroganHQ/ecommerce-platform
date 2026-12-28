@@ -101,7 +101,9 @@ test("the guide goes to two products at once and to a category", async () => {
   await expect(selected).toHaveCount(0);
   await page.getByRole("link", { name: products[0], exact: true }).click();
   await expect(picker()).toHaveValue(guide);
-  await expect(page.getByText("Shoppers find a link to it beside the choice")).toBeVisible();
+  await expect(page.getByText("Shoppers find a link to it beside the choice")).toContainText(
+    "Languages of the page: Czech and Slovak.",
+  );
 
   await openPage(page, "Products", "Categories");
   await page.getByRole("button", { name: "Čepice a kšiltovky", exact: true }).click();

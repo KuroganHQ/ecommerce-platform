@@ -2547,7 +2547,8 @@ export const cs: Dictionary = {
       error_negative_stock: "Sklad by klesl pod nulu.",
       error_below_reserved: "Sklad by klesl pod množství rezervované objednávkami.",
       error_invalid_category: "Kategorie má nejvýše 10 úrovní po 200 znacích.",
-      error_unknown_size_guide: "Obchod nemá stránku s touto adresou.",
+      error_unknown_size_guide:
+        "Obchod nemá stránku s touto adresou. Pokud stránka nemá text v hlavním jazyce obchodu, napište před adresu její jazyk, například en/sizes.",
       error_too_long: "Text je příliš dlouhý.",
       error_invalid_text: "Zalomení řádku tu není povolené.",
       error_missing_option_name: "Volba má hodnotu, ale nemá název.",
@@ -3676,6 +3677,8 @@ export const cs: Dictionary = {
       "Platí pro produkty této kategorie i jejích podkategorií. Vlastní průvodce produktu má přednost.",
     bulkHint: "Produkty se znovu řídí průvodcem své kategorie.",
     shown: "Zákazník na něj najde odkaz u výběru velikosti.",
+    where:
+      "Zobrazí se tam, kde má text v jazyce zákazníka nebo v hlavním jazyce trhu. Jazyky stránky: {{languages}}.",
     hidden: "Stránka je skrytá, zákazník proto odkaz nevidí.",
     fromCategory: "Zákazník vidí „{{guide}}“ z kategorie „{{category}}“.",
     fromHidden:

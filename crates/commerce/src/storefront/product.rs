@@ -237,6 +237,8 @@ pub async fn product_page(
     let Some(p) = sqlx::query!(
         r#"SELECT p.brand, p.gpsr, p.unit_measure, p.unit_quantity::float8 AS unit_quantity,
                   p.created_at, p.size_guide_id, t.name AS "name!", t.slug AS "slug!",
+                  ARRAY(SELECT c.category_id FROM product_categories c WHERE c.product_id = p.id
+                        ORDER BY c.position, c.category_id) AS "category_ids!",
                   t.description_html AS "description_html!",
                   t.short_description AS "short_description!", t.seo_title, t.seo_description
            FROM products p CROSS JOIN LATERAL (
@@ -336,27 +338,20 @@ pub async fn product_page(
         })
         .collect();
 
-    let in_categories = sqlx::query_scalar!(
-        "SELECT category_id FROM product_categories WHERE product_id = $1
-         ORDER BY position, category_id",
-        product_id
-    )
-    .fetch_all(&mut **tx)
-    .await?;
     // Breadcrumbs: the product's first category (by listing position).
     let mut breadcrumbs = vec![home_link(ctx)];
-    if let Some(c) = in_categories.first() {
+    if let Some(c) = p.category_ids.first() {
         breadcrumbs.extend(category_trail(tx, ctx, *c).await?);
     }
     let guide_page = match p.size_guide_id {
         Some(own) => Some(own),
-        None => categories::size_guide(tx, &in_categories)
+        None => categories::size_guide(tx, &p.category_ids)
             .await?
             .map(|g| g.page_id),
     };
-    let size_guide = match guide_page {
+    let (size_guide, guide_from) = match guide_page {
         Some(page) => content::size_guide(tx, ctx, page).await?,
-        None => None,
+        None => (None, None),
     };
     breadcrumbs.push(Link {
         label: p.name.clone(),
@@ -400,7 +395,8 @@ pub async fn product_page(
     });
     let calendar = dispatch::get(tx).await?;
     let delivery_estimate = delivery_days.map(|days| days.ordered_at(ctx.now, &calendar));
-    let valid_until = delivery_days.map(|_| calendar.dates_hold_until(ctx.now));
+    let dates_until = delivery_days.map(|_| calendar.dates_hold_until(ctx.now));
+    let valid_until = dates_until.into_iter().chain(guide_from).min();
 
     let default_variant = variant_views
         .iter()

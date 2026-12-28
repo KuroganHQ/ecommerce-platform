@@ -44,7 +44,7 @@ import {
 } from "../components/ProductPrices.tsx";
 import { RemoveVariants } from "../components/RemoveVariants.tsx";
 import { RichText } from "../components/RichText.tsx";
-import { SizeGuideSelect } from "../components/SizeGuideSelect.tsx";
+import { SizeGuideSelect, whereShown } from "../components/SizeGuideSelect.tsx";
 import { createStockEdit } from "../components/StockEdit.tsx";
 import {
   eanWrong,
@@ -282,10 +282,13 @@ function Editor(props: { id: string }) {
     const page = pages.data?.items.find((p) => p.id === from?.page_id);
     const row = flatten(categories.data?.items ?? []).find((r) => r.node.id === from?.category_id);
     if (!page || !row) return t("sizeGuide.none");
-    return t(pageState(page) === "published" ? "sizeGuide.fromCategory" : "sizeGuide.fromHidden", {
+    const names = {
       guide: firstContent(page.title),
       category: categoryName(row.node, contentLocales()),
-    });
+    };
+    return pageState(page) === "published"
+      ? `${t("sizeGuide.fromCategory", names)} ${whereShown(page)}`
+      : t("sizeGuide.fromHidden", names);
   };
   const parameters = useParameters();
   const taxCategories = useTaxCategories();

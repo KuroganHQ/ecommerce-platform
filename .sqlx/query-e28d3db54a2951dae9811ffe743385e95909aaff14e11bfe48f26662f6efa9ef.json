@@ -1,0 +1,30 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH RECURSIVE up AS (\n               SELECT id AS leaf, id, parent_id, position, size_guide_id, 0 AS steps\n               FROM categories WHERE id = ANY($1)\n               UNION ALL\n               SELECT up.leaf, c.id, c.parent_id, c.position, c.size_guide_id, up.steps + 1\n               FROM categories c JOIN up ON c.id = up.parent_id WHERE up.steps < 32\n           ), places AS (\n               SELECT *, array_agg(position) OVER (PARTITION BY leaf ORDER BY steps DESC) AS place\n               FROM up\n           )\n           SELECT id AS \"category_id!\", size_guide_id AS \"page_id!\"\n           FROM places WHERE size_guide_id IS NOT NULL\n           ORDER BY steps, place LIMIT 1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "category_id!",
+        "type_info": "Uuid",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "page_id!",
+        "type_info": "Uuid",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "UuidArray"
+      ]
+    },
+    "nullable": [
+      null,
+      null
+    ]
+  },
+  "hash": "e28d3db54a2951dae9811ffe743385e95909aaff14e11bfe48f26662f6efa9ef"
+}

@@ -910,3 +910,60 @@ async fn a_size_guide_goes_out_and_comes_back_by_its_address(db: PgPool) {
     assert_eq!(codes(&run), [(3, "unknown_size_guide")]);
     assert_eq!(guide_of("B-1").await.as_deref(), Some("velikosti-bot"));
 }
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn guides_at_one_address_in_two_languages_stay_apart_in_the_file(db: PgPool) {
+    let c = setup(db).await;
+    let mut tx = tenant_tx(&c.runtime, c.shop.tenant).await.unwrap();
+    let mut guides = Vec::new();
+    for texts in [
+        serde_json::json!([{ "locale": "sk", "title": "Topánky", "slug": "sizes" }]),
+        serde_json::json!([
+            { "locale": "cs", "title": "Trička", "slug": "sizes" },
+            { "locale": "sk", "title": "Tričká", "slug": "tricka" },
+        ]),
+    ] {
+        let page = serde_json::from_value(serde_json::json!({
+            "kind": "page", "translations": texts,
+        }))
+        .unwrap();
+        let page = commerce::content::create(&mut tx, "boss", &page)
+            .await
+            .unwrap();
+        guides.push(page.id);
+    }
+    tx.commit().await.unwrap();
+    let (slovak, czech) = (guides[0], guides[1]);
+
+    for (written, guide, exported) in [
+        ("sk/sizes", slovak, "sk/sizes"),
+        ("sizes", czech, "sizes"),
+        ("sk/sizes", slovak, "sk/sizes"),
+        ("cs/sizes", czech, "sizes"),
+        ("sk/sizes", slovak, "sk/sizes"),
+        ("sk/tricka", czech, "sizes"),
+    ] {
+        let mut sheet = c.sheet().await;
+        sheet.set("TEE-1", "size_guide", written);
+        c.import(&sheet.csv()).await;
+        assert_eq!(c.product_with("TEE-1").await.size_guide_id, Some(guide));
+        assert_eq!(c.sheet().await.cell("TEE-1", "size_guide"), exported);
+    }
+
+    let run = c
+        .import(
+            "title,sku,size_guide\n\
+             Boty,B-1,cs/tricka\n\
+             Čepice,C-1,en/sizes\n\
+             Šály,D-1,tricka\n",
+        )
+        .await;
+    assert_eq!(
+        codes(&run),
+        [
+            (2, "unknown_size_guide"),
+            (3, "unknown_size_guide"),
+            (4, "unknown_size_guide")
+        ]
+    );
+}
