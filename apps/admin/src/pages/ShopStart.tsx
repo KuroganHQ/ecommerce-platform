@@ -32,6 +32,7 @@ import { useThemePresets, useThemeVersions } from "../lib/queries.ts";
 import { fontName, PENDING } from "../lib/themes.ts";
 
 type Part = Schemas["ShopStartPart"];
+type Asked = { id: string; part: Part };
 type Theme = NonNullable<Start["theme"]>;
 type HomePage = NonNullable<Start["home"]>;
 type Product = Start["products"][number];
@@ -276,12 +277,13 @@ function Proposal(props: { start: Start; onChange: () => void }) {
 
 function useApprove(start: () => Start, heading: string, changed: string[]) {
   const qc = useQueryClient();
-  const [question, setQuestion] = createSignal<Part>();
+  const [asked, setQuestion] = createSignal<Asked>();
+  const question = () => (asked()?.id === start().id ? asked() : undefined);
   const approve = createMutation(() => ({
-    mutationFn: (part: Part) =>
+    mutationFn: ({ id, part }: Asked) =>
       unwrap(
         api.POST("/admin/v1/ai/shop-start/{id}/approve", {
-          params: { header: tenantHeader(), path: { id: start().id } },
+          params: { header: tenantHeader(), path: { id } },
           body: part,
         }),
       ),
@@ -291,9 +293,9 @@ function useApprove(start: () => Start, heading: string, changed: string[]) {
       for (const key of changed) void qc.invalidateQueries({ queryKey: tenantKey(key) });
       requestAnimationFrame(() => showSection(heading));
     },
-    onError: (error: unknown, part) => {
+    onError: (error: unknown, sent) => {
       const asks = error instanceof ApiError && error.code === "shop_has_content";
-      setQuestion(asks ? part : undefined);
+      setQuestion(asks ? sent : undefined);
       void qc.invalidateQueries({ queryKey: tenantKey("shop-start") });
     },
   }));
@@ -303,7 +305,8 @@ function useApprove(start: () => Start, heading: string, changed: string[]) {
       return undefined;
     return errorMessage(error);
   };
-  return { approve, question, setQuestion, problem };
+  const send = (part: Part) => approve.mutate({ id: start().id, part });
+  return { approve, send, question, setQuestion, problem };
 }
 
 type Approval = ReturnType<typeof useApprove>;
@@ -333,8 +336,9 @@ function Question(props: { of: Approval; title: string; description: string; con
       cancelLabel={t("common.cancel")}
       pending={props.of.approve.isPending}
       onConfirm={() => {
-        const part = props.of.question();
-        if (part) props.of.approve.mutate({ ...part, replace: true } as Part);
+        const asked = props.of.question();
+        if (asked)
+          props.of.approve.mutate({ ...asked, part: { ...asked.part, replace: true } as Part });
       }}
     />
   );
@@ -380,6 +384,7 @@ function ApproveTexts(props: {
         <div ref={box}>
           <Checkbox
             label={props.confirmation}
+            description={props.toCheck.length > 0 ? t("shopStart.toCheckAbove") : undefined}
             checked={checked()}
             onChange={(on) => setConfirmed(on ? props.start.id : undefined)}
           />
@@ -426,7 +431,7 @@ function ThemeCard(props: { start: Start; theme: Theme; next: boolean }) {
     with_look: hasLook() && withLook(),
     replace: false,
   });
-  const press = () => approval.approve.mutate(part());
+  const press = () => approval.send(part());
   const revision = () => props.theme.approved?.revision_id ?? undefined;
   const version = () => versions.data?.items.find((r) => r.id === revision());
   const failed = () => version()?.status === "failed";
@@ -683,7 +688,7 @@ function HomeCard(props: { start: Start; home: HomePage; next: boolean }) {
                 pending={approval.approve.isPending}
                 label={t("shopStart.publishHome")}
                 onApprove={(texts_checked) =>
-                  approval.approve.mutate({ part: "home", replace: false, texts_checked })
+                  approval.send({ part: "home", replace: false, texts_checked })
                 }
               />
             </>
@@ -739,7 +744,7 @@ function ProductCard(props: { start: Start; product: Product; number: number; ne
               label={t("shopStart.createDraft")}
               name={t("shopStart.createDraftOf", { name: props.product.name })}
               onApprove={(texts_checked) =>
-                approval.approve.mutate({ part: "product", number: props.number, texts_checked })
+                approval.send({ part: "product", number: props.number, texts_checked })
               }
             />
           }

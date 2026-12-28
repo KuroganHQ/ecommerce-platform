@@ -311,7 +311,7 @@ approves the parts one by one. Code: `commerce::ai::shop_start`, routes `/admin/
 - **A shop with content.** `409 shop_has_content` unless the request says `replace`, which the admin sends only
   after a question, also when it prepares an outdated theme again. The check runs under the lock that saving and
   publishing take, so it sees what an editor saves at that moment. Own colours and fonts are those a change of
-  theme would carry over (`themes::presets::has_own_look`), also from an earlier change. The page and the look
+  theme would carry over, also from an earlier change. The page and the look
   that were live stay in their histories; a home page draft does not.
 - **No AI.** Without a provider or allowance the page names the three places where the owner does it by hand.
 

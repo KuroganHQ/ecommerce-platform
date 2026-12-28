@@ -3114,6 +3114,7 @@ export const sk: Dictionary = {
     changeRequest: "Zmeniť zadanie",
     notApproved: "Túto časť sa nepodarilo použiť",
     toCheck: "Tieto vety overte zvlášť pozorne. Zákazníci sa na ne budú spoliehať:",
+    toCheckAbove: "Vety označené vyššie overte zvlášť pozorne.",
     homeChecked: "Texty úvodnej stránky mám skontrolované vo všetkých jazykoch a sú pravdivé",
     productChecked: "Texty produktu {{name}} mám skontrolované a sú pravdivé",
     textsUnchecked: "Najprv texty skontrolujte a potvrďte to zaškrtnutím.",

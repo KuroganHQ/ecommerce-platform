@@ -1,7 +1,7 @@
 use std::collections::BTreeSet;
 use std::sync::LazyLock;
 
-use regex::Regex;
+use regex::{Captures, Regex};
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
@@ -15,7 +15,7 @@ pub struct ToCheck {
 
 const KINDS: [&str; 7] = [
     r"[€$£]|\b(?:kč|czk|eur|usd|gbp|pln|zł|huf|korun|cen[ayu]|cien|stoj[ií]|prices?|costs?)\b|\bslev|\bzľav|\bdiscount|\brabat|\bzdarma|\bzadarmo|\bfree of charge|\bgratis|\bkostenlos",
-    r"\bsklad(?:em|e|om)\b|\bin stock|\bauf lager|\bdoru[čc]|\bdoprav|\bexped|\bzásil|\bzásiel|\bodešl|\bodo[sš]l|\brozvo[zn]|\bdeliver|\bshipp|\bships?\b|\bliefer|\bversand|\bdostaw|\bwysył|\bszállít",
+    r"\bsklad(?:em|e|om)\b|\bin stock|\bauf lager|\bdoru[čc]|\bdoprav|\bexped|\bzásil|\bzásiel|\bodešl|\bodes[ií]l|\bodo[sš](?:l|iel)|\brozvo[zn]|\bdeliver|\bshipp|\bships?\b|\bliefer|\bversand|\bdostaw|\bwysył|\bszállít",
     r"\bvrácen|\bvrát|\breturns?\b|\brefund|\brückgab|\bzwrot|\bvisszak|\breklam|\bodstoup|\bodstúp|\bzáru[kčc]|\bgaran|\bguarant|\bwarrant|\bgwaranc",
     r"\bvyroben\w* v|\bvyráb\w* v|\bpůvod|\bpôvod|\bmade in|\borigin\b|\btradi[cč]|\btradition|\bod roku|\bsince\b|\bfounded|\bzaložen",
     r"\bcertif|\bzertif|\bcertyf|\btanúsítv|\biso\b|\bce\b|\batest|\boceněn|\bocenen|\baward|\bbio\b|\borganic|\bekolog|\beko\b|\beco-?|\budržit|\budržat|\bsustainab|\bnachhalt|\bfair ?-?trade|\btestov|\btested",
@@ -45,9 +45,24 @@ pub(super) fn to_check<'a>(
     found
 }
 
-fn numbers(text: &str) -> BTreeSet<&str> {
-    let found = text.split(|c: char| !c.is_numeric());
-    found.filter(|n| !n.is_empty()).collect()
+/// A whole part, in one piece or in groups of three, and a decimal part of one or two digits.
+static NUMBER: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"(\p{N}{1,3}(?:[\s.,]\p{N}{3})+|\p{N}+)(?:[.,](\p{N}{1,2}))?")
+        .unwrap_or_else(|_| unreachable!())
+});
+
+fn numbers(text: &str) -> BTreeSet<String> {
+    let number = |found: Captures<'_>| {
+        let whole = found[1]
+            .chars()
+            .filter(|c| c.is_numeric())
+            .collect::<String>();
+        let decimal = found
+            .get(2)
+            .map_or("", |d| d.as_str().trim_end_matches('0'));
+        format!("{whole}.{decimal}")
+    };
+    NUMBER.captures_iter(text).map(number).collect()
 }
 
 fn sentences(text: &str) -> Vec<&str> {
@@ -97,6 +112,27 @@ mod tests {
         for text in ["Doprava zdarma nad 1500 Kč.", "Free shipping worldwide."] {
             assert_eq!(keep(own, text), (text.into(), false));
         }
+        for (own, text) in [
+            ("Hrnky od 49 Kč.", "Hrnky od 49,00 Kč."),
+            ("Hrnky od 49,90 Kč.", "Mugs from CZK 49.90."),
+            (
+                "Doprava zdarma nad 1500 Kč.",
+                "Free shipping over CZK 1,500.",
+            ),
+            (
+                "Doprava zdarma nad 1 500 Kč.",
+                "Doprava zdarma nad 1500 Kč.",
+            ),
+        ] {
+            assert_eq!(keep(own, text), (text.into(), false), "{own}");
+        }
+        for (own, text) in [
+            ("Hrnky od 49,90 Kč.", "Hrnky od 90 Kč."),
+            ("Hrnky od 49,90 Kč.", "Hrnky od 49 Kč."),
+            ("Doprava zdarma nad 1 500 Kč.", "Doprava zdarma nad 500 Kč."),
+        ] {
+            assert_eq!(keep(own, text), (String::new(), true), "{own}");
+        }
     }
 
     #[test]
@@ -107,6 +143,8 @@ mod tests {
             "Free shipping worldwide.",
             "Vše je skladem.",
             "Tovar doručujeme na Slovensko.",
+            "Odosielame nasledujúci pracovný deň.",
+            "Odesíláme druhý den.",
             "Zboží můžete do měsíce vrátit.",
             "Na všechno je záruka.",
             "Vyrobeno v Česku.",

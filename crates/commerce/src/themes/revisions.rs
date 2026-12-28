@@ -1082,7 +1082,7 @@ pub struct CheckSpec {
     pub home_texts: Vec<SectionText>,
     /// Pages the budgets are measured on: home, a category, a product.
     pub pages: Vec<String>,
-    /// Without an active product there is no purchase to try.
+    /// Without an active product with a price there is no purchase to try.
     pub nothing_for_sale: bool,
 }
 
@@ -1111,7 +1111,11 @@ async fn check_spec(
         home_texts: home_limits::required_texts(&supported.unwrap_or_default()),
         pages: check_pages(tx).await?,
         nothing_for_sale: sqlx::query_scalar!(
-            r#"SELECT NOT EXISTS (SELECT FROM products WHERE status = 'active') AS "nothing!""#
+            r#"SELECT NOT EXISTS (
+                   SELECT FROM products p
+                   JOIN variants v ON v.product_id = p.id
+                   JOIN price_intervals i ON i.variant_id = v.id
+                   WHERE p.status = 'active') AS "nothing!""#
         )
         .fetch_one(&mut **tx)
         .await?,

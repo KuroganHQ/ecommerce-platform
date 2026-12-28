@@ -3126,6 +3126,7 @@ export const en = {
     changeRequest: "Change the request",
     notApproved: "This part could not be used",
     toCheck: "Check these sentences with extra care. Customers will rely on them:",
+    toCheckAbove: "Check the sentences marked above with extra care.",
     homeChecked: "I have checked the home page texts in every language and they are true",
     productChecked: "I have checked the texts of {{name}} and they are true",
     textsUnchecked: "Check the texts first, then tick the box to confirm it.",

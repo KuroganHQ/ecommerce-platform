@@ -3101,6 +3101,7 @@ export const cs: Dictionary = {
     changeRequest: "Změnit zadání",
     notApproved: "Tuto část se nepodařilo použít",
     toCheck: "Tyto věty ověřte zvlášť pečlivě. Zákazníci se na ně budou spoléhat:",
+    toCheckAbove: "Věty označené výše ověřte zvlášť pečlivě.",
     homeChecked: "Texty úvodní stránky mám zkontrolované ve všech jazycích a jsou pravdivé",
     productChecked: "Texty produktu {{name}} mám zkontrolované a jsou pravdivé",
     textsUnchecked: "Nejdřív texty zkontrolujte a potvrďte to zaškrtnutím.",

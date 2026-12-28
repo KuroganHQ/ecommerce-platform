@@ -210,6 +210,9 @@ test("texts are used only after the owner confirms having checked them", async (
   const publish = home.getByRole("button", { name: "Publish the home page" });
   await publish.press("Enter");
   await expect(home.getByRole("checkbox")).toBeFocused();
+  await expect(home.getByRole("checkbox")).toHaveAccessibleDescription(
+    "Check the sentences marked above with extra care.",
+  );
   await expect(home.getByText("Check the texts first")).toBeVisible();
   await expectAccessible(page, "texts not checked yet");
   await page.getByRole("button", { name: "Create a draft: Morning mug" }).click();
@@ -234,6 +237,19 @@ test("a shop with its own page is asked before it is replaced", async ({ page })
     { part: "home", replace: false, texts_checked: true },
     { part: "home", replace: true, texts_checked: true },
   ]);
+});
+
+test("a yes to one proposal does not count for the next one", async ({ page }) => {
+  const state: State = { start: proposal() };
+  state.approve = (part) => {
+    state.start = proposal({ id: id("b", 10) });
+    return ownContent(part);
+  };
+  const shop = await open(page, state);
+  await publishHome(page);
+  await expect(card(page, "Home page").getByRole("checkbox")).not.toBeChecked();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  expect(shop.sent).toHaveLength(1);
 });
 
 test("a look prepared again asks about the colours set meanwhile", async ({ page }) => {
