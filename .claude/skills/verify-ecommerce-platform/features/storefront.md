@@ -22,10 +22,10 @@ home, categories with filters and sort, search, product pages with variants, and
 
 Preconditions:
 
-- Held stack up and seeded; `stack.sh doctor 3` shows 200 for the shop.
+- Held stack up and seeded; `stack.sh doctor $N` shows 200 for the shop.
 - The context has the consent cookie for the shop origin and `locale: "cs-CZ"`.
 
-- **Spec run.** Run `stack.sh e2e 3 --project chromium --no-deps storefront/theme.spec.ts`. Exit 0;
+- **Spec run.** Run `stack.sh e2e $N --project chromium --no-deps storefront/theme.spec.ts`. Exit 0;
   failures leave traces under the `--output` dir.
 - **Home.** Go to `/`. `heading "Nová kolekce" [level=1]` and `navigation "Hlavní navigace"`
   are visible; capture `locator("body").ariaSnapshot()` and a screenshot.

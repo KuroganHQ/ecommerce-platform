@@ -86,7 +86,7 @@ Run before driving and whenever something looks off.
 
 - A: `ss -ltnpH "sport = :$API_PORT"` shows an `api` process; `curl -sS 127.0.0.1:$API_PORT/readyz`
   is `{"status":"ok",...}`; `.env.worktree.local` names this worktree's `APP_DB`.
-- B: `$S doctor 3` prints the owner (must be your worktree), the commit copied at the last
+- B: `$S doctor $N` prints the owner (must be your worktree), the commit copied at the last
   up/sync versus your HEAD (resync if they differ), each service's state and health, and 200 for
   `api.localhost/readyz`, the shop over HTTP and over HTTPS.
 
@@ -95,7 +95,7 @@ Run before driving and whenever something looks off.
 Feature recipes live in [`features/`](features/README.md). Harnesses, in order of preference:
 
 1. **The repo's Playwright specs** against your stack. B:
-   `$S e2e 3 --project chromium --no-deps checkout/orders.spec.ts -g "guest checkout"`.
+   `$S e2e $N --project chromium --no-deps checkout/orders.spec.ts -g "guest checkout"`.
    Projects: `chromium`, `firefox` (handoff only), `chromium-shared-state`, `chromium-themes`
    (exclusive suites; run them alone). `--output "$EVID/pw"` keeps traces with the evidence.
 2. **Ad-hoc Playwright scripts** for a journey no spec covers. Put the script in a scratch dir
@@ -110,13 +110,13 @@ Feature recipes live in [`features/`](features/README.md). Harnesses, in order o
    `pnpm --filter @platform/e2e exec playwright screenshot -b firefox --ignore-https-errors <url> "$EVID/x.png"`.
 4. **curl** for edge headers and the API (`curl -k` for HTTPS).
 5. **Smoke scripts** for API flows with a staff JWT: from the held copy,
-   `cd ~/.cache/ecommerce-stack/ecommerce-s3 && scripts/smoke-staff-flow.sh` (also
+   `cd ~/.cache/ecommerce-stack/ecommerce-s$N && scripts/smoke-staff-flow.sh` (also
    `smoke-catalog.sh`, `smoke-pricing.sh`); they read that copy's `.env`.
 
 Stable handles: ARIA roles and names in Czech on the CZ shop (`navigation "Hlavní navigace"`,
 `button "Přidat do košíku"`, `heading "Pokladna"`), `data-testid` on checkout and order pages
 (`checkout-total`, `order-status`, `payment-status`), product slugs from the seed (`tricko-basic`,
-`tricko-henley`, `mikina-crew`). SQL reads for side effects: `docker exec ecommerce-s3-postgres-1
+`tricko-henley`, `mikina-crew`). SQL reads for side effects: `docker exec ecommerce-s$N-postgres-1
 psql -U postgres -d app -At -c '<query>'` (B only; A uses the worktree database with
 `psql "postgres://app_owner:<APP_OWNER_PASSWORD>@localhost:<PG_PORT>/$APP_DB"` from `.env`).
 

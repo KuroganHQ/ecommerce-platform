@@ -15,7 +15,7 @@ the matching feature file as the recipe. `SKILL.md` owns launch, doctor, evidenc
 
 ## Driving conventions
 
-- Prefer the repo's Playwright specs (`stack.sh e2e 3 ...`); write an ad-hoc script only for a path
+- Prefer the repo's Playwright specs (`stack.sh e2e $N ...`); write an ad-hoc script only for a path
   no spec covers.
 - Locate by ARIA role and Czech accessible name on the CZ shop, `data-testid` on checkout and order
   pages, never by CSS position.
