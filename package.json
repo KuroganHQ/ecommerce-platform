@@ -26,6 +26,7 @@
     "typescript": "catalog:",
     "vite": "catalog:",
     "vitest": "catalog:",
+    "xmllint-wasm": "catalog:",
     "xslt3": "catalog:"
   }
 }

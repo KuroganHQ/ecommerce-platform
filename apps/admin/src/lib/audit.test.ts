@@ -142,6 +142,16 @@ describe("activity log", () => {
     expect(
       sentence(
         entry({
+          action: "invoice.exported",
+          entity: "invoice",
+          entity_id: null,
+          diff: { rows: 2, from: "2026-09-01", to: "2026-09-30" },
+        }),
+      ),
+    ).toMatchObject({ did: "Downloaded documents for POHODA", detail: "2 documents" });
+    expect(
+      sentence(
+        entry({
           action: "product.exported",
           entity: "product",
           entity_id: null,

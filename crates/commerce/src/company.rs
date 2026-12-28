@@ -192,6 +192,9 @@ pub enum VatReason {
 pub struct VatDecision {
     pub treatment: VatTreatment,
     pub reason: VatReason,
+    /// The country whose VAT the prices carry. Missing without VAT, and on older orders.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub country: Option<String>,
     /// The VIES answer the decision used; `null` when VIES was not asked.
     pub vies: Option<ViesAnswer>,
 }
@@ -237,6 +240,7 @@ impl<'a> Sale<'a> {
         let standard = |reason, vies| VatDecision {
             treatment: VatTreatment::Standard,
             reason,
+            country: None,
             vies,
         };
         let number = match self.number_to_confirm() {
@@ -250,6 +254,7 @@ impl<'a> Sale<'a> {
             Some(ViesStatus::Valid) => VatDecision {
                 treatment: VatTreatment::IntraEuExempt,
                 reason: VatReason::VatNumberConfirmed,
+                country: None,
                 vies: answer,
             },
             Some(ViesStatus::Invalid) => standard(VatReason::VatNumberInvalid, answer),

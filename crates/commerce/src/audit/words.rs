@@ -106,6 +106,14 @@ pub(super) const DEEDS: &[(&str, Words)] = &[
         ),
     ),
     (
+        "invoice.exported",
+        words(
+            "Staženy doklady pro POHODU",
+            "Stiahnuté doklady pre POHODU",
+            "Downloaded documents for POHODA",
+        ),
+    ),
+    (
         "withdrawal.exported",
         words(
             "Stažena tabulka odstoupení",
