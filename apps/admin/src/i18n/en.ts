@@ -2514,20 +2514,44 @@ export const en = {
         "The picture could not be downloaded. The rest of the product is not affected.",
       error_too_many_images: "A product takes at most 100 pictures. This one is left out.",
       error_gift_card: "Gift cards are not imported.",
+      error_unsupported_type:
+        "Only simple products and products with variants are imported, not grouped, external, virtual or downloadable ones.",
+      error_any_value:
+        "In WooCommerce this variant is for any value of an option. Give it one value there, or add it here by hand.",
+      error_missing_parent:
+        "The product this variant belongs to is not in the file. Export all products into one file.",
+      error_too_many_options: "A product takes at most 5 options, such as size or colour.",
+      error_no_variants:
+        "None of the variants of this product is in the file. When you export, choose variations as well.",
+      error_disabled_variant: "The variant is switched off in WooCommerce.",
+      error_shared_stock:
+        "The variants of this product share one stock in WooCommerce. They arrive without stock; enter it for each variant.",
       noPriceList:
-        "Your main market has no price list yet, so the prices in the file have nowhere to go. Create a price list, tick the main market in it, and then check this file again.",
+        "The market these prices belong to has no price list yet, so they have nowhere to go. Create a price list, tick that market in it, and then check this file again.",
       goesOn:
         "The import goes on when you leave this page. With many pictures it can take several minutes.",
       shopifyHint:
         'Moving from Shopify? Upload the product file as you exported it there. New products arrive as drafts with their pictures. Not taken over: tags, Shopify\'s tax category, metafields, "continue selling when out of stock", gift cards, redirects from old addresses, other languages, texts for search engines, compare-at prices, prices of other markets and barcodes that are not an EAN. If your Shopify store has several locations, the file holds no stock.',
       shopifyTitle: "A product file from Shopify",
-      shopifyPrices:
+      foreignPrices:
         "The file names no currency. Its prices belong to the market {{market}} and count as {{currency}}.",
       untracked: {
         one: "{{count}} new variant has no stock tracking at Shopify. It will stay on sale without counting pieces.",
         few: "{{count}} new variants have no stock tracking at Shopify. They will stay on sale without counting pieces.",
         other:
           "{{count}} new variants have no stock tracking at Shopify. They will stay on sale without counting pieces.",
+      },
+      unknownLanguage:
+        "The columns of this WooCommerce file are in a language we do not know. In WordPress, switch the language of your profile to English, Czech or Slovak and export the products again with all columns.",
+      woocommerceHint:
+        "Moving from WooCommerce? Upload the file from Products → Export, with all columns and all product types. New products arrive as drafts with their pictures. Prices are taken as they stand in the file and count as prices with VAT. Not taken over: sale prices, tags, attributes that make no variants, texts for search engines, reviews and redirects from old addresses. A short description is used only when the product has no long one.",
+      woocommerceTitle: "A product file from WooCommerce",
+      woocommerceMarket: "Market of the prices in the file",
+      woocommerceUntracked: {
+        one: "{{count}} new variant has no stock tracking in WooCommerce. It will stay on sale without counting pieces.",
+        few: "{{count}} new variants have no stock tracking in WooCommerce. They will stay on sale without counting pieces.",
+        other:
+          "{{count}} new variants have no stock tracking in WooCommerce. They will stay on sale without counting pieces.",
       },
     },
   },

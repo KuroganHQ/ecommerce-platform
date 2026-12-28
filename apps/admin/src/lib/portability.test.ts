@@ -1,9 +1,11 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
   fullMapping,
   guessMapping,
   headerRow,
   IMPORT_FIELDS,
+  isWooCommerce,
   missingRequired,
   sampleCsv,
 } from "./portability.ts";
@@ -19,6 +21,24 @@ describe("headerRow", () => {
     expect(headerRow('a,"say ""hi""",c')).toEqual(["a", 'say "hi"', "c"]);
     expect(headerRow("sku\ttitle, long\tstock\n1\t2\t3")).toEqual(["sku", "title, long", "stock"]);
     expect(headerRow("")).toEqual([]);
+  });
+});
+
+describe("isWooCommerce", () => {
+  const fixture = (name: string) =>
+    headerRow(
+      readFileSync(
+        new URL(`../../../../fixtures/woocommerce/${name}.csv`, import.meta.url),
+        "utf8",
+      ),
+    );
+
+  it("knows the export in English, Czech and Slovak, and no other product file", () => {
+    for (const name of ["products", "header-cs", "header-sk"]) {
+      expect(isWooCommerce(fixture(name)), name).toBe(true);
+    }
+    expect(isWooCommerce(["title", "sku", "price_cz"])).toBe(false);
+    expect(isWooCommerce(["Handle", "Title", "Type", "Variant Price"])).toBe(false);
   });
 });
 

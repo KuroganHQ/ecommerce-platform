@@ -4,8 +4,8 @@ use std::sync::Arc;
 use serde::Deserialize;
 use utoipa::ToSchema;
 
-use super::shopify;
 use super::table::{self, FileError};
+use super::{shopify, woocommerce};
 use crate::catalog::products::MAX_OPTIONS;
 
 const MAX_COLUMNS: usize = 500;
@@ -248,13 +248,19 @@ impl Line {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Origin {
+    Shopify,
+    WooCommerce,
+}
+
 #[derive(Debug)]
 pub struct File {
     pub headers: Vec<String>,
     pub ignored: Vec<String>,
     pub markets: Vec<Vec<String>>,
     pub stamp: Option<String>,
-    pub shopify: bool,
+    pub origin: Option<Origin>,
     pub problems: Vec<(u64, Problem)>,
     pub lines: Vec<Line>,
 }
@@ -268,10 +274,21 @@ impl File {
     }
 }
 
-pub fn read(bytes: &[u8], shopify_price_markets: &[String]) -> Result<File, FileError> {
+pub fn read(
+    bytes: &[u8],
+    price_markets: impl Fn(Origin) -> Vec<String>,
+) -> Result<File, FileError> {
     let (reader, headers) = table::open(bytes, MAX_COLUMNS, true)?;
     if shopify::is_export(&headers) {
-        return shopify::read(reader, headers, shopify_price_markets);
+        return shopify::read(reader, headers, &price_markets(Origin::Shopify));
+    }
+    if woocommerce::is_export(&headers) {
+        return woocommerce::read(reader, headers, &price_markets(Origin::WooCommerce));
+    }
+    if woocommerce::is_in_another_language(bytes, &headers) {
+        return Err(FileError(
+            "the columns of this WooCommerce file are in a language we do not know; switch your WordPress profile to English, Czech or Slovak and export the products again with all columns".into(),
+        ));
     }
     let mut columns: Vec<(usize, Col)> = Vec::new();
     let (mut ignored, mut markets, mut stamp) = (Vec::new(), Vec::new(), None);
@@ -345,7 +362,7 @@ pub fn read(bytes: &[u8], shopify_price_markets: &[String]) -> Result<File, File
         ignored,
         markets,
         stamp,
-        shopify: false,
+        origin: None,
         problems,
         lines,
     })
@@ -403,7 +420,7 @@ mod tests {
                 "{bom}SKU{sep}title{sep}Price_CZ{sep}stock_exported_20261224T1{sep}note\r\n\
                  '0012{sep}\"Šálek\r\nmodrý\"{sep}5{sep}3{sep}x\r\n"
             );
-            let f = read(text.as_bytes(), &[]).unwrap();
+            let f = read(text.as_bytes(), |_| Vec::new()).unwrap();
             assert_eq!(f.lines[0].get(Col::Sku), Some("0012"));
             assert_eq!(f.lines[0].get(Col::Title), Some("Šálek\nmodrý"));
             assert_eq!(f.lines[0].get(Col::Price(0)), Some("5"));
@@ -413,8 +430,13 @@ mod tests {
             );
             assert_eq!(f.stamp.as_deref(), Some("20261224t1"));
         }
-        assert!(read(b"title\nA\n", &[]).unwrap_err().0.contains("sku"));
-        let f = read(b"sku,title,stock\nA\nB,x,1,2\n", &[]).unwrap();
+        assert!(
+            read(b"title\nA\n", |_| Vec::new())
+                .unwrap_err()
+                .0
+                .contains("sku")
+        );
+        let f = read(b"sku,title,stock\nA\nB,x,1,2\n", |_| Vec::new()).unwrap();
         assert_eq!(
             (f.lines[0].refused.is_some(), f.lines[1].refused.is_some()),
             (false, true),

@@ -13,3 +13,4 @@ pub mod product_file;
 pub mod products;
 mod shopify;
 pub mod table;
+mod woocommerce;
