@@ -22,6 +22,7 @@ node "$kit/cli.ts" lint "$theme" --reference "$repo/themes/conversion"
 step "astro check"
 (cd "$theme" && node_modules/.bin/astro check --minimumSeverity error | tail -3)
 step "astro build"
+[[ $theme -ef $repo/themes/conversion ]] || cp "$repo/themes/conversion/wrangler.json" "$theme/"
 (cd "$theme" && node_modules/.bin/astro build --silent)
 step "pack + publish"
 id=$(node "$kit/cli.ts" pack --dist "$theme/dist" --kind theme --tokens "$theme/theme.tokens.json" \
