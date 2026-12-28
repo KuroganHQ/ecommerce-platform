@@ -281,18 +281,17 @@ async fn suppress_email(
         .fetch_optional(db)
         .await?
         .with_context(|| format!("no tenant {tenant:?}"))?;
+    let email = commerce::staff::normalize_email(email)?;
     let mut tx = platform::db::tenant_tx(db, tenant_id).await?;
-    notifications::suppress(&mut tx, email, reason, note).await?;
+    notifications::suppress(&mut tx, &email, reason, note).await?;
     let reason = sqlx::query_scalar!(
         "SELECT reason FROM email_suppressions WHERE email = lower(btrim($1))",
-        email.trim()
+        email
     )
     .fetch_one(&mut *tx)
     .await?;
     tx.commit().await?;
-    print_json(
-        &json!({ "tenant": tenant, "suppressed": email.trim().to_lowercase(), "reason": reason }),
-    )
+    print_json(&json!({ "tenant": tenant, "suppressed": email, "reason": reason }))
 }
 
 async fn set_ai_quota(db: &PgPool, tenant: &str, tokens: Option<i64>) -> anyhow::Result<()> {
@@ -470,7 +469,7 @@ mod tests {
         let runtime = testkit::runtime_pool(&db, 2).await;
         let (tenant, _) = testkit::tenant(&runtime, "demo").await;
         for reason in ["bounce", "complaint"] {
-            suppress_email(&runtime, "demo", " Buyer@Example.test\t", reason, None)
+            suppress_email(&runtime, "demo", " İpek@Example.test\t", reason, None)
                 .await
                 .unwrap();
         }
@@ -480,6 +479,9 @@ mod tests {
                 .fetch_all(&mut *tx)
                 .await
                 .unwrap();
-        assert_eq!(stored, [("buyer@example.test".into(), "bounce".into())]);
+        assert_eq!(
+            stored,
+            [("i\u{307}pek@example.test".into(), "bounce".into())]
+        );
     }
 }
