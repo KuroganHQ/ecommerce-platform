@@ -454,7 +454,9 @@ async fn only_a_verified_account_objects_for_the_orders_of_its_address(db: PgPoo
     tx.commit().await.unwrap();
     assert_eq!(sent().await, Status::Objected);
     choose(Subject::Email(BUYER.into()), true).await;
-    assert_eq!(sent().await, Status::Sent, "the later choice counts");
+    assert_eq!(sent().await, Status::Objected, "a yes for the address only");
+    choose(Subject::Customer(account), true).await;
+    assert_eq!(sent().await, Status::Sent, "taken back where it was made");
 
     let mut tx = tenant_tx(&rt, s.tenant).await.unwrap();
     let friend: Uuid = sqlx::query_scalar(
@@ -486,6 +488,7 @@ async fn only_a_verified_account_objects_for_the_orders_of_its_address(db: PgPoo
     assert_eq!(sent_for_a_friend().await, Status::Objected, "who ordered");
     choose(Subject::Customer(account), false).await;
     choose(Subject::Customer(friend), true).await;
+    choose(Subject::Email(BUYER.into()), true).await;
     assert_eq!(sent_for_a_friend().await, Status::Objected, "whose address");
 }
 

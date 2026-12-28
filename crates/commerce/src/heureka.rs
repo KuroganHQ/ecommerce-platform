@@ -378,18 +378,18 @@ async fn objected(tx: &mut TenantTx, email: &str, customer: Option<Uuid>) -> Res
     )
     .fetch_optional(&mut **tx)
     .await?;
-    let mut of_the_address = vec![Subject::Email(email.to_owned())];
-    of_the_address.extend(owner.map(Subject::Customer));
-    let mut people = vec![of_the_address];
-    if let Some(who_ordered) = customer.filter(|c| Some(*c) != owner) {
-        people.push(vec![Subject::Customer(who_ordered)]);
-    }
-    for subjects in &people {
+    let subjects = [
+        Some(Subject::Email(email.to_owned())),
+        owner.map(Subject::Customer),
+        customer.map(Subject::Customer),
+    ];
+    for subject in subjects.into_iter().flatten() {
         for purpose in [
             ConsentPurpose::EmailMarketing,
             ConsentPurpose::ReviewInvites,
         ] {
-            if consent::latest_any(tx, subjects, purpose).await? == Some(false) {
+            let latest = consent::latest(tx, &subject, purpose).await?;
+            if latest == Some(false) {
                 return Ok(true);
             }
         }
