@@ -52,3 +52,24 @@ describe("the admin language", () => {
     expect(failed).toHaveBeenCalledOnce();
   });
 });
+
+describe("the time of something recent", () => {
+  const now = new Date(2026, 11, 28, 0, 30);
+  const said = async (language: string, at: Date) =>
+    (await openAdmin(language)).formatRecent(at.toISOString(), now);
+
+  it("names today and yesterday by the calendar, not by hours", async () => {
+    expect(await said("cs", new Date(2026, 11, 28, 0, 5))).toBe("Dnes 0:05");
+    expect(await said("cs", new Date(2026, 11, 27, 23, 55))).toBe("Včera 23:55");
+    expect(await said("en", new Date(2026, 11, 27, 9, 0))).toMatch(/^Yesterday 9:00\sAM$/);
+  });
+
+  it("says the day before that, and the year only when it is another one", async () => {
+    expect(await said("cs", new Date(2026, 11, 26, 16, 51))).toBe("26. 12. 16:51");
+    expect(await said("cs", new Date(2025, 11, 26, 16, 51))).toBe("26. 12. 2025 16:51");
+  });
+
+  it("never calls a time that is still to come today", async () => {
+    expect(await said("cs", new Date(2026, 11, 29, 8, 0))).toBe("29. 12. 8:00");
+  });
+});

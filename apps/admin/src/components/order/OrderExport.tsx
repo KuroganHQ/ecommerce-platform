@@ -1,9 +1,10 @@
-import { Button, showToast } from "@platform/ui";
+import { showToast } from "@platform/ui";
 import { createSignal } from "solid-js";
 import { errorMessage, locale, plural, t } from "../../i18n/index.ts";
 import { api, tenantHeader, unwrap } from "../../lib/api.ts";
 import type { OrderFilter } from "../../lib/order-filter.ts";
 import { download } from "../../lib/portability.ts";
+import { ExportButton } from "../ExportButton.tsx";
 
 export function OrderExport(props: { filter: OrderFilter; total: number; selected: string[] }) {
   const [busy, setBusy] = createSignal(false);
@@ -28,10 +29,15 @@ export function OrderExport(props: { filter: OrderFilter; total: number; selecte
     }
   };
   return (
-    <Button size="small" icon="export" loading={busy()} onClick={() => void save()}>
-      {props.selected.length
-        ? plural("orders.exportSelected", props.selected.length)
-        : plural("orders.export", props.total)}
-    </Button>
+    <ExportButton
+      name={
+        props.selected.length
+          ? plural("orders.exportSelected", props.selected.length)
+          : plural("orders.export", props.total)
+      }
+      disabled={!props.total}
+      busy={busy()}
+      onClick={() => void save()}
+    />
   );
 }

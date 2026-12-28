@@ -326,7 +326,7 @@ test("a market is corrected by keyboard until its first order fixes the currency
     await page.keyboard.press(key);
   };
   const edit = async () => {
-    await press(row.getByRole("button", { name: /^Open/ }));
+    await press(row.getByRole("button", { name: "Slovensko" }));
     await press(page.getByRole("dialog").getByRole("button", { name: "Edit" }));
     await expect(dialog).toBeVisible();
   };

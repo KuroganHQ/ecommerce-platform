@@ -26,7 +26,7 @@ export default function PriceLists() {
           .join(", ");
   const newButton = () => (
     <Show when={can("admin")}>
-      <Button variant="confirm" onClick={() => setEditing("new")}>
+      <Button variant="confirm" icon="plus" onClick={() => setEditing("new")}>
         {t("priceLists.new")}
       </Button>
     </Show>

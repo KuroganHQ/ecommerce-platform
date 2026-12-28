@@ -28,7 +28,7 @@ export {
   Toggle,
 } from "./field.tsx";
 export { FileInput } from "./file-input.tsx";
-export { FilterBar, type FilterField, FilterOptions } from "./filter-bar.tsx";
+export { FilterBar, type FilterBarSlots, type FilterField, FilterOptions } from "./filter-bar.tsx";
 export { Icon, type IconName } from "./icon.tsx";
 export {
   Avatar,
@@ -53,7 +53,6 @@ export {
   type TabItem,
   Tabs,
   ToastRegion,
-  TooltipButton,
 } from "./overlay.tsx";
 export {
   Alert,
@@ -65,4 +64,4 @@ export {
   Skeleton,
   Spinner,
 } from "./states.tsx";
-export { Th, tableClass, tdClass } from "./table.tsx";
+export { listTableClass, Th, tableClass, tdClass } from "./table.tsx";

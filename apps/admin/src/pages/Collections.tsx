@@ -175,7 +175,7 @@ export default function Collections() {
     setEditing(c);
   };
   const newButton = () => (
-    <Button variant="confirm" onClick={() => open("new")}>
+    <Button variant="confirm" icon="plus" onClick={() => open("new")}>
       {t("collections.new")}
     </Button>
   );

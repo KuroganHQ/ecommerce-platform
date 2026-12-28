@@ -104,6 +104,23 @@ export function formatDateTime(iso: string): string {
   return dateFmt().format(new Date(iso));
 }
 
+export function formatRecent(iso: string, now = new Date()): string {
+  const at = new Date(iso);
+  const time = new Intl.DateTimeFormat(locale(), { timeStyle: "short" }).format(at);
+  const date = (d: Date) => Date.UTC(d.getFullYear(), d.getMonth(), d.getDate());
+  const daysAgo = (date(now) - date(at)) / 86_400_000;
+  if (daysAgo === 0 || daysAgo === 1) {
+    const day = new Intl.RelativeTimeFormat(locale(), { numeric: "auto" }).format(-daysAgo, "day");
+    return `${day.charAt(0).toLocaleUpperCase(locale())}${day.slice(1)} ${time}`;
+  }
+  const day = new Intl.DateTimeFormat(locale(), {
+    day: "numeric",
+    month: "short",
+    year: at.getFullYear() === now.getFullYear() ? undefined : "numeric",
+  }).format(at);
+  return `${day} ${time}`;
+}
+
 export function formatDate(iso: string): string {
   return new Intl.DateTimeFormat(locale(), { dateStyle: "medium" }).format(new Date(iso));
 }

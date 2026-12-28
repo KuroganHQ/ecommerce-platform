@@ -169,6 +169,8 @@ const oneLineTarget = "max-md:py-2.75";
 export interface CheckboxProps {
   label: JSX.Element;
   checked: boolean;
+  /** Some, but not all, of what it stands for is chosen. */
+  indeterminate?: boolean;
   onChange: (checked: boolean) => void;
   description?: string;
   disabled?: boolean;
@@ -180,21 +182,25 @@ export function Checkbox(props: CheckboxProps) {
     <KCheckbox
       class={`relative flex items-start gap-2.5 ${props.description ? "" : oneLineTarget} ${props.class ?? ""}`}
       checked={props.checked}
+      indeterminate={props.indeterminate}
       onChange={props.onChange}
       disabled={props.disabled}
     >
       <KCheckbox.Input class="peer scroll-my-12" />
       <KCheckbox.Control
-        class="mt-0.5 grid size-4.5 shrink-0 place-items-center rounded-[0.3125rem] border-[1.5px] border-input bg-control text-primary-foreground
-          hover:border-input-hover data-[checked]:border-primary data-[checked]:bg-primary peer-focus-visible:outline-3
-          peer-focus-visible:outline-offset-2 peer-focus-visible:outline-ring data-[disabled]:border-border data-[disabled]:bg-subtle"
+        class="mt-0.5 grid size-4.5 shrink-0 cursor-pointer place-items-center rounded-[0.3125rem] border-[1.5px] border-input bg-control text-primary-foreground
+          hover:border-input-hover data-[checked]:border-primary data-[checked]:bg-primary data-[indeterminate]:border-primary data-[indeterminate]:bg-primary
+          peer-focus-visible:outline-3 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-ring
+          data-[disabled]:cursor-not-allowed data-[disabled]:border-border data-[disabled]:bg-subtle"
       >
         <KCheckbox.Indicator>
-          <Icon name="check" size={14} />
+          <Icon name={props.indeterminate ? "minus" : "check"} size={14} />
         </KCheckbox.Indicator>
       </KCheckbox.Control>
       <div class="flex flex-col">
-        <KCheckbox.Label class="text-sm text-foreground">{props.label}</KCheckbox.Label>
+        <KCheckbox.Label class="cursor-pointer text-sm text-foreground data-[disabled]:cursor-not-allowed">
+          {props.label}
+        </KCheckbox.Label>
         <Show when={props.description}>
           <KCheckbox.Description class={hintClass}>{props.description}</KCheckbox.Description>
         </Show>
@@ -274,7 +280,7 @@ export function describedBy(
 
 /** Native radio: a ring that fills with the primary colour. */
 export const radioClass =
-  "size-4.5 shrink-0 cursor-pointer appearance-none rounded-full border-[1.5px] border-input bg-control hover:border-input-hover " +
+  "size-4.5 shrink-0 cursor-pointer appearance-none rounded-full border-[1.5px] border-input bg-control not-checked:hover:border-input-hover " +
   "checked:border-[5.5px] checked:border-primary disabled:cursor-not-allowed disabled:border-border disabled:bg-subtle";
 
 /** One labelled native radio. Group several in a `<fieldset>` with a legend. */
@@ -284,7 +290,7 @@ export function Radio(
   const [local, rest] = splitProps(props, ["label", "description", "class"]);
   return (
     <label
-      class={`flex items-start gap-2.5 text-sm text-foreground ${local.description ? "" : oneLineTarget} ${local.class ?? ""}`}
+      class={`flex cursor-pointer items-start gap-2.5 text-sm text-foreground has-disabled:cursor-not-allowed ${local.description ? "" : oneLineTarget} ${local.class ?? ""}`}
     >
       <input type="radio" {...rest} class={`mt-0.5 ${radioClass}`} />
       <span class="flex flex-col">
@@ -318,7 +324,7 @@ export function Toggle(props: ToggleProps) {
     >
       <KSwitch.Input class="peer" />
       <KSwitch.Control
-        class="inline-flex h-6 w-10.5 shrink-0 items-center rounded-full border-[1.5px] border-input bg-control p-0.5
+        class="inline-flex h-6 w-10.5 shrink-0 cursor-pointer items-center rounded-full border-[1.5px] border-input bg-control p-0.5
           data-[checked]:border-primary data-[checked]:bg-primary peer-focus-visible:outline-3 peer-focus-visible:outline-offset-2
           peer-focus-visible:outline-ring data-[disabled]:cursor-not-allowed data-[disabled]:opacity-50"
       >
@@ -332,7 +338,9 @@ export function Toggle(props: ToggleProps) {
         </KSwitch.Thumb>
       </KSwitch.Control>
       <div class="flex flex-col" classList={{ "sr-only": props.hideLabel }}>
-        <KSwitch.Label class="text-sm text-foreground">{props.label}</KSwitch.Label>
+        <KSwitch.Label class="cursor-pointer text-sm text-foreground data-[disabled]:cursor-not-allowed">
+          {props.label}
+        </KSwitch.Label>
         <Show when={props.description}>
           <KSwitch.Description class={hintClass}>{props.description}</KSwitch.Description>
         </Show>

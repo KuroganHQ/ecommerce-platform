@@ -2,20 +2,10 @@ import { Dialog as KDialog } from "@kobalte/core/dialog";
 import { DropdownMenu } from "@kobalte/core/dropdown-menu";
 import { Tabs as KTabs } from "@kobalte/core/tabs";
 import { Toast, toaster } from "@kobalte/core/toast";
-import { Tooltip as KTooltip } from "@kobalte/core/tooltip";
-import {
-  createMemo,
-  createSignal,
-  For,
-  type JSX,
-  onCleanup,
-  onMount,
-  Show,
-  splitProps,
-} from "solid-js";
+import { createMemo, createSignal, For, type JSX, onCleanup, onMount, Show } from "solid-js";
 import { Portal } from "solid-js/web";
 import type { Tone } from "./badge.tsx";
-import { Button, type ButtonProps } from "./button.tsx";
+import { Button } from "./button.tsx";
 import { Icon, type IconName } from "./icon.tsx";
 
 const closeButtonClass =
@@ -108,7 +98,7 @@ export function Dialog(props: DialogProps) {
         >
           <KDialog.Content
             onCloseAutoFocus={focusOnClose(props.returnFocus)}
-            class="flex w-full flex-col rounded-xl bg-card shadow-overlay"
+            class="slide-in flex w-full flex-col rounded-xl bg-card shadow-overlay"
             classList={{
               "max-w-lg": props.size === "sm",
               "max-w-2xl": props.size !== "sm",
@@ -375,9 +365,9 @@ export interface MenuItem {
 }
 
 export const menuPanelClass =
-  "z-50 min-w-48 max-w-80 rounded-lg border border-border bg-card p-1.5 shadow-overlay outline-none";
+  "slide-in z-50 min-w-48 max-w-80 rounded-lg border border-border bg-card p-1.5 shadow-overlay outline-none";
 export const menuItemClass =
-  "flex min-h-control cursor-default items-center gap-2.5 rounded-sm px-2.5 text-sm font-medium text-foreground outline-none " +
+  "flex min-h-control items-center gap-2.5 rounded-sm px-2.5 text-sm font-medium text-foreground outline-none " +
   "data-[highlighted]:bg-muted data-[disabled]:text-faint-foreground";
 
 /** A button that opens a menu of actions (arrows, typeahead, Escape). */
@@ -394,6 +384,7 @@ export function Menu(props: {
     <DropdownMenu modal={false} placement={props.placement ?? "bottom-end"} gutter={4}>
       <DropdownMenu.Trigger
         aria-label={props.triggerLabel}
+        title={props.triggerLabel}
         class={
           props.triggerClass ??
           "inline-flex h-control max-w-full items-center gap-2 rounded-md px-2.5 text-sm font-semibold text-foreground hover:bg-muted"
@@ -433,25 +424,5 @@ export function Menu(props: {
         </DropdownMenu.Content>
       </DropdownMenu.Portal>
     </DropdownMenu>
-  );
-}
-
-/** A button with a tooltip (hover and keyboard focus); mostly for icon-only buttons. */
-export function TooltipButton(
-  props: Omit<ButtonProps, "type"> & {
-    tooltip: string;
-    placement?: "top" | "bottom" | "right" | "left";
-  },
-) {
-  const [local, rest] = splitProps(props, ["tooltip", "placement"]);
-  return (
-    <KTooltip placement={local.placement ?? "bottom"} openDelay={300} gutter={6}>
-      <KTooltip.Trigger as={Button} {...rest} />
-      <KTooltip.Portal>
-        <KTooltip.Content class="z-[70] max-w-64 rounded-sm bg-toast px-2.5 py-1.5 text-xs text-toast-foreground">
-          {local.tooltip}
-        </KTooltip.Content>
-      </KTooltip.Portal>
-    </KTooltip>
   );
 }
