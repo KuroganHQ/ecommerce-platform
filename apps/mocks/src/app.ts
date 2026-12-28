@@ -20,12 +20,13 @@ import { packetaApiRoutes } from "./packeta-api.ts";
 import { paypalRoutes } from "./paypal.ts";
 import { payuRoutes } from "./payu.ts";
 import { pplRoutes } from "./ppl.ts";
+import { searchConsoleRoutes } from "./search-console.ts";
 import { tatrapayRoutes } from "./tatrapay.ts";
 import { viesRoutes } from "./vies.ts";
 import { webhookRoutes } from "./webhooks.ts";
 
 /**
- * Local stand-ins for third-party APIs (Packeta, PPL, GLS, InPost, DPD, Balíkovna, PayU, Tatra banka, PayPal, Besteron, GoPay, ČNB, bank, ad platforms, DNS).
+ * Local stand-ins for third-party APIs (Packeta, PPL, GLS, InPost, DPD, Balíkovna, PayU, Tatra banka, PayPal, Besteron, GoPay, ČNB, bank, ad platforms, Google Search Console, DNS).
  * The real mock endpoints arrive with the work packages that call them.
  */
 export const app = new Hono();
@@ -48,6 +49,7 @@ glsPointRoutes(app);
 tatrapayRoutes(app);
 paypalRoutes(app);
 gopayRoutes(app);
+searchConsoleRoutes(app);
 cnbRoutes(app);
 ecbRoutes(app);
 fioRoutes(app);

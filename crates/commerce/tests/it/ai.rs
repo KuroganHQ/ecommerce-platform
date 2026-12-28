@@ -3,6 +3,7 @@
 //! (preview, caps, apply with price history + audit), quotas and metering, tenant isolation.
 
 use std::collections::BTreeMap;
+use std::sync::{Arc, Mutex};
 
 use chrono::Utc;
 use commerce::ai::fields::EntityType;
@@ -29,9 +30,14 @@ async fn setup(db: &PgPool) -> (PgPool, Shop, Ai) {
 }
 
 pub async fn stub_ai(reply: Value) -> Ai {
+    recording_ai(reply, Arc::default()).await
+}
+
+pub async fn recording_ai(reply: Value, sent: Arc<Mutex<Vec<Value>>>) -> Ai {
     let app = axum::Router::new().route(
         "/v1/messages",
         axum::routing::post(move |axum::Json(body): axum::Json<Value>| {
+            sent.lock().unwrap().push(body.clone());
             let mut reply = reply.clone();
             reply["model"] = body["model"].clone();
             reply["usage"] = json!({ "input_tokens": 100, "output_tokens": 20 });
@@ -121,6 +127,7 @@ fn request(kind: ProposalKind, t: EntityType, id: &str) -> NewProposal {
         target_locales: vec![],
         tone: Tone::Friendly,
         length: Length::Short,
+        search_page: None,
     }
 }
 

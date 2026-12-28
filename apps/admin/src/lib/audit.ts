@@ -72,6 +72,7 @@ const LIST_PAGES: Record<string, string> = {
   review: "/marketing/reviews",
   sale: "/sales",
   search: "/settings/search",
+  search_console: "/insights/google",
   segment: "/marketing/segments",
   shipping_method: "/settings/shipping",
   staff_member: "/staff",
@@ -152,6 +153,7 @@ function nameInChange(e: Entry): string | undefined {
     case "domain":
     case "checkout_origin":
     case "email_suppression":
+    case "search_console":
       return id;
   }
   const o = fields(diff.after) ?? fields(diff.before) ?? diff;

@@ -2112,3 +2112,102 @@ async fn an_added_domain_is_checked_by_itself(db: PgPool) {
     assert!(shown[0].records.iter().all(|r| r.status == missing));
     assert!(shown[0].next_check_at > shown[0].checked_at);
 }
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_shop_whose_turn_it_is_reads_search_console_once(db: PgPool) {
+    let runtime = testkit::runtime_pool(&db, 4).await;
+    let (due, market) = testkit::tenant(&runtime, "due").await;
+    let (later, _) = testkit::tenant(&runtime, "later").await;
+    let google = axum::Router::new()
+        .route(
+            "/token",
+            axum::routing::post(|| async { axum::Json(json!({ "access_token": "t" })) }),
+        )
+        .fallback(|| async { axum::Json(json!({ "rows": [] })) });
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let base = format!("http://{}", listener.local_addr().unwrap());
+    tokio::spawn(async move { axum::serve(listener, google).await.unwrap() });
+    let env = move |key: &str| match key {
+        "SEARCH_CONSOLE_EMAIL" => Some("reader@platform.example".to_owned()),
+        "SEARCH_CONSOLE_PRIVATE_KEY" => {
+            Some(include_str!("../../../../fixtures/search-console/test-key.pem").to_owned())
+        }
+        "SEARCH_CONSOLE_API_URL" => Some(base.clone()),
+        "SEARCH_CONSOLE_TOKEN_URL" => Some(format!("{base}/token")),
+        _ => None,
+    };
+    let config =
+        platform::config::SearchConsoleConfig::from_lookup(&env, platform::config::AppEnv::Dev);
+    let config = config.unwrap().unwrap();
+    sqlx::query(
+        "INSERT INTO platform.domains (hostname, tenant_id, market_id, verified_at)
+         VALUES ('due.example', $1, $2, now())",
+    )
+    .bind(due)
+    .bind(market)
+    .execute(&db)
+    .await
+    .unwrap();
+    for (tenant, property, next) in [
+        (due, "https://due.example/", "-1 minute"),
+        (later, "https://later.example/", "1 hour"),
+    ] {
+        let mut tx = platform::db::tenant_tx(&runtime, tenant).await.unwrap();
+        sqlx::query(
+            "INSERT INTO search_console_connections (tenant_id, property, next_read_at)
+             VALUES ($1, $2, now() + $3::interval)",
+        )
+        .bind(tenant)
+        .bind(property)
+        .bind(next)
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+        tx.commit().await.unwrap();
+    }
+    let mut extra = worker::handlers::Extra::disabled().unwrap();
+    extra.search_console = Some(commerce::search_console::SearchConsole::new(&config).unwrap());
+    let sweep = |at: i64| {
+        let mut job = NewJob::new(commerce::search_console::DUE_JOB, json!({ "slot": at }));
+        job.idempotency_key = Some(format!("test:{at}"));
+        job
+    };
+    let first = queue::enqueue(&runtime, &sweep(1)).await.unwrap();
+    let (stop, task) = start(
+        &runtime,
+        worker::handlers::all(
+            testkit::memory_storage(),
+            testkit::dead_meili(),
+            None,
+            None,
+            extra,
+        ),
+        fast_config(),
+    );
+    wait_for_status(&db, first, "done").await;
+    let reads = async || -> Vec<(i64, uuid::Uuid)> {
+        sqlx::query_as("SELECT id, tenant_id FROM queue.jobs WHERE kind = $1 ORDER BY id")
+            .bind(commerce::search_console::READ_JOB)
+            .fetch_all(&db)
+            .await
+            .unwrap()
+    };
+    let queued = reads().await;
+    assert_eq!(queued.iter().map(|r| r.1).collect::<Vec<_>>(), [due]);
+    wait_for_status(&db, queued[0].0, "done").await;
+    let mut tx = platform::db::tenant_tx(&runtime, due).await.unwrap();
+    let (worked, waits): (bool, bool) = sqlx::query_as(
+        "SELECT last_read_at IS NOT NULL AND problem IS NULL,
+                next_read_at > now() + interval '23 hours'
+         FROM search_console_connections",
+    )
+    .fetch_one(&mut *tx)
+    .await
+    .unwrap();
+    assert!(worked && waits);
+    let second = queue::enqueue(&runtime, &sweep(2)).await.unwrap();
+    wait_for_status(&db, second, "done").await;
+    assert_eq!(reads().await.len(), 1);
+    stop.send(true).unwrap();
+    task.await.unwrap();
+}

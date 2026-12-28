@@ -282,6 +282,9 @@ async fn serve() -> anyhow::Result<()> {
             ))
         }),
         billing,
+        search_console: platform::config::SearchConsoleConfig::from_env(cfg.env)?
+            .map(|c| commerce::search_console::SearchConsole::new(&c))
+            .transpose()?,
         fetch: platform::http::SafeClient::from_env()?,
         same_origin_ready: checkout_cfg.same_origin_ready,
         domains: platform::config::DomainConfig::from_env(cfg.env)?,

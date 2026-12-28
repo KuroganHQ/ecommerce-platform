@@ -1,0 +1,98 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT property, connected_at, read_through, last_read_at, next_read_at, problem,\n                problem_at\n         FROM search_console_connections",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "property",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "search_console_connections",
+            "name": "property"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "connected_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "search_console_connections",
+            "name": "connected_at"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "read_through",
+        "type_info": "Date",
+        "origin": {
+          "Table": {
+            "table": "search_console_connections",
+            "name": "read_through"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "last_read_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "search_console_connections",
+            "name": "last_read_at"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "next_read_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "search_console_connections",
+            "name": "next_read_at"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "problem",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "search_console_connections",
+            "name": "problem"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "problem_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "search_console_connections",
+            "name": "problem_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      false,
+      false,
+      true,
+      true,
+      false,
+      true,
+      true
+    ]
+  },
+  "hash": "b75b98b655a9f07c731446654c4c67d30e5cf6e6776a130eaa14ab794be8eaff"
+}

@@ -43,6 +43,8 @@ pub struct Me {
     pub memberships: Vec<Membership>,
     /// Platform superadmin (the job queue view, `/admin/v1/platform/*`).
     pub is_superadmin: bool,
+    /// Whether this installation can read Google Search Console.
+    pub search_console: bool,
 }
 
 /// The signed-in staff user and their tenants. Needs no `X-Tenant-Id`.
@@ -64,6 +66,7 @@ async fn me(user: StaffUser, State(s): State<AppState>) -> Result<Json<Me>, Erro
         email: user.email,
         memberships,
         is_superadmin,
+        search_console: s.search_console.is_some(),
     }))
 }
 

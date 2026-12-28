@@ -17561,6 +17561,181 @@
         ]
       }
     },
+    "/admin/v1/search-console": {
+      "get": {
+        "tags": [
+          "search-console"
+        ],
+        "summary": "The connection to Google Search Console and the pages that stand just below the first results.",
+        "operationId": "get_search_console",
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "The tenant to act in; the caller must be a member.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SearchConsoleState"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "this installation has no account at Google",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "staff_jwt": []
+          }
+        ]
+      },
+      "put": {
+        "tags": [
+          "search-console"
+        ],
+        "summary": "Checks a property with Google and connects it. Another property than the present one deletes\nwhat was read before; the same one is checked again and read now.",
+        "operationId": "connect_search_console",
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "The tenant to act in; the caller must be a member.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SearchConsoleInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SearchConsoleState"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "search_console_no_access | search_console_property_taken | search_console_busy | search_console_unreachable | search_console_platform_key",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "invalid_search_console_property | search_console_not_covered",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "staff_jwt": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "search-console"
+        ],
+        "summary": "Disconnects the property and deletes everything read from it.",
+        "operationId": "disconnect_search_console",
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "The tenant to act in; the caller must be a member.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {},
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "staff_jwt": []
+          }
+        ]
+      }
+    },
     "/admin/v1/search/rebuild": {
       "post": {
         "tags": [
@@ -33214,6 +33389,7 @@
           "Home",
           "Dashboard",
           "Insights",
+          "SearchConsole",
           "Orders",
           "Withdrawals",
           "PaymentExceptions",
@@ -35124,6 +35300,8 @@
               "email_suppression.remove",
               "ad_platform.updated",
               "heureka_account.updated",
+              "search_console.connected",
+              "search_console.disconnected",
               "webhook.created",
               "webhook.updated",
               "webhook.deleted",
@@ -45888,7 +46066,8 @@
           "user_id",
           "email",
           "memberships",
-          "is_superadmin"
+          "is_superadmin",
+          "search_console"
         ],
         "properties": {
           "email": {
@@ -45904,6 +46083,10 @@
               "$ref": "#/components/schemas/Membership"
             },
             "description": "Tenants the user can act in (send one as `X-Tenant-Id`)."
+          },
+          "search_console": {
+            "type": "boolean",
+            "description": "Whether this installation can read Google Search Console."
           },
           "user_id": {
             "type": "string"
@@ -47170,6 +47353,13 @@
             "type": "string",
             "description": "Language of the text to write; the source language for `translate`.",
             "example": "cs"
+          },
+          "search_page": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`seo` only: the public address of the text, as the Search Console report names it. The\nsearches it is shown for are given to the model as data."
           },
           "target_locales": {
             "type": "array",
@@ -51371,6 +51561,13 @@
           "progress": {
             "$ref": "#/components/schemas/Progress"
           },
+          "search_page": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The address whose searches the texts were written with."
+          },
           "status": {
             "$ref": "#/components/schemas/ProposalStatus"
           },
@@ -51392,7 +51589,7 @@
             "items": {
               "type": "string"
             },
-            "description": "Things to check before accepting (e.g. a glossary term not kept)."
+            "description": "Things to check before accepting: a sentence (e.g. a glossary term not kept), or\n`not_on_page:<word>` for a word that comes from a search and not from the page."
           }
         }
       },
@@ -53666,6 +53863,277 @@
           "url": {
             "type": "string",
             "description": "Presigned URL, valid for 5 minutes (A21)."
+          }
+        }
+      },
+      "SearchConsoleConnection": {
+        "type": "object",
+        "required": [
+          "property",
+          "connected_at",
+          "next_read_at"
+        ],
+        "properties": {
+          "connected_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "last_read_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When everything was last read without a problem."
+          },
+          "next_read_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "problem": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/SearchConsoleProblem",
+                "description": "What went wrong in the last read; absent when it worked."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "problem_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "property": {
+            "type": "string",
+            "description": "As Google writes it: `sc-domain:shop.example` or `https://www.shop.example/`."
+          },
+          "read_through": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "The last day whose numbers are here."
+          }
+        }
+      },
+      "SearchConsoleInput": {
+        "type": "object",
+        "required": [
+          "property"
+        ],
+        "properties": {
+          "property": {
+            "type": "string",
+            "description": "`sc-domain:shop.example`, `https://www.shop.example/`, or just the domain."
+          }
+        },
+        "additionalProperties": false
+      },
+      "SearchConsolePage": {
+        "type": "object",
+        "required": [
+          "address",
+          "impressions",
+          "clicks",
+          "searches"
+        ],
+        "properties": {
+          "address": {
+            "type": "string"
+          },
+          "clicks": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "impressions": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Of the searches for which the page stands just below the first results."
+          },
+          "record": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/SearchConsoleRecord",
+                "description": "Absent when nothing in the shop has this address: there is no text to propose."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "searches": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SearchConsoleSearch"
+            },
+            "description": "Those searches first, then others the page is shown for; at most 10."
+          }
+        }
+      },
+      "SearchConsoleProblem": {
+        "type": "string",
+        "enum": [
+          "not_covered",
+          "no_access",
+          "busy",
+          "unreachable",
+          "platform_key"
+        ]
+      },
+      "SearchConsoleRecord": {
+        "type": "object",
+        "description": "The product, category or page behind an address, in the language of the address.",
+        "required": [
+          "entity_type",
+          "id",
+          "name",
+          "locale",
+          "market_code",
+          "market_name"
+        ],
+        "properties": {
+          "entity_type": {
+            "$ref": "#/components/schemas/EntityType"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "locale": {
+            "type": "string"
+          },
+          "market_code": {
+            "type": "string"
+          },
+          "market_name": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
+      "SearchConsoleReport": {
+        "type": "object",
+        "description": "The last 28 finished days.",
+        "required": [
+          "days",
+          "impressions",
+          "enough",
+          "pages"
+        ],
+        "properties": {
+          "days": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Days read so far."
+          },
+          "enough": {
+            "type": "boolean",
+            "description": "`false`: too little data to say anything; `pages` is empty."
+          },
+          "from": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "impressions": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "pages": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SearchConsolePage"
+            },
+            "description": "Pages just below the first results, the most shown first; at most 50."
+          },
+          "through": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          }
+        }
+      },
+      "SearchConsoleSearch": {
+        "type": "object",
+        "required": [
+          "query",
+          "impressions",
+          "clicks",
+          "position",
+          "just_below"
+        ],
+        "properties": {
+          "clicks": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "impressions": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "just_below": {
+            "type": "boolean",
+            "description": "Shown often and just below the first results."
+          },
+          "position": {
+            "type": "number",
+            "format": "double",
+            "description": "The average position; 1 is the first result."
+          },
+          "query": {
+            "type": "string"
+          }
+        }
+      },
+      "SearchConsoleState": {
+        "type": "object",
+        "required": [
+          "account",
+          "hosts"
+        ],
+        "properties": {
+          "account": {
+            "type": "string",
+            "description": "The address the merchant lets into their property."
+          },
+          "connection": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/SearchConsoleConnection"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "hosts": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The verified hosts of the shop, its own domains first: a property has to cover one."
+          },
+          "report": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/SearchConsoleReport"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         }
       },
@@ -57943,6 +58411,10 @@
     {
       "name": "signup",
       "description": "Merchant self-signup (SELF_SIGNUP): sign-in link, then the first store"
+    },
+    {
+      "name": "search-console",
+      "description": "Admin API: the shop's property in Google Search Console and its searches"
     },
     {
       "name": "billing",

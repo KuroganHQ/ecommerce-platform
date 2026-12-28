@@ -116,6 +116,11 @@ pub const SCHEDULES: &[Schedule] = &[
         every: Duration::from_secs(3600),
     },
     Schedule {
+        name: "search_console.due",
+        kind: commerce::search_console::DUE_JOB,
+        every: Duration::from_secs(900),
+    },
+    Schedule {
         name: "ops.sweep",
         kind: handlers::SWEEP_JOB,
         every: Duration::from_secs(900),

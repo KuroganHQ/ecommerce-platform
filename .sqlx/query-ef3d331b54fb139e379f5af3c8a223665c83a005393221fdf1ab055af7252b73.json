@@ -1,0 +1,20 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO search_console_rows\n             (tenant_id, day, page, query, clicks, impressions, position)\n         SELECT $1, $2, r.* FROM unnest($3::text[], $4::text[], $5::bigint[], $6::bigint[],\n                                        $7::double precision[]) r",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Date",
+        "TextArray",
+        "TextArray",
+        "Int8Array",
+        "Int8Array",
+        "Float8Array"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "ef3d331b54fb139e379f5af3c8a223665c83a005393221fdf1ab055af7252b73"
+}

@@ -36,6 +36,7 @@ pub mod admin_recommendations;
 pub mod admin_reviews;
 pub mod admin_saved_views;
 pub mod admin_search;
+pub mod admin_search_console;
 pub mod admin_staff;
 pub mod admin_storefront;
 pub mod admin_themes;
@@ -131,6 +132,8 @@ pub struct AppState {
     pub same_origin_ready: bool,
     pub self_signup: Option<Arc<rate_limit::StorefrontLimiter>>,
     pub billing: Option<commerce::billing::Billing>,
+    /// `None` without `SEARCH_CONSOLE_EMAIL`: the feature does not exist (404).
+    pub search_console: Option<commerce::search_console::SearchConsole>,
     pub domains: platform::config::DomainConfig,
 }
 
@@ -173,6 +176,7 @@ pub struct MailEvents {
         (name = "webhooks-admin", description = "Admin API: outbound webhook subscriptions and deliveries"),
         (name = "ad-tracking", description = "Admin API: ad-platform forwarders (Meta, GA4, Google Ads, Sklik) and their delivery log"),
         (name = "signup", description = "Merchant self-signup (SELF_SIGNUP): sign-in link, then the first store"),
+        (name = "search-console", description = "Admin API: the shop's property in Google Search Console and its searches"),
         (name = "billing", description = "Admin API: the store's subscription (Stripe Checkout and customer portal)"),
         (name = "platform", description = "Admin API for platform superadmins: the job queue"),
         (name = "marketing", description = "Admin API: newsletter subscribers, segments, campaigns"),
@@ -266,6 +270,7 @@ fn documented_routes() -> (Router<AppState>, OpenApiSpec) {
         .merge(admin_assistant::routes())
         .merge(admin_flows::routes())
         .merge(admin_billing::routes())
+        .merge(admin_search_console::routes())
         .merge(signup::routes())
         .merge(storefront::routes())
         .merge(storefront_search::routes())

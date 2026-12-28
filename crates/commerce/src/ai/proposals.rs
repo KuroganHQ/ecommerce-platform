@@ -22,6 +22,8 @@ use super::{Ai, Call, CallError, Outcome, marks, prompts};
 use crate::audit;
 use crate::catalog::I18n;
 use crate::markets::is_locale;
+use crate::search::lang;
+use crate::search_console;
 
 pub const JOB: &str = "ai.proposal";
 pub const MAX_TARGETS: usize = 5;
@@ -104,6 +106,10 @@ pub struct NewProposal {
     /// Descriptions only.
     #[serde(default)]
     pub length: Length,
+    /// `seo` only: the public address of the text, as the Search Console report names it. The
+    /// searches it is shown for are given to the model as data.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub search_page: Option<String>,
 }
 
 fn invalid(code: &'static str, detail: impl Into<String>) -> Error {
@@ -150,6 +156,12 @@ impl NewProposal {
             return Err(invalid(
                 "invalid_proposal",
                 "target_locales is for translations only",
+            ));
+        }
+        if self.search_page.is_some() && self.kind != ProposalKind::Seo {
+            return Err(invalid(
+                "invalid_proposal",
+                "search_page is for SEO texts only",
             ));
         }
         Ok(())
@@ -212,7 +224,10 @@ pub struct Proposal {
     pub status: ProposalStatus,
     pub progress: Progress,
     pub changes: Vec<Change>,
-    /// Things to check before accepting (e.g. a glossary term not kept).
+    /// The address whose searches the texts were written with.
+    pub search_page: Option<String>,
+    /// Things to check before accepting: a sentence (e.g. a glossary term not kept), or
+    /// `not_on_page:<word>` for a word that comes from a search and not from the page.
     pub warnings: Vec<String>,
     /// Failure code: `ai_quota_exceeded`, `ai_unavailable`, `ai_refused`,
     /// `ai_invalid_output`, `entity_missing`, `nothing_to_translate`.
@@ -266,6 +281,19 @@ pub async fn create(
             ),
         ));
     }
+    if let Some(address) = &input.search_page {
+        let shown = search_console::record(tx, address).await?;
+        if !shown.is_some_and(|r| {
+            r.entity_type == input.entity_type
+                && r.id.to_string() == input.entity_id
+                && r.locale == input.locale
+        }) {
+            return Err(invalid(
+                "search_page_mismatch",
+                "the address does not show this text",
+            ));
+        }
+    }
     let id = crate::id::new_id();
     let total = match input.kind {
         ProposalKind::Translate => input.target_locales.len(),
@@ -314,6 +342,7 @@ pub async fn get(tx: &mut TenantTx, id: Uuid) -> Result<Proposal, Error> {
         target_locales: params.target_locales,
         tone: params.tone,
         length: params.length,
+        search_page: params.search_page,
         status: ProposalStatus::parse(&r.status),
         progress: serde_json::from_value(r.progress).unwrap_or_default(),
         changes: serde_json::from_value(r.changes).map_err(internal)?,
@@ -646,6 +675,26 @@ pub fn sanitize_translated(html: &str, source: &str) -> String {
         .to_string()
 }
 
+fn not_on_page(written: &str, searches: &[String], page: &str, locale: &str) -> Vec<String> {
+    let known = |text: &str| -> BTreeSet<String> {
+        let words = lang::analyze(text, locale);
+        words.split(' ').map(str::to_owned).collect()
+    };
+    let (searched, said) = (known(&searches.join(" ")), known(page));
+    let (mut found, mut seen) = (vec![], BTreeSet::new());
+    for word in written.split(|c: char| !c.is_alphanumeric()) {
+        let stem = lang::analyze(word, locale);
+        if !stem.is_empty()
+            && searched.contains(&stem)
+            && !said.contains(&stem)
+            && seen.insert(stem)
+        {
+            found.push(word.to_owned());
+        }
+    }
+    found
+}
+
 /// Cuts `s` to at most `max` characters.
 fn clip(s: &str, max: usize) -> String {
     s.trim()
@@ -926,21 +975,40 @@ impl Gen<'_> {
             Doc::Menu { .. } => return Err(CallError::output("menus have no SEO fields")),
         };
         let locale = &self.p.locale;
-        let data = json!({
+        let searches = match &self.p.search_page {
+            Some(address) => {
+                let mut tx = tenant_tx(self.db, self.tenant).await?;
+                let searches = search_console::searches(&mut tx, address).await?;
+                tx.commit().await?;
+                searches
+            }
+            None => vec![],
+        };
+        let mut data = json!({
             "locale": locale,
             "entity_type": self.p.entity_type,
             "name": name,
             "brand": brand,
             "text": text.trim(),
         });
-        let task = format!(
+        let mut task = format!(
             "Write the SEO title and meta description in language `{locale}` for this {}.",
             self.p.entity_type.as_str()
         );
+        if !searches.is_empty() {
+            data["searches"] = json!(searches);
+            task.push_str(" Use the wording of `searches` where the other data supports it.");
+        }
         let (out, model) = self
             .call(super::SEO, &task, &data, &prompts::seo_schema())
             .await?;
         let out: SeoOut = super::parse(out)?;
+        let page = format!("{name} {} {text}", brand.unwrap_or_default());
+        let written = format!("{} {}", out.seo_title, out.seo_description);
+        let warnings = not_on_page(&written, &searches, &page, locale)
+            .into_iter()
+            .map(|word| format!("not_on_page:{word}"))
+            .collect();
         let changes = vec![
             self.change(
                 "seo_title",
@@ -954,7 +1022,7 @@ impl Gen<'_> {
                 ),
             )?,
         ];
-        Ok((changes, vec![], model))
+        Ok((changes, warnings, model))
     }
 
     async fn translate(&self, id: Uuid) -> Result<Generated, CallError> {
@@ -1258,6 +1326,7 @@ mod tests {
             target_locales: vec!["sk".into(), "en".into()],
             tone: Tone::default(),
             length: Length::default(),
+            search_page: None,
         };
         assert!(ok.validate().is_ok());
         let code = |p: NewProposal| p.validate().unwrap_err().code();

@@ -1,0 +1,31 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT query FROM search_console_rows r, search_console_connections c\n         WHERE page = $1 AND day > c.read_through - $2::integer\n         GROUP BY query HAVING sum(impressions)::bigint >= $3\n         ORDER BY sum(impressions) DESC, query LIMIT $4",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "query",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "search_console_rows",
+            "name": "query"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Int4",
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "bb63ff1078597b87e3912088490ec2c14561c448b7e7d11db4ccd2b67a61b0d6"
+}

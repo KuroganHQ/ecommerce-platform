@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM search_console_rows r USING (\n             SELECT page, query FROM search_console_rows\n             GROUP BY page, query HAVING sum(impressions)::bigint < $1) rare, search_console_connections c\n         WHERE r.page = rare.page AND r.query = rare.query\n           AND r.day <= c.read_through - $2::integer",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int4"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "32af462527a159999e0b628cca1380c851141f42b4ed5158e2b9bf1f09228490"
+}

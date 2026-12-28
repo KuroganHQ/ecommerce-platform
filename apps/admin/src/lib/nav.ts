@@ -12,6 +12,7 @@ export interface NavPage {
   chatPage: ChatPage | null;
   /** Platform operators only (`me.is_superadmin`), whatever their shop role. */
   superadmin?: boolean;
+  searchConsole?: boolean;
   hint?: TextKey;
 }
 
@@ -29,6 +30,7 @@ export type NavSection =
 export interface Access {
   role: Role | undefined;
   superadmin: boolean;
+  searchConsole?: boolean;
 }
 
 export const settingsOverview: NavPage = {
@@ -173,6 +175,13 @@ export const sections: readonly NavSection[] = [
     pages: [
       { href: "/analytics", chatPage: "dashboard", label: "dashboard.title", min: "staff" },
       { href: "/insights", chatPage: "insights", label: "nav.insights", min: "staff" },
+      {
+        href: "/insights/google",
+        chatPage: "search_console",
+        label: "nav.googleSearches",
+        min: "staff",
+        searchConsole: true,
+      },
       { href: "/experiments", chatPage: "experiments", label: "nav.experiments", min: "admin" },
     ],
   },
@@ -344,7 +353,9 @@ export function locate(path: string): { area: NavArea; section?: NavSection; pag
 }
 
 const opens = (page: NavPage, access: Access) =>
-  page.superadmin ? access.superadmin : hasRole(access.role, page.min);
+  page.superadmin
+    ? access.superadmin
+    : hasRole(access.role, page.min) && (!page.searchConsole || access.searchConsole === true);
 
 export function canOpen(path: string, access: Access): boolean {
   const { page } = locate(path);

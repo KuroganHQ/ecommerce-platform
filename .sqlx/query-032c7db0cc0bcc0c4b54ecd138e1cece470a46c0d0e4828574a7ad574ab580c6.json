@@ -1,0 +1,21 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT tenant AS \"tenant!\" FROM platform.due_search_console_reads(500) AS tenant",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "tenant!",
+        "type_info": "Uuid",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "032c7db0cc0bcc0c4b54ecd138e1cece470a46c0d0e4828574a7ad574ab580c6"
+}

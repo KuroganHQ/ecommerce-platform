@@ -32,7 +32,12 @@ export function useMembership() {
   const can = (min: Role) => hasRole(current()?.role, min);
   const role = createMemo(() => current()?.role);
   const superadmin = createMemo(() => me.data?.is_superadmin === true);
-  const access = (): Access => ({ role: role(), superadmin: superadmin() });
+  const searchConsole = createMemo(() => me.data?.search_console === true);
+  const access = (): Access => ({
+    role: role(),
+    superadmin: superadmin(),
+    searchConsole: searchConsole(),
+  });
   return { me, current, can, access };
 }
 

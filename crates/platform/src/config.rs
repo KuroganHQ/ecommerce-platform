@@ -845,6 +845,74 @@ impl PaymentsConfig {
     }
 }
 
+/// The platform's reader of Google Search Console. Not `Debug`: it holds a private key.
+#[derive(Clone, PartialEq, Eq)]
+pub struct SearchConsoleConfig {
+    /// `SEARCH_CONSOLE_EMAIL`: the address of the service account, which merchants let in.
+    pub email: String,
+    /// `SEARCH_CONSOLE_PRIVATE_KEY`: its RSA key as PEM; `\\n` stands for a line break, as in the
+    /// key file Google gives out.
+    pub private_key: String,
+    /// `SEARCH_CONSOLE_API_URL` (`https://www.googleapis.com/webmasters/v3`, the local mock in
+    /// compose).
+    pub api_url: Url,
+    /// `SEARCH_CONSOLE_TOKEN_URL` (`https://oauth2.googleapis.com/token`, the local mock in
+    /// compose).
+    pub token_url: Url,
+}
+
+impl SearchConsoleConfig {
+    pub fn from_env(env: AppEnv) -> Result<Option<Self>, ConfigError> {
+        Self::from_lookup(&process_env, env)
+    }
+
+    /// `None` without the two settings of the account: the feature does not exist.
+    pub fn from_lookup(lookup: Lookup, env: AppEnv) -> Result<Option<Self>, ConfigError> {
+        let (email, private_key) = match (
+            get(lookup, "SEARCH_CONSOLE_EMAIL"),
+            get(lookup, "SEARCH_CONSOLE_PRIVATE_KEY"),
+        ) {
+            (None, None) => return Ok(None),
+            (Some(_), None) => return Err(ConfigError::Missing("SEARCH_CONSOLE_PRIVATE_KEY")),
+            (None, Some(_)) => return Err(ConfigError::Missing("SEARCH_CONSOLE_EMAIL")),
+            (Some(email), Some(key)) => (email, key.replace("\\n", "\n")),
+        };
+        let address = |name: &'static str, googles: &str| {
+            let url = match get(lookup, name) {
+                Some(_) => url(lookup, name)?,
+                None => Url::parse(googles).map_err(|e| ConfigError::Invalid {
+                    name,
+                    reason: e.to_string(),
+                })?,
+            };
+            let google = url.scheme() == "https"
+                && url.port().is_none()
+                && url
+                    .host_str()
+                    .is_some_and(|h| h.ends_with(".googleapis.com"));
+            if env == AppEnv::Prod && !google {
+                return Err(ConfigError::Invalid {
+                    name,
+                    reason: "expected an https address of googleapis.com".into(),
+                });
+            }
+            Ok(url)
+        };
+        Ok(Some(Self {
+            email,
+            private_key,
+            api_url: address(
+                "SEARCH_CONSOLE_API_URL",
+                "https://www.googleapis.com/webmasters/v3",
+            )?,
+            token_url: address(
+                "SEARCH_CONSOLE_TOKEN_URL",
+                "https://oauth2.googleapis.com/token",
+            )?,
+        }))
+    }
+}
+
 #[derive(Clone, Default)]
 pub struct BillingConfig {
     pub plans: Vec<(String, String)>,
@@ -1029,6 +1097,46 @@ mod tests {
             vars.extend(notify.map(|url| ("GOPAY_NOTIFY_URL", url)));
             let config = payments(&vars, env);
             assert_eq!(config.is_ok(), starts, "{address} {notify:?} {env:?}");
+        }
+    }
+
+    #[test]
+    fn search_console_is_off_without_a_key_and_only_googles_in_production() {
+        let read = |vars: &[(&str, &str)], env_: AppEnv| {
+            SearchConsoleConfig::from_lookup(&env(vars), env_)
+        };
+        let account = [
+            ("SEARCH_CONSOLE_EMAIL", "reader@platform.example"),
+            ("SEARCH_CONSOLE_PRIVATE_KEY", "-----BEGIN\\nx"),
+        ];
+        assert!(read(&[], AppEnv::Prod).unwrap().is_none());
+        assert!(read(&account[..1], AppEnv::Prod).is_err());
+        assert!(read(&account[1..], AppEnv::Prod).is_err());
+        let own = read(&account, AppEnv::Prod).unwrap().unwrap();
+        assert_eq!(own.private_key, "-----BEGIN\nx");
+        assert_eq!(
+            [own.api_url.as_str(), own.token_url.as_str()],
+            [
+                "https://www.googleapis.com/webmasters/v3",
+                "https://oauth2.googleapis.com/token"
+            ]
+        );
+        for name in ["SEARCH_CONSOLE_API_URL", "SEARCH_CONSOLE_TOKEN_URL"] {
+            for (address, in_production) in [
+                ("http://mocks:4010/google", false),
+                ("https://mocks.example/google", false),
+                ("http://www.googleapis.com/x", false),
+                ("https://googleapis.com.evil.example/x", false),
+                ("https://searchconsole.googleapis.com/webmasters/v3", true),
+            ] {
+                let vars = [account[0], account[1], (name, address)];
+                assert_eq!(
+                    read(&vars, AppEnv::Prod).is_ok(),
+                    in_production,
+                    "{address}"
+                );
+                assert!(read(&vars, AppEnv::Dev).is_ok(), "{address}");
+            }
         }
     }
 

@@ -1,0 +1,26 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM search_console_connections RETURNING property",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "property",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "search_console_connections",
+            "name": "property"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "5ce8f86e4f8446266baba5df3cd50a7c1dd2a35006fa95f5a9f9c274cd1b666a"
+}

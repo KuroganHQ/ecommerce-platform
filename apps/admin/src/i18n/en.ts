@@ -2185,6 +2185,7 @@ export const en = {
     taxProfile: "Tax",
     main: "Main navigation",
     insights: "Insights",
+    googleSearches: "Google searches",
     products: "Products",
     categories: "Categories",
     parameters: "Parameters",
@@ -2608,6 +2609,18 @@ export const en = {
     },
   },
   errors: {
+    invalid_search_console_property:
+      "Enter the property as Google shows it, for example https://www.shop.com/ or shop.com.",
+    search_console_not_covered:
+      "This property does not belong to a verified address of this shop. Enter the property of your shop's own domain or of its address on our platform.",
+    search_console_no_access:
+      "Google does not let us read this property. Check that you added our address to its users, and that the property is written exactly as Google shows it. A new user can take a few minutes to work.",
+    search_console_property_taken: "Another shop on this platform already reads this property.",
+    search_console_busy: "Google asked us to wait. Try again in 15 minutes.",
+    search_console_unreachable: "Google did not answer. Try again in a while.",
+    search_console_platform_key:
+      "Google refuses the access of this platform. The operator of the platform has to fix it.",
+    search_page_mismatch: "The address of this page has changed. Reload the page.",
     store_limit_reached: "You have already created a shop with this account.",
     subscription_exists:
       "This shop already has a subscription. Change it with the Manage subscription button.",
@@ -4087,6 +4100,10 @@ export const en = {
       heureka_account: {
         updated: "Changed review questionnaires for",
       },
+      search_console: {
+        connected: "Connected Google Search Console",
+        disconnected: "Disconnected Google Search Console",
+      },
       ad_platform: {
         updated: "Changed ad tracking for",
       },
@@ -5499,6 +5516,90 @@ export const en = {
       other: "Tried {{count}} times, it will be tried again",
     },
     stillGoes: "It is still sent, although an earlier one was not delivered.",
+  },
+  searchConsole: {
+    title: "Google searches",
+    description:
+      "Pages that Google shows often, but just below the first results. A better title and description can lift them.",
+    connectTitle: "Connect Google Search Console",
+    connectHint:
+      "It takes about five minutes. Google shows your pages for searches; here you see which of them nearly made it.",
+    step1:
+      "Open Google Search Console and choose the property of your shop. If you have none yet, add it and verify it there first.",
+    step2: "Go to Settings, then Users and permissions, and choose Add user.",
+    step3: "Add this address with the permission Restricted:",
+    step4: "Enter the property below and check the connection.",
+    openGoogle: "Open Google Search Console",
+    newWindow: "opens in a new window",
+    copy: "Copy the address",
+    copied: "Address copied",
+    property: "Property",
+    propertyHelp:
+      "Exactly as Google shows it, for example {{example}}. For a property of the type Domain enter only the domain, for example {{domain}}.",
+    connect: "Check and connect",
+    promise:
+      "We can only read, never change anything at Google. Searches stay in your shop, nobody else sees them, and they are deleted after 90 days or when you disconnect.",
+    askAdmin: "Google Search Console is not connected",
+    askAdminHint: "The owner or an administrator of the shop can connect it on this page.",
+    working: "Working",
+    waiting: "Reading for the first time",
+    broken: "Not working",
+    delayed: "Delayed",
+    lastRead: "Last read",
+    never: "Not yet",
+    through: "Numbers up to",
+    nextRead: "Next read",
+    checkAgain: "Check again",
+    checked: "The connection works. The numbers are being read.",
+    disconnect: "Disconnect",
+    disconnectTitle: "Disconnect Google Search Console?",
+    disconnectHint:
+      "All searches and numbers read so far will be deleted here. Nothing changes at Google; you can remove our address from the users there yourself.",
+    disconnected: "Google Search Console is disconnected and its numbers are deleted",
+    problem: {
+      not_covered:
+        "The connected property no longer matches a verified address of this shop, so we read nothing from it. Verify the domain again, or disconnect and connect another property.",
+      no_access:
+        "Google does not let us read this property. Add {{account}} to its users with the permission Restricted, then check again.",
+      busy: "Google asked us to wait. We will try again by ourselves.",
+      unreachable: "Google did not answer. We will try again by ourselves.",
+      platform_key:
+        "Google refuses the access of this platform. You do not have to do anything; the operator of the platform has to fix it.",
+    },
+    reading: "The first numbers are being read. This page refreshes by itself.",
+    early: "It is too early to say anything",
+    earlyHint: {
+      one: "So far there is {{count}} finished day and few searches. We need at least 7 days and 200 views in Google. Come back in a week.",
+      few: "So far there are {{count}} finished days and few searches. We need at least 7 days and 200 views in Google. Come back in a week.",
+      other:
+        "So far there are {{count}} finished days and few searches. We need at least 7 days and 200 views in Google. Come back in a week.",
+    },
+    none: "No page stands just below the first results",
+    noneHint: "Nothing between positions 8 and 20 was shown at least 50 times in this period.",
+    pages: {
+      one: "{{count}} page just below the first results",
+      few: "{{count}} pages just below the first results",
+      other: "{{count}} pages just below the first results",
+    },
+    period: "{{from}} to {{to}}, average positions 8 to 20",
+    kind_product: "Product",
+    kind_category: "Category",
+    kind_page: "Page",
+    searches: "Searches of {{name}}",
+    search: "Search",
+    shown: "Shown",
+    clicks: "Clicks",
+    position: "Average position",
+    justBelow: "just below",
+    rareNote:
+      "Searches shown fewer than 10 times, and those with an email address or a phone number, are left out.",
+    noRecord:
+      "No product, category or page of your shop has this address, so there is no text to improve.",
+    propose: "Suggest a title and description",
+    proposeFor: "Suggest a title and description: {{name}}",
+    proposal: "Suggestion for {{name}}",
+    notOnPage:
+      "“{{word}}” is in the searches but not in the text of the page. Approve it only if it is true.",
   },
   insights: {
     title: "Insights",

@@ -1,0 +1,18 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE search_console_connections\n         SET reading_until = NULL, next_read_at = $2, failures = $3, problem = $4,\n             problem_at = CASE WHEN $4::text IS NULL THEN NULL ELSE $5::timestamptz END,\n             last_read_at = CASE WHEN $4::text IS NULL THEN $5 ELSE last_read_at END\n         WHERE connected_at = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Timestamptz",
+        "Timestamptz",
+        "Int4",
+        "Text",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "2d756718d267d14805f08cb1ac8b8ba6618649c4640632ca92f5366ebd468653"
+}

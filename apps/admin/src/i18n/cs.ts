@@ -2166,6 +2166,7 @@ export const cs: Dictionary = {
     taxProfile: "Daně",
     main: "Hlavní navigace",
     insights: "Postřehy",
+    googleSearches: "Hledání na Googlu",
     products: "Produkty",
     categories: "Kategorie",
     parameters: "Parametry",
@@ -2588,6 +2589,18 @@ export const cs: Dictionary = {
     },
   },
   errors: {
+    invalid_search_console_property:
+      "Zadejte službu tak, jak ji ukazuje Google, například https://www.obchod.cz/ nebo obchod.cz.",
+    search_console_not_covered:
+      "Tato služba nepatří k ověřené adrese tohoto obchodu. Zadejte službu vlastní domény obchodu nebo jeho adresy na naší platformě.",
+    search_console_no_access:
+      "Google nám tuto službu nedovolí číst. Zkontrolujte, že jste naši adresu přidali mezi její uživatele a že je služba napsaná přesně tak, jak ji ukazuje Google. U nového uživatele to může trvat pár minut.",
+    search_console_property_taken: "Tuto službu už čte jiný obchod na této platformě.",
+    search_console_busy: "Google nás požádal, ať počkáme. Zkuste to znovu za 15 minut.",
+    search_console_unreachable: "Google neodpověděl. Zkuste to za chvíli znovu.",
+    search_console_platform_key:
+      "Google odmítá přístup této platformy. Opravit to musí provozovatel platformy.",
+    search_page_mismatch: "Adresa této stránky se změnila. Načtěte stránku znovu.",
     store_limit_reached: "S tímto účtem jste už obchod založili.",
     subscription_exists: "Tento obchod už má předplatné. Změňte ho tlačítkem Spravovat předplatné.",
     no_billing_account: "Nejdřív vyberte tarif.",
@@ -4045,6 +4058,10 @@ export const cs: Dictionary = {
       heureka_account: {
         updated: "Upraveny dotazníky spokojenosti pro",
       },
+      search_console: {
+        connected: "Připojen Google Search Console",
+        disconnected: "Odpojen Google Search Console",
+      },
       ad_platform: {
         updated: "Upraveno reklamní měření pro",
       },
@@ -5458,6 +5475,90 @@ export const cs: Dictionary = {
       other: "Zkoušelo se {{count}}krát, zkusí se znovu",
     },
     stillGoes: "Odejde i tak, přestože dřívější e-mail nedorazil.",
+  },
+  searchConsole: {
+    title: "Hledání na Googlu",
+    description:
+      "Stránky, které Google ukazuje často, ale těsně pod prvními výsledky. Lepší titulek a popis je mohou posunout výš.",
+    connectTitle: "Připojit Google Search Console",
+    connectHint:
+      "Zabere to asi pět minut. Google ukazuje vaše stránky při hledání a tady uvidíte, kterým chybí jen kousek.",
+    step1:
+      "Otevřete Google Search Console a vyberte službu svého obchodu. Pokud ji ještě nemáte, nejdřív ji tam přidejte a ověřte.",
+    step2: "Přejděte do Nastavení, pak na Uživatelé a oprávnění a zvolte Přidat uživatele.",
+    step3: "Přidejte tuto adresu s oprávněním Omezené:",
+    step4: "Níže zadejte službu a zkontrolujte připojení.",
+    openGoogle: "Otevřít Google Search Console",
+    newWindow: "otevře se v novém okně",
+    copy: "Zkopírovat adresu",
+    copied: "Adresa zkopírována",
+    property: "Služba v Search Console",
+    propertyHelp:
+      "Přesně tak, jak ji ukazuje Google, například {{example}}. U služby typu Doména zadejte jen doménu, například {{domain}}.",
+    connect: "Zkontrolovat a připojit",
+    promise:
+      "Můžeme jen číst, na Googlu nikdy nic nezměníme. Hledané výrazy zůstávají ve vašem obchodě, nikdo jiný je nevidí a smažou se po 90 dnech nebo při odpojení.",
+    askAdmin: "Google Search Console není připojený",
+    askAdminHint: "Připojit ho na této stránce může majitel nebo administrátor obchodu.",
+    working: "Funguje",
+    waiting: "Čteme poprvé",
+    broken: "Nefunguje",
+    delayed: "Zpožděné",
+    lastRead: "Naposledy načteno",
+    never: "Zatím ne",
+    through: "Čísla do",
+    nextRead: "Příští čtení",
+    checkAgain: "Zkontrolovat znovu",
+    checked: "Připojení funguje. Čísla se právě načítají.",
+    disconnect: "Odpojit",
+    disconnectTitle: "Odpojit Google Search Console?",
+    disconnectHint:
+      "Smažou se tu všechny dosud načtené výrazy a čísla. Na Googlu se nic nezmění; naši adresu tam můžete z uživatelů odebrat sami.",
+    disconnected: "Google Search Console je odpojený a jeho čísla jsou smazaná",
+    problem: {
+      not_covered:
+        "Připojená služba už neodpovídá ověřené adrese tohoto obchodu, proto z ní nic nečteme. Ověřte doménu znovu, nebo připojení zrušte a připojte jinou službu.",
+      no_access:
+        "Google nám tuto službu nedovolí číst. Přidejte {{account}} mezi její uživatele s oprávněním Omezené a zkontrolujte připojení znovu.",
+      busy: "Google nás požádal, ať počkáme. Zkusíme to sami znovu.",
+      unreachable: "Google neodpověděl. Zkusíme to sami znovu.",
+      platform_key:
+        "Google odmítá přístup této platformy. Nemusíte nic dělat, opravit to musí provozovatel platformy.",
+    },
+    reading: "Načítáme první čísla. Stránka se obnoví sama.",
+    early: "Na závěry je zatím brzy",
+    earlyHint: {
+      one: "Zatím máme {{count}} uzavřený den a málo hledání. Potřebujeme aspoň 7 dní a 200 zobrazení na Googlu. Vraťte se za týden.",
+      few: "Zatím máme {{count}} uzavřené dny a málo hledání. Potřebujeme aspoň 7 dní a 200 zobrazení na Googlu. Vraťte se za týden.",
+      other:
+        "Zatím máme {{count}} uzavřených dní a málo hledání. Potřebujeme aspoň 7 dní a 200 zobrazení na Googlu. Vraťte se za týden.",
+    },
+    none: "Žádná stránka není těsně pod prvními výsledky",
+    noneHint: "Nic mezi 8. a 20. pozicí se v tomto období neukázalo aspoň 50krát.",
+    pages: {
+      one: "{{count}} stránka těsně pod prvními výsledky",
+      few: "{{count}} stránky těsně pod prvními výsledky",
+      other: "{{count}} stránek těsně pod prvními výsledky",
+    },
+    period: "{{from}} až {{to}}, průměrná pozice 8 až 20",
+    kind_product: "Produkt",
+    kind_category: "Kategorie",
+    kind_page: "Stránka",
+    searches: "Hledané výrazy: {{name}}",
+    search: "Hledaný výraz",
+    shown: "Zobrazení",
+    clicks: "Kliknutí",
+    position: "Průměrná pozice",
+    justBelow: "těsně pod",
+    rareNote:
+      "Výrazy s méně než 10 zobrazeními a výrazy s e-mailem nebo telefonním číslem vynecháváme.",
+    noRecord:
+      "Tuto adresu nemá žádný produkt, kategorie ani stránka vašeho obchodu, takže není jaký text zlepšit.",
+    propose: "Navrhnout titulek a popis",
+    proposeFor: "Navrhnout titulek a popis: {{name}}",
+    proposal: "Návrh pro {{name}}",
+    notOnPage:
+      "„{{word}}“ je v hledaných výrazech, ale ne v textu stránky. Schvalte to, jen pokud je to pravda.",
   },
   insights: {
     title: "Postřehy",
