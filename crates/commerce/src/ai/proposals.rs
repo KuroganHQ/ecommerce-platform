@@ -1211,7 +1211,7 @@ fn units(doc: &Doc, locale: &str) -> Vec<Unit> {
                                 .is_some_and(|s| s.contains(char::is_alphabetic));
                             push(
                                 format!("blocks.{i}.{row}.{j}"),
-                                Some(cell).filter(|_| words),
+                                words.then_some(cell),
                                 false,
                             );
                         }
