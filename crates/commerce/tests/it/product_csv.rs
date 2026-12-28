@@ -122,10 +122,14 @@ impl Ctx {
     }
 
     pub(crate) async fn analyzed(&self, csv: &str) -> DataImport {
+        self.analyzed_for(self.shop.cz, csv).await
+    }
+
+    pub(crate) async fn analyzed_for(&self, market_id: Uuid, csv: &str) -> DataImport {
         let mut tx = tenant_tx(&self.runtime, self.shop.tenant).await.unwrap();
         let input = NewDataImport {
             kind: DataImportKind::Products,
-            market_id: self.shop.cz,
+            market_id,
             upload_size: csv.len() as u64,
             mapping: Mapping::new(),
         };

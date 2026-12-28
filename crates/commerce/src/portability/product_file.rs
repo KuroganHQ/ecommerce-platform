@@ -4,8 +4,8 @@ use std::sync::Arc;
 use serde::Deserialize;
 use utoipa::ToSchema;
 
-use super::shopify;
 use super::table::{self, FileError};
+use super::{shopify, woocommerce};
 use crate::catalog::products::MAX_OPTIONS;
 
 const MAX_COLUMNS: usize = 500;
@@ -248,13 +248,19 @@ impl Line {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Origin {
+    Shopify,
+    WooCommerce,
+}
+
 #[derive(Debug)]
 pub struct File {
     pub headers: Vec<String>,
     pub ignored: Vec<String>,
     pub markets: Vec<Vec<String>>,
     pub stamp: Option<String>,
-    pub shopify: bool,
+    pub origin: Option<Origin>,
     pub problems: Vec<(u64, Problem)>,
     pub lines: Vec<Line>,
 }
@@ -268,10 +274,16 @@ impl File {
     }
 }
 
-pub fn read(bytes: &[u8], shopify_price_markets: &[String]) -> Result<File, FileError> {
+pub fn read(
+    bytes: &[u8],
+    price_markets: impl Fn(Origin) -> Vec<String>,
+) -> Result<File, FileError> {
     let (reader, headers) = table::open(bytes, MAX_COLUMNS, true)?;
     if shopify::is_export(&headers) {
-        return shopify::read(reader, headers, shopify_price_markets);
+        return shopify::read(reader, headers, &price_markets(Origin::Shopify));
+    }
+    if woocommerce::is_export(&headers) {
+        return woocommerce::read(reader, headers, &price_markets(Origin::WooCommerce));
     }
     let mut columns: Vec<(usize, Col)> = Vec::new();
     let (mut ignored, mut markets, mut stamp) = (Vec::new(), Vec::new(), None);
@@ -301,9 +313,12 @@ pub fn read(bytes: &[u8], shopify_price_markets: &[String]) -> Result<File, File
         .iter()
         .any(|(_, c)| matches!(c, Col::Sku | Col::VariantId))
     {
-        return Err(FileError(
-            "the file has no column named sku or variant_id".into(),
-        ));
+        let detail = if woocommerce::is_in_another_language(bytes, &headers) {
+            "the columns of this WooCommerce file are in a language we do not know; switch your WordPress profile to English, Czech or Slovak and export the products again with all columns"
+        } else {
+            "the file has no column named sku or variant_id"
+        };
+        return Err(FileError(detail.into()));
     }
     let (mut lines, mut problems) = (Vec::new(), Vec::new());
     table::each_row(reader, MAX_CELL, |position, record| {
@@ -345,7 +360,7 @@ pub fn read(bytes: &[u8], shopify_price_markets: &[String]) -> Result<File, File
         ignored,
         markets,
         stamp,
-        shopify: false,
+        origin: None,
         problems,
         lines,
     })
@@ -367,6 +382,20 @@ pub fn category_paths(v: &str) -> Vec<Vec<String>> {
 mod tests {
     #![allow(clippy::unwrap_used)]
     use super::*;
+
+    #[test]
+    fn our_own_file_may_keep_the_id_and_type_of_a_woocommerce_export() {
+        let native = "ID,Type,SKU,Title,price_cz\n42,simple,MUG-1,Mug,149\n";
+        let f = read(native.as_bytes(), |_| Vec::new()).unwrap();
+        assert_eq!((f.origin, f.ignored.len()), (None, 2));
+        assert_eq!(f.lines[0].get(Col::Price(0)), Some("149"));
+        let stock = "ID,Type,SKU,Stock\n42,simple,MUG-1,12\n";
+        let f = read(stock.as_bytes(), |_| Vec::new()).unwrap();
+        assert_eq!(f.lines[0].get(Col::Stock), Some("12"));
+        let german = "ID,Typ,Artikelnummer,Name,Regulärer Preis\n42,simple,MUG-1,Mug,149\n";
+        let refused = read(german.as_bytes(), |_| Vec::new()).unwrap_err();
+        assert!(refused.0.contains("language"));
+    }
 
     #[test]
     fn a_guarded_cell_comes_back_unchanged() {
@@ -403,7 +432,7 @@ mod tests {
                 "{bom}SKU{sep}title{sep}Price_CZ{sep}stock_exported_20261224T1{sep}note\r\n\
                  '0012{sep}\"Šálek\r\nmodrý\"{sep}5{sep}3{sep}x\r\n"
             );
-            let f = read(text.as_bytes(), &[]).unwrap();
+            let f = read(text.as_bytes(), |_| Vec::new()).unwrap();
             assert_eq!(f.lines[0].get(Col::Sku), Some("0012"));
             assert_eq!(f.lines[0].get(Col::Title), Some("Šálek\nmodrý"));
             assert_eq!(f.lines[0].get(Col::Price(0)), Some("5"));
@@ -413,8 +442,13 @@ mod tests {
             );
             assert_eq!(f.stamp.as_deref(), Some("20261224t1"));
         }
-        assert!(read(b"title\nA\n", &[]).unwrap_err().0.contains("sku"));
-        let f = read(b"sku,title,stock\nA\nB,x,1,2\n", &[]).unwrap();
+        assert!(
+            read(b"title\nA\n", |_| Vec::new())
+                .unwrap_err()
+                .0
+                .contains("sku")
+        );
+        let f = read(b"sku,title,stock\nA\nB,x,1,2\n", |_| Vec::new()).unwrap();
         assert_eq!(
             (f.lines[0].refused.is_some(), f.lines[1].refused.is_some()),
             (false, true),

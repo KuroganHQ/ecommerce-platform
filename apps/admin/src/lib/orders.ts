@@ -669,7 +669,6 @@ export type ParcelSize = (typeof PARCEL_SIZES)[number];
 
 type LiveLabel = Pick<Schemas["ShipmentView"], "carrier" | "status" | "carrier_ref">;
 
-/** A label its carrier cannot cancel, with the words that say so. */
 export function lastingLabel(shipments: LiveLabel[]) {
   const label = shipments.find(
     (s) =>

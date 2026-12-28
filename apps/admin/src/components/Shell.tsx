@@ -16,6 +16,7 @@ import { A, useLocation, useNavigate } from "@solidjs/router";
 import {
   createEffect,
   createMemo,
+  createResource,
   createSignal,
   createUniqueId,
   For,
@@ -32,11 +33,14 @@ import { useMembership } from "../lib/me.ts";
 import { locate, settingsOverview, visibleSections } from "../lib/nav.ts";
 import { useMarkets, useTodo } from "../lib/queries.ts";
 import { claims, signOut } from "../lib/session.ts";
+import { signupEnabled } from "../lib/signup.ts";
 import { setTheme, theme } from "../lib/theme.ts";
 import { todoRows, waitingCounts } from "../lib/todo.ts";
+import { AuthLayout } from "../pages/Login.tsx";
 import { AdminSearch, SearchButton } from "./AdminSearch.tsx";
 import { AssistantPanel, AssistantToggle } from "./assistant/Panel.tsx";
 import { PlanWatch } from "./assistant/PlanWatch.tsx";
+import { CreateStore } from "./CreateStore.tsx";
 import { QueryState } from "./Page.tsx";
 
 const SIDEBAR_KEY = "admin.sidebar";
@@ -287,6 +291,10 @@ function PhoneBar(props: {
 
 export function Shell(props: { children: JSX.Element }) {
   const { me, current } = useMembership();
+  const [signupOn] = createResource(
+    () => me.data?.memberships.length === 0 || undefined,
+    () => signupEnabled().catch(() => false),
+  );
   const navigate = useNavigate();
   const location = useLocation();
   const [drawerOpen, setDrawerOpen] = createSignal(false);
@@ -334,7 +342,15 @@ export function Shell(props: { children: JSX.Element }) {
       <Show when={!me.isError && me.data}>
         {(data) => (
           <Switch>
-            <Match when={data().memberships.length === 0}>
+            <Match when={data().memberships.length === 0 && signupOn()}>
+              <AuthLayout title={t("signup.storeTitle")} lead={t("signup.storeLead")}>
+                <CreateStore />
+                <Button category="tertiary" onClick={logout}>
+                  {t("auth.signOut")}
+                </Button>
+              </AuthLayout>
+            </Match>
+            <Match when={data().memberships.length === 0 && signupOn.state === "ready"}>
               <main class="mx-auto max-w-md p-8">
                 <EmptyState
                   title={t("app.noAccessTitle")}

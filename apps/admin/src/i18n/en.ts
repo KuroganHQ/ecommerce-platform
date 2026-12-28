@@ -780,7 +780,7 @@ export const en = {
     deliveryFrom: "Delivery from (working days)",
     deliveryTo: "Delivery to (working days)",
     deliveryHint:
-      "From the order to the handover, your packing included. Customers see the dates at checkout. Weekends are skipped, public holidays are not, so add days before them. Empty fields promise nothing.",
+      "From the order to the handover, your packing included. Customers see the dates for goods in stock on the product page and at checkout. The product page and the shop texts promise a time only when every active method has one. Weekends are skipped, public holidays are not, so add days before them. Empty fields promise nothing.",
     tierHint: "Heavier parcels than the last limit cannot use this method.",
     addTier: "Add a weight",
     upTo: "Up to {{weight}}",
@@ -2518,14 +2518,26 @@ export const en = {
         "The picture could not be downloaded. The rest of the product is not affected.",
       error_too_many_images: "A product takes at most 100 pictures. This one is left out.",
       error_gift_card: "Gift cards are not imported.",
+      error_unsupported_type:
+        "Only simple products and products with variants are imported, not grouped, external, virtual or downloadable ones.",
+      error_any_value:
+        "In WooCommerce this variant is for any value of an option. Give it one value there, or add it here by hand.",
+      error_missing_parent:
+        "The product this variant belongs to is not in the file. Export all products into one file.",
+      error_too_many_options: "A product takes at most 5 options, such as size or colour.",
+      error_no_variants:
+        "None of the variants of this product is in the file. When you export, choose variations as well.",
+      error_disabled_variant: "The variant is switched off in WooCommerce.",
+      error_shared_stock:
+        "The variants of this product share one stock in WooCommerce. They arrive without stock; enter it for each variant.",
       noPriceList:
-        "Your main market has no price list yet, so the prices in the file have nowhere to go. Create a price list, tick the main market in it, and then check this file again.",
+        "The market these prices belong to has no price list yet, so they have nowhere to go. Create a price list, tick that market in it, and then check this file again.",
       goesOn:
         "The import goes on when you leave this page. With many pictures it can take several minutes.",
       shopifyHint:
         'Moving from Shopify? Upload the product file as you exported it there. New products arrive as drafts with their pictures. Not taken over: tags, Shopify\'s tax category, metafields, "continue selling when out of stock", gift cards, redirects from old addresses, other languages, texts for search engines, compare-at prices, prices of other markets and barcodes that are not an EAN. If your Shopify store has several locations, the file holds no stock.',
       shopifyTitle: "A product file from Shopify",
-      shopifyPrices:
+      foreignPrices:
         "The file names no currency. Its prices belong to the market {{market}} and count as {{currency}}.",
       untracked: {
         one: "{{count}} new variant has no stock tracking at Shopify. It will stay on sale without counting pieces.",
@@ -2533,9 +2545,29 @@ export const en = {
         other:
           "{{count}} new variants have no stock tracking at Shopify. They will stay on sale without counting pieces.",
       },
+      unknownLanguage:
+        "The columns of this WooCommerce file are in a language we do not know. In WordPress, switch the language of your profile to English, Czech or Slovak and export the products again with all columns.",
+      woocommerceHint:
+        "Moving from WooCommerce? Upload the file from Products → Export, with all columns and all product types. New products arrive as drafts with their pictures. Prices are taken as they stand in the file and count as prices with VAT. Not taken over: sale prices, tags, attributes that make no variants, texts for search engines, reviews and redirects from old addresses. A short description is used only when the product has no long one.",
+      woocommerceTitle: "A product file from WooCommerce",
+      woocommerceMarket: "Market of the prices in the file",
+      woocommerceUntracked: {
+        one: "{{count}} new variant has no stock tracking in WooCommerce. It will stay on sale without counting pieces.",
+        few: "{{count}} new variants have no stock tracking in WooCommerce. They will stay on sale without counting pieces.",
+        other:
+          "{{count}} new variants have no stock tracking in WooCommerce. They will stay on sale without counting pieces.",
+      },
     },
   },
   errors: {
+    store_limit_reached: "You have already created a shop with this account.",
+    subscription_exists:
+      "This shop already has a subscription. Change it with the Manage subscription button.",
+    no_billing_account: "Choose a plan first.",
+    billing_not_configured: "Subscriptions are not set up on this platform yet.",
+    unknown_plan: "This plan is no longer offered.",
+    reserved_slug: "This address is reserved. Choose another one.",
+    rate_limited: "Too many requests. Wait a while and try again.",
     view_name_taken: "You already have a view with this name.",
     too_many_views: "You already have 20 saved views. Delete one first.",
     too_many_orders:
@@ -6456,6 +6488,48 @@ export const en = {
     balikovna_location_number_label: "Number of the posting place (podací místo)",
     balikovna_location_number_help:
       "You find it in the settings of posting places in Podání Online, often it is 1. Česká pošta takes the address of the sender and the bank account for cash on delivery from it.",
+  },
+  signup: {
+    title: "Create your shop",
+    lead: "Enter your email. We will send you a link to sign in and set up your shop.",
+    submit: "Email me a sign-in link",
+    sentTitle: "Check your email",
+    sentDesc:
+      "We sent a sign-in link to {{email}}. It is valid for 15 minutes. Open it to create your shop.",
+    haveAccount: "Already have an account? Sign in",
+    link: "New here? Create a shop",
+    storeTitle: "Create your shop",
+    storeLead: "Name your shop and choose its address. You can connect your own domain later.",
+    storeName: "Shop name",
+    storeSlug: "Shop address",
+    storeSlugHint: "Lowercase letters, digits and hyphens, for example my-shop.",
+    createStore: "Create shop",
+  },
+  billing: {
+    title: "Subscription",
+    lead: "What your shop pays for this platform. Stripe handles payments, invoices and cancellation.",
+    current: "Current state",
+    plan: "Plan",
+    status: "Status",
+    noSubscription: "No subscription",
+    renewsOn: "Renews on",
+    endsOn: "Ends on",
+    plans: "Plans",
+    choose: "Choose plan",
+    manage: "Manage subscription",
+    checkoutDone: "Thank you. Your subscription will appear here once Stripe confirms it.",
+    notConfiguredTitle: "Subscriptions are not set up",
+    notConfiguredDesc: "The platform offers no plans yet. Your shop keeps working as it is.",
+    statuses: {
+      trialing: "Trial",
+      active: "Active",
+      past_due: "Payment overdue",
+      unpaid: "Unpaid",
+      paused: "Paused",
+      incomplete: "Awaiting payment",
+      incomplete_expired: "Expired",
+      canceled: "Canceled",
+    },
   },
 };
 

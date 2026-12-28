@@ -588,7 +588,7 @@ struct Status {
 
 impl Status {
     /// <https://www.postaonline.cz/podanionline/ePOST-dokumentace/8134prehledObsah.html>. The API
-    /// knows more, all of them between these.
+    /// sends more, and no public document lists them.
     fn state(&self) -> Option<Tracked> {
         match self.id.as_str() {
             "95" | "96" | "97" | "98" | "9B" | "9E" | "9V" => Some(Tracked::Returned),

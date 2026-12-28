@@ -17,7 +17,7 @@ import {
 } from "@platform/ui";
 import { A, useNavigate, useParams, useSearchParams } from "@solidjs/router";
 import { createMutation, createQuery, useQueryClient } from "@tanstack/solid-query";
-import { createSignal, createUniqueId, For, onCleanup, Show } from "solid-js";
+import { createSignal, createUniqueId, For, Match, onCleanup, Show, Switch } from "solid-js";
 import { PageHeader, QueryState, Th, tableClass, tdClass } from "../components/Page.tsx";
 import {
   ProductChanges,
@@ -37,6 +37,7 @@ import {
   headerRow,
   IMPORT_FIELDS,
   type ImportKind,
+  isWooCommerce,
   MAX_IMPORT_BYTES,
   missingRequired,
   sampleCsv,
@@ -355,12 +356,17 @@ function RunDetail() {
             </Show>
             <Show when={run.error}>
               <Alert tone="error">
-                <Show when={run.error?.includes("has no price list")} fallback={run.error}>
-                  <p>{t("data.products.noPriceList")}</p>
-                  <A class={linkClass} href="/price-lists">
-                    {t("nav.priceLists")}
-                  </A>
-                </Show>
+                <Switch fallback={run.error}>
+                  <Match when={run.error?.includes("has no price list")}>
+                    <p>{t("data.products.noPriceList")}</p>
+                    <A class={linkClass} href="/price-lists">
+                      {t("nav.priceLists")}
+                    </A>
+                  </Match>
+                  <Match when={run.error?.includes("WooCommerce file")}>
+                    {t("data.products.unknownLanguage")}
+                  </Match>
+                </Switch>
               </Alert>
             </Show>
             <Show when={run.kind === "products" && run.status === "applying"}>
@@ -510,9 +516,17 @@ function NewImport() {
             />
             <QueryState query={markets}>
               {(data) => (
-                <Show when={data.items.length > 1 && kind() !== "products"}>
+                <Show
+                  when={
+                    data.items.length > 1 && (kind() !== "products" || isWooCommerce(headers()))
+                  }
+                >
                   <SelectField
-                    label={t("data.market")}
+                    label={
+                      kind() === "products"
+                        ? t("data.products.woocommerceMarket")
+                        : t("data.market")
+                    }
                     value={marketId()}
                     onChange={setMarket}
                     options={data.items.map((m) => ({ value: m.id, label: m.name }))}

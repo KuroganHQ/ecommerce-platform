@@ -7,6 +7,7 @@ mod alt_texts;
 mod analytics;
 mod audit_actions;
 mod balikovna_points;
+mod billing;
 
 mod catalog;
 mod checkout;
@@ -56,3 +57,4 @@ mod theme_arms;
 mod theme_wish_tokens;
 mod themes;
 mod webhooks;
+mod woocommerce_csv;
