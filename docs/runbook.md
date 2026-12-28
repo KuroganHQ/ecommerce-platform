@@ -195,6 +195,15 @@ answers `503` and `/readyz` reports `degraded`; everything else works.
 | Credentials | Sealed with `SECRETS_KEY` (same key as webhooks); without it the admin answers 503 and deliveries wait. |
 | Local | `AD_PLATFORMS_BASE_URL=http://mocks:4010/ads` (dev only) sends every vendor call to `apps/mocks`; `GET http://mocks.localhost:<port>/ads/<meta|ga4|google|sklik>/requests` shows what arrived, `PUT .../config {status, fail_times}` injects failures. |
 
+### Heureka's review questionnaire (SHOP-286)
+
+| Aspect | Behaviour |
+|---|---|
+| Call | `POST https://api.heureka.<cz\|sk>/shop-certification/v2/order/log` with the key and the address in the body, after the placement, by the job `heureka.report`. Admin → Settings → Heureka. |
+| Once | Heureka has no idempotency key, so `heureka_orders.status = 'sending'` is committed before the call. No answer, a 5xx, or a worker that died in between ends as `unclear` and is never repeated; staff see it on the order. |
+| Key | Sealed with `SECRETS_KEY`; without it the admin answers 503 and orders wait. |
+| Local | `HEUREKA_BASE_URL=http://mocks:4010/heureka` (dev only). `GET http://mocks.localhost:<port>/heureka/orders` shows what arrived. The key of 32 zeros is unknown, the key of 32 `f` loses the answer. |
+
 ## 6b. Email marketing (WP18)
 
 | Topic | Operations |

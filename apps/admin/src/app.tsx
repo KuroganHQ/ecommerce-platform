@@ -59,6 +59,7 @@ const OrderDetail = lazyPage(() => import("./pages/OrderDetail.tsx"));
 const AiSettings = lazyPage(() => import("./pages/AiSettings.tsx"));
 const Webhooks = lazyPage(() => import("./pages/Webhooks.tsx"));
 const AdTracking = lazyPage(() => import("./pages/AdTracking.tsx"));
+const Heureka = lazyPage(() => import("./pages/Heureka.tsx"));
 const CheckoutOrigins = lazyPage(() => import("./pages/CheckoutOrigins.tsx"));
 const PlatformJobs = lazyPage(() => import("./pages/PlatformJobs.tsx"));
 const Subscribers = lazyPage(() => import("./pages/Subscribers.tsx"));
@@ -198,6 +199,7 @@ export function App() {
           <Route path="/audit-log" component={AuditLog} />
           <Route path="/settings/webhooks" component={Webhooks} />
           <Route path="/settings/ad-tracking" component={AdTracking} />
+          <Route path="/settings/heureka" component={Heureka} />
           <Route path="/settings/domains" component={Domains} />
           <Route path="/settings/checkout-origins" component={CheckoutOrigins} />
           <Route path="/settings/emails" component={Emails} />

@@ -2176,6 +2176,7 @@ export const cs: Dictionary = {
     security: "Zabezpečení účtu",
     webhooks: "Webhooky",
     adTracking: "Reklamní měření",
+    heureka: "Heureka: dotazníky",
     checkoutOrigins: "Domény pokladny",
     domains: "Domény",
     platform: "Platforma",
@@ -4041,6 +4042,9 @@ export const cs: Dictionary = {
         add: "Zablokována e-mailová adresa",
         remove: "Odblokována e-mailová adresa",
       },
+      heureka_account: {
+        updated: "Upraveny dotazníky spokojenosti pro",
+      },
       ad_platform: {
         updated: "Upraveno reklamní měření pro",
       },
@@ -4618,6 +4622,60 @@ export const cs: Dictionary = {
       "Potvrzením se pokladna nepřesune. Zůstane na {{host}}, dokud ji majitel obchodu nepřesune.",
     staysLater:
       "Potvrzením se pokladna nepřesune. Zůstane na {{host}}, dokud provozovatel platformy novou adresu nezapne a majitel obchodu pokladnu nepřesune.",
+  },
+  heureka: {
+    title: "Heureka: dotazníky",
+    lead: "Heureka se vašich zákazníků zeptá, jak byli spokojeni. Objednávky jí předáváme sami.",
+    beforeTitle: "Než službu zapnete",
+    beforeContract:
+      "Službu nejdřív aktivujte v administraci svého obchodu na Heurece. Tam najdete i klíč, pro Heureka.cz a Heureka.sk každý zvlášť.",
+    beforeFeed: "Na recenze zboží se Heureka zeptá, jen když od nás čte produktový feed.",
+    beforeUntried:
+      "Napojení jsme postavili podle dokumentace Heureky a se skutečným klíčem ho zatím nevyzkoušeli. Po první objednávce se na Heurece podívejte, že dorazila.",
+    beforeReviews:
+      "O recenzi objednávky, kterou dostala Heureka, už obchod sám nežádá. Zákazníka tak neosloví dva dotazníky.",
+    beforeObjections:
+      "Heureka si vede seznam lidí, kteří dotazníky odmítli, a těm je neposílá. Když vám zákazník odmítne dotazníky nebo obchodní sdělení jinak než odkazem v dotazníku, třeba e-mailem nebo odhlášením newsletteru, musíte to podle jejích podmínek (body 8.4.3 a 8.8.17) bez zbytečného odkladu oznámit i Heurece. Totéž platí, když si to rozmyslí a dotazníky znovu chce. My to za vás neděláme.",
+    key: "Tajný klíč",
+    keyHelp: "32 znaků z administrace {{site}}. Uložíme ho zašifrovaný a znovu ho neukážeme.",
+    keyStored: "Klíč je uložený. Vyplňte jen tehdy, když ho chcete změnit.",
+    keyInvalid: "Klíč má 32 písmen a číslic. Zkopírujte ho z Heureky celý.",
+    keyMissing: "Nejdřív zadejte klíč.",
+    market: "Trh, jehož objednávky se posílají",
+    marketTaken: "Objednávky tohoto trhu už dostává druhá Heureka. Vyberte jiný trh.",
+    enable: "Posílat nové objednávky",
+    enableHelp: "Pokladna zákazníkovi řekne, že mu přijde dotazník, a dá mu možnost ho odmítnout.",
+    on: "Zapnuto",
+    off: "Vypnuto",
+    saved: "{{site}}: uloženo",
+    privacy: "Odstavec do ochrany osobních údajů",
+    privacyHelp:
+      "Heureka vyžaduje, abyste o dotaznících zákazníky informovali. Vložte tento text na stránku Ochrana osobních údajů a nechte ho zkontrolovat právníkem.",
+    language: "Jazyk odstavce",
+    copy: "Zkopírovat",
+    copied: "Odstavec je zkopírovaný",
+    orderTitle: "Dotazník Heureky",
+    openSettings: "Otevřít nastavení Heureky",
+    status_waiting: "Čeká na odeslání",
+    status_sending: "Odesílá se",
+    status_sent: "Odesláno",
+    status_refused: "Zákazník odmítl",
+    status_objected: "Neodesláno",
+    status_switched_off: "Neodesláno",
+    status_wrong_key: "Odeslání selhalo",
+    status_rejected: "Odeslání selhalo",
+    status_unclear: "Není jisté",
+    why_waiting: "Objednávku za chvíli předáme portálu {{site}}.",
+    why_sending: "Objednávku právě předáváme portálu {{site}}.",
+    why_sent: "{{site}} objednávku převzala.",
+    why_refused: "Zákazník v pokladně dotazník odmítl. Portálu {{site}} jsme nic neposlali.",
+    why_objected:
+      "Zákazník dříve odmítl náš marketing nebo žádosti o recenze, případně je jeho adresa zablokovaná. Portálu {{site}} jsme nic neposlali.",
+    why_switched_off: "Služba byla vypnutá dřív, než se objednávka odeslala.",
+    why_wrong_key: "{{site}} nezná uložený klíč. Zadejte ho znovu. Tuto objednávku už nepošleme.",
+    why_rejected: "{{site}} objednávku nepřijala. Znovu ji neposíláme.",
+    why_unclear:
+      "{{site}} neodpověděla, takže objednávku možná má. Aby zákazník nedostal dotazník dvakrát, znovu ji neposíláme. Ověřte to v administraci Heureky.",
   },
   adTracking: {
     title: "Reklamní měření",
@@ -5337,6 +5395,7 @@ export const cs: Dictionary = {
     reason_watch_unsubscribed: "Upozornění zrušeno",
     reason_source_missing: "Košík, objednávka nebo žádost už neexistuje",
     reason_review_invites: "Žádost o recenzi odeslána",
+    reason_heureka_asks: "Objednávka jde Heurece",
     clockTitle: "Testovací hodiny",
     clockDesc:
       "Jen pro vývoj, v produkci nikdy nedostupné: posune čas automatizací tohoto obchodu dopředu a hned spustí vše, co tím nastane.",

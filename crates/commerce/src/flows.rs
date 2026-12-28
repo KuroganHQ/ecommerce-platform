@@ -809,6 +809,9 @@ async fn execute_review(
     if consent::latest_any(tx, &subjects, ConsentPurpose::ReviewInvites).await? != Some(true) {
         return finish(tx, id, "cancelled", "consent_withdrawn").await;
     }
+    if crate::heureka::asks(tx, order_id).await? {
+        return finish(tx, id, "cancelled", "heureka_asks").await;
+    }
     let market: Uuid = o.try_get("market_id")?;
     let locale: String = o.try_get("locale")?;
     let mut ctx = storefront::context(tx, urls, market, Some(&locale), now).await?;

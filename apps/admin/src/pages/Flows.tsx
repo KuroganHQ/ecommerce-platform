@@ -78,6 +78,7 @@ const REASONS = [
   "watch_unsubscribed",
   "source_missing",
   "review_invites",
+  "heureka_asks",
 ] as const;
 type Reason = (typeof REASONS)[number];
 export function reasonLabel(reason: string | null | undefined): string {
