@@ -16,6 +16,7 @@ use commerce::ai::marks::{self, AiMarkList};
 use commerce::ai::plan::{self, BulkPlan, NewPlan};
 use commerce::ai::proposals::{self, AcceptProposal, NewProposal, Proposal};
 use commerce::ai::settings::{self, AiSettings, AiSettingsChange};
+use commerce::ai::shop_start::{self, NewShopStart, Part, ShopStart};
 use commerce::ai::{self, UsageSummary};
 use commerce::tenancy::Role;
 use platform::Error;
@@ -48,6 +49,8 @@ pub fn routes() -> OpenApiRouter<AppState> {
         .routes(routes!(list_conversations, start_conversation))
         .routes(routes!(get_conversation))
         .routes(routes!(send_message))
+        .routes(routes!(get_shop_start, create_shop_start))
+        .routes(routes!(approve_shop_start))
 }
 
 /// This month's AI usage of the shop, its token allowance and the provider in use.
@@ -580,4 +583,111 @@ async fn send_message(
         async |tx| chat::send(tx, &subject, id, &input).await,
     )
     .await
+}
+
+const CREATE_SHOP_START: &str = "POST /admin/v1/ai/shop-start";
+
+#[derive(Serialize, ToSchema)]
+pub struct CurrentShopStart {
+    /// Null before the first one.
+    pub proposal: Option<ShopStart>,
+}
+
+/// The proposed first version of the shop. Owner or admin, like the other calls for it.
+#[utoipa::path(
+    get,
+    path = "/admin/v1/ai/shop-start",
+    tag = "ai",
+    security(("staff_jwt" = [])),
+    params(TenantHeader),
+    responses(
+        (status = 200, body = CurrentShopStart),
+        (status = 403, body = platform::Problem, content_type = "application/problem+json"),
+    )
+)]
+async fn get_shop_start(
+    staff: TenantStaff,
+    State(s): State<AppState>,
+) -> Result<Json<CurrentShopStart>, Error> {
+    staff.require(Role::Admin)?;
+    let proposal = in_tx(&s, staff.tenant_id, shop_start::current).await?;
+    Ok(Json(CurrentShopStart { proposal }))
+}
+
+/// Has a theme with colours and fonts, a home page and drafts of the named products proposed (a
+/// job): poll `GET /ai/shop-start` until it is `ready` or `failed`. A repeated request returns the
+/// proposal that is there and costs nothing; another description replaces it. Honors
+/// `Idempotency-Key`: without it, the same request after a failed proposal is a new one.
+#[utoipa::path(
+    post,
+    path = "/admin/v1/ai/shop-start",
+    tag = "ai",
+    security(("staff_jwt" = [])),
+    params(TenantHeader, IdempotencyHeader),
+    request_body = NewShopStart,
+    responses(
+        (status = 202, body = ShopStart),
+        (status = 402, body = platform::Problem, content_type = "application/problem+json"),
+        (status = 403, body = platform::Problem, content_type = "application/problem+json"),
+        (status = 409, description = "idempotency_conflict", body = platform::Problem, content_type = "application/problem+json"),
+        (status = 422, description = "invalid_body, invalid_shop_start", body = platform::Problem, content_type = "application/problem+json"),
+        (status = 503, body = platform::Problem, content_type = "application/problem+json"),
+    )
+)]
+async fn create_shop_start(
+    staff: TenantStaff,
+    State(s): State<AppState>,
+    headers: HeaderMap,
+    body: Bytes,
+) -> Result<Response, Error> {
+    staff.require(Role::Admin)?;
+    let input: NewShopStart = parse_json(&body)?;
+    idempotent(
+        &s,
+        &staff,
+        &headers,
+        CREATE_SHOP_START,
+        &input,
+        StatusCode::ACCEPTED,
+        async |tx| shop_start::create(tx, &s.ai, &staff.user.user_id, &input).await,
+    )
+    .await
+}
+
+/// Takes one part of the proposal into the shop; the others can wait. Repeating it changes
+/// nothing. `409 shop_has_content` asks for `replace` where the shop has something of its own;
+/// `422 texts_not_checked` asks the owner to confirm having checked the texts of the part.
+#[utoipa::path(
+    post,
+    path = "/admin/v1/ai/shop-start/{id}/approve",
+    tag = "ai",
+    security(("staff_jwt" = [])),
+    params(TenantHeader, IdParam),
+    request_body = Part,
+    responses(
+        (status = 200, body = ShopStart),
+        (status = 403, body = platform::Problem, content_type = "application/problem+json"),
+        (status = 404, body = platform::Problem, content_type = "application/problem+json"),
+        (status = 409, description = "proposal_not_ready, shop_has_content, builds_in_progress, no_presets, theme_test_running, hero_test_running, home_test_running", body = platform::Problem, content_type = "application/problem+json"),
+        (status = 422, body = platform::Problem, content_type = "application/problem+json"),
+    )
+)]
+async fn approve_shop_start(
+    staff: TenantStaff,
+    State(s): State<AppState>,
+    id: Result<Path<uuid::Uuid>, PathRejection>,
+    body: Bytes,
+) -> Result<Json<ShopStart>, Error> {
+    staff.require(Role::Admin)?;
+    let id = path_id(id)?;
+    let part: Part = parse_json(&body)?;
+    let actor = &staff.user.user_id;
+    let start = in_tx(&s, staff.tenant_id, async |tx| {
+        shop_start::approve(tx, &s.storage, actor, id, part).await
+    })
+    .await?;
+    if matches!(part, Part::Theme { .. }) {
+        s.edge.tenant(staff.tenant_id).await;
+    }
+    Ok(Json(start))
 }

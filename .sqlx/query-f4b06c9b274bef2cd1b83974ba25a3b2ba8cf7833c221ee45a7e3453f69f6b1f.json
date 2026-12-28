@@ -1,0 +1,12 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE ai_proposals SET status = 'discarded', updated_at = now()\n         WHERE kind = 'shop_start' AND status <> 'discarded'",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": []
+  },
+  "hash": "f4b06c9b274bef2cd1b83974ba25a3b2ba8cf7833c221ee45a7e3453f69f6b1f"
+}

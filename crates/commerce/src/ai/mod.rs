@@ -6,6 +6,7 @@
 
 pub mod alt_text;
 pub mod chat;
+mod claims;
 pub mod fields;
 pub mod glossary;
 pub mod marks;
@@ -14,6 +15,7 @@ pub(crate) mod prompts;
 pub mod proposals;
 pub mod review_summary;
 pub mod settings;
+pub mod shop_start;
 
 use std::collections::BTreeMap;
 use std::sync::{Arc, LazyLock};
@@ -64,6 +66,7 @@ const FIXTURES: &[(&str, &str)] = &[
         crate::themes::wish::FEATURE,
         include_str!("fixtures/theme_wish.j2"),
     ),
+    (shop_start::FEATURE, include_str!("fixtures/shop_start.j2")),
 ];
 
 fn fake_provider() -> Result<platform::ai::Fake, AiError> {

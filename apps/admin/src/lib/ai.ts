@@ -79,6 +79,18 @@ export function useProposal(id: () => string) {
   }));
 }
 
+export type ShopStart = Schemas["ShopStart"];
+
+export function useShopStart() {
+  return createQuery(() => ({
+    queryKey: tenantKey("shop-start"),
+    queryFn: () =>
+      unwrap(api.GET("/admin/v1/ai/shop-start", { params: { header: tenantHeader() } })),
+    refetchInterval: (q: { state: { data?: Schemas["CurrentShopStart"] } }) =>
+      q.state.data?.proposal?.status === "pending" ? POLL_MS : false,
+  }));
+}
+
 /** A bulk plan, polled while the model plans or the job applies it. */
 export function useBulkPlan(id: () => string) {
   return createQuery(() => ({

@@ -34,6 +34,7 @@ const FEATURES = [
   "assistant_chat",
   "theme_edit",
   "theme_wish",
+  "shop_start",
 ] as const;
 
 function featureLabel(f: string): string {

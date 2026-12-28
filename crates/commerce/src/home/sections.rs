@@ -135,7 +135,7 @@ pub(crate) fn paragraphs(text: &str) -> impl Iterator<Item = &str> {
 }
 
 impl HomeSection {
-    pub(super) fn new(id: &str, kind: HomeSectionKind) -> Self {
+    pub(crate) fn new(id: &str, kind: HomeSectionKind) -> Self {
         Self {
             id: id.into(),
             hidden: false,
@@ -192,6 +192,14 @@ pub(super) fn standard() -> [HomeSection; 6] {
         ),
         HomeSection::new("home-blog", Blog { heading: None }),
     ]
+}
+
+pub(super) fn standard_with(own: Vec<HomeSection>) -> Vec<HomeSection> {
+    let mut sections = standard().to_vec();
+    let after = sections.iter().position(|s| s.id == "featured");
+    let after = after.map_or(sections.len(), |at| at + 1);
+    sections.splice(after..after, own);
+    sections
 }
 
 fn refuse(detail: impl Into<String>) -> Error {
@@ -264,7 +272,7 @@ impl HomeSectionKind {
         texts.into_iter().flatten().chain(alt).collect()
     }
 
-    pub(super) fn check(&self) -> Result<(), Error> {
+    pub(crate) fn check(&self) -> Result<(), Error> {
         match self {
             Self::Hero(hero) => hero.check_texts()?,
             Self::Categories { heading, .. }

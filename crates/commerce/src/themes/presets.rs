@@ -138,14 +138,54 @@ pub async fn preset_gallery(tx: &mut TenantTx, storage: &Storage) -> Result<Pres
     })
 }
 
+pub(crate) struct Choices {
+    pub current: String,
+    /// The shop chose colours or fonts itself, in the live theme or in one before it.
+    pub own_look: bool,
+    all: Vec<Preset>,
+}
+
+pub(crate) async fn choices(
+    tx: &mut TenantTx,
+    storage: &Storage,
+) -> Result<Option<Choices>, Error> {
+    let Some(live) = active_id(tx).await? else {
+        return Ok(None);
+    };
+    let source = revision_source(tx, storage, live).await?;
+    let Some(presets) = Presets::of(&source) else {
+        return Ok(None);
+    };
+    let looks = looks_since_the_switch(tx, live).await?;
+    let own = own_look(&source, &presets, &looks, |tokens| tokens)?;
+    Ok(Some(Choices {
+        own_look: own["colors"].is_object() || own["fonts"].is_object(),
+        current: presets.active.preset,
+        all: presets.all,
+    }))
+}
+
+impl Choices {
+    pub fn list(&self) -> impl Iterator<Item = (&str, Option<&String>, &Value)> {
+        let all = self.all.iter();
+        all.map(|p| (p.key.as_str(), p.audience.get("en"), &p.tokens))
+    }
+
+    pub fn fitting(&self, key: &str, wanted: &Value) -> Option<Value> {
+        let preset = self.all.iter().find(|p| p.key == key)?;
+        Some(look::fitting(&preset.key, &preset.tokens, wanted))
+    }
+}
+
 /// A new version of the live theme with preset `key`: the shop's source with everything it
 /// changed in it, the layout of the preset, and its colours, fonts and corners under the shop's
-/// own ones.
+/// own ones. `own` are values of the look the shop chose together with the preset.
 pub async fn switch_preset(
     tx: &mut TenantTx,
     storage: &Storage,
     actor: &str,
     key: &str,
+    own: &Value,
 ) -> Result<RevisionSummary, Error> {
     let no_presets = || Error::Conflict {
         code: "no_presets",
@@ -169,7 +209,7 @@ pub async fn switch_preset(
         });
     }
     let looks = looks_since_the_switch(tx, live).await?;
-    let look = apply(&mut source, &presets, target, &looks)?;
+    let look = apply(&mut source, &presets, target, &looks, own)?;
     let requests = requests_behind(tx, storage, live).await?;
     let edits = park_checks_of_hidden_edits(&mut source, requests, &presets.active, target);
     let left_out = LeftOut { edits, look };
@@ -215,7 +255,7 @@ pub(super) async fn keep_own_look(
         fresh.files.insert(TOKENS_FILE.to_owned(), tokens.clone());
     }
     let looks = looks_since_the_switch(tx, live).await?;
-    apply(fresh, &old, target, &looks)?;
+    apply(fresh, &old, target, &looks, &json!({}))?;
     Ok(())
 }
 
@@ -235,17 +275,34 @@ async fn looks_since_the_switch(tx: &mut TenantTx, live: Uuid) -> Result<Vec<Val
     .await?)
 }
 
-fn apply(
-    source: &mut Source,
-    from: &Presets,
-    target: &Preset,
+fn own_look(
+    source: &Source,
+    shown: &Presets,
     looks: &[Value],
-) -> Result<Vec<String>, Error> {
+    dress: impl Fn(Value) -> Value,
+) -> Result<Value, Error> {
     let look = source
         .files
         .get(TOKENS_FILE)
         .and_then(|b| archive::parse_tokens(b).ok())
         .ok_or_else(|| Error::Internal("the live theme has no valid tokens".into()))?;
+    let defaults = shown.get(&shown.active.preset);
+    let defaults = defaults.map(|p| dress(p.tokens.clone()));
+    Ok(own_values(
+        &dress(look),
+        defaults.as_ref(),
+        &shown.active,
+        looks,
+    ))
+}
+
+fn apply(
+    source: &mut Source,
+    from: &Presets,
+    target: &Preset,
+    looks: &[Value],
+    chosen: &Value,
+) -> Result<Vec<String>, Error> {
     let has_ink = target.tokens["colors"]["panel-ink"].is_string();
     let inked = |tokens: Value| {
         if has_ink {
@@ -254,9 +311,12 @@ fn apply(
             tokens
         }
     };
-    let defaults = from.get(&from.active.preset);
-    let defaults = defaults.map(|p| inked(p.tokens.clone()));
-    let overrides = own_values(&inked(look), defaults.as_ref(), &from.active, looks);
+    let mut overrides = own_look(source, from, looks, inked)?;
+    for group in look::GROUPS {
+        for (key, value) in chosen[group].as_object().into_iter().flatten() {
+            overrides[group][key] = value.clone();
+        }
+    }
     let (tokens, left_out) = look::readable_with(&target.key, &target.tokens, &overrides);
     let active = Active {
         preset: target.key.clone(),

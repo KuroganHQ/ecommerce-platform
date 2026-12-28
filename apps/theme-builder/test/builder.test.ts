@@ -308,6 +308,7 @@ describe("pipeline", () => {
           home_token: "fullest",
           home_texts: [{ section: "hero", part: "heading", text: "01 Léto" }],
           pages: ["/"],
+          nothing_for_sale: false,
         };
       },
       screenshot: async (_t, _r, name) => {
@@ -537,6 +538,7 @@ describe("pipeline", () => {
         home_token: "fullest",
         home_texts: [{ section: "hero", part: "heading", text: "01 Léto" }],
         pages: ["/"],
+        nothing_for_sale: false,
       },
       report: {
         pipeline: "full",

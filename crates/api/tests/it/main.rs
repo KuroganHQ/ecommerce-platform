@@ -73,6 +73,7 @@ mod reviews;
 mod same_origin_checkout_start;
 mod saved_views;
 mod search;
+mod shop_start;
 mod signup_billing;
 mod size_guides;
 mod staff;
