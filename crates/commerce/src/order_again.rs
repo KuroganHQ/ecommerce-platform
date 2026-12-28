@@ -1,8 +1,3 @@
-//! Order again (SHOP-278): the account origin mints a short-lived, single-use link for one of
-//! the customer's orders; the shop reads it (by a link grant on a same-origin shop, by the link
-//! itself on an isolated one) and fills its own cart. The link names the order and the market,
-//! never the customer.
-
 use platform::Error;
 use platform::db::TenantTx;
 use serde::Serialize;

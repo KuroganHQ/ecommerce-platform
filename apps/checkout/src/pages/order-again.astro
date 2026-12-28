@@ -6,8 +6,6 @@ import Checkout from "../layouts/Checkout.astro";
 import { checkoutApi, grantPageToken, shopUrl } from "../lib/api";
 import { Button } from "../ui.tsx";
 
-// What an earlier order adds to the cart now; the button's POST adds it once. The edge serves it
-// at `/_p/order-again` on a same-origin shop, where the shop's cart cookie reaches it.
 const api = checkoutApi(Astro.request);
 const query = Astro.url.searchParams;
 const token = query.get("token") ?? "";

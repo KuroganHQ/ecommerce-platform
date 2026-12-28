@@ -1,5 +1,3 @@
-//! Order again (SHOP-278): the account origin asks for a link, the shop reads and uses it.
-
 use axum::Json;
 use axum::body::Bytes;
 use axum::extract::rejection::{PathRejection, QueryRejection};

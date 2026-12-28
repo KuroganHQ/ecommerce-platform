@@ -343,7 +343,6 @@ async fn ensure_stock(tx: &mut TenantTx, variant_id: Uuid, quantity: i32) -> Res
     Ok(())
 }
 
-/// Whether the context's market sells the variant now: an active product with a price there.
 pub(crate) async fn for_sale(
     tx: &mut TenantTx,
     ctx: &Context,

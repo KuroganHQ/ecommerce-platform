@@ -40,7 +40,6 @@ impl Ctx {
         tx.commit().await.unwrap();
     }
 
-    /// Jana's order in `market`: 3 of the first variant, 20 of the second, one deleted variant.
     async fn earlier_order(&self, market: Uuid, currency: &str) -> Again {
         let (session, customer) = self.signed_in(JANA).await;
         let order = testkit::storefront::raw_order(
