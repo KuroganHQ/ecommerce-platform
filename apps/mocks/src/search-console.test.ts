@@ -91,6 +91,9 @@ test("a property is read only by a user of it with a token", async () => {
   });
   expect((await get(SITE, "Bearer x")).status).toBe(401);
   expect((await get("sc-domain:other.example")).status).toBe(403);
+  expect((await app.request(base, { headers: { authorization: `Bearer ${bearer}` } })).status).toBe(
+    404,
+  );
   expect((await query({}, "sc-domain:other.example")).status).toBe(403);
   await grant({ permission: "siteUnverifiedUser" });
   expect((await query({ startDate: ago(3), endDate: ago(3) })).status).toBe(403);

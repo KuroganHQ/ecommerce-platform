@@ -88,15 +88,6 @@ export function searchConsoleRoutes(app: Hono) {
     return (tokens.get(token) ?? 0) > Date.now();
   };
 
-  app.get("/google/webmasters/v3/sites", (c) => {
-    if (!known(c)) return refusal(c, 401, "authError", "Invalid Credentials");
-    const siteEntry = [...sites].map(([siteUrl, s]) => ({
-      siteUrl,
-      permissionLevel: s.permission,
-    }));
-    return c.json({ siteEntry });
-  });
-
   app.get("/google/webmasters/v3/sites/:site", (c) => {
     if (!known(c)) return refusal(c, 401, "authError", "Invalid Credentials");
     const siteUrl = c.req.param("site");
