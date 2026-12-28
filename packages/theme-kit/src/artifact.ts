@@ -3,6 +3,7 @@ import { lstat, mkdir, readdir, readFile, rename, rm, writeFile } from "node:fs/
 import { createRequire } from "node:module";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
+import wrangler from "../wrangler.json" with { type: "json" };
 import { isPlatformPath } from "./platform-routes.ts";
 import { type ThemeTokens, validateTokens } from "./tokens.ts";
 
@@ -12,7 +13,7 @@ import { type ThemeTokens, validateTokens } from "./tokens.ts";
  * Bump together with the pinned workerd/miniflare versions after re-running the WP2 checks.
  */
 export const RUNTIME = {
-  compatibility_date: "2026-09-21",
+  compatibility_date: wrangler.compatibility_date,
   compatibility_flags: [] as string[],
 } as const;
 
@@ -162,6 +163,7 @@ export async function packArtifact(opts: {
   if (!serverFiles.includes("entry.mjs"))
     throw new Error("artifact: dist/server/entry.mjs missing");
   const clientFiles = (await listFiles(clientDir)).filter((f) => !CLIENT_IGNORE.has(f));
+  await refuseOtherRuntimeDate(path.join(serverDir, "wrangler.json"));
 
   let total = 0;
   // Read each file once and publish exactly the bytes that were hashed (no re-read races).
@@ -232,6 +234,15 @@ async function exists(p: string) {
   } catch {
     return false;
   }
+}
+
+async function refuseOtherRuntimeDate(file: string) {
+  if (!(await exists(file))) return;
+  const built = JSON.parse(await readFile(file, "utf8")).compatibility_date;
+  if (built !== RUNTIME.compatibility_date)
+    throw new Error(
+      `artifact: built for runtime date ${built}, the edge serves with ${RUNTIME.compatibility_date}`,
+    );
 }
 
 const ID_RE = /^[0-9a-f]{32}$/;

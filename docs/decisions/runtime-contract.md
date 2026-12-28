@@ -17,7 +17,7 @@ Code: `apps/edge`, `packages/theme-kit`, `packages/storefront-sdk`, `themes/conv
 | vite | 8.3.7 | (Rolldown) |
 | wrangler | 4.171.0 | same miniflare/workerd as the vite plugin |
 | miniflare | 5.20261201.0-beta | the edge's runtime API |
-| workerd | 1.20261201.1 | one copy in the lockfile; `RUNTIME.compatibility_date` stays 2026-09-21, a new date would make the edge refuse every published artifact |
+| workerd | 1.20261201.1 | one copy in the lockfile; the runtime date in `packages/theme-kit/wrangler.json` stays 2026-09-21, a new date would make the edge refuse every published artifact |
 | @astrojs/check | 0.9.10 | |
 | playwright / lighthouse / @axe-core/playwright | 1.63.0 (Chromium 153) / 13.5.0 / 4.13.0 | theme-kit gates |
 | ~~web-vitals~~ | removed in WP8 | RUM uses the SDK's own `vitals.ts` (< 1 kB, §12) |
@@ -50,7 +50,7 @@ then re-run `pnpm test` (the edge suite starts real workerd) and `make perf`.
 | `schema` | 1 |
 | `id` | 32 hex chars: sha256 over every `(path, sha256)` + tokens + CSP hashes + runtime + kind |
 | `kind` | `theme` or `checkout` |
-| `runtime.compatibility_date` / `compatibility_flags` | from the **platform** (`RUNTIME` in theme-kit): `2026-09-21`, no flags. The theme's generated `wrangler.json` is ignored |
+| `runtime.compatibility_date` / `compatibility_flags` | from the **platform** (`RUNTIME` in theme-kit, date from `packages/theme-kit/wrangler.json`): `2026-09-21`, no flags. The Astro configs build and prerender with the same file; `theme-kit pack` refuses a build whose generated `wrangler.json` has another date |
 | `runtime.main`, `runtime.modules[]` | explicit ES module list; the edge loads exactly these (no auto-discovery) |
 | `assets` | URL path → `{sha256, size}` for `client/**`, minus `_headers`, `_redirects`, `_routes.json`, `.assetsignore` |
 | `tokens` | validated `theme.tokens.json` (A6) or null |

@@ -243,3 +243,20 @@ test("a theme manifest naming a reserved asset is refused on publish and loads w
     "/checkout",
   ]);
 });
+
+test("refuses a build made for another runtime date than the one the edge serves with", async () => {
+  const out = await mkdtemp(path.join(tmpdir(), "shop291-out-"));
+  const pack = async (date: string) =>
+    packArtifact({
+      dist: await dist({
+        "server/entry.mjs": "export default {}",
+        "server/wrangler.json": JSON.stringify({ compatibility_date: date }),
+        "client/a.js": "1",
+      }),
+      outRoot: out,
+      kind: "theme",
+      projectDir: PROJECT,
+    });
+  expect((await pack("2026-09-21")).runtime.compatibility_date).toBe("2026-09-21");
+  await expect(pack("2026-12-01")).rejects.toThrow(/built for runtime date 2026-12-01/);
+});
