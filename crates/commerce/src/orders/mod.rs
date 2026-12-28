@@ -1304,6 +1304,8 @@ pub struct AdminOrder {
     pub invoices: Vec<crate::invoicing::InvoiceSummary>,
     pub refunds: Vec<crate::refunds::RefundView>,
     pub withdrawals: Vec<crate::withdrawals::Withdrawal>,
+    /// Absent when the checkout did not offer Heureka's review questionnaire.
+    pub heureka: Option<crate::heureka::OrderReport>,
     pub actions: crate::fulfillment::OrderActions,
 }
 
@@ -1345,6 +1347,7 @@ pub async fn admin_detail(tx: &mut TenantTx, id: Uuid) -> Result<AdminOrder, Err
         invoices: crate::invoicing::list_for_order(tx, id).await?,
         refunds: crate::refunds::list(tx, id).await?,
         withdrawals: crate::withdrawals::for_order(tx, id).await?,
+        heureka: crate::heureka::for_order(tx, id).await?,
         actions: crate::fulfillment::actions(tx, id).await?,
     })
 }

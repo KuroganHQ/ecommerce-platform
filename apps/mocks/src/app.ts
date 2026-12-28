@@ -10,6 +10,7 @@ import { fioRoutes } from "./fio.ts";
 import { glsRoutes } from "./gls.ts";
 import { glsPointRoutes } from "./gls-points.ts";
 import { gopayRoutes } from "./gopay.ts";
+import { heurekaRoutes } from "./heureka.ts";
 import { inpostRoutes } from "./inpost.ts";
 import { inpostPointRoutes } from "./inpost-points.ts";
 import { packetaRoutes } from "./packeta.ts";
@@ -49,6 +50,7 @@ fioRoutes(app);
 viesRoutes(app);
 webhookRoutes(app);
 adRoutes(app);
+heurekaRoutes(app);
 
 const DNS_TYPE_CODES = { A: 1, CNAME: 5, TXT: 16, AAAA: 28 } as const;
 type RecordType = keyof typeof DNS_TYPE_CODES;

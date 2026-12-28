@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE heureka_orders SET status = 'sending', item_ids = $2, updated_at = now()\n         WHERE order_id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "TextArray"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "d650322437458d04ec170000957c071ae882aa0d44e2ba4f65e8009c81dd5591"
+}

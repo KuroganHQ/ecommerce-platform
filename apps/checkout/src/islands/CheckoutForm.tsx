@@ -157,6 +157,7 @@ export default function CheckoutForm(
   const [withdrawal, setWithdrawal] = createSignal(choices?.acceptWithdrawal ?? false);
   const [marketing, setMarketing] = createSignal(choices?.emailMarketing ?? false);
   const [reviews, setReviews] = createSignal(choices?.reviewInvites ?? false);
+  const [noSurvey, setNoSurvey] = createSignal(choices?.heurekaRefused ?? false);
   const [note, setNote] = createSignal(choices?.notes ?? "");
   const [code, setCode] = createSignal("");
   const [codeRefusal, setCodeRefusal] = createSignal<Refusal | null>(null);
@@ -418,7 +419,8 @@ export default function CheckoutForm(
     accept_terms: true,
     accept_withdrawal: true,
     email_marketing: marketing(),
-    review_invites: reviews(),
+    review_invites: !v.heureka && reviews(),
+    heureka_refused: v.heureka ? noSurvey() : null,
     notes: note().trim() || null,
   });
 
@@ -852,13 +854,34 @@ export default function CheckoutForm(
                   checked={marketing()}
                   onChange={setMarketing}
                 />
-                <Checkbox
-                  label={t(m, "checkout.reviews")}
-                  name="review_invites"
-                  value="1"
-                  checked={reviews()}
-                  onChange={setReviews}
-                />
+                <Show
+                  when={view().heureka}
+                  fallback={
+                    <Checkbox
+                      label={t(m, "checkout.reviews")}
+                      name="review_invites"
+                      value="1"
+                      checked={reviews()}
+                      onChange={setReviews}
+                    />
+                  }
+                >
+                  {(country) => (
+                    <>
+                      <input type="hidden" name="heureka_offered" value="1" />
+                      <Checkbox
+                        label={t(m, "checkout.heureka_refuse")}
+                        description={t(m, "checkout.heureka_hint", {
+                          site: `Heureka.${country()}`,
+                        })}
+                        name="heureka_refused"
+                        value="1"
+                        checked={noSurvey()}
+                        onChange={setNoSurvey}
+                      />
+                    </>
+                  )}
+                </Show>
               </fieldset>
               <TextField
                 label={t(m, "checkout.note")}

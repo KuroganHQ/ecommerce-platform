@@ -18,7 +18,8 @@
 //! 6. stock reservations, in variant order so concurrent placements cannot deadlock (A13);
 //! 7. coupon redemption (limits hold under the coupon row lock);
 //! 8. the payment attempt (A10); COD orders are `confirmed` right away (A13/A16);
-//! 9. optional consents that were ticked (A20), the timeline, outbox `order.created`, the
+//! 9. optional consents that were ticked (A20), the answer about Heureka's review
+//!    questionnaire (`heureka::capture`), the timeline, outbox `order.created`, the
 //!    confirmation email; the cart becomes `converted`.
 //!
 //! Provider init runs after the commit (`payments::init`).
@@ -43,6 +44,7 @@ use crate::company::{Company, CompanyInput, Sale, VatDecision, ViesAnswer, ViesC
 use crate::consent::{self, ConsentChoice, ConsentPurpose, Purposes, Source, Subject};
 use crate::content::{self, LegalType, PageKind};
 use crate::customers::{self, AddressInput};
+use crate::heureka;
 use crate::idempotency;
 use crate::inventory::{self, MovementRef};
 use crate::invoicing::prague;
@@ -188,6 +190,10 @@ pub struct PlaceOrderInput {
     /// Optional, unchecked by default (A20).
     #[serde(default)]
     pub review_invites: bool,
+    /// The answer to `heureka` in the checkout: true = the buyer wants no questionnaire. Left out
+    /// when the checkout did not offer the choice; the order is then not sent to Heureka.
+    #[serde(default)]
+    pub heureka_refused: Option<bool>,
     #[serde(default)]
     pub notes: Option<String>,
 }
@@ -795,6 +801,9 @@ pub struct CheckoutView {
     pub payment_method: Option<MethodKind>,
     pub totals: Totals,
     pub legal: Legal,
+    /// The Heureka that asks the buyer for a review after the order, unless they refuse here;
+    /// `null` while the service is off for the market.
+    pub heureka: Option<heureka::Country>,
     /// What is still missing before the order can be placed (`email`, `billing_address`,
     /// `shipping_method`, `pickup_point`, `phone`, `payment_method`, `cart_unavailable`).
     pub missing: Vec<String>,
@@ -1019,6 +1028,7 @@ pub async fn view(
             total: ctx.money(full.total_minor),
         },
         legal: legal(tx, ctx).await?,
+        heureka: heureka::offered(tx, ctx.market.id).await?,
         missing: missing.into_iter().map(str::to_owned).collect(),
     })
 }
@@ -1173,6 +1183,9 @@ pub async fn place_order(
     .await?;
     if let Some(email) = &st.email {
         record_consents(tx, input, email, placer).await?;
+    }
+    if let Some(refused) = input.heureka_refused {
+        heureka::capture(tx, ctx.market.id, stored.order_id, refused).await?;
     }
     let rotated_capability = checkout_access::convert(tx, ctx, &cart_ref, note_written).await?;
     idempotency::finish(tx, &op, key, 201, &to_json(&stored)?).await?;

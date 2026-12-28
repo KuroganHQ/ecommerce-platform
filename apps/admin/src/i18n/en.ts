@@ -2143,6 +2143,7 @@ export const en = {
     security: "Account security",
     webhooks: "Webhooks",
     adTracking: "Ad tracking",
+    heureka: "Heureka questionnaires",
     checkoutOrigins: "Checkout domains",
     domains: "Domains",
     platform: "Platform",
@@ -3925,6 +3926,9 @@ export const en = {
         add: "Blocked email address",
         remove: "Unblocked email address",
       },
+      heureka_account: {
+        updated: "Changed review questionnaires for",
+      },
       ad_platform: {
         updated: "Changed ad tracking for",
       },
@@ -4492,6 +4496,62 @@ export const en = {
       "Confirming does not move the checkout. It stays at {{host}} until the shop owner moves it.",
     staysLater:
       "Confirming does not move the checkout. It stays at {{host}} until the platform operator switches the new address on and the shop owner moves the checkout.",
+  },
+  heureka: {
+    title: "Heureka: review questionnaires",
+    lead: "Heureka asks your customers how satisfied they were. We hand it the orders for you.",
+    beforeTitle: "Before you switch it on",
+    beforeContract:
+      "First activate the service in your shop's administration at Heureka. You find the key there too, one for Heureka.cz and another for Heureka.sk.",
+    beforeFeed: "Heureka asks about the products only when it reads our product feed.",
+    beforeUntried:
+      "We built the connection from Heureka's documentation and have not tried it with a real key yet. After the first order, check at Heureka that it arrived.",
+    beforeReviews:
+      "The shop itself no longer asks for a review of an order Heureka got, so a customer never gets two requests.",
+    key: "Secret key",
+    keyHelp:
+      "32 characters from the administration of {{site}}. We store it encrypted and never show it again.",
+    keyStored: "A key is stored. Fill this in only to change it.",
+    keyInvalid: "The key has 32 letters and digits. Copy all of it from Heureka.",
+    keyMissing: "Enter the key first.",
+    market: "Market whose orders are sent",
+    marketTaken: "The other Heureka already gets the orders of this market. Choose another one.",
+    enable: "Send new orders",
+    enableHelp:
+      "The checkout tells the customer that a questionnaire will come and lets them refuse it.",
+    on: "On",
+    off: "Off",
+    saved: "{{site}}: saved",
+    privacy: "Paragraph for your privacy page",
+    privacyHelp:
+      "Heureka requires you to tell customers about the questionnaires. Paste this text into your privacy page and have a lawyer check it.",
+    language: "Language of the paragraph",
+    copy: "Copy",
+    copied: "The paragraph is copied",
+    orderTitle: "Heureka questionnaire",
+    openSettings: "Open the Heureka settings",
+    status_waiting: "Waiting to be sent",
+    status_sending: "Being sent",
+    status_sent: "Sent",
+    status_refused: "Customer refused",
+    status_objected: "Not sent",
+    status_switched_off: "Not sent",
+    status_wrong_key: "Sending failed",
+    status_rejected: "Sending failed",
+    status_unclear: "Not certain",
+    why_waiting: "We will hand the order to {{site}} in a moment.",
+    why_sending: "We are handing the order to {{site}}.",
+    why_sent: "{{site}} has the order and will send the customer a questionnaire.",
+    why_refused:
+      "The customer refused the questionnaire in the checkout. We sent nothing to {{site}}.",
+    why_objected:
+      "The customer refused our marketing or review requests earlier, or their address is blocked. We sent nothing to {{site}}.",
+    why_switched_off: "The service was switched off before the order was sent.",
+    why_wrong_key:
+      "{{site}} does not know the stored key. Enter it again. We will not send this order any more.",
+    why_rejected: "{{site}} did not take the order. We do not send it again.",
+    why_unclear:
+      "{{site}} did not answer, so it may have the order. We do not send it again, so that the customer does not get two questionnaires. Check it in Heureka's administration.",
   },
   adTracking: {
     title: "Ad tracking",
@@ -5193,6 +5253,7 @@ export const en = {
     reason_watch_unsubscribed: "Alert cancelled",
     reason_source_missing: "The cart, order or request no longer exists",
     reason_review_invites: "Asked for a review",
+    reason_heureka_asks: "Heureka asks instead",
     clockTitle: "Test clock",
     clockDesc:
       "Development only, never available in production: moves this shop's flow time forward and immediately runs everything that becomes due.",

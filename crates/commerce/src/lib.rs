@@ -29,6 +29,7 @@ pub mod feeds;
 pub mod first_steps;
 pub mod flows;
 pub mod fulfillment;
+pub mod heureka;
 pub mod home;
 pub mod id;
 pub mod idempotency;

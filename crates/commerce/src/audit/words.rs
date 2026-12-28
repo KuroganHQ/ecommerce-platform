@@ -894,6 +894,14 @@ pub(super) const DEEDS: &[(&str, Words)] = &[
         ),
     ),
     (
+        "heureka_account.updated",
+        words(
+            "Upraveny dotazníky spokojenosti pro",
+            "Upravené dotazníky spokojnosti pre",
+            "Changed review questionnaires for",
+        ),
+    ),
+    (
         "webhook.created",
         words("Vytvořen webhook", "Vytvorený webhook", "Created webhook"),
     ),

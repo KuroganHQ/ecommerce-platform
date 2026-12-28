@@ -267,6 +267,7 @@ async fn place(runtime: &PgPool, s: &Setup, kind: MethodKind) -> (Uuid, Uuid) {
             accept_withdrawal: true,
             email_marketing: false,
             review_invites: false,
+            heureka_refused: None,
             notes: None,
         },
         &Placer::default(),

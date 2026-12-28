@@ -1,0 +1,43 @@
+import type { Tone } from "@platform/ui";
+import type { Schemas } from "./api.ts";
+
+export type HeurekaCountry = Schemas["HeurekaCountry"];
+type Status = Schemas["HeurekaOrderStatus"];
+
+export const siteName = (country: HeurekaCountry) => `Heureka.${country}`;
+
+export const programme = (country: HeurekaCountry) =>
+  country === "cz" ? "Ověřeno zákazníky" : "Overené zákazníkmi";
+
+export const statusTones: Record<Status, Tone> = {
+  waiting: "neutral",
+  sending: "neutral",
+  refused: "neutral",
+  objected: "neutral",
+  switched_off: "neutral",
+  sent: "success",
+  unclear: "warning",
+  wrong_key: "error",
+  rejected: "error",
+};
+
+/** The market a key most likely belongs to: the one that sells in the country of the Heureka. */
+export const likelyMarket = (
+  country: HeurekaCountry,
+  markets: Pick<Schemas["Market"], "id" | "country_codes">[],
+) => markets.find((m) => m.country_codes.includes(country.toUpperCase()))?.id ?? "";
+
+/**
+ * The paragraph for the shop's privacy page, after the wording Heureka's terms (8.8.13) ask the
+ * shop to use, in the language of its shoppers and in English.
+ */
+export const PRIVACY_TEXTS: Record<HeurekaCountry, Record<string, string>> = {
+  cz: {
+    cs: "Vaši spokojenost s nákupem zjišťujeme prostřednictvím e-mailových dotazníků v rámci programu Ověřeno zákazníky, do něhož je náš e-shop zapojen. Dotazník vám zasíláme pokaždé, když u nás nakoupíte, pokud jeho zaslání neodmítnete v pokladně před odesláním objednávky nebo jste dříve neodmítli naše obchodní sdělení ve smyslu § 7 odst. 3 zákona č. 480/2004 Sb., o některých službách informační společnosti. Odmítnout ho můžete i později e-mailem na adresu podpora@heureka.cz, zaslaným z adresy, ze které byla učiněna objednávka, s datem objednávky a názvem našeho e-shopu. Osobní údaje pro zaslání dotazníků zpracováváme na základě našeho oprávněného zájmu (čl. 6 odst. 1 písm. f) GDPR), který spočívá ve zjišťování vaší spokojenosti s nákupem u nás. Pro zasílání dotazníků a vyhodnocování vaší zpětné vazby využíváme zpracovatele, kterým je provozovatel portálu Heureka.cz, společnost Heureka Group a.s., se sídlem Karolinská 706/3, 186 00 Praha 8 – Karlín, IČO: 078 22 774. Předáváme mu vaši e-mailovou adresu, číslo objednávky a informace o zakoupeném zboží. Proti zasílání dotazníků můžete kdykoli vznést námitku také pomocí odkazu v e-mailu s dotazníkem. V takovém případě vám dotazník nebudeme dále zasílat.",
+    en: "We ask how satisfied you were with your purchase through email questionnaires of the Ověřeno zákazníky programme, in which our shop takes part. We send you a questionnaire each time you buy from us, unless you refuse it in the checkout before you place the order or you refused our commercial messages earlier under Section 7(3) of Czech Act No. 480/2004 Coll. You can also refuse it later by writing to podpora@heureka.cz from the address used for the order, with the date of the order and the name of our shop. We process personal data for these questionnaires on the basis of our legitimate interest (Article 6(1)(f) GDPR) in finding out how satisfied you were with your purchase. To send the questionnaires and evaluate your answers we use a processor, the operator of Heureka.cz: Heureka Group a.s., Karolinská 706/3, 186 00 Prague 8 – Karlín, company number 078 22 774. We give it your email address, the order number and information about the goods you bought. You can also object at any time through the link in the email with the questionnaire. We will then send you no more questionnaires.",
+  },
+  sk: {
+    sk: "Vašu spokojnosť s nákupom zisťujeme prostredníctvom e-mailových dotazníkov v rámci programu Overené zákazníkmi, do ktorého je náš e-shop zapojený. Dotazník vám zasielame pri každom nákupe u nás, pokiaľ jeho zaslanie neodmietnete v pokladni pred odoslaním objednávky alebo ste skôr neodmietli naše obchodné oznámenia v súlade s § 116 ods. 14 zákona č. 452/2021 Z. z. o elektronických komunikáciách. Odmietnuť ho môžete aj neskôr e-mailom na adresu podpora@heureka.cz, zaslaným z adresy použitej na zadanie objednávky, s dátumom objednávky a názvom nášho e-shopu. Osobné údaje na zasielanie dotazníkov spracúvame na základe nášho oprávneného záujmu (čl. 6 ods. 1 písm. f) GDPR), ktorý spočíva v zisťovaní vašej spokojnosti s nákupom u nás. Na zasielanie dotazníkov a vyhodnocovanie vašej spätnej väzby využívame sprostredkovateľa, ktorým je prevádzkovateľ portálu Heureka.sk, spoločnosť Heureka Group a.s., so sídlom Karolinská 706/3, 186 00 Praha 8 – Karlín, IČO: 078 22 774. Odovzdávame mu vašu e-mailovú adresu, číslo objednávky a informácie o zakúpenom tovare. Proti zasielaniu dotazníkov môžete kedykoľvek namietať aj prostredníctvom odkazu v e-maile s dotazníkom. V takom prípade vám dotazník už nebudeme posielať.",
+    en: "We ask how satisfied you were with your purchase through email questionnaires of the Overené zákazníkmi programme, in which our shop takes part. We send you a questionnaire each time you buy from us, unless you refuse it in the checkout before you place the order or you refused our commercial messages earlier under Section 116(14) of Slovak Act No. 452/2021 Coll. You can also refuse it later by writing to podpora@heureka.cz from the address used for the order, with the date of the order and the name of our shop. We process personal data for these questionnaires on the basis of our legitimate interest (Article 6(1)(f) GDPR) in finding out how satisfied you were with your purchase. To send the questionnaires and evaluate your answers we use a processor, the operator of Heureka.sk: Heureka Group a.s., Karolinská 706/3, 186 00 Prague 8 – Karlín, company number 078 22 774. We give it your email address, the order number and information about the goods you bought. You can also object at any time through the link in the email with the questionnaire. We will then send you no more questionnaires.",
+  },
+};

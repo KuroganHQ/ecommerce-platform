@@ -1923,6 +1923,7 @@ export interface components {
             cart: components["schemas"]["CartView"];
             company?: components["schemas"]["Company"] | null;
             email?: string | null;
+            heureka?: components["schemas"]["HeurekaCountry"] | null;
             legal: components["schemas"]["Legal"];
             /**
              * @description What is still missing before the order can be placed (`email`, `billing_address`,
@@ -2226,6 +2227,8 @@ export interface components {
             subtitle: string;
             title: string;
         };
+        /** @enum {string} */
+        HeurekaCountry: "cz" | "sk";
         HomePage: {
             cache: components["schemas"]["CacheHints"];
             /** @description Every main category of the shop. */
@@ -2722,6 +2725,11 @@ export interface components {
             accept_withdrawal: boolean;
             /** @description Optional, unchecked by default (A20). */
             email_marketing?: boolean;
+            /**
+             * @description The answer to `heureka` in the checkout: true = the buyer wants no questionnaire. Left out
+             *     when the checkout did not offer the choice; the order is then not sent to Heureka.
+             */
+            heureka_refused?: boolean | null;
             notes?: string | null;
             /** @description Optional, unchecked by default (A20). */
             review_invites?: boolean;

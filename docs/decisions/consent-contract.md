@@ -109,3 +109,17 @@ preferences page.
   Existing assignments stay until retention (13 months) but nothing new is written.
 - An assignment stores the analytics pseudonym (`analytics::anon_id`), the arm and a time;
   never the cookie value, an IP or a user agent.
+
+## Heureka's review questionnaire (SHOP-286)
+
+Neither a consent purpose nor a cookie category. Heureka's terms put it on the shop's legitimate
+interest with a refusal before every order (general terms 8.4.2 and 8.8.9), so silence means yes
+and the answer belongs to one order. Every purpose above is the opposite: silence means no, and the
+latest record speaks for the person.
+
+- `heureka_orders` keeps the answer with the order (`refused`, or the state of the sending). It writes
+  no `consent_records` row: a refusal is not a withdrawal of the newsletter or of `review_invites`.
+- The other way round it does count: the order is not sent when the latest `email_marketing` or
+  `review_invites` record of the buyer is a refusal, or the address is suppressed (terms 8.4.3).
+  A missing record is no objection. This is resolved right before the call.
+- The checkout sends `heureka_refused` only when it showed the choice. Without it nothing is sent.

@@ -30,7 +30,7 @@ use crate::checkout_access::{attest, blocked_by, pid, switch};
 
 const ACTOR: &str = "test";
 
-fn settings() -> Settings {
+pub(crate) fn settings() -> Settings {
     Settings {
         payments: Payments {
             fake: Some(FakeGateway::new(b"test-secret".to_vec())),
@@ -40,7 +40,7 @@ fn settings() -> Settings {
     }
 }
 
-async fn ctx(tx: &mut TenantTx, market: Uuid) -> Context {
+pub(crate) async fn ctx(tx: &mut TenantTx, market: Uuid) -> Context {
     let mut ctx = storefront::context(tx, &PublicUrls::default(), market, None, Utc::now())
         .await
         .unwrap();
@@ -50,12 +50,12 @@ async fn ctx(tx: &mut TenantTx, market: Uuid) -> Context {
 
 /// Shipping and payment methods of the CZ market: Packeta pickup (79 Kč, free over 1 500 Kč,
 /// COD +39 Kč), PPL home (99 Kč, no COD); fake and COD payments.
-struct Methods {
-    pickup: Uuid,
+pub(crate) struct Methods {
+    pub(crate) pickup: Uuid,
     home: Uuid,
 }
 
-async fn methods(runtime: &PgPool, shop: &Shop) -> Methods {
+pub(crate) async fn methods(runtime: &PgPool, shop: &Shop) -> Methods {
     let mut tx = tenant_tx(runtime, shop.tenant).await.unwrap();
     let mut make = async |carrier, price, cod| {
         shipping::create(
@@ -103,7 +103,7 @@ async fn methods(runtime: &PgPool, shop: &Shop) -> Methods {
     Methods { pickup, home }
 }
 
-fn address(country: &str) -> CheckoutAddress {
+pub(crate) fn address(country: &str) -> CheckoutAddress {
     CheckoutAddress {
         name: "Jana Nováková".into(),
         company: None,
@@ -115,7 +115,7 @@ fn address(country: &str) -> CheckoutAddress {
     }
 }
 
-fn point() -> PickupPoint {
+pub(crate) fn point() -> PickupPoint {
     PickupPoint {
         id: "1234".into(),
         name: "Z-BOX Praha 1".into(),
@@ -129,7 +129,13 @@ fn point() -> PickupPoint {
 
 /// A handed-off cart with `qty` of variant 0, ready to place (pickup point, fake payment).
 /// Returns the checkout capability.
-async fn ready_cart(runtime: &PgPool, shop: &Shop, m: &Methods, qty: i32, email: &str) -> String {
+pub(crate) async fn ready_cart(
+    runtime: &PgPool,
+    shop: &Shop,
+    m: &Methods,
+    qty: i32,
+    email: &str,
+) -> String {
     let mut tx = tenant_tx(runtime, shop.tenant).await.unwrap();
     let ctx = ctx(&mut tx, shop.cz).await;
     let (_, token) = cart::create(&mut tx, &ctx).await.unwrap();
@@ -225,7 +231,7 @@ async fn cart_ref(tx: &mut TenantTx, ctx: &Context, token: &str) -> CartRef {
 }
 
 /// What the checkout page would send: the current version and total.
-async fn summary(runtime: &PgPool, shop: &Shop, token: &str) -> PlaceOrderInput {
+pub(crate) async fn summary(runtime: &PgPool, shop: &Shop, token: &str) -> PlaceOrderInput {
     let mut tx = tenant_tx(runtime, shop.tenant).await.unwrap();
     let ctx = ctx(&mut tx, shop.cz).await;
     let c = cart_ref(&mut tx, &ctx, token).await;
@@ -241,11 +247,12 @@ async fn summary(runtime: &PgPool, shop: &Shop, token: &str) -> PlaceOrderInput 
         accept_withdrawal: true,
         email_marketing: false,
         review_invites: false,
+        heureka_refused: None,
         notes: None,
     }
 }
 
-async fn place(
+pub(crate) async fn place(
     runtime: &PgPool,
     shop: &Shop,
     token: &str,

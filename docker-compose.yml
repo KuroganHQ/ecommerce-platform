@@ -460,6 +460,7 @@ services:
       # Dev only (WP20): every ad-platform call goes to the vendor mocks (ignored unless
       # APP_ENV=dev).
       AD_PLATFORMS_BASE_URL: http://mocks:4010/ads
+      HEUREKA_BASE_URL: http://mocks:4010/heureka
     depends_on:
       migrate: { condition: service_completed_successfully }
       minio-init: { condition: service_completed_successfully }

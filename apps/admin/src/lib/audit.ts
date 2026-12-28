@@ -54,6 +54,7 @@ const LIST_PAGES: Record<string, string> = {
   email_suppression: "/settings/emails",
   email_template_text: "/settings/email-branding",
   flow: "/marketing/flows",
+  heureka_account: "/settings/heureka",
   insight_signal: "/insights",
   legal_entity: "/content/legal",
   look: "/themes",
@@ -123,6 +124,8 @@ function nameInChange(e: Entry): string | undefined {
       const platform = pick(["meta", "ga4", "google_ads", "sklik"], id);
       return platform && t(`adTracking.platforms.${platform}`);
     }
+    case "heureka_account":
+      return `Heureka.${id}`;
     case "flow": {
       const kind = pick(["abandoned_cart", "watchdog", "review_invite"], id);
       return kind && t(`flows.kind_${kind}`);

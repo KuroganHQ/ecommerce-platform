@@ -136,6 +136,7 @@ export interface ReviewChoices {
   readonly acceptWithdrawal: boolean;
   readonly emailMarketing: boolean;
   readonly reviewInvites: boolean;
+  readonly heurekaRefused: boolean;
   readonly notes: string;
 }
 
@@ -178,6 +179,7 @@ const choices = (draft: FormData): ReviewChoices => {
     acceptWithdrawal: ticked("accept_withdrawal"),
     emailMarketing: ticked("email_marketing"),
     reviewInvites: ticked("review_invites"),
+    heurekaRefused: ticked("heureka_refused"),
     notes: String(draft.get("notes") ?? ""),
   };
 };

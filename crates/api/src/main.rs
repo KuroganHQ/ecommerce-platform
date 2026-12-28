@@ -307,6 +307,9 @@ async fn serve() -> anyhow::Result<()> {
         },
         edge: api::edge::EdgePurge::new(sf.edge_purge_url, sf.edge_purge_token),
         webhooks: webhooks(&ops, cfg.env)?,
+        secrets: ops
+            .secrets_key
+            .map(|key| platform::crypto::SecretBox::new(&key)),
         ads: match ops.secrets_key {
             Some(key) => Some(commerce::adtracking::AdTracking::new(
                 platform::crypto::SecretBox::new(&key),
