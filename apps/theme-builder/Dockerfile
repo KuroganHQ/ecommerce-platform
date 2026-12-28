@@ -9,6 +9,10 @@
 # Debian, not Alpine: Chromium and workerd need glibc. Build context: repository root.
 FROM node:24.21.0-bookworm-slim
 WORKDIR /repo
+# workerd does not start without a system CA store, and the slim image has none.
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends ca-certificates \
+ && rm -rf /var/lib/apt/lists/*
 RUN corepack enable
 ENV PLAYWRIGHT_BROWSERS_PATH=/ms-playwright
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./

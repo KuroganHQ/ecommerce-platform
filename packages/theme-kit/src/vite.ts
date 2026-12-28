@@ -20,6 +20,8 @@ function namedFonts(css: string, tokens: ThemeTokens): string {
  * Vite plugin: `import "virtual:theme-tokens.css"` yields the validated `theme.tokens.json` as
  * CSS custom properties, so the JSON file is the single source of truth for theme and checkout.
  * The stylesheet gets the classes and fonts of the chosen preset only.
+ * The browser gets Solid's runtime as one chunk: every page loads all of it, and one file is
+ * about 850 bytes smaller than four (the product page's script budget).
  */
 export function themeTokens(file = "theme.tokens.json") {
   let root = "";
@@ -29,6 +31,11 @@ export function themeTokens(file = "theme.tokens.json") {
     name: "platform-theme-tokens",
     configResolved(config: { root: string }) {
       root = config.root;
+    },
+    configEnvironment(name: string) {
+      if (name !== "client") return undefined;
+      const groups = [{ name: "solid", test: /[\\/]solid-js[\\/]/ }];
+      return { build: { rolldownOptions: { output: { codeSplitting: { groups } } } } };
     },
     resolveId(id: string) {
       return id === ID ? RESOLVED : undefined;

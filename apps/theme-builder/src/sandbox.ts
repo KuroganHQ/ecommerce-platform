@@ -26,7 +26,7 @@ const PLATFORM_THEME = path.join(REPO, "themes/conversion");
 const KIT = path.join(REPO, "packages/theme-kit/src");
 const THEME = "/work/theme";
 const MAX_BYTES = 50 * 1024 * 1024;
-const PLATFORM_FILES = ["package.json", "astro.config.mjs", "tsconfig.json"];
+const PLATFORM_FILES = ["package.json", "astro.config.mjs", "tsconfig.json", "wrangler.json"];
 
 function result(value: unknown): void {
   process.stdout.write(`\n@@result ${JSON.stringify(value)}\n`);

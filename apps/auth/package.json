@@ -9,7 +9,7 @@
   },
   "dependencies": {
     "@hono/node-server": "catalog:",
-    "better-auth": "1.7.5",
+    "better-auth": "1.7.16",
     "hono": "catalog:",
     "nodemailer": "10.0.10",
     "pg": "8.23.0"

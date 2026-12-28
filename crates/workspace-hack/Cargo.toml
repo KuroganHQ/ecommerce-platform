@@ -54,7 +54,7 @@ tokio = { version = "1", features = ["fs", "io-util", "macros", "net", "process"
 tracing-core = { version = "0.1" }
 uuid = { version = "1", features = ["serde", "v4", "v7"] }
 zeroize = { version = "1", features = ["derive"] }
-zip = { version = "8", default-features = false, features = ["deflate"] }
+zip = { version = "9", default-features = false, features = ["deflate"] }
 zlib-rs = { version = "0.6", default-features = false, features = ["std"] }
 
 [build-dependencies]
@@ -96,7 +96,7 @@ tokio = { version = "1", features = ["fs", "io-util", "macros", "net", "process"
 tracing-core = { version = "0.1" }
 uuid = { version = "1", features = ["serde", "v4", "v7"] }
 zeroize = { version = "1", features = ["derive"] }
-zip = { version = "8", default-features = false, features = ["deflate"] }
+zip = { version = "9", default-features = false, features = ["deflate"] }
 zlib-rs = { version = "0.6", default-features = false, features = ["std"] }
 
 [target.x86_64-unknown-linux-gnu.dependencies]
@@ -107,8 +107,10 @@ bitflags = { version = "2", default-features = false, features = ["std"] }
 
 [target.aarch64-apple-darwin.dependencies]
 bitflags = { version = "2", default-features = false, features = ["std"] }
+libc = { version = "0.2", features = ["extra_traits"] }
 
 [target.aarch64-apple-darwin.build-dependencies]
 bitflags = { version = "2", default-features = false, features = ["std"] }
+libc = { version = "0.2", features = ["extra_traits"] }
 
 ### END HAKARI SECTION

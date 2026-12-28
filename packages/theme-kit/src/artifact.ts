@@ -162,6 +162,7 @@ export async function packArtifact(opts: {
   if (!serverFiles.includes("entry.mjs"))
     throw new Error("artifact: dist/server/entry.mjs missing");
   const clientFiles = (await listFiles(clientDir)).filter((f) => !CLIENT_IGNORE.has(f));
+  await refuseOtherRuntimeDate(path.join(serverDir, "wrangler.json"));
 
   let total = 0;
   // Read each file once and publish exactly the bytes that were hashed (no re-read races).
@@ -232,6 +233,15 @@ async function exists(p: string) {
   } catch {
     return false;
   }
+}
+
+async function refuseOtherRuntimeDate(file: string) {
+  if (!(await exists(file))) return;
+  const built = JSON.parse(await readFile(file, "utf8")).compatibility_date;
+  if (built !== RUNTIME.compatibility_date)
+    throw new Error(
+      `artifact: built for runtime date ${built}, the edge serves with ${RUNTIME.compatibility_date}`,
+    );
 }
 
 const ID_RE = /^[0-9a-f]{32}$/;
