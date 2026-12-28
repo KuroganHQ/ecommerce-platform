@@ -70,8 +70,6 @@ impl Jwks {
         }
 
         let single_flight = Arc::clone(&self.refresh).lock_owned().await;
-        // Every fetch, successful or not, counts against the throttle: neither unknown kids
-        // nor an auth outage can make each request wait on a JWKS fetch.
         let fetch = {
             let mut cache = self.cache.write().await;
             let wanted = !is_fresh(cache.fetched_at, self.ttl) || !cache.keys.contains_key(kid);
@@ -86,7 +84,6 @@ impl Jwks {
             let cache = Arc::clone(&self.cache);
             let load = tokio::spawn(async move {
                 let _single_flight = single_flight;
-                // No cache lock held here: requests with known, fresh keys are not blocked.
                 let fetched = fetch_keys(ask).await;
                 let mut cache = cache.write().await;
                 match fetched {
@@ -96,7 +93,6 @@ impl Jwks {
                         cache.last_failed = false;
                     }
                     Err(e) => {
-                        // Keep serving known keys while the issuer is unreachable.
                         tracing::warn!(error = %e, "JWKS refresh failed");
                         cache.last_failed = true;
                     }

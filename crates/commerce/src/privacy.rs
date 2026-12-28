@@ -726,7 +726,6 @@ pub async fn erase(
         sqlx::query!("DELETE FROM events WHERE customer_id = $1", cid)
             .execute(&mut **tx)
             .await?;
-        // Addresses, sessions, sign-in connections and affinity cascade; orders and carts were detached above.
         sqlx::query!("DELETE FROM customers WHERE id = $1", cid)
             .execute(&mut **tx)
             .await?;
