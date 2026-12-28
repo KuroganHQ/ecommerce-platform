@@ -430,6 +430,9 @@ pub struct CacheHints {
     pub max_age: u32,
     /// Purge tags (`product:<id>`, `category:<id>`, `shop`, ...).
     pub tags: Vec<String>,
+    /// From this moment the model is wrong: it must not be served even while a new one is made.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub valid_until: Option<DateTime<Utc>>,
 }
 
 impl CacheHints {
@@ -438,6 +441,14 @@ impl CacheHints {
             public: true,
             max_age,
             tags,
+            valid_until: None,
+        }
+    }
+
+    pub fn until(self, valid_until: Option<DateTime<Utc>>) -> Self {
+        Self {
+            valid_until,
+            ..self
         }
     }
 
@@ -447,6 +458,7 @@ impl CacheHints {
             public: false,
             max_age: 0,
             tags: Vec::new(),
+            valid_until: None,
         }
     }
 }

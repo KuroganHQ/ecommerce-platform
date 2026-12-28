@@ -456,6 +456,12 @@ describe("HTML cache (A2)", () => {
     expect(res.status).toBe(401);
   });
 
+  test("a page whose model has turned wrong is rendered again", async () => {
+    await get("http://demo.localhost/p/over");
+    const again = await get("http://demo.localhost/p/over");
+    expect(again.headers.get("x-edge-cache")).toBe("MISS");
+  });
+
   test("page-model max_age lowers the TTL", async () => {
     await get("http://demo.localhost/p/short");
     const entry = await get("http://demo.localhost/p/short");

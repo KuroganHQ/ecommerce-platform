@@ -92,6 +92,7 @@ export interface CacheEntry {
   body: Uint8Array<ArrayBuffer>;
   storedAt: number;
   ttlMs: number;
+  validUntilMs: number | null;
   tags: string[];
   tenantId: string;
 }
@@ -118,7 +119,7 @@ export class HtmlCache {
     const entry = this.#entries.get(key);
     if (!entry) return null;
     const age = now - entry.storedAt;
-    if (age >= entry.ttlMs + SWR_S * 1000) {
+    if (age >= entry.ttlMs + SWR_S * 1000 || now >= (entry.validUntilMs ?? Infinity)) {
       this.#delete(key);
       return null;
     }

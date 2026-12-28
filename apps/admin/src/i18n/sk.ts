@@ -779,7 +779,7 @@ export const sk: Dictionary = {
     deliveryFrom: "Doručenie od (pracovné dni)",
     deliveryTo: "Doručenie do (pracovné dni)",
     deliveryHint:
-      "Od objednávky po odovzdanie zákazníkovi, aj s vaším balením. Zákazník uvidí dátumy pri tovare na sklade na stránke produktu a v pokladni. Produkt a texty obchodu sľúbia čas, len keď ho majú všetky zapnuté spôsoby. Víkendy sa preskočia, sviatky nie, preto pred nimi dni pridajte. Prázdne polia nesľubujú nič.",
+      "Od objednávky po odovzdanie zákazníkovi, aj s vaším balením. Zákazník uvidí dátumy pri tovare na sklade na stránke produktu a v pokladni. Produkt a texty obchodu sľúbia čas, len keď ho majú všetky zapnuté spôsoby. Víkendy a dni, keď máte zatvorené, sa preskočia. Prázdne polia nesľubujú nič.",
     tierHint: "Ťažšie zásielky než posledný limit tento spôsob nemôžu použiť.",
     addTier: "Pridať hmotnosť",
     upTo: "Do {{weight}}",
@@ -816,6 +816,33 @@ export const sk: Dictionary = {
     recorded_ekasa: "Tieto platby evidujeme sami v eKase",
     confirmRecording: "Potvrdiť",
     confirmRecordingFirst: "Najprv potvrďte, že tieto platby evidujete sami.",
+  },
+  dispatch: {
+    title: "Dni odosielania",
+    lead: "Kedy z vášho obchodu odchádzajú zásielky. Od toho sa počíta sľúbený čas doručenia na všetkých trhoch.",
+    edit: "Upraviť dni odosielania",
+    weekdays: "Odosielate v",
+    cutoff: "Odoslanie v ten istý deň do",
+    noCutoff: "polnoci",
+    cutoffHint:
+      "Český a slovenský čas. Neskoršia objednávka sa počíta od ďalšieho dňa odosielania. Prázdne pole počíta celý deň.",
+    closed: "Zatvorené",
+    neverClosed: "Žiadne dni, keď máte zatvorené",
+    andMore: "a ďalšie ({{count}})",
+    closedHint: "Sľúbené doručenie tieto dni preskočí.",
+    from: "Zatvorené od",
+    to: "Do (nepovinné)",
+    addDays: "Pridať dni",
+    holidays: "Štátne sviatky",
+    czech: "České",
+    slovak: "Slovenské",
+    year: "Rok",
+    addHolidays: "Pridať sviatky",
+    closedCount: "Dni, keď máte zatvorené: {{count}}",
+    removeDay: "Odobrať {{day}}",
+    noWeekday: "Vyberte aspoň jeden deň, keď odosielate.",
+    badPeriod:
+      "Zadajte prvý deň, keď máte zatvorené. Posledný nesmie byť skôr a jedno obdobie môže trvať najviac rok.",
   },
   carriers: {
     packeta_pickup: "Zásilkovna (Packeta) – výdajné miesto",
@@ -3969,6 +3996,9 @@ export const sk: Dictionary = {
         deleted: "Zmazaný spôsob dopravy",
         counter_recording_confirmed:
           "Potvrdené, že obchod sám eviduje platby na výdajnom mieste, pri spôsobe dopravy",
+      },
+      dispatch_calendar: {
+        updated: "Upravené dni odosielania",
       },
       carrier_account: {
         updated: "Upravené prepojenie s dopravcom",

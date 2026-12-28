@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO dispatch_calendars (tenant_id, weekdays, cutoff, closed_days)\n             VALUES ($1, $2, $3, $4)\n             ON CONFLICT (tenant_id) DO UPDATE SET weekdays = EXCLUDED.weekdays,\n                 cutoff = EXCLUDED.cutoff, closed_days = EXCLUDED.closed_days",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Int2Array",
+        "Time",
+        "DateArray"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "9d30a19be6d8bac1d5957c0b04f35a4eda0f424b8ae4ee70232b0ee77dc859b7"
+}

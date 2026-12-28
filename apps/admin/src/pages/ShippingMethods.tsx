@@ -17,6 +17,7 @@ import { A } from "@solidjs/router";
 import { createMutation, useQueryClient } from "@tanstack/solid-query";
 import { createSignal, createUniqueId, For, Index, Show } from "solid-js";
 import { ApiProblem, MarketSettings, TranslationFields } from "../components/CheckoutSettings.tsx";
+import { DispatchCalendar } from "../components/DispatchCalendar.tsx";
 import { PageHeader, QueryState, Th, tableClass, tdClass } from "../components/Page.tsx";
 import { RowButton, RowMenu } from "../components/Row.tsx";
 import { locale, t } from "../i18n/index.ts";
@@ -91,6 +92,7 @@ export default function ShippingMethods() {
           </>
         )}
       </MarketSettings>
+      <DispatchCalendar />
     </>
   );
 }
