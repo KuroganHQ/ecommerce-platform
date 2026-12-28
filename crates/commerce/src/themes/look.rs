@@ -514,16 +514,6 @@ pub(super) async fn live_look(tx: &mut TenantTx) -> Result<Live, Error> {
     live(tx, revision).await
 }
 
-pub(crate) async fn has_own(tx: &mut TenantTx) -> Result<bool, Error> {
-    match live_look(tx).await {
-        Ok(live) => Ok(live.version().is_some()),
-        Err(Error::Conflict {
-            code: "no_look", ..
-        }) => Ok(false),
-        Err(e) => Err(e),
-    }
-}
-
 pub async fn look_editor(tx: &mut TenantTx) -> Result<LookEditor, Error> {
     let live = live_look(tx).await?;
     let contrast = pairs(&live.look, live.preset.as_deref()).collect();
@@ -668,7 +658,7 @@ fn check(live: &Live, input: &Value) -> Result<Value, Error> {
     }
 }
 
-async fn lock_active(tx: &mut TenantTx) -> Result<Option<Uuid>, Error> {
+pub(crate) async fn lock_active(tx: &mut TenantTx) -> Result<Option<Uuid>, Error> {
     let tenant = tx.tenant_id();
     sqlx::query!("SELECT platform.lock_theme_arms($1)", tenant)
         .execute(&mut **tx)

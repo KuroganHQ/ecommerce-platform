@@ -1,16 +1,20 @@
 use std::sync::Arc;
+use std::time::Duration;
 
 use axum::http::StatusCode;
 use commerce::ai::{Ai, Outcome, shop_start};
+use commerce::themes::NewLook;
 use platform::ai::{Client, Fake};
-use platform::db::tenant_tx;
+use platform::db::{TenantTx, tenant_tx};
 use serde_json::{Value, json};
 use sqlx::PgPool;
 use uuid::Uuid;
 
 use crate::common::*;
 use crate::home::Ctx;
-use crate::theme_presets::{as_user, build, json_file, ok, publish, source, stored};
+use crate::theme_presets::{
+    as_user, build, change_look, json_file, ok, publish, source, stored, switch,
+};
 
 const START: &str = "/admin/v1/ai/shop-start";
 const DESCRIPTION: &str = "Prodáváme ručně točenou keramiku pro lidi, kteří mají rádi klid.";
@@ -86,6 +90,32 @@ async fn approve(c: &Ctx, start: &Value, part: Value) -> (StatusCode, Value) {
     as_user(c, "boss", Call::post(&uri, part)).await
 }
 
+/// Approves `part` while `saving` still holds what an editor has just saved.
+async fn approve_during(
+    c: &Ctx,
+    start: &Value,
+    part: Value,
+    mut saving: TenantTx,
+) -> (StatusCode, Value) {
+    let commit = async move {
+        for _ in 0..200 {
+            let waits: bool = sqlx::query_scalar(
+                "SELECT EXISTS (SELECT FROM pg_locks
+                 WHERE NOT granted AND pg_backend_pid() = ANY(pg_blocking_pids(pid)))",
+            )
+            .fetch_one(&mut *saving)
+            .await
+            .unwrap();
+            if waits {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        saving.commit().await.unwrap();
+    };
+    tokio::join!(approve(c, start, part), commit).0
+}
+
 async fn change(c: &Ctx, sql: &'static str) {
     let mut tx = tenant_tx(&c.runtime, c.shop.tenant).await.unwrap();
     let changed = sqlx::query(sql).execute(&mut *tx).await.unwrap();
@@ -131,7 +161,7 @@ async fn a_description_becomes_a_proposal_and_nothing_of_it_is_public(db: PgPool
         start["products"][0]["description_html"],
         "<p>Hrnek pro klidné ráno.</p><ul><li>Točený ručně</li></ul>"
     );
-    assert_eq!(start["claims_removed"], false);
+    assert_eq!(start["numbers_removed"], false);
     assert_eq!(shown(&c).await, before);
     let sql = "SELECT count(*) FROM products WHERE status = 'draft'";
     assert_eq!(count(&c, sql).await, 0);
@@ -144,7 +174,8 @@ async fn an_approved_home_page_is_live_and_the_one_before_can_come_back(db: PgPo
     let before = shown(&c).await["pages/home"].clone();
     let start = proposed(&c).await;
 
-    let (status, body) = approve(&c, &start, json!({ "part": "home" })).await;
+    let (status, body) =
+        approve(&c, &start, json!({ "part": "home", "texts_checked": true })).await;
     assert_eq!(status, StatusCode::OK, "{body}");
     assert_eq!(body["home"]["approved"], true);
     assert_eq!(body["theme"]["approved"], Value::Null);
@@ -152,7 +183,7 @@ async fn an_approved_home_page_is_live_and_the_one_before_can_come_back(db: PgPo
     assert!(live.to_string().contains("Keramika cs"), "{live}");
     assert!(live.to_string().contains("Každý kus je jiný."), "{live}");
 
-    let (status, _) = approve(&c, &start, json!({ "part": "home" })).await;
+    let (status, _) = approve(&c, &start, json!({ "part": "home", "texts_checked": true })).await;
     assert_eq!(status, StatusCode::OK);
     let versions = ok(&c, Call::get("/admin/v1/home/versions")).await;
     let versions = versions["items"].as_array().unwrap().clone();
@@ -168,7 +199,7 @@ async fn an_approved_home_page_is_live_and_the_one_before_can_come_back(db: PgPo
 async fn an_approved_product_is_one_draft_without_price_and_stock(db: PgPool) {
     let c = setup(&db).await;
     let start = proposed(&c).await;
-    let part = json!({ "part": "product", "number": 0 });
+    let part = json!({ "part": "product", "number": 0, "texts_checked": true });
 
     let (status, body) = approve(&c, &start, part.clone()).await;
     assert_eq!(status, StatusCode::OK, "{body}");
@@ -204,7 +235,7 @@ async fn an_approved_product_is_one_draft_without_price_and_stock(db: PgPool) {
 #[sqlx::test(migrations = "../../migrations")]
 async fn a_name_the_shop_already_has_gets_an_address_of_its_own(db: PgPool) {
     let c = setup(&db).await;
-    let part = json!({ "part": "product", "number": 0 });
+    let part = json!({ "part": "product", "number": 0, "texts_checked": true });
     let first = proposed(&c).await;
     approve(&c, &first, part.clone()).await;
     let mut other = input();
@@ -236,7 +267,7 @@ async fn an_approved_theme_is_built_with_its_colours_and_goes_live_when_publishe
         revision.as_str(),
         "a second press builds nothing"
     );
-    let (status, _) = approve(&c, &start, json!({ "part": "home" })).await;
+    let (status, _) = approve(&c, &start, json!({ "part": "home", "texts_checked": true })).await;
     assert_eq!(status, StatusCode::OK);
 
     let files = stored(&c, &revision).await;
@@ -306,10 +337,8 @@ async fn a_shop_with_a_page_and_colours_of_its_own_is_asked_first(db: PgPool) {
     let before = ok(&c, Call::get("/admin/v1/home")).await;
 
     let start = proposed(&c).await;
-    assert_eq!(start["replaces_home"], true);
-    assert_eq!(start["replaces_look"], true);
     for part in [
-        json!({ "part": "home" }),
+        json!({ "part": "home", "texts_checked": true }),
         json!({ "part": "theme", "with_look": true }),
     ] {
         let (status, body) = approve(&c, &start, part).await;
@@ -318,12 +347,110 @@ async fn a_shop_with_a_page_and_colours_of_its_own_is_asked_first(db: PgPool) {
     }
     assert_eq!(ok(&c, Call::get("/admin/v1/home")).await, before);
 
-    let part = json!({ "part": "home", "replace": true });
+    let part = json!({ "part": "home", "replace": true, "texts_checked": true });
     let (status, body) = approve(&c, &start, part).await;
     assert_eq!(status, StatusCode::OK, "{body}");
     let part = json!({ "part": "theme", "with_look": true, "replace": true });
     let (status, body) = approve(&c, &start, part).await;
     assert_eq!(status, StatusCode::OK, "{body}");
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_draft_saved_while_the_home_page_is_being_approved_stays(db: PgPool) {
+    let c = setup(&db).await;
+    let start = proposed(&c).await;
+    let mut saving = tenant_tx(&c.runtime, c.shop.tenant).await.unwrap();
+    let hero = serde_json::from_value(json!({ "title": { "cs": "Moje stránka" } })).unwrap();
+    commerce::home::save_draft(&mut saving, "clerk", hero, None, None, None)
+        .await
+        .unwrap();
+
+    let (status, body) = approve_during(
+        &c,
+        &start,
+        json!({ "part": "home", "texts_checked": true }),
+        saving,
+    )
+    .await;
+
+    assert_eq!(status, StatusCode::CONFLICT, "{body}");
+    assert_eq!(body["code"], "shop_has_content");
+    let home = ok(&c, Call::get("/admin/v1/home")).await;
+    assert_eq!(home["draft"]["hero"]["title"]["cs"], "Moje stránka");
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn colours_published_while_the_theme_is_being_approved_are_asked_about(db: PgPool) {
+    let c = setup(&db).await;
+    let start = proposed(&c).await;
+    let mut look = ok(&c, Call::get("/admin/v1/themes/look")).await;
+    look["tokens"]["colors"]["buy"] = json!("#8a1f1f");
+    let look: NewLook = serde_json::from_value(json!({
+        "revision_id": look["revision_id"], "version": look["version"], "tokens": look["tokens"]
+    }))
+    .unwrap();
+    let mut saving = tenant_tx(&c.runtime, c.shop.tenant).await.unwrap();
+    commerce::themes::publish_look(&mut saving, "clerk", &look)
+        .await
+        .unwrap();
+
+    let part = json!({ "part": "theme", "with_look": true });
+    let (status, body) = approve_during(&c, &start, part, saving).await;
+
+    assert_eq!(status, StatusCode::CONFLICT, "{body}");
+    assert_eq!(body["code"], "shop_has_content");
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn colours_that_came_with_an_earlier_change_of_theme_are_asked_about(db: PgPool) {
+    let mut c = setup(&db).await;
+    let mut said = answer();
+    said["theme"] = json!("plain");
+    c.s.ai = says(&said);
+    change_look(&c, "colors", "buy", "#7a1f1f").await;
+    switch(&c, "quiet", "a1000000000000000000000000000001").await;
+    let start = proposed(&c).await;
+
+    let part = json!({ "part": "theme", "with_look": true });
+    let (status, body) = approve(&c, &start, part).await;
+    assert_eq!(status, StatusCode::CONFLICT, "{body}");
+    assert_eq!(body["code"], "shop_has_content");
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_theme_chosen_in_the_gallery_brings_no_colours_of_the_owner(db: PgPool) {
+    let mut c = setup(&db).await;
+    let mut said = answer();
+    said["theme"] = json!("plain");
+    c.s.ai = says(&said);
+    switch(&c, "quiet", "a1000000000000000000000000000001").await;
+    let start = proposed(&c).await;
+    let part = json!({ "part": "theme", "with_look": true });
+    let (status, body) = approve(&c, &start, part).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn the_same_form_sent_again_after_a_lost_answer_is_paid_once(db: PgPool) {
+    let mut c = setup(&db).await;
+    c.s.ai = says(&json!({ "price": 1 }));
+    let send = async |c: &Ctx, key: &str| {
+        ok(c, Call::post(START, input()).header("idempotency-key", key)).await
+    };
+    let first = send(&c, "one-form").await;
+    write(&c, &first).await;
+    assert_eq!(current(&c).await["status"], "failed");
+
+    let again = send(&c, "one-form").await;
+    assert_eq!(again["id"], first["id"]);
+    let jobs = "SELECT count(*) FROM queue.jobs WHERE kind = 'ai.shop_start'";
+    let jobs = async || sqlx::query_scalar::<_, i64>(jobs).fetch_one(&db).await;
+    assert_eq!(jobs().await.unwrap(), 1);
+    assert_eq!(calls(&c).await, 1);
+
+    let deliberate = send(&c, "another-try").await;
+    assert_ne!(deliberate["id"], first["id"]);
+    assert_eq!(jobs().await.unwrap(), 2);
 }
 
 #[sqlx::test(migrations = "../../migrations")]
@@ -348,7 +475,8 @@ async fn a_repeated_request_is_answered_by_the_same_proposal_and_paid_once(db: P
     other["description"] = json!("Prodáváme dřevěné hračky pro malé děti.");
     let other = ok(&c, Call::post(START, other)).await;
     assert_ne!(other["id"], first["id"]);
-    let (status, body) = approve(&c, &first, json!({ "part": "home" })).await;
+    let (status, body) =
+        approve(&c, &first, json!({ "part": "home", "texts_checked": true })).await;
     assert_eq!(status, StatusCode::CONFLICT, "{body}");
     assert_eq!(body["code"], "proposal_not_ready");
 }
@@ -367,29 +495,58 @@ async fn a_proposal_whose_job_was_lost_does_not_block_the_next_one(db: PgPool) {
 }
 
 #[sqlx::test(migrations = "../../migrations")]
-async fn claims_the_owner_did_not_make_are_taken_out(db: PgPool) {
+async fn an_unknown_number_goes_and_what_customers_rely_on_is_marked(db: PgPool) {
     let mut said = answer();
-    said["home"][0]["subtitle"] = json!("Hrnky pro každý den. Doprava zdarma nad 500 Kč.");
-    said["home"][0]["sections"][0]["paragraphs"] = json!([
-        "Každý kus je jiný. Vše je skladem.",
-        "Zákazníci nás milují."
-    ]);
-    said["products"][0]["points"] = json!(["Záruka 5 let", "Točený ručně", "Bio glazura"]);
+    said["home"][0]["subtitle"] = json!("Hrnky pro každý den. Sleva 20 %.");
+    said["home"][0]["sections"][0]["paragraphs"] =
+        json!(["Každý hrnek stojí tři sta korun. Ozdoby s hvězdami. Free shipping worldwide."]);
+    said["products"][0]["points"] = json!(["Záruka 5 let", "Bio glazura"]);
     let start = proposed_from(&db, &said).await;
 
-    assert_eq!(start["claims_removed"], true);
+    assert_eq!(start["numbers_removed"], true);
+    let home = &start["home"];
+    assert_eq!(home["hero"]["subtitle"]["cs"], "Hrnky pro každý den.");
     assert_eq!(
-        start["home"]["hero"]["subtitle"]["cs"],
-        "Hrnky pro každý den."
+        home["sections"][0]["text"]["cs"],
+        "Každý hrnek stojí tři sta korun. Ozdoby s hvězdami. Free shipping worldwide."
     );
     assert_eq!(
-        start["home"]["sections"][0]["text"]["cs"],
-        "Každý kus je jiný."
+        home["to_check"],
+        json!([
+            { "language": "cs", "text": "Každý hrnek stojí tři sta korun." },
+            { "language": "cs", "text": "Free shipping worldwide." }
+        ])
     );
     let first = &start["products"][0];
     let html = first["description_html"].as_str().unwrap();
     assert!(!html.contains("Záruka"), "{html}");
-    assert_eq!(first["own_claims"], json!(["Bio glazura"]));
+    assert_eq!(first["language"], "cs");
+    assert_eq!(
+        first["to_check"],
+        json!([{ "language": "cs", "text": "Bio glazura" }])
+    );
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_part_with_texts_needs_the_owner_to_have_checked_them(db: PgPool) {
+    let mut c = setup(&db).await;
+    let mut said = answer();
+    said["products"] = json!([product(1)]);
+    c.s.ai = says(&said);
+    let start = proposed(&c).await;
+    assert_eq!(start["products"][1]["description_html"], "", "{start}");
+    for part in [
+        json!({ "part": "home", "replace": true }),
+        json!({ "part": "product", "number": 0 }),
+    ] {
+        let (status, body) = approve(&c, &start, part).await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{body}");
+        assert_eq!(body["code"], "texts_not_checked");
+    }
+    assert_eq!(current(&c).await, start);
+    let without_a_text = json!({ "part": "product", "number": 1 });
+    let (status, body) = approve(&c, &start, without_a_text).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
 }
 
 #[sqlx::test(migrations = "../../migrations")]
@@ -441,7 +598,8 @@ async fn a_shop_without_a_choice_of_themes_gets_the_other_parts(db: PgPool) {
     let start = proposed(&c).await;
     assert_eq!(start["status"], "ready", "{start}");
     assert_eq!(start["theme"], Value::Null);
-    let (status, body) = approve(&c, &start, json!({ "part": "home" })).await;
+    let (status, body) =
+        approve(&c, &start, json!({ "part": "home", "texts_checked": true })).await;
     assert_eq!(status, StatusCode::OK, "{body}");
 }
 
@@ -488,7 +646,7 @@ async fn staff_and_other_shops_can_neither_read_nor_approve_it(db: PgPool) {
     let c = setup(&db).await;
     let start = proposed(&c).await;
     let approve = format!("{START}/{}/approve", id(&start));
-    let home = json!({ "part": "home" });
+    let home = json!({ "part": "home", "texts_checked": true });
     for call in [
         Call::get(START),
         Call::post(START, input()),
@@ -542,7 +700,7 @@ async fn the_demo_ai_proposes_every_part(db: PgPool) {
     assert_eq!(start["status"], "ready", "{start}");
     assert!(start["theme"].is_object());
     assert_eq!(start["home"]["sections"].as_array().unwrap().len(), 2);
-    assert_eq!(start["claims_removed"], false, "{start}");
+    assert_eq!(start["numbers_removed"], false, "{start}");
     for product in start["products"].as_array().unwrap() {
         assert_ne!(product["description_html"], "", "{product}");
     }

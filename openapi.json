@@ -1491,7 +1491,7 @@
         "tags": [
           "ai"
         ],
-        "summary": "Has a theme with colours and fonts, a home page and drafts of the named products proposed (a\njob): poll `GET /ai/shop-start` until it is `ready` or `failed`. A repeated request returns the\nproposal that is there and costs nothing; another description replaces it.",
+        "summary": "Has a theme with colours and fonts, a home page and drafts of the named products proposed (a\njob): poll `GET /ai/shop-start` until it is `ready` or `failed`. A repeated request returns the\nproposal that is there and costs nothing; another description replaces it. Honors\n`Idempotency-Key`: without it, the same request after a failed proposal is a new one.",
         "operationId": "create_shop_start",
         "parameters": [
           {
@@ -1502,6 +1502,18 @@
             "schema": {
               "type": "string",
               "format": "uuid"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "1-255 visible ASCII characters; kept for 24 hours.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
             }
           }
         ],
@@ -1543,6 +1555,16 @@
               }
             }
           },
+          "409": {
+            "description": "idempotency_conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
           "422": {
             "description": "invalid_body, invalid_shop_start",
             "content": {
@@ -1575,7 +1597,7 @@
         "tags": [
           "ai"
         ],
-        "summary": "Takes one part of the proposal into the shop; the others can wait. Repeating it changes\nnothing. `409 shop_has_content` asks for `replace` where the shop has something of its own.",
+        "summary": "Takes one part of the proposal into the shop; the others can wait. Repeating it changes\nnothing. `409 shop_has_content` asks for `replace` where the shop has something of its own;\n`422 texts_not_checked` asks the owner to confirm having checked the texts of the part.",
         "operationId": "approve_shop_start",
         "parameters": [
           {
@@ -36492,7 +36514,8 @@
           "preview_token",
           "home_token",
           "home_texts",
-          "pages"
+          "pages",
+          "nothing_for_sale"
         ],
         "properties": {
           "artifact_id": {
@@ -36508,6 +36531,10 @@
           "home_token": {
             "type": "string",
             "description": "Shows a home page with every section at its limits, which is measured in place of the\nshop's own."
+          },
+          "nothing_for_sale": {
+            "type": "boolean",
+            "description": "Without an active product there is no purchase to try."
           },
           "pages": {
             "type": "array",
@@ -53006,6 +53033,22 @@
         },
         "additionalProperties": false
       },
+      "SentenceToCheck": {
+        "type": "object",
+        "description": "A sentence of a kind customers rely on. Nobody has decided whether it is true.",
+        "required": [
+          "language",
+          "text"
+        ],
+        "properties": {
+          "language": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          }
+        }
+      },
       "Seo": {
         "type": "object",
         "required": [
@@ -53637,16 +53680,10 @@
           "status",
           "input",
           "products",
-          "claims_removed",
-          "replaces_look",
-          "replaces_home",
+          "numbers_removed",
           "created_at"
         ],
         "properties": {
-          "claims_removed": {
-            "type": "boolean",
-            "description": "Sentences that promised something the owner did not write were taken out."
-          },
           "created_at": {
             "type": "string",
             "format": "date-time"
@@ -53676,20 +53713,16 @@
           "input": {
             "$ref": "#/components/schemas/NewShopStart"
           },
+          "numbers_removed": {
+            "type": "boolean",
+            "description": "Sentences with a number the owner did not write were taken out."
+          },
           "products": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/StartProduct"
             },
             "description": "In the order of the names."
-          },
-          "replaces_home": {
-            "type": "boolean",
-            "description": "The shop has a home page or a draft of its own, which the approved one would take over."
-          },
-          "replaces_look": {
-            "type": "boolean",
-            "description": "The shop has colours and fonts of its own, which the approved ones would take over."
           },
           "status": {
             "$ref": "#/components/schemas/ProposalStatus",
@@ -53750,6 +53783,10 @@
               "replace": {
                 "type": "boolean",
                 "description": "Take over the home page the shop has, with its draft."
+              },
+              "texts_checked": {
+                "type": "boolean",
+                "description": "The owner has checked the texts and answers for them."
               }
             }
           },
@@ -53770,6 +53807,10 @@
                 "enum": [
                   "product"
                 ]
+              },
+              "texts_checked": {
+                "type": "boolean",
+                "description": "The owner has checked the texts and answers for them; not needed without a text."
               }
             }
           }
@@ -54186,7 +54227,7 @@
         "required": [
           "hero",
           "sections",
-          "own_claims",
+          "to_check",
           "approved"
         ],
         "properties": {
@@ -54197,19 +54238,19 @@
             "$ref": "#/components/schemas/HomeHero",
             "description": "A text that is left out is the built-in one."
           },
-          "own_claims": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            },
-            "description": "Sentences that repeat something of the description a customer could rely on."
-          },
           "sections": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/HomeSection"
             },
             "description": "The sections the page gets besides the standard ones."
+          },
+          "to_check": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SentenceToCheck"
+            },
+            "description": "Sentences about something customers rely on, to be read with extra care."
           }
         }
       },
@@ -54217,24 +54258,22 @@
         "type": "object",
         "required": [
           "name",
+          "language",
           "short_description",
           "description_html",
-          "own_claims"
+          "to_check"
         ],
         "properties": {
           "description_html": {
             "type": "string"
           },
+          "language": {
+            "type": "string",
+            "description": "Of the texts."
+          },
           "name": {
             "type": "string",
             "description": "As the owner wrote it."
-          },
-          "own_claims": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            },
-            "description": "Sentences that repeat something of the description a customer could rely on."
           },
           "product_id": {
             "type": [
@@ -54246,6 +54285,13 @@
           },
           "short_description": {
             "type": "string"
+          },
+          "to_check": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SentenceToCheck"
+            },
+            "description": "Sentences about something customers rely on, to be read with extra care."
           }
         }
       },

@@ -378,7 +378,8 @@ export interface paths {
         /**
          * Has a theme with colours and fonts, a home page and drafts of the named products proposed (a
          *     job): poll `GET /ai/shop-start` until it is `ready` or `failed`. A repeated request returns the
-         *     proposal that is there and costs nothing; another description replaces it.
+         *     proposal that is there and costs nothing; another description replaces it. Honors
+         *     `Idempotency-Key`: without it, the same request after a failed proposal is a new one.
          */
         post: operations["create_shop_start"];
         delete?: never;
@@ -398,7 +399,8 @@ export interface paths {
         put?: never;
         /**
          * Takes one part of the proposal into the shop; the others can wait. Repeating it changes
-         *     nothing. `409 shop_has_content` asks for `replace` where the shop has something of its own.
+         *     nothing. `409 shop_has_content` asks for `replace` where the shop has something of its own;
+         *     `422 texts_not_checked` asks the owner to confirm having checked the texts of the part.
          */
         post: operations["approve_shop_start"];
         delete?: never;
@@ -8324,6 +8326,8 @@ export interface components {
              *     shop's own.
              */
             home_token: string;
+            /** @description Without an active product there is no purchase to try. */
+            nothing_for_sale: boolean;
             /** @description Pages the budgets are measured on: home, a category, a product. */
             pages: string[];
             /** @description `preview-<n>--<shop>`: the checks reach it over TLS through the public proxy. */
@@ -13687,6 +13691,11 @@ export interface components {
             price?: components["schemas"]["PriceFilter"] | null;
             statuses?: components["schemas"]["ProductStatus"][];
         };
+        /** @description A sentence of a kind customers rely on. Nobody has decided whether it is true. */
+        SentenceToCheck: {
+            language: string;
+            text: string;
+        };
         Seo: {
             alternates: components["schemas"]["Alternate"][];
             canonical: string;
@@ -13889,8 +13898,6 @@ export interface components {
             withdrawal_url: string;
         };
         ShopStart: {
-            /** @description Sentences that promised something the owner did not write were taken out. */
-            claims_removed: boolean;
             /** Format: date-time */
             created_at: string;
             /** @description `ai_quota_exceeded`, `ai_unavailable`, `ai_refused` or `ai_invalid_output`. */
@@ -13899,12 +13906,10 @@ export interface components {
             /** Format: uuid */
             id: string;
             input: components["schemas"]["NewShopStart"];
+            /** @description Sentences with a number the owner did not write were taken out. */
+            numbers_removed: boolean;
             /** @description In the order of the names. */
             products: components["schemas"]["StartProduct"][];
-            /** @description The shop has a home page or a draft of its own, which the approved one would take over. */
-            replaces_home: boolean;
-            /** @description The shop has colours and fonts of its own, which the approved ones would take over. */
-            replaces_look: boolean;
             /** @description `pending`, `ready` or `failed`. */
             status: components["schemas"]["ProposalStatus"];
             theme?: components["schemas"]["StartTheme"] | null;
@@ -13921,10 +13926,14 @@ export interface components {
             part: "home";
             /** @description Take over the home page the shop has, with its draft. */
             replace?: boolean;
+            /** @description The owner has checked the texts and answers for them. */
+            texts_checked?: boolean;
         } | {
             number: number;
             /** @enum {string} */
             part: "product";
+            /** @description The owner has checked the texts and answers for them; not needed without a text. */
+            texts_checked?: boolean;
         };
         /** @description What the shop shows at one moment. */
         ShopVersion: {
@@ -14075,23 +14084,25 @@ export interface components {
             approved: boolean;
             /** @description A text that is left out is the built-in one. */
             hero: components["schemas"]["HomeHero"];
-            /** @description Sentences that repeat something of the description a customer could rely on. */
-            own_claims: string[];
             /** @description The sections the page gets besides the standard ones. */
             sections: components["schemas"]["HomeSection"][];
+            /** @description Sentences about something customers rely on, to be read with extra care. */
+            to_check: components["schemas"]["SentenceToCheck"][];
         };
         StartProduct: {
             description_html: string;
+            /** @description Of the texts. */
+            language: string;
             /** @description As the owner wrote it. */
             name: string;
-            /** @description Sentences that repeat something of the description a customer could rely on. */
-            own_claims: string[];
             /**
              * Format: uuid
              * @description The draft made from it.
              */
             product_id?: string | null;
             short_description: string;
+            /** @description Sentences about something customers rely on, to be read with extra care. */
+            to_check: components["schemas"]["SentenceToCheck"][];
         };
         /** @description A theme of the gallery with colours and fonts. */
         StartTheme: {
@@ -15980,6 +15991,8 @@ export interface operations {
             header: {
                 /** @description The tenant to act in; the caller must be a member. */
                 "X-Tenant-Id": string;
+                /** @description 1-255 visible ASCII characters; kept for 24 hours. */
+                "Idempotency-Key"?: string | null;
             };
             path?: never;
             cookie?: never;
@@ -16007,6 +16020,15 @@ export interface operations {
                 };
             };
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description idempotency_conflict */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

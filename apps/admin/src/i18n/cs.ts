@@ -3066,7 +3066,7 @@ export const cs: Dictionary = {
     productsHint: "Nepovinné. Napište názvy až tří věcí, které opravdu prodáváte.",
     product: "Produkt {{number}}",
     nothingMadeUp:
-      "Ceny, sklad, dobu doručení, recenze ani certifikáty AI nepíše. Doplníte je sami.",
+      "AI má zakázáno vymýšlet si ceny, sklad, dobu doručení, recenze i certifikáty, přesto se může splést. Texty proto před použitím zkontrolujete.",
     ask: "Připravit návrh",
     backToProposal: "Zpět k návrhu",
     writing: "Připravujeme návrh. Stránku můžete opustit, návrh tu na vás počká.",
@@ -3075,10 +3075,15 @@ export const cs: Dictionary = {
     onlyApproved: "V obchodě bude jen to, co schválíte",
     approveParts:
       "Schvalujte po částech a v jakém pořadí chcete. Všechno pak můžete upravit i vrátit.",
-    claimsRemoved: "Věty, které slibovaly něco, co jste nenapsali, jsme vynechali.",
+    writtenByAi:
+      "Texty napsala AI. Za to, co obchod zákazníkům říká, odpovídáte vy, proto si je před schválením přečtěte a ověřte.",
+    numbersRemoved: "Věty s číslem, které jste nenapsali, jsme vynechali.",
     changeRequest: "Změnit zadání",
     notApproved: "Tuto část se nepodařilo použít",
-    checkClaims: "Zkontrolujte, že to platí. Zákazníci se na to budou spoléhat:",
+    toCheck: "Tyto věty ověřte zvlášť pečlivě. Zákazníci se na ně budou spoléhat:",
+    homeChecked: "Texty úvodní stránky mám zkontrolované ve všech jazycích a jsou pravdivé",
+    productChecked: "Texty produktu {{name}} mám zkontrolované a jsou pravdivé",
+    textsUnchecked: "Nejdřív texty zkontrolujte a potvrďte to zaškrtnutím.",
     theme: "Vzhled: {{name}}",
     themeOwnLook: "S barvami a písmy, které k tomuto tématu patří.",
     look: "Navržené barvy a písma",

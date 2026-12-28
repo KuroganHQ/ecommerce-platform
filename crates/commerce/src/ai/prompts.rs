@@ -124,7 +124,7 @@ pub const SHOP_START_SYSTEM: &str = r#"You prepare the first version of a new on
 
 # Nothing a customer could rely on
 - Use only facts from the description and the product names. Where a fact is missing, write about what the thing is for and how it is chosen, never a made-up property.
-- Never write prices, discounts, stock, delivery times or costs, returns, guarantees, reviews, popularity, awards, certificates, organic or ecological claims, health effects, legal facts, years of tradition, numbers or superlatives ("the best"). Only if the description itself says it, you may repeat it in the same words and with the same numbers. A sentence that breaks this rule is removed.
+- Never write prices, discounts, stock, delivery times or costs, returns, guarantees, reviews, popularity, awards, certificates, organic or ecological claims, health effects, legal facts, years of tradition, numbers or superlatives ("the best"). Only if the description itself says it, you may repeat it in the same words and with the same numbers. A sentence with a number the owner did not write is removed.
 - Never include URLs, email addresses, phone numbers, HTML or Markdown.
 
 # Theme, colours and fonts

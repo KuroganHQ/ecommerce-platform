@@ -6,6 +6,7 @@ import {
   Card,
   Checkbox,
   ConfirmDialog,
+  errorClass,
   FieldGroup,
   Icon,
   linkClass,
@@ -25,7 +26,7 @@ import { PreviewFrame, previewLinkQuery } from "../components/theme/Preview.tsx"
 import { PublishDialog } from "../components/theme/PublishDialog.tsx";
 import { contentLocales, errorMessage, languageName, t } from "../i18n/index.ts";
 import { type ShopStart as Start, useAiUsage, useShopStart } from "../lib/ai.ts";
-import { ApiError, api, type Schemas, tenantHeader, unwrap } from "../lib/api.ts";
+import { ApiError, api, type Schemas, submission, tenantHeader, unwrap } from "../lib/api.ts";
 import { tenantKey } from "../lib/me.ts";
 import { useThemePresets, useThemeVersions } from "../lib/queries.ts";
 import { fontName, PENDING } from "../lib/themes.ts";
@@ -102,20 +103,21 @@ function Request(props: {
   );
   const [checked, setChecked] = createSignal(false);
   const tooShort = () => description().trim().length < 10;
+  const form = submission();
   const ask = createMutation(() => ({
-    mutationFn: () =>
-      unwrap(
-        api.POST("/admin/v1/ai/shop-start", {
-          params: { header: tenantHeader() },
-          body: {
-            description: description().trim(),
-            products: names()
-              .map((name) => name.trim())
-              .filter(Boolean),
-          },
-        }),
-      ),
+    mutationFn: () => {
+      const body = {
+        description: description().trim(),
+        products: names()
+          .map((name) => name.trim())
+          .filter(Boolean),
+      };
+      return unwrap(
+        api.POST("/admin/v1/ai/shop-start", { params: { header: form.header(body) }, body }),
+      );
+    },
     onSuccess: (proposal: Start) => {
+      form.done();
       qc.setQueryData(tenantKey("shop-start"), { proposal });
       props.onAsked();
     },
@@ -250,8 +252,8 @@ function Proposal(props: { start: Start; onChange: () => void }) {
         title={t("shopStart.onlyApproved")}
         actions={<Button onClick={props.onChange}>{t("shopStart.changeRequest")}</Button>}
       >
-        {t("shopStart.approveParts")}
-        <Show when={props.start.claims_removed}> {t("shopStart.claimsRemoved")}</Show>{" "}
+        {t("shopStart.approveParts")} {t("shopStart.writtenByAi")}
+        <Show when={props.start.numbers_removed}> {t("shopStart.numbersRemoved")}</Show>{" "}
         <Badge tone="info">{t(usage.data?.provider === "fake" ? "ai.demo" : "ai.aiLabel")}</Badge>
       </Alert>
       <Show when={props.start.theme}>
@@ -283,9 +285,9 @@ function useApprove(start: () => Start, heading: string, changed: string[]) {
           body: part,
         }),
       ),
-    onSuccess: (proposal: Start) => {
+    onSuccess: async () => {
+      await qc.invalidateQueries({ queryKey: tenantKey("shop-start") });
       setQuestion(undefined);
-      qc.setQueryData(tenantKey("shop-start"), { proposal });
       for (const key of changed) void qc.invalidateQueries({ queryKey: tenantKey(key) });
       requestAnimationFrame(() => showSection(heading));
     },
@@ -350,15 +352,59 @@ function Done(props: { children: JSX.Element; link?: JSX.Element }) {
   );
 }
 
-function OwnClaims(props: { claims: string[] }) {
+function ApproveTexts(props: {
+  start: Start;
+  toCheck: HomePage["to_check"];
+  confirmation: string;
+  hasTexts: boolean;
+  next: boolean;
+  pending: boolean;
+  label: string;
+  name?: string;
+  onApprove: (textsChecked: boolean) => void;
+}) {
+  const [confirmed, setConfirmed] = createSignal<string>();
+  const [refused, setRefused] = createSignal(false);
+  const checked = () => confirmed() === props.start.id;
+  let box: HTMLDivElement | undefined;
   return (
-    <Show when={props.claims.length > 0}>
-      <Alert tone="warning" title={t("shopStart.checkClaims")}>
-        <ul class="list-disc pl-5">
-          <For each={props.claims}>{(claim) => <li>{claim}</li>}</For>
-        </ul>
-      </Alert>
-    </Show>
+    <>
+      <Show when={props.toCheck.length > 0}>
+        <Alert tone="warning" title={t("shopStart.toCheck")}>
+          <ul class="list-disc pl-5">
+            <For each={props.toCheck}>{(s) => <li lang={s.language}>{s.text}</li>}</For>
+          </ul>
+        </Alert>
+      </Show>
+      <Show when={props.hasTexts}>
+        <div ref={box}>
+          <Checkbox
+            label={props.confirmation}
+            checked={checked()}
+            onChange={(on) => setConfirmed(on ? props.start.id : undefined)}
+          />
+          <Show when={refused() && !checked()}>
+            <p role="alert" class={errorClass}>
+              {t("shopStart.textsUnchecked")}
+            </p>
+          </Show>
+        </div>
+      </Show>
+      <Button
+        variant={props.next ? "confirm" : "default"}
+        class="self-start max-sm:w-full"
+        aria-label={props.name}
+        loading={props.pending}
+        onClick={() => {
+          if (props.hasTexts && !checked()) {
+            setRefused(true);
+            box?.querySelector("input")?.focus();
+          } else props.onApprove(checked());
+        }}
+      >
+        {props.label}
+      </Button>
+    </>
   );
 }
 
@@ -380,10 +426,7 @@ function ThemeCard(props: { start: Start; theme: Theme; next: boolean }) {
     with_look: hasLook() && withLook(),
     replace: false,
   });
-  const press = () => {
-    if (props.start.replaces_look && hasLook() && withLook()) approval.setQuestion(part());
-    else approval.approve.mutate(part());
-  };
+  const press = () => approval.approve.mutate(part());
   const revision = () => props.theme.approved?.revision_id ?? undefined;
   const version = () => versions.data?.items.find((r) => r.id === revision());
   const failed = () => version()?.status === "failed";
@@ -544,7 +587,7 @@ function ThemeCard(props: { start: Start; theme: Theme; next: boolean }) {
         live={live()}
         refused={refused()}
         onRefused={setRefused}
-        onAgain={() => approval.approve.mutate({ ...part(), replace: true } as Part)}
+        onAgain={press}
         onClose={() => setPublishing(false)}
         onPublished={() => requestAnimationFrame(() => showSection("start-theme"))}
         onFailed={(e) => setPublishError(errorMessage(e))}
@@ -577,10 +620,6 @@ function HomeCard(props: { start: Start; home: HomePage; next: boolean }) {
     "home-versions",
     "home-preview",
   ]);
-  const press = () => {
-    if (props.start.replaces_home) approval.setQuestion({ part: "home", replace: false });
-    else approval.approve.mutate({ part: "home", replace: false });
-  };
   return (
     <Card labelledBy="start-home" title={t("shopStart.home")}>
       <div class={cardClass}>
@@ -634,16 +673,19 @@ function HomeCard(props: { start: Start; home: HomePage; next: boolean }) {
           when={props.home.approved}
           fallback={
             <>
-              <OwnClaims claims={props.home.own_claims} />
               <p class="max-w-prose text-sm text-muted-foreground">{t("shopStart.homeHint")}</p>
-              <Button
-                variant={props.next ? "confirm" : "default"}
-                class="self-start max-sm:w-full"
-                loading={approval.approve.isPending}
-                onClick={press}
-              >
-                {t("shopStart.publishHome")}
-              </Button>
+              <ApproveTexts
+                start={props.start}
+                toCheck={props.home.to_check}
+                confirmation={t("shopStart.homeChecked")}
+                hasTexts
+                next={props.next}
+                pending={approval.approve.isPending}
+                label={t("shopStart.publishHome")}
+                onApprove={(texts_checked) =>
+                  approval.approve.mutate({ part: "home", replace: false, texts_checked })
+                }
+              />
             </>
           }
         >
@@ -671,34 +713,35 @@ function HomeCard(props: { start: Start; home: HomePage; next: boolean }) {
 function ProductCard(props: { start: Start; product: Product; number: number; next: boolean }) {
   const heading = `start-product-${props.number}`;
   const approval = useApprove(() => props.start, heading, ["products", "todo"]);
+  const hasTexts = () => Boolean(props.product.short_description || props.product.description_html);
   return (
     <Card labelledBy={heading} title={t("shopStart.draftOf", { name: props.product.name })}>
       <div class={cardClass}>
         <div class="flex flex-col gap-3 rounded-md border border-border bg-subtle p-4 text-sm [&_li]:ml-4 [&_li]:list-disc [&_p]:mb-1">
-          <Show
-            when={props.product.short_description || props.product.description_html}
-            fallback={<p>{t("shopStart.noText")}</p>}
-          >
-            <p class="font-semibold">{props.product.short_description}</p>
-            <div innerHTML={sanitizeHtml(props.product.description_html)} />
+          <Show when={hasTexts()} fallback={<p>{t("shopStart.noText")}</p>}>
+            <div lang={props.product.language}>
+              <p class="font-semibold">{props.product.short_description}</p>
+              <div innerHTML={sanitizeHtml(props.product.description_html)} />
+            </div>
           </Show>
         </div>
         <Problem of={approval} />
         <Show
           when={props.product.product_id}
           fallback={
-            <>
-              <OwnClaims claims={props.product.own_claims} />
-              <Button
-                variant={props.next ? "confirm" : "default"}
-                class="self-start max-sm:w-full"
-                aria-label={t("shopStart.createDraftOf", { name: props.product.name })}
-                loading={approval.approve.isPending}
-                onClick={() => approval.approve.mutate({ part: "product", number: props.number })}
-              >
-                {t("shopStart.createDraft")}
-              </Button>
-            </>
+            <ApproveTexts
+              start={props.start}
+              toCheck={props.product.to_check}
+              confirmation={t("shopStart.productChecked", { name: props.product.name })}
+              hasTexts={hasTexts()}
+              next={props.next}
+              pending={approval.approve.isPending}
+              label={t("shopStart.createDraft")}
+              name={t("shopStart.createDraftOf", { name: props.product.name })}
+              onApprove={(texts_checked) =>
+                approval.approve.mutate({ part: "product", number: props.number, texts_checked })
+              }
+            />
           }
         >
           {(id) => (

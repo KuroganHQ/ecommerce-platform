@@ -2,56 +2,52 @@ use std::collections::BTreeSet;
 use std::sync::LazyLock;
 
 use regex::Regex;
+use serde::{Deserialize, Serialize};
+use utoipa::ToSchema;
 
-const STEMS: &[&str] = &[
-    r"[€$£]|\b(?:kč|czk|eur|usd|gbp|pln|zł|huf|ft)\b",
-    r"\bslev|\bzľav|\bzlav|\bdiscount|\brabat|\bzniżk|\bkedvezm",
-    r"nejlevn|najlacn|\bcheapest|\blowest price|nejnižší cen|najnižš\w* cen|günstigst|najtań|legolcsóbb",
-    r"\bzdarma|\bzadarmo|\bfree of charge|\bgratis|\bkostenlos|\bdarmow|\bingyen",
-    r"\bsklad(?:em|e|om)\b|\bin stock|\bauf lager|\bna stanie\b|\braktár",
-    r"posledn\w+ kus|\blast pieces|\blimitovan|\blimited",
-    r"\bdoru[čc]|\bdoprav|\bexped|\bzásil|\bzásiel|\bodes[íi]l|\bodešl|\bodos|\brozvo[zn]|\brozváž",
-    r"\bdeliver|\bshipping|\bshipped|\bships\b|\bship\b|\bliefer|\bversand|\bdostaw|\bwysył|\bszállít",
-    r"\brecenz|\bhodnocen|\bhodnoten|\breview|\brating|\brated|\bhvězd|\bhviezd|\bstars?\b|\bbewert|\bopini|\bértékel",
-    r"\bspokojen\w* zákaz|\bspokojn\w* zákaz|\bzákazn\w* (?:nás|nám|mil|chvál|ľúb|odpor)|\bhappy customers|\bcustomers (?:love|say|trust)",
-    r"\bobl[íi]ben|\bobľúben|\bbest-?sell|\bnejprodáv|\bnajpredáv|\bpopular|\bbeliebt",
-    r"\bcertif|\bzertif|\bcertyf|\btanúsítv",
-    r"\biso\b|\bce\b|\batest",
-    r"\boceněn|\bocenen|\baward|\bvyznamen|\bnagrod",
-    r"\bbio\b|\bbio-|\borganic|\bekolog|\beko\b|\beco-?|\budržit|\budržat|\bsustainab|\bnachhalt|\bfair ?-?trade",
-    r"\btestov|\btested|\bdermatol|\bhypoal|\bantibak",
-    r"\bléč|\blieč|\bvyléč|\bvylieč|\buzdrav|\bheal(?:s|ing)?\b|\bcures?\b|\bheil|\bleczn|\bgyógy",
-    r"\bzdrav|\bhealth|\bgesund|\bzdrow|\begészség|\bimunit|\bimmun|\bdetox|\bterap|\btherap",
-    r"\bbolest|\bpain\b|\bstres|\balerg|\ballerg|\bbez lepku|\bbezlep|\bgluten",
-    r"\bzáru[kčc]|\bgarant|\bgaranc|\bguarant|\bwarrant|\bgwaranc",
-    r"\bvrácen|\bvrát|\bvráten|\breturns?\b|\brefund|\brückgab|\bzwrot|\bvisszak",
-    r"\breklam|\bodstoup|\bodstúp|\bspl[áa]tk|\binstal?lment",
-    r"\btradi[cč]|\btradition|\bod roku|\bsince\b|\bfounded|\bzaložen|\bzkušenost|\bskúsenost|\bexperienced",
-    r"\bnejlep|\bnajlep|\bthe best\b|\bno\. ?1|\bč\. ?1|\bjedničk|\bbeste[nrs]?\b|\blegjobb",
+/// A sentence of a kind customers rely on. Nobody has decided whether it is true.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[schema(as = SentenceToCheck)]
+pub struct ToCheck {
+    pub language: String,
+    pub text: String,
+}
+
+const KINDS: [&str; 7] = [
+    r"[€$£]|\b(?:kč|czk|eur|usd|gbp|pln|zł|huf|korun|cen[ayu]|cien|stoj[ií]|prices?|costs?)\b|\bslev|\bzľav|\bdiscount|\brabat|\bzdarma|\bzadarmo|\bfree of charge|\bgratis|\bkostenlos",
+    r"\bsklad(?:em|e|om)\b|\bin stock|\bauf lager|\bdoru[čc]|\bdoprav|\bexped|\bzásil|\bzásiel|\bodešl|\bodo[sš]l|\brozvo[zn]|\bdeliver|\bshipp|\bships?\b|\bliefer|\bversand|\bdostaw|\bwysył|\bszállít",
+    r"\bvrácen|\bvrát|\breturns?\b|\brefund|\brückgab|\bzwrot|\bvisszak|\breklam|\bodstoup|\bodstúp|\bzáru[kčc]|\bgaran|\bguarant|\bwarrant|\bgwaranc",
+    r"\bvyroben\w* v|\bvyráb\w* v|\bpůvod|\bpôvod|\bmade in|\borigin\b|\btradi[cč]|\btradition|\bod roku|\bsince\b|\bfounded|\bzaložen",
+    r"\bcertif|\bzertif|\bcertyf|\btanúsítv|\biso\b|\bce\b|\batest|\boceněn|\bocenen|\baward|\bbio\b|\borganic|\bekolog|\beko\b|\beco-?|\budržit|\budržat|\bsustainab|\bnachhalt|\bfair ?-?trade|\btestov|\btested",
+    r"\bléč|\blieč|\bheal|\bcures?\b|\bzdrav|\bgesund|\bzdrow|\begészség|\bterap|\btherap|\bimunit|\bimmun|\bdermatol|\bhypoal|\balerg|\ballerg|\bbolest|\bpain\b|\bbez lepku|\bbezlep|\bgluten",
+    r"\brecenz|\bhodnocen|\bhodnoten|\breview|\brating|\brated|\bbewert|\bopini|\bértékel|\bzákazn|\bcustomers\b|\bobl[íi]ben|\bobľúben|\bbest-?sell|\bnejprodáv|\bnajpredáv",
 ];
 
-static CLAIMS: LazyLock<Vec<Regex>> = LazyLock::new(|| {
-    STEMS
-        .iter()
-        .map(|stem| Regex::new(&format!("(?i){stem}")).unwrap_or_else(|_| unreachable!()))
-        .collect()
+static TO_CHECK: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(&format!("(?i){}", KINDS.join("|"))).unwrap_or_else(|_| unreachable!())
 });
 
-pub(super) struct OwnWords {
-    claims: BTreeSet<usize>,
-    numbers: BTreeSet<String>,
+pub(super) fn to_check<'a>(
+    texts: impl IntoIterator<Item = (&'a String, &'a String)>,
+) -> Vec<ToCheck> {
+    let mut found = Vec::new();
+    for (language, text) in texts {
+        for sentence in text.lines().flat_map(sentences) {
+            let one = ToCheck {
+                language: language.clone(),
+                text: sentence.to_owned(),
+            };
+            if TO_CHECK.is_match(sentence) && !found.contains(&one) {
+                found.push(one);
+            }
+        }
+    }
+    found
 }
 
-fn claims(text: &str) -> BTreeSet<usize> {
-    let found = CLAIMS.iter().enumerate().filter(|(_, r)| r.is_match(text));
-    found.map(|(kind, _)| kind).collect()
-}
-
-fn numbers(text: &str) -> BTreeSet<String> {
-    text.split(|c: char| !c.is_numeric())
-        .filter(|n| !n.is_empty())
-        .map(str::to_owned)
-        .collect()
+fn numbers(text: &str) -> BTreeSet<&str> {
+    let found = text.split(|c: char| !c.is_numeric());
+    found.filter(|n| !n.is_empty()).collect()
 }
 
 fn sentences(text: &str) -> Vec<&str> {
@@ -70,106 +66,66 @@ fn sentences(text: &str) -> Vec<&str> {
     trimmed.filter(|s| !s.is_empty()).collect()
 }
 
-#[derive(Default)]
-pub(super) struct Checked {
-    pub own: Vec<String>,
-    pub removed: bool,
-}
-
-impl OwnWords {
-    pub(super) fn of<'a>(texts: impl IntoIterator<Item = &'a str>) -> Self {
-        let all = texts.into_iter().collect::<Vec<_>>().join("\n");
-        Self {
-            claims: claims(&all),
-            numbers: numbers(&all),
-        }
-    }
-    pub(super) fn keep(&self, text: &str, checked: &mut Checked) -> String {
-        let mut kept = Vec::new();
-        for sentence in sentences(text) {
-            let (claims, numbers) = (claims(sentence), numbers(sentence));
-            if !claims.is_subset(&self.claims) || !numbers.is_subset(&self.numbers) {
-                checked.removed = true;
-                continue;
-            }
-            if !(claims.is_empty() && numbers.is_empty())
-                && !checked.own.iter().any(|own| own == sentence)
-            {
-                checked.own.push(sentence.to_owned());
-            }
-            kept.push(sentence);
-        }
-        kept.join(" ")
-    }
+/// `text` without the sentences that have a number missing in `own`.
+pub(super) fn with_own_numbers(own: &str, text: &str, removed: &mut bool) -> String {
+    let own = numbers(own);
+    let all = sentences(text);
+    let kept: Vec<&str> = all
+        .iter()
+        .copied()
+        .filter(|sentence| numbers(sentence).is_subset(&own))
+        .collect();
+    *removed |= kept.len() < all.len();
+    kept.join(" ")
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    fn keep(own: &str, text: &str) -> (String, Vec<String>, bool) {
-        let mut checked = Checked::default();
-        let kept = OwnWords::of([own]).keep(text, &mut checked);
-        (kept, checked.own, checked.removed)
-    }
-
     #[test]
-    fn a_claim_the_owner_did_not_make_goes_with_its_sentence() {
-        let own = "Prodávám ručně točenou keramiku.";
-        for claim in [
-            "Hrnek stojí 390 Kč.",
-            "Máme nejnižší ceny.",
-            "Vše je skladem.",
-            "Doručíme do druhého dne.",
-            "Tovar doručujeme na Slovensko.",
-            "Free shipping on everything.",
-            "Zákazníci nás milují.",
-            "Rated five stars.",
-            "Certifikovaná kvalita.",
-            "Glazura je zdravotně nezávadná.",
-            "Je to zdravé.",
-            "Zboží můžete do měsíce vrátit.",
-            "Na všechno je záruka.",
-            "Točíme od roku 1998.",
-            "Je z 80 % recyklovaná.",
-            "Najlepšia keramika.",
-            "Přírodní bio materiál.",
-        ] {
-            let text = format!("Každý kus je jiný. {claim} Vyberte si svůj.");
-            assert_eq!(
-                keep(own, &text),
-                ("Každý kus je jiný. Vyberte si svůj.".into(), vec![], true),
-                "{claim}"
-            );
+    fn a_sentence_with_a_number_the_owner_did_not_write_goes() {
+        let keep = |own: &str, text: &str| {
+            let mut removed = false;
+            (with_own_numbers(own, text, &mut removed), removed)
+        };
+        let own = "Keramika s dopravou zdarma nad 1500 Kč.";
+        assert_eq!(
+            keep(own, "Točíme hrnky. Je z 80 % recyklovaná. Vyberte si."),
+            ("Točíme hrnky. Vyberte si.".into(), true)
+        );
+        assert_eq!(keep(own, "Od roku 1998."), (String::new(), true));
+        for text in ["Doprava zdarma nad 1500 Kč.", "Free shipping worldwide."] {
+            assert_eq!(keep(own, text), (text.into(), false));
         }
     }
 
     #[test]
-    fn a_claim_in_the_owners_words_stays_and_is_named() {
-        let own = "Keramika s dopravou zdarma nad 1500 Kč.";
-        assert_eq!(
-            keep(own, "Točíme hrnky. Doprava zdarma nad 1500 Kč."),
-            (
-                "Točíme hrnky. Doprava zdarma nad 1500 Kč.".into(),
-                vec!["Doprava zdarma nad 1500 Kč.".into()],
-                false
-            )
-        );
-        assert_eq!(
-            keep(own, "Doprava zdarma nad 900 Kč."),
-            (String::new(), vec![], true)
-        );
-    }
-
-    #[test]
-    fn plain_words_stay() {
+    fn a_sentence_customers_rely_on_is_marked_and_a_plain_one_is_not() {
+        let marked = |text: &str| to_check([(&"cs".to_owned(), &text.to_owned())]);
         for text in [
-            "Hrnky a misky pro každý den",
+            "Každý hrnek stojí tři sta korun.",
+            "Free shipping worldwide.",
+            "Vše je skladem.",
+            "Tovar doručujeme na Slovensko.",
+            "Zboží můžete do měsíce vrátit.",
+            "Na všechno je záruka.",
+            "Vyrobeno v Česku.",
+            "Certifikovaná kvalita.",
+            "Glazura je zdravotně nezávadná.",
+            "Zákazníci nás milují.",
+        ] {
+            let all = marked(&format!("Každý kus je jiný. {text} Vyberte si."));
+            let texts: Vec<_> = all.iter().map(|s| s.text.as_str()).collect();
+            assert_eq!(texts, [text]);
+        }
+        for text in [
+            "Ozdoby s hvězdami na stromeček.",
             "Ručne robené šperky zo striebra. Každý kúsok je iný!",
             "Handmade mugs for slow mornings.",
             "Hračky ze dřeva, které vydrží.",
         ] {
-            assert_eq!(keep("Obchod", text), (text.into(), vec![], false));
+            assert_eq!(marked(text), [], "{text}");
         }
     }
 }

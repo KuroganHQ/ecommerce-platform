@@ -140,6 +140,8 @@ pub async fn preset_gallery(tx: &mut TenantTx, storage: &Storage) -> Result<Pres
 
 pub(crate) struct Choices {
     pub current: String,
+    /// The shop chose colours or fonts itself, in the live theme or in one before it.
+    pub own_look: bool,
     all: Vec<Preset>,
 }
 
@@ -150,10 +152,16 @@ pub(crate) async fn choices(
     let Some(live) = active_id(tx).await? else {
         return Ok(None);
     };
-    let presets = Presets::of(&revision_source(tx, storage, live).await?);
-    Ok(presets.map(|p| Choices {
-        current: p.active.preset,
-        all: p.all,
+    let source = revision_source(tx, storage, live).await?;
+    let Some(presets) = Presets::of(&source) else {
+        return Ok(None);
+    };
+    let looks = looks_since_the_switch(tx, live).await?;
+    let own = own_look(&source, &presets, &looks, |tokens| tokens)?;
+    Ok(Some(Choices {
+        own_look: own["colors"].is_object() || own["fonts"].is_object(),
+        current: presets.active.preset,
+        all: presets.all,
     }))
 }
 
@@ -267,6 +275,27 @@ async fn looks_since_the_switch(tx: &mut TenantTx, live: Uuid) -> Result<Vec<Val
     .await?)
 }
 
+fn own_look(
+    source: &Source,
+    shown: &Presets,
+    looks: &[Value],
+    dress: impl Fn(Value) -> Value,
+) -> Result<Value, Error> {
+    let look = source
+        .files
+        .get(TOKENS_FILE)
+        .and_then(|b| archive::parse_tokens(b).ok())
+        .ok_or_else(|| Error::Internal("the live theme has no valid tokens".into()))?;
+    let defaults = shown.get(&shown.active.preset);
+    let defaults = defaults.map(|p| dress(p.tokens.clone()));
+    Ok(own_values(
+        &dress(look),
+        defaults.as_ref(),
+        &shown.active,
+        looks,
+    ))
+}
+
 fn apply(
     source: &mut Source,
     from: &Presets,
@@ -274,11 +303,6 @@ fn apply(
     looks: &[Value],
     chosen: &Value,
 ) -> Result<Vec<String>, Error> {
-    let look = source
-        .files
-        .get(TOKENS_FILE)
-        .and_then(|b| archive::parse_tokens(b).ok())
-        .ok_or_else(|| Error::Internal("the live theme has no valid tokens".into()))?;
     let has_ink = target.tokens["colors"]["panel-ink"].is_string();
     let inked = |tokens: Value| {
         if has_ink {
@@ -287,9 +311,7 @@ fn apply(
             tokens
         }
     };
-    let defaults = from.get(&from.active.preset);
-    let defaults = defaults.map(|p| inked(p.tokens.clone()));
-    let mut overrides = own_values(&inked(look), defaults.as_ref(), &from.active, looks);
+    let mut overrides = own_look(source, from, looks, inked)?;
     for group in look::GROUPS {
         for (key, value) in chosen[group].as_object().into_iter().flatten() {
             overrides[group][key] = value.clone();

@@ -213,7 +213,7 @@ pub(crate) async fn publish(c: &Ctx, revision: &str) {
 }
 
 /// Asks for `key`, builds the version and makes it live; the answer is the version.
-async fn switch(c: &Ctx, key: &str, artifact_id: &str) -> String {
+pub(crate) async fn switch(c: &Ctx, key: &str, artifact_id: &str) -> String {
     let version = ok(c, Call::post(SWITCH, json!({ "preset": key }))).await;
     assert_eq!(version["change"], "preset");
     let id = version["id"].as_str().unwrap().to_owned();
@@ -227,7 +227,7 @@ async fn left_out(c: &Ctx, revision: &str) -> Value {
     ok(c, Call::get(&uri)).await["left_out"].clone()
 }
 
-async fn change_look(c: &Ctx, group: &str, key: &str, value: &str) {
+pub(crate) async fn change_look(c: &Ctx, group: &str, key: &str, value: &str) {
     let mut editor = ok(c, Call::get(LOOK)).await;
     editor["tokens"][group][key] = json!(value);
     let look = json!({ "revision_id": editor["revision_id"], "version": editor["version"], "tokens": editor["tokens"] });

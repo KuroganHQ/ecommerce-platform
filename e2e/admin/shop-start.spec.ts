@@ -31,7 +31,10 @@ const proposal = (more: Json = {}): Json => ({
         image_side: "right",
       },
     ],
-    own_claims: ["Free delivery in Prague."],
+    to_check: [
+      { language: "cs", text: "V Praze doručíme zdarma." },
+      { language: "en", text: "Free delivery in Prague." },
+    ],
     approved: false,
   },
   products: [
@@ -39,13 +42,12 @@ const proposal = (more: Json = {}): Json => ({
       name: "Morning mug",
       short_description: "A mug for coffee.",
       description_html: "<p>A mug for slow mornings.</p>",
-      own_claims: [],
+      language: "cs",
+      to_check: [],
       product_id: null,
     },
   ],
-  claims_removed: true,
-  replaces_look: false,
-  replaces_home: false,
+  numbers_removed: true,
   error: null,
   created_at: "2026-12-28T10:00:00Z",
   ...more,
@@ -65,7 +67,9 @@ const usage = (more: Json = {}): Json => ({
 interface State {
   start: Json | null;
   usage?: Json;
-  approve?: (part: Json) => { status: number; json: Json } | "lost";
+  ask?: () => { status: number; json: Json } | "lost" | undefined;
+  approve?: (part: Json) => { status: number; json: Json } | "lost" | undefined;
+  answered?: (part: Json) => Promise<void>;
 }
 
 const taken = (start: Json, part: Json): Json => {
@@ -89,6 +93,8 @@ async function open(page: Page, state: State, locale = "en") {
         if (path.endsWith("/ai/usage")) return ok(state.usage ?? usage());
         if (path === `GET ${START}`) return ok({ proposal: state.start });
         if (path === `POST ${START}`) {
+          const special = state.ask?.();
+          if (special) return special;
           state.start = { ...proposal(), status: "pending", theme: null, home: null, products: [] };
           return ok(state.start, 202);
         }
@@ -98,7 +104,9 @@ async function open(page: Page, state: State, locale = "en") {
           if (special) return special;
           if (part.part === "theme") shop.versions = [{ ...PRESET, status: "building" }, live];
           state.start = taken(state.start, part);
-          return ok(state.start);
+          const answer = ok(state.start);
+          await state.answered?.(part);
+          return answer;
         }
         if (path.endsWith("/themes/presets"))
           return ok({
@@ -121,6 +129,15 @@ async function open(page: Page, state: State, locale = "en") {
 
 const card = (page: Page, name: string) => page.getByRole("region", { name });
 
+const publishHome = async (page: Page) => {
+  await card(page, "Home page").getByRole("checkbox").check({ force: true });
+  await card(page, "Home page").getByRole("button", { name: "Publish the home page" }).click();
+};
+const ownContent = (part: Json) =>
+  part.replace
+    ? undefined
+    : { status: 409, json: { code: "shop_has_content", status: 409 } as Json };
+
 test("the owner describes the shop and gets a proposal", async ({ page }) => {
   const state: State = { start: null };
   const shop = await open(page, state);
@@ -142,7 +159,8 @@ test("the owner describes the shop and gets a proposal", async ({ page }) => {
   state.start = proposal();
   await expect(card(page, "Home page")).toContainText("Mugs for slow mornings");
   await expect(page.getByRole("status").first()).toHaveText("The proposal is ready.");
-  await expect(page.getByText("We left out sentences that promised something")).toBeVisible();
+  await expect(page.getByText("We left out sentences with a number")).toBeVisible();
+  await expect(page.getByText("AI wrote the texts. You answer for what your shop")).toBeVisible();
   await expectAccessible(page, "proposal of a shop");
 });
 
@@ -154,8 +172,9 @@ test("each part is approved on its own, also while the look is being built", asy
   await expect(page.locator("#start-theme")).toBeFocused();
 
   await expect(card(page, "Home page")).toContainText("Free delivery in Prague.");
-  await card(page, "Home page").getByRole("button", { name: "Publish the home page" }).click();
+  await publishHome(page);
   await expect(card(page, "Home page")).toContainText("The home page is published");
+  await card(page, "Product: Morning mug").getByRole("checkbox").press("Space");
   await page.getByRole("button", { name: "Create a draft: Morning mug" }).click();
   await expect(card(page, "Product: Morning mug").getByRole("link")).toHaveAttribute(
     "href",
@@ -163,8 +182,8 @@ test("each part is approved on its own, also while the look is being built", asy
   );
   expect(shop.sent.map((s) => s.body)).toEqual([
     { part: "theme", with_look: true, replace: false },
-    { part: "home", replace: false },
-    { part: "product", number: 0 },
+    { part: "home", replace: false, texts_checked: true },
+    { part: "product", number: 0, texts_checked: true },
   ]);
 
   shop.versions = [PRESET, live];
@@ -174,37 +193,117 @@ test("each part is approved on its own, also while the look is being built", asy
   await expectAccessible(page, "approved parts");
 });
 
-test("a shop with its own page is asked before it is replaced", async ({ page }) => {
-  const state: State = { start: proposal({ replaces_home: true }) };
-  const shop = await open(page, state);
-  const publish = card(page, "Home page").getByRole("button", { name: "Publish the home page" });
-  await publish.click();
-  const question = page.getByRole("dialog", { name: "Replace your home page?" });
-  await question.getByRole("button", { name: "Cancel" }).click();
+test("texts are used only after the owner confirms having checked them", async ({ page }) => {
+  const shop = await open(page, { start: proposal() });
+  const home = card(page, "Home page");
+  await expect(home.getByRole("listitem").filter({ hasText: "V Praze" })).toHaveAttribute(
+    "lang",
+    "cs",
+  );
+  await expect(
+    page.getByText("A mug for slow mornings.").locator("xpath=ancestor::*[@lang][1]"),
+  ).toHaveAttribute("lang", "cs");
+  const publish = home.getByRole("button", { name: "Publish the home page" });
+  await publish.press("Enter");
+  await expect(home.getByRole("checkbox")).toBeFocused();
+  await expect(home.getByText("Check the texts first")).toBeVisible();
+  await expectAccessible(page, "texts not checked yet");
+  await page.getByRole("button", { name: "Create a draft: Morning mug" }).click();
   expect(shop.sent).toEqual([]);
-  await publish.click();
-  await question.getByRole("button", { name: "Replace the page" }).click();
-  await expect(card(page, "Home page")).toContainText("The home page is published");
-  expect(shop.sent.at(-1)?.body).toEqual({ part: "home", replace: true });
+  await home.getByRole("checkbox").press("Space");
+  await expect(home.getByText("Check the texts first")).toHaveCount(0);
+  await publish.press("Enter");
+  await expect(home).toContainText("The home page is published");
 });
 
-test("content that appeared meanwhile brings the question too", async ({ page }) => {
-  const state: State = { start: proposal() };
-  state.approve = (part) => {
-    if (part.replace) return undefined as never;
-    return { status: 409, json: { code: "shop_has_content", status: 409 } };
-  };
-  await open(page, state);
-  await card(page, "Home page").getByRole("button", { name: "Publish the home page" }).click();
-  await page.getByRole("dialog").getByRole("button", { name: "Replace the page" }).click();
+test("a shop with its own page is asked before it is replaced", async ({ page }) => {
+  const shop = await open(page, { start: proposal(), approve: ownContent });
+  await publishHome(page);
+  const question = page.getByRole("dialog", { name: "Replace your home page?" });
+  await question.getByRole("button", { name: "Cancel" }).click();
+  await expect(card(page, "Home page")).not.toContainText("The home page is published");
+  await publishHome(page);
+  await question.getByRole("button", { name: "Replace the page" }).click();
   await expect(card(page, "Home page")).toContainText("The home page is published");
+  expect(shop.sent.map((s) => s.body)).toEqual([
+    { part: "home", replace: false, texts_checked: true },
+    { part: "home", replace: false, texts_checked: true },
+    { part: "home", replace: true, texts_checked: true },
+  ]);
+});
+
+test("a look prepared again asks about the colours set meanwhile", async ({ page }) => {
+  const start = taken(proposal(), { part: "theme" });
+  const shop = await open(page, { start, approve: ownContent });
+  shop.versions = [{ ...PRESET, parent_id: id("a", 9) }, live];
+  await page.reload();
+  const look = card(page, "Look: Wood");
+  await look.getByRole("button", { name: "Publish the look" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Prepare again" }).click();
+  const question = page.getByRole("dialog", { name: "Replace your colours and fonts?" });
+  await expect(question).toBeVisible();
+  expect(shop.sent.map((s) => s.body)).toEqual([
+    { part: "theme", with_look: true, replace: false },
+  ]);
+  await question.getByRole("button", { name: "Replace" }).click();
+  await expect(question).toHaveCount(0);
+  expect(shop.sent.at(-1)?.body).toEqual({ part: "theme", with_look: true, replace: true });
+});
+
+test("a slower answer does not bring back the button of a finished part", async ({ page }) => {
+  let release = () => {};
+  const slow = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await open(page, {
+    start: proposal(),
+    answered: async (part) => {
+      if (part.part === "home") await slow;
+    },
+  });
+  await publishHome(page);
+  const product = card(page, "Product: Morning mug");
+  await product.getByRole("checkbox").check({ force: true });
+  await product.getByRole("button").click();
+  await expect(product).toContainText("The draft is ready");
+  release();
+  await expect(card(page, "Home page")).toContainText("The home page is published");
+  await expect(card(page, "Home page").getByRole("button", { name: "Publish" })).toHaveCount(0);
+  await expect(product).toContainText("The draft is ready");
+});
+
+test("the same form keeps its key until its answer comes, a new try has a new one", async ({
+  page,
+}) => {
+  const keys: string[] = [];
+  page.on("request", (r) => {
+    if (r.method() === "POST" && r.url().endsWith(START))
+      keys.push(r.headers()["idempotency-key"] ?? "");
+  });
+  const state: State = { start: null, ask: () => "lost" };
+  await open(page, state);
+  const ask = page.getByRole("button", { name: "Prepare a proposal" });
+  await page.getByLabel("What do you sell, and to whom?").fill(DESCRIPTION);
+  await ask.click();
+  await expect(page.getByRole("alert")).toContainText("The proposal could not be prepared");
+  state.ask = undefined;
+  await ask.click();
+  await expect(page.getByText("We are preparing the proposal.")).toBeVisible();
+  state.start = proposal({ status: "failed", error: "ai_invalid_output" });
+  await expect(page.getByRole("alert")).toContainText("The proposal could not be prepared");
+  await ask.click();
+  await expect(page.getByText("We are preparing the proposal.")).toBeVisible();
+  expect(keys).toHaveLength(3);
+  expect(keys[0]).toMatch(/\S/);
+  expect(keys[1]).toBe(keys[0]);
+  expect(keys[2]).not.toBe(keys[0]);
 });
 
 test("a lost answer leaves the part to be approved again", async ({ page }) => {
   const state: State = { start: proposal(), approve: () => "lost" };
   await open(page, state);
   const home = card(page, "Home page");
-  await home.getByRole("button", { name: "Publish the home page" }).click();
+  await publishHome(page);
   await expect(home.getByRole("alert").first()).toContainText("This part could not be used");
   state.approve = undefined;
   await home.getByRole("button", { name: "Publish the home page" }).click();

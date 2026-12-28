@@ -287,18 +287,21 @@ approves the parts one by one. Code: `commerce::ai::shop_start`, routes `/admin/
   the request, `changes` one object with the parts and what became of each. The endpoints of the other
   proposals do not see it.
 - **Asking twice.** Creating locks per shop and returns the proposal that is being written, or the ready one
-  for the same words, without a call. Other words replace it. A proposal still pending after 15 minutes lost
-  its job and counts as failed.
+  for the same words, without a call. Other words replace it. The admin sends one `Idempotency-Key` per
+  submission, so the same form sent again after a lost answer gets that answer even when the proposal failed
+  meanwhile; a new try after a shown failure has a new key and is a new call. A proposal still pending after 15
+  minutes lost its job and counts as failed.
 - **What the model may choose.** A theme of the live theme's gallery, five colours (`identity*`, `buy*`) and
   the fonts the look editor offers. A value the theme lacks, a colour outside sRGB or one that is hard to read
   in the chosen theme is left out (`themes::look::fitting`). Texts go through `safe_text` and the limits of
   the home page editor; the HTML of a product text is built here from plain paragraphs and points.
-- **Nothing a customer could rely on.** The prompt forbids it and `ai/claims.rs` checks every sentence after
-  the call. A sentence with a number the owner did not write, or a word of a kind of claim (price, stock,
-  delivery, reviews, certificates, health, guarantees, tradition, superlatives) the owner did not use, is
-  taken out, and the owner is told. A sentence that repeats such a claim of the owner stays and is listed
-  to be checked. The word list covers cs, sk and en well, de, pl and hu roughly; it prefers to take out one
-  sentence too many.
+- **Nothing a customer could rely on.** The prompt forbids made-up facts, but no program can tell whether a
+  sentence is true, so the owner decides. `ai/claims.rs` takes out only a sentence with a number the owner did
+  not write. A sentence with a word about price, stock, delivery, returns, guarantee, origin, certificates,
+  health or reviews stays and is listed on the proposal to be checked with extra care, whether the owner said it
+  or not; the word list can miss one. The home page and a product with a text are therefore approved only with
+  `texts_checked` (else `422 texts_not_checked`), a checkbox per part, and the page says that AI wrote the texts
+  and the owner answers for them.
 - **Approving.** Each part locks the row and runs once. The home page is published as a new version with the
   standard sections around the texts, so categories and products appear once the shop has them. A product is
   a draft without a price and with AI labels on its texts. The theme with its colours is one version that is
@@ -306,7 +309,10 @@ approves the parts one by one. Code: `commerce::ai::shop_start`, routes `/admin/
   published at once. Theme and colours are one part, because a look published during the build would make
   that build outdated. A failed or outdated build can be asked for again.
 - **A shop with content.** `409 shop_has_content` unless the request says `replace`, which the admin sends only
-  after a question. The page and the look that were live stay in their histories.
+  after a question, also when it prepares an outdated theme again. The check runs under the lock that saving and
+  publishing take, so it sees what an editor saves at that moment. Own colours and fonts are those a change of
+  theme would carry over (`themes::presets::has_own_look`), also from an earlier change. The page and the look
+  that were live stay in their histories; a home page draft does not.
 - **No AI.** Without a provider or allowance the page names the three places where the owner does it by hand.
 
 | Threat | Mitigation |

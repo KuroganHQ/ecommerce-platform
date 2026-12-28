@@ -585,6 +585,8 @@ async fn send_message(
     .await
 }
 
+const CREATE_SHOP_START: &str = "POST /admin/v1/ai/shop-start";
+
 #[derive(Serialize, ToSchema)]
 pub struct CurrentShopStart {
     /// Null before the first one.
@@ -614,18 +616,20 @@ async fn get_shop_start(
 
 /// Has a theme with colours and fonts, a home page and drafts of the named products proposed (a
 /// job): poll `GET /ai/shop-start` until it is `ready` or `failed`. A repeated request returns the
-/// proposal that is there and costs nothing; another description replaces it.
+/// proposal that is there and costs nothing; another description replaces it. Honors
+/// `Idempotency-Key`: without it, the same request after a failed proposal is a new one.
 #[utoipa::path(
     post,
     path = "/admin/v1/ai/shop-start",
     tag = "ai",
     security(("staff_jwt" = [])),
-    params(TenantHeader),
+    params(TenantHeader, IdempotencyHeader),
     request_body = NewShopStart,
     responses(
         (status = 202, body = ShopStart),
         (status = 402, body = platform::Problem, content_type = "application/problem+json"),
         (status = 403, body = platform::Problem, content_type = "application/problem+json"),
+        (status = 409, description = "idempotency_conflict", body = platform::Problem, content_type = "application/problem+json"),
         (status = 422, description = "invalid_body, invalid_shop_start", body = platform::Problem, content_type = "application/problem+json"),
         (status = 503, body = platform::Problem, content_type = "application/problem+json"),
     )
@@ -633,20 +637,26 @@ async fn get_shop_start(
 async fn create_shop_start(
     staff: TenantStaff,
     State(s): State<AppState>,
+    headers: HeaderMap,
     body: Bytes,
 ) -> Result<Response, Error> {
     staff.require(Role::Admin)?;
     let input: NewShopStart = parse_json(&body)?;
-    let actor = &staff.user.user_id;
-    let start = in_tx(&s, staff.tenant_id, async |tx| {
-        shop_start::create(tx, &s.ai, actor, &input).await
-    })
-    .await?;
-    Ok((StatusCode::ACCEPTED, Json(start)).into_response())
+    idempotent(
+        &s,
+        &staff,
+        &headers,
+        CREATE_SHOP_START,
+        &input,
+        StatusCode::ACCEPTED,
+        async |tx| shop_start::create(tx, &s.ai, &staff.user.user_id, &input).await,
+    )
+    .await
 }
 
 /// Takes one part of the proposal into the shop; the others can wait. Repeating it changes
-/// nothing. `409 shop_has_content` asks for `replace` where the shop has something of its own.
+/// nothing. `409 shop_has_content` asks for `replace` where the shop has something of its own;
+/// `422 texts_not_checked` asks the owner to confirm having checked the texts of the part.
 #[utoipa::path(
     post,
     path = "/admin/v1/ai/shop-start/{id}/approve",

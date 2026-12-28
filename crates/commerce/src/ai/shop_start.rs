@@ -11,7 +11,7 @@ use sqlx::PgPool;
 use utoipa::ToSchema;
 use uuid::Uuid;
 
-use super::claims::{Checked, OwnWords};
+use super::claims::{self, ToCheck};
 use super::fields::EntityType;
 use super::marks::{self, NewMark};
 use super::proposals::{ProposalStatus, fail, sanitize_generated};
@@ -105,8 +105,8 @@ pub struct StartHome {
     pub hero: HomeHero,
     /// The sections the page gets besides the standard ones.
     pub sections: Vec<HomeSection>,
-    /// Sentences that repeat something of the description a customer could rely on.
-    pub own_claims: Vec<String>,
+    /// Sentences about something customers rely on, to be read with extra care.
+    pub to_check: Vec<ToCheck>,
     pub approved: bool,
 }
 
@@ -114,12 +114,20 @@ pub struct StartHome {
 pub struct StartProduct {
     /// As the owner wrote it.
     pub name: String,
+    /// Of the texts.
+    pub language: String,
     pub short_description: String,
     pub description_html: String,
-    /// Sentences that repeat something of the description a customer could rely on.
-    pub own_claims: Vec<String>,
+    /// Sentences about something customers rely on, to be read with extra care.
+    pub to_check: Vec<ToCheck>,
     /// The draft made from it.
     pub product_id: Option<Uuid>,
+}
+
+impl StartProduct {
+    fn has_texts(&self) -> bool {
+        !(self.short_description.is_empty() && self.description_html.is_empty())
+    }
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -141,12 +149,8 @@ pub struct ShopStart {
     pub home: Option<StartHome>,
     /// In the order of the names.
     pub products: Vec<StartProduct>,
-    /// Sentences that promised something the owner did not write were taken out.
-    pub claims_removed: bool,
-    /// The shop has colours and fonts of its own, which the approved ones would take over.
-    pub replaces_look: bool,
-    /// The shop has a home page or a draft of its own, which the approved one would take over.
-    pub replaces_home: bool,
+    /// Sentences with a number the owner did not write were taken out.
+    pub numbers_removed: bool,
     /// `ai_quota_exceeded`, `ai_unavailable`, `ai_refused` or `ai_invalid_output`.
     pub error: Option<String>,
     pub created_at: DateTime<Utc>,
@@ -170,9 +174,17 @@ pub enum Part {
         /// Take over the home page the shop has, with its draft.
         #[serde(default)]
         replace: bool,
+        /// The owner has checked the texts and answers for them.
+        #[serde(default)]
+        texts_checked: bool,
     },
     /// Creates a draft of the product at this place of `products`, from 0.
-    Product { number: usize },
+    Product {
+        number: usize,
+        /// The owner has checked the texts and answers for them; not needed without a text.
+        #[serde(default)]
+        texts_checked: bool,
+    },
 }
 
 fn internal(e: serde_json::Error) -> Error {
@@ -184,6 +196,13 @@ fn has_content(what: &str) -> Error {
         code: "shop_has_content",
         detail: format!("the shop has {what} of its own; send replace to take it over"),
     }
+}
+
+fn texts_not_checked() -> Error {
+    invalid(
+        "texts_not_checked",
+        "the owner has to confirm having checked the texts of this part",
+    )
 }
 
 async fn lock(tx: &mut TenantTx) -> Result<(), Error> {
@@ -265,9 +284,7 @@ pub async fn current(tx: &mut TenantTx) -> Result<Option<ShopStart>, Error> {
         theme: parts.theme,
         home: parts.home,
         products: parts.products,
-        claims_removed: r.warnings != json!([]),
-        replaces_look: look::has_own(tx).await?,
-        replaces_home: home::has_own_page(tx).await?,
+        numbers_removed: r.warnings != json!([]),
         error: r.error.or_else(|| r.lost.then(|| "ai_unavailable".into())),
         created_at: r.created_at,
     }))
@@ -305,11 +322,17 @@ pub async fn approve(
             let theme = parts.theme.as_mut().ok_or(Error::NotFound)?;
             approve_theme(tx, storage, actor, theme, with_look, replace).await?
         }
-        Part::Home { replace } => {
+        Part::Home {
+            replace,
+            texts_checked,
+        } => {
             let start = parts.home.as_mut().ok_or(Error::NotFound)?;
             if start.approved {
                 false
+            } else if !texts_checked {
+                return Err(texts_not_checked());
             } else {
+                home::lock(tx).await?;
                 if !replace && home::has_own_page(tx).await? {
                     return Err(has_content("a home page"));
                 }
@@ -318,10 +341,15 @@ pub async fn approve(
                 true
             }
         }
-        Part::Product { number } => {
+        Part::Product {
+            number,
+            texts_checked,
+        } => {
             let product = parts.products.get_mut(number).ok_or(Error::NotFound)?;
             if product.product_id.is_some() {
                 false
+            } else if !texts_checked && product.has_texts() {
+                return Err(texts_not_checked());
             } else {
                 let model = row.model.unwrap_or_default();
                 product.product_id = Some(create_draft(tx, actor, id, &model, product).await?);
@@ -358,6 +386,7 @@ async fn approve_theme(
     with_look: bool,
     replace: bool,
 ) -> Result<bool, Error> {
+    look::lock_active(tx).await?;
     if let Some(approved) = &theme.approved {
         let usable = match approved.revision_id {
             Some(revision) => themes::still_usable(tx, revision).await?,
@@ -372,10 +401,10 @@ async fn approve_theme(
     } else {
         json!({})
     };
-    if own != json!({}) && !replace && look::has_own(tx).await? {
+    let shown = presets::choices(tx, storage).await?;
+    if own != json!({}) && !replace && shown.as_ref().is_some_and(|c| c.own_look) {
         return Err(has_content("colours and fonts"));
     }
-    let shown = presets::choices(tx, storage).await?;
     let revision_id = if shown.is_some_and(|c| c.current == theme.preset) {
         if own != json!({}) {
             look::publish_changed(tx, actor, &own).await?;
@@ -404,7 +433,7 @@ async fn create_draft(
     model: &str,
     start: &StartProduct,
 ) -> Result<Uuid, Error> {
-    let locale = main_language(tx).await?.ok_or_else(no_market)?;
+    let locale = start.language.clone();
     let slug = match slugify(&start.name, 190) {
         slug if slug.is_empty() => "product".to_owned(),
         slug => slug,
@@ -619,8 +648,11 @@ impl Shop {
     }
 
     fn take(&self, said: Said) -> Result<(Parts, bool), CallError> {
-        let names = self.input.products.iter().map(String::as_str);
-        let own = OwnWords::of(names.chain([self.input.description.as_str()]));
+        let own = format!(
+            "{}\n{}",
+            self.input.description,
+            self.input.products.join("\n")
+        );
         let mut removed = false;
         let parts = Parts {
             theme: self.theme(&said),
@@ -655,7 +687,7 @@ impl Shop {
 
     fn home(
         &self,
-        own: &OwnWords,
+        own: &str,
         said: Vec<SaidHome>,
         removed: &mut bool,
     ) -> Result<Option<StartHome>, CallError> {
@@ -665,10 +697,9 @@ impl Shop {
         if count != pages.len() || !self.languages.iter().eq(pages.keys()) {
             return Err(CallError::output("the home page is not in every language"));
         }
-        let mut checked = Checked::default();
         let mut in_all = |max: usize, text: &dyn Fn(&SaidHome) -> Option<&str>| -> Option<I18n> {
             let texts = pages.iter().map(|(language, page)| {
-                let kept = own.keep(text(page)?, &mut checked);
+                let kept = claims::with_own_numbers(own, text(page)?, removed);
                 let safe = safe_text(&kept, 1..=max, "a text").ok()?;
                 Some((language.clone(), safe))
             });
@@ -711,29 +742,31 @@ impl Shop {
                 sections.push(HomeSection::new(&format!("s-start{}", at + 1), kind));
             }
         }
-        *removed |= checked.removed;
         let empty = hero == HomeHero::default() && sections.is_empty();
+        let below = sections.iter().flat_map(|s: &HomeSection| match &s.kind {
+            HomeSectionKind::TextPicture { heading, text, .. } => vec![heading, text],
+            _ => vec![],
+        });
+        let texts = [&hero.title, &hero.subtitle, &hero.cta];
+        let to_check = claims::to_check(texts.into_iter().flatten().chain(below).flatten());
         Ok((!empty).then_some(StartHome {
             hero,
             sections,
-            own_claims: checked.own,
+            to_check,
             approved: false,
         }))
     }
 
-    fn products(
-        &self,
-        own: &OwnWords,
-        said: Vec<SaidProduct>,
-        removed: &mut bool,
-    ) -> Vec<StartProduct> {
+    fn products(&self, own: &str, said: Vec<SaidProduct>, removed: &mut bool) -> Vec<StartProduct> {
         let named = self.input.products.iter().enumerate();
         named
             .map(|(at, name)| {
-                let mut checked = Checked::default();
+                let mut texts = Vec::new();
                 let mut safe = |text: &str, max: usize| {
-                    let kept = own.keep(text, &mut checked);
-                    safe_text(&kept, 1..=max, "a text").ok()
+                    let kept = claims::with_own_numbers(own, text, removed);
+                    let safe = safe_text(&kept, 1..=max, "a text").ok()?;
+                    texts.push(safe.clone());
+                    Some(safe)
                 };
                 let said = said.iter().find(|s| s.number == at + 1);
                 let short = said.and_then(|s| safe(&s.short_description, 500));
@@ -752,12 +785,12 @@ impl Shop {
                 if !points.is_empty() {
                     html.push_str(&format!("<ul>{points}</ul>"));
                 }
-                *removed |= checked.removed;
                 StartProduct {
                     name: name.clone(),
+                    language: self.main.clone(),
                     short_description: short.unwrap_or_default(),
                     description_html: sanitize_generated(&html),
-                    own_claims: checked.own,
+                    to_check: claims::to_check(texts.iter().map(|text| (&self.main, text))),
                     product_id: None,
                 }
             })
@@ -792,7 +825,7 @@ pub async fn run(
                 id,
                 json!([parts]),
                 if removed {
-                    json!(["claims_removed"])
+                    json!(["numbers_removed"])
                 } else {
                     json!([])
                 },
