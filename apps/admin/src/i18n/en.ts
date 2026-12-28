@@ -4563,6 +4563,8 @@ export const en = {
       "We built the connection from Heureka's documentation and have not tried it with a real key yet. After the first order, check at Heureka that it arrived.",
     beforeReviews:
       "The shop itself no longer asks for a review of an order Heureka got, so a customer never gets two requests.",
+    beforeObjections:
+      "Heureka keeps a list of people who refused the questionnaires and sends them none. When a customer refuses the questionnaires or your commercial messages in another way than the link in a questionnaire, such as by email or by unsubscribing from the newsletter, its terms (8.4.3 and 8.8.17) require you to tell Heureka too. We do not do this for you.",
     key: "Secret key",
     keyHelp:
       "32 characters from the administration of {{site}}. We store it encrypted and never show it again.",
@@ -4596,7 +4598,7 @@ export const en = {
     status_unclear: "Not certain",
     why_waiting: "We will hand the order to {{site}} in a moment.",
     why_sending: "We are handing the order to {{site}}.",
-    why_sent: "{{site}} has the order and will send the customer a questionnaire.",
+    why_sent: "{{site}} took the order over.",
     why_refused:
       "The customer refused the questionnaire in the checkout. We sent nothing to {{site}}.",
     why_objected:
@@ -5308,7 +5310,7 @@ export const en = {
     reason_watch_unsubscribed: "Alert cancelled",
     reason_source_missing: "The cart, order or request no longer exists",
     reason_review_invites: "Asked for a review",
-    reason_heureka_asks: "Heureka asks instead",
+    reason_heureka_asks: "The order goes to Heureka",
     clockTitle: "Test clock",
     clockDesc:
       "Development only, never available in production: moves this shop's flow time forward and immediately runs everything that becomes due.",

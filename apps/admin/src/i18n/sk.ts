@@ -4548,6 +4548,8 @@ export const sk: Dictionary = {
       "Napojenie sme postavili podľa dokumentácie Heureky a so skutočným kľúčom sme ho zatiaľ nevyskúšali. Po prvej objednávke sa na Heureke pozrite, či dorazila.",
     beforeReviews:
       "O recenziu objednávky, ktorú dostala Heureka, už obchod sám nežiada. Zákazníka tak neoslovia dva dotazníky.",
+    beforeObjections:
+      "Heureka si vedie zoznam ľudí, ktorí dotazníky odmietli, a tým ich neposiela. Keď vám zákazník odmietne dotazníky alebo obchodné oznámenia inak než odkazom v dotazníku, napríklad e-mailom alebo odhlásením newslettera, musíte to podľa jej podmienok (body 8.4.3 a 8.8.17) oznámiť aj Heureke. My to za vás nerobíme.",
     key: "Tajný kľúč",
     keyHelp: "32 znakov z administrácie {{site}}. Uložíme ho zašifrovaný a znova ho neukážeme.",
     keyStored: "Kľúč je uložený. Vyplňte len vtedy, keď ho chcete zmeniť.",
@@ -4579,7 +4581,7 @@ export const sk: Dictionary = {
     status_unclear: "Nie je isté",
     why_waiting: "Objednávku o chvíľu odovzdáme portálu {{site}}.",
     why_sending: "Objednávku práve odovzdávame portálu {{site}}.",
-    why_sent: "{{site}} má objednávku a zákazníkovi pošle dotazník.",
+    why_sent: "{{site}} objednávku prevzala.",
     why_refused: "Zákazník v pokladni dotazník odmietol. Portálu {{site}} sme nič neposlali.",
     why_objected:
       "Zákazník skôr odmietol náš marketing alebo žiadosti o recenzie, prípadne je jeho adresa zablokovaná. Portálu {{site}} sme nič neposlali.",
@@ -5288,7 +5290,7 @@ export const sk: Dictionary = {
     reason_watch_unsubscribed: "Upozornenie zrušené",
     reason_source_missing: "Košík, objednávka alebo žiadosť už neexistuje",
     reason_review_invites: "Žiadosť o recenziu odoslaná",
-    reason_heureka_asks: "Opýta sa Heureka",
+    reason_heureka_asks: "Objednávka ide Heureke",
     clockTitle: "Testovacie hodiny",
     clockDesc:
       "Len pre vývoj, v produkcii nikdy nedostupné: posunie čas automatizácií tohto obchodu dopredu a hneď spustí všetko, čo tým nastane.",

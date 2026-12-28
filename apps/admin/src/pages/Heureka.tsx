@@ -184,6 +184,7 @@ export default function Heureka() {
           <li>{t("heureka.beforeFeed")}</li>
           <li>{t("heureka.beforeUntried")}</li>
           <li>{t("heureka.beforeReviews")}</li>
+          <li>{t("heureka.beforeObjections")}</li>
         </ul>
       </Alert>
       <QueryState query={query}>
