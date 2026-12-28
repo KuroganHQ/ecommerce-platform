@@ -6320,7 +6320,7 @@
           "storefront"
         ],
         "summary": "What the order would add to the cart now, and what is left out and why. Adds nothing.",
-        "operationId": "preview",
+        "operationId": "read_order_again",
         "parameters": [
           {
             "name": "X-Storefront-Token",
@@ -6414,7 +6414,7 @@
           "storefront"
         ],
         "summary": "Adds the goods to the open cart, or to a new one, and consumes the link. `cart_token` is a\nshop cart on a same-origin shop and a checkout on an isolated one.",
-        "operationId": "fill",
+        "operationId": "fill_from_order",
         "parameters": [
           {
             "name": "X-Storefront-Token",

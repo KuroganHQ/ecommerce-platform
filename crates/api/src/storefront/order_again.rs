@@ -25,7 +25,7 @@ use crate::admin::{IdParam, parse_json, path_id};
 pub fn routes() -> OpenApiRouter<AppState> {
     OpenApiRouter::new()
         .routes(routes!(order_again_link))
-        .routes(routes!(preview, fill))
+        .routes(routes!(read_order_again, fill_from_order))
 }
 
 #[derive(IntoParams)]
@@ -101,7 +101,7 @@ fn credential<'a>(headers: &'a HeaderMap, token: Option<&'a str>) -> Result<Cred
         (status = 404, description = "no order-again grant, or its link was used or expired", body = platform::Problem, content_type = "application/problem+json"),
     )
 )]
-async fn preview(
+async fn read_order_again(
     shopper: Shopper,
     State(s): State<AppState>,
     headers: HeaderMap,
@@ -140,7 +140,7 @@ pub struct FillInput {
         (status = 409, description = "goods_changed | out_of_stock | insufficient_stock", body = platform::Problem, content_type = "application/problem+json"),
     )
 )]
-async fn fill(
+async fn fill_from_order(
     shopper: Shopper,
     State(s): State<AppState>,
     headers: HeaderMap,

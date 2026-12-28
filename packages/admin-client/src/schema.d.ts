@@ -6046,13 +6046,13 @@ export interface paths {
             cookie?: never;
         };
         /** What the order would add to the cart now, and what is left out and why. Adds nothing. */
-        get: operations["preview"];
+        get: operations["read_order_again"];
         put?: never;
         /**
          * Adds the goods to the open cart, or to a new one, and consumes the link. `cart_token` is a
          *     shop cart on a same-origin shop and a checkout on an isolated one.
          */
-        post: operations["fill"];
+        post: operations["fill_from_order"];
         delete?: never;
         options?: never;
         head?: never;
@@ -31397,7 +31397,7 @@ export interface operations {
             };
         };
     };
-    preview: {
+    read_order_again: {
         parameters: {
             query?: {
                 /** @description Isolated shop: the link's token. */
@@ -31439,7 +31439,7 @@ export interface operations {
             };
         };
     };
-    fill: {
+    fill_from_order: {
         parameters: {
             query?: never;
             header: {
