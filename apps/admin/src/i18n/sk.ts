@@ -2169,6 +2169,7 @@ export const sk: Dictionary = {
     experiments: "A/B testy",
     collections: "Kolekcie",
     recommendations: "Odporúčania",
+    shoppingAssistants: "Nákupní asistenti",
     exceptions: "Platobné výnimky",
     bank: "Bankové transakcie",
     priceLists: "Cenníky",
@@ -3900,6 +3901,9 @@ export const sk: Dictionary = {
         synonyms_updated: "Upravené synonymá pre vyhľadávanie",
         rebuild_requested: "Vyžiadané nové zostavenie vyhľadávania",
       },
+      assistant_access: {
+        updated: "Zmenený prístup nákupných asistentov",
+      },
       recommendations: {
         settings_updated: "Upravené odporúčanie produktov",
       },
@@ -4727,6 +4731,28 @@ export const sk: Dictionary = {
     },
     notOnHome: "teraz nie je na úvodnej stránke",
     leftOut: "{{count}} vynechané: {{reason}}",
+  },
+  shoppingAssistants: {
+    description:
+      "Zákazník môže nakupovať so svojím AI asistentom. Ten hľadá vo vašom tovare, prečíta ceny, sklad aj podmienky a naplní košík. Objednávku vždy dokončí a zaplatí zákazník sám vo vašej pokladni.",
+    allow: "Pustiť nákupných asistentov do obchodu",
+    allowHint: "Po vypnutí adresa prestane fungovať. Samotný obchod sa nezmení.",
+    adminOnly: "Zmeniť to môže len majiteľ alebo správca.",
+    address: "Adresa pre asistenta",
+    addressHint:
+      "Použiť ju môže ktokoľvek. Ukazuje len to, čo váš obchod ukazuje každému návštevníkovi, nikdy objednávky ani zákazníkov.",
+    notPublished: "Adresa začne fungovať, keď zverejníte vzhľad obchodu.",
+    copy: "Skopírovať adresu",
+    copied: "Adresa skopírovaná",
+    copyFailed: "Adresu sa nepodarilo skopírovať. Označte ju a skopírujte ručne.",
+    try: "Ako to vyskúšať",
+    tryCopy: "Skopírujte adresu.",
+    tryConnect:
+      "V nastaveniach svojho AI asistenta pridajte vlastný konektor (niekde sa volá MCP server) a vložte adresu. Prihlásenie nie je potrebné.",
+    tryAsk:
+      "Požiadajte ho, nech vo vašom obchode niečo nájde a pripraví košík. Dostanete odkaz, ktorý košík otvorí vo vašej pokladni. Odkaz funguje raz a platí hodinu.",
+    tryNote:
+      "Vlastný konektor nevie pridať každý asistent a niektorí ho ponúkajú len v platenom programe.",
   },
   recommendations: {
     title: "Odporúčania",

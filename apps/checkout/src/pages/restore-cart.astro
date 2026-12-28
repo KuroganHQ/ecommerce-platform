@@ -1,23 +1,32 @@
 ---
 import { t } from "@platform/storefront-sdk/format";
+import { BillLines } from "../islands/Bill";
 import Checkout from "../layouts/Checkout.astro";
 import { checkoutApi, grantPageToken, shopUrl } from "../lib/api";
 import { Button } from "../ui.tsx";
 
-// Abandoned-cart reminder link (WP19). A GET never consumes the capability, so mail scanners
-// can open this page safely; the button's POST restores the cart once.
-const shop = await checkoutApi(Astro.request).shop();
+// Abandoned-cart reminder link (WP19), or a cart an AI assistant prepared (SHOP-284). A GET
+// never consumes the capability, so mail scanners can open this page safely; the button's POST
+// restores the cart once.
+const api = checkoutApi(Astro.request);
 const token = Astro.url.searchParams.get("token") ?? "";
 const pageToken = grantPageToken(Astro.request);
 const error = Astro.url.searchParams.get("error") === "1";
-const valid = pageToken
+const usable = pageToken
   ? Astro.url.searchParams.get("link") !== "invalid"
   : /^[0-9a-f]{64}$/.test(token) && !Astro.url.searchParams.has("invalid");
+const [shop, prepared] = await Promise.all([
+  api.shop(),
+  usable ? (pageToken ? api.assistantCartByGrant() : api.assistantCart(token)) : null,
+]);
 const m = shop?.messages ?? {};
+const cart = prepared?.cart;
+const valid = usable && (!prepared || cart);
+const title = t(m, prepared ? "flows.assistant_title" : "flows.restore_title");
 ---
 
 <Checkout
-  title={t(m, "flows.restore_title")}
+  title={title}
   shopName={shop?.name ?? ""}
   logo={shop?.logo}
   shopUrl={shopUrl(Astro.url)}
@@ -27,7 +36,7 @@ const m = shop?.messages ?? {};
   platformLinks={!pageToken}
 >
   <div class="grid max-w-xl gap-4">
-    <h1 class="font-display text-2xl font-bold">{t(m, "flows.restore_title")}</h1>
+    <h1 class="font-display text-2xl font-bold">{title}</h1>
     {
       valid ? (
         <form
@@ -35,7 +44,23 @@ const m = shop?.messages ?? {};
           action={pageToken ? "/restore-cart" : "/_p/flows/restore-cart"}
           class="grid justify-items-start gap-4"
         >
-          <p>{t(m, "flows.restore_intro")}</p>
+          {cart ? (
+            <>
+              <p>{t(m, "flows.assistant_intro")}</p>
+              <div class="grid gap-2 justify-self-stretch">
+                <BillLines bill={{ cart }} />
+                <p class="flex justify-between gap-2 border-t border-border pt-2 font-semibold">
+                  <span>{t(m, "cart.total")}</span>
+                  <span class="tabular-nums">{cart.total.formatted}</span>
+                </p>
+              </div>
+              <p>
+                {t(m, pageToken ? "flows.assistant_replaces" : "flows.assistant_replaces_checkout")}
+              </p>
+            </>
+          ) : (
+            <p>{t(m, "flows.restore_intro")}</p>
+          )}
           {error && (
             <p role="alert" class="font-medium text-error-700">
               {t(m, "flows.error")}

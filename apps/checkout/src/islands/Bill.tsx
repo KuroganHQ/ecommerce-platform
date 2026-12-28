@@ -9,7 +9,7 @@ export type BillView = Pick<
   "cart" | "totals" | "vat_decision" | "shipping_method_id"
 >;
 
-export function BillLines(props: { bill: BillView }) {
+export function BillLines(props: { bill: Pick<BillView, "cart"> }) {
   return (
     <ul class="grid gap-2 text-sm">
       <For each={props.bill.cart.lines}>
