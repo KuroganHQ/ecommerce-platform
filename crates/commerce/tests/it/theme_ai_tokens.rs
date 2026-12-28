@@ -29,6 +29,7 @@ pub fn shipped_theme() -> Source {
                 ".wrangler",
                 "test",
                 "vitest.config.ts",
+                "wrangler.json",
             ]
             .contains(&name)
             {
