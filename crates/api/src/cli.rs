@@ -283,6 +283,12 @@ async fn suppress_email(
         .with_context(|| format!("no tenant {tenant:?}"))?;
     let mut tx = platform::db::tenant_tx(db, tenant_id).await?;
     notifications::suppress(&mut tx, email, reason, note).await?;
+    let reason = sqlx::query_scalar!(
+        "SELECT reason FROM email_suppressions WHERE email = lower(btrim($1))",
+        email
+    )
+    .fetch_one(&mut *tx)
+    .await?;
     tx.commit().await?;
     print_json(
         &json!({ "tenant": tenant, "suppressed": email.trim().to_lowercase(), "reason": reason }),

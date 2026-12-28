@@ -1481,9 +1481,15 @@ async fn who_left_before_the_first_exchange_is_left_to_the_merchant(db: PgPool) 
             entry(EcomailRemoval::Unsubscribe),
             "{slug}"
         );
-        t.sql("UPDATE subscribers SET confirmed_at = NULL").await;
+        let shown = t.state().await.by_hand[0].id;
+        if slug == "eco-first-now" {
+            t.sql("UPDATE subscribers SET confirmed_at = NULL").await;
+        }
         t.erase(email).await;
         assert_eq!(t.by_hand().await, entry(EcomailRemoval::Delete), "{slug}");
+        let mut tx = tenant_tx(&t.db, t.shop.tenant).await.unwrap();
+        let done = ecomail::done_by_hand(&mut tx, ACTOR, shown).await;
+        assert!(matches!(done, Err(Error::NotFound)), "{slug}: {done:?}");
     }
 
     let t = T::new(&db, "eco-never-on").await;

@@ -507,7 +507,9 @@ pub(crate) async fn forget(
                FROM subscribers WHERE email = $1 OR customer_id = $2) p
          WHERE c.ended_at IS NULL OR (c.started_at IS NOT NULL AND c.ended_at > p.since)
          ON CONFLICT (tenant_id, connection_id, email)
-             DO UPDATE SET what = 'delete', by_hand = EXCLUDED.by_hand",
+             DO UPDATE SET what = 'delete', by_hand = EXCLUDED.by_hand,
+                 id = CASE ecomail_removals.what WHEN 'delete' THEN ecomail_removals.id
+                      ELSE EXCLUDED.id END",
         email,
         customer
     )
@@ -515,7 +517,8 @@ pub(crate) async fn forget(
     .await?;
     let by_hand = sqlx::query_scalar!(
         r#"WITH named AS (
-               UPDATE ecomail_removals SET what = 'delete'
+               UPDATE ecomail_removals SET what = 'delete',
+                   id = CASE what WHEN 'delete' THEN id ELSE platform.uuid_v7() END
                WHERE email = $1 OR email IN (SELECT email FROM subscribers WHERE customer_id = $2)
                RETURNING by_hand)
            SELECT count(*) FILTER (WHERE by_hand) AS "n!" FROM named"#,

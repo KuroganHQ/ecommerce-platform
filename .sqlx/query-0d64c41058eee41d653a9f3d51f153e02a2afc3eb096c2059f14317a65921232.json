@@ -1,0 +1,24 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH named AS (\n               UPDATE ecomail_removals SET what = 'delete',\n                   id = CASE what WHEN 'delete' THEN id ELSE platform.uuid_v7() END\n               WHERE email = $1 OR email IN (SELECT email FROM subscribers WHERE customer_id = $2)\n               RETURNING by_hand)\n           SELECT count(*) FILTER (WHERE by_hand) AS \"n!\" FROM named",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "n!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "0d64c41058eee41d653a9f3d51f153e02a2afc3eb096c2059f14317a65921232"
+}
