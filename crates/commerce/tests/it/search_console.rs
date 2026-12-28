@@ -617,40 +617,28 @@ async fn pages_just_below_the_first_results_come_first_with_their_product_or_pag
     let report = s.view().await.report.unwrap();
     assert!(report.enough);
     assert_eq!(report.days, 28);
-    let pages: Vec<(&str, i64, Option<(EntityType, Uuid, &str, &str)>)> = report
-        .pages
-        .iter()
-        .map(|p| {
-            (
-                p.address.as_str(),
-                p.impressions,
-                p.record.as_ref().map(|r| {
-                    (
-                        r.entity_type,
-                        r.id,
-                        r.locale.as_str(),
-                        r.market_code.as_str(),
-                    )
-                }),
-            )
-        })
-        .collect();
+    let seen = |p: &search_console::Page| (p.address.clone(), p.impressions);
     assert_eq!(
-        pages,
+        report.pages.iter().map(seen).collect::<Vec<_>>(),
         [
-            (
-                "https://shop.localhost/c/trika",
-                560,
-                Some((EntityType::Category, s.shop.category, "cs", "cz"))
-            ),
-            (
-                PRODUCT,
-                336,
-                Some((EntityType::Product, s.shop.product, "cs", "cz"))
-            ),
-            ("https://shop.localhost/neznama", 140, None),
+            ("https://shop.localhost/c/trika".to_owned(), 560),
+            (PRODUCT.to_owned(), 336),
+            ("https://shop.localhost/neznama".to_owned(), 140),
         ]
     );
+    let shows = |at: usize| {
+        let record = report.pages[at].record.as_ref();
+        record.map(|r| (r.entity_type, r.id, &*r.locale, &*r.market_code))
+    };
+    assert_eq!(
+        shows(0),
+        Some((EntityType::Category, s.shop.category, "cs", "cz"))
+    );
+    assert_eq!(
+        shows(1),
+        Some((EntityType::Product, s.shop.product, "cs", "cz"))
+    );
+    assert_eq!(shows(2), None);
     let searches: Vec<(&str, i64, bool)> = report.pages[1]
         .searches
         .iter()
