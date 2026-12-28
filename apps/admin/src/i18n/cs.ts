@@ -4498,7 +4498,7 @@ export const cs: Dictionary = {
       "Potvrzením se pokladna nepřesune. Zůstane na {{host}}, dokud provozovatel platformy novou adresu nezapne a majitel obchodu pokladnu nepřesune.",
   },
   heureka: {
-    title: "Heureka: dotazníky spokojenosti",
+    title: "Heureka: dotazníky",
     lead: "Heureka se vašich zákazníků zeptá, jak byli spokojeni. Objednávky jí předáváme sami.",
     beforeTitle: "Než službu zapnete",
     beforeContract:

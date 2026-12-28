@@ -4528,7 +4528,7 @@ export const en = {
       "Confirming does not move the checkout. It stays at {{host}} until the platform operator switches the new address on and the shop owner moves the checkout.",
   },
   heureka: {
-    title: "Heureka: review questionnaires",
+    title: "Heureka questionnaires",
     lead: "Heureka asks your customers how satisfied they were. We hand it the orders for you.",
     beforeTitle: "Before you switch it on",
     beforeContract:
