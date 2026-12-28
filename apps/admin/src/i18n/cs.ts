@@ -4565,9 +4565,11 @@ export const cs: Dictionary = {
     disconnectTitle: "Odpojit Ecomail?",
     disconnectDesc:
       "Klíč se tady smaže. Nikomu se odběr nezmění, ale kdo se odhlásí na jednom místě, zůstane na druhém přihlášený.",
-    erasuresLost: "Vymazaní lidé ještě čekají na smazání v Ecomailu. Po odpojení je tam budete muset smazat ručně, seznam zůstane na této stránce.",
+    erasuresLost:
+      "Vymazaní lidé ještě čekají na smazání v Ecomailu. Po odpojení je tam budete muset smazat ručně, seznam zůstane na této stránce.",
     byHand: "Smažte v Ecomailu ručně: {{count}}",
-    byHandDesc: "Tyto lidi jste tady vymazali, ale obchod už je v Ecomailu smazat nemůže: starý klíč neplatí, Ecomail to odmítl, nebo jste propojení zrušili. Smažte je v účtu, ke kterému patřil uvedený klíč, a pak to tady potvrďte.",
+    byHandDesc:
+      "Tyto lidi jste tady vymazali, ale obchod už je v Ecomailu smazat nemůže: starý klíč neplatí, Ecomail to odmítl, nebo jste propojení zrušili. Smažte je v účtu, ke kterému patřil uvedený klíč, a pak to tady potvrďte.",
     byHandKey: "účet s klíčem, který končí na {{hint}}",
     byHandDone: "Smazáno",
     byHandDoneFor: "Smazáno v Ecomailu: {{email}}",

@@ -171,14 +171,13 @@ impl Run<'_> {
             Err(Stop::No(No::Unreachable)) => Err(No::Unreachable.into()),
             done => Ok(done?),
         };
-        if self.read_old_lists().await? {
+        if self.old_lists_are_read().await? {
             self.read_who_left().await?;
             self.settle_waiting().await?;
         }
         erased
     }
 
-    /// Holds the connection as it is until the transaction ends.
     async fn tx_while_connected(&self) -> Result<TenantTx, Stop> {
         let mut tx = tenant_tx(self.db, self.tenant).await?;
         let same = sqlx::query_scalar!(
@@ -242,8 +241,7 @@ impl Run<'_> {
         Ok(())
     }
 
-    /// Whether everybody who left the lists used before is known.
-    async fn read_old_lists(&mut self) -> Result<bool, Stop> {
+    async fn old_lists_are_read(&mut self) -> Result<bool, Stop> {
         for _ in 0..PAGES_PER_RUN {
             let mut tx = self.tx_while_connected().await?;
             let old = sqlx::query!(
@@ -345,7 +343,7 @@ impl Run<'_> {
             let mut rows = read.contacts.iter();
             let there = rows.find(|c| lowercase(c).as_ref() == Some(&local.email));
             if let Some(there) = there
-                && (hear(&mut tx, &local, there).await? || there.status == UNSUBSCRIBED)
+                && (ended_there(&mut tx, &local, there).await? || there.status == UNSUBSCRIBED)
             {
                 gone.push(local.email);
             }
@@ -422,7 +420,7 @@ impl Run<'_> {
         let mut state = local.wish.as_deref();
         let behind = state != before.settled.as_deref();
         if let Some(there) = &there
-            && hear(&mut tx, &local, there).await?
+            && ended_there(&mut tx, &local, there).await?
         {
             state = Some("out");
         } else if state == Some("in") && (behind || status == Some(UNSUBSCRIBED)) {
@@ -497,8 +495,7 @@ async fn local(tx: &mut TenantTx, email: &str) -> Result<Option<Local>, Error> {
     Ok(found.bind(email).fetch_optional(&mut **tx).await?)
 }
 
-/// Whether what Ecomail says ended the subscription here.
-async fn hear(tx: &mut TenantTx, local: &Local, there: &Contact) -> Result<bool, Error> {
+async fn ended_there(tx: &mut TenantTx, local: &Local, there: &Contact) -> Result<bool, Error> {
     let second = |at: DateTime<Utc>| at.timestamp();
     let left = there.unsubscribed_at.map(second);
     let (reason, status) = match there.status {
