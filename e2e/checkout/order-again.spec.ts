@@ -91,6 +91,12 @@ test("same-origin: the goods join the shop's cart once", async ({ browser }) => 
   await expect(page.getByRole("region", { name: "Vynecháme" })).toContainText("Už se neprodává.");
   await expectGrantPage(page, again.token, redirects, add, "same-origin order again");
 
+  await page.goto(`${FRESH_HTTPS}/_p/order-again?token=${linkToken().token}`);
+  await page.waitForURL(`${FRESH_HTTPS}/_p/order-again?link=invalid`);
+  await expect(page.getByRole("alert")).toContainText("Tato stránka už neplatí");
+  await expect(add, "a dead link does not offer the order opened before").toHaveCount(0);
+  await page.goto(`${FRESH_HTTPS}/_p/order-again`);
+
   expect(await postForm(page, "/_p/order-again", () => add.dblclick())).toBe("/checkout");
   await expect(page.getByRole("heading", { name: "Pokladna" })).toBeVisible();
   const cart = (await (

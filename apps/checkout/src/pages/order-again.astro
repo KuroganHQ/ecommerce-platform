@@ -10,9 +10,10 @@ const api = checkoutApi(Astro.request);
 const query = Astro.url.searchParams;
 const token = query.get("token") ?? "";
 const pageToken = grantPageToken(Astro.request);
+const usable = (pageToken || token) && query.get("link") !== "invalid";
 const [shop, view] = await Promise.all([
   api.shop(),
-  pageToken || token ? api.orderAgain(pageToken ? undefined : token) : null,
+  usable ? api.orderAgain(pageToken ? undefined : token) : null,
 ]);
 const m = shop?.messages ?? {};
 const error = query.get("error");
