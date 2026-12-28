@@ -631,6 +631,8 @@ pub async fn store(tx: &mut TenantTx, m: Stored<'_>) -> Result<Uuid, Error> {
 pub enum SuppressionReason {
     Bounce,
     Complaint,
+    /// Ecomail cannot deliver to the address; blocks marketing only.
+    EcomailBounce,
     Manual,
 }
 
@@ -639,12 +641,14 @@ impl SuppressionReason {
         match self {
             Self::Bounce => "bounce",
             Self::Complaint => "complaint",
+            Self::EcomailBounce => "ecomail_bounce",
             Self::Manual => "manual",
         }
     }
 }
 
-/// Adds (or updates) a suppression for `email`.
+/// Adds (or updates) a suppression for `email`. One that blocks all mail is never replaced by one
+/// that blocks marketing only.
 pub async fn suppress(
     tx: &mut TenantTx,
     email: &str,
@@ -654,7 +658,9 @@ pub async fn suppress(
     let email = crate::staff::normalize_email(email)?;
     sqlx::query!(
         "INSERT INTO email_suppressions (tenant_id, email, reason, note) VALUES ($1, $2, $3, $4)
-         ON CONFLICT (tenant_id, email) DO UPDATE SET reason = EXCLUDED.reason, note = EXCLUDED.note",
+         ON CONFLICT (tenant_id, email) DO UPDATE SET reason = EXCLUDED.reason, note = EXCLUDED.note
+         WHERE email_suppressions.reason IN ('complaint', 'ecomail_bounce')
+            OR EXCLUDED.reason NOT IN ('complaint', 'ecomail_bounce')",
         tx.tenant_id(),
         email,
         reason.as_str(),
@@ -665,7 +671,7 @@ pub async fn suppress(
     Ok(())
 }
 
-/// Whether `email` must not receive mail of `stream` (complaints block marketing only).
+/// Whether `email` must not receive mail of `stream` (`complaint` and `ecomail_bounce` block marketing only).
 pub async fn is_suppressed(tx: &mut TenantTx, email: &str, stream: Stream) -> Result<bool, Error> {
     let reason = sqlx::query_scalar!(
         "SELECT reason FROM email_suppressions WHERE email = lower(btrim($1))",
@@ -675,7 +681,7 @@ pub async fn is_suppressed(tx: &mut TenantTx, email: &str, stream: Stream) -> Re
     .await?;
     Ok(match reason.as_deref() {
         None => false,
-        Some("complaint") => stream == Stream::Marketing,
+        Some("complaint" | "ecomail_bounce") => stream == Stream::Marketing,
         Some(_) => true,
     })
 }

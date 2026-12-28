@@ -1552,6 +1552,67 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/v1/ecomail": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The connection, when it last worked and what failed (never the key). */
+        get: operations["get_ecomail"];
+        put?: never;
+        post?: never;
+        /**
+         * Ends the connection. Nobody new is sent from here on. One last exchange reads who left at
+         *     Ecomail, takes off who left the shop and does the waiting deletions; then the key is deleted.
+         *     What Ecomail refuses, or does not answer for 15 minutes, is left to the merchant (`by_hand`).
+         */
+        delete: operations["end_ecomail"];
+        options?: never;
+        head?: never;
+        /**
+         * Starts a connection with an API key, chooses its list, or switches it (absent fields are kept).
+         *     Ecomail is asked about a key and a list before they are stored. Neither changes afterwards: for
+         *     another one, end the connection and start a new one.
+         */
+        patch: operations["update_ecomail"];
+        trace?: never;
+    };
+    "/admin/v1/ecomail/by-hand/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Takes an entry off `by_hand`: somebody removed the person at Ecomail. */
+        delete: operations["ecomail_done_by_hand"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/ecomail/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Asks Ecomail whether it accepts the stored key and which lists the account has. */
+        post: operations["check_ecomail"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/admin/v1/email-suppressions": {
         parameters: {
             query?: never;
@@ -7360,7 +7421,7 @@ export interface components {
             score: number;
         };
         /** @enum {string} */
-        AiAdminPage: "Home" | "Dashboard" | "Insights" | "SearchConsole" | "Orders" | "Withdrawals" | "PaymentExceptions" | "BankTransactions" | "ArchivedOrders" | "Products" | "Categories" | "Collections" | "Inventory" | "Parameters" | "Customers" | "Segments" | "Subscribers" | "Campaigns" | "Flows" | "Reviews" | "Sales" | "Coupons" | "PriceLists" | "Theme" | "Look" | "HomePage" | "ContentPages" | "Blog" | "Menus" | "Redirects" | "SearchSynonyms" | "Recommendations" | "CustomerSignIn" | "ShoppingAssistants" | "Experiments" | "Brand" | "Markets" | "Domains" | "CheckoutOrigins" | "Legal" | "PaymentMethods" | "Tax" | "ShippingMethods" | "Carriers" | "Emails" | "EmailBranding" | "StaffEmails" | "Staff" | "Billing" | "AuditLog" | "Privacy" | "Feeds" | "AdTracking" | "Heureka" | "Webhooks" | "ShopImport" | "DataImport" | "AiSettings";
+        AiAdminPage: "Home" | "Dashboard" | "Insights" | "SearchConsole" | "Orders" | "Withdrawals" | "PaymentExceptions" | "BankTransactions" | "ArchivedOrders" | "Products" | "Categories" | "Collections" | "Inventory" | "Parameters" | "Customers" | "Segments" | "Subscribers" | "Campaigns" | "Flows" | "Reviews" | "Sales" | "Coupons" | "PriceLists" | "Theme" | "Look" | "HomePage" | "ContentPages" | "Blog" | "Menus" | "Redirects" | "SearchSynonyms" | "Recommendations" | "CustomerSignIn" | "ShoppingAssistants" | "Experiments" | "Brand" | "Markets" | "Domains" | "CheckoutOrigins" | "Legal" | "PaymentMethods" | "Tax" | "ShippingMethods" | "Carriers" | "Emails" | "EmailBranding" | "StaffEmails" | "Staff" | "Billing" | "AuditLog" | "Privacy" | "Feeds" | "AdTracking" | "Ecomail" | "Heureka" | "Webhooks" | "ShopImport" | "DataImport" | "AiSettings";
         AiChatContext: {
             page: components["schemas"]["AiAdminPage"];
             record?: components["schemas"]["AiChatRecord"] | null;
@@ -7940,7 +8001,7 @@ export interface components {
         AuditArea: "orders" | "products" | "customers" | "marketing" | "discounts" | "store" | "analytics" | "settings" | "team" | "data" | "assistant";
         AuditEntry: {
             /** @enum {string} */
-            action: "order.address_changed" | "order.cancelled" | "order.change_dropped" | "order.change_expired" | "order.change_waiting" | "order.cod_collected" | "order.cod_delivered" | "order.cod_remitted" | "order.created" | "order.exception_resolved" | "order.exported" | "order.items_changed" | "refund.created" | "withdrawal.goods_received" | "withdrawal.exported" | "cod_report.imported" | "bank_statement.imported" | "bank_transaction.assigned" | "bank_transaction.resolved" | "bank_transaction.exported" | "payment_exception.exported" | "archived_order.exported" | "invoice.exported" | "product.created" | "product.updated" | "product.deleted" | "product.exported" | "category.created" | "category.updated" | "category.moved" | "category.deleted" | "collection.created" | "collection.updated" | "collection.deleted" | "parameter.created" | "parameter.updated" | "parameter.deleted" | "inventory.adjusted" | "inventory.settings_updated" | "inventory.exported" | "asset.created" | "asset.completed" | "asset.imported" | "asset.retried" | "asset.deleted" | "customer.exported" | "segment.create" | "segment.update" | "segment.delete" | "subscriber.unsubscribe" | "subscriber.export" | "privacy.accessed" | "privacy.erased" | "campaign.create" | "campaign.update" | "campaign.delete" | "campaign.schedule" | "campaign.cancel" | "campaign.test_send" | "flows.configured" | "flows.run_cancelled" | "review.moderated" | "review.exported" | "review.replied" | "review.reply_removed" | "coupon.created" | "coupon.exported" | "coupon.updated" | "coupon.deleted" | "sale.created" | "sale.exported" | "sale.updated" | "sale.deleted" | "price_list.created" | "price_list.updated" | "variant_prices.upserted" | "variant_price.deleted" | "theme.published" | "theme.rolled_back" | "theme.revision_created" | "look.published" | "look.restored" | "theme.ai_run_started" | "theme.ai_run_accepted" | "theme.ai_run_cancelled" | "theme.ai_run_discarded" | "page.created" | "page.updated" | "page.deleted" | "menu.saved" | "menu.deleted" | "home.published" | "home.restored" | "redirect.created" | "redirect.updated" | "redirect.deleted" | "search.synonyms_updated" | "search.rebuild_requested" | "recommendations.settings_updated" | "experiment.created" | "experiment.started" | "experiment.stopped" | "experiment.promoted" | "insight.dismissed" | "insight.reopened" | "tenant.created" | "market.created" | "market.updated" | "domain.added" | "domain.verified" | "domain.made_main" | "domain.removed" | "checkout_origin.history_recorded" | "checkout_origin.mode_switched" | "storefront_token.rotated" | "legal_entity.updated" | "tax_profile.updated" | "payment_method.configured" | "bank_account.configured" | "stripe_account.created" | "stripe_account.updated" | "shipping_method.created" | "shipping_method.updated" | "shipping_method.deleted" | "shipping_method.counter_recording_confirmed" | "dispatch_calendar.updated" | "carrier_account.updated" | "carrier_account.removed" | "carrier_account.switched_on" | "carrier_account.switched_off" | "brand.name_updated" | "assistant_access.updated" | "google_sign_in.updated" | "email_branding.update" | "email_text.update" | "email_suppression.add" | "email_suppression.remove" | "ad_platform.updated" | "heureka_account.updated" | "search_console.connected" | "search_console.disconnected" | "webhook.created" | "webhook.updated" | "webhook.deleted" | "webhook.secret_rotated" | "webhook.redelivered" | "staff.invited" | "staff.role_changed" | "staff.removed" | "staff.emails_changed" | "staff.low_stock_limit_changed" | "import.created" | "import.analyze" | "import.apply" | "import.brand_applied" | "data_import.created" | "data_import.analyze" | "data_import.apply" | "data_export.created" | "activity.exported" | "email.exported" | "data_export.downloaded" | "ai.proposal.accepted" | "ai.bulk_plan.confirmed" | "ai.bulk_plan.applied" | "ai.settings_updated" | "ai.glossary.updated" | "ai.quota.set";
+            action: "order.address_changed" | "order.cancelled" | "order.change_dropped" | "order.change_expired" | "order.change_waiting" | "order.cod_collected" | "order.cod_delivered" | "order.cod_remitted" | "order.created" | "order.exception_resolved" | "order.exported" | "order.items_changed" | "refund.created" | "withdrawal.goods_received" | "withdrawal.exported" | "cod_report.imported" | "bank_statement.imported" | "bank_transaction.assigned" | "bank_transaction.resolved" | "bank_transaction.exported" | "payment_exception.exported" | "archived_order.exported" | "invoice.exported" | "product.created" | "product.updated" | "product.deleted" | "product.exported" | "category.created" | "category.updated" | "category.moved" | "category.deleted" | "collection.created" | "collection.updated" | "collection.deleted" | "parameter.created" | "parameter.updated" | "parameter.deleted" | "inventory.adjusted" | "inventory.settings_updated" | "inventory.exported" | "asset.created" | "asset.completed" | "asset.imported" | "asset.retried" | "asset.deleted" | "customer.exported" | "segment.create" | "segment.update" | "segment.delete" | "subscriber.unsubscribe" | "subscriber.export" | "privacy.accessed" | "privacy.erased" | "campaign.create" | "campaign.update" | "campaign.delete" | "campaign.schedule" | "campaign.cancel" | "campaign.test_send" | "flows.configured" | "flows.run_cancelled" | "review.moderated" | "review.exported" | "review.replied" | "review.reply_removed" | "coupon.created" | "coupon.exported" | "coupon.updated" | "coupon.deleted" | "sale.created" | "sale.exported" | "sale.updated" | "sale.deleted" | "price_list.created" | "price_list.updated" | "variant_prices.upserted" | "variant_price.deleted" | "theme.published" | "theme.rolled_back" | "theme.revision_created" | "look.published" | "look.restored" | "theme.ai_run_started" | "theme.ai_run_accepted" | "theme.ai_run_cancelled" | "theme.ai_run_discarded" | "page.created" | "page.updated" | "page.deleted" | "menu.saved" | "menu.deleted" | "home.published" | "home.restored" | "redirect.created" | "redirect.updated" | "redirect.deleted" | "search.synonyms_updated" | "search.rebuild_requested" | "recommendations.settings_updated" | "experiment.created" | "experiment.started" | "experiment.stopped" | "experiment.promoted" | "insight.dismissed" | "insight.reopened" | "tenant.created" | "market.created" | "market.updated" | "domain.added" | "domain.verified" | "domain.made_main" | "domain.removed" | "checkout_origin.history_recorded" | "checkout_origin.mode_switched" | "storefront_token.rotated" | "legal_entity.updated" | "tax_profile.updated" | "payment_method.configured" | "bank_account.configured" | "stripe_account.created" | "stripe_account.updated" | "shipping_method.created" | "shipping_method.updated" | "shipping_method.deleted" | "shipping_method.counter_recording_confirmed" | "dispatch_calendar.updated" | "carrier_account.updated" | "carrier_account.removed" | "carrier_account.switched_on" | "carrier_account.switched_off" | "brand.name_updated" | "assistant_access.updated" | "google_sign_in.updated" | "email_branding.update" | "email_text.update" | "email_suppression.add" | "email_suppression.remove" | "ad_platform.updated" | "ecomail.updated" | "ecomail.removed" | "ecomail.done_by_hand" | "heureka_account.updated" | "search_console.connected" | "search_console.disconnected" | "webhook.created" | "webhook.updated" | "webhook.deleted" | "webhook.secret_rotated" | "webhook.redelivered" | "staff.invited" | "staff.role_changed" | "staff.removed" | "staff.emails_changed" | "staff.low_stock_limit_changed" | "import.created" | "import.analyze" | "import.apply" | "import.brand_applied" | "data_import.created" | "data_import.analyze" | "data_import.apply" | "data_export.created" | "activity.exported" | "email.exported" | "data_export.downloaded" | "ai.proposal.accepted" | "ai.bulk_plan.confirmed" | "ai.bulk_plan.applied" | "ai.settings_updated" | "ai.glossary.updated" | "ai.quota.set";
             /** @description Better Auth user id, or `platform` for superadmin operations. */
             actor: string;
             /** @description Absent for the platform, automatic changes and people who left the team. */
@@ -9684,6 +9745,102 @@ export interface components {
             /** @description What the document lacks for the file; empty when it can be downloaded. */
             missing: components["schemas"]["Missing"][];
         };
+        /** @description A person the shop cannot remove at Ecomail: somebody has to do it there. */
+        EcomailByHand: {
+            /** Format: date-time */
+            connected_from: string;
+            /**
+             * Format: date-time
+             * @description Absent while the shop is still connected.
+             */
+            connected_to?: string | null;
+            email: string;
+            /** Format: uuid */
+            id: string;
+            /** @description The last characters of the key of that connection. */
+            key_hint: string;
+            /** @description The list of the connection the person belongs to. */
+            list?: string | null;
+            what: components["schemas"]["EcomailRemoval"];
+        };
+        EcomailCheck: {
+            /** @description The lists of the account, to choose from. */
+            lists: components["schemas"]["EcomailList"][];
+            result: components["schemas"]["EcomailCheckResult"];
+        };
+        /** @enum {string} */
+        EcomailCheckResult: "passed" | "refused" | "unreachable";
+        EcomailList: {
+            /** Format: int64 */
+            id: number;
+            name: string;
+        };
+        /** @enum {string} */
+        EcomailProblem: "key_refused" | "list_gone" | "unreachable" | "asked_to_wait";
+        /** @description An address Ecomail does not take. It is tried again once a day. */
+        EcomailRefusal: {
+            /** Format: date-time */
+            at: string;
+            email: string;
+        };
+        /** @enum {string} */
+        EcomailRemoval: "delete" | "unsubscribe";
+        EcomailState: {
+            /** @description Up to 20 people to remove at Ecomail by hand, the oldest first. */
+            by_hand: components["schemas"]["EcomailByHand"][];
+            /** Format: int64 */
+            by_hand_total: number;
+            /** @description The address for the list's webhook at Ecomail. It holds a secret: only for administrators. */
+            callback_url?: string | null;
+            connected: boolean;
+            enabled: boolean;
+            /**
+             * Format: date-time
+             * @description The merchant ended the connection and its last exchange runs. It is given up at this time
+             *     when Ecomail does not answer.
+             */
+            ends_by?: string | null;
+            /**
+             * Format: int64
+             * @description Erased people Ecomail has not deleted yet.
+             */
+            erasures_waiting: number;
+            /** @description The last characters of the stored key, to tell keys apart. */
+            key_hint?: string | null;
+            list?: components["schemas"]["EcomailList"] | null;
+            problem?: components["schemas"]["EcomailProblem"] | null;
+            /** Format: date-time */
+            problem_at?: string | null;
+            /** @description Up to 20 addresses Ecomail refused, the newest first. */
+            refused: components["schemas"]["EcomailRefusal"][];
+            /** Format: int64 */
+            refused_total: number;
+            /**
+             * Format: int64
+             * @description Subscribers the list has from the shop.
+             */
+            sent: number;
+            /** Format: date-time */
+            wait_until?: string | null;
+            /**
+             * Format: int64
+             * @description Changes in the shop that Ecomail does not have yet.
+             */
+            waiting: number;
+            /**
+             * Format: date-time
+             * @description When Ecomail last answered an exchange.
+             */
+            worked_at?: string | null;
+        };
+        /** @description Absent fields keep their value. A key starts a connection; its list is chosen once. */
+        EcomailUpdate: {
+            enabled?: boolean | null;
+            /** @description Stored encrypted, never returned. */
+            key?: string | null;
+            /** Format: int64 */
+            list_id?: number | null;
+        };
         /** @description An invoice or credit note the change will issue. */
         EditDocument: {
             /** @description Number of the invoice a credit note corrects. */
@@ -9764,6 +9921,12 @@ export interface components {
              * @description The customer account that was deleted.
              */
             customer_id?: string | null;
+            /**
+             * Format: int64
+             * @description Contacts at Ecomail the shop cannot delete: they wait in the Ecomail settings to be deleted
+             *     by hand.
+             */
+            ecomail_by_hand: number;
             /** Format: int64 */
             emails_anonymized: number;
             /**
@@ -14899,7 +15062,7 @@ export interface components {
             created_at: string;
             email: string;
             note?: string | null;
-            /** @description `bounce`, `complaint` or `manual`. */
+            /** @description `bounce`, `complaint`, `ecomail_bounce` or `manual`. */
             reason: string;
         };
         SuppressionInput: {
@@ -19905,6 +20068,236 @@ export interface operations {
                 };
             };
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_ecomail: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The tenant to act in; the caller must be a member. */
+                "X-Tenant-Id": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EcomailState"];
+                };
+            };
+        };
+    };
+    end_ecomail: {
+        parameters: {
+            query?: {
+                /** @description Without the last exchange: what it would have done is left to the merchant (`by_hand`). */
+                now?: boolean;
+            };
+            header: {
+                /** @description The tenant to act in; the caller must be a member. */
+                "X-Tenant-Id": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    update_ecomail: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The tenant to act in; the caller must be a member. */
+                "X-Tenant-Id": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EcomailUpdate"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EcomailState"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description ecomail_not_connected, ecomail_connected, ecomail_ending, ecomail_list_chosen, ecomail_list_not_chosen, ecomail_changed */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description invalid_ecomail_key, ecomail_key_refused, unknown_ecomail_list */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    ecomail_done_by_hand: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The tenant to act in; the caller must be a member. */
+                "X-Tenant-Id": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    check_ecomail: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The tenant to act in; the caller must be a member. */
+                "X-Tenant-Id": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EcomailCheck"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description ecomail_not_connected, ecomail_ending */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };

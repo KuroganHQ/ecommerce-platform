@@ -22,7 +22,7 @@ use testkit::smtp::{FakeSmtp, Mode};
 use testkit::storefront::{Shop, shop};
 use uuid::Uuid;
 
-fn urls() -> PublicUrls {
+pub(crate) fn urls() -> PublicUrls {
     PublicUrls {
         scheme: "http".into(),
         port: None,
@@ -40,7 +40,7 @@ async fn ctx(runtime: &PgPool, shop: &Shop, locale: &str) -> Context {
 }
 
 /// The token in the newest confirmation mail to `email`.
-async fn confirm_token(runtime: &PgPool, tenant: Uuid, email: &str) -> String {
+pub(crate) async fn confirm_token(runtime: &PgPool, tenant: Uuid, email: &str) -> String {
     let mut tx = tenant_tx(runtime, tenant).await.unwrap();
     let body: String = sqlx::query_scalar(
         "SELECT body_text FROM email_messages WHERE to_email = $1 AND template = 'newsletter_confirm'
@@ -55,7 +55,7 @@ async fn confirm_token(runtime: &PgPool, tenant: Uuid, email: &str) -> String {
 }
 
 /// Subscribes and confirms `email` on the CZ market.
-async fn subscribed(runtime: &PgPool, shop: &Shop, email: &str) -> Uuid {
+pub(crate) async fn subscribed(runtime: &PgPool, shop: &Shop, email: &str) -> Uuid {
     let c = ctx(runtime, shop, "cs").await;
     let mut tx = tenant_tx(runtime, shop.tenant).await.unwrap();
     subscribers::subscribe(&mut tx, &c, email, None, "form")

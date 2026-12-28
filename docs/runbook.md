@@ -386,6 +386,20 @@ M1 is verified locally against mocks (spec §17). Before a real shop launches:
       the first read of 28 days and the numbers of one day against Search Console itself. Look at
       the quota page of the project after the first shops: page and search together are Google's
       most expensive question.
+- [ ] **Ecomail**: set `ECOMAIL_NOTIFY_URL` to the public https address of the API plus
+      `/webhooks/ecomail`. With `docker-compose.yml` an empty value leaves the webhook out (changes at
+      Ecomail then arrive with the hourly read); left out, `ECOMAIL_API_URL` and it fall back to local
+      addresses and the API does not start in production, so set `ECOMAIL_API_URL` to
+      `https://api2.ecomailapp.cz/`. Built from Ecomail's public documents (API v2) and only tried
+      against `apps/mocks`. Verify with a real account before a shop launches: a confirmed subscriber
+      on a list with double opt-in, an unsubscription in both directions, coming back after one (the
+      date of leaving comes from `POST /search`), the language in the custom field `LANGUAGE`, a second
+      page of `/lists/{id}/subscribers`, a deleted contact, and the answer to a wrong key.
+      A connection is one key and one list. When the merchant ends it, the worker does a last exchange
+      and then deletes the key. When Ecomail refuses the key, or gives no good answer for 15 minutes, the
+      rest goes to "Do at Ecomail by hand" on the page Ecomail (`ecomail_removals.by_hand`) until an
+      administrator confirms it. Ended connections stay in `ecomail_connections` without a key: an erased
+      person from their time has to be deleted there by hand too.
 - [ ] **Sign-in with Google** (customers, one Google project for the whole platform):
       1. In [Google Cloud](https://console.cloud.google.com/) create a project, then open Google Auth
          Platform. Branding: app name, support e-mail, the platform's home page, privacy policy and

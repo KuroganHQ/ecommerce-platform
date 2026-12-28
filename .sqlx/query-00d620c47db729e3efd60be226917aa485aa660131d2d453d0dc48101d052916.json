@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO email_suppressions (tenant_id, email, reason, note) VALUES ($1, $2, $3, $4)\n         ON CONFLICT (tenant_id, email) DO UPDATE SET reason = EXCLUDED.reason, note = EXCLUDED.note\n         WHERE email_suppressions.reason IN ('complaint', 'ecomail_bounce')\n            OR EXCLUDED.reason NOT IN ('complaint', 'ecomail_bounce')",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "00d620c47db729e3efd60be226917aa485aa660131d2d453d0dc48101d052916"
+}

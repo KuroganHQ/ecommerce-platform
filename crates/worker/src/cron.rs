@@ -61,6 +61,11 @@ pub const SCHEDULES: &[Schedule] = &[
         kind: commerce::payments::tatrapay::questions::ASK_ALL_JOB,
         every: Duration::from_secs(60),
     },
+    Schedule {
+        name: "ecomail.tick",
+        kind: commerce::marketing::ecomail::exchange::TICK_JOB,
+        every: Duration::from_secs(60),
+    },
     // Fio allows one request per token every 30 s; ten minutes keeps well clear of it.
     Schedule {
         name: "payments.fio_poll",

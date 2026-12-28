@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE ecomail_removals SET by_hand = true WHERE connection_id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "f0c9cd7084cc0a9335c30f53d9031dbcab5d82e54ebf02342c8f1abd913cd4bf"
+}

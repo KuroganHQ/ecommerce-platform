@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE ecomail_contacts SET settled = 'out' WHERE subscriber_id = ANY($1)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "UuidArray"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "9e492ae5226c92ec64bade51ef2dd4f90cdb67a890a7720edd1181aced1ca1cb"
+}

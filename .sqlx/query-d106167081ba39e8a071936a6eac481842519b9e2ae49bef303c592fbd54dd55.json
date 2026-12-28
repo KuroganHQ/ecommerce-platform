@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE ecomail_connections SET enabled = false, end_by = now() + make_interval(secs => $2)\n             WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Float8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "d106167081ba39e8a071936a6eac481842519b9e2ae49bef303c592fbd54dd55"
+}

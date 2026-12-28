@@ -77,6 +77,9 @@ pub struct ErasureReport {
     pub reviews_anonymized: i64,
     /// Private files (labels, document sheets, exports, import CSVs) queued for deletion.
     pub files_deleted: i64,
+    /// Contacts at Ecomail the shop cannot delete: they wait in the Ecomail settings to be deleted
+    /// by hand.
+    pub ecomail_by_hand: i64,
 }
 
 struct Subject {
@@ -177,6 +180,14 @@ pub async fn access(tx: &mut TenantTx, actor: &str, raw_email: &str) -> Result<V
         r#"SELECT to_jsonb(s) - 'confirm_token_hash' - 'request_ip_hash' - 'confirm_ip_hash'
                   AS "v!"
            FROM subscribers s WHERE s.email = $1"#,
+        s.email
+    )
+    .fetch_optional(&mut **tx)
+    .await?;
+    let ecomail = sqlx::query_scalar!(
+        r#"SELECT to_jsonb(k) AS "v!"
+           FROM ecomail_contacts k JOIN subscribers s ON s.id = k.subscriber_id
+           WHERE s.email = $1"#,
         s.email
     )
     .fetch_optional(&mut **tx)
@@ -351,6 +362,7 @@ pub async fn access(tx: &mut TenantTx, actor: &str, raw_email: &str) -> Result<V
         "invoices": invoices,
         "withdrawals": withdrawals,
         "newsletter": newsletter,
+        "ecomail_contact": ecomail,
         "consents": consents,
         "emails": emails,
         "analytics_events": events,
@@ -379,9 +391,9 @@ pub async fn access(tx: &mut TenantTx, actor: &str, raw_email: &str) -> Result<V
 /// Deleted: the customer account (addresses, sessions, sign-in connections, affinity cascade), the
 /// newsletter subscriber (its campaign sends cascade), analytics and ad-forwarding rows, what was
 /// sent to Heureka with the buyer's choice, suppressions, sign-in links, attempts with Google and
-/// rate-limit rows, delivered webhook payloads naming the subject, and (by
-/// a queued job, retried until done) label PDFs, packing-slip/label sheets, previous data
-/// exports and the files of imports not yet applied. Anonymized: orders and their addresses,
+/// rate-limit rows, delivered webhook payloads naming the subject, and (by queued jobs, retried
+/// until done) the contact at Ecomail of a connected shop, label PDFs, packing-slip/label sheets,
+/// previous data exports and the files of imports not yet applied. Anonymized: orders and their addresses,
 /// notes and address-change events, archived orders, carts, withdrawals, the mail log, import
 /// reports, reviews (author, IP hash and order link removed; review invites deleted). Consent records get a random subject id (anonymous evidence). Kept as issued:
 /// invoices, credit notes and bank transactions (tax and accounting law). Audited with counts
@@ -636,6 +648,7 @@ pub async fn erase(
     )
     .execute(&mut **tx)
     .await?;
+    report.ecomail_by_hand = crate::marketing::ecomail::forget(tx, &s.email, s.customer_id).await?;
     report.subscribers_deleted = count(
         sqlx::query!(
             "DELETE FROM subscribers WHERE email = $1 OR customer_id = $2",

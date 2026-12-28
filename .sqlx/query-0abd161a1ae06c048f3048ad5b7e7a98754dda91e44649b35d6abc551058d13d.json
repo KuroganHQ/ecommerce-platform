@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE ecomail_contacts SET tried_at = NULL,\n                 settled = CASE WHEN NOT $3 THEN $2 END, refused = CASE WHEN $3 THEN $2 END,\n                 refused_at = CASE WHEN $3 THEN now() END,\n                 look_at = CASE WHEN look_at IS DISTINCT FROM $4 THEN look_at END\n             WHERE subscriber_id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Bool",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "0abd161a1ae06c048f3048ad5b7e7a98754dda91e44649b35d6abc551058d13d"
+}

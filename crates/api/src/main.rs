@@ -342,6 +342,17 @@ async fn serve() -> anyhow::Result<()> {
             )),
             None => None,
         },
+        ecomail: ops
+            .secrets_key
+            .map(|key| {
+                let ecomail = platform::config::EcomailConfig::from_env(cfg.env)?;
+                anyhow::Ok(commerce::marketing::ecomail::Ecomail::new(
+                    &ecomail.api_url,
+                    ecomail.notify_url.as_ref(),
+                    platform::crypto::SecretBox::new(&key),
+                )?)
+            })
+            .transpose()?,
         rate_limit: Arc::new(api::rate_limit::StorefrontLimiter::new(
             ops.storefront_rate_per_second,
             ops.storefront_rate_burst,

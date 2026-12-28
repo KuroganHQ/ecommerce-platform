@@ -64,6 +64,9 @@ http://mocks.localhost {
 	handle /google/test/* {
 		reverse_proxy mocks:4010
 	}
+	handle /ecomail/test/* {
+		reverse_proxy mocks:4010
+	}
 	handle /payu/pay/* {
 		reverse_proxy mocks:4010
 	}

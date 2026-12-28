@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT count(*) FILTER (WHERE by_hand) AS \"by_hand!\",\n                  count(*) FILTER (WHERE NOT by_hand) AS \"waiting!\"\n           FROM ecomail_removals",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "by_hand!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "waiting!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      null,
+      null
+    ]
+  },
+  "hash": "877fdbcb6f72d277fb13ee52946aa29049c3d26cdca3367e179273d9f2394dd7"
+}

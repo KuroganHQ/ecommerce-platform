@@ -69,7 +69,7 @@ const title = (m: Message | null) =>
   m === null ? "" : isErased(m.to_email) ? emailName(m.template) : m.subject;
 
 const reason = (s: Suppression) => {
-  const why = known(["bounce", "complaint", "manual"], s.reason);
+  const why = known(["bounce", "complaint", "ecomail_bounce", "manual"], s.reason);
   return why ? t(`emails.reason_${why}`) : s.reason;
 };
 
