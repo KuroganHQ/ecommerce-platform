@@ -40,7 +40,6 @@ struct Post {
     calls: Vec<(&'static str, Value)>,
     nonces: Vec<String>,
     points: Option<String>,
-    gate: gls_points::Gate,
 }
 
 type Shared = Arc<Mutex<Post>>;
@@ -141,8 +140,6 @@ async fn answer(
     let parts: Vec<_> = uri.path().trim_start_matches('/').split('/').collect();
     let (operation, at) = match (method.as_str(), parts.as_slice()) {
         ("GET", ["list.zip"]) => {
-            let gate = post.lock().unwrap().gate.clone();
-            gate.pass().await;
             let list = post.lock().unwrap().points.clone();
             let list = list.map(|csv| testkit::balikovna_list(&csv));
             return list.ok_or(StatusCode::BAD_GATEWAY).into_response();
@@ -672,21 +669,6 @@ async fn a_parcel_whose_transaction_is_lost_is_named_by_the_note_it_carries(db: 
 }
 
 #[sqlx::test(migrations = "../../migrations")]
-async fn a_label_cancelled_while_its_point_is_checked_sends_nothing(db: PgPool) {
-    let (c, id, path) = Ctx::ready(db, "bank_transfer").await;
-    let gate = c.post.lock().unwrap().gate.clone();
-    let cancel = c.admin(Call::delete(&path));
-    let (made, cancelled) = gate.while_asked(c.label(&path), cancel).await;
-    assert_eq!(cancelled.0, StatusCode::NO_CONTENT, "{}", cancelled.1);
-    assert_eq!(code(&made), (409, "label_cancelled"));
-    assert_eq!(c.parcels(), 0);
-    let left = c.shipments(&id).await.pop().unwrap();
-    assert_eq!(left["blocks_new_label"], false, "nothing to look for");
-    assert_eq!(c.label(&path).await.0, StatusCode::CREATED);
-    assert_eq!(c.parcels(), 1);
-}
-
-#[sqlx::test(migrations = "../../migrations")]
 async fn a_long_processing_ends_with_a_transaction_to_ask_for_later(db: PgPool) {
     let (c, _, path) = Ctx::ready(db, "bank_transfer").await;
     for _ in 0..30 {
@@ -1007,19 +989,13 @@ async fn a_parcel_moves_by_itself_until_it_is_picked_up_or_comes_back(db: PgPool
 }
 
 #[sqlx::test(migrations = "../../migrations")]
-async fn a_point_closed_after_the_order_is_named_before_the_label(db: PgPool) {
+async fn the_post_decides_about_a_point_that_left_the_monthly_list(db: PgPool) {
     let (c, _, path) = Ctx::ready(db, "bank_transfer").await;
     let without = LIST.replace("\n10002;", "\n10009;");
     c.post.lock().unwrap().points = Some(without);
-    let named = "Praha 10 Květinářství & dárky, Vzorová 485/63, Praha";
-    assert_eq!(
-        about_parcel(&c.label(&path).await),
-        ("pickup_point_closed", named)
-    );
-    assert!(c.sent("send").is_empty());
-    c.post.lock().unwrap().points = None;
     let made = c.label(&path).await;
-    assert_eq!(made.0, StatusCode::CREATED, "the Post decides: {}", made.1);
+    assert_eq!(made.0, StatusCode::CREATED, "{}", made.1);
+    assert_eq!(c.sent("send").len(), 1);
 }
 
 #[sqlx::test(migrations = "../../migrations")]

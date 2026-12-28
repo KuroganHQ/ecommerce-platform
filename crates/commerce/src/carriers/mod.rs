@@ -395,13 +395,12 @@ impl Carriers {
             return Ok(());
         };
         let (name, list) = match account.carrier {
-            CarrierKind::Packeta | CarrierKind::Ppl => return Ok(()),
+            CarrierKind::Packeta | CarrierKind::Ppl | CarrierKind::Balikovna => return Ok(()),
             CarrierKind::Inpost => {
                 return inpost::refuse_closed(self, &account.settings, req, point).await;
             }
             CarrierKind::Gls => (gls::NAME, PointList::Gls),
             CarrierKind::DpdCz => (dpd_cz::NAME, PointList::DpdCz),
-            CarrierKind::Balikovna => (balikovna::NAME, PointList::Balikovna),
         };
         let Some(points) = self.held_points(list) else {
             return Ok(());
