@@ -24,7 +24,7 @@ const places = () =>
     [main().getByRole("searchbox"), add(), panel(), main().getByRole("table")].map((part) =>
       part.evaluate((el) => {
         const { x, y, width } = el.getBoundingClientRect();
-        return { x, y, width };
+        return { x, y: y + scrollY, width };
       }),
     ),
   );
@@ -55,7 +55,7 @@ test("the rows stay on the page while the next ones load", async () => {
   const orders = await hold(page, "**/admin/v1/orders?*", "GET");
   await panel().getByText("Cash on delivery").click();
   await orders.asked();
-  await expect(main().getByText("Loading", { exact: false }).first()).toBeAttached();
+  await expect(main().locator("[aria-live=polite]", { hasText: "Loading" })).toBeAttached();
   await panel().getByRole("button", { name: "Done" }).click();
   await expect(main().locator("table")).toBeVisible();
   await box().click({ force: true });
