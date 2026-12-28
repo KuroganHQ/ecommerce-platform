@@ -53,12 +53,26 @@ impl Billing {
             .map(|(_, price)| price.as_str())
     }
 
+    fn offered(&self) -> Vec<String> {
+        let mut names: Vec<String> = Vec::new();
+        for (plan, _) in &self.plans {
+            if !names.contains(plan) {
+                names.push(plan.clone());
+            }
+        }
+        names
+    }
+
     fn plan_of_price(&self, price: &str) -> Option<&str> {
         self.plans
             .iter()
             .find(|(_, p)| p == price)
             .map(|(plan, _)| plan.as_str())
     }
+}
+
+fn billing_page(admin_origin: &str, tenant_id: Uuid) -> String {
+    format!("{admin_origin}/billing?shop={tenant_id}")
 }
 
 fn not_configured() -> Error {
@@ -100,16 +114,15 @@ pub async fn overview(
     .fetch_optional(db)
     .await?
     .ok_or(Error::NotFound)?;
+    let open = row.status.as_deref().is_some_and(|s| OPEN.contains(&s));
     Ok(BillingOverview {
         configured: billing.is_some(),
         plan: row.plan,
-        subscription_open: row.status.as_deref().is_some_and(|s| OPEN.contains(&s)),
+        subscription_open: open,
         status: row.status,
-        current_period_end: row.current_period_end,
+        current_period_end: row.current_period_end.filter(|_| open),
         cancel_at_period_end: row.cancel_at_period_end.unwrap_or(false),
-        plans: billing
-            .map(|b| b.plans.iter().map(|(p, _)| p.clone()).collect())
-            .unwrap_or_default(),
+        plans: billing.map(Billing::offered).unwrap_or_default(),
     })
 }
 
@@ -127,17 +140,15 @@ pub async fn checkout(
         detail: format!("no plan {plan:?}"),
     })?;
     let customer = customer(db, billing, tenant_id, owner_email).await?;
+    let back = billing_page(admin_origin, tenant_id);
     let form = [
         ("mode", "subscription"),
         ("customer", customer.as_str()),
         ("line_items[0][price]", price),
         ("line_items[0][quantity]", "1"),
         ("client_reference_id", &tenant_id.to_string()),
-        (
-            "success_url",
-            &format!("{admin_origin}/billing?checkout=done"),
-        ),
-        ("cancel_url", &format!("{admin_origin}/billing")),
+        ("success_url", &format!("{back}&checkout=done")),
+        ("cancel_url", &back),
     ]
     .map(|(k, v)| (k.to_owned(), v.to_owned()));
     let mut tx = db.begin().await?;
@@ -246,7 +257,7 @@ pub async fn portal(
     })?;
     let form = [
         ("customer", customer),
-        ("return_url", format!("{admin_origin}/billing")),
+        ("return_url", billing_page(admin_origin, tenant_id)),
     ]
     .map(|(k, v)| (k.to_owned(), v));
     let session = billing

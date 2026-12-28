@@ -100,6 +100,7 @@ async fn main() -> anyhow::Result<()> {
         platform::config::DomainConfig::from_env(env)?,
         fetch.clone(),
     )?;
+    let fulfillment = fulfillment(env, &ops)?;
     let extra = handlers::Extra {
         domains: Some(domains),
         edge: platform::edge::EdgePurge::new(sf.edge_purge_url, sf.edge_purge_token),
@@ -109,9 +110,9 @@ async fn main() -> anyhow::Result<()> {
         webhooks,
         fio: fio_poller(env, &ops)?,
         theme_builder: theme_builder()?,
-        fulfillment: Some(fulfillment(env, &ops)?),
+        billing: billing(&fulfillment.payments)?,
+        fulfillment: Some(fulfillment),
         ads,
-        billing: billing(env)?,
         admin_origin: admin_origin.trim_end_matches('/').to_owned(),
     };
     tracing::info!(provider = extra.ai.provider(), "AI helpers");
@@ -225,12 +226,11 @@ fn fulfillment(
     })
 }
 
-fn billing(env: platform::config::AppEnv) -> anyhow::Result<Option<commerce::billing::Billing>> {
-    let stripe = platform::config::PaymentsConfig::from_env(env)?
-        .stripe
-        .map(|cfg| commerce::payments::stripe::Stripe::new(&cfg, reqwest::Client::new()));
+fn billing(
+    payments: &commerce::payments::Payments,
+) -> anyhow::Result<Option<commerce::billing::Billing>> {
     Ok(commerce::billing::Billing::new(
-        stripe.as_ref(),
+        payments.stripe.as_ref(),
         &platform::config::BillingConfig::from_env()?,
     ))
 }

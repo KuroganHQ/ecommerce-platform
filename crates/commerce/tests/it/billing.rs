@@ -18,6 +18,7 @@ struct FakeStripe {
     subscription: RwLock<Value>,
     sessions: RwLock<Vec<&'static str>>,
     held_read: Mutex<Option<HeldRead>>,
+    form: RwLock<String>,
 }
 
 struct HeldRead {
@@ -30,7 +31,7 @@ fn session_index(id: &str) -> usize {
 }
 
 async fn fake_stripe(fake: Arc<FakeStripe>) -> String {
-    let (f1, f2, f3, f4) = (fake.clone(), fake.clone(), fake.clone(), fake);
+    let (f1, f2, f3, f4) = (fake.clone(), fake.clone(), fake.clone(), fake.clone());
     let router = axum::Router::new()
         .route(
             "/v1/subscriptions/{id}",
@@ -50,9 +51,10 @@ async fn fake_stripe(fake: Arc<FakeStripe>) -> String {
         )
         .route(
             "/v1/checkout/sessions",
-            post(move || {
+            post(move |form: String| {
                 let fake = f2.clone();
                 async move {
+                    *fake.form.write().await = form;
                     let mut sessions = fake.sessions.write().await;
                     sessions.push("open");
                     let id = format!("cs_{}", sessions.len() - 1);
@@ -60,6 +62,13 @@ async fn fake_stripe(fake: Arc<FakeStripe>) -> String {
                         json!({ "id": id, "url": format!("https://checkout.stripe.test/{id}") }),
                     )
                 }
+            }),
+        )
+        .route(
+            "/v1/billing_portal/sessions",
+            post(move |form: String| async move {
+                *fake.form.write().await = form;
+                axum::Json(json!({ "url": "https://portal.stripe.test/" }))
             }),
         )
         .route(
@@ -122,7 +131,9 @@ async fn fixture(owner: &PgPool) -> Fixture {
     let billing = Billing::new(
         Some(&stripe(&api, "whsec_connect_0123456789")),
         &BillingConfig {
-            plans: vec![("pro".into(), "price_pro".into())],
+            plans: [("pro", "price_pro"), ("pro", "price_old")]
+                .map(|(plan, price)| (plan.into(), price.into()))
+                .into(),
             webhook_secret: Some(SECRET.into()),
         },
     )
@@ -202,6 +213,12 @@ impl Fixture {
         .await
     }
 
+    async fn overview(&self) -> billing::BillingOverview {
+        billing::overview(&self.db, Some(&self.billing), self.tenant)
+            .await
+            .unwrap()
+    }
+
     async fn plan(&self) -> (String, Option<String>) {
         sqlx::query_as(
             "SELECT t.plan, s.status FROM platform.tenants t
@@ -236,6 +253,9 @@ async fn subscription_events_set_the_plan_from_stripe(db: PgPool) {
     )
     .await;
     assert_eq!(f.plan().await, ("standard".into(), Some("canceled".into())));
+    let shown = f.overview().await;
+    assert!(!shown.subscription_open);
+    assert_eq!(shown.current_period_end, None, "nothing renews any more");
 
     let id: Uuid =
         sqlx::query_scalar("SELECT id FROM platform.provider_events WHERE event_id = 'evt_1'")
@@ -326,6 +346,43 @@ async fn overlapping_events_keep_the_newest_stripe_state(db: PgPool) {
     };
 
     assert_eq!(f.plan().await, ("standard".into(), Some("canceled".into())));
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_shop_on_an_older_price_keeps_its_plan(db: PgPool) {
+    let f = fixture(&db).await;
+    f.set_subscription("active", "cus_ours").await;
+    f.stripe.subscription.write().await["items"]["data"][0]["price"]["id"] = json!("price_old");
+    let object = json!({ "object": "subscription", "id": "sub_1", "customer": "cus_ours" });
+    f.deliver("evt_1", "customer.subscription.updated", object)
+        .await;
+    assert_eq!(f.plan().await, ("pro".into(), Some("active".into())));
+    let shown = f.overview().await;
+    assert_eq!(shown.plans, ["pro"], "a plan is offered once");
+    assert!(shown.current_period_end.is_some());
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn stripe_leads_back_to_the_shop_that_was_left(db: PgPool) {
+    let f = fixture(&db).await;
+    let back = format!("%2Fbilling%3Fshop%3D{}", f.tenant);
+    f.checkout().await.unwrap();
+    let form = f.stripe.form.read().await.clone();
+    assert_eq!(form.matches(&back).count(), 2, "{form}");
+    assert!(
+        form.contains("price%5D=price_pro&"),
+        "the first price: {form}"
+    );
+    billing::portal(
+        &f.db,
+        Some(&f.billing),
+        f.tenant,
+        "https://admin.example.test",
+    )
+    .await
+    .unwrap();
+    let form = f.stripe.form.read().await.clone();
+    assert_eq!(form.matches(&back).count(), 1, "{form}");
 }
 
 #[sqlx::test(migrations = "../../migrations")]

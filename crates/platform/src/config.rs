@@ -869,8 +869,8 @@ impl BillingConfig {
                     "expected a lowercase plan name and a price_… id, got {entry:?}"
                 )));
             }
-            if plans.iter().any(|(p, _)| p == plan) {
-                return Err(invalid(format!("plan {plan:?} listed twice")));
+            if plans.iter().any(|(_, p)| p == price) {
+                return Err(invalid(format!("price {price:?} listed twice")));
             }
             plans.push((plan.to_owned(), price.to_owned()));
         }
@@ -1106,15 +1106,20 @@ mod tests {
         assert!(none.plans.is_empty());
         let secret = ("STRIPE_BILLING_WEBHOOK_SECRET", "whsec_billing_0123456789");
         let c = BillingConfig::from_lookup(&env(&[
-            ("BILLING_PLANS", " pro:price_123 , growth:price_456"),
+            (
+                "BILLING_PLANS",
+                " pro:price_123 , growth:price_456,pro:price_old",
+            ),
             secret,
         ]))
         .unwrap();
+        let plan = |plan: &str, price: &str| (plan.to_owned(), price.to_owned());
         assert_eq!(
             c.plans,
-            vec![
-                ("pro".to_owned(), "price_123".to_owned()),
-                ("growth".to_owned(), "price_456".to_owned())
+            [
+                plan("pro", "price_123"),
+                plan("growth", "price_456"),
+                plan("pro", "price_old")
             ]
         );
         assert_eq!(c.webhook_secret.as_deref(), Some(secret.1));
@@ -1123,7 +1128,7 @@ mod tests {
             "pro:",
             ":price_1",
             "Pro:price_1",
-            "pro:price_1,pro:price_2",
+            "pro:price_1,growth:price_1",
             "pro:prod_1",
         ] {
             assert!(
