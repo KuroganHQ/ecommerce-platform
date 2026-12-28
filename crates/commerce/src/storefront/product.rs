@@ -4,7 +4,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use chrono::{Datelike, Duration, NaiveDate, Weekday};
+use chrono::{DateTime, NaiveDate, Utc};
 use platform::Error;
 use platform::db::TenantTx;
 use serde::Serialize;
@@ -13,11 +13,14 @@ use utoipa::ToSchema;
 use uuid::Uuid;
 
 use super::cards::{self, PriceView, StockState, VariantData};
+use super::content::{self, SizeGuide};
 use super::images::Image;
 use super::listing::param_value;
 use super::{CacheHints, Context, Link, Seo, alternates, messages, plain_excerpt};
+use crate::catalog::categories;
 use crate::catalog::products::{Gpsr, GpsrParty};
-use crate::invoicing::prague;
+use crate::dispatch;
+use crate::shipping::{self, DeliveryDays};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
 pub struct OptionValueView {
@@ -100,26 +103,16 @@ pub struct DeliveryEstimate {
 pub struct ProductPage {
     pub product: ProductDetail,
     pub breadcrumbs: Vec<Link>,
-    /// Absent when nothing is in stock.
+    /// From the fastest to the slowest delivery of the product in this market. Absent when nothing
+    /// is in stock, or when a method that can carry it has no time set.
     pub delivery_estimate: Option<DeliveryEstimate>,
+    /// The product's own size guide, else the one of its nearest category; absent while that page
+    /// cannot be read.
+    pub size_guide: Option<SizeGuide>,
     /// Published reviews, their summary and the verification disclosure link (WP16).
     pub reviews: crate::reviews::ProductReviews,
     pub seo: Seo,
     pub cache: CacheHints,
-}
-
-/// `days` business days (Mon-Fri) after `from`. ponytail: no public holidays yet (WP10
-/// shipping brings carrier calendars).
-pub fn add_business_days(from: NaiveDate, days: u32) -> NaiveDate {
-    let mut d = from;
-    let mut left = days;
-    while left > 0 {
-        d += Duration::days(1);
-        if !matches!(d.weekday(), Weekday::Sat | Weekday::Sun) {
-            left -= 1;
-        }
-    }
-    d
 }
 
 fn party(p: GpsrParty) -> GpsrPartyView {
@@ -217,13 +210,30 @@ pub(crate) fn breadcrumb_ld(ctx: &Context, trail: &[Link]) -> Value {
     })
 }
 
-/// The product page for `slug` (in the request locale, else any locale), or `None` when the
-/// product does not exist, is not active or is not sold in this market.
-pub async fn product_page(
+pub(crate) struct ProductText {
+    pub locale: String,
+    pub name: String,
+    slug: String,
+    description_html: String,
+    short_description: String,
+    seo_title: Option<String>,
+    seo_description: Option<String>,
+    brand: Option<String>,
+    gpsr: Value,
+    unit_measure: Option<String>,
+    unit_quantity: Option<f64>,
+    created_at: DateTime<Utc>,
+    size_guide_id: Option<Uuid>,
+    category_ids: Vec<Uuid>,
+}
+
+/// The product at `slug` (in the request locale, else any locale) with its best translation, or
+/// `None` when the product does not exist, is not active or is not sold in this market.
+pub(crate) async fn find(
     tx: &mut TenantTx,
     ctx: &Context,
     slug: &str,
-) -> Result<Option<ProductPage>, Error> {
+) -> Result<Option<(Uuid, Vec<VariantData>, ProductText)>, Error> {
     let Some(product_id) = sqlx::query_scalar!(
         "SELECT pt.product_id FROM product_translations pt
          JOIN products p ON p.id = pt.product_id
@@ -241,9 +251,12 @@ pub async fn product_page(
     if variants.is_empty() {
         return Ok(None);
     }
-    let Some(p) = sqlx::query!(
-        r#"SELECT p.brand, p.gpsr, p.unit_measure, p.unit_quantity::float8 AS unit_quantity,
-                  p.created_at, t.name AS "name!", t.slug AS "slug!",
+    let text = sqlx::query_as!(
+        ProductText,
+        r#"SELECT t.locale AS "locale!", p.brand, p.gpsr, p.unit_measure, p.unit_quantity::float8 AS unit_quantity,
+                  p.created_at, p.size_guide_id, t.name AS "name!", t.slug AS "slug!",
+                  ARRAY(SELECT c.category_id FROM product_categories c WHERE c.product_id = p.id
+                        ORDER BY c.position, c.category_id) AS "category_ids!",
                   t.description_html AS "description_html!",
                   t.short_description AS "short_description!", t.seo_title, t.seo_description
            FROM products p CROSS JOIN LATERAL (
@@ -256,8 +269,17 @@ pub async fn product_page(
         ctx.market.default_locale
     )
     .fetch_optional(&mut **tx)
-    .await?
-    else {
+    .await?;
+    Ok(text.map(|text| (product_id, variants, text)))
+}
+
+/// The product page for `slug`; `None` as in [`find`].
+pub async fn product_page(
+    tx: &mut TenantTx,
+    ctx: &Context,
+    slug: &str,
+) -> Result<Option<ProductPage>, Error> {
+    let Some((product_id, variants, p)) = find(tx, ctx, slug).await? else {
         return Ok(None);
     };
     let row = cards::ProductRow {
@@ -344,17 +366,20 @@ pub async fn product_page(
         .collect();
 
     // Breadcrumbs: the product's first category (by listing position).
-    let category = sqlx::query_scalar!(
-        "SELECT category_id FROM product_categories WHERE product_id = $1
-         ORDER BY position, category_id LIMIT 1",
-        product_id
-    )
-    .fetch_optional(&mut **tx)
-    .await?;
     let mut breadcrumbs = vec![home_link(ctx)];
-    if let Some(c) = category {
-        breadcrumbs.extend(category_trail(tx, ctx, c).await?);
+    if let Some(c) = p.category_ids.first() {
+        breadcrumbs.extend(category_trail(tx, ctx, *c).await?);
     }
+    let guide_page = match p.size_guide_id {
+        Some(own) => Some(own),
+        None => categories::size_guide(tx, &p.category_ids)
+            .await?
+            .map(|g| g.page_id),
+    };
+    let (size_guide, guide_from) = match guide_page {
+        Some(page) => content::size_guide(tx, ctx, page).await?,
+        None => (None, None),
+    };
     breadcrumbs.push(Link {
         label: p.name.clone(),
         href: ctx.path(&format!("/p/{}", p.slug)),
@@ -385,17 +410,20 @@ pub async fn product_page(
 
     let path = ctx.path(&format!("/p/{}", p.slug));
     let canonical = ctx.url(&path);
-    let best = variant_views
+    let heaviest = variants
         .iter()
-        .map(|v| v.stock)
-        .min()
-        .unwrap_or(StockState::OutOfStock);
-    let today = prague::date(ctx.now);
-    let delivery_estimate =
-        matches!(best, StockState::InStock | StockState::LowStock).then(|| DeliveryEstimate {
-            from: add_business_days(today, 1),
-            to: add_business_days(today, 3),
-        });
+        .filter(|v| matches!(v.stock, StockState::InStock | StockState::LowStock))
+        .map(|v| v.weight_g)
+        .max();
+    let mut methods = shipping::offered(tx, &ctx.market, None).await?;
+    let delivery_days = heaviest.and_then(|weight_g| {
+        methods.retain(|m| m.quote(0, weight_g).is_some());
+        DeliveryDays::across(&methods)
+    });
+    let calendar = dispatch::get(tx).await?;
+    let delivery_estimate = delivery_days.map(|days| days.ordered_at(ctx.now, &calendar));
+    let dates_until = delivery_days.map(|_| calendar.dates_hold_until(ctx.now));
+    let valid_until = dates_until.into_iter().chain(guide_from).min();
 
     let default_variant = variant_views
         .iter()
@@ -472,9 +500,10 @@ pub async fn product_page(
         },
         breadcrumbs,
         delivery_estimate,
+        size_guide,
         reviews,
         seo,
-        cache: CacheHints::public(60, vec![format!("product:{product_id}")]),
+        cache: CacheHints::public(60, vec![format!("product:{product_id}")]).until(valid_until),
     }))
 }
 
@@ -495,24 +524,6 @@ fn strip_nulls(v: Value) -> Value {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn business_days_skip_weekends() {
-        let fri = NaiveDate::from_ymd_opt(2026, 9, 25).unwrap_or_default();
-        assert_eq!(
-            add_business_days(fri, 1),
-            NaiveDate::from_ymd_opt(2026, 9, 28).unwrap_or_default()
-        );
-        assert_eq!(
-            add_business_days(fri, 3),
-            NaiveDate::from_ymd_opt(2026, 9, 30).unwrap_or_default()
-        );
-        let sat = NaiveDate::from_ymd_opt(2026, 9, 26).unwrap_or_default();
-        assert_eq!(
-            add_business_days(sat, 1),
-            NaiveDate::from_ymd_opt(2026, 9, 28).unwrap_or_default()
-        );
-    }
 
     #[test]
     fn schema_org_decimals() {

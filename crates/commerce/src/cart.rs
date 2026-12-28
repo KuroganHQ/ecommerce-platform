@@ -387,17 +387,48 @@ pub async fn add_line(
     line: &NewLine,
 ) -> Result<(), Error> {
     check_quantity(line.quantity, false)?;
-    if !for_sale(tx, ctx, line.variant_id).await? {
-        return Err(invalid("unknown_variant", "this variant is not for sale"));
-    }
-    let existing = sqlx::query_scalar!(
+    let existing = quantity_of(tx, cart, line.variant_id).await?;
+    let quantity = (existing.unwrap_or(0) + line.quantity).min(MAX_LINE_QUANTITY);
+    set_variant(tx, ctx, cart, line.variant_id, quantity).await
+}
+
+async fn quantity_of(
+    tx: &mut TenantTx,
+    cart: &CartRef,
+    variant_id: Uuid,
+) -> Result<Option<i32>, Error> {
+    Ok(sqlx::query_scalar!(
         "SELECT quantity FROM cart_lines WHERE cart_id = $1 AND variant_id = $2",
         cart.id,
-        line.variant_id
+        variant_id
     )
     .fetch_optional(&mut **tx)
-    .await?;
-    if existing.is_none() {
+    .await?)
+}
+
+/// Sets how many pieces of a variant sold in the market are in the cart; 0 leaves none.
+pub async fn set_variant(
+    tx: &mut TenantTx,
+    ctx: &Context,
+    cart: &CartRef,
+    variant_id: Uuid,
+    quantity: i32,
+) -> Result<(), Error> {
+    check_quantity(quantity, true)?;
+    if quantity == 0 {
+        sqlx::query!(
+            "DELETE FROM cart_lines WHERE cart_id = $1 AND variant_id = $2",
+            cart.id,
+            variant_id
+        )
+        .execute(&mut **tx)
+        .await?;
+        return touch(tx, cart.id).await;
+    }
+    if !for_sale(tx, ctx, variant_id).await? {
+        return Err(invalid("unknown_variant", "this variant is not for sale"));
+    }
+    if quantity_of(tx, cart, variant_id).await?.is_none() {
         let count = sqlx::query_scalar!(
             "SELECT count(*) AS \"n!\" FROM cart_lines WHERE cart_id = $1",
             cart.id
@@ -408,15 +439,14 @@ pub async fn add_line(
             return Err(too_many_lines());
         }
     }
-    let quantity = (existing.unwrap_or(0) + line.quantity).min(MAX_LINE_QUANTITY);
-    ensure_stock(tx, line.variant_id, quantity).await?;
+    ensure_stock(tx, variant_id, quantity).await?;
     sqlx::query!(
         "INSERT INTO cart_lines (tenant_id, cart_id, variant_id, quantity) VALUES ($1, $2, $3, $4)
          ON CONFLICT (tenant_id, cart_id, variant_id)
          DO UPDATE SET quantity = EXCLUDED.quantity, updated_at = now()",
         tx.tenant_id(),
         cart.id,
-        line.variant_id,
+        variant_id,
         quantity
     )
     .execute(&mut **tx)
@@ -552,7 +582,7 @@ pub(crate) struct Priced {
     pub coupon: Option<(Uuid, Result<(), &'static str>)>,
     /// Total weight of the available lines in grams (unknown weights count as 0).
     pub weight_g: i64,
-    pub vat_payer: bool,
+    pub vat_country: Option<String>,
 }
 
 /// A cart line as it becomes an order line.
@@ -567,17 +597,17 @@ pub(crate) struct LineMeta {
     pub available: bool,
 }
 
-/// The liable country's VAT for each product (A3), `ZERO` for a non-VAT-payer, plus the
-/// liable country's standard rate for ancillary fees.
+/// The liable country (A3; `None` for a non-VAT-payer) and its VAT for each product, plus its
+/// standard rate for ancillary fees.
 async fn rates(
     tx: &mut TenantTx,
     product_ids: &[Uuid],
     ship_to: &str,
     today: NaiveDate,
-) -> Result<(bool, HashMap<Uuid, TaxRate>, TaxRate), Error> {
+) -> Result<(Option<String>, HashMap<Uuid, TaxRate>, TaxRate), Error> {
     let profile = tax::require(tx).await?;
     let Some(country) = tax::liable_country(&profile, ship_to)?.map(str::to_owned) else {
-        return Ok((false, HashMap::new(), TaxRate::ZERO));
+        return Ok((None, HashMap::new(), TaxRate::ZERO));
     };
     let parse = |c: tax_categories::TaxCategory| {
         c.rate
@@ -595,7 +625,8 @@ async fn rates(
     let standard = tax_categories::rate(tx, &country, "standard", today)
         .await?
         .ok_or_else(|| invalid("no_tax_rate", format!("no VAT rate is known for {country}")))?;
-    Ok((true, out, parse(standard)?))
+    let standard = parse(standard)?;
+    Ok((Some(country), out, standard))
 }
 
 async fn price(tx: &mut TenantTx, ctx: &Context, cart_id: Uuid) -> Result<Priced, Error> {
@@ -676,8 +707,8 @@ async fn price(tx: &mut TenantTx, ctx: &Context, cart_id: Uuid) -> Result<Priced
         .clone()
         .or_else(|| ctx.market.country_codes.first().cloned())
         .unwrap_or_default();
-    let (vat_payer, product_rates, fallback_rate) = if product_ids.is_empty() {
-        (false, HashMap::new(), TaxRate::ZERO)
+    let (vat_country, product_rates, fallback_rate) = if product_ids.is_empty() {
+        (None, HashMap::new(), TaxRate::ZERO)
     } else {
         rates(tx, &product_ids, &ship_to, prague::date(ctx.now)).await?
     };
@@ -774,7 +805,7 @@ async fn price(tx: &mut TenantTx, ctx: &Context, cart_id: Uuid) -> Result<Priced
 
     let input = CartInput {
         currency: ctx.market.currency,
-        vat_payer,
+        vat_payer: vat_country.is_some(),
         lines: lines
             .iter()
             .filter_map(|l| {
@@ -881,7 +912,7 @@ async fn price(tx: &mut TenantTx, ctx: &Context, cart_id: Uuid) -> Result<Priced
         lines: meta,
         coupon: coupon_state,
         input,
-        vat_payer,
+        vat_country,
     })
 }
 

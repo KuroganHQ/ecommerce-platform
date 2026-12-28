@@ -28,6 +28,7 @@ export default {
       }
       case "/p/private": { await sf("/pages/product/private"); return html("private"); }
       case "/p/short": { await sf("/pages/product/short"); return html("short"); }
+      case "/p/over": { await sf("/pages/product/over"); return html("over"); }
       case "/p/theme-no-store": return html("x", { "cache-control": "no-store" });
       case "/p/sets-cookie": return html("x", { "set-cookie": "evil=1; Domain=.demo.localhost; Path=/" });
       case "/c/slow": { await new Promise((r) => setTimeout(r, 5000)); return html("slow"); }
@@ -203,6 +204,10 @@ export function fakeApi() {
           headers: { "content-type": "application/problem+json", "retry-after": "7" },
         },
       );
+    if (p === "/pages/product/over")
+      return Response.json({
+        cache: { public: true, max_age: 60, tags: [], valid_until: "2020-01-01T13:00:00Z" },
+      });
     if (p === "/pages/product/short")
       return Response.json({ cache: { public: true, max_age: 5, tags: ["product:short"] } });
     if (p === "/cart" && req.method === "POST") {
@@ -257,6 +262,24 @@ export function fakeApi() {
       if (b.purpose === "identify" && !req.headers.get("x-customer-session"))
         return Response.json({ code: "not_signed_in" }, { status: 401 });
       return Response.json({ code: "c".repeat(64) }, { status: 201 });
+    }
+    if (p === "/customer/google/start")
+      return Response.json(
+        { url: "https://accounts.google.com/o/oauth2/v2/auth?state=s" },
+        { status: 201, headers: { "x-google-browser": "b".repeat(64) } },
+      );
+    if (p === "/customer/google/finish") {
+      const { code } = JSON.parse(calls.at(-1)?.body || "{}") as { code?: string };
+      const mine = req.headers.get("x-google-browser") === "b".repeat(64);
+      const redirect = mine ? "/account/security" : "/account";
+      if (!mine || code === undefined) return Response.json({ outcome: "failed", redirect });
+      if (code === "d".repeat(64)) return Response.json({ outcome: "confirm", redirect });
+      if (code === "e".repeat(64))
+        return Response.json({ outcome: "signed_in", redirect: "//evil.example" });
+      return Response.json(
+        { outcome: "signed_in", redirect },
+        { headers: { "x-session-token": "sessiontoken_000000000001" } },
+      );
     }
     if (p === "/customer/logout")
       return new Response(null, { status: 204, headers: { "x-session-clear": "1" } });

@@ -71,6 +71,7 @@ pub struct Tracking {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
 pub struct Trust {
+    /// The slowest delivery of goods in stock in this market; empty when a method has no time set.
     pub delivery: String,
     pub returns: String,
     /// The labels of `payment_methods` (kept for themes written before the marks).
@@ -266,8 +267,28 @@ pub async fn shop(
             label: crate::checkout::payment_name(ctx, &m),
         })
         .collect();
-    let carriers = crate::shipping::offered(tx, &ctx.market, None)
-        .await?
+    let methods = crate::shipping::offered(tx, &ctx.market, None).await?;
+    let calendar = crate::dispatch::get(tx).await?;
+    let days = crate::shipping::DeliveryDays::across(&methods);
+    let dated = days.filter(|_| !calendar.is_default());
+    let delivery = match (dated, days) {
+        (Some(days), _) => {
+            let date = days.ordered_at(ctx.now, &calendar).to;
+            let date = messages::short_date(&ctx.locale, date);
+            messages::format(&ctx.locale, "trust.delivery.date", &[("date", &date)])
+        }
+        (None, Some(days)) => {
+            let days = days.to.max(1);
+            let key = if days == 1 {
+                "trust.delivery.one"
+            } else {
+                "trust.delivery.other"
+            };
+            messages::format(&ctx.locale, key, &[("count", &days.to_string())])
+        }
+        (None, None) => String::new(),
+    };
+    let carriers = methods
         .into_iter()
         .map(|m| CarrierMark {
             carrier: m.carrier,
@@ -314,7 +335,7 @@ pub async fn shop(
             rum_sample_rate: 0.1,
         },
         trust: Trust {
-            delivery: t(ctx, "trust.delivery"),
+            delivery,
             returns: t(ctx, "trust.returns"),
             payments: payment_methods.iter().map(|m| m.label.clone()).collect(),
             payment_methods,
@@ -335,7 +356,8 @@ pub async fn shop(
             })],
             robots: None,
         },
-        cache: CacheHints::public(300, vec!["shop".into()]),
+        cache: CacheHints::public(300, vec!["shop".into()])
+            .until(dated.map(|_| calendar.dates_hold_until(ctx.now))),
     })
 }
 
@@ -616,7 +638,7 @@ pub(crate) async fn render_home(
         featured_title: recommended.title,
         seo: Seo {
             title: ctx.shop_name.clone(),
-            description: t(ctx, "trust.delivery"),
+            description: t(ctx, "trust.returns"),
             canonical: ctx.page_url("/"),
             alternates: alternates(ctx, |_, _| Some("/".into())),
             json_ld: vec![serde_json::json!({
@@ -866,9 +888,10 @@ fn facet_views(
         .collect()
 }
 
-struct CategoryHit {
-    id: Uuid,
-    name: String,
+pub(crate) struct CategoryHit {
+    pub id: Uuid,
+    pub locale: String,
+    pub name: String,
     slug: String,
     description_html: String,
     seo_title: Option<String>,
@@ -954,14 +977,12 @@ async fn listing_page(
     Ok((page, found))
 }
 
-/// `GET /pages/category/{slug}`: `None` for an unknown slug.
-pub async fn category(
+/// The category at `slug` (in the request locale, else any locale) in its best translation.
+pub(crate) async fn find_category(
     tx: &mut TenantTx,
     ctx: &Context,
-    search: Option<Search<'_>>,
     slug: &str,
-    params: &ListingParams,
-) -> Result<Option<ListingPage>, Error> {
+) -> Result<Option<CategoryHit>, Error> {
     let Some(id) = sqlx::query_scalar!(
         "SELECT category_id FROM category_translations WHERE slug = $1
          ORDER BY (locale = $2) DESC LIMIT 1",
@@ -973,9 +994,9 @@ pub async fn category(
     else {
         return Ok(None);
     };
-    let Some(cat) = sqlx::query_as!(
+    Ok(sqlx::query_as!(
         CategoryHit,
-        r#"SELECT ct.category_id AS id, ct.name, ct.slug, ct.description_html, ct.seo_title,
+        r#"SELECT ct.category_id AS id, ct.locale, ct.name, ct.slug, ct.description_html, ct.seo_title,
                   ct.seo_description
            FROM category_translations ct WHERE ct.category_id = $1
            ORDER BY (ct.locale = $2) DESC, (ct.locale = $3) DESC, ct.locale LIMIT 1"#,
@@ -984,8 +1005,18 @@ pub async fn category(
         ctx.market.default_locale
     )
     .fetch_optional(&mut **tx)
-    .await?
-    else {
+    .await?)
+}
+
+/// `GET /pages/category/{slug}`: `None` for an unknown slug.
+pub async fn category(
+    tx: &mut TenantTx,
+    ctx: &Context,
+    search: Option<Search<'_>>,
+    slug: &str,
+    params: &ListingParams,
+) -> Result<Option<ListingPage>, Error> {
+    let Some(cat) = find_category(tx, ctx, slug).await? else {
         return Ok(None);
     };
     let path = ctx.path(&format!("/c/{}", cat.slug));

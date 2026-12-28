@@ -118,6 +118,7 @@ export default function Staff() {
         description={t("staff.lead")}
         actions={
           <Button
+            icon="plus"
             variant="confirm"
             onClick={() => {
               setEmail("");

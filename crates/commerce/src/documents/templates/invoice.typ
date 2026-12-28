@@ -126,6 +126,18 @@
       #align(right)[#tr("DPH celkem", "DPH celkom", "Total VAT"): #strong([#r.vat CZK])]
     ]
   }
+  if d.at("eur_recap", default: none) != none {
+    let r = d.eur_recap
+    block(breakable: false)[
+      #v(7pt)
+      #strong(tr("Rekapitulace DPH v EUR", "Rekapitulácia DPH v EUR", "VAT summary in EUR"))
+      #linebreak()
+      #text(size: 8pt)[(#tr("kurz ECB", "kurz ECB", "ECB rate") #r.rate #r.currency / 1 EUR
+        #tr("ze dne", "zo dňa", "of") #r.rate_date)]
+      #text(size: 8pt)[#recap(r.rows, "EUR")]
+      #align(right)[#tr("DPH celkem", "DPH celkom", "Total VAT"): #strong([#r.vat EUR])]
+    ]
+  }
 } else {
   v(8pt)
   tr("Dodavatel není plátcem DPH.", "Dodávateľ nie je platiteľom DPH.", "The supplier is not registered for VAT.")

@@ -1,0 +1,12 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM ai_proposals WHERE params ? 'search_page' AND status <> 'accepted'",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": []
+  },
+  "hash": "7e0b22568f0d87d3a9f6dc9351d192455f3b14227076c048c32adec2d06e51e7"
+}

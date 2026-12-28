@@ -5,7 +5,9 @@ use platform::Error;
 use platform::db::{TenantTx, tenant_tx};
 use uuid::Uuid;
 
-use crate::carriers::{Account, Announced, Carriers, Label, ShipmentRequest, TIMEOUT, TakenBack};
+use crate::carriers::{
+    Account, Announced, Carriers, Label, MAYBE_SENT, Settled, ShipmentRequest, TIMEOUT, TakenBack,
+};
 use crate::fulfillment::withdrawn;
 use crate::shipping::Carrier;
 
@@ -81,9 +83,29 @@ impl Run<'_> {
         req: &ShipmentRequest,
     ) -> Result<Label, Error> {
         if self.parcel.is_none() {
-            self.renew().await?;
-            let new = self.carriers.announce(self.account, method, req).await?;
-            self.store(Some(new.carrier_ref)).await?;
+            self.carriers.refuse_closed(self.account, req).await?;
+            let mark = self.account.carrier.mark_before_sending(req);
+            if !self.still_ours_with(mark.as_deref()).await? {
+                return Err(self.withdraw_if_cancelled().await);
+            }
+            self.parcel = mark;
+            match self.carriers.announce(self.account, method, req).await {
+                Ok(new) => self.store(Some(new.carrier_ref)).await?,
+                Err(e) if self.parcel.is_some() && e.code() != MAYBE_SENT => {
+                    self.store(None).await?;
+                    return Err(e);
+                }
+                Err(e) => return Err(e),
+            }
+        }
+        let parcel = self.parcel.clone().unwrap_or_default();
+        match self.carriers.settle(self.account, &parcel, req).await? {
+            Settled::Final => {}
+            Settled::Parcel(number) => self.store(Some(number)).await?,
+            Settled::Refused(e) => {
+                self.store(None).await?;
+                return Err(e);
+            }
         }
         let announced = Announced {
             carrier_ref: self.parcel.clone().unwrap_or_default(),
@@ -99,6 +121,7 @@ impl Run<'_> {
 
     pub async fn withdraw(&mut self, refused: &'static str) -> Result<(), Error> {
         let parcel = self.parcel.clone().unwrap_or_default();
+        let shown = self.account.carrier.shown_to_staff(&parcel);
         self.renew().await?;
         match self.carriers.take_back_unsold(self.account, &parcel).await {
             Ok(TakenBack::Yes) => self.store(None).await,
@@ -110,9 +133,9 @@ impl Run<'_> {
             }
             Err(_) => Err(Error::ConflictOn {
                 code: refused,
-                field: parcel.clone(),
+                field: shown.to_owned(),
                 detail: format!(
-                    "the carrier did not take parcel {parcel} back: do not use its label, cancel \
+                    "the carrier did not take parcel {shown} back: do not use its label, cancel \
                      it here and create a new one"
                 ),
             }),
@@ -124,6 +147,16 @@ impl Run<'_> {
     }
 
     async fn store(&mut self, parcel: Option<String>) -> Result<(), Error> {
+        let ours = self.still_ours_with(parcel.as_deref()).await?;
+        self.parcel = parcel;
+        if ours {
+            Ok(())
+        } else {
+            Err(self.withdraw_if_cancelled().await)
+        }
+    }
+
+    async fn still_ours_with(&mut self, parcel: Option<&str>) -> Result<bool, Error> {
         let mut tx = tenant_tx(self.db, self.tenant).await?;
         let renewed = sqlx::query_scalar!(
             "UPDATE shipments SET carrier_ref = $3, updated_at = clock_timestamp(),
@@ -138,14 +171,10 @@ impl Run<'_> {
         .fetch_optional(&mut *tx)
         .await?;
         tx.commit().await?;
-        self.parcel = parcel;
-        match renewed {
-            Some(claim) => {
-                self.claim = claim;
-                Ok(())
-            }
-            None => Err(self.withdraw_if_cancelled().await),
+        if let Some(claim) = renewed {
+            self.claim = claim;
         }
+        Ok(renewed.is_some())
     }
 
     pub async fn withdraw_if_cancelled(&self) -> Error {

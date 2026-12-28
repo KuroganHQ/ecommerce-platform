@@ -6,15 +6,20 @@ pub mod admin;
 pub mod admin_ad_tracking;
 pub mod admin_ai;
 pub mod admin_analytics;
+pub mod admin_assistant;
+pub mod admin_billing;
 pub mod admin_brand;
 pub mod admin_catalog;
 pub mod admin_content;
+pub mod admin_customer_sign_in;
 pub mod admin_domains;
+pub mod admin_ecomail;
 pub mod admin_email;
 pub mod admin_experiments;
 pub mod admin_feeds;
 pub mod admin_flows;
 pub mod admin_fulfillment;
+pub mod admin_heureka;
 pub mod admin_home;
 pub mod admin_insights;
 pub mod admin_inventory;
@@ -33,6 +38,7 @@ pub mod admin_recommendations;
 pub mod admin_reviews;
 pub mod admin_saved_views;
 pub mod admin_search;
+pub mod admin_search_console;
 pub mod admin_staff;
 pub mod admin_storefront;
 pub mod admin_themes;
@@ -42,9 +48,12 @@ pub mod auth;
 pub mod auth_service;
 pub mod cli;
 pub use platform::edge;
+pub mod google;
 pub mod internal;
+pub mod jwks;
 pub mod rate_limit;
 pub mod seed;
+pub mod signup;
 pub mod storefront;
 pub mod storefront_search;
 pub mod webhooks;
@@ -104,8 +113,11 @@ pub struct AppState {
     pub ai: commerce::ai::Ai,
     /// Webhook secrets + SSRF-safe client; `None` without `SECRETS_KEY` (webhooks answer 503).
     pub webhooks: Option<commerce::webhooks::Webhooks>,
+    pub secrets: Option<platform::crypto::SecretBox>,
     /// Ad-platform forwarding (WP20); `None` without `SECRETS_KEY` (its admin routes answer 503).
     pub ads: Option<commerce::adtracking::AdTracking>,
+    /// Newsletter contacts at Ecomail; `None` without `SECRETS_KEY` (its admin routes answer 503).
+    pub ecomail: Option<commerce::marketing::ecomail::Ecomail>,
     /// Storefront API rate limits (§8.1).
     pub rate_limit: Arc<rate_limit::StorefrontLimiter>,
     /// Discount codes entered in the cart or checkout, on top of `rate_limit`.
@@ -124,7 +136,13 @@ pub struct AppState {
     pub experiments: Option<commerce::experiments::ExperimentKey>,
     pub fetch: platform::http::SafeClient,
     pub same_origin_ready: bool,
+    pub self_signup: Option<Arc<rate_limit::StorefrontLimiter>>,
+    pub billing: Option<commerce::billing::Billing>,
+    /// `None` without `SEARCH_CONSOLE_EMAIL`: the feature does not exist (404).
+    pub search_console: Option<commerce::search_console::SearchConsole>,
     pub domains: platform::config::DomainConfig,
+    /// Customers signing in with Google; `None` = nobody is offered it.
+    pub google: Option<Arc<google::GoogleSignIn>>,
 }
 
 #[derive(Clone)]
@@ -165,6 +183,9 @@ pub struct MailEvents {
         (name = "todo", description = "Admin API: what waits for staff, counted for the admin's Home"),
         (name = "webhooks-admin", description = "Admin API: outbound webhook subscriptions and deliveries"),
         (name = "ad-tracking", description = "Admin API: ad-platform forwarders (Meta, GA4, Google Ads, Sklik) and their delivery log"),
+        (name = "signup", description = "Merchant self-signup (SELF_SIGNUP): sign-in link, then the first store"),
+        (name = "search-console", description = "Admin API: the shop's property in Google Search Console and its searches"),
+        (name = "billing", description = "Admin API: the store's subscription (Stripe Checkout and customer portal)"),
         (name = "platform", description = "Admin API for platform superadmins: the job queue"),
         (name = "marketing", description = "Admin API: newsletter subscribers, segments, campaigns"),
         (name = "portability", description = "Admin API: CSV imports, archived orders, data exports, GDPR access and erasure"),
@@ -244,8 +265,10 @@ fn documented_routes() -> (Router<AppState>, OpenApiSpec) {
         .merge(admin_saved_views::routes())
         .merge(admin_webhooks::routes())
         .merge(admin_ad_tracking::routes())
+        .merge(admin_heureka::routes())
         .merge(admin_platform::routes())
         .merge(admin_marketing::routes())
+        .merge(admin_ecomail::routes())
         .merge(admin_email::routes())
         .merge(admin_portability::routes())
         .merge(admin_reviews::routes())
@@ -253,7 +276,13 @@ fn documented_routes() -> (Router<AppState>, OpenApiSpec) {
         .merge(admin_experiments::routes())
         .merge(admin_home::routes())
         .merge(admin_brand::routes())
+        .merge(admin_assistant::routes())
+        .merge(admin_customer_sign_in::routes())
+        .merge(google::routes())
         .merge(admin_flows::routes())
+        .merge(admin_billing::routes())
+        .merge(admin_search_console::routes())
+        .merge(signup::routes())
         .merge(storefront::routes())
         .merge(storefront_search::routes())
         .merge(internal::routes())

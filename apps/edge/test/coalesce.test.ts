@@ -150,6 +150,26 @@ describe("concurrent misses (SHOP-258)", () => {
     expect(new Set(await texts(pages)).size).toBe(BURST);
   });
 
+  test("a page that turned wrong while it was rendered is not shared", async () => {
+    const pages = burst();
+    await started(1);
+    const page = (valid_until: number) =>
+      Response.json({
+        cache: {
+          public: true,
+          max_age: 60,
+          tags: [],
+          valid_until: new Date(valid_until).toISOString(),
+        },
+      });
+    renders[0]?.(page(Date.now() - 1));
+    await started(BURST);
+    for (const release of renders) release(page(Date.now() + 60_000));
+    const bodies = await texts(pages);
+    expect(bodies.slice(1)).not.toContain(bodies[0]);
+    expect((await get()).headers.get("x-edge-cache")).toBe("HIT");
+  });
+
   test("tenant, market, host, theme, look and arm each get their own render", async () => {
     const base = { theme_artifact: v1 };
     const experiment = { id: EXPERIMENT, version: 1, name: "test" };

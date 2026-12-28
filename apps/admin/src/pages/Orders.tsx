@@ -4,7 +4,9 @@ import {
   Card,
   Checkbox,
   EmptyState,
+  Icon,
   linkClass,
+  listTableClass,
   SearchBox,
   Tabs,
 } from "@platform/ui";
@@ -15,17 +17,19 @@ import { BulkDocuments } from "../components/order/BulkDocuments.tsx";
 import { Journey } from "../components/order/Journey.tsx";
 import { OrderExport } from "../components/order/OrderExport.tsx";
 import { OrderFilters } from "../components/order/OrderFilters.tsx";
+import { PohodaExport } from "../components/order/PohodaExport.tsx";
 import { customerName, Picture, viewMoney } from "../components/order/shared.tsx";
-import { PageHeader, QueryState, Th, tableClass, tdClass } from "../components/Page.tsx";
+import { PageHeader, QueryState, Th, tdClass } from "../components/Page.tsx";
+import { SelectAll } from "../components/Row.tsx";
 import {
   useSavedViews,
   ViewButton,
   ViewDialogs,
   type ViewTask,
 } from "../components/SavedViews.tsx";
-import { formatDateTime, plural, t } from "../i18n/index.ts";
+import { formatDateTime, formatRecent, plural, t } from "../i18n/index.ts";
 import { api, type Schemas, tenantHeader, unwrap } from "../lib/api.ts";
-import { tenantKey, useMembership } from "../lib/me.ts";
+import { keepRowsOfSameShop, tenantKey, useMembership } from "../lib/me.ts";
 import { orderFilter, VIEWS } from "../lib/order-filter.ts";
 import { isErased } from "../lib/orders.ts";
 import { viewParams, viewQuery } from "../lib/saved-views.ts";
@@ -59,6 +63,7 @@ export default function Orders() {
         }),
       ),
     refetchOnMount: "always",
+    placeholderData: keepRowsOfSameShop,
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (last) => last.next_cursor ?? undefined,
   }));
@@ -95,96 +100,99 @@ export default function Orders() {
   };
   const list = () => (
     <>
-      <div class="mb-4 flex flex-wrap items-center gap-2">
-        <SearchBox
-          class="min-w-60 flex-1"
-          label={t("orders.search")}
-          placeholder={t("orders.search")}
-          clearLabel={t("common.clearSearch")}
-          value={text()}
-          onChange={setText}
-        />
-        <OrderFilters filter={filter()} onChange={setParams} />
-        <ViewButton
-          open={saved()}
-          query={query() === `${view()}=true` ? "" : query()}
-          onAsk={setTask}
-        />
-      </div>
-      <QueryState query={orders}>
-        {() => (
-          <Show
-            when={rows().length}
-            fallback={
-              <Show
-                when={filtered()}
-                fallback={
+      <OrderFilters
+        filter={filter()}
+        onChange={setParams}
+        busy={orders.isPlaceholderData && t("common.loading")}
+        search={
+          <SearchBox
+            label={t("orders.search")}
+            placeholder={t("orders.search")}
+            clearLabel={t("common.clearSearch")}
+            value={text()}
+            onChange={setText}
+          />
+        }
+        actions={
+          <Show when={can("admin")}>
+            <OrderExport
+              filter={filter()}
+              total={total() ?? 0}
+              selected={picked().map((row) => row.id)}
+            />
+          </Show>
+        }
+        summary={
+          <Show when={total() !== undefined}>
+            <p role="status">{plural("orders.count", total() ?? 0)}</p>
+          </Show>
+        }
+        aside={
+          <ViewButton
+            open={saved()}
+            query={query() === `${view()}=true` ? "" : query()}
+            onAsk={setTask}
+          />
+        }
+      />
+      <div inert={orders.isPlaceholderData}>
+        <QueryState query={orders}>
+          {() => (
+            <Show
+              when={rows().length}
+              fallback={
+                <Show
+                  when={filtered()}
+                  fallback={
+                    <EmptyState
+                      icon={view() === "all" ? "list-task" : "check-circle"}
+                      title={t(`orders.none.${view()}`)}
+                      description={t(`orders.noneDesc.${view()}`)}
+                      action={
+                        <Show when={view() === "all"}>
+                          <A class={linkClass} href="/products">
+                            {t("orders.toProducts")}
+                          </A>
+                        </Show>
+                      }
+                    />
+                  }
+                >
                   <EmptyState
-                    icon={view() === "all" ? "list-task" : "check-circle"}
-                    title={t(`orders.none.${view()}`)}
-                    description={t(`orders.noneDesc.${view()}`)}
-                    action={
-                      <Show when={view() === "all"}>
-                        <A class={linkClass} href="/products">
-                          {t("orders.toProducts")}
-                        </A>
-                      </Show>
-                    }
+                    icon="search"
+                    title={t("orders.empty")}
+                    description={t("orders.emptyDesc")}
+                    action={<Button onClick={clear}>{t("orders.clearFilters")}</Button>}
                   />
-                }
-              >
-                <EmptyState
-                  icon="search"
-                  title={t("orders.empty")}
-                  description={t("orders.emptyDesc")}
-                  action={<Button onClick={clear}>{t("orders.clearFilters")}</Button>}
-                />
-              </Show>
-            }
-          >
-            <Card
-              padding="none"
-              footer={
-                orders.hasNextPage ? (
-                  <Button
-                    loading={orders.isFetchingNextPage}
-                    onClick={() => void orders.fetchNextPage()}
-                  >
-                    {t("common.loadMore")}
-                  </Button>
-                ) : undefined
+                </Show>
               }
             >
-              <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-b border-border bg-subtle px-3 py-2">
-                <Checkbox
-                  label={plural("orders.selectShown", rows().length)}
-                  checked={rows().every((row) => selected().has(row.id))}
-                  onChange={(checked) =>
-                    setSelected(new Set(checked ? rows().map((row) => row.id) : []))
+              <Card
+                padding="none"
+                footer={
+                  orders.hasNextPage ? (
+                    <Button
+                      loading={orders.isFetchingNextPage}
+                      onClick={() => void orders.fetchNextPage()}
+                    >
+                      {t("common.loadMore")}
+                    </Button>
+                  ) : undefined
+                }
+              >
+                <OrderTable
+                  rows={rows()}
+                  selected={selected()}
+                  onSelect={select}
+                  onSelectAll={(all) =>
+                    setSelected(new Set(all ? rows().map((row) => row.id) : []))
                   }
                 />
-                <Show when={total()}>
-                  {(count) => (
-                    <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
-                      <p role="status" class="text-sm text-muted-foreground">
-                        {plural("orders.count", count())}
-                      </p>
-                      <Show when={can("admin")}>
-                        <OrderExport
-                          filter={filter()}
-                          total={count()}
-                          selected={picked().map((row) => row.id)}
-                        />
-                      </Show>
-                    </div>
-                  )}
-                </Show>
-              </div>
-              <OrderTable rows={rows()} selected={selected()} onSelect={select} />
-            </Card>
-          </Show>
-        )}
-      </QueryState>
+              </Card>
+            </Show>
+          )}
+        </QueryState>
+      </div>
     </>
   );
   const fixedTabs = VIEWS.map((value) => ({
@@ -207,9 +215,15 @@ export default function Orders() {
       <PageHeader
         title={t("orders.title")}
         actions={
-          <A href="/orders/new" rel="external" class={buttonClass({ variant: "confirm" })}>
-            {t("newOrder.title")}
-          </A>
+          <>
+            <Show when={can("admin")}>
+              <PohodaExport />
+            </Show>
+            <A href="/orders/new" rel="external" class={buttonClass({ variant: "confirm" })}>
+              <Icon name="plus" />
+              {t("newOrder.title")}
+            </A>
+          </>
         }
       />
       <Show when={filter().customer_id}>
@@ -275,15 +289,21 @@ function OrderTable(props: {
   rows: Schemas["AdminOrderSummary"][];
   selected: Set<string>;
   onSelect: (id: string, checked: boolean) => void;
+  onSelectAll: (all: boolean) => void;
 }) {
   const wide = "hidden @3xl:table-cell";
   const widest = "hidden @5xl:table-cell";
   return (
-    <table class={tableClass}>
+    <table class={listTableClass}>
       <thead>
         <tr>
-          <Th srOnly class="w-10 @max-3xl:pr-0">
-            {t("orders.selected")}
+          <Th class="w-10 @max-3xl:pr-0">
+            <SelectAll
+              label={plural("orders.selectShown", props.rows.length)}
+              rows={props.rows.length}
+              chosen={props.rows.filter((row) => props.selected.has(row.id)).length}
+              onChange={props.onSelectAll}
+            />
           </Th>
           <Th>{t("orders.order")}</Th>
           <Th class={wide}>{t("orders.customer")}</Th>
@@ -298,9 +318,13 @@ function OrderTable(props: {
           {(order) => {
             const name = () => (
               <>
-                <p class="wrap-anywhere">{customerName(order.customer_name, order.email)}</p>
+                <p class="wrap-anywhere @3xl:max-w-64 @3xl:truncate" title={order.email}>
+                  {customerName(order.customer_name, order.email)}
+                </p>
                 <Show when={order.customer_name && !isErased(order.email)}>
-                  <p class="wrap-anywhere text-xs text-muted-foreground">{order.email}</p>
+                  <p class="wrap-anywhere text-xs text-muted-foreground @3xl:max-w-64 @3xl:truncate">
+                    {order.email}
+                  </p>
                 </Show>
               </>
             );
@@ -327,8 +351,11 @@ function OrderTable(props: {
                   >
                     {order.number}
                   </A>
-                  <p class="figures whitespace-nowrap text-xs text-muted-foreground">
-                    {formatDateTime(order.placed_at)}
+                  <p
+                    class="whitespace-nowrap text-xs text-muted-foreground"
+                    title={formatDateTime(order.placed_at)}
+                  >
+                    {formatRecent(order.placed_at)}
                   </p>
                   <div class="mt-1 grid grid-cols-1 gap-2 @3xl:hidden">
                     <div>{name()}</div>

@@ -35,7 +35,7 @@ pub enum Missing {
     CustomerCompanyId,
     CustomerTaxId,
     CustomerAddress,
-    /// § 74(1)(i) of the act; a document in another currency does not state it.
+    /// § 74(1)(i) of the act; an older document in another currency does not state it.
     VatInEuros,
 }
 
@@ -106,7 +106,7 @@ fn parties(d: &Document) -> Result<(Party<'_>, Party<'_>), Vec<Missing>> {
             missing.push(field);
         }
     }
-    if d.currency != Currency::Eur {
+    if d.currency != Currency::Eur && d.eur_recap.is_none() {
         missing.push(Missing::VatInEuros);
     }
     if missing.is_empty() {
@@ -264,6 +264,9 @@ impl Xml {
             }
         }
         self.text("cbc:DocumentCurrencyCode", d.currency.code())?;
+        if d.eur_recap.is_some() {
+            self.text("cbc:TaxCurrencyCode", Currency::Eur.code())?;
+        }
         self.node("cac:OrderReference", |x| x.text("cbc:ID", &d.order_number))?;
         if let Some(original) = &d.original {
             self.node("cac:BillingReference", |x| {
@@ -321,6 +324,13 @@ impl Xml {
             }
             Ok(())
         })?;
+        if let Some(eur) = &d.eur_recap {
+            let vat = decimal(i128::from(self.sign * eur.vat_minor), MONEY_PLACES);
+            let currency = Some(("currencyID", Currency::Eur.code()));
+            self.node("cac:TaxTotal", |x| {
+                x.text_with("cbc:TaxAmount", currency, &vat)
+            })?;
+        }
         self.totals(d, &lines, &charges)?;
         for (i, (line, rate)) in lines.iter().enumerate() {
             self.line(i + 1, line, *rate, credit)?;

@@ -1,6 +1,7 @@
 import { env } from "cloudflare:workers";
 import type {
   Address,
+  AssistantCart,
   Cart,
   CheckoutReceipt,
   CheckoutView,
@@ -32,6 +33,7 @@ export function checkoutApi(request: Request) {
     shop: () => get<ShopModel>("/shop"),
     cart: () => get<Cart>("/cart"),
     me: () => get<Customer>("/customer/me"),
+    google: async () => (await get<{ available: boolean }>("/customer/google"))?.available ?? false,
     addresses: async () => (await get<{ items: Address[] }>("/customer/addresses"))?.items ?? [],
     consent: () => get<ConsentState>("/consent"),
     accountConsent: () => get<ConsentState>("/customer/consent"),
@@ -59,6 +61,10 @@ export function checkoutApi(request: Request) {
       TOKEN.test(token)
         ? get<ReviewInvitation>(`/reviews/invitation?token=${token}`)
         : Promise.resolve(null),
+    assistantCart: (token: string) =>
+      TOKEN.test(token)
+        ? get<AssistantCart>(`/flows/assistant-cart?token=${token}`)
+        : Promise.resolve(null),
     withdrawalForm: (token: string) =>
       /^[0-9a-f]{64}$/.test(token)
         ? get<WithdrawalForm>(`/withdrawals/${token}`)
@@ -75,6 +81,7 @@ export function checkoutApi(request: Request) {
       get<NewsletterConfirmation>("/link-grants/newsletter-confirmation"),
     newsletterPreferencesByGrant: () =>
       get<NewsletterPreferences>("/link-grants/newsletter-preferences"),
+    assistantCartByGrant: () => get<AssistantCart>("/link-grants/assistant-cart"),
     myWithdrawalForm: (id: string) =>
       /^[0-9a-f-]{36}$/.test(id)
         ? get<WithdrawalForm>(`/customer/orders/${id}/withdrawal`)

@@ -24,6 +24,7 @@ import {
   tableClass,
   tdClass,
 } from "../components/Page.tsx";
+import { RowButton } from "../components/Row.tsx";
 import { errorMessage, LOCALES, languageInText, languageName, locale, t } from "../i18n/index.ts";
 import { api, idempotencyKey, type Schemas, tenantHeader, unwrap } from "../lib/api.ts";
 import { tenantKey, useMembership } from "../lib/me.ts";
@@ -179,6 +180,7 @@ export default function Markets() {
   const wide = "hidden @2xl:table-cell";
   const newButton = () => (
     <Button
+      icon="plus"
       variant="confirm"
       disabled={!can("admin")}
       onClick={() => {
@@ -220,18 +222,17 @@ export default function Markets() {
                     <Th class={wide}>{t("markets.locales")}</Th>
                     <Th>{t("markets.currency")}</Th>
                     <Th class={wide}>{t("markets.taxMode")}</Th>
-                    <Th srOnly>{t("common.actions")}</Th>
                   </tr>
                 </thead>
                 <tbody>
                   <For each={data.items}>
                     {(m) => (
-                      <tr>
+                      <tr class="relative hover:bg-subtle">
                         <td class={tdClass}>
                           <span class="flex flex-wrap items-center gap-2">
-                            <span id={nameId(m.id)} class="font-semibold text-heading">
-                              {m.name}
-                            </span>
+                            <RowButton onClick={() => setShown(m)}>
+                              <span id={nameId(m.id)}>{m.name}</span>
+                            </RowButton>
                             <Show when={m.is_default}>
                               <Badge tone="info">{t("markets.defaultBadge")}</Badge>
                             </Show>
@@ -254,12 +255,6 @@ export default function Markets() {
                         </td>
                         <td class={tdClass}>{m.currency}</td>
                         <td class={`${tdClass} ${wide}`}>{t(`markets.${m.tax_mode}`)}</td>
-                        <td class={`${tdClass} text-right`}>
-                          <Button category="tertiary" size="small" onClick={() => setShown(m)}>
-                            {t("markets.open")}
-                            <span class="sr-only">: {m.name}</span>
-                          </Button>
-                        </td>
                       </tr>
                     )}
                   </For>

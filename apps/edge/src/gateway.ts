@@ -189,6 +189,8 @@ const ACCOUNT_OPS: { method: string; path: RegExp }[] = [
   { method: "POST", path: /^\/orders\/[0-9a-f-]{36}\/order-again$/ },
   { method: "POST", path: /^\/magic-link$/ },
   { method: "POST", path: /^\/magic-link\/consume$/ },
+  { method: "POST", path: /^\/google\/start$/ },
+  { method: "DELETE", path: /^\/google$/ },
   { method: "POST", path: /^\/login$/ },
   { method: "POST", path: /^\/logout$/ },
   { method: "GET", path: /^\/me$/ },
@@ -293,6 +295,8 @@ const handoffCookie = (shopHost: string, digest: string, value: string, maxAge: 
 /** Customer session (A1): checkout origin only, host-only via the `__Host-` prefix. */
 const SESSION_COOKIE = "__Host-sid";
 const SESSION_MAX_AGE = 30 * 86_400;
+const GOOGLE_COOKIE = "__Host-Http-google";
+const GOOGLE_RETURN = "/google/return";
 const CLEAR_SESSION_COOKIE = `${SESSION_COOKIE}=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0`;
 /**
  * Consent (A20, `docs/decisions/consent-contract.md`): the anonymous subject id (HttpOnly) and a
@@ -641,6 +645,7 @@ export function createGateway(opts: GatewayOptions) {
         rawHeaders: res.headers,
         body,
         pageModels: { anyPrivate: ctx?.anyPrivate ?? false, minMaxAge: ctx?.minMaxAge ?? null },
+        validUntilMs: ctx?.validUntilMs ?? null,
         tags: [...(ctx?.tags ?? [])],
         subrequests: ctx?.subrequests ?? 0,
       };
@@ -787,7 +792,8 @@ export function createGateway(opts: GatewayOptions) {
         headers: r.rawHeaders,
         pageModels: r.pageModels,
       });
-      const cacheable = verdict.cache && "ttl" in rv;
+      const holds = Date.now() < (r.validUntilMs ?? Infinity);
+      const cacheable = verdict.cache && "ttl" in rv && holds;
       // A page that stopped being cacheable must not keep being served stale.
       if (!cacheable) cache.delete(key);
       if (cacheable) {
@@ -799,6 +805,7 @@ export function createGateway(opts: GatewayOptions) {
             body: r.body,
             storedAt: Date.now(),
             ttlMs: rv.ttl * 1000,
+            validUntilMs: r.validUntilMs,
             tags: r.tags,
             tenantId: site.tenant_id,
           },
@@ -917,6 +924,9 @@ export function createGateway(opts: GatewayOptions) {
   const sessionCookie = (token: string) =>
     `${SESSION_COOKIE}=${token}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${SESSION_MAX_AGE}`;
 
+  const googleCookie = (token: string) =>
+    `${GOOGLE_COOKIE}=${token}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=1800`;
+
   /** A cookie value that must look like one of our 64-hex capabilities. */
   const capabilityCookie = (req: Request, name: string) => {
     const v = readCookie(req.headers, name);
@@ -942,12 +952,14 @@ export function createGateway(opts: GatewayOptions) {
       body = b;
     }
     const session = capabilityCookie(req, SESSION_COOKIE);
+    const google = capabilityCookie(req, GOOGLE_COOKIE);
     const res = await upstream(
       new Request(`${opts.apiOrigin}/storefront/v1/customer${rest}`, {
         method: req.method,
         headers: apiHeaders(site, {
           ...(body ? { "content-type": "application/json" } : {}),
           ...(session ? { "x-customer-session": session } : {}),
+          ...(google ? { "x-google-browser": google } : {}),
           ...(clientIp ? { "x-client-ip": clientIp } : {}),
         }),
         body,
@@ -962,6 +974,8 @@ export function createGateway(opts: GatewayOptions) {
       headers.append("set-cookie", CLEAR_SESSION_COOKIE);
     // 30 days sliding (§5.4): every successful use renews the cookie too.
     else if (res.ok && session) headers.append("set-cookie", sessionCookie(session));
+    const attempt = res.headers.get("x-google-browser");
+    if (attempt && TOKEN_RE.test(attempt)) headers.append("set-cookie", googleCookie(attempt));
     return new Response(res.status === 204 ? null : await res.arrayBuffer(), {
       status: res.status,
       headers: withRetryAfter(res, headers),
@@ -1661,6 +1675,46 @@ ${
       port,
       clientIp,
       cart ? { "x-cart-token": cart } : {},
+    );
+  }
+
+  async function mcp(site: Site, req: Request, host: string, port: string): Promise<Response> {
+    if (!site.assistant_access || !site.theme_artifact || site.preview)
+      return problem(404, "not_found", "unknown platform route");
+    const origin = req.headers.get("origin");
+    if (origin !== null && !isOrigin(origin, host, port))
+      return problem(403, "cross_origin", "cross-origin request");
+    if (req.method !== "POST") return text(405, "Method not allowed", { allow: "POST" });
+    const body = await readJsonBody(req, MAX_JSON_BODY);
+    if (body instanceof Response) return body;
+    let message: unknown;
+    try {
+      message = JSON.parse(new TextDecoder().decode(body));
+    } catch {
+      return problem(400, "invalid_json", "the body is not JSON");
+    }
+    if (Array.isArray(message)) return problem(400, "batch_not_supported", "send one message");
+    const { serveMcp } = await import("./mcp.ts");
+    return serveMcp(
+      req,
+      message,
+      {
+        origin: site.shopOrigin ?? `${scheme}://${host}${port}`,
+        checkoutLanguage: site.locales.length > 1 ? site.locale : null,
+      },
+      (path, { method = "GET", cart, body } = {}) =>
+        upstream(
+          new Request(`${opts.apiOrigin}/storefront/v1${path}`, {
+            method,
+            headers: apiHeaders(site, {
+              accept: "application/json",
+              ...(cart ? { "x-cart-token": cart } : {}),
+              ...(body === undefined ? {} : { "content-type": "application/json" }),
+            }),
+            ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+          }),
+        ),
+      (err) => log({ level: "warn", msg: "mcp request refused", err: err.message.slice(0, 200) }),
     );
   }
 
@@ -2573,6 +2627,7 @@ ${
       if (split.path === "/_p/watch") return watchSubscribe(localized, req, host, port);
       if (split.path.startsWith("/_p/public/"))
         return publicProxy(localized, req, inner, split.path.slice("/_p/public".length));
+      if (split.path === "/_p/mcp") return mcp(localized, req, host, port);
       if (!split.path.startsWith("/_") && !split.path.startsWith("/media/"))
         return renderTheme(localized, inner, req, port, `/${split.locale}`);
       return text(404, "Not found");
@@ -2607,6 +2662,7 @@ ${
     if (p === "/_p/e") return events(site, req, host, port);
     if (p === "/_p/newsletter") return newsletter(site, req, host, port);
     if (p === "/_p/watch") return watchSubscribe(site, req, host, port);
+    if (p === "/_p/mcp") return mcp(site, req, host, port);
     if (p === "/_p/speculation-rules.json") {
       return new Response(SPECULATION_RULES, {
         headers: {
@@ -2876,6 +2932,37 @@ ${
     return seeOther(`${origin}/checkout/${purpose}?${new URLSearchParams({ state, code })}`);
   }
 
+  async function googleReturn(site: Site, req: Request, url: URL, clientIp: string | undefined) {
+    if (req.method !== "GET") return text(405, "Method not allowed", { allow: "GET" });
+    const [code, ...more] = url.searchParams.getAll("code");
+    const browser = capabilityCookie(req, GOOGLE_COOKIE);
+    const res = await upstream(
+      new Request(`${opts.apiOrigin}/storefront/v1/customer/google/finish`, {
+        method: "POST",
+        headers: apiHeaders(site, {
+          "content-type": "application/json",
+          ...(browser ? { "x-google-browser": browser } : {}),
+          ...(clientIp ? { "x-client-ip": clientIp } : {}),
+        }),
+        body: JSON.stringify(code && !more.length && TOKEN_RE.test(code) ? { code } : {}),
+      }),
+    );
+    const said = res.ok ? ((await res.json()) as { outcome: string; redirect: string }) : null;
+    const redirect = said && /^\/(?![/\\])/.test(said.redirect) ? said.redirect : "/account";
+    const minted = res.headers.get("x-session-token");
+    const headers = new Headers({ "cache-control": "no-store", "referrer-policy": "no-referrer" });
+    if (said?.outcome === "signed_in" && minted && TOKEN_RE.test(minted)) {
+      headers.append("set-cookie", sessionCookie(minted));
+      headers.set("location", redirect);
+    } else {
+      const google = said && said.outcome !== "signed_in" ? said.outcome : "failed";
+      const query = new URLSearchParams({ google });
+      if (redirect !== "/account") query.set("next", redirect);
+      headers.set("location", `/account?${query}`);
+    }
+    return new Response(null, { status: 303, headers });
+  }
+
   async function account(
     site: Site,
     req: Request,
@@ -2896,6 +2983,7 @@ ${
       });
     if (p === "/identify" || p === "/placement")
       return accountCode(site, req, url, p === "/identify" ? "identify" : "placement");
+    if (p === GOOGLE_RETURN) return googleReturn(site, req, url, clientIp);
     if (!ACCOUNT_PAGE_RE.test(p)) return text(404, "Not found");
     if (req.method !== "GET" && req.method !== "HEAD")
       return text(405, "Method not allowed", { allow: "GET, HEAD" });

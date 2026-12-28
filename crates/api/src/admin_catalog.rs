@@ -12,7 +12,7 @@ use axum::http::{HeaderMap, StatusCode};
 use axum::response::Response;
 use chrono::{NaiveDate, Utc};
 use commerce::catalog::categories::{
-    self, Category, CategoryMove, CategoryNode, CategoryUpdate, NewCategory,
+    self, Category, CategoryMove, CategoryNode, CategorySizeGuide, CategoryUpdate, NewCategory,
 };
 use commerce::catalog::parameters::{self, Parameter, ParameterInput, ParameterPage};
 use commerce::catalog::products::export::ProductExport;
@@ -42,8 +42,10 @@ pub fn routes() -> OpenApiRouter<AppState> {
         .routes(routes!(list_brands))
         .routes(routes!(export_listed_products))
         .routes(routes!(set_product_status))
+        .routes(routes!(set_product_size_guide))
         .routes(routes!(get_product, replace_product, delete_product))
         .routes(routes!(category_tree, create_category))
+        .routes(routes!(category_size_guide))
         .routes(routes!(get_category, update_category, delete_category))
         .routes(routes!(move_category))
         .routes(routes!(list_parameters, create_parameter))
@@ -272,7 +274,7 @@ pub struct ProductStatusResult {
 #[derive(Serialize, ToSchema)]
 pub struct ProductStatusItem {
     pub id: Uuid,
-    /// Why this product stayed as it was; absent when it has the status now.
+    /// Why this product stayed as it was; absent when it has the asked value now.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub error: Option<platform::Problem>,
 }
@@ -300,18 +302,70 @@ async fn set_product_status(
     body: Bytes,
 ) -> Result<Json<ProductStatusResult>, Error> {
     let input: ProductStatusChange = parse_json(&body)?;
-    let distinct: HashSet<Uuid> = input.ids.iter().copied().collect();
-    if !(1..=MAX_STATUS_PRODUCTS).contains(&input.ids.len()) || distinct.len() != input.ids.len() {
+    change_products(&s, &staff, input.ids, Change::Status(input.status)).await
+}
+
+#[derive(Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct ProductSizeGuideChange {
+    /// 1-100 different products.
+    pub ids: Vec<Uuid>,
+    /// The page with the guide; `null` leaves the products to their categories.
+    pub size_guide_id: Option<Uuid>,
+}
+
+/// Gives up to 100 products one size guide of their own, each like a save of its whole document.
+/// A refused product does not stop the others.
+#[utoipa::path(
+    post,
+    path = "/admin/v1/products/size-guide",
+    tag = "catalog",
+    security(("staff_jwt" = [])),
+    params(TenantHeader),
+    request_body = ProductSizeGuideChange,
+    responses(
+        (status = 200, body = ProductStatusResult),
+        (status = 401, body = platform::Problem, content_type = "application/problem+json"),
+        (status = 403, body = platform::Problem, content_type = "application/problem+json"),
+        (status = 422, body = platform::Problem, content_type = "application/problem+json",
+         description = "`invalid_products`"),
+    )
+)]
+async fn set_product_size_guide(
+    staff: TenantStaff,
+    State(s): State<AppState>,
+    body: Bytes,
+) -> Result<Json<ProductStatusResult>, Error> {
+    let input: ProductSizeGuideChange = parse_json(&body)?;
+    let change = Change::SizeGuide(input.size_guide_id);
+    change_products(&s, &staff, input.ids, change).await
+}
+
+#[derive(Clone, Copy)]
+enum Change {
+    Status(ProductStatus),
+    SizeGuide(Option<Uuid>),
+}
+
+async fn change_products(
+    s: &AppState,
+    staff: &TenantStaff,
+    ids: Vec<Uuid>,
+    change: Change,
+) -> Result<Json<ProductStatusResult>, Error> {
+    let distinct: HashSet<Uuid> = ids.iter().copied().collect();
+    if !(1..=MAX_STATUS_PRODUCTS).contains(&ids.len()) || distinct.len() != ids.len() {
         return Err(Error::Validation {
             code: "invalid_products",
             detail: format!("ids must be 1-{MAX_STATUS_PRODUCTS} different products"),
         });
     }
     let actor = &staff.user.user_id;
-    let mut items = Vec::with_capacity(input.ids.len());
-    for id in input.ids {
-        let saved = in_tx(&s, staff.tenant_id, async |tx| {
-            products::set_status(tx, actor, id, input.status).await
+    let mut items = Vec::with_capacity(ids.len());
+    for id in ids {
+        let saved = in_tx(s, staff.tenant_id, async |tx| match change {
+            Change::Status(status) => products::set_status(tx, actor, id, status).await,
+            Change::SizeGuide(page) => products::set_size_guide(tx, actor, id, page).await,
         })
         .await;
         let error = match saved {
@@ -347,6 +401,43 @@ async fn category_tree(
 ) -> Result<Json<CategoryTree>, Error> {
     let items = in_tx(&s, staff.tenant_id, async |tx| categories::tree(tx).await).await?;
     Ok(Json(CategoryTree { items }))
+}
+
+#[derive(Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
+pub struct CategoryIds {
+    /// In the query, repeat the key for each category.
+    #[serde(default)]
+    #[param(max_items = 50)]
+    pub category_id: Vec<Uuid>,
+}
+
+#[derive(Serialize, ToSchema)]
+pub struct AppliedSizeGuide {
+    /// Absent when neither the categories nor their parents have one.
+    pub size_guide: Option<CategorySizeGuide>,
+}
+
+/// The size guide that a product in these categories takes over when it has none of its own.
+#[utoipa::path(
+    get,
+    path = "/admin/v1/categories/size-guide",
+    tag = "catalog",
+    security(("staff_jwt" = [])),
+    params(TenantHeader, CategoryIds),
+    responses((status = 200, body = AppliedSizeGuide))
+)]
+async fn category_size_guide(
+    staff: TenantStaff,
+    State(s): State<AppState>,
+    query: RawQuery,
+) -> Result<Json<AppliedSizeGuide>, Error> {
+    let ids: CategoryIds = filter_params(query)?;
+    let size_guide = in_tx(&s, staff.tenant_id, async |tx| {
+        categories::size_guide(tx, &ids.category_id).await
+    })
+    .await?;
+    Ok(Json(AppliedSizeGuide { size_guide }))
 }
 
 /// Creates a category at the end of its siblings. Honors `Idempotency-Key`.

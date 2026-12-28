@@ -88,7 +88,7 @@ async fn staff_tokens_are_validated_strictly(db: PgPool) {
     assert_eq!(status, StatusCode::OK);
     assert_eq!(
         body,
-        json!({ "user_id": "u1", "email": "u1@example.test", "memberships": [], "is_superadmin": false })
+        json!({ "user_id": "u1", "email": "u1@example.test", "memberships": [], "is_superadmin": false, "search_console": false })
     );
 }
 
@@ -471,6 +471,7 @@ async fn internal_resolve_needs_the_service_token(db: PgPool) {
             name: "Demo",
             owner_user_id: "u",
             owner_email: "u@example.test",
+            signup_user_id: None,
         },
     )
     .await

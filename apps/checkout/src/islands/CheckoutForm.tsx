@@ -4,7 +4,6 @@ import type {
   CheckoutView,
   PaymentMethodKind,
   PickupPoint,
-  PlaceOrderInput,
   ShippingOption,
 } from "@platform/storefront-sdk/types";
 import { createSignal, For, type JSX, onMount, Show } from "solid-js";
@@ -15,6 +14,7 @@ import {
   missingFields,
   numberKeypad,
   phoneProblem,
+  placementBody,
   type RequiredField,
   type ReviewChoices,
   regionName,
@@ -43,6 +43,7 @@ import SummaryBar from "./SummaryBar";
 type M = Record<string, string>;
 
 const PAID_ONLINE: M = {
+  balikovna_point: "checkout.cod_balikovna_box",
   dpd_cz_point: "checkout.cod_dpd_box",
   inpost_point: "checkout.cod_inpost_point",
 };
@@ -157,6 +158,7 @@ export default function CheckoutForm(
   const [withdrawal, setWithdrawal] = createSignal(choices?.acceptWithdrawal ?? false);
   const [marketing, setMarketing] = createSignal(choices?.emailMarketing ?? false);
   const [reviews, setReviews] = createSignal(choices?.reviewInvites ?? false);
+  const [noSurvey, setNoSurvey] = createSignal(choices?.heurekaRefused ?? false);
   const [note, setNote] = createSignal(choices?.notes ?? "");
   const [code, setCode] = createSignal("");
   const [codeRefusal, setCodeRefusal] = createSignal<Refusal | null>(null);
@@ -382,7 +384,7 @@ export default function CheckoutForm(
       return;
     }
     setPlacing(true);
-    const shown = view().totals.total.formatted;
+    const shown = view();
     const ok =
       (await put("contact", { email: email().trim(), phone: phone().trim() || null })) &&
       (await put("addresses", {
@@ -405,21 +407,20 @@ export default function CheckoutForm(
       return setError(gone);
     }
     // The delivery country sets the VAT (A3): a different total must be seen before ordering.
-    if (now.totals.total.formatted !== shown) {
+    if (now.totals.total.formatted !== shown.totals.total.formatted) {
       setPlacing(false);
       return setNotice(t(m, "checkout.price_updated"));
     }
-    await submit({ key: newKey(), at: Date.now(), body: placement(now) });
+    await submit({ key: newKey(), at: Date.now(), body: placementBody(now, shown, ticks()) });
   }
 
-  const placement = (v: CheckoutView): PlaceOrderInput => ({
-    version: v.cart.version,
-    total_minor: v.totals.total.amount_minor,
-    accept_terms: true,
-    accept_withdrawal: true,
-    email_marketing: marketing(),
-    review_invites: reviews(),
-    notes: note().trim() || null,
+  const ticks = (): ReviewChoices => ({
+    acceptTerms: terms(),
+    acceptWithdrawal: withdrawal(),
+    emailMarketing: marketing(),
+    reviewInvites: reviews(),
+    heurekaRefused: noSurvey(),
+    notes: note(),
   });
 
   const section = sectionClass;
@@ -852,13 +853,34 @@ export default function CheckoutForm(
                   checked={marketing()}
                   onChange={setMarketing}
                 />
-                <Checkbox
-                  label={t(m, "checkout.reviews")}
-                  name="review_invites"
-                  value="1"
-                  checked={reviews()}
-                  onChange={setReviews}
-                />
+                <Show
+                  when={view().heureka}
+                  fallback={
+                    <Checkbox
+                      label={t(m, "checkout.reviews")}
+                      name="review_invites"
+                      value="1"
+                      checked={reviews()}
+                      onChange={setReviews}
+                    />
+                  }
+                >
+                  {(country) => (
+                    <>
+                      <input type="hidden" name="heureka_offered" value="1" />
+                      <Checkbox
+                        label={t(m, "checkout.heureka_refuse")}
+                        description={t(m, "checkout.heureka_hint", {
+                          site: `Heureka.${country()}`,
+                        })}
+                        name="heureka_refused"
+                        value="1"
+                        checked={noSurvey()}
+                        onChange={setNoSurvey}
+                      />
+                    </>
+                  )}
+                </Show>
               </fieldset>
               <TextField
                 label={t(m, "checkout.note")}

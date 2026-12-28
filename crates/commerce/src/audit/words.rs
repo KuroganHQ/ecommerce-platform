@@ -106,6 +106,14 @@ pub(super) const DEEDS: &[(&str, Words)] = &[
         ),
     ),
     (
+        "invoice.exported",
+        words(
+            "Staženy doklady pro POHODU",
+            "Stiahnuté doklady pre POHODU",
+            "Downloaded documents for POHODA",
+        ),
+    ),
+    (
         "withdrawal.exported",
         words(
             "Stažena tabulka odstoupení",
@@ -818,6 +826,14 @@ pub(super) const DEEDS: &[(&str, Words)] = &[
         ),
     ),
     (
+        "dispatch_calendar.updated",
+        words(
+            "Upraveny dny odesílání",
+            "Upravené dni odosielania",
+            "Changed the dispatch days",
+        ),
+    ),
+    (
         "carrier_account.updated",
         words(
             "Upraveno propojení s dopravcem",
@@ -851,6 +867,22 @@ pub(super) const DEEDS: &[(&str, Words)] = &[
             "Změněn název obchodu",
             "Zmenený názov obchodu",
             "Changed the name of the shop",
+        ),
+    ),
+    (
+        "assistant_access.updated",
+        words(
+            "Změněn přístup nákupních asistentů",
+            "Zmenený prístup nákupných asistentov",
+            "Changed the access of shopping assistants",
+        ),
+    ),
+    (
+        "google_sign_in.updated",
+        words(
+            "Změněno přihlašování zákazníků přes Google",
+            "Zmenené prihlasovanie zákazníkov cez Google",
+            "Changed customers' sign-in with Google",
         ),
     ),
     (
@@ -891,6 +923,54 @@ pub(super) const DEEDS: &[(&str, Words)] = &[
             "Upraveno reklamní měření pro",
             "Upravené reklamné meranie pre",
             "Changed ad tracking for",
+        ),
+    ),
+    (
+        "ecomail.updated",
+        words(
+            "Změněno propojení s Ecomailem",
+            "Zmenené prepojenie s Ecomailom",
+            "Changed the connection to Ecomail",
+        ),
+    ),
+    (
+        "ecomail.removed",
+        words(
+            "Ukončeno propojení s Ecomailem",
+            "Ukončené prepojenie s Ecomailom",
+            "Ended the connection to Ecomail",
+        ),
+    ),
+    (
+        "ecomail.done_by_hand",
+        words(
+            "Potvrzeno ruční odebrání v Ecomailu",
+            "Potvrdené ručné odobratie v Ecomaile",
+            "Confirmed a removal by hand at Ecomail",
+        ),
+    ),
+    (
+        "heureka_account.updated",
+        words(
+            "Upraveny dotazníky spokojenosti pro",
+            "Upravené dotazníky spokojnosti pre",
+            "Changed review questionnaires for",
+        ),
+    ),
+    (
+        "search_console.connected",
+        words(
+            "Připojen Google Search Console",
+            "Pripojený Google Search Console",
+            "Connected Google Search Console",
+        ),
+    ),
+    (
+        "search_console.disconnected",
+        words(
+            "Odpojen Google Search Console",
+            "Odpojený Google Search Console",
+            "Disconnected Google Search Console",
         ),
     ),
     (
@@ -1264,6 +1344,7 @@ pub(super) const CONNECTIONS: &[(&str, Words)] = &[
     ("gls", words("GLS", "GLS", "GLS")),
     ("inpost", words("InPost", "InPost", "InPost")),
     ("dpd_cz", words("DPD", "DPD", "DPD")),
+    ("balikovna", words("Balíkovna", "Balíkovna", "Balíkovna")),
     ("payu", words("PayU", "PayU", "PayU")),
     ("tatrapay", words("TatraPay", "TatraPay", "TatraPay")),
     ("paypal", words("PayPal", "PayPal", "PayPal")),

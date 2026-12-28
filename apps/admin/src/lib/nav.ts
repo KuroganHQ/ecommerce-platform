@@ -12,6 +12,7 @@ export interface NavPage {
   chatPage: ChatPage | null;
   /** Platform operators only (`me.is_superadmin`), whatever their shop role. */
   superadmin?: boolean;
+  searchConsole?: boolean;
   hint?: TextKey;
 }
 
@@ -29,6 +30,7 @@ export type NavSection =
 export interface Access {
   role: Role | undefined;
   superadmin: boolean;
+  searchConsole?: boolean;
 }
 
 export const settingsOverview: NavPage = {
@@ -157,6 +159,12 @@ export const sections: readonly NavSection[] = [
         label: "nav.recommendations",
         min: "staff",
       },
+      {
+        href: "/settings/shopping-assistants",
+        chatPage: "shopping_assistants",
+        label: "nav.shoppingAssistants",
+        min: "staff",
+      },
     ],
   },
   {
@@ -167,6 +175,13 @@ export const sections: readonly NavSection[] = [
     pages: [
       { href: "/analytics", chatPage: "dashboard", label: "dashboard.title", min: "staff" },
       { href: "/insights", chatPage: "insights", label: "nav.insights", min: "staff" },
+      {
+        href: "/insights/google",
+        chatPage: "search_console",
+        label: "nav.googleSearches",
+        min: "staff",
+        searchConsole: true,
+      },
       { href: "/experiments", chatPage: "experiments", label: "nav.experiments", min: "admin" },
     ],
   },
@@ -195,7 +210,14 @@ export const sections: readonly NavSection[] = [
         label: "nav.checkoutOrigins",
         min: "admin",
       },
+      {
+        href: "/settings/customer-sign-in",
+        chatPage: "customer_sign_in",
+        label: "nav.customerSignIn",
+        min: "staff",
+      },
       { href: "/content/legal", chatPage: "legal", label: "content.legal", min: "staff" },
+      { href: "/billing", chatPage: "billing", label: "billing.title", min: "owner" },
     ],
   },
   {
@@ -283,6 +305,8 @@ export const sections: readonly NavSection[] = [
         label: "nav.adTracking",
         min: "admin",
       },
+      { href: "/settings/ecomail", chatPage: "ecomail", label: "nav.ecomail", min: "staff" },
+      { href: "/settings/heureka", chatPage: "heureka", label: "nav.heureka", min: "admin" },
       { href: "/settings/webhooks", chatPage: "webhooks", label: "nav.webhooks", min: "admin" },
     ],
   },
@@ -336,7 +360,9 @@ export function locate(path: string): { area: NavArea; section?: NavSection; pag
 }
 
 const opens = (page: NavPage, access: Access) =>
-  page.superadmin ? access.superadmin : hasRole(access.role, page.min);
+  page.superadmin
+    ? access.superadmin
+    : hasRole(access.role, page.min) && (!page.searchConsole || access.searchConsole === true);
 
 export function canOpen(path: string, access: Access): boolean {
   const { page } = locate(path);

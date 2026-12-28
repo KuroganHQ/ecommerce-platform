@@ -13,10 +13,10 @@ use sqlx::PgPool;
 use uuid::Uuid;
 
 use super::imports::{
-    self, DataImport, DataImportProgress, DataImportReport, NewProduct, RowChange, RowError,
-    ShopifyFile,
+    self, DataImport, DataImportProgress, DataImportReport, NewProduct, PriceMarket, RowChange,
+    RowError,
 };
-use super::product_file::{self as file, Col, CsvFormat, File, Line, Picture, Problem};
+use super::product_file::{self as file, Col, CsvFormat, File, Line, Origin, Picture, Problem};
 use super::table;
 use crate::ai::proposals::i18n_get;
 use crate::audit;
@@ -46,13 +46,32 @@ const LONGEST_TURN: Duration = Duration::from_secs(30);
 struct Shop {
     locale: String,
     main_code: String,
-    main_market: ShopifyFile,
+    main_market: PriceMarket,
     media_base: String,
     price_lists: Vec<(Uuid, Vec<String>)>,
     categories: HashMap<Uuid, String>,
+    guides: Vec<(Uuid, String)>,
 }
 
 impl Shop {
+    fn guide_at(&self, written: &str) -> Option<Uuid> {
+        let address = written
+            .strip_prefix(&format!("{}/", self.locale))
+            .unwrap_or(written);
+        self.guides
+            .iter()
+            .find(|(_, a)| a == address)
+            .map(|(id, _)| *id)
+    }
+
+    fn guide_address(&self, guide: Option<Uuid>) -> String {
+        self.guides
+            .iter()
+            .find(|(id, _)| Some(*id) == guide)
+            .map(|(_, address)| address.clone())
+            .unwrap_or_default()
+    }
+
     fn price_lists_of<'a>(&'a self, markets: &'a [String]) -> impl Iterator<Item = Uuid> + 'a {
         self.price_lists
             .iter()
@@ -60,10 +79,10 @@ impl Shop {
             .map(|(list, _)| *list)
     }
 
-    fn main_market_codes(&self) -> Vec<String> {
+    fn sharing_prices_with(&self, market: &str) -> Vec<String> {
         let lists = self.price_lists.iter().map(|(_, codes)| codes);
         lists
-            .filter(|codes| codes.contains(&self.main_code))
+            .filter(|codes| codes.iter().any(|c| c == market))
             .flatten()
             .cloned()
             .collect()
@@ -92,6 +111,7 @@ struct Item {
     title: String,
     description: String,
     categories: Vec<String>,
+    size_guide: String,
     options: Vec<String>,
     pictures: Vec<(Uuid, Option<String>)>,
     variants: Vec<Variant>,
@@ -146,16 +166,27 @@ async fn shop(tx: &mut TenantTx, storage: &Storage) -> Result<Shop, Error> {
         .into_iter()
         .map(|(id, path)| (id, path.join(" > ")))
         .collect();
+    let guides = sqlx::query!(
+        r#"SELECT page_id, CASE WHEN locale = $1 THEN slug ELSE locale || '/' || slug END AS "address!"
+           FROM page_translations ORDER BY page_id, (locale = $1) DESC, locale"#,
+        locale
+    )
+    .fetch_all(&mut **tx)
+    .await?
+    .into_iter()
+    .map(|r| (r.page_id, r.address))
+    .collect();
     Ok(Shop {
         locale,
         main_code: main.code,
-        main_market: ShopifyFile {
+        main_market: PriceMarket {
             price_market: main.name,
             currency: main.currency,
         },
         media_base: storage.media_url(&format!("media/{}/", tx.tenant_id())),
         price_lists,
         categories,
+        guides,
     })
 }
 
@@ -166,7 +197,7 @@ async fn load(
     stamp: Option<&str>,
 ) -> Result<HashMap<Uuid, Item>, Error> {
     let mut items: HashMap<Uuid, Item> = sqlx::query!(
-        r#"SELECT p.id, p.status, p.brand, t.name AS "name?",
+        r#"SELECT p.id, p.status, p.brand, p.size_guide_id, t.name AS "name?",
                   t.description_html AS "description?",
                   ARRAY(SELECT c.category_id FROM product_categories c WHERE c.product_id = p.id
                         ORDER BY c.category_id) AS "categories!"
@@ -192,6 +223,7 @@ async fn load(
                     .iter()
                     .filter_map(|id| shop.categories.get(id).cloned())
                     .collect(),
+                size_guide: shop.guide_address(r.size_guide_id),
                 options: Vec::new(),
                 pictures: Vec::new(),
                 variants: Vec::new(),
@@ -333,6 +365,7 @@ pub async fn export(
         Col::Brand,
         Col::Description,
         Col::Categories,
+        Col::SizeGuide,
     ];
     cols.extend((0..options).flat_map(|n| [Col::OptionName(n), Col::OptionValue(n)]));
     cols.extend([Col::Sku, Col::Gtin, Col::Weight]);
@@ -415,6 +448,7 @@ fn current(item: Option<&Item>, variant: Option<&Variant>, col: Col) -> String {
         Col::Brand => of_item(|i| &i.brand),
         Col::Description => of_item(|i| &i.description),
         Col::Categories => item.map_or_else(String::new, |i| i.categories.join(" | ")),
+        Col::SizeGuide => of_item(|i| &i.size_guide),
         Col::OptionName(n) => item
             .and_then(|i| i.options.get(n).cloned())
             .unwrap_or_default(),
@@ -756,7 +790,7 @@ fn row_diff(
         if cell == old.replace("\r\n", "\n").trim() {
             continue;
         }
-        let new = parse(col, cell, item).map_err(|(code, detail)| (col, code, detail))?;
+        let new = parse(shop, col, cell, item).map_err(|(code, detail)| (col, code, detail))?;
         if new != old && !taken.contains(&col) {
             changes.push(Change { col, old, new });
         }
@@ -785,7 +819,7 @@ fn row_diff(
     })
 }
 
-fn parse(col: Col, v: &str, item: Option<&Item>) -> table::CellResult<String> {
+fn parse(shop: &Shop, col: Col, v: &str, item: Option<&Item>) -> table::CellResult<String> {
     match col {
         Col::Title => table::text(v, 300),
         Col::Brand => table::text(v, 200),
@@ -798,6 +832,13 @@ fn parse(col: Col, v: &str, item: Option<&Item>) -> table::CellResult<String> {
                 ("invalid_status", detail)
             }),
         Col::Categories => with_categories(item.map_or(&[], |i| &i.categories), v),
+        Col::SizeGuide => match shop.guide_at(v) {
+            None => Err((
+                "unknown_size_guide",
+                format!("the shop has no page at {v:?}"),
+            )),
+            guide => Ok(shop.guide_address(guide)),
+        },
         Col::Sku if !sku_ok(v) => {
             let detail = "a SKU is 1-64 letters, digits or signs without spaces and accents";
             Err(("invalid_sku", detail.into()))
@@ -995,6 +1036,7 @@ fn document(
             }
             Col::Status => p.status = ProductStatus::parse(&c.new),
             Col::Brand => p.brand = Some(c.new.clone()),
+            Col::SizeGuide => p.size_guide_id = shop.guide_at(&c.new),
             Col::OptionName(n) if n < p.options.len() => {
                 p.options[n]
                     .name_i18n
@@ -1225,18 +1267,37 @@ pub(super) async fn run(
 ) -> Result<(), Error> {
     let mut tx = tenant_tx(db, tenant_id).await?;
     let shop = shop(&mut tx, storage).await?;
-    let main = shop.main_market_codes();
-    let parsed = tokio::task::spawn_blocking(move || file::read(&bytes, &main))
+    let chosen = sqlx::query!(
+        "SELECT code, name, currency FROM markets WHERE id = $1",
+        run.market_id
+    )
+    .fetch_one(&mut *tx)
+    .await?;
+    let of_main = shop.sharing_prices_with(&shop.main_code);
+    let of_chosen = shop.sharing_prices_with(&chosen.code);
+    let chosen = PriceMarket {
+        price_market: chosen.name,
+        currency: chosen.currency,
+    };
+    let price_markets = move |origin| match origin {
+        Origin::Shopify => of_main.clone(),
+        Origin::WooCommerce => of_chosen.clone(),
+    };
+    let parsed = tokio::task::spawn_blocking(move || file::read(&bytes, price_markets))
         .await
         .map_err(internal)?;
     let file = match parsed {
         Ok(f) => f,
         Err(e) => return imports::fail(db, tenant_id, run.id, &e.0).await,
     };
-    if file.shopify && file.markets.iter().all(Vec::is_empty) {
+    let shopify = (file.origin == Some(Origin::Shopify)).then(|| shop.main_market.clone());
+    let woocommerce = (file.origin == Some(Origin::WooCommerce)).then_some(chosen);
+    if let Some(market) = shopify.as_ref().or(woocommerce.as_ref())
+        && file.markets.iter().all(Vec::is_empty)
+    {
         let detail = format!(
-            "the main market {} has no price list for the prices of this file; create one and check the file again",
-            shop.main_market.price_market
+            "the market {} has no price list for the prices of this file; create one and check the file again",
+            market.price_market
         );
         return imports::fail(db, tenant_id, run.id, &detail).await;
     }
@@ -1244,7 +1305,8 @@ pub(super) async fn run(
         headers: file.headers.clone(),
         ignored: file.ignored.clone(),
         rows: u32::try_from(file.lines.len()).unwrap_or(u32::MAX),
-        shopify: file.shopify.then(|| shop.main_market.clone()),
+        shopify,
+        woocommerce,
         ..DataImportReport::default()
     };
     let unknown = |markets: &&Vec<String>| shop.price_lists_of(markets).next().is_none();

@@ -3,6 +3,7 @@ use axum::body::Bytes;
 use axum::extract::State;
 use axum::http::{HeaderMap, HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
+use commerce::assistant::{self, AssistantCart};
 use commerce::flows;
 use commerce::link_access::{self, Scope, Source};
 use commerce::marketing::campaigns::{self, Preferences};
@@ -42,6 +43,7 @@ pub fn routes() -> OpenApiRouter<AppState> {
         .routes(routes!(unsubscribe_watch))
         .routes(routes!(unsubscribe_flow))
         .routes(routes!(restore_cart_by_grant))
+        .routes(routes!(assistant_cart_by_grant))
 }
 
 #[derive(IntoParams)]
@@ -74,7 +76,7 @@ pub enum LinkInput {
     WatchUnsubscribe { token: String },
     /// An abandoned-cart reminder's opt-out link (`/flows/unsubscribe?token=`).
     FlowUnsubscribe { token: String },
-    /// An abandoned-cart reminder's restore link (`/restore-cart?token=`); single use.
+    /// An abandoned-cart reminder's or an assistant's link (`/restore-cart?token=`); single use.
     RestoreCart { token: String },
     /// The account's order-again link (`/_p/order-again?token=`); single use.
     OrderAgain { token: String },
@@ -541,4 +543,28 @@ async fn restore_cart_by_grant(
     })
     .await?;
     Ok(no_store(Json(RestoreResult { cart_token }).into_response()))
+}
+
+/// The cart an assistant prepared behind the grant's link. Reading consumes nothing.
+#[utoipa::path(
+    get,
+    path = "/storefront/v1/link-grants/assistant-cart",
+    tag = "storefront",
+    params(StorefrontHeaders, GrantHeader),
+    responses(
+        (status = 200, body = AssistantCart),
+        (status = 404, description = "no restore grant, or its link is not an assistant's", body = platform::Problem, content_type = "application/problem+json"),
+    )
+)]
+async fn assistant_cart_by_grant(
+    shopper: Shopper,
+    State(s): State<AppState>,
+    headers: HeaderMap,
+) -> Result<Response, Error> {
+    let g = grant(&headers)?;
+    let cart = with_ctx(&s, &shopper, async |tx, ctx| {
+        assistant::linked_cart_by_grant(tx, ctx, g).await
+    })
+    .await?;
+    Ok(no_store(Json(cart).into_response()))
 }

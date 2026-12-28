@@ -5,8 +5,7 @@ import Icon from "./Icon.astro";
 
 /**
  * Delivery, returns and payment facts inside the PDP buy panel (family rule: trust sits in the
- * buy decision's field of view, not in small print). A product's delivery estimate replaces the
- * shop's generic delivery promise.
+ * buy decision's field of view, not in small print). The delivery date shows only for a variant in stock.
  */
 interface Props {
   shop: ShopModel;
@@ -23,17 +22,20 @@ const day = (d: string) =>
   });
 const threshold = shop.free_shipping_threshold;
 const rows = [
-  ...(Astro.locals.soldOut
-    ? []
-    : [
+  ...(delivery || threshold
+    ? [
         {
           icon: "truck",
-          lead: delivery
-            ? t("product.delivery", { from: day(delivery.from), to: day(delivery.to) })
-            : shop.trust.delivery,
+          lead:
+            delivery &&
+            t(delivery.from === delivery.to ? "checkout.delivery_on" : "product.delivery", {
+              from: day(delivery.from),
+              to: day(delivery.to),
+            }),
           text: threshold ? t("trust.free_shipping_from", { amount: threshold.formatted }) : null,
         } as const,
-      ]),
+      ]
+    : []),
   { icon: "returns", lead: null, text: shop.trust.returns },
   // Only the methods checkout offers; no row when none is set up yet.
   ...(shop.trust.payments.length > 0
@@ -44,9 +46,9 @@ const rows = [
 
 <ul class="grid gap-2 text-[15px]">
   {rows.map((r) => (
-    <li class:list={["flex items-start gap-3", r.icon === "truck" && "[astro-island:has([data-sold-out])+ul>&]:hidden"]}>
+    <li class:list={["flex items-start gap-3", r.icon === "truck" && ["[astro-island:has([data-stock^=out])+ul>&]:hidden", !r.text && "[astro-island:has([data-stock=backorder])+ul>&]:hidden"]]}>
       <Icon name={r.icon} class="mt-0.5 size-5 shrink-0 text-identity-ink" />
-      <span>{r.lead && <strong class="font-semibold">{r.lead}</strong>}{r.lead && r.text && " · "}{r.text}</span>
+      <span>{r.lead && <strong class="font-semibold [astro-island:has([data-stock=backorder])+ul_&]:hidden">{r.lead}{r.text && " · "}</strong>}{r.text}</span>
     </li>
   ))}
 </ul>

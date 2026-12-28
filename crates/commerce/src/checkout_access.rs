@@ -213,7 +213,7 @@ pub(crate) fn require(p: &Policy<'_>, mode: CheckoutMode) -> Result<(), Error> {
     }
 }
 
-async fn require_lines(tx: &mut TenantTx, cart_id: Uuid) -> Result<(), Error> {
+pub(crate) async fn require_lines(tx: &mut TenantTx, cart_id: Uuid) -> Result<(), Error> {
     let lines = sqlx::query_scalar!(
         "SELECT count(*) AS \"n!\" FROM cart_lines WHERE cart_id = $1",
         cart_id

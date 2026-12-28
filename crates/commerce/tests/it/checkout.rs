@@ -9,6 +9,7 @@ use commerce::checkout::{
     Placement, Placer, Settings, ShippingInput,
 };
 use commerce::checkout_access::{self, ShopOrigin};
+use commerce::dispatch::{self, DispatchCalendar};
 use commerce::inventory::{self, Adjustment};
 use commerce::markets::{self, MarketUpdate};
 use commerce::notifications::Template;
@@ -30,7 +31,7 @@ use crate::checkout_access::{attest, blocked_by, pid, switch};
 
 const ACTOR: &str = "test";
 
-fn settings() -> Settings {
+pub(crate) fn settings() -> Settings {
     Settings {
         payments: Payments {
             fake: Some(FakeGateway::new(b"test-secret".to_vec())),
@@ -40,7 +41,7 @@ fn settings() -> Settings {
     }
 }
 
-async fn ctx(tx: &mut TenantTx, market: Uuid) -> Context {
+pub(crate) async fn ctx(tx: &mut TenantTx, market: Uuid) -> Context {
     let mut ctx = storefront::context(tx, &PublicUrls::default(), market, None, Utc::now())
         .await
         .unwrap();
@@ -50,12 +51,12 @@ async fn ctx(tx: &mut TenantTx, market: Uuid) -> Context {
 
 /// Shipping and payment methods of the CZ market: Packeta pickup (79 Kč, free over 1 500 Kč,
 /// COD +39 Kč), PPL home (99 Kč, no COD); fake and COD payments.
-struct Methods {
-    pickup: Uuid,
+pub(crate) struct Methods {
+    pub(crate) pickup: Uuid,
     home: Uuid,
 }
 
-async fn methods(runtime: &PgPool, shop: &Shop) -> Methods {
+pub(crate) async fn methods(runtime: &PgPool, shop: &Shop) -> Methods {
     let mut tx = tenant_tx(runtime, shop.tenant).await.unwrap();
     let mut make = async |carrier, price, cod| {
         shipping::create(
@@ -103,7 +104,7 @@ async fn methods(runtime: &PgPool, shop: &Shop) -> Methods {
     Methods { pickup, home }
 }
 
-fn address(country: &str) -> CheckoutAddress {
+pub(crate) fn address(country: &str) -> CheckoutAddress {
     CheckoutAddress {
         name: "Jana Nováková".into(),
         company: None,
@@ -115,7 +116,7 @@ fn address(country: &str) -> CheckoutAddress {
     }
 }
 
-fn point() -> PickupPoint {
+pub(crate) fn point() -> PickupPoint {
     PickupPoint {
         id: "1234".into(),
         name: "Z-BOX Praha 1".into(),
@@ -129,7 +130,13 @@ fn point() -> PickupPoint {
 
 /// A handed-off cart with `qty` of variant 0, ready to place (pickup point, fake payment).
 /// Returns the checkout capability.
-async fn ready_cart(runtime: &PgPool, shop: &Shop, m: &Methods, qty: i32, email: &str) -> String {
+pub(crate) async fn ready_cart(
+    runtime: &PgPool,
+    shop: &Shop,
+    m: &Methods,
+    qty: i32,
+    email: &str,
+) -> String {
     let mut tx = tenant_tx(runtime, shop.tenant).await.unwrap();
     let ctx = ctx(&mut tx, shop.cz).await;
     let (_, token) = cart::create(&mut tx, &ctx).await.unwrap();
@@ -225,7 +232,7 @@ async fn cart_ref(tx: &mut TenantTx, ctx: &Context, token: &str) -> CartRef {
 }
 
 /// What the checkout page would send: the current version and total.
-async fn summary(runtime: &PgPool, shop: &Shop, token: &str) -> PlaceOrderInput {
+pub(crate) async fn summary(runtime: &PgPool, shop: &Shop, token: &str) -> PlaceOrderInput {
     let mut tx = tenant_tx(runtime, shop.tenant).await.unwrap();
     let ctx = ctx(&mut tx, shop.cz).await;
     let c = cart_ref(&mut tx, &ctx, token).await;
@@ -241,11 +248,12 @@ async fn summary(runtime: &PgPool, shop: &Shop, token: &str) -> PlaceOrderInput 
         accept_withdrawal: true,
         email_marketing: false,
         review_invites: false,
+        heureka_refused: None,
         notes: None,
     }
 }
 
-async fn place(
+pub(crate) async fn place(
     runtime: &PgPool,
     shop: &Shop,
     token: &str,
@@ -1667,4 +1675,81 @@ async fn a_new_vat_rate_applies_from_midnight_in_the_time_of_the_shop(db: PgPool
         let rates: Vec<&str> = view.vat.iter().map(|v| v.rate.as_str()).collect();
         assert_eq!(rates, [rate], "{case}");
     }
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn the_product_page_the_shop_text_and_the_checkout_promise_the_same_day(db: PgPool) {
+    let runtime = testkit::runtime_pool(&db, 2).await;
+    let shop = testkit::storefront::shop(&runtime, "dispatch").await;
+    let other = testkit::storefront::shop(&runtime, "other").await;
+    testkit::storefront::sold_since_2025(&runtime, &shop).await;
+    let m = methods(&runtime, &shop).await;
+    let cart = ready_cart(&runtime, &shop, &m, 1, "jana@example.test").await;
+    let mut tx = tenant_tx(&runtime, shop.tenant).await.unwrap();
+    sqlx::query("UPDATE shipping_methods SET delivery_days_from = 1, delivery_days_to = 1")
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+
+    let read = async |now: &str| {
+        let mut tx = tenant_tx(&runtime, shop.tenant).await.unwrap();
+        let mut ctx = ctx(&mut tx, shop.cz).await;
+        let c = cart_ref(&mut tx, &ctx, &cart).await;
+        ctx.now = now.parse().unwrap();
+        let checkout = checkout::view(&mut tx, &ctx, &settings(), &c)
+            .await
+            .unwrap();
+        let page = storefront::product::product_page(&mut tx, &ctx, &shop.slug)
+            .await
+            .unwrap()
+            .unwrap();
+        let model = storefront::pages::shop(&mut tx, &ctx, &settings().payments)
+            .await
+            .unwrap();
+        let estimate = page.delivery_estimate.unwrap();
+        for option in checkout.shipping_methods {
+            assert_eq!(option.delivery.as_ref(), Some(&estimate), "at {now}");
+        }
+        (
+            estimate.to.to_string(),
+            model.trust.delivery.replace('\u{a0}', " "),
+            page.cache.valid_until.map(|t| t.to_rfc3339()),
+            model.cache.valid_until.map(|t| t.to_rfc3339()),
+        )
+    };
+    let one_day = "Zboží skladem doručíme do 1 pracovního dne".to_owned();
+    let (to, text, page, model) = read("2027-02-12T19:00:00Z").await;
+    assert_eq!((to.as_str(), text), ("2027-02-15", one_day), "no setting");
+    assert_eq!(page.as_deref(), Some("2027-02-12T23:00:00+00:00"));
+    assert_eq!(model, None, "a number of days does not age");
+
+    let calendar = DispatchCalendar {
+        cutoff: "14:00".parse().ok(),
+        closed_days: vec!["2027-02-15".parse().unwrap(), "2027-02-01".parse().unwrap()],
+        ..DispatchCalendar::default()
+    };
+    let mut tx = tenant_tx(&runtime, shop.tenant).await.unwrap();
+    let friday = "2027-02-12T09:00:00Z".parse().unwrap();
+    let saved = dispatch::put(&mut tx, ACTOR, calendar, friday)
+        .await
+        .unwrap();
+    assert_eq!(saved.closed_days.len(), 1, "the past one is dropped");
+    assert_eq!(dispatch::get(&mut tx).await.unwrap(), saved);
+    tx.commit().await.unwrap();
+
+    let (to, text, page, model) = read("2027-02-12T12:59:59Z").await;
+    assert_eq!(to, "2027-02-16", "closed on Monday");
+    assert_eq!(text, "Zboží skladem doručíme do 16. 2.");
+    assert_eq!(page.as_deref(), Some("2027-02-12T13:00:00+00:00"));
+    assert_eq!(model, page);
+    let (to, text, page, model) = read("2027-02-12T13:00:00Z").await;
+    assert_eq!(to, "2027-02-17", "leaves on Tuesday");
+    assert_eq!(text, "Zboží skladem doručíme do 17. 2.");
+    assert_eq!(page.as_deref(), Some("2027-02-12T23:00:00+00:00"));
+    assert_eq!(model, page);
+
+    let mut tx = tenant_tx(&runtime, other.tenant).await.unwrap();
+    let theirs = dispatch::get(&mut tx).await.unwrap();
+    assert_eq!(theirs, DispatchCalendar::default(), "another shop");
 }

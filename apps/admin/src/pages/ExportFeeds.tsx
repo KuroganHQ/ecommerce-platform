@@ -148,7 +148,9 @@ export default function ExportFeeds() {
                             <td class={`${tdClass} figures text-right ${wide}`}>
                               {f.items ?? "—"}
                             </td>
-                            <td class={`${tdClass} figures text-muted-foreground ${wide}`}>
+                            <td
+                              class={`${tdClass} whitespace-nowrap text-muted-foreground ${wide}`}
+                            >
                               {updated(f)}
                             </td>
                             <td class={`${tdClass} text-right`}>
@@ -162,13 +164,12 @@ export default function ExportFeeds() {
                               >
                                 {(url) => (
                                   <Button
-                                    size="small"
-                                    class="whitespace-nowrap"
+                                    iconOnly
+                                    category="tertiary"
+                                    icon="copy"
                                     aria-label={`${t("content.copy")}: ${CHANNELS[f.channel]}, ${market(f.market_code)}`}
                                     onClick={() => void copy(url())}
-                                  >
-                                    {t("content.copy")}
-                                  </Button>
+                                  />
                                 )}
                               </Show>
                             </td>

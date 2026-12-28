@@ -18,6 +18,10 @@ export const sk: Dictionary = {
     dpdLabelStays:
       "DPD štítok zrušiť nevie, zruší sa len tu. Štítok s číslom {{parcel}} zničte: keď zostane na balíku, DPD ho odvezie a naúčtuje.",
     dpdLabelDestroyed: "Štítok s číslom {{parcel}} mám zničený a chcem nový.",
+    postParcelStays:
+      "Česká pošta si zásielku nechá, zruší sa len tu. Stornujte ju v Podání Online ({{parcel}}) a vytlačený štítok zničte.",
+    postParcelCancelled:
+      "Zásielka {{parcel}} v Podání Online nie je alebo ju mám stornovanú, a chcem nový štítok.",
     parcelSize: "Veľkosť balíka",
     usualParcelSize: "Obvyklá veľkosť z účtu",
     reason: "Dôvod",
@@ -270,6 +274,7 @@ export const sk: Dictionary = {
     feature_assistant_chat: "Asistent",
     feature_theme_edit: "Úpravy vzhľadu s AI",
     feature_theme_wish: "Jednoduché želania k vzhľadu",
+    feature_shop_start: "Obchod z krátkeho opisu",
     glossary: "Glosár",
     glossaryDesc:
       "Slová, ktoré preklady nechávajú bez zmeny, napríklad názvy značiek, alebo ich vždy prekladajú rovnako.",
@@ -381,6 +386,16 @@ export const sk: Dictionary = {
     button: "Tlačidlo",
     product_grid: "Produkty",
     faq: "Otázky a odpovede",
+    table: "Tabuľka",
+    tableCaption: "Názov tabuľky",
+    tableCaptionHint:
+      "Zobrazí sa nad tabuľkou, napríklad Veľkosti v cm. Čítačka obrazovky podľa neho tabuľku ohlási.",
+    tableHeading: "Nadpis stĺpca {{column}}",
+    tableCell: "Riadok {{row}}, stĺpec {{column}}",
+    tableAddRow: "Pridať riadok",
+    tableAddColumn: "Pridať stĺpec",
+    tableRemoveRow: "Odobrať riadok {{row}}",
+    tableRemoveColumn: "Odobrať stĺpec {{column}}",
     headingText: "Text nadpisu",
     level: "Veľkosť",
     body: "Text obsahu",
@@ -741,6 +756,7 @@ export const sk: Dictionary = {
     trySearch: "Vyskúšať v obchode",
     waitingImport: "Import čaká na vás",
     viewPublishedPage: "Zobraziť zverejnenú stránku",
+    phoneView: "Ako vyzerá na mobile",
     viewPublishedPost: "Zobraziť zverejnený článok",
     noText: "(bez textu)",
     menuLanguage: "Zoznam ukazuje názvy v tomto jazyku: {{language}}, a kde chýba, v inom.",
@@ -778,7 +794,7 @@ export const sk: Dictionary = {
     deliveryFrom: "Doručenie od (pracovné dni)",
     deliveryTo: "Doručenie do (pracovné dni)",
     deliveryHint:
-      "Od objednávky po odovzdanie zákazníkovi, aj s vaším balením. Zákazník uvidí dátumy v pokladni. Víkendy sa preskočia, sviatky nie, preto pred nimi dni pridajte. Prázdne polia nesľubujú nič.",
+      "Od objednávky po odovzdanie zákazníkovi, aj s vaším balením. Zákazník uvidí dátumy pri tovare na sklade na stránke produktu a v pokladni. Produkt a texty obchodu sľúbia čas, len keď ho majú všetky zapnuté spôsoby. Víkendy a dni, keď máte zatvorené, sa preskočia. Prázdne polia nesľubujú nič.",
     tierHint: "Ťažšie zásielky než posledný limit tento spôsob nemôžu použiť.",
     addTier: "Pridať hmotnosť",
     upTo: "Do {{weight}}",
@@ -816,6 +832,33 @@ export const sk: Dictionary = {
     confirmRecording: "Potvrdiť",
     confirmRecordingFirst: "Najprv potvrďte, že tieto platby evidujete sami.",
   },
+  dispatch: {
+    title: "Dni odosielania",
+    lead: "Kedy z vášho obchodu odchádzajú zásielky. Od toho sa počíta sľúbený čas doručenia na všetkých trhoch.",
+    edit: "Upraviť dni odosielania",
+    weekdays: "Odosielate v",
+    cutoff: "Odoslanie v ten istý deň do",
+    noCutoff: "polnoci",
+    cutoffHint:
+      "Český a slovenský čas. Neskoršia objednávka sa počíta od ďalšieho dňa odosielania. Prázdne pole počíta celý deň.",
+    closed: "Zatvorené",
+    neverClosed: "Žiadne dni, keď máte zatvorené",
+    andMore: "a ďalšie ({{count}})",
+    closedHint: "Sľúbené doručenie tieto dni preskočí.",
+    from: "Zatvorené od",
+    to: "Do (nepovinné)",
+    addDays: "Pridať dni",
+    holidays: "Štátne sviatky",
+    czech: "České",
+    slovak: "Slovenské",
+    year: "Rok",
+    addHolidays: "Pridať sviatky",
+    closedCount: "Dni, keď máte zatvorené: {{count}}",
+    removeDay: "Odobrať {{day}}",
+    noWeekday: "Vyberte aspoň jeden deň, keď odosielate.",
+    badPeriod:
+      "Zadajte prvý deň, keď máte zatvorené. Posledný nesmie byť skôr a jedno obdobie môže trvať najviac rok.",
+  },
   carriers: {
     packeta_pickup: "Zásilkovna (Packeta) – výdajné miesto",
     packeta_home: "Zásilkovna (Packeta) – na adresu",
@@ -826,6 +869,7 @@ export const sk: Dictionary = {
     dpd_cz_address: "DPD – kuriér na adresu",
     gls_point: "GLS – výdajné miesto alebo box",
     dpd_cz_point: "DPD – výdajné miesto alebo box",
+    balikovna_point: "Balíkovna – výdajné miesto alebo box",
     personal_pickup: "Osobný odber",
   },
   payments: {
@@ -1358,6 +1402,20 @@ export const sk: Dictionary = {
       refund_return: "Zákazník odstúpil od zmluvy a tovar poslal späť.",
     },
   },
+  pohoda: {
+    title: "Doklady pre POHODU",
+    intro:
+      "Faktúry a dobropisy vystavené v danom období v jednom súbore, ktorý účtovník načíta do programu POHODA.",
+    from: "Vystavené od",
+    to: "Vystavené do",
+    again: "Doklad, ktorý už POHODA má, druhýkrát neprevezme. Obdobia sa preto môžu prekrývať.",
+    settings:
+      "Pred prvým načítaním treba v POHODE v Globálnom nastavení v časti Dane nastaviť toleranciu výpočtu DPH aspoň na 0,02 € (v českej POHODE na 1 Kč). Pre predaje s DPH inej krajiny EÚ sa tam zapínajú historické sadzby a režim OSS.",
+    currency:
+      "Pri doklade v cudzej mene si POHODA počíta DPH v domácej mene sama. Od PDF sa môže líšiť o niekoľko centov.",
+    download: "Stiahnuť súbor",
+    documents: { one: "{{count}} doklad", few: "{{count}} doklady", other: "{{count}} dokladov" },
+  },
   orders: {
     title: "Objednávky",
     search: "Číslo objednávky, e-mail alebo meno",
@@ -1614,7 +1672,7 @@ export const sk: Dictionary = {
     carrier_exception: "Dopravca hlási problém",
     returned_to_sender: "Zásielka sa vrátila nedoručená",
     invoice_issued: "Vystavená faktúra {{number}}",
-    invoice_delayed: "Kurz ČNB ešte nebol zverejnený; faktúra bude vystavená automaticky",
+    invoice_delayed: "Výmenný kurz ešte nie je k dispozícii; faktúra bude vystavená automaticky",
     credit_note_issued: "Vystavený dobropis {{number}}",
     address_changed: "Zmenená doručovacia adresa",
     items_changed: "Zmenené položky objednávky",
@@ -2123,6 +2181,8 @@ export const sk: Dictionary = {
     experiments: "A/B testy",
     collections: "Kolekcie",
     recommendations: "Odporúčania",
+    shoppingAssistants: "Nákupní asistenti",
+    customerSignIn: "Prihlásenie zákazníkov",
     exceptions: "Platobné výnimky",
     bank: "Bankové transakcie",
     priceLists: "Cenníky",
@@ -2131,6 +2191,7 @@ export const sk: Dictionary = {
     taxProfile: "Dane",
     main: "Hlavná navigácia",
     insights: "Postrehy",
+    googleSearches: "Vyhľadávanie na Googli",
     products: "Produkty",
     categories: "Kategórie",
     parameters: "Parametre",
@@ -2141,6 +2202,8 @@ export const sk: Dictionary = {
     security: "Zabezpečenie účtu",
     webhooks: "Webhooky",
     adTracking: "Reklamné meranie",
+    ecomail: "Ecomail",
+    heureka: "Heureka: dotazníky",
     checkoutOrigins: "Domény pokladne",
     domains: "Domény",
     platform: "Platforma",
@@ -2325,6 +2388,10 @@ export const sk: Dictionary = {
     eraseConfirm: "Túto akciu nie je možné vrátiť. Pre potvrdenie zadajte adresu znova.",
     confirmEmail: "E-mail znova",
     erased: "Vymazané: anonymizovaných {{orders}} objednávok, ponechaných {{invoices}} faktúr.",
+    eraseByHand: "Ešte zmažte ručne v Ecomaile: {{count}}",
+    eraseByHandDesc:
+      "Obchod to sám urobiť nemôže. V nastaveniach Ecomailu nájdete, v ktorom účte osobu zmazať, a potom to tam potvrdíte.",
+    eraseByHandOpen: "Otvoriť nastavenia Ecomailu",
     accessDone: "Súbor bol stiahnutý.",
     archiveEmptyDesc: "Tu sa objavia objednávky, ktoré importujete z predchádzajúceho obchodu.",
     privacyLead: "Odneste si všetky dáta obchodu a vybavte žiadosti ľudí o ich osobné údaje.",
@@ -2470,6 +2537,7 @@ export const sk: Dictionary = {
       field_brand: "Značka",
       field_description: "Popis",
       field_categories: "Kategórie",
+      field_size_guide: "Sprievodca veľkosťami",
       field_option_name: "Voľba {{n}}",
       field_option_value: "Hodnota voľby {{n}}",
       field_sku: "SKU",
@@ -2499,6 +2567,8 @@ export const sk: Dictionary = {
       error_negative_stock: "Sklad by klesol pod nulu.",
       error_below_reserved: "Sklad by klesol pod množstvo rezervované objednávkami.",
       error_invalid_category: "Kategória má najviac 10 úrovní po 200 znakoch.",
+      error_unknown_size_guide:
+        "Obchod nemá stránku s touto adresou. Ak stránka nemá text v hlavnom jazyku obchodu, napíšte pred adresu jej jazyk, napríklad en/sizes.",
       error_too_long: "Text je príliš dlhý.",
       error_invalid_text: "Zalomenie riadka tu nie je povolené.",
       error_missing_option_name: "Voľba má hodnotu, ale nemá názov.",
@@ -2508,14 +2578,27 @@ export const sk: Dictionary = {
       error_image_failed: "Obrázok sa nepodarilo stiahnuť. Zvyšku produktu sa to netýka.",
       error_too_many_images: "Produkt môže mať najviac 100 obrázkov. Tento sa vynechá.",
       error_gift_card: "Darčekové karty sa neimportujú.",
+      error_unsupported_type:
+        "Importujú sa len jednoduché produkty a produkty s variantmi, nie zoskupené, externé, virtuálne ani na stiahnutie.",
+      error_any_value:
+        "Tento variant platí vo WooCommerce pre akúkoľvek hodnotu vlastnosti. Vyberte mu tam jednu hodnotu, alebo ho tu pridajte ručne.",
+      error_missing_parent:
+        "Produkt, ku ktorému variant patrí, v súbore nie je. Exportujte všetky produkty do jedného súboru.",
+      error_too_many_options:
+        "Produkt môže mať najviac 5 vlastností, napríklad veľkosť alebo farbu.",
+      error_no_variants:
+        "V súbore nie je žiadny variant tohto produktu. Pri exporte vyberte aj varianty.",
+      error_disabled_variant: "Variant je vo WooCommerce vypnutý.",
+      error_shared_stock:
+        "Varianty tohto produktu majú vo WooCommerce spoločný sklad. Prídu bez kusov na sklade, doplňte ich pri každom variante.",
       noPriceList:
-        "Hlavný trh zatiaľ nemá cenník, takže ceny zo súboru nie je kam uložiť. Vytvorte cenník, zaškrtnite v ňom hlavný trh a potom tento súbor skontrolujte znova.",
+        "Trh, ktorému ceny patria, zatiaľ nemá cenník, takže ich nie je kam uložiť. Vytvorte cenník, zaškrtnite v ňom tento trh a potom súbor skontrolujte znova.",
       goesOn:
         "Import pobeží ďalej, aj keď túto stránku opustíte. S mnohými obrázkami môže trvať niekoľko minút.",
       shopifyHint:
         "Prechádzate zo Shopify? Nahrajte súbor s produktmi tak, ako ste ho tam exportovali. Nové produkty prídu ako koncepty aj s obrázkami. Neprevezmú sa: štítky, daňová kategória Shopify, metafields, voľba „predávať aj po vypredaní“, darčekové karty, presmerovania zo starých adries, ďalšie jazyky, texty pre vyhľadávače, pôvodné ceny, ceny iných trhov a čiarové kódy, ktoré nie sú EAN. Ak má váš obchod v Shopify viac pobočiek, sklad v súbore nie je.",
       shopifyTitle: "Súbor s produktmi zo Shopify",
-      shopifyPrices:
+      foreignPrices:
         "Súbor neuvádza menu. Jeho ceny patria trhu {{market}} a počítajú sa v mene {{currency}}.",
       untracked: {
         one: "{{count}} nový variant nemá v Shopify sledovaný sklad. Zostane v predaji bez počítania kusov.",
@@ -2523,15 +2606,54 @@ export const sk: Dictionary = {
         other:
           "{{count}} nových variantov nemá v Shopify sledovaný sklad. Zostanú v predaji bez počítania kusov.",
       },
+      unknownLanguage:
+        "Stĺpce tohto súboru z WooCommerce sú v jazyku, ktorý nepoznáme. Prepnite vo WordPresse jazyk svojho profilu na slovenčinu, češtinu alebo angličtinu a exportujte produkty znova so všetkými stĺpcami.",
+      woocommerceHint:
+        "Prechádzate z WooCommerce? Nahrajte súbor z Produkty → Exportovať, so všetkými stĺpcami a všetkými typmi produktov. Nové produkty prídu ako koncepty aj s obrázkami. Ceny sa prevezmú tak, ako sú v súbore, a počítajú sa ako ceny s DPH. Neprevezmú sa: akciové ceny, štítky, vlastnosti, ktoré netvoria varianty, texty pre vyhľadávače, recenzie a presmerovania zo starých adries. Krátky popis sa použije, len keď produkt nemá dlhý.",
+      woocommerceTitle: "Súbor s produktmi z WooCommerce",
+      woocommerceMarket: "Trh, ktorému patria ceny v súbore",
+      woocommerceUntracked: {
+        one: "{{count}} nový variant nemá vo WooCommerce sledovaný sklad. Zostane v predaji bez počítania kusov.",
+        few: "{{count}} nové varianty nemajú vo WooCommerce sledovaný sklad. Zostanú v predaji bez počítania kusov.",
+        other:
+          "{{count}} nových variantov nemá vo WooCommerce sledovaný sklad. Zostanú v predaji bez počítania kusov.",
+      },
     },
   },
   errors: {
+    invalid_search_console_property:
+      "Zadajte službu tak, ako ju ukazuje Google, napríklad https://www.obchod.sk/ alebo obchod.sk.",
+    search_console_not_covered:
+      "Táto služba nepatrí k overenej adrese tohto obchodu. Zadajte službu vlastnej domény obchodu alebo jeho adresy na našej platforme.",
+    search_console_no_access:
+      "Google nám túto službu nedovolí čítať. Skontrolujte, že ste našu adresu pridali medzi jej používateľov a že je služba napísaná presne tak, ako ju ukazuje Google. Pri novom používateľovi to môže trvať pár minút.",
+    search_console_property_taken: "Túto službu už číta iný obchod na tejto platforme.",
+    search_console_changed:
+      "Niekto medzitým toto prepojenie zrušil alebo zmenil. Načítajte stránku znova.",
+    search_console_busy: "Google nás požiadal, aby sme počkali. Skúste to znova o 15 minút.",
+    search_console_unreachable: "Google neodpovedal. Skúste to o chvíľu znova.",
+    search_console_platform_key:
+      "Google odmieta prístup tejto platformy. Opraviť to musí prevádzkovateľ platformy.",
+    search_page_mismatch: "Adresa tejto stránky sa zmenila. Načítajte stránku znova.",
+    store_limit_reached: "S týmto účtom ste už obchod založili.",
+    subscription_exists: "Tento obchod už má predplatné. Zmeňte ho tlačidlom Spravovať predplatné.",
+    no_billing_account: "Najprv vyberte tarif.",
+    billing_not_configured: "Predplatné zatiaľ na platforme nie je nastavené.",
+    unknown_plan: "Tento tarif už neponúkame.",
+    reserved_slug: "Táto adresa je vyhradená. Zvoľte inú.",
+    rate_limited: "Príliš veľa požiadaviek. Chvíľu počkajte a skúste to znova.",
     view_name_taken: "Pohľad s týmto názvom už máte.",
     too_many_views: "Máte už 20 uložených pohľadov. Najprv niektorý odstráňte.",
     too_many_orders:
       "To je viac ako 50 000 objednávok. Vyfiltrujte ich, napríklad podľa dátumu objednávky, a exportujte ich po častiach.",
     too_many_subscribers:
       "To je viac ako 100 000 odberateľov. Vyfiltrujte zoznam a exportujte ho po častiach.",
+    invalid_period: "Obdobie sa končí skôr, ako sa začína.",
+    no_invoices_in_period: "V tomto období nebol vystavený žiadny doklad.",
+    too_many_invoices: "To je viac ako 5 000 dokladov. Zvoľte kratšie obdobie.",
+    pohoda_several_companies:
+      "V tomto období vystavovali doklady rôzne firmy. Zvoľte obdobie, v ktorom mal obchod len jedno IČO.",
+    pohoda_other_country: "POHODA je len pre české a slovenské firmy.",
     too_many_rows: "To je viac ako 50 000 riadkov. Vyfiltrujte zoznam a exportujte ho po častiach.",
     export_busy: "Export sa už pripravuje.",
     erasure_blocked: "Niektoré objednávky ešte nie sú vybavené.",
@@ -2575,6 +2697,9 @@ export const sk: Dictionary = {
     ai_invalid_output: "AI vrátila nepoužiteľnú odpoveď. Skúste to znova.",
     proposal_stale: "Text sa po vytvorení návrhu zmenil. Vytvorte nový návrh.",
     proposal_not_ready: "Návrh už nie je otvorený.",
+    invalid_shop_start:
+      "Skontrolujte opis (10 až 1500 znakov) a názvy produktov. Každý môže byť len raz.",
+    shop_has_content: "Obchod tu už má vlastný obsah.",
     plan_not_ready: "Plán už bol použitý alebo nie je pripravený.",
     translation_missing: "Vo zvolenom jazyku zatiaľ nie je žiadny text.",
     nothing_to_translate: "Vo zvolenom jazyku nie je čo prekladať.",
@@ -2621,6 +2746,18 @@ export const sk: Dictionary = {
       "Tu je zrušené, ale štítok môže byť u InPostu zaplatený. Skôr než vytvoríte nový, nájdite u InPostu zásielku s ID {{parcel}}.",
     cancelled_label_still_valid:
       "Tu je zrušené, ale DPD štítok zrušiť nevie. Skôr než vytvoríte nový, zničte štítok s číslom {{parcel}}: keď zostane na balíku, DPD ho odvezie a naúčtuje.",
+    cancelled_label_at_post:
+      "Tu je zrušené, ale Česká pošta môže zásielku stále mať. Skôr než vytvoríte nový štítok, nájdite v Podání Online zásielku {{parcel}} a stornujte ju. Vytlačený štítok zničte.",
+    parcel_maybe_sent:
+      "Nevieme, či Česká pošta zásielku dostala, neodpovedala nám. Znova ju neposielame, aby nevznikli dve. Nájdite v Podání Online zásielku s poznámkou {{parcel}}. Keď tam je, stornujte ju. Potom zrušte štítok tu a vytvorte nový.",
+    post_recipient_refused:
+      "Česká pošta údaje príjemcu neprijala. Skontrolujte v objednávke meno, firmu, telefón a e-mail a vytvorte štítok znova.",
+    post_sender_refused:
+      "Česká pošta neprijala údaj z vášho účtu: technologické číslo, PSČ podacej pošty alebo číslo podacieho miesta. Opravte účet Balíkovny v nastaveniach dopravcov a vytvorte štítok znova.",
+    cod_not_in_contract:
+      "V zmluve s Českou poštou nemáte dobierku. Dohodnite si ju s Poštou, alebo sa so zákazníkom dohodnite na inej platbe.",
+    parcel_too_valuable:
+      "Balíkovna prijme len balík s hodnotou do {{limit}}. Pošlite ho iným dopravcom.",
     dpd_name_refused:
       "DPD meno príjemcu neprijme. Musí sa zmestiť na dva riadky po 31 znakov. Skráťte ho v objednávke a vytvorte štítok znova.",
     dpd_street_refused:
@@ -2652,6 +2789,15 @@ export const sk: Dictionary = {
     carrier_rejected: "Dopravca odmietol zásielku. Skontrolujte adresu a hmotnosť.",
     carrier_unavailable: "Dopravca nie je dostupný. Skúste to neskôr.",
     carrier_not_checked: "Najprv overte spojenie s dopravcom.",
+    ecomail_not_connected: "Najprv zadajte API kľúč Ecomailu.",
+    ecomail_connected: "Obchod už je prepojený. Najprv toto prepojenie ukončite.",
+    ecomail_ending: "Prepojenie sa ukončuje. Počkajte, kým skončí, alebo ho ukončite hneď.",
+    ecomail_list_chosen: "Prepojenie má svoj zoznam natrvalo. Ukončite ho a založte nové.",
+    ecomail_list_not_chosen: "Najprv vyberte zoznam kontaktov.",
+    ecomail_changed: "Prepojenie medzitým niekto zmenil. Nič sa neuložilo, skúste to znova.",
+    invalid_ecomail_key: "Kľúč má 8 až 200 znakov bez medzier.",
+    ecomail_key_refused: "Ecomail tento kľúč neprijíma. Skopírujte ho z Ecomailu znova.",
+    unknown_ecomail_list: "Zoznam už v Ecomaile nie je. Overte prepojenie a vyberte iný.",
     carrier_account_changed: "Účet medzitým niekto zmenil. Otvorte ho znova.",
     payu_open_payments:
       "Platba alebo vrátenie peňazí cez tento účet PayU môže byť ešte na ceste. Účet alebo menu budete môcť zmeniť, keď PayU oznámi výsledok, najneskôr {{until}}.",
@@ -3001,6 +3147,86 @@ export const sk: Dictionary = {
     bestSellers: "Najpredávanejšie",
     ordersIn: "Objednávky v {{currency}}",
     pieces: "{{count}} ks",
+  },
+  shopStart: {
+    title: "Obchod z krátkeho opisu",
+    lead: "Napíšte, čo predávate a komu. AI navrhne vzhľad, úvodnú stránku a prvé produkty.",
+    offer:
+      "Napíšte pár viet o tom, čo predávate. Pripravíme návrh vzhľadu, úvodnej stránky a prvých produktov a vy schválite, čo sa vám páči.",
+    open: "Opísať obchod",
+    description: "Čo predávate a komu?",
+    descriptionHint:
+      "Stačí pár viet. Napíšte aj to, čím je váš tovar iný a aká nálada sa k nemu hodí.",
+    descriptionMissing: "Napíšte aspoň jednu vetu o tom, čo predávate.",
+    products: "Prvé produkty",
+    productsHint: "Nepovinné. Napíšte názvy najviac troch vecí, ktoré naozaj predávate.",
+    product: "Produkt {{number}}",
+    nothingMadeUp:
+      "AI má zakázané vymýšľať si ceny, sklad, čas doručenia, recenzie aj certifikáty, napriek tomu sa môže pomýliť. Texty preto pred použitím skontrolujete.",
+    ask: "Pripraviť návrh",
+    backToProposal: "Späť na návrh",
+    writing: "Pripravujeme návrh. Stránku môžete opustiť, návrh tu na vás počká.",
+    ready: "Návrh je hotový.",
+    failed: "Návrh sa nepodarilo pripraviť",
+    onlyApproved: "V obchode bude len to, čo schválite",
+    approveParts:
+      "Schvaľujte po častiach a v akom poradí chcete. Všetko potom môžete upraviť aj vrátiť.",
+    writtenByAi:
+      "Texty napísala AI. Za to, čo obchod zákazníkom hovorí, zodpovedáte vy, preto si ich pred schválením prečítajte a overte.",
+    numbersRemoved: "Vety s číslom, ktoré ste nenapísali, sme vynechali.",
+    changeRequest: "Zmeniť zadanie",
+    notApproved: "Túto časť sa nepodarilo použiť",
+    toCheck: "Tieto vety overte zvlášť pozorne. Zákazníci sa na ne budú spoliehať:",
+    toCheckAbove: "Vety označené vyššie overte zvlášť pozorne.",
+    homeChecked: "Texty úvodnej stránky mám skontrolované vo všetkých jazykoch a sú pravdivé",
+    productChecked: "Texty produktu {{name}} mám skontrolované a sú pravdivé",
+    textsUnchecked: "Najprv texty skontrolujte a potvrďte to zaškrtnutím.",
+    theme: "Vzhľad: {{name}}",
+    themeOwnLook: "S farbami a písmami, ktoré k tejto téme patria.",
+    look: "Navrhnuté farby a písma",
+    withLook: "Použiť aj navrhnuté farby a písma",
+    buildTakes:
+      "Vzhľad najprv zostavíme a skontrolujeme. Zvyčajne to trvá jednu až tri minúty a medzitým môžete schvaľovať ďalšie časti. Potom si ho pozriete a zverejníte.",
+    prepareTheme: "Pripraviť vzhľad",
+    publishLook: "Použiť vzhľad",
+    building:
+      "Vzhľad zostavujeme a kontrolujeme. Zvyčajne to trvá jednu až tri minúty. Medzitým môžete schvaľovať ďalšie časti alebo stránku opustiť.",
+    buildFailed: "Vzhľad neprešiel kontrolou. Obchod vyzerá rovnako ako predtým.",
+    themeReady: "Vzhľad je pripravený. Zákazníci ho uvidia, keď ho zverejníte.",
+    publishTheme: "Zverejniť vzhľad",
+    hidePreview: "Skryť náhľad",
+    themeLive: "Vzhľad je v obchode",
+    themeReplaced: "V obchode je teraz novší vzhľad",
+    editLook: "Upraviť farby a písma",
+    home: "Úvodná stránka",
+    language: "Jazyk textov",
+    homeHint:
+      "Kategórie a produkty sa na stránke ukážu samy, keď ich v obchode budete mať. Obrázky pridáte v úpravách stránky.",
+    publishHome: "Zverejniť úvodnú stránku",
+    homeLive: "Úvodná stránka je zverejnená",
+    editHome: "Upraviť stránku",
+    draftOf: "Produkt: {{name}}",
+    noText: "Text k tomuto produktu sa nepodarilo pripraviť. Koncept bude mať len názov.",
+    createDraft: "Vytvoriť koncept",
+    createDraftOf: "Vytvoriť koncept: {{name}}",
+    draftMade: "Koncept je hotový, zákazníci ho nevidia",
+    finishDraft: "Doplniť cenu, fotku a počet kusov",
+    replaceHomeTitle: "Nahradiť vašu úvodnú stránku?",
+    replaceHome:
+      "Obchod už má vlastnú úvodnú stránku alebo jej rozpracovanú podobu. Zverejnenú stránku nájdete v histórii verzií a môžete ju vrátiť, rozpracovaná sa zmaže.",
+    replaceHomeConfirm: "Nahradiť stránku",
+    replaceLookTitle: "Nahradiť vaše farby a písma?",
+    replaceLook:
+      "Obchod už má vlastné farby alebo písma. Navrhnuté ich nahradia. Predchádzajúci vzhľad môžete vrátiť v histórii.",
+    replaceLookConfirm: "Nahradiť",
+    byHand: {
+      off: "AI teraz v tomto obchode nie je k dispozícii",
+      usedUp: "Mesačný limit AI tohto obchodu je vyčerpaný",
+      lead: "Obchod pripravíte aj bez nej, len texty napíšete sami:",
+      theme: "Vybrať tému a farby",
+      home: "Upraviť úvodnú stránku",
+      product: "Pridať prvý produkt",
+    },
   },
   firstSteps: {
     greet: "Pripravme váš obchod",
@@ -3409,6 +3635,7 @@ export const sk: Dictionary = {
     changed_variants: "varianty",
     changed_status: "stav",
     changed_categories: "kategórie",
+    changed_guide: "sprievodca veľkosťami",
     changed_brand: "značka",
     changed_parameters: "parametre",
     changed_pricing: "jednotková cena a daň",
@@ -3486,6 +3713,24 @@ export const sk: Dictionary = {
     m: "m",
     m2: "m²",
     pcs: "ks",
+  },
+  sizeGuide: {
+    label: "Sprievodca veľkosťami",
+    byCategory: "Podľa kategórie",
+    noneHere: "Žiadny",
+    categoryHint:
+      "Platí pre produkty tejto kategórie aj jej podkategórií. Vlastný sprievodca produktu má prednosť.",
+    bulkHint: "Produkty sa znova riadia sprievodcom svojej kategórie.",
+    shown: "Zákazník naň nájde odkaz pri výbere veľkosti.",
+    where:
+      "Zobrazí sa tam, kde má text v jazyku zákazníka alebo v hlavnom jazyku trhu. Jazyky stránky: {{languages}}.",
+    hidden: "Stránka je skrytá, zákazník preto odkaz nevidí.",
+    fromCategory: "Zákazník vidí „{{guide}}“ z kategórie „{{category}}“.",
+    fromHidden:
+      "Stránka „{{guide}}“ z kategórie „{{category}}“ je skrytá, zákazník preto odkaz nevidí.",
+    none: "Žiadna kategória produktu sprievodcu nemá, zákazník preto odkaz nevidí.",
+    open: "Otvoriť sprievodcu",
+    write: "Napísať nového sprievodcu",
   },
   categories: {
     title: "Kategórie",
@@ -3804,6 +4049,12 @@ export const sk: Dictionary = {
         synonyms_updated: "Upravené synonymá pre vyhľadávanie",
         rebuild_requested: "Vyžiadané nové zostavenie vyhľadávania",
       },
+      assistant_access: {
+        updated: "Zmenený prístup nákupných asistentov",
+      },
+      google_sign_in: {
+        updated: "Zmenené prihlasovanie zákazníkov cez Google",
+      },
       recommendations: {
         settings_updated: "Upravené odporúčanie produktov",
       },
@@ -3860,6 +4111,9 @@ export const sk: Dictionary = {
         counter_recording_confirmed:
           "Potvrdené, že obchod sám eviduje platby na výdajnom mieste, pri spôsobe dopravy",
       },
+      dispatch_calendar: {
+        updated: "Upravené dni odosielania",
+      },
       carrier_account: {
         updated: "Upravené prepojenie s dopravcom",
         removed: "Zrušené prepojenie s dopravcom",
@@ -3879,8 +4133,20 @@ export const sk: Dictionary = {
         add: "Zablokovaná e-mailová adresa",
         remove: "Odblokovaná e-mailová adresa",
       },
+      heureka_account: {
+        updated: "Upravené dotazníky spokojnosti pre",
+      },
+      search_console: {
+        connected: "Pripojený Google Search Console",
+        disconnected: "Odpojený Google Search Console",
+      },
       ad_platform: {
         updated: "Upravené reklamné meranie pre",
+      },
+      ecomail: {
+        updated: "Zmenené prepojenie s Ecomailom",
+        removed: "Ukončené prepojenie s Ecomailom",
+        done_by_hand: "Potvrdené ručné odobratie v Ecomaile",
       },
       webhook: {
         created: "Vytvorený webhook",
@@ -3936,6 +4202,7 @@ export const sk: Dictionary = {
         restored: "Vrátené staršie farby, písma a zaoblenie",
       },
       payment_exception: { exported: "Stiahnutá tabuľka platobných výnimiek" },
+      invoice: { exported: "Stiahnuté doklady pre POHODU" },
       archived_order: { exported: "Stiahnutá tabuľka archivovaných objednávok" },
       email: { exported: "Stiahnutá tabuľka e-mailov" },
       activity: { exported: "Stiahnutá história zmien" },
@@ -4450,6 +4717,146 @@ export const sk: Dictionary = {
     staysLater:
       "Potvrdením sa pokladňa nepresunie. Zostane na {{host}}, kým prevádzkovateľ platformy novú adresu nezapne a majiteľ obchodu pokladňu nepresunie.",
   },
+  ecomail: {
+    title: "Ecomail",
+    lead: "Udržujte odberateľov newslettera v súlade s jedným zoznamom kontaktov v Ecomaile.",
+    adminOnly: "Toto prepojenie môže meniť len vlastník alebo administrátor.",
+    connection: "Prepojenie",
+    notConnected: "Neprepojené",
+    on: "Zapnuté",
+    off: "Vypnuté",
+    failing: "Nefunguje",
+    ending: "Ukončuje sa",
+    key: "API kľúč",
+    keyEnds: "končí na {{hint}}",
+    list: "Zoznam",
+    noList: "Nevybraté",
+    apiKey: "API kľúč Ecomailu",
+    apiKeyHint:
+      "V Ecomaile: Správa účtu, Pre vývojárov. Uloží sa šifrovane a už sa nikdy nezobrazí.",
+    saveKey: "Uložiť a overiť",
+    check_passed: "Ecomail kľúč prijíma.",
+    check_refused: "Ecomail kľúč neprijíma. Ukončite prepojenie a založte nové s platným kľúčom.",
+    check_unreachable: "Ecomail neodpovedá. Kľúč môže byť v poriadku, overte ho znova o pár minút.",
+    chooseList: "Zoznam kontaktov",
+    chooseListHint:
+      "Zoznam sa pri tomto prepojení už nebude dať zmeniť. Pre iný ho ukončite a založte nové.",
+    saveList: "Uložiť zoznam",
+    listSaved: "Zoznam uložený",
+    switchOnHint:
+      "Zatiaľ sa nič nevymieňa. Po zapnutí sa do zoznamu pošlú všetci s potvrdeným odberom.",
+    switchOn: "Zapnúť",
+    switchOff: "Vypnúť",
+    checkConnection: "Overiť prepojenie",
+    switchOffTitle: "Vypnúť výmenu s Ecomailom?",
+    switchOffDesc:
+      "Nikomu sa odber nezmení, tu ani v Ecomaile. Kým výmenu znova nezapnete, kto sa odhlási na jednom mieste, zostane na druhom prihlásený.",
+    end: "Ukončiť prepojenie",
+    endTitle: "Ukončiť prepojenie s Ecomailom?",
+    endDesc:
+      "Odteraz sa nikto nový neposiela. Pri poslednej výmene zistíme, kto sa odhlásil v Ecomaile, odhlásime tam tých, čo sa odhlásili tu, a zmažeme ľudí, ktorých ste vymazali. Potom sa kľúč zmaže a kto sa odhlási na jednom mieste, zostane na druhom prihlásený. Čo sa nepodarí, zostane na tejto stránke, aby ste to urobili ručne.",
+    endingTitle: "Prepojenie sa ukončuje",
+    endingDesc:
+      "Prebieha posledná výmena s Ecomailom, väčšinou trvá pár minút. Ak Ecomail neodpovie, prepojenie skončí približne {{at}} a zvyšok tu bude čakať na vás. Potom môžete založiť nové prepojenie.",
+    endNow: "Ukončiť hneď",
+    endNowTitle: "Ukončiť prepojenie bez poslednej výmeny?",
+    endNowDesc:
+      "Kľúč sa hneď zmaže. Čo by urobila posledná výmena, zostane na tejto stránke, aby ste to urobili v Ecomaile ručne. Kto sa v Ecomaile odhlásil od poslednej výmeny, zostane tu prihlásený.",
+    byHand: "Urobte v Ecomaile ručne: {{count}}",
+    byHandDesc:
+      "Obchod to už urobiť nemôže, alebo to Ecomail odmietol. Urobte to v účte, ktorý je pri zázname uvedený, a potom to tu potvrďte.",
+    byHandHelp: "Ako v Ecomaile odhlásiť alebo zmazať kontakt (v češtine)",
+    byHand_delete: "Zmažte {{email}} z účtu",
+    byHand_unsubscribe: "Odhláste {{email}} zo zoznamu",
+    byHandWhere: "Zoznam {{list}}, prepojené {{from}} – {{to}}, kľúč končí na {{hint}}",
+    byHandNow: "teraz",
+    byHandDone: "Hotovo",
+    byHandDoneFor: "Hotovo v Ecomaile: {{email}}",
+    exchange: "Výmena",
+    never: "Zatiaľ nie",
+    workedAt: "Naposledy fungovala",
+    sent: "Odberatelia poslaní do zoznamu",
+    waiting: "Zmeny, ktoré čakajú na odoslanie",
+    erasuresWaiting: "Vymazaní ľudia, ktorí čakajú na zmazanie v Ecomaile",
+    problemAt: "Posledný pokus {{at}}.",
+    problem_key_refused: "Ecomail kľúč neprijíma",
+    advice_key_refused:
+      "Ukončite prepojenie a založte nové s platným kľúčom. Čo čaká, zostane na tejto stránke, aby ste to urobili ručne.",
+    problem_list_gone: "Zoznam už v Ecomaile nie je",
+    advice_list_gone: "Ukončite prepojenie a založte nové s iným zoznamom.",
+    problem_unreachable: "Ecomail neodpovedá",
+    advice_unreachable: "Skúšame to každú minútu znova. Nič sa nestratí.",
+    problem_asked_to_wait: "Ecomail nás požiadal, aby sme spomalili",
+    advice_asked_to_wait: "Budeme pokračovať sami. Nič sa nestratí.",
+    refused: "Adresy, ktoré Ecomail odmietol: {{count}}",
+    refusedAdvice:
+      "Skontrolujte ich a overte, či máte v tarife Ecomailu miesto na ďalšie kontakty. Raz denne ich skúsime znova.",
+    ruleConfirmed:
+      "Posielajú sa len ľudia, ktorí odber potvrdili, s jazykom vo vlastnom poli LANGUAGE. Samotná objednávka nikoho nepošle.",
+    ruleLeaving:
+      "Kto sa odhlási tu, odhlási sa aj v Ecomaile. Kto sa odhlási v Ecomaile, komu sa e-maily nedajú doručiť alebo ich nahlási ako spam, tomu prestanú chodiť newslettery aj odtiaľto.",
+    ruleNoConsent: "Kto je pridaný len v Ecomaile, nestane sa odberateľom tu.",
+    ruleErase: "Koho tu vymažete, toho zmažeme zo všetkých vašich zoznamov v Ecomaile.",
+    webhook: "Adresa webhooku",
+    webhookDesc:
+      "Vložte ju v Ecomaile do nastavení zoznamu, úplne dole. Odhlásenia potom prídu do minúty, inak do hodiny. Adresu nikomu nedávajte.",
+    copyAddress: "Kopírovať adresu",
+    copied: "Adresa skopírovaná",
+  },
+  heureka: {
+    title: "Heureka: dotazníky",
+    lead: "Heureka sa vašich zákazníkov opýta, ako boli spokojní. Objednávky jej odovzdávame sami.",
+    beforeTitle: "Skôr než službu zapnete",
+    beforeContract:
+      "Službu najprv aktivujte v administrácii svojho obchodu na Heureke. Tam nájdete aj kľúč, pre Heureka.cz a Heureka.sk každý zvlášť.",
+    beforeFeed: "Na recenzie tovaru sa Heureka opýta, len keď od nás číta produktový feed.",
+    beforeUntried:
+      "Napojenie sme postavili podľa dokumentácie Heureky a so skutočným kľúčom sme ho zatiaľ nevyskúšali. Po prvej objednávke sa na Heureke pozrite, či dorazila.",
+    beforeReviews:
+      "O recenziu objednávky, ktorú dostala Heureka, už obchod sám nežiada. Zákazníka tak neoslovia dva dotazníky.",
+    beforeObjections:
+      "Heureka si vedie zoznam ľudí, ktorí dotazníky odmietli, a tým ich neposiela. Keď vám zákazník odmietne dotazníky alebo obchodné oznámenia inak než odkazom v dotazníku, napríklad e-mailom alebo odhlásením newslettera, musíte to podľa jej podmienok (body 8.4.3 a 8.8.17) bez zbytočného odkladu oznámiť aj Heureke. To isté platí, keď si to rozmyslí a dotazníky znova chce. My to za vás nerobíme.",
+    key: "Tajný kľúč",
+    keyHelp: "32 znakov z administrácie {{site}}. Uložíme ho zašifrovaný a znova ho neukážeme.",
+    keyStored: "Kľúč je uložený. Vyplňte len vtedy, keď ho chcete zmeniť.",
+    keyInvalid: "Kľúč má 32 písmen a číslic. Skopírujte ho z Heureky celý.",
+    keyMissing: "Najprv zadajte kľúč.",
+    market: "Trh, ktorého objednávky sa posielajú",
+    marketTaken: "Objednávky tohto trhu už dostáva druhá Heureka. Vyberte iný trh.",
+    enable: "Posielať nové objednávky",
+    enableHelp: "Pokladňa zákazníkovi povie, že mu príde dotazník, a dá mu možnosť odmietnuť ho.",
+    on: "Zapnuté",
+    off: "Vypnuté",
+    saved: "{{site}}: uložené",
+    privacy: "Odsek do ochrany osobných údajov",
+    privacyHelp:
+      "Heureka vyžaduje, aby ste o dotazníkoch zákazníkov informovali. Vložte tento text na stránku Ochrana osobných údajov a nechajte ho skontrolovať právnikom.",
+    language: "Jazyk odseku",
+    copy: "Skopírovať",
+    copied: "Odsek je skopírovaný",
+    orderTitle: "Dotazník Heureky",
+    openSettings: "Otvoriť nastavenie Heureky",
+    status_waiting: "Čaká na odoslanie",
+    status_sending: "Odosiela sa",
+    status_sent: "Odoslané",
+    status_refused: "Zákazník odmietol",
+    status_objected: "Neodoslané",
+    status_switched_off: "Neodoslané",
+    status_wrong_key: "Odoslanie zlyhalo",
+    status_rejected: "Odoslanie zlyhalo",
+    status_unclear: "Nie je isté",
+    why_waiting: "Objednávku o chvíľu odovzdáme portálu {{site}}.",
+    why_sending: "Objednávku práve odovzdávame portálu {{site}}.",
+    why_sent: "{{site}} objednávku prevzala.",
+    why_refused: "Zákazník v pokladni dotazník odmietol. Portálu {{site}} sme nič neposlali.",
+    why_objected:
+      "Zákazník skôr odmietol náš marketing alebo žiadosti o recenzie, prípadne je jeho adresa zablokovaná. Portálu {{site}} sme nič neposlali.",
+    why_switched_off: "Služba bola vypnutá skôr, než sa objednávka odoslala.",
+    why_wrong_key: "{{site}} nepozná uložený kľúč. Zadajte ho znova. Túto objednávku už nepošleme.",
+    why_rejected: "{{site}} objednávku neprijala. Znova ju neposielame.",
+    why_unclear:
+      "{{site}} neodpovedala, takže objednávku možno má. Aby zákazník nedostal dotazník dvakrát, znova ju neposielame. Overte to v administrácii Heureky.",
+  },
   adTracking: {
     title: "Reklamné meranie",
     lead: "Dajte reklamným platformám vedieť o návštevách a nákupoch ľudí, ktorí súhlasili s reklamou.",
@@ -4627,6 +5034,38 @@ export const sk: Dictionary = {
     },
     notOnHome: "teraz nie je na úvodnej stránke",
     leftOut: "{{count}} vynechané: {{reason}}",
+  },
+  customerSignIn: {
+    description:
+      "Odkaz z e-mailu a heslo fungujú vždy. Tu rozhodnete, či zákazníkom ponúknete aj účet Google.",
+    google: "Ponúknuť prihlásenie cez Google",
+    googleHint:
+      "Prvýkrát zákazník ešte potvrdí svoju adresu e-mailom. Keď voľbu vypnete, prepojenia účtov zostanú uložené a zákazníci sa prihlásia odkazom z e-mailu.",
+    adminOnly: "Zmeniť to môže len vlastník alebo správca.",
+    notSetUp:
+      "Prihlásenie cez Google zatiaľ nie je na platforme nastavené, zákazníkom sa neponúka.",
+  },
+  shoppingAssistants: {
+    description:
+      "Zákazník môže nakupovať so svojím AI asistentom. Ten hľadá vo vašom tovare, prečíta ceny, sklad aj podmienky a naplní košík. Objednávku vždy dokončí a zaplatí zákazník sám vo vašej pokladni.",
+    allow: "Pustiť nákupných asistentov do obchodu",
+    allowHint: "Po vypnutí adresa prestane fungovať. Samotný obchod sa nezmení.",
+    adminOnly: "Zmeniť to môže len majiteľ alebo správca.",
+    address: "Adresa pre asistenta",
+    addressHint:
+      "Použiť ju môže ktokoľvek. Ukazuje len to, čo váš obchod ukazuje každému návštevníkovi, nikdy objednávky ani zákazníkov.",
+    notPublished: "Adresa začne fungovať, keď zverejníte vzhľad obchodu.",
+    copy: "Skopírovať adresu",
+    copied: "Adresa skopírovaná",
+    copyFailed: "Adresu sa nepodarilo skopírovať. Označte ju a skopírujte ručne.",
+    try: "Ako to vyskúšať",
+    tryCopy: "Skopírujte adresu.",
+    tryConnect:
+      "V nastaveniach svojho AI asistenta pridajte vlastný konektor (niekde sa volá MCP server) a vložte adresu. Prihlásenie nie je potrebné.",
+    tryAsk:
+      "Požiadajte ho, nech vo vašom obchode niečo nájde a pripraví košík. Dostanete odkaz, ktorý košík otvorí vo vašej pokladni. Odkaz funguje raz a platí hodinu.",
+    tryNote:
+      "Vlastný konektor nevie pridať každý asistent a niektorí ho ponúkajú len v platenom programe.",
   },
   recommendations: {
     title: "Odporúčania",
@@ -4960,6 +5399,7 @@ export const sk: Dictionary = {
     reason: "Dôvod",
     reason_bounce: "Nedá sa doručiť",
     reason_complaint: "Nahlásené ako spam",
+    reason_ecomail_bounce: "Nedá sa doručiť z Ecomailu, blokuje len newslettery",
     reason_manual: "Zablokované ručne",
     note: "Poznámka",
     noSuppressions: "Žiadne blokované adresy",
@@ -5149,6 +5589,7 @@ export const sk: Dictionary = {
     reason_watch_unsubscribed: "Upozornenie zrušené",
     reason_source_missing: "Košík, objednávka alebo žiadosť už neexistuje",
     reason_review_invites: "Žiadosť o recenziu odoslaná",
+    reason_heureka_asks: "Objednávka ide Heureke",
     clockTitle: "Testovacie hodiny",
     clockDesc:
       "Len pre vývoj, v produkcii nikdy nedostupné: posunie čas automatizácií tohto obchodu dopredu a hneď spustí všetko, čo tým nastane.",
@@ -5211,6 +5652,90 @@ export const sk: Dictionary = {
       other: "Skúšalo sa {{count}}-krát, skúsi sa znova",
     },
     stillGoes: "Odíde aj tak, hoci skorší e-mail nedorazil.",
+  },
+  searchConsole: {
+    title: "Vyhľadávanie na Googli",
+    description:
+      "Stránky, ktoré Google ukazuje často, ale tesne pod prvými výsledkami. Lepší titulok a popis ich môžu posunúť vyššie.",
+    connectTitle: "Pripojiť Google Search Console",
+    connectHint:
+      "Zaberie to asi päť minút. Google ukazuje vaše stránky pri vyhľadávaní a tu uvidíte, ktorým chýba len kúsok.",
+    step1:
+      "Otvorte Google Search Console a vyberte službu svojho obchodu. Ak ju ešte nemáte, najprv ju tam pridajte a overte.",
+    step2: "Prejdite do Nastavení, potom na Používatelia a povolenia a zvoľte Pridať používateľa.",
+    step3: "Pridajte túto adresu s povolením Obmedzené:",
+    step4: "Nižšie zadajte službu a skontrolujte pripojenie.",
+    openGoogle: "Otvoriť Google Search Console",
+    newWindow: "otvorí sa v novom okne",
+    copy: "Kopírovať adresu",
+    copied: "Adresa skopírovaná",
+    property: "Služba v Search Console",
+    propertyHelp:
+      "Presne tak, ako ju ukazuje Google, napríklad {{example}}. Pri službe typu Doména zadajte len doménu, napríklad {{domain}}.",
+    connect: "Skontrolovať a pripojiť",
+    promise:
+      "Môžeme len čítať, na Googli nikdy nič nezmeníme. Hľadané výrazy zostávajú vo vašom obchode, nikto iný ich nevidí a zmažú sa po 90 dňoch alebo pri odpojení.",
+    askAdmin: "Google Search Console nie je pripojený",
+    askAdminHint: "Pripojiť ho na tejto stránke môže majiteľ alebo administrátor obchodu.",
+    working: "Funguje",
+    waiting: "Čítame prvýkrát",
+    broken: "Nefunguje",
+    delayed: "Oneskorené",
+    lastRead: "Naposledy načítané",
+    never: "Zatiaľ nie",
+    through: "Čísla do",
+    nextRead: "Ďalšie čítanie",
+    checkAgain: "Skontrolovať znova",
+    checked: "Pripojenie funguje. Čísla sa práve načítavajú.",
+    disconnect: "Odpojiť",
+    disconnectTitle: "Odpojiť Google Search Console?",
+    disconnectHint:
+      "Zmažú sa tu všetky doteraz načítané výrazy a čísla. Na Googli sa nič nezmení; našu adresu tam môžete z používateľov odobrať sami.",
+    disconnected: "Google Search Console je odpojený a jeho čísla sú zmazané",
+    problem: {
+      not_covered:
+        "Pripojená služba už nezodpovedá overenej adrese tohto obchodu, preto z nej nič nečítame. Overte doménu znova, alebo pripojenie zrušte a pripojte inú službu.",
+      no_access:
+        "Google nám túto službu nedovolí čítať. Pridajte {{account}} medzi jej používateľov s povolením Obmedzené a skontrolujte pripojenie znova.",
+      busy: "Google nás požiadal, aby sme počkali. Skúsime to sami znova.",
+      unreachable: "Google neodpovedal. Skúsime to sami znova.",
+      platform_key:
+        "Google odmieta prístup tejto platformy. Nemusíte nič robiť, opraviť to musí prevádzkovateľ platformy.",
+    },
+    reading: "Načítavame prvé čísla. Stránka sa obnoví sama.",
+    early: "Zatiaľ nie je nič vidieť",
+    earlyHint: {
+      one: "Zatiaľ máme {{count}} uzavretý deň. Potrebujeme aspoň 7 a k tomu 200 zobrazení na Googli z vyhľadávaní, z ktorých sa každé ukázalo aspoň 10-krát. Vráťte sa neskôr.",
+      few: "Zatiaľ máme {{count}} uzavreté dni. Potrebujeme aspoň 7 a k tomu 200 zobrazení na Googli z vyhľadávaní, z ktorých sa každé ukázalo aspoň 10-krát. Vráťte sa neskôr.",
+      other:
+        "Zatiaľ máme {{count}} uzavretých dní. Potrebujeme aspoň 7 a k tomu 200 zobrazení na Googli z vyhľadávaní, z ktorých sa každé ukázalo aspoň 10-krát. Vráťte sa neskôr.",
+    },
+    none: "Žiadna stránka nie je tesne pod prvými výsledkami",
+    noneHint: "Nič medzi 8. a 20. pozíciou sa v tomto období neukázalo aspoň 50-krát.",
+    pages: {
+      one: "{{count}} stránka tesne pod prvými výsledkami",
+      few: "{{count}} stránky tesne pod prvými výsledkami",
+      other: "{{count}} stránok tesne pod prvými výsledkami",
+    },
+    period: "{{from}} až {{to}}, priemerná pozícia 8 až 20",
+    kind_product: "Produkt",
+    kind_category: "Kategória",
+    kind_page: "Stránka",
+    searches: "Hľadané výrazy: {{name}}",
+    search: "Hľadaný výraz",
+    shown: "Zobrazenia",
+    clicks: "Kliknutia",
+    position: "Priemerná pozícia",
+    justBelow: "tesne pod",
+    rareNote:
+      "Výrazy s menej ako 10 zobrazeniami a výrazy s e-mailom alebo telefónnym číslom vynechávame.",
+    noRecord:
+      "Túto adresu nemá žiadny produkt, kategória ani stránka vášho obchodu, takže nie je aký text zlepšiť.",
+    propose: "Navrhnúť titulok a popis",
+    proposeFor: "Navrhnúť titulok a popis: {{name}}",
+    proposal: "Návrh pre {{name}}",
+    notOnPage:
+      "„{{word}}“ je v hľadaných výrazoch, ale nie v texte stránky. Schváľte to, len ak je to pravda.",
   },
   insights: {
     title: "Postrehy",
@@ -5971,6 +6496,8 @@ export const sk: Dictionary = {
     noPayment: "Pre túto objednávku obchod nemá žiadnu platbu.",
     codDpdBox:
       "V boxe DPD zákazník zaplatí online: DPD mu pošle odkaz a box sa otvorí po zaplatení.",
+    codBalikovnaBox:
+      "V boxe Balíkovny zákazník zaplatí vopred online: Česká pošta mu pošle odkaz e-mailom alebo SMS.",
     codInpostPoint:
       "V InPoste zákazník zaplatí online: cez odkaz alebo v jeho aplikácii, schránka sa otvorí po zaplatení.",
     codLater: "Dobierka sa ponúkne pri doprave, ktorá ju umožňuje.",
@@ -6066,6 +6593,8 @@ export const sk: Dictionary = {
       payment_in_progress: "Zákazník práve platí. Skúste to o pár minút.",
       shipping_unavailable: "Spôsob dopravy tejto objednávky nové položky neunesie.",
       currency_changed: "Obchod teraz predáva v inej mene, do objednávky sa preto nedá nič pridať.",
+      vat_country_changed:
+        "Obchod teraz účtuje DPH inej krajiny, než má táto objednávka. Pridaný tovar predajte v novej objednávke.",
       charge_not_supported:
         "Objednávka je zaokrúhlená kvôli hotovosti, jej položky sa preto nedajú zmeniť.",
       too_many_lines: "Pridali ste príliš veľa rôznych položiek.",
@@ -6192,6 +6721,8 @@ export const sk: Dictionary = {
     between: "Povolený počet znakov: {{min}} až {{max}}. Teraz ich je {{count}}.",
     refusedValue:
       "Hodnota obsahuje znaky, ktoré do nej nepatria. Skopírujte ju znova z opísaného miesta.",
+    refusedAccount:
+      "Toto nie je platné číslo českého účtu. Zadajte ho ako 19-2000145399/0800. Pri službe Dobírka – účet ho vyplniť musíte.",
     methodOff: "{{carrier}}: dopravca je vypnutý, takže sa tento spôsob zákazníkom neponúka.",
     methodCurrency:
       "{{carrier}} berie len objednávky v {{currency}}, takže sa tento spôsob zákazníkom na tomto trhu neponúka.",
@@ -6369,6 +6900,12 @@ export const sk: Dictionary = {
     pay_disconnectTitle: "Odpojiť {{carrier}}?",
     pay_disconnectDesc:
       "Uložený účet sa vymaže aj s kľúčmi a {{carrier}} sa zároveň vypne. Ak ho budete chcieť znova používať, zadáte kľúče znova.",
+    chooseCodService: "Vyberte dobierku zo zmluvy",
+    codServices: {
+      "41": "Bezdokladová dobírka (41)",
+      DU: "Dobírka – účet (DU)",
+      none: "Dobierku v zmluve nemám",
+    },
     chooseParcelSize: "Vyberte veľkosť",
     parcelSizes: {
       A: "A – do 8 × 38 × 64 cm",
@@ -6397,5 +6934,74 @@ export const sk: Dictionary = {
     dpd_cz_address_id_label: "ID adresy zvozu (it4em)",
     dpd_cz_address_id_help:
       "Číslo adresy, kde DPD vaše balíky vyzdvihuje. Dostanete ho od podpory DPD. Túto adresu má DPD ako odosielateľa.",
+    balikovna_name: "Balíkovna",
+    balikovna_about:
+      "Doručenie na výdajné miesto, na poštu a do boxu Balíkovny v Česku. Potrebujete zmluvu s Českou poštou na Balíkovnu a prístup k jej rozhraniu B2B. So skutočným účtom Českej pošty sme to zatiaľ neskúšali. Balík smie vážiť najviac 15\u00a0kg a mať hodnotu najviac 50\u00a0000\u00a0Kč. Dobierka ide do 50\u00a0000\u00a0Kč, len v korunách, a musíte ju mať v zmluve. Zásielku odtiaľto zrušiť nevieme, stornujete ju v Podání Online.",
+    balikovna_api_token_label: "Api-Token",
+    balikovna_api_token_help:
+      "Vygenerujete ho v používateľskej aplikácii Českej pošty (Pošta Online), v časti pre rozhranie B2B.",
+    balikovna_secret_key_label: "Tajný kľúč (secretKey)",
+    balikovna_secret_key_help: "Vznikne spolu s Api-Tokenom. Skopírujte ho hneď.",
+    balikovna_contract_id_label: "ID CČK zložky",
+    balikovna_contract_id_help:
+      "Číslo z vašej zmluvy s Českou poštou, najviac 12 číslic. Povie vám ho obchodný zástupca Pošty.",
+    balikovna_customer_id_label: "Technologické číslo",
+    balikovna_customer_id_help:
+      "Máte ho v zmluve s Českou poštou, napríklad U219. Overenie spojenia ho neskontroluje, chyba sa ukáže až pri prvom štítku.",
+    balikovna_post_code_label: "PSČ podacej pošty",
+    balikovna_post_code_help:
+      "Pošta, na ktorej podľa zmluvy balíky podávate. Overenie spojenia ho neskontroluje, chyba sa ukáže až pri prvom štítku.",
+    balikovna_location_number_label: "Číslo podacieho miesta",
+    balikovna_location_number_help:
+      "Nájdete ho v nastavení podacích miest v Podání Online, často je to 1. Pošta z neho vezme adresu odosielateľa.",
+    balikovna_cod_service_label: "Dobierka v zmluve",
+    balikovna_cod_service_help:
+      "Ktorú dobierku máte dohodnutú, nájdete v Dohode s Českou poštou medzi doplnkovými službami. Pri Bezdokladovej dobírke ste s Poštou podpísali Evidenční list. Keď vyberiete, že dobierku nemáte, zákazníkom ju s Balíkovnou neponúkneme.",
+    balikovna_cod_account_label: "Účet na výplatu dobierky",
+    balikovna_cod_account_help:
+      "Len pre službu Dobírka – účet: český účet, na ktorý vám Pošta pošle vybraté peniaze, napríklad 19-2000145399/0800. Pri Bezdokladovej dobírke platí účet z Evidenčního listu a toto pole nechajte prázdne.",
+  },
+  signup: {
+    title: "Založte si obchod",
+    lead: "Zadajte e-mail. Pošleme vám odkaz na prihlásenie a založenie obchodu.",
+    submit: "Poslať odkaz na prihlásenie",
+    sentTitle: "Skontrolujte e-mail",
+    sentDesc:
+      "Odkaz na prihlásenie sme poslali na {{email}}. Platí 15 minút. Otvorte ho a založte si obchod.",
+    haveAccount: "Už máte účet? Prihláste sa",
+    link: "Ste tu prvýkrát? Založte si obchod",
+    storeTitle: "Založte si obchod",
+    storeLead: "Pomenujte obchod a zvoľte jeho adresu. Vlastnú doménu môžete pripojiť neskôr.",
+    storeName: "Názov obchodu",
+    storeSlug: "Adresa obchodu",
+    storeSlugHint: "Malé písmená, číslice a pomlčky, napríklad moj-obchod.",
+    createStore: "Založiť obchod",
+  },
+  billing: {
+    title: "Predplatné",
+    lead: "Čo váš obchod platí za túto platformu. Platby, faktúry a zrušenie vybavuje Stripe.",
+    current: "Súčasný stav",
+    plan: "Tarif",
+    status: "Stav",
+    noSubscription: "Bez predplatného",
+    renewsOn: "Obnoví sa",
+    endsOn: "Skončí",
+    plans: "Tarify",
+    choose: "Vybrať tarif",
+    manage: "Spravovať predplatné",
+    checkoutDone: "Ďakujeme. Predplatné sa tu zobrazí, keď ho Stripe potvrdí.",
+    notConfiguredTitle: "Predplatné nie je nastavené",
+    notConfiguredDesc:
+      "Platforma zatiaľ neponúka žiadne tarify. Váš obchod funguje ďalej bez zmeny.",
+    statuses: {
+      trialing: "Skúšobné obdobie",
+      active: "Aktívne",
+      past_due: "Platba po splatnosti",
+      unpaid: "Nezaplatené",
+      paused: "Pozastavené",
+      incomplete: "Čaká na platbu",
+      incomplete_expired: "Vypršalo",
+      canceled: "Zrušené",
+    },
   },
 };

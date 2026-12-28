@@ -3,9 +3,10 @@
 //! wins; heavier carts cannot use the method), an optional free-over threshold on the goods
 //! after the coupon, and cash on delivery with its fee.
 
-use chrono::{DateTime, Duration, Utc};
+use chrono::{DateTime, Utc};
 use platform::Error;
 use platform::db::TenantTx;
+use platform::queue;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use utoipa::ToSchema;
@@ -14,18 +15,21 @@ use uuid::Uuid;
 use crate::audit;
 use crate::carriers::CarrierKind;
 use crate::catalog::{I18n, check_i18n};
-use crate::invoicing::prague;
+use crate::dispatch::DispatchCalendar;
 use crate::markets::invalid;
 use crate::modules::{ModuleKind, accounts};
 use crate::money::Currency;
 use crate::storefront::MarketCtx;
-use crate::storefront::product::{DeliveryEstimate, add_business_days};
+use crate::storefront::product::DeliveryEstimate;
 use crate::tax;
 
 /// Upper bound for a fee (10^8 minor units).
 const MAX_FEE: i64 = 100_000_000;
 const MAX_TIERS: usize = 20;
 const MAX_DELIVERY_DAYS: i16 = 60;
+
+/// Outbox event after every change of what the market's checkout offers (purges the shop's pages).
+pub const CHANGED_EVENT: &str = "shipping_method.changed";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
@@ -40,6 +44,7 @@ pub enum Carrier {
     DpdCzAddress,
     GlsPoint,
     DpdCzPoint,
+    BalikovnaPoint,
     /// The customer collects the parcel at the merchant.
     PersonalPickup,
 }
@@ -57,6 +62,7 @@ pub enum PointList {
     Gls,
     DpdCz,
     Inpost,
+    Balikovna,
 }
 
 impl Carrier {
@@ -71,6 +77,7 @@ impl Carrier {
             Self::DpdCzAddress => "dpd_cz_address",
             Self::GlsPoint => "gls_point",
             Self::DpdCzPoint => "dpd_cz_point",
+            Self::BalikovnaPoint => "balikovna_point",
             Self::PersonalPickup => "personal_pickup",
         }
     }
@@ -86,6 +93,7 @@ impl Carrier {
             "dpd_cz_address" => Self::DpdCzAddress,
             "gls_point" => Self::GlsPoint,
             "dpd_cz_point" => Self::DpdCzPoint,
+            "balikovna_point" => Self::BalikovnaPoint,
             "personal_pickup" => Self::PersonalPickup,
             other => return Err(Error::Internal(format!("unknown carrier {other}"))),
         })
@@ -97,6 +105,7 @@ impl Carrier {
             Self::GlsPoint => Pickup::List(PointList::Gls),
             Self::DpdCzPoint => Pickup::List(PointList::DpdCz),
             Self::InpostPoint => Pickup::List(PointList::Inpost),
+            Self::BalikovnaPoint => Pickup::List(PointList::Balikovna),
             Self::PacketaHome
             | Self::Ppl
             | Self::GlsAddress
@@ -126,6 +135,7 @@ impl Carrier {
             | Self::GlsAddress
             | Self::DpdCzAddress
             | Self::DpdCzPoint
+            | Self::BalikovnaPoint
             | Self::PersonalPickup => false,
         }
     }
@@ -191,13 +201,20 @@ impl DeliveryDays {
         0 <= self.from && self.from <= self.to && self.to <= MAX_DELIVERY_DAYS
     }
 
-    /// The expected dates of an order placed at `at`. Weekends do not count, public holidays do:
-    /// the platform has no holiday calendar.
-    pub fn ordered_at(self, at: DateTime<Utc>) -> DeliveryEstimate {
-        let yesterday = prague::date(at) - Duration::days(1);
-        let first_working_day = add_business_days(yesterday, 1);
-        let after =
-            |days: i16| add_business_days(first_working_day, u32::from(days.unsigned_abs()));
+    /// From the fastest to the slowest of `methods`; `None` when any of them has no time set.
+    pub(crate) fn across(methods: &[ShippingMethod]) -> Option<Self> {
+        let days: Vec<Self> = methods
+            .iter()
+            .map(|m| m.delivery_days)
+            .collect::<Option<_>>()?;
+        Some(Self {
+            from: days.iter().map(|d| d.from).min()?,
+            to: days.iter().map(|d| d.to).max()?,
+        })
+    }
+
+    pub fn ordered_at(self, at: DateTime<Utc>, calendar: &DispatchCalendar) -> DeliveryEstimate {
+        let after = |days: i16| calendar.working_days_after_dispatch(at, days.unsigned_abs());
         DeliveryEstimate {
             from: after(self.from),
             to: after(self.to),
@@ -223,7 +240,7 @@ pub struct ShippingMethod {
     pub cod_fee_minor: i64,
     pub active: bool,
     pub position: i32,
-    /// `null` promises no delivery date in checkout.
+    /// `null` promises no delivery date, in checkout nor on the shop's pages.
     pub delivery_days: Option<DeliveryDays>,
     /// When staff confirmed that the shop records its counter payments itself.
     pub counter_recording_confirmed_at: Option<DateTime<Utc>>,
@@ -246,6 +263,12 @@ impl ShippingMethod {
             && self.carrier_is_on(on)
             && CarrierKind::of(self.carrier)
                 .is_none_or(|c| c.sells_in(currency) && country.is_none_or(|to| c.delivers_to(to)))
+    }
+
+    pub(crate) fn with_cash_of_contracts(mut self, without: &[ModuleKind]) -> Self {
+        self.cod_allowed &=
+            CarrierKind::of(self.carrier).is_none_or(|c| !without.contains(&c.into()));
+        self
     }
 
     pub(crate) fn with_cash_in(mut self, currency: Currency, country: Option<&str>) -> Self {
@@ -296,7 +319,7 @@ pub struct ShippingMethodInput {
     pub active: bool,
     #[serde(default)]
     pub position: i32,
-    /// 0-60 days; `null` promises no delivery date in checkout.
+    /// 0-60 days; `null` promises no delivery date, in checkout nor on the shop's pages.
     #[serde(default)]
     pub delivery_days: Option<DeliveryDays>,
     /// Staff confirm that the shop records its counter payments itself. Required to turn on cash
@@ -465,10 +488,12 @@ pub async fn offered(
     country: Option<&str>,
 ) -> Result<Vec<ShippingMethod>, Error> {
     let on = accounts::enabled(tx).await?;
+    let without_cash = accounts::without_cash(tx).await?;
     Ok(list(tx, Some(market.id))
         .await?
         .into_iter()
         .filter(|m| m.is_offered(&on, market.currency, country))
+        .map(|m| m.with_cash_of_contracts(&without_cash))
         .collect())
 }
 
@@ -535,6 +560,11 @@ async fn record_confirmation(
     Ok(())
 }
 
+pub(crate) async fn changed(tx: &mut TenantTx) -> Result<(), Error> {
+    queue::publish(&mut **tx, CHANGED_EVENT, &json!({})).await?;
+    Ok(())
+}
+
 async fn market_exists(tx: &mut TenantTx, market_id: Uuid) -> Result<(), Error> {
     sqlx::query_scalar!("SELECT id FROM markets WHERE id = $1", market_id)
         .fetch_optional(&mut **tx)
@@ -590,6 +620,7 @@ pub async fn create(
     if confirms {
         record_confirmation(tx, actor, id, input).await?;
     }
+    changed(tx).await?;
     get(tx, id).await
 }
 
@@ -656,6 +687,7 @@ pub async fn update(
     if confirms {
         record_confirmation(tx, actor, id, input).await?;
     }
+    changed(tx).await?;
     get(tx, id).await
 }
 
@@ -674,7 +706,7 @@ pub async fn delete(tx: &mut TenantTx, actor: &str, id: Uuid) -> Result<(), Erro
         &to_json(&before)?,
     )
     .await?;
-    Ok(())
+    changed(tx).await
 }
 
 #[cfg(test)]
@@ -747,7 +779,7 @@ mod tests {
     fn delivery_is_counted_in_working_days_of_the_shop() {
         let expected = |ordered: &str, from, to| {
             let at = ordered.parse().unwrap();
-            let d = DeliveryDays { from, to }.ordered_at(at);
+            let d = DeliveryDays { from, to }.ordered_at(at, &DispatchCalendar::default());
             (d.from.to_string(), d.to.to_string())
         };
         let days = |a: &str, b: &str| (a.to_owned(), b.to_owned());

@@ -14,17 +14,19 @@ export function PageHeading(props: {
   before?: JSX.Element;
 }) {
   return (
-    <header class="mb-5 flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
-      <div class="flex min-w-0 flex-col gap-1">
-        {props.before}
-        <h1 class="text-2xl font-bold tracking-tight text-balance text-heading">{props.title}</h1>
-        <Show when={props.description}>
-          <p class="max-w-3xl text-sm text-muted-foreground">{props.description}</p>
+    <header class="mb-5 flex flex-col gap-1">
+      {props.before}
+      <div class="flex flex-wrap items-start justify-between gap-x-4 gap-y-3">
+        <div class="flex min-w-0 flex-col gap-1">
+          <h1 class="text-2xl font-bold tracking-tight text-balance text-heading">{props.title}</h1>
+          <Show when={props.description}>
+            <p class="max-w-3xl text-sm text-muted-foreground">{props.description}</p>
+          </Show>
+        </div>
+        <Show when={props.actions}>
+          <div class="flex flex-wrap items-center gap-2">{props.actions}</div>
         </Show>
       </div>
-      <Show when={props.actions}>
-        <div class="flex flex-wrap items-center gap-2">{props.actions}</div>
-      </Show>
     </header>
   );
 }
@@ -61,7 +63,7 @@ export function Card(props: CardProps) {
       id={props.id}
       aria-labelledby={props.labelledBy}
       aria-label={props["aria-label"]}
-      class={`flex min-w-0 flex-col overflow-hidden rounded-lg border border-border bg-background ${props.class ?? ""}`}
+      class={`flex min-w-0 flex-col overflow-clip rounded-lg border border-border bg-background ${props.class ?? ""}`}
     >
       <Show when={hasHeader()}>
         <div class="flex min-h-14 flex-wrap items-center justify-between gap-x-3 gap-y-2 px-4 py-3 sm:px-5">

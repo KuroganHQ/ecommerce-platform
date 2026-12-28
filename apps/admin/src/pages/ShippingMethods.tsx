@@ -17,6 +17,7 @@ import { A } from "@solidjs/router";
 import { createMutation, useQueryClient } from "@tanstack/solid-query";
 import { createSignal, createUniqueId, For, Index, Show } from "solid-js";
 import { ApiProblem, MarketSettings, TranslationFields } from "../components/CheckoutSettings.tsx";
+import { DispatchCalendar } from "../components/DispatchCalendar.tsx";
 import { PageHeader, QueryState, Th, tableClass, tdClass } from "../components/Page.tsx";
 import { RowButton, RowMenu } from "../components/Row.tsx";
 import { locale, t } from "../i18n/index.ts";
@@ -44,6 +45,7 @@ const carriers = Object.keys({
   dpd_cz_address: true,
   gls_point: true,
   dpd_cz_point: true,
+  balikovna_point: true,
   personal_pickup: true,
 } satisfies Record<Schemas["Carrier"], true>) as Schemas["Carrier"][];
 type Market = Schemas["Market"];
@@ -69,7 +71,7 @@ export default function ShippingMethods() {
         description={can("admin") ? t("shipping.lead") : t("shipping.adminOnly")}
         actions={
           <Show when={can("admin") && markets.data?.items.length}>
-            <Button variant="confirm" onClick={() => setEditing("new")}>
+            <Button variant="confirm" icon="plus" onClick={() => setEditing("new")}>
               {t("shipping.new")}
             </Button>
           </Show>
@@ -91,6 +93,7 @@ export default function ShippingMethods() {
           </>
         )}
       </MarketSettings>
+      <DispatchCalendar />
     </>
   );
 }

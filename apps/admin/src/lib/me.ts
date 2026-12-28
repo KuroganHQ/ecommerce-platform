@@ -32,7 +32,12 @@ export function useMembership() {
   const can = (min: Role) => hasRole(current()?.role, min);
   const role = createMemo(() => current()?.role);
   const superadmin = createMemo(() => me.data?.is_superadmin === true);
-  const access = (): Access => ({ role: role(), superadmin: superadmin() });
+  const searchConsole = createMemo(() => me.data?.search_console === true);
+  const access = (): Access => ({
+    role: role(),
+    superadmin: superadmin(),
+    searchConsole: searchConsole(),
+  });
   return { me, current, can, access };
 }
 
@@ -41,4 +46,15 @@ export function tenantKey(...parts: unknown[]): unknown[] {
   // The user is part of the key too: a late response of a previous account can never be read
   // by the next one, even if it lands after the cache was cleared.
   return ["t", claims()?.sub, tenantId(), ...parts];
+}
+
+export function isSameShop(key: readonly unknown[] | undefined): boolean {
+  return tenantKey().every((part, i) => key?.[i] === part);
+}
+
+export function keepRowsOfSameShop<T>(
+  rows: T | undefined,
+  query: { queryKey: readonly unknown[] } | undefined,
+): T | undefined {
+  return isSameShop(query?.queryKey) ? rows : undefined;
 }

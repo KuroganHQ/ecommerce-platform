@@ -7,6 +7,7 @@ E-shop {{shop_name}} ({{company_name}}) používa cookies. Nevyhnutné cookies u
 
 - **cart**: identifikuje nákupný košík (30 dní).
 - **__Host-cart**, **__Host-sid**: košík a prihlásenie v pokladni a zákazníckom účte (do 30 dní).
+- **__Host-Http-google**: dokončenie prihlásenia cez Google v prehliadači, v ktorom sa začalo (30 minút).
 - **consent**, **__Secure-consent_id**: uloženie vašej voľby cookies (až 13 mesiacov).
 
 ## Cookies so súhlasom

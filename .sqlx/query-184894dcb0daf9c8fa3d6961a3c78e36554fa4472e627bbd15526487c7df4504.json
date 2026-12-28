@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO ecomail_contacts (tenant_id, subscriber_id, look_at)\n         SELECT s.tenant_id, s.id, now()\n         FROM ecomail_connections c JOIN subscribers s ON s.tenant_id = c.tenant_id\n         WHERE c.callback_hash = $2 AND c.enabled AND s.email = $1 AND s.status = 'subscribed'\n         FOR SHARE OF c FOR KEY SHARE OF s\n         ON CONFLICT (tenant_id, subscriber_id) DO UPDATE SET look_at = now()",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Bytea"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "184894dcb0daf9c8fa3d6961a3c78e36554fa4472e627bbd15526487c7df4504"
+}

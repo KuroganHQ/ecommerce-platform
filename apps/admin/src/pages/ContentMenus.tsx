@@ -381,7 +381,7 @@ export function MenuEditor(props: { beside?: Beside<MenuPlace & Languages> }) {
     );
   };
   const addButton = (variant: "default" | "confirm" = "default") => (
-    <Button variant={variant} onClick={() => add([items().length])}>
+    <Button variant={variant} icon="plus" onClick={() => add([items().length])}>
       {t("content.addEntry")}
     </Button>
   );

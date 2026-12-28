@@ -556,6 +556,7 @@ impl Seeder<'_> {
                         &NewCategory {
                             parent_id: parent.and_then(|p| ids.get(p).copied()),
                             image_asset_id: None,
+                            size_guide_id: None,
                             translations: vec![
                                 translation(
                                     "cs",
@@ -953,6 +954,7 @@ impl Seeder<'_> {
             media: media_items,
             parameters,
             tax_categories: BTreeMap::new(),
+            size_guide_id: None,
         };
         let product = products::create(&mut tx, ACTOR, &input).await?;
         // Most of the catalog is older than a month; the last products of each kind are new.
@@ -1611,7 +1613,7 @@ impl Seeder<'_> {
                     tr("cs", "Kontakt", "kontakt", vec![
                         text("<p>Lnen &amp; Co. s.r.o., Dlouhá 1, 110 00 Praha 1</p><p>E-mail: <a href=\"mailto:info@demo.localhost\">info@demo.localhost</a>, telefon +420 800 123 456 (Po–Pá 9–17).</p>"),
                         Block::Faq { items: vec![
-                            FaqItem { question: "Kdy mi přijde objednávka?".into(), answer_html: "<p>Obvykle do dvou pracovních dnů.</p>".into() },
+                            FaqItem { question: "Kdy mi přijde objednávka?".into(), answer_html: "<p>Obvykle do tří pracovních dnů.</p>".into() },
                             FaqItem { question: "Jak vrátit zboží?".into(), answer_html: "<p>Do 14 dnů bez udání důvodu, viz Odstoupení od smlouvy.</p>".into() },
                         ]},
                     ]),

@@ -65,6 +65,17 @@ fn url(lookup: Lookup, name: &'static str) -> Result<Url, ConfigError> {
     }
 }
 
+fn flag(lookup: Lookup, name: &'static str) -> Result<bool, ConfigError> {
+    match get(lookup, name).as_deref().map(str::trim) {
+        None | Some("0" | "false") => Ok(false),
+        Some("1" | "true") => Ok(true),
+        Some(other) => Err(ConfigError::Invalid {
+            name,
+            reason: format!("expected 1 or 0, got {other:?}"),
+        }),
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AppEnv {
     Dev,
@@ -89,6 +100,7 @@ pub struct ApiConfig {
     pub env: AppEnv,
     /// `API_BIND`, defaults to `0.0.0.0:8000`.
     pub bind: SocketAddr,
+    pub self_signup: bool,
 }
 
 impl ApiConfig {
@@ -100,6 +112,7 @@ impl ApiConfig {
         Ok(Self {
             env: parsed(lookup, "APP_ENV", AppEnv::Prod)?,
             bind: parsed(lookup, "API_BIND", SocketAddr::from(([0, 0, 0, 0], 8000)))?,
+            self_signup: flag(lookup, "SELF_SIGNUP")?,
         })
     }
 }
@@ -579,12 +592,18 @@ pub struct FulfillmentConfig {
     pub inpost_api_url: String,
     /// `DPD_CZ_API_URL`: DPD Czechia's GeoAPI.
     pub dpd_cz_api_url: String,
+    /// `BALIKOVNA_API_URL`: the B2B-ZSK API of Česká pošta.
+    pub balikovna_api_url: String,
+    /// `BALIKOVNA_POINTS_URL`: the public list of Balíkovna points.
+    pub balikovna_points_url: String,
     pub gls_points_url: String,
     /// `DPD_CZ_POINTS_URL`: the pickup points of DPD Czechia, for both countries.
     pub dpd_cz_points_url: String,
     pub inpost_points_url: String,
     /// `CNB_RATES_URL`: the ČNB daily fixing (`denni_kurz.txt`).
     pub cnb_rates_url: Url,
+    /// `ECB_RATES_URL`: the ECB Data Portal's exchange rates (`EXR` dataflow).
+    pub ecb_rates_url: Url,
     /// `VIES_API_URL`: the European Commission's VAT number check (REST API base).
     pub vies_api_url: Url,
     /// `TYPST_BIN`: the Typst CLI rendering PDFs (worker).
@@ -619,6 +638,12 @@ impl FulfillmentConfig {
                 .unwrap_or_else(|| "https://api-shipx-pl.easypack24.net".into()),
             dpd_cz_api_url: get(lookup, "DPD_CZ_API_URL")
                 .unwrap_or_else(|| "https://geoapi.dpd.cz".into()),
+            balikovna_api_url: get(lookup, "BALIKOVNA_API_URL").unwrap_or_else(|| {
+                "https://b2b.postaonline.cz:444/restservices/ZSKService/v1".into()
+            }),
+            balikovna_points_url: get(lookup, "BALIKOVNA_POINTS_URL").unwrap_or_else(|| {
+                "https://www.balikovna.cz/documents/20124/15302876/ZV_BALIKOVNY.zip".into()
+            }),
             inpost_points_url: get(lookup, "INPOST_POINTS_URL")
                 .unwrap_or_else(|| "https://api.inpost.pl".into()),
             dpd_cz_points_url: get(lookup, "DPD_CZ_POINTS_URL")
@@ -630,12 +655,69 @@ impl FulfillmentConfig {
                 "CNB_RATES_URL",
                 "https://www.cnb.cz/cs/financni-trhy/devizovy-trh/kurzy-devizoveho-trhu/kurzy-devizoveho-trhu/denni_kurz.txt",
             )?,
+            ecb_rates_url: or(
+                "ECB_RATES_URL",
+                "https://data-api.ecb.europa.eu/service/data/EXR",
+            )?,
             vies_api_url: or(
                 "VIES_API_URL",
                 "https://ec.europa.eu/taxation_customs/vies/rest-api",
             )?,
             typst_bin: get(lookup, "TYPST_BIN").unwrap_or_else(|| "typst".into()),
         })
+    }
+}
+
+/// Customers signing in with Google: one client for the whole platform. `None` without
+/// `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`: nobody is offered Google.
+#[derive(Debug, Clone)]
+pub struct GoogleSignInConfig {
+    pub client_id: String,
+    pub client_secret: String,
+    /// `GOOGLE_RETURN_URL`: the public address of `/sign-in/google/return` of the API, exactly as
+    /// registered at Google.
+    pub return_url: Url,
+    /// `GOOGLE_ISSUER_URL`: the local stand-in. Production always asks `https://accounts.google.com`.
+    pub issuer: String,
+}
+
+impl GoogleSignInConfig {
+    pub const ISSUER: &str = "https://accounts.google.com";
+
+    pub fn from_env(env: AppEnv) -> Result<Option<Self>, ConfigError> {
+        Self::from_lookup(&process_env, env)
+    }
+
+    pub fn from_lookup(lookup: Lookup, env: AppEnv) -> Result<Option<Self>, ConfigError> {
+        let (client_id, client_secret) = match (
+            get(lookup, "GOOGLE_CLIENT_ID"),
+            get(lookup, "GOOGLE_CLIENT_SECRET"),
+        ) {
+            (Some(id), Some(secret)) => (id, secret),
+            (None, None) => return Ok(None),
+            (None, _) => return Err(ConfigError::Missing("GOOGLE_CLIENT_ID")),
+            (_, None) => return Err(ConfigError::Missing("GOOGLE_CLIENT_SECRET")),
+        };
+        let return_url = url(lookup, "GOOGLE_RETURN_URL")?;
+        if env == AppEnv::Prod && return_url.scheme() != "https" {
+            return Err(ConfigError::Invalid {
+                name: "GOOGLE_RETURN_URL",
+                reason: "expected an https address".into(),
+            });
+        }
+        let issuer = get(lookup, "GOOGLE_ISSUER_URL").unwrap_or_else(|| Self::ISSUER.into());
+        if env == AppEnv::Prod && issuer != Self::ISSUER {
+            return Err(ConfigError::Invalid {
+                name: "GOOGLE_ISSUER_URL",
+                reason: format!("production signs customers in only at {}", Self::ISSUER),
+            });
+        }
+        Ok(Some(Self {
+            client_id,
+            client_secret,
+            return_url,
+            issuer,
+        }))
     }
 }
 
@@ -649,6 +731,51 @@ pub enum StripeMode {
     /// No key: API calls go to stripe-mock and the checkout offers a signed-event simulator
     /// (local and CI only, refused with `APP_ENV=prod`).
     Simulator,
+}
+
+/// The connection to Ecomail (newsletter contacts).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct EcomailConfig {
+    /// `ECOMAIL_API_URL`: Ecomail API v2 (`https://api2.ecomailapp.cz`, the local mock in compose).
+    pub api_url: Url,
+    /// `ECOMAIL_NOTIFY_URL`: the public address of `/webhooks/ecomail`. Unset: merchants get no
+    /// address for the list's webhook, and changes at Ecomail arrive with the hourly read only.
+    pub notify_url: Option<Url>,
+}
+
+impl EcomailConfig {
+    pub fn from_env(env: AppEnv) -> Result<Self, ConfigError> {
+        Self::from_lookup(&process_env, env)
+    }
+
+    pub fn from_lookup(lookup: Lookup, env: AppEnv) -> Result<Self, ConfigError> {
+        let https = |name, url: Url| match url.scheme() {
+            "http" if env == AppEnv::Prod => Err(ConfigError::Invalid {
+                name,
+                reason: "expected an https address".into(),
+            }),
+            _ => Ok(url),
+        };
+        let or_default = |name: &'static str, default: &str| match get(lookup, name) {
+            Some(_) => url(lookup, name),
+            None => Url::parse(default).map_err(|e| ConfigError::Invalid {
+                name,
+                reason: e.to_string(),
+            }),
+        };
+        let api_url = or_default("ECOMAIL_API_URL", "https://api2.ecomailapp.cz/")?;
+        let notify_url = match get(lookup, "ECOMAIL_NOTIFY_URL") {
+            Some(_) => Some(https(
+                "ECOMAIL_NOTIFY_URL",
+                url(lookup, "ECOMAIL_NOTIFY_URL")?,
+            )?),
+            None => None,
+        };
+        Ok(Self {
+            api_url: https("ECOMAIL_API_URL", api_url)?,
+            notify_url,
+        })
+    }
 }
 
 /// Stripe Connect settings. Not `Debug`: it holds the secret key and the webhook secret.
@@ -816,6 +943,130 @@ impl PaymentsConfig {
     }
 }
 
+/// The platform's reader of Google Search Console. Not `Debug`: it holds a private key.
+#[derive(Clone, PartialEq, Eq)]
+pub struct SearchConsoleConfig {
+    /// `SEARCH_CONSOLE_EMAIL`: the address of the service account, which merchants let in.
+    pub email: String,
+    /// `SEARCH_CONSOLE_PRIVATE_KEY`: its RSA key as PEM; `\\n` stands for a line break, as in the
+    /// key file Google gives out.
+    pub private_key: String,
+    /// `SEARCH_CONSOLE_API_URL` (`https://www.googleapis.com/webmasters/v3`, the local mock in
+    /// compose).
+    pub api_url: Url,
+    /// `SEARCH_CONSOLE_TOKEN_URL` (`https://oauth2.googleapis.com/token`, the local mock in
+    /// compose).
+    pub token_url: Url,
+}
+
+impl SearchConsoleConfig {
+    pub fn from_env(env: AppEnv) -> Result<Option<Self>, ConfigError> {
+        Self::from_lookup(&process_env, env)
+    }
+
+    /// `None` without the two settings of the account: the feature does not exist.
+    pub fn from_lookup(lookup: Lookup, env: AppEnv) -> Result<Option<Self>, ConfigError> {
+        let (email, private_key) = match (
+            get(lookup, "SEARCH_CONSOLE_EMAIL"),
+            get(lookup, "SEARCH_CONSOLE_PRIVATE_KEY"),
+        ) {
+            (None, None) => return Ok(None),
+            (Some(_), None) => return Err(ConfigError::Missing("SEARCH_CONSOLE_PRIVATE_KEY")),
+            (None, Some(_)) => return Err(ConfigError::Missing("SEARCH_CONSOLE_EMAIL")),
+            (Some(email), Some(key)) => (email, key.replace("\\n", "\n")),
+        };
+        let address = |name: &'static str, googles: &str| {
+            let url = match get(lookup, name) {
+                Some(_) => url(lookup, name)?,
+                None => Url::parse(googles).map_err(|e| ConfigError::Invalid {
+                    name,
+                    reason: e.to_string(),
+                })?,
+            };
+            let google = url.scheme() == "https"
+                && url.port().is_none()
+                && url
+                    .host_str()
+                    .is_some_and(|h| h.ends_with(".googleapis.com"));
+            if env == AppEnv::Prod && !google {
+                return Err(ConfigError::Invalid {
+                    name,
+                    reason: "expected an https address of googleapis.com".into(),
+                });
+            }
+            Ok(url)
+        };
+        Ok(Some(Self {
+            email,
+            private_key,
+            api_url: address(
+                "SEARCH_CONSOLE_API_URL",
+                "https://www.googleapis.com/webmasters/v3",
+            )?,
+            token_url: address(
+                "SEARCH_CONSOLE_TOKEN_URL",
+                "https://oauth2.googleapis.com/token",
+            )?,
+        }))
+    }
+}
+
+#[derive(Clone, Default)]
+pub struct BillingConfig {
+    pub plans: Vec<(String, String)>,
+    pub webhook_secret: Option<String>,
+}
+
+impl BillingConfig {
+    pub fn from_env() -> Result<Self, ConfigError> {
+        Self::from_lookup(&process_env)
+    }
+
+    pub fn from_lookup(lookup: Lookup) -> Result<Self, ConfigError> {
+        let invalid = |reason: String| ConfigError::Invalid {
+            name: "BILLING_PLANS",
+            reason,
+        };
+        let mut plans: Vec<(String, String)> = Vec::new();
+        for entry in get(lookup, "BILLING_PLANS")
+            .iter()
+            .flat_map(|v| v.split(','))
+        {
+            let (plan, price) = entry
+                .trim()
+                .split_once(':')
+                .ok_or_else(|| invalid(format!("expected <plan>:<price id>, got {entry:?}")))?;
+            let plan_ok = (1..=40).contains(&plan.len())
+                && plan.bytes().all(|c| {
+                    c.is_ascii_lowercase() || c.is_ascii_digit() || c == b'_' || c == b'-'
+                });
+            if !plan_ok || !price.starts_with("price_") || price.len() > 255 {
+                return Err(invalid(format!(
+                    "expected a lowercase plan name and a price_… id, got {entry:?}"
+                )));
+            }
+            if plans.iter().any(|(_, p)| p == price) {
+                return Err(invalid(format!("price {price:?} listed twice")));
+            }
+            plans.push((plan.to_owned(), price.to_owned()));
+        }
+        let webhook_secret = get(lookup, "STRIPE_BILLING_WEBHOOK_SECRET");
+        if webhook_secret.as_ref().is_some_and(|s| s.len() < 16) {
+            return Err(ConfigError::Invalid {
+                name: "STRIPE_BILLING_WEBHOOK_SECRET",
+                reason: "must be at least 16 characters".into(),
+            });
+        }
+        if !plans.is_empty() && webhook_secret.is_none() {
+            return Err(ConfigError::Missing("STRIPE_BILLING_WEBHOOK_SECRET"));
+        }
+        Ok(Self {
+            plans,
+            webhook_secret,
+        })
+    }
+}
+
 /// Operations and integrations shared by api and worker (WP14). Not `Debug`: holds the
 /// secrets key.
 #[derive(Clone)]
@@ -890,6 +1141,19 @@ mod tests {
     }
 
     #[test]
+    fn the_points_a_parcel_goes_to_are_read_over_https() {
+        let config = FulfillmentConfig::from_lookup(&|_| None).unwrap();
+        for url in [
+            config.balikovna_points_url,
+            config.gls_points_url,
+            config.dpd_cz_points_url,
+            config.inpost_points_url,
+        ] {
+            assert!(url.starts_with("https://"), "{url}");
+        }
+    }
+
+    #[test]
     fn besterons_address_must_be_https_once_customers_can_pay() {
         let stand_in = "http://mocks:4010/besteron/SERVICE/api/v1";
         let sandbox = "https://SERVICE.snd.besteron.com/api/v1";
@@ -916,6 +1180,47 @@ mod tests {
     }
 
     #[test]
+    fn google_is_off_until_its_client_exists_and_production_asks_only_google() {
+        let stand_in = ("GOOGLE_ISSUER_URL", "http://mocks:4010/google");
+        let id = ("GOOGLE_CLIENT_ID", "client");
+        let secret = ("GOOGLE_CLIENT_SECRET", "secret");
+        let back = (
+            "GOOGLE_RETURN_URL",
+            "https://api.shop.example/sign-in/google/return",
+        );
+        let plain = (
+            "GOOGLE_RETURN_URL",
+            "http://api.localhost/sign-in/google/return",
+        );
+        let look_alike = (
+            "GOOGLE_ISSUER_URL",
+            "https://accounts.google.com.attacker.example",
+        );
+        let config = |vars: &[(&'static str, &'static str)], app| {
+            GoogleSignInConfig::from_lookup(&env(vars), app).map(|c| c.map(|c| c.issuer))
+        };
+        assert_eq!(config(&[back, stand_in], AppEnv::Prod), Ok(None));
+        assert_eq!(
+            config(&[id, secret, back], AppEnv::Prod),
+            Ok(Some("https://accounts.google.com".into()))
+        );
+        assert_eq!(
+            config(&[id, secret, plain, stand_in], AppEnv::Dev),
+            Ok(Some("http://mocks:4010/google".into()))
+        );
+        for refused in [
+            vec![id, back],
+            vec![secret, back],
+            vec![id, secret],
+            vec![id, secret, plain],
+            vec![id, secret, back, stand_in],
+            vec![id, secret, back, look_alike],
+        ] {
+            assert!(config(&refused, AppEnv::Prod).is_err(), "{refused:?}");
+        }
+    }
+
+    #[test]
     fn gopays_address_must_be_https_once_customers_can_pay() {
         let stand_in = "http://mocks:4010/gopay";
         let sandbox = "https://gw.sandbox.gopay.com/gp-gw/api/4.0";
@@ -931,6 +1236,66 @@ mod tests {
             vars.extend(notify.map(|url| ("GOPAY_NOTIFY_URL", url)));
             let config = payments(&vars, env);
             assert_eq!(config.is_ok(), starts, "{address} {notify:?} {env:?}");
+        }
+    }
+
+    #[test]
+    fn search_console_is_off_without_a_key_and_only_googles_in_production() {
+        let read = |vars: &[(&str, &str)], env_: AppEnv| {
+            SearchConsoleConfig::from_lookup(&env(vars), env_)
+        };
+        let account = [
+            ("SEARCH_CONSOLE_EMAIL", "reader@platform.example"),
+            ("SEARCH_CONSOLE_PRIVATE_KEY", "-----BEGIN\\nx"),
+        ];
+        assert!(read(&[], AppEnv::Prod).unwrap().is_none());
+        assert!(read(&account[..1], AppEnv::Prod).is_err());
+        assert!(read(&account[1..], AppEnv::Prod).is_err());
+        let own = read(&account, AppEnv::Prod).unwrap().unwrap();
+        assert_eq!(own.private_key, "-----BEGIN\nx");
+        assert_eq!(
+            [own.api_url.as_str(), own.token_url.as_str()],
+            [
+                "https://www.googleapis.com/webmasters/v3",
+                "https://oauth2.googleapis.com/token"
+            ]
+        );
+        for name in ["SEARCH_CONSOLE_API_URL", "SEARCH_CONSOLE_TOKEN_URL"] {
+            for (address, in_production) in [
+                ("http://mocks:4010/google", false),
+                ("https://mocks.example/google", false),
+                ("http://www.googleapis.com/x", false),
+                ("https://googleapis.com.evil.example/x", false),
+                ("https://searchconsole.googleapis.com/webmasters/v3", true),
+            ] {
+                let vars = [account[0], account[1], (name, address)];
+                assert_eq!(
+                    read(&vars, AppEnv::Prod).is_ok(),
+                    in_production,
+                    "{address}"
+                );
+                assert!(read(&vars, AppEnv::Dev).is_ok(), "{address}");
+            }
+        }
+    }
+
+    #[test]
+    fn ecomails_addresses_must_be_https_in_production() {
+        let config = |vars: &[(&'static str, &'static str)], env| {
+            let vars = vars.to_vec();
+            let lookup = move |name: &str| {
+                let found = vars.iter().find(|(key, _)| *key == name);
+                found.map(|(_, value)| (*value).to_owned())
+            };
+            EcomailConfig::from_lookup(&lookup, env)
+        };
+        let none = config(&[], AppEnv::Prod).unwrap();
+        assert_eq!(none.api_url.as_str(), "https://api2.ecomailapp.cz/");
+        assert_eq!(none.notify_url, None);
+        for name in ["ECOMAIL_API_URL", "ECOMAIL_NOTIFY_URL"] {
+            let local = [(name, "http://mocks:4010/ecomail")];
+            assert!(config(&local, AppEnv::Dev).is_ok());
+            assert!(config(&local, AppEnv::Prod).is_err(), "{name}");
         }
     }
 
@@ -1013,6 +1378,59 @@ mod tests {
         assert!(payments(&[("STRIPE_SECRET_KEY", "pk_test_abc")], AppEnv::Dev).is_err());
     }
     use std::collections::HashMap;
+
+    #[test]
+    fn self_signup_is_off_unless_enabled() {
+        assert!(!ApiConfig::from_lookup(&env(&[])).unwrap().self_signup);
+        assert!(
+            ApiConfig::from_lookup(&env(&[("SELF_SIGNUP", "1")]))
+                .unwrap()
+                .self_signup
+        );
+        assert!(ApiConfig::from_lookup(&env(&[("SELF_SIGNUP", "yes")])).is_err());
+    }
+
+    #[test]
+    fn billing_plans_parse_or_refuse_to_start() {
+        let none = BillingConfig::from_lookup(&env(&[])).unwrap();
+        assert!(none.plans.is_empty());
+        let secret = ("STRIPE_BILLING_WEBHOOK_SECRET", "whsec_billing_0123456789");
+        let c = BillingConfig::from_lookup(&env(&[
+            (
+                "BILLING_PLANS",
+                " pro:price_123 , growth:price_456,pro:price_old",
+            ),
+            secret,
+        ]))
+        .unwrap();
+        let plan = |plan: &str, price: &str| (plan.to_owned(), price.to_owned());
+        assert_eq!(
+            c.plans,
+            [
+                plan("pro", "price_123"),
+                plan("growth", "price_456"),
+                plan("pro", "price_old")
+            ]
+        );
+        assert_eq!(c.webhook_secret.as_deref(), Some(secret.1));
+        for bad in [
+            "pro",
+            "pro:",
+            ":price_1",
+            "Pro:price_1",
+            "pro:price_1,growth:price_1",
+            "pro:prod_1",
+        ] {
+            assert!(
+                BillingConfig::from_lookup(&env(&[("BILLING_PLANS", bad), secret])).is_err(),
+                "{bad}"
+            );
+        }
+        assert_eq!(
+            BillingConfig::from_lookup(&env(&[("BILLING_PLANS", "pro:price_1")])).err(),
+            Some(ConfigError::Missing("STRIPE_BILLING_WEBHOOK_SECRET"))
+        );
+    }
 
     #[test]
     fn ops_config_validates_the_secrets_key() {

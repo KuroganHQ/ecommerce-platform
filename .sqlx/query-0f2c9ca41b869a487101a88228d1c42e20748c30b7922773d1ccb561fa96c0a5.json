@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE customer_magic_links\n         SET google_issuer = NULL, google_subject = NULL, browser_hash = NULL\n         WHERE google_subject IS NOT NULL\n           AND (email = (SELECT email FROM customers WHERE id = $1)\n                OR (google_issuer, google_subject) IN\n                   (SELECT issuer, subject FROM customer_identities WHERE customer_id = $1))",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "0f2c9ca41b869a487101a88228d1c42e20748c30b7922773d1ccb561fa96c0a5"
+}

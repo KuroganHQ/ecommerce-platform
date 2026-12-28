@@ -22,6 +22,8 @@ use super::{Ai, Call, CallError, Outcome, marks, prompts};
 use crate::audit;
 use crate::catalog::I18n;
 use crate::markets::is_locale;
+use crate::search::lang;
+use crate::search_console;
 
 pub const JOB: &str = "ai.proposal";
 pub const MAX_TARGETS: usize = 5;
@@ -104,6 +106,10 @@ pub struct NewProposal {
     /// Descriptions only.
     #[serde(default)]
     pub length: Length,
+    /// `seo` only: the public address of the text, as the Search Console report names it. The
+    /// searches it is shown for are given to the model as data.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub search_page: Option<String>,
 }
 
 fn invalid(code: &'static str, detail: impl Into<String>) -> Error {
@@ -152,6 +158,12 @@ impl NewProposal {
                 "target_locales is for translations only",
             ));
         }
+        if self.search_page.is_some() && self.kind != ProposalKind::Seo {
+            return Err(invalid(
+                "invalid_proposal",
+                "search_page is for SEO texts only",
+            ));
+        }
         Ok(())
     }
 }
@@ -169,7 +181,7 @@ pub enum ProposalStatus {
 }
 
 impl ProposalStatus {
-    fn parse(s: &str) -> Self {
+    pub(super) fn parse(s: &str) -> Self {
         match s {
             "ready" => Self::Ready,
             "failed" => Self::Failed,
@@ -212,7 +224,11 @@ pub struct Proposal {
     pub status: ProposalStatus,
     pub progress: Progress,
     pub changes: Vec<Change>,
-    /// Things to check before accepting (e.g. a glossary term not kept).
+    /// The address whose searches the texts were written with.
+    pub search_page: Option<String>,
+    /// Things to check before accepting: a sentence (e.g. a glossary term not kept), or
+    /// `not_on_page:<field>:<word>` for a word of that proposed field that comes from a search
+    /// and not from the page: a person has to choose that field.
     pub warnings: Vec<String>,
     /// Failure code: `ai_quota_exceeded`, `ai_unavailable`, `ai_refused`,
     /// `ai_invalid_output`, `entity_missing`, `nothing_to_translate`.
@@ -266,6 +282,19 @@ pub async fn create(
             ),
         ));
     }
+    if let Some(address) = &input.search_page {
+        let shown = search_console::record(tx, address).await?;
+        if !shown.is_some_and(|r| {
+            r.entity_type == input.entity_type
+                && r.id.to_string() == input.entity_id
+                && r.locale == input.locale
+        }) {
+            return Err(invalid(
+                "search_page_mismatch",
+                "the address does not show this text",
+            ));
+        }
+    }
     let id = crate::id::new_id();
     let total = match input.kind {
         ProposalKind::Translate => input.target_locales.len(),
@@ -298,7 +327,7 @@ pub async fn get(tx: &mut TenantTx, id: Uuid) -> Result<Proposal, Error> {
     let r = sqlx::query!(
         "SELECT id, kind, entity_type, entity_id, params, status, progress, changes, warnings,
                 error, model, created_at, updated_at
-         FROM ai_proposals WHERE id = $1",
+         FROM ai_proposals WHERE id = $1 AND kind <> 'shop_start'",
         id
     )
     .fetch_optional(&mut **tx)
@@ -314,6 +343,7 @@ pub async fn get(tx: &mut TenantTx, id: Uuid) -> Result<Proposal, Error> {
         target_locales: params.target_locales,
         tone: params.tone,
         length: params.length,
+        search_page: params.search_page,
         status: ProposalStatus::parse(&r.status),
         progress: serde_json::from_value(r.progress).unwrap_or_default(),
         changes: serde_json::from_value(r.changes).map_err(internal)?,
@@ -482,7 +512,10 @@ pub async fn run(
 ) -> Result<Outcome, Error> {
     let (proposal, actor, doc) = {
         let mut tx = tenant_tx(db, tenant).await?;
-        let proposal = get(&mut tx, id).await?;
+        let proposal = match get(&mut tx, id).await {
+            Err(Error::NotFound) => return Ok(Outcome::Done),
+            proposal => proposal?,
+        };
         if proposal.status != ProposalStatus::Pending {
             return Ok(Outcome::Done);
         }
@@ -542,7 +575,7 @@ pub async fn run(
     }
 }
 
-async fn fail(db: &PgPool, tenant: Uuid, id: Uuid, code: &str) -> Result<(), Error> {
+pub(super) async fn fail(db: &PgPool, tenant: Uuid, id: Uuid, code: &str) -> Result<(), Error> {
     let mut tx = tenant_tx(db, tenant).await?;
     sqlx::query!(
         "UPDATE ai_proposals SET status = 'failed', error = $2, updated_at = now()
@@ -646,6 +679,26 @@ pub fn sanitize_translated(html: &str, source: &str) -> String {
         .to_string()
 }
 
+fn not_on_page(written: &str, searches: &[String], page: &str, locale: &str) -> Vec<String> {
+    let known = |text: &str| -> BTreeSet<String> {
+        let words = lang::analyze(text, locale);
+        words.split(' ').map(str::to_owned).collect()
+    };
+    let (searched, said) = (known(&searches.join(" ")), known(page));
+    let (mut found, mut seen) = (vec![], BTreeSet::new());
+    for word in written.split(|c: char| !c.is_alphanumeric()) {
+        let stem = lang::analyze(word, locale);
+        if !stem.is_empty()
+            && searched.contains(&stem)
+            && !said.contains(&stem)
+            && seen.insert(stem)
+        {
+            found.push(word.to_owned());
+        }
+    }
+    found
+}
+
 /// Cuts `s` to at most `max` characters.
 fn clip(s: &str, max: usize) -> String {
     s.trim()
@@ -668,7 +721,7 @@ pub(crate) fn i18n_get(m: &I18n, locale: &str) -> Option<String> {
 fn max_len(field: &str) -> usize {
     match field {
         "name" => 300,
-        "title" | "seo_title" => 200,
+        "title" | "seo_title" | "cell" => 200,
         "seo_description" | "excerpt" => 500,
         "short_description" => 1000,
         "label" => 100,
@@ -926,21 +979,54 @@ impl Gen<'_> {
             Doc::Menu { .. } => return Err(CallError::output("menus have no SEO fields")),
         };
         let locale = &self.p.locale;
-        let data = json!({
+        let searches = match &self.p.search_page {
+            Some(address) => {
+                let mut tx = tenant_tx(self.db, self.tenant).await?;
+                let (searches, oldest) = search_console::searches(&mut tx, address).await?;
+                sqlx::query!(
+                    "UPDATE ai_proposals SET searches_from = $2 WHERE id = $1",
+                    self.p.id,
+                    oldest
+                )
+                .execute(&mut *tx)
+                .await?;
+                tx.commit().await?;
+                searches
+            }
+            None => vec![],
+        };
+        let mut data = json!({
             "locale": locale,
             "entity_type": self.p.entity_type,
             "name": name,
             "brand": brand,
             "text": text.trim(),
         });
-        let task = format!(
+        let mut task = format!(
             "Write the SEO title and meta description in language `{locale}` for this {}.",
             self.p.entity_type.as_str()
         );
+        if !searches.is_empty() {
+            data["searches"] = json!(searches);
+            task.push_str(" Use the wording of `searches` where the other data supports it.");
+        }
         let (out, model) = self
             .call(super::SEO, &task, &data, &prompts::seo_schema())
             .await?;
         let out: SeoOut = super::parse(out)?;
+        let page = format!("{name} {} {text}", brand.unwrap_or_default());
+        let warnings = [
+            ("seo_title", &out.seo_title),
+            ("seo_description", &out.seo_description),
+        ]
+        .into_iter()
+        .flat_map(|(field, text)| {
+            let words = not_on_page(text, &searches, &page, locale);
+            words
+                .into_iter()
+                .map(move |word| format!("not_on_page:{field}:{word}"))
+        })
+        .collect();
         let changes = vec![
             self.change(
                 "seo_title",
@@ -954,7 +1040,7 @@ impl Gen<'_> {
                 ),
             )?,
         ];
-        Ok((changes, vec![], model))
+        Ok((changes, warnings, model))
     }
 
     async fn translate(&self, id: Uuid) -> Result<Generated, CallError> {
@@ -1059,10 +1145,23 @@ impl Gen<'_> {
         let mut warnings = vec![];
         let mut blocks = None::<Value>;
         let mut labels = vec![];
+        let source = self
+            .doc
+            .get(&self.p.locale, "blocks")
+            .unwrap_or(Value::Null);
+        let in_a_table = |key: &str| {
+            let block = key
+                .strip_prefix("blocks.")
+                .and_then(|k| k.split('.').next());
+            let block = block.and_then(|i| i.parse::<usize>().ok());
+            block.is_some_and(|i| source[i]["type"] == "table")
+        };
         for u in units {
             let raw = out.get(&u.key).map(String::as_str).unwrap_or_default();
             let leaf = if u.key.starts_with("labels.") {
                 "label"
+            } else if in_a_table(&u.key) {
+                "cell"
             } else {
                 u.key.rsplit('.').next().unwrap_or(&u.key)
             };
@@ -1071,6 +1170,9 @@ impl Gen<'_> {
                     &sanitize_translated(raw, &u.text),
                     max_len("description_html"),
                 )
+            } else if leaf == "cell" {
+                let words: Vec<&str> = raw.split_whitespace().collect();
+                clip(&words.join(" "), max_len(leaf))
             } else {
                 clip(&plain(raw, 5000), max_len(leaf))
             };
@@ -1089,11 +1191,7 @@ impl Gen<'_> {
                 ));
             }
             if let Some(rest) = u.key.strip_prefix("blocks.") {
-                let b = blocks.get_or_insert_with(|| {
-                    self.doc
-                        .get(&self.p.locale, "blocks")
-                        .unwrap_or(Value::Null)
-                });
+                let b = blocks.get_or_insert_with(|| source.clone());
                 let pointer = format!("/{}", rest.replace('.', "/"));
                 if let Some(slot) = b.pointer_mut(&pointer) {
                     *slot = json!(text);
@@ -1202,6 +1300,22 @@ fn units(doc: &Doc, locale: &str) -> Vec<Unit> {
                             true,
                         );
                     }
+                    let mut cells = |row: String, cells: &Value| {
+                        for (j, cell) in cells.as_array().into_iter().flatten().enumerate() {
+                            let words = cell
+                                .as_str()
+                                .is_some_and(|s| s.contains(char::is_alphabetic));
+                            push(
+                                format!("blocks.{i}.{row}.{j}"),
+                                words.then_some(cell),
+                                false,
+                            );
+                        }
+                    };
+                    cells("columns".into(), &b["columns"]);
+                    for (r, row) in b["rows"].as_array().into_iter().flatten().enumerate() {
+                        cells(format!("rows.{r}"), row);
+                    }
                 }
             }
             "labels" => {
@@ -1258,6 +1372,7 @@ mod tests {
             target_locales: vec!["sk".into(), "en".into()],
             tone: Tone::default(),
             length: Length::default(),
+            search_page: None,
         };
         assert!(ok.validate().is_ok());
         let code = |p: NewProposal| p.validate().unwrap_err().code();

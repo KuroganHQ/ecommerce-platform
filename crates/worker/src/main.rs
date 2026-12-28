@@ -91,6 +91,24 @@ async fn main() -> anyhow::Result<()> {
             urls.clone(),
         )
     });
+    let ecomail_cfg = platform::config::EcomailConfig::from_env(env)?;
+    let ecomail = ops
+        .secrets_key
+        .map(|key| {
+            commerce::marketing::ecomail::Ecomail::new(
+                &ecomail_cfg.api_url,
+                ecomail_cfg.notify_url.as_ref(),
+                platform::crypto::SecretBox::new(&key),
+            )
+        })
+        .transpose()?;
+    let heureka = ops.secrets_key.map(|key| {
+        commerce::heureka::Heureka::new(
+            platform::crypto::SecretBox::new(&key),
+            fetch.clone(),
+            commerce::heureka::Heureka::base_from_env(),
+        )
+    });
     let admin_origin = std::env::var("ADMIN_ORIGIN").unwrap_or_else(|_| {
         let origin = urls.base("admin.localhost");
         tracing::warn!(%origin, "ADMIN_ORIGIN not set: links in emails to staff use the default");
@@ -100,6 +118,7 @@ async fn main() -> anyhow::Result<()> {
         platform::config::DomainConfig::from_env(env)?,
         fetch.clone(),
     )?;
+    let fulfillment = fulfillment(env, &ops)?;
     let extra = handlers::Extra {
         domains: Some(domains),
         edge: platform::edge::EdgePurge::new(sf.edge_purge_url, sf.edge_purge_token),
@@ -109,8 +128,14 @@ async fn main() -> anyhow::Result<()> {
         webhooks,
         fio: fio_poller(env, &ops)?,
         theme_builder: theme_builder()?,
-        fulfillment: Some(fulfillment(env, &ops)?),
+        billing: billing(&fulfillment.payments)?,
+        search_console: platform::config::SearchConsoleConfig::from_env(env)?
+            .map(|c| commerce::search_console::SearchConsole::new(&c))
+            .transpose()?,
+        fulfillment: Some(fulfillment),
         ads,
+        ecomail,
+        heureka,
         admin_origin: admin_origin.trim_end_matches('/').to_owned(),
     };
     tracing::info!(provider = extra.ai.provider(), "AI helpers");
@@ -179,7 +204,8 @@ fn fulfillment(
             c.inpost_api_url.clone(),
             c.dpd_cz_api_url.clone(),
             secrets.clone(),
-        )?,
+        )?
+        .with_balikovna(&c.balikovna_api_url),
         payments: commerce::payments::Payments {
             fake: None,
             stripe: payments
@@ -216,11 +242,21 @@ fn fulfillment(
         rates: commerce::invoicing::Rates {
             http,
             url: c.cnb_rates_url.to_string(),
+            ecb_url: c.ecb_rates_url.to_string(),
         },
         typst: commerce::documents::Typst {
             bin: c.typst_bin.into(),
         },
     })
+}
+
+fn billing(
+    payments: &commerce::payments::Payments,
+) -> anyhow::Result<Option<commerce::billing::Billing>> {
+    Ok(commerce::billing::Billing::new(
+        payments.stripe.as_ref(),
+        &platform::config::BillingConfig::from_env()?,
+    ))
 }
 
 /// The Fio API poller when `SECRETS_KEY` is set (stored tokens are encrypted with it).

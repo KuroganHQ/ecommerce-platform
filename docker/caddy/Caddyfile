@@ -15,7 +15,9 @@
 http://api.localhost {
 	respond /internal/* "not found" 404
 	respond /storefront/* "not found" 404
-	reverse_proxy api:8000
+	reverse_proxy api:8000 {
+		header_up X-Client-Ip {remote_host}
+	}
 }
 
 # Better Auth rate-limits per client IP (WP12): Caddy overwrites X-Real-IP with the peer
@@ -59,6 +61,12 @@ http://mocks.localhost {
 	handle /ads/* {
 		reverse_proxy mocks:4010
 	}
+	handle /google/test/* {
+		reverse_proxy mocks:4010
+	}
+	handle /ecomail/test/* {
+		reverse_proxy mocks:4010
+	}
 	handle /payu/pay/* {
 		reverse_proxy mocks:4010
 	}
@@ -72,6 +80,9 @@ http://mocks.localhost {
 		reverse_proxy mocks:4010
 	}
 	handle /gopay/gw/* {
+		reverse_proxy mocks:4010
+	}
+	handle /google/o/* {
 		reverse_proxy mocks:4010
 	}
 	respond "not found" 404

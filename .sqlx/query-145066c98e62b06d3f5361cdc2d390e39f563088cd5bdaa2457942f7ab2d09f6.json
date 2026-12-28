@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT settings -> 'google_sign_in' IS DISTINCT FROM 'false'::jsonb AS \"enabled!\"\n           FROM platform.tenants WHERE id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "enabled!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "145066c98e62b06d3f5361cdc2d390e39f563088cd5bdaa2457942f7ab2d09f6"
+}

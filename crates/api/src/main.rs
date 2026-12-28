@@ -5,8 +5,9 @@ use anyhow::{Context, anyhow};
 use axum::http::HeaderValue;
 use clap::{Parser, Subcommand};
 use platform::config::{
-    ApiConfig, AppEnv, CheckoutConfig, DbConfig, FulfillmentConfig, MeiliConfig, OpsConfig,
-    PaymentsConfig, S3Config, ServiceTokenConfig, StaffAuthConfig, StorefrontConfig,
+    ApiConfig, AppEnv, CheckoutConfig, DbConfig, FulfillmentConfig, GoogleSignInConfig,
+    MeiliConfig, OpsConfig, PaymentsConfig, S3Config, ServiceTokenConfig, StaffAuthConfig,
+    StorefrontConfig,
 };
 use platform::storage::Storage;
 use sqlx::postgres::PgPoolOptions;
@@ -221,6 +222,22 @@ fn webhooks(ops: &OpsConfig, env: AppEnv) -> anyhow::Result<Option<commerce::web
     }))
 }
 
+fn google_sign_in(env: AppEnv) -> anyhow::Result<Option<Arc<api::google::GoogleSignIn>>> {
+    let Some(cfg) = GoogleSignInConfig::from_env(env)? else {
+        tracing::warn!(
+            "GOOGLE_CLIENT_ID not set: customers are not offered to sign in with Google"
+        );
+        return Ok(None);
+    };
+    let http = reqwest::Client::builder()
+        .timeout(Duration::from_secs(5))
+        .redirect(reqwest::redirect::Policy::none())
+        .build()?;
+    Ok(Some(Arc::new(api::google::GoogleSignIn::new(http, cfg))))
+}
+
+const SIGNUPS_PER_HOUR: u32 = 5;
+
 async fn serve() -> anyhow::Result<()> {
     init_tracing()?;
     let cfg = ApiConfig::from_env()?;
@@ -266,10 +283,27 @@ async fn serve() -> anyhow::Result<()> {
     if experiments.is_none() {
         tracing::warn!("EXPERIMENTS_SECRET not set: nobody is enrolled in A/B experiments");
     }
+    let billing = commerce::billing::Billing::new(
+        checkout.payments.stripe.as_ref(),
+        &platform::config::BillingConfig::from_env()?,
+    );
+    if billing.is_none() {
+        tracing::warn!("BILLING_PLANS or Stripe not set: store billing answers 503");
+    }
     let state = api::AppState {
+        self_signup: cfg.self_signup.then(|| {
+            Arc::new(api::rate_limit::StorefrontLimiter::per_hour(
+                SIGNUPS_PER_HOUR,
+            ))
+        }),
+        billing,
+        search_console: platform::config::SearchConsoleConfig::from_env(cfg.env)?
+            .map(|c| commerce::search_console::SearchConsole::new(&c))
+            .transpose()?,
         fetch: platform::http::SafeClient::from_env()?,
         same_origin_ready: checkout_cfg.same_origin_ready,
         domains: platform::config::DomainConfig::from_env(cfg.env)?,
+        google: google_sign_in(cfg.env)?,
         experiments,
         auth_service,
         db: db.clone(),
@@ -292,6 +326,9 @@ async fn serve() -> anyhow::Result<()> {
         },
         edge: api::edge::EdgePurge::new(sf.edge_purge_url, sf.edge_purge_token),
         webhooks: webhooks(&ops, cfg.env)?,
+        secrets: ops
+            .secrets_key
+            .map(|key| platform::crypto::SecretBox::new(&key)),
         ads: match ops.secrets_key {
             Some(key) => Some(commerce::adtracking::AdTracking::new(
                 platform::crypto::SecretBox::new(&key),
@@ -305,6 +342,17 @@ async fn serve() -> anyhow::Result<()> {
             )),
             None => None,
         },
+        ecomail: ops
+            .secrets_key
+            .map(|key| {
+                let ecomail = platform::config::EcomailConfig::from_env(cfg.env)?;
+                anyhow::Ok(commerce::marketing::ecomail::Ecomail::new(
+                    &ecomail.api_url,
+                    ecomail.notify_url.as_ref(),
+                    platform::crypto::SecretBox::new(&key),
+                )?)
+            })
+            .transpose()?,
         rate_limit: Arc::new(api::rate_limit::StorefrontLimiter::new(
             ops.storefront_rate_per_second,
             ops.storefront_rate_burst,
@@ -320,6 +368,11 @@ async fn serve() -> anyhow::Result<()> {
                 fulfillment.dpd_cz_api_url.clone(),
                 checkout.payments.secrets.clone(),
             )?
+            .with_balikovna(&fulfillment.balikovna_api_url)
+            .with_balikovna_points(
+                &fulfillment.balikovna_points_url,
+                commerce::pickup_points::Timing::balikovna(),
+            )
             .with_gls_points(&fulfillment.gls_points_url, Default::default())
             .with_inpost_points(&fulfillment.inpost_points_url)
             .with_dpd_cz_points(
@@ -340,7 +393,8 @@ async fn serve() -> anyhow::Result<()> {
             .as_deref()
             .map(api::auth::ServiceToken::new),
     };
-    let limiters = [state.rate_limit.clone(), state.coupon_codes.clone()];
+    let mut limiters = vec![state.rate_limit.clone(), state.coupon_codes.clone()];
+    limiters.extend(state.self_signup.clone());
     tokio::spawn(async move {
         loop {
             tokio::time::sleep(Duration::from_secs(60)).await;

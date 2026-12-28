@@ -86,6 +86,7 @@ pub fn product_input(sku_prefix: &str, variants: usize) -> ProductInput {
         media: vec![],
         parameters: vec![],
         tax_categories: Default::default(),
+        size_guide_id: None,
     }
 }
 
@@ -116,6 +117,7 @@ pub async fn category(
         &NewCategory {
             parent_id: parent,
             image_asset_id: None,
+            size_guide_id: None,
             translations: vec![CategoryTranslation {
                 locale: "cs".into(),
                 name: slug.into(),

@@ -290,6 +290,28 @@ async fn a_closed_point_is_refused_before_the_order_and_before_the_label(db: PgP
 }
 
 #[sqlx::test(migrations = "../../migrations")]
+async fn a_label_cancelled_while_its_point_is_checked_never_reaches_inpost(db: PgPool) {
+    let p = Points::ready(db).await;
+    let (status, body) = p.c.place(&p.phone_order(LOCKER).await, "phone").await;
+    assert_eq!(status, StatusCode::CREATED, "{body}");
+    let id = body["order_id"].as_str().unwrap();
+    let path = format!("/admin/v1/orders/{id}/shipment");
+    let gate = std::sync::Arc::new(tokio::sync::Notify::new());
+    let asked = p.c.calls("points");
+    p.c.next("points", Next::Held(gate.clone()));
+    let cancel = async {
+        p.c.until_called("points", asked + 1).await;
+        let cancelled = p.c.admin(Call::delete(&path)).await;
+        gate.notify_one();
+        cancelled
+    };
+    let (made, cancelled) = tokio::join!(p.c.label(&path), cancel);
+    assert_eq!(cancelled.0, StatusCode::NO_CONTENT, "{}", cancelled.1);
+    assert_eq!(code(&made), (409, "label_cancelled"));
+    assert_eq!(p.c.calls("create"), 0);
+}
+
+#[sqlx::test(migrations = "../../migrations")]
 async fn a_silent_inpost_sells_only_a_point_somebody_has_seen(db: PgPool) {
     let p = Points::ready(db).await;
     let cart = p.cart(json!("+48 888 000 000")).await;

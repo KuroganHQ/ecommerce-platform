@@ -1,0 +1,43 @@
+{%- set d = (data.description ~ " " ~ (data.products | map(attribute="name") | join(" "))) | lower -%}
+{%- set ns = namespace(theme="") -%}
+{%- for rule in [
+  ["klenot", ["šperk", "jewel", "prsten", "prsteň", "hodink"]],
+  ["volt", ["elektronik", "electronic", "herní", "herné", "gaming", "sluchát", "slúchad"]],
+  ["skolka", ["hračk", "toy", "dětsk", "detsk"]],
+  ["rosa", ["kosmeti", "kozmeti", "cosmetic", "mýdl", "mydl"]],
+  ["trh", ["potravin", "káv", "coffee", "víno", "med ", "food", "čaj"]],
+  ["start", ["sport", "šport", "outdoor", "běh", "beh"]],
+  ["dielna", ["nářad", "nárad", "tools", "šroub"]],
+  ["drevo", ["nábyt", "furnitur", "dřev", "drev", "keramik", "ceramic", "hrn", "mug"]],
+  ["atelier", ["móda", "módu", "oblečen", "fashion", "cloth", "tričk", "tašk", "kabel"]]
+] -%}
+  {%- for word in rule[1] %}{% if not ns.theme and word in d %}{% set ns.theme = rule[0] %}{% endif %}{% endfor -%}
+{%- endfor -%}
+{%- set keys = data.themes | map(attribute="key") | list -%}
+{%- set theme = ns.theme if ns.theme in keys else (keys[0] if keys else none) -%}
+{%- set green = "zelen" in d or "green" in d -%}
+{%- set texts = {
+  "cs": ["Vyberte si z naší nabídky", "Obchod, kde najdete věci vybrané s rozmyslem.", "Prohlédnout nabídku", "Co u nás najdete", "Každou věc popisujeme tak, abyste poznali, k čemu je a komu udělá radost.", "Proč nakupovat u nás", "Známe věci, které nabízíme, a rádi vám s výběrem poradíme."],
+  "sk": ["Vyberte si z našej ponuky", "Obchod, kde nájdete veci vybrané s rozmyslom.", "Pozrieť ponuku", "Čo u nás nájdete", "Každú vec opisujeme tak, aby ste spoznali, na čo je a komu urobí radosť.", "Prečo nakupovať u nás", "Poznáme veci, ktoré ponúkame, a radi vám s výberom poradíme."],
+  "en": ["Find something you will like", "A shop with things chosen with care.", "See what we offer", "What you will find here", "We describe every item so that you can tell what it is for and who will enjoy it.", "Why shop with us", "We know the things we offer and are glad to help you choose."]
+} -%}
+{%- set m = texts[data.main_language] or texts["en"] -%}
+{
+{%- if theme %}
+ "theme": {{ theme | tojson }},
+ "colors": {{ ([{"name": "buy", "value": "#1f6b3a"}, {"name": "buy-hover", "value": "#17522c"}] if green else []) | tojson }},
+ "fonts": [],
+{%- endif %}
+ "home": [
+{%- for language in data.languages %}{% set t = texts[language] or texts["en"] %}
+  {"language": {{ language | tojson }}, "title": {{ t[0] | tojson }}, "subtitle": {{ t[1] | tojson }}, "button": {{ t[2] | tojson }},
+   "sections": [{"heading": {{ t[3] | tojson }}, "paragraphs": [{{ (data.description | replace("\n", " ") if language == data.main_language and data.description | length <= 400 else t[4]) | tojson }}]},
+                {"heading": {{ t[5] | tojson }}, "paragraphs": [{{ t[6] | tojson }}]}]}{{ "," if not loop.last }}
+{%- endfor %}
+ ],
+ "products": [
+{%- for product in data.products %}
+  {"number": {{ product.number }}, "short_description": {{ (product.name ~ ". " ~ m[1]) | tojson }}, "paragraphs": [{{ (product.name ~ ". " ~ m[4]) | tojson }}], "points": []}{{ "," if not loop.last }}
+{%- endfor %}
+ ]
+}

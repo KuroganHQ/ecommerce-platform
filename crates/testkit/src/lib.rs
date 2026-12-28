@@ -22,6 +22,16 @@ use sqlx::postgres::PgPoolOptions;
 use sqlx::{Connection, Executor, PgPool};
 use uuid::Uuid;
 
+/// The list of points the way Česká pošta publishes it: a ZIP with one file in Windows-1250.
+pub fn balikovna_list(csv: &str) -> Vec<u8> {
+    let mut zip = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
+    let options = zip::write::SimpleFileOptions::default();
+    zip.start_file("ZV_BALIKOVNY.csv", options).unwrap();
+    let (text, _, _) = encoding_rs::WINDOWS_1250.encode(csv);
+    std::io::Write::write_all(&mut zip, &text).unwrap();
+    zip.finish().unwrap().into_inner()
+}
+
 /// Object storage that is always reachable and starts empty. Presigned URLs point at
 /// `http://s3.test` (signing needs no server); media URLs at `http://media.test/`.
 pub fn memory_storage() -> Storage {

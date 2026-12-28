@@ -239,7 +239,7 @@ pub async fn get_message(tx: &mut TenantTx, id: Uuid) -> Result<MessageDetail, E
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
 pub struct Suppression {
     pub email: String,
-    /// `bounce`, `complaint` or `manual`.
+    /// `bounce`, `complaint`, `ecomail_bounce` or `manual`.
     pub reason: String,
     pub note: Option<String>,
     pub created_at: DateTime<Utc>,

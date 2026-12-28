@@ -20,7 +20,7 @@ pub(super) const GROUPS: [&str; 3] = ["colors", "fonts", "radius"];
 const VARIABLES: [(&str, &str); 3] = [("colors", "color"), ("fonts", "font"), ("radius", "radius")];
 const SYSTEM: &str = "system";
 
-const SHIPPED_OR_SYSTEM_FONTS: [&str; 5] = [
+pub(crate) const SHIPPED_OR_SYSTEM_FONTS: [&str; 5] = [
     "Figtree, \"Figtree Fallback\", system-ui, sans-serif",
     "Arial, Helvetica, sans-serif",
     "Verdana, Geneva, sans-serif",
@@ -210,6 +210,45 @@ pub(super) fn readable_with(preset: &str, defaults: &Value, own: &Value) -> (Val
         }
     }
     (tokens, left_out.into_iter().collect())
+}
+
+pub(super) fn fitting(preset: &str, defaults: &Value, wanted: &Value) -> Value {
+    let mut own = Map::new();
+    for group in GROUPS {
+        let values: Map<String, Value> = wanted[group]
+            .as_object()
+            .into_iter()
+            .flatten()
+            .filter(|(key, value)| {
+                let default = &defaults[group][key.as_str()];
+                let text = value.as_str().unwrap_or_default();
+                let fonts = || defaults["fonts"].as_object().into_iter().flatten();
+                default.is_string()
+                    && default != *value
+                    && match group {
+                        "colors" => in_srgb(text),
+                        "fonts" => {
+                            SHIPPED_OR_SYSTEM_FONTS.contains(&text)
+                                || fonts().any(|(_, font)| font == *value)
+                        }
+                        _ => false,
+                    }
+            })
+            .map(|(key, value)| (key.clone(), value.clone()))
+            .collect();
+        own.insert(group.to_owned(), Value::Object(values));
+    }
+    let own = Value::Object(own);
+    let (readable, _) = readable_with(preset, defaults, &own);
+    let mut fitting = Map::new();
+    for group in GROUPS {
+        let mut values = own[group].as_object().cloned().unwrap_or_default();
+        values.retain(|key, value| readable[group][key.as_str()] == *value);
+        if !values.is_empty() {
+            fitting.insert(group.to_owned(), Value::Object(values));
+        }
+    }
+    Value::Object(fitting)
 }
 
 fn fit(file: &Value, saved: &Value) -> Value {
@@ -619,7 +658,7 @@ fn check(live: &Live, input: &Value) -> Result<Value, Error> {
     }
 }
 
-async fn lock_active(tx: &mut TenantTx) -> Result<Option<Uuid>, Error> {
+pub(crate) async fn lock_active(tx: &mut TenantTx) -> Result<Option<Uuid>, Error> {
     let tenant = tx.tenant_id();
     sqlx::query!("SELECT platform.lock_theme_arms($1)", tenant)
         .execute(&mut **tx)

@@ -11,12 +11,12 @@ import {
   type IconName,
   LoadingState,
   Menu,
-  TooltipButton,
 } from "@platform/ui";
 import { A, useLocation, useNavigate } from "@solidjs/router";
 import {
   createEffect,
   createMemo,
+  createResource,
   createSignal,
   createUniqueId,
   For,
@@ -33,11 +33,14 @@ import { useMembership } from "../lib/me.ts";
 import { locate, settingsOverview, visibleSections } from "../lib/nav.ts";
 import { useMarkets, useTodo } from "../lib/queries.ts";
 import { claims, signOut } from "../lib/session.ts";
+import { signupEnabled } from "../lib/signup.ts";
 import { setTheme, theme } from "../lib/theme.ts";
 import { todoRows, waitingCounts } from "../lib/todo.ts";
+import { AuthLayout } from "../pages/Login.tsx";
 import { AdminSearch, SearchButton } from "./AdminSearch.tsx";
 import { AssistantPanel, AssistantToggle } from "./assistant/Panel.tsx";
 import { PlanWatch } from "./assistant/PlanWatch.tsx";
+import { CreateStore } from "./CreateStore.tsx";
 import { QueryState } from "./Page.tsx";
 
 const SIDEBAR_KEY = "admin.sidebar";
@@ -288,6 +291,10 @@ function PhoneBar(props: {
 
 export function Shell(props: { children: JSX.Element }) {
   const { me, current } = useMembership();
+  const [signupOn] = createResource(
+    () => me.data?.memberships.length === 0 || undefined,
+    () => signupEnabled().catch(() => false),
+  );
   const navigate = useNavigate();
   const location = useLocation();
   const [drawerOpen, setDrawerOpen] = createSignal(false);
@@ -335,7 +342,15 @@ export function Shell(props: { children: JSX.Element }) {
       <Show when={!me.isError && me.data}>
         {(data) => (
           <Switch>
-            <Match when={data().memberships.length === 0}>
+            <Match when={data().memberships.length === 0 && signupOn()}>
+              <AuthLayout title={t("signup.storeTitle")} lead={t("signup.storeLead")}>
+                <CreateStore />
+                <Button category="tertiary" onClick={logout}>
+                  {t("auth.signOut")}
+                </Button>
+              </AuthLayout>
+            </Match>
+            <Match when={data().memberships.length === 0 && signupOn.state === "ready"}>
               <main class="mx-auto max-w-md p-8">
                 <EmptyState
                   title={t("app.noAccessTitle")}
@@ -397,14 +412,13 @@ export function Shell(props: { children: JSX.Element }) {
                       onPick={closeDrawer}
                       hide={
                         <Show when={docked}>
-                          <TooltipButton
+                          <Button
                             category="tertiary"
                             iconOnly
                             icon="sidebar"
                             class="ml-auto"
-                            placement="right"
+                            tooltipPlacement="right"
                             aria-label={t("app.hideSidebar")}
-                            tooltip={t("app.hideSidebar")}
                             onClick={() => toggleSidebar(false)}
                           />
                         </Show>
@@ -458,13 +472,12 @@ export function Shell(props: { children: JSX.Element }) {
                     <div class="@container flex min-w-0 flex-1 flex-col pb-(--bottom-bar)">
                       <header class="flex w-full max-w-330 shrink-0 items-center gap-2 px-4 pt-3 pb-1 md:px-8 md:pt-4">
                         <Show when={!sidebarOpen()}>
-                          <TooltipButton
+                          <Button
                             category="tertiary"
                             iconOnly
                             icon="sidebar"
                             class="-ml-2 hidden md:inline-flex"
                             aria-label={t("app.showSidebar")}
-                            tooltip={t("app.showSidebar")}
                             onClick={() => toggleSidebar(true)}
                           />
                         </Show>

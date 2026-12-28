@@ -1,0 +1,176 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT t.locale AS \"locale!\", p.brand, p.gpsr, p.unit_measure, p.unit_quantity::float8 AS unit_quantity,\n                  p.created_at, p.size_guide_id, t.name AS \"name!\", t.slug AS \"slug!\",\n                  ARRAY(SELECT c.category_id FROM product_categories c WHERE c.product_id = p.id\n                        ORDER BY c.position, c.category_id) AS \"category_ids!\",\n                  t.description_html AS \"description_html!\",\n                  t.short_description AS \"short_description!\", t.seo_title, t.seo_description\n           FROM products p CROSS JOIN LATERAL (\n               SELECT * FROM product_translations pt WHERE pt.product_id = p.id\n               ORDER BY (pt.locale = $2) DESC, (pt.locale = $3) DESC, pt.locale LIMIT 1\n           ) t\n           WHERE p.id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "locale!",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "product_translations",
+            "name": "locale"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "brand",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "products",
+            "name": "brand"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "gpsr",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "products",
+            "name": "gpsr"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "unit_measure",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "products",
+            "name": "unit_measure"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "unit_quantity",
+        "type_info": "Float8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 5,
+        "name": "created_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "products",
+            "name": "created_at"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "size_guide_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "products",
+            "name": "size_guide_id"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "name!",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "product_translations",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "slug!",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "product_translations",
+            "name": "slug"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "category_ids!",
+        "type_info": "UuidArray",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 10,
+        "name": "description_html!",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "product_translations",
+            "name": "description_html"
+          }
+        }
+      },
+      {
+        "ordinal": 11,
+        "name": "short_description!",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "product_translations",
+            "name": "short_description"
+          }
+        }
+      },
+      {
+        "ordinal": 12,
+        "name": "seo_title",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "product_translations",
+            "name": "seo_title"
+          }
+        }
+      },
+      {
+        "ordinal": 13,
+        "name": "seo_description",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "product_translations",
+            "name": "seo_description"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      true,
+      false,
+      true,
+      null,
+      false,
+      true,
+      false,
+      false,
+      null,
+      false,
+      false,
+      true,
+      true
+    ]
+  },
+  "hash": "bf86bf2c9a39c14d28c6c1e77740c5fb55a9354bf92c6f3ac8d52087995f2445"
+}

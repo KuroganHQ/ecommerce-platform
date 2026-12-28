@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE ecomail_connections SET read_status = $2, read_page = coalesce($3, 1),\n                     read_at = CASE WHEN $2::text IS NULL THEN now() ELSE read_at END\n                 WHERE id = $1 AND ended_at IS NULL AND enabled <> $4",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Int4",
+        "Bool"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "a732969ef7f3dfa188cd9f48f5cc52c0c88ea23d66113f6526c07e1056f071be"
+}

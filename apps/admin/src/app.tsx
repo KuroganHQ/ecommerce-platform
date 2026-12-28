@@ -11,6 +11,7 @@ import { openAssistant } from "./lib/assistant.ts";
 import { bootstrapSession, status } from "./lib/session.ts";
 import { Login } from "./pages/Login.tsx";
 import { ResetPassword } from "./pages/ResetPassword.tsx";
+import { Signup } from "./pages/Signup.tsx";
 
 const Home = lazyPage(() => import("./pages/Home.tsx"));
 const Dashboard = lazyPage(() => import("./pages/Dashboard.tsx"));
@@ -24,6 +25,7 @@ const Domains = lazyPage(() => import("./pages/Domains.tsx"));
 const Markets = lazyPage(() => import("./pages/Markets.tsx"));
 const Staff = lazyPage(() => import("./pages/Staff.tsx"));
 const StaffEmails = lazyPage(() => import("./pages/StaffEmails.tsx"));
+const Billing = lazyPage(() => import("./pages/Billing.tsx"));
 const AuditLog = lazyPage(() => import("./pages/AuditLog.tsx"));
 const Security = lazyPage(() => import("./pages/Security.tsx"));
 const PriceLists = lazyPage(() => import("./pages/PriceLists.tsx"));
@@ -46,6 +48,8 @@ const SearchSynonyms = lazyPage(() => import("./pages/SearchSynonyms.tsx"));
 const Collections = lazyPage(() => import("./pages/Collections.tsx"));
 const Recommendations = lazyPage(() => import("./pages/Recommendations.tsx"));
 const ShippingMethods = lazyPage(() => import("./pages/ShippingMethods.tsx"));
+const CustomerSignIn = lazyPage(() => import("./pages/CustomerSignIn.tsx"));
+const ShoppingAssistants = lazyPage(() => import("./pages/ShoppingAssistants.tsx"));
 const PaymentMethods = lazyPage(() => import("./pages/PaymentMethods.tsx"));
 const PaymentExceptions = lazyPage(() => import("./pages/PaymentExceptions.tsx"));
 const BankTransactions = lazyPage(() => import("./pages/BankTransactions.tsx"));
@@ -56,6 +60,8 @@ const OrderDetail = lazyPage(() => import("./pages/OrderDetail.tsx"));
 const AiSettings = lazyPage(() => import("./pages/AiSettings.tsx"));
 const Webhooks = lazyPage(() => import("./pages/Webhooks.tsx"));
 const AdTracking = lazyPage(() => import("./pages/AdTracking.tsx"));
+const Ecomail = lazyPage(() => import("./pages/Ecomail.tsx"));
+const Heureka = lazyPage(() => import("./pages/Heureka.tsx"));
 const CheckoutOrigins = lazyPage(() => import("./pages/CheckoutOrigins.tsx"));
 const PlatformJobs = lazyPage(() => import("./pages/PlatformJobs.tsx"));
 const Subscribers = lazyPage(() => import("./pages/Subscribers.tsx"));
@@ -68,6 +74,7 @@ const CampaignEditor = lazyPage(() => import("./pages/CampaignEditor.tsx"));
 const Emails = lazyPage(() => import("./pages/Emails.tsx"));
 const Brand = lazyPage(() => import("./pages/Brand.tsx"));
 const EmailBranding = lazyPage(() => import("./pages/EmailBranding.tsx"));
+const ShopStart = lazyPage(() => import("./pages/ShopStart.tsx"));
 const Themes = lazyPage(() => import("./pages/Themes.tsx"));
 const ThemeChat = lazyPage(() => import("./pages/ThemeChat.tsx"));
 const Look = lazyPage(() => import("./pages/Look.tsx"));
@@ -75,6 +82,7 @@ const HomePage = lazyPage(() => import("./pages/HomePage.tsx"));
 const Experiments = lazyPage(() => import("./pages/Experiments.tsx"));
 const NewTest = lazyPage(() => import("./pages/NewTest.tsx"));
 const Insights = lazyPage(() => import("./pages/Insights.tsx"));
+const GoogleSearches = lazyPage(() => import("./pages/GoogleSearches.tsx"));
 const Settings = lazyPage(() => import("./pages/Settings.tsx"));
 const Customers = lazyPage(() => import("./pages/Customers.tsx"));
 const CustomerDetail = lazyPage(() => import("./pages/CustomerDetail.tsx"));
@@ -125,10 +133,13 @@ export function App() {
       <Router root={Root}>
         <Route path="/login" component={Login} />
         <Route path="/reset-password" component={ResetPassword} />
+        <Route path="/signup" component={Signup} />
         <Route path="/" component={Protected}>
           <Route path="/" component={Home} />
+          <Route path="/start" component={ShopStart} />
           <Route path="/analytics" component={Dashboard} />
           <Route path="/insights" component={Insights} />
+          <Route path="/insights/google" component={GoogleSearches} />
           <Route path="/products" component={Products} />
           <Route path="/products/new" component={NewProduct} />
           <Route path="/products/:id" component={ProductEditor} />
@@ -169,6 +180,8 @@ export function App() {
           <Route path="/settings/search" component={SearchSynonyms} />
           <Route path="/collections" component={Collections} />
           <Route path="/settings/recommendations" component={Recommendations} />
+          <Route path="/settings/customer-sign-in" component={CustomerSignIn} />
+          <Route path="/settings/shopping-assistants" component={ShoppingAssistants} />
           <Route path="/settings/ai" component={AiSettings} />
           <Route path="/orders" component={Orders} />
           <Route path="/orders/new" component={NewOrder} />
@@ -187,9 +200,12 @@ export function App() {
           <Route path="/settings/payments" component={PaymentMethods} />
           <Route path="/settings/tax" component={TaxProfile} />
           <Route path="/staff" component={Staff} />
+          <Route path="/billing" component={Billing} />
           <Route path="/audit-log" component={AuditLog} />
           <Route path="/settings/webhooks" component={Webhooks} />
           <Route path="/settings/ad-tracking" component={AdTracking} />
+          <Route path="/settings/ecomail" component={Ecomail} />
+          <Route path="/settings/heureka" component={Heureka} />
           <Route path="/settings/domains" component={Domains} />
           <Route path="/settings/checkout-origins" component={CheckoutOrigins} />
           <Route path="/settings/emails" component={Emails} />

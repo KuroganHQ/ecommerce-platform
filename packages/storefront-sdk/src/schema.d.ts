@@ -136,6 +136,46 @@ export interface paths {
         patch: operations["update_line"];
         trace?: never;
     };
+    "/storefront/v1/cart/link": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * A single-use link that opens a copy of this cart in the shop's checkout. The cart and its
+         *     capability stay as they are, and learn nothing about what the shopper does with the copy.
+         */
+        post: operations["cart_link"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/storefront/v1/cart/variants/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Sets how many pieces of a variant are in the cart, whether it has a line or not (0 leaves
+         *     none). Repeating the call changes nothing.
+         */
+        put: operations["set_variant"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/storefront/v1/checkout": {
         parameters: {
             query?: never;
@@ -552,6 +592,59 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/storefront/v1/customer/google": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Whether the sign-in page offers Google. */
+        get: operations["google_sign_in"];
+        put?: never;
+        post?: never;
+        /**
+         * Removes the customer's Google account and signs out their other devices. The e-mail link
+         *     keeps working.
+         */
+        delete: operations["remove_google"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/storefront/v1/customer/google/finish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["finish_google"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/storefront/v1/customer/google/start": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["start_google"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/storefront/v1/customer/login": {
         parameters: {
             query?: never;
@@ -795,6 +888,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/storefront/v1/flows/assistant-cart": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The cart an assistant prepared behind a link. Reading consumes nothing. */
+        get: operations["assistant_cart"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/storefront/v1/flows/restore-cart": {
         parameters: {
             query?: never;
@@ -841,6 +951,23 @@ export interface paths {
          *     checkout mode, and revokes `previous`. The grant is in the `X-Link-Grant` response header.
          */
         post: operations["exchange"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/storefront/v1/link-grants/assistant-cart": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The cart an assistant prepared behind the grant's link. Reading consumes nothing. */
+        get: operations["assistant_cart_by_grant"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1717,6 +1844,9 @@ export interface components {
             /** Format: int32 */
             width: number;
         };
+        AssistantCart: {
+            cart?: components["schemas"]["CartView"] | null;
+        };
         AtBank: {
             /** @description The payment was accepted and the money is on its way. */
             accepted: boolean;
@@ -1820,9 +1950,14 @@ export interface components {
             public: boolean;
             /** @description Purge tags (`product:<id>`, `category:<id>`, `shop`, ...). */
             tags: string[];
+            /**
+             * Format: date-time
+             * @description From this moment the model is wrong: it must not be served even while a new one is made.
+             */
+            valid_until?: string | null;
         };
         /** @enum {string} */
-        Carrier: "packeta_pickup" | "packeta_home" | "ppl" | "gls_address" | "inpost_address" | "inpost_point" | "dpd_cz_address" | "gls_point" | "dpd_cz_point" | "personal_pickup";
+        Carrier: "packeta_pickup" | "packeta_home" | "ppl" | "gls_address" | "inpost_address" | "inpost_point" | "dpd_cz_address" | "gls_point" | "dpd_cz_point" | "balikovna_point" | "personal_pickup";
         CarrierMark: {
             carrier: components["schemas"]["Carrier"];
             /** @description The merchant's name of the shipping method. */
@@ -1864,6 +1999,12 @@ export interface components {
             variant_id: string;
             /** @description Option values, e.g. `Zelená / M`. */
             variant_label: string;
+        };
+        CartLink: {
+            /** Format: date-time */
+            expires_at: string;
+            /** @description Opens the cart in the shop's checkout, once. */
+            url: string;
         };
         CartView: {
             coupon?: components["schemas"]["CartCoupon"] | null;
@@ -1961,6 +2102,7 @@ export interface components {
             cart: components["schemas"]["CartView"];
             company?: components["schemas"]["Company"] | null;
             email?: string | null;
+            heureka?: components["schemas"]["HeurekaCountry"] | null;
             legal: components["schemas"]["Legal"];
             /**
              * @description What is still missing before the order can be placed (`email`, `billing_address`,
@@ -2089,6 +2231,8 @@ export interface components {
         CustomerView: {
             email: string;
             email_verified: boolean;
+            /** @description The customer signs in with Google too, and can remove that. */
+            google_connected: boolean;
             has_password: boolean;
             /** Format: uuid */
             id: string;
@@ -2213,6 +2357,27 @@ export interface components {
         };
         /** @enum {string} */
         FulfillmentStatus: "unfulfilled" | "label_created" | "shipped" | "delivered" | "returned";
+        GoogleAddress: {
+            /** @description Where the browser goes: Google's own page. */
+            url: string;
+        };
+        GoogleResult: {
+            outcome: components["schemas"]["Outcome"];
+            /** @description Relative path on the account origin the customer was going to. */
+            redirect: string;
+        };
+        GoogleReturn: {
+            /** @description The one-use code from the platform's return address; absent when Google refused. */
+            code?: string | null;
+        };
+        GoogleSignInOffer: {
+            /** @description The platform has Google set up and the merchant has not switched it off. */
+            available: boolean;
+        };
+        GoogleStart: {
+            /** @description Relative path on the account origin to land on after sign-in (default `/account`). */
+            redirect?: string | null;
+        };
         GpsrPartyView: {
             address: string;
             email?: string | null;
@@ -2273,6 +2438,8 @@ export interface components {
             subtitle: string;
             title: string;
         };
+        /** @enum {string} */
+        HeurekaCountry: "cz" | "sk";
         HomePage: {
             cache: components["schemas"]["CacheHints"];
             /** @description Every main category of the shop. */
@@ -2696,11 +2863,8 @@ export interface components {
             vat_decision?: components["schemas"]["VatDecision"] | null;
             vat_total: components["schemas"]["MoneyView"];
         };
-        /**
-         * @description Outcome of a payment attempt reported by a provider.
-         * @enum {string}
-         */
-        Outcome: "succeeded" | "failed";
+        /** @enum {string} */
+        Outcome: "signed_in" | "confirm" | "failed" | "too_many";
         /** @description The Packeta pickup-point widget (spec §10.5): loaded on interaction on the checkout origin. */
         PacketaWidget: {
             /** @description The widget's public API key. */
@@ -2811,6 +2975,11 @@ export interface components {
             accept_withdrawal: boolean;
             /** @description Optional, unchecked by default (A20). */
             email_marketing?: boolean;
+            /**
+             * @description The answer to `heureka` in the checkout: true = the buyer wants no questionnaire. Left out
+             *     when the checkout did not offer the choice; the order is then not sent to Heureka.
+             */
+            heureka_refused?: boolean | null;
             notes?: string | null;
             /** @description Optional, unchecked by default (A20). */
             review_invites?: boolean;
@@ -2937,6 +3106,7 @@ export interface components {
             /** @description Published reviews, their summary and the verification disclosure link (WP16). */
             reviews: components["schemas"]["ProductReviews"];
             seo: components["schemas"]["Seo"];
+            size_guide?: components["schemas"]["SizeGuide"] | null;
         };
         ProductReviews: {
             ai_summary?: components["schemas"]["ReviewSummary"] | null;
@@ -3198,6 +3368,16 @@ export interface components {
         SimulateInput: {
             outcome: components["schemas"]["Outcome"];
         };
+        /** @description The size guide of a product: a page of the shop, to be read without leaving the product. */
+        SizeGuide: {
+            /** @description The blocks of the page without its product grids. */
+            blocks: components["schemas"]["BlockView"][];
+            /** @description The guide as a page of its own, in `locale`. */
+            href: string;
+            /** @description The language of the text: the request locale, else the market's default one. */
+            locale: string;
+            title: string;
+        };
         /** @enum {string} */
         Sort: "recommended" | "popular" | "best_selling" | "top_rated" | "newest" | "price_asc" | "price_desc";
         SortOption: {
@@ -3254,6 +3434,7 @@ export interface components {
         Trust: {
             /** @description The delivery methods checkout offers in this market, in checkout order. */
             carriers: components["schemas"]["CarrierMark"][];
+            /** @description The slowest delivery of goods in stock in this market; empty when a method has no time set. */
             delivery: string;
             /** @description The payment methods checkout offers in this market, in checkout order. */
             payment_methods: components["schemas"]["PaymentMark"][];
@@ -3285,6 +3466,8 @@ export interface components {
         };
         /** @description How a sale is taxed and why. An order keeps the decision it was placed with. */
         VatDecision: {
+            /** @description The country whose VAT the prices carry. Missing without VAT, and on older orders. */
+            country?: string | null;
             reason: components["schemas"]["VatReason"];
             treatment: components["schemas"]["VatTreatment"];
             vies?: components["schemas"]["ViesAnswer"] | null;
@@ -3730,6 +3913,85 @@ export interface operations {
         };
     };
     update_line: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The tenant's public storefront token. */
+                "X-Storefront-Token": string;
+                /** @description Market id resolved from the shop host by the edge. */
+                "X-Market": string;
+                /** @description Locale hint (one of the market's locales). */
+                "X-Locale"?: string | null;
+                /** @description Cart capability from the `cart` cookie (shop) or `__Host-cart` (checkout origin). */
+                "X-Cart-Token": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LineUpdate"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CartView"];
+                };
+            };
+        };
+    };
+    cart_link: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The tenant's public storefront token. */
+                "X-Storefront-Token": string;
+                /** @description Market id resolved from the shop host by the edge. */
+                "X-Market": string;
+                /** @description Locale hint (one of the market's locales). */
+                "X-Locale"?: string | null;
+                /** @description Cart capability from the `cart` cookie (shop) or `__Host-cart` (checkout origin). */
+                "X-Cart-Token": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CartLink"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description cart_empty */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    set_variant: {
         parameters: {
             query?: never;
             header: {
@@ -5067,6 +5329,162 @@ export interface operations {
             };
         };
     };
+    google_sign_in: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The tenant's public storefront token. */
+                "X-Storefront-Token": string;
+                /** @description Market id resolved from the shop host by the edge. */
+                "X-Market": string;
+                /** @description Locale hint (one of the market's locales). */
+                "X-Locale"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GoogleSignInOffer"];
+                };
+            };
+        };
+    };
+    remove_google: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The tenant's public storefront token. */
+                "X-Storefront-Token": string;
+                /** @description Market id resolved from the shop host by the edge. */
+                "X-Market": string;
+                /** @description Locale hint (one of the market's locales). */
+                "X-Locale"?: string | null;
+                /** @description Session token from the checkout origin's `__Host-sid` cookie (set by the edge). */
+                "X-Customer-Session": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description not_signed_in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    finish_google: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The tenant's public storefront token. */
+                "X-Storefront-Token": string;
+                /** @description Market id resolved from the shop host by the edge. */
+                "X-Market": string;
+                /** @description Locale hint (one of the market's locales). */
+                "X-Locale"?: string | null;
+                /** @description The client's IP (rate limits; stored only as a salted hash). */
+                "X-Client-Ip"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GoogleReturn"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    /** @description New session when signed in (for the edge only) */
+                    "X-Session-Token"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GoogleResult"];
+                };
+            };
+        };
+    };
+    start_google: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The tenant's public storefront token. */
+                "X-Storefront-Token": string;
+                /** @description Market id resolved from the shop host by the edge. */
+                "X-Market": string;
+                /** @description Locale hint (one of the market's locales). */
+                "X-Locale"?: string | null;
+                /** @description The client's IP (rate limits; stored only as a salted hash). */
+                "X-Client-Ip"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GoogleStart"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    /** @description Binds the attempt to this browser (for the edge only) */
+                    "X-Google-Browser"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GoogleAddress"];
+                };
+            };
+            /** @description Not offered here */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description too_many_attempts */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Google does not answer */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     login: {
         parameters: {
             query?: never;
@@ -5737,6 +6155,44 @@ export interface operations {
             };
         };
     };
+    assistant_cart: {
+        parameters: {
+            query: {
+                /** @description The token of the `/restore-cart?token=` link. */
+                token: string;
+            };
+            header: {
+                /** @description The tenant's public storefront token. */
+                "X-Storefront-Token": string;
+                /** @description Market id resolved from the shop host by the edge. */
+                "X-Market": string;
+                /** @description Locale hint (one of the market's locales). */
+                "X-Locale"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssistantCart"];
+                };
+            };
+            /** @description not an assistant's link */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     restore_cart: {
         parameters: {
             query?: never;
@@ -5844,6 +6300,43 @@ export interface operations {
             };
             /** @description checkout_mode_changed */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    assistant_cart_by_grant: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The tenant's public storefront token. */
+                "X-Storefront-Token": string;
+                /** @description Market id resolved from the shop host by the edge. */
+                "X-Market": string;
+                /** @description Locale hint (one of the market's locales). */
+                "X-Locale"?: string | null;
+                /** @description The link grant from the `__Host-Http-cap` cookie. */
+                "X-Link-Grant": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssistantCart"];
+                };
+            };
+            /** @description no restore grant, or its link is not an assistant's */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

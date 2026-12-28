@@ -9,7 +9,12 @@ import {
   SegmentedControl,
   showToast,
 } from "@platform/ui";
-import { createInfiniteQuery, createMutation, useQueryClient } from "@tanstack/solid-query";
+import {
+  createInfiniteQuery,
+  createMutation,
+  keepPreviousData,
+  useQueryClient,
+} from "@tanstack/solid-query";
 import { createEffect, createSignal, For, on, onCleanup, Show } from "solid-js";
 import { PageHeader, QueryState, Th, tableClass, tdClass } from "../components/Page.tsx";
 import { errorMessage, formatDateTime, t } from "../i18n/index.ts";
@@ -55,6 +60,7 @@ export default function PlatformJobs() {
           },
         }),
       ),
+    placeholderData: keepPreviousData,
     initialPageParam: undefined as number | undefined,
     getNextPageParam: (last) => last.next_cursor ?? undefined,
     enabled: allowed(),

@@ -74,7 +74,7 @@ export default function Campaigns() {
   }));
 
   const newButton = () => (
-    <Button variant="confirm" onClick={() => navigate("/marketing/campaigns/new")}>
+    <Button variant="confirm" icon="plus" onClick={() => navigate("/marketing/campaigns/new")}>
       {t("marketing.newCampaign")}
     </Button>
   );

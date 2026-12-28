@@ -38,6 +38,8 @@ const RUN_PAGES: Record<string, string> = {
 };
 const LIST_PAGES: Record<string, string> = {
   ad_platform: "/settings/ad-tracking",
+  assistant_access: "/settings/shopping-assistants",
+  google_sign_in: "/settings/customer-sign-in",
   ai_glossary: "/settings/ai",
   ai_settings: "/settings/ai",
   ai_theme_run: "/themes",
@@ -50,11 +52,15 @@ const LIST_PAGES: Record<string, string> = {
   collection: "/collections",
   coupon: "/coupons",
   data_export: "/data/privacy",
+  ecomail: "/settings/ecomail",
+  dispatch_calendar: "/settings/shipping",
   email_settings: "/settings/email-branding",
   email_suppression: "/settings/emails",
   email_template_text: "/settings/email-branding",
   flow: "/marketing/flows",
+  heureka_account: "/settings/heureka",
   insight_signal: "/insights",
+  invoice: "/orders",
   legal_entity: "/content/legal",
   look: "/themes",
   low_stock_limit: "/settings/staff-emails",
@@ -68,6 +74,7 @@ const LIST_PAGES: Record<string, string> = {
   review: "/marketing/reviews",
   sale: "/sales",
   search: "/settings/search",
+  search_console: "/insights/google",
   segment: "/marketing/segments",
   shipping_method: "/settings/shipping",
   staff_member: "/staff",
@@ -123,6 +130,8 @@ function nameInChange(e: Entry): string | undefined {
       const platform = pick(["meta", "ga4", "google_ads", "sklik"], id);
       return platform && t(`adTracking.platforms.${platform}`);
     }
+    case "heureka_account":
+      return `Heureka.${id}`;
     case "flow": {
       const kind = pick(["abandoned_cart", "watchdog", "review_invite"], id);
       return kind && t(`flows.kind_${kind}`);
@@ -146,6 +155,7 @@ function nameInChange(e: Entry): string | undefined {
     case "domain":
     case "checkout_origin":
     case "email_suppression":
+    case "search_console":
       return id;
   }
   const o = fields(diff.after) ?? fields(diff.before) ?? diff;
@@ -226,6 +236,8 @@ function detail(e: Entry): string | undefined {
       return typeof diff.rows === "number" ? plural("customers.count", diff.rows) : undefined;
     case "order.exported":
       return typeof diff.rows === "number" ? plural("orders.count", diff.rows) : undefined;
+    case "invoice.exported":
+      return typeof diff.rows === "number" ? plural("pohoda.documents", diff.rows) : undefined;
     case "product.exported":
       return typeof diff.rows === "number" ? plural("products.count", diff.rows) : undefined;
     case "inventory.exported":

@@ -1,3 +1,4 @@
+mod balikovna;
 mod dpd_cz;
 mod gls;
 
@@ -94,12 +95,23 @@ impl Timing {
             ..Self::default()
         }
     }
+
+    /// Česká pošta renews its list about once a month.
+    pub fn balikovna() -> Self {
+        let renew_after = Duration::from_secs(6 * 60 * 60);
+        Self {
+            renew_after,
+            refuse_within: renew_after,
+            ..Self::default()
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy)]
 enum Format {
     Gls,
     DpdCz,
+    Balikovna,
 }
 
 impl Format {
@@ -107,6 +119,7 @@ impl Format {
         match self {
             Self::Gls => "GLS",
             Self::DpdCz => "DPD",
+            Self::Balikovna => "Balíkovna",
         }
     }
 
@@ -114,6 +127,7 @@ impl Format {
         match self {
             Self::Gls => 16 * 1024 * 1024,
             Self::DpdCz => 32 * 1024 * 1024,
+            Self::Balikovna => 8 * 1024 * 1024,
         }
     }
 
@@ -122,6 +136,7 @@ impl Format {
         match self {
             Self::Gls => gls::records(body),
             Self::DpdCz => dpd_cz::records(body),
+            Self::Balikovna => balikovna::records(body),
         }
     }
 }
@@ -155,6 +170,13 @@ impl PickupPoints {
         let source = |country| Source::new(http, Format::DpdCz, country, url.to_owned(), timing);
         Self {
             sources: ["CZ", "SK"].map(source).into(),
+        }
+    }
+
+    pub fn balikovna(http: &reqwest::Client, url: &str, timing: Timing) -> Self {
+        let source = Source::new(http, Format::Balikovna, "CZ", url.to_owned(), timing);
+        Self {
+            sources: vec![source],
         }
     }
 
@@ -307,7 +329,7 @@ impl Source {
 
     async fn load(&self) -> Result<List, Error> {
         let ask = match self.format {
-            Format::Gls => self.http.get(&self.url),
+            Format::Gls | Format::Balikovna => self.http.get(&self.url),
             Format::DpdCz => dpd_cz::list(&self.http, &self.url, self.country),
         };
         let body = self.answer(ask, self.timing.timeout).await?;
@@ -403,6 +425,9 @@ fn day(row: &Value) -> Option<(u8, Vec<OpeningTime>)> {
             vec![(open, close), (again, end)]
         }
         [open, close, _, _] => vec![(open, close)],
+        [open, close, second, end, third, last] => {
+            vec![(open, close), (second, end), (third, last)]
+        }
         _ => return None,
     };
     let times: Vec<_> = spans

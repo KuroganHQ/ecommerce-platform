@@ -1,14 +1,20 @@
 import { readFile } from "node:fs/promises";
 import { Hono } from "hono";
 import { adRoutes } from "./ads.ts";
+import { balikovnaRoutes } from "./balikovna.ts";
+import { balikovnaPointRoutes } from "./balikovna-points.ts";
 import { besteronRoutes } from "./besteron.ts";
 import { cnbRoutes } from "./cnb.ts";
 import { dpdCzRoutes } from "./dpd-cz.ts";
 import { dpdCzPointRoutes } from "./dpd-cz-points.ts";
+import { ecbRoutes } from "./ecb.ts";
+import { ecomailRoutes } from "./ecomail.ts";
 import { fioRoutes } from "./fio.ts";
 import { glsRoutes } from "./gls.ts";
 import { glsPointRoutes } from "./gls-points.ts";
+import { googleRoutes } from "./google.ts";
 import { gopayRoutes } from "./gopay.ts";
+import { heurekaRoutes } from "./heureka.ts";
 import { inpostRoutes } from "./inpost.ts";
 import { inpostPointRoutes } from "./inpost-points.ts";
 import { packetaRoutes } from "./packeta.ts";
@@ -16,12 +22,13 @@ import { packetaApiRoutes } from "./packeta-api.ts";
 import { paypalRoutes } from "./paypal.ts";
 import { payuRoutes } from "./payu.ts";
 import { pplRoutes } from "./ppl.ts";
+import { searchConsoleRoutes } from "./search-console.ts";
 import { tatrapayRoutes } from "./tatrapay.ts";
 import { viesRoutes } from "./vies.ts";
 import { webhookRoutes } from "./webhooks.ts";
 
 /**
- * Local stand-ins for third-party APIs (Packeta, PPL, GLS, InPost, DPD, PayU, Tatra banka, PayPal, Besteron, GoPay, ČNB, bank, ad platforms, DNS).
+ * Local stand-ins for third-party APIs (Packeta, PPL, GLS, InPost, DPD, Balíkovna, PayU, Tatra banka, PayPal, Besteron, GoPay, Google sign-in, Google Search Console, Ecomail, ČNB, bank, ad platforms, DNS).
  * The real mock endpoints arrive with the work packages that call them.
  */
 export const app = new Hono();
@@ -37,16 +44,23 @@ besteronRoutes(app);
 inpostRoutes(app);
 dpdCzRoutes(app);
 dpdCzPointRoutes(app);
+balikovnaRoutes(app);
+balikovnaPointRoutes(app);
 inpostPointRoutes(app);
 glsPointRoutes(app);
 tatrapayRoutes(app);
 paypalRoutes(app);
 gopayRoutes(app);
+searchConsoleRoutes(app);
+googleRoutes(app);
 cnbRoutes(app);
+ecbRoutes(app);
+ecomailRoutes(app);
 fioRoutes(app);
 viesRoutes(app);
 webhookRoutes(app);
 adRoutes(app);
+heurekaRoutes(app);
 
 const DNS_TYPE_CODES = { A: 1, CNAME: 5, TXT: 16, AAAA: 28 } as const;
 type RecordType = keyof typeof DNS_TYPE_CODES;

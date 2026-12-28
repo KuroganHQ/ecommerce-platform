@@ -5,6 +5,7 @@ import ProductDetails from "../../components/ProductDetails.astro";
 import ProductTop from "../../components/ProductTop.astro";
 import RecommendationSlot from "../../components/RecommendationSlot.astro";
 import Reviews from "../../components/Reviews.astro";
+import SizeGuide from "../../components/SizeGuide.astro";
 import Stars from "../../components/Stars.astro";
 import TrustRow from "../../components/TrustRow.astro";
 import WatchForm from "../../components/WatchForm.astro";
@@ -27,9 +28,10 @@ const recommendedPromise = pagePromise.then((result) =>
 const [shop, page, recommended] = await Promise.all([sf.shop(), pagePromise, recommendedPromise]);
 if (!page) return Astro.rewrite("/404");
 const { product: p } = page;
-Astro.locals.soldOut = p.variants.every((v) => v.stock === "out_of_stock");
+if (!page.delivery_estimate) shop.trust.delivery = "";
 const { t, tn, pick } = i18n(shop);
 const rating = page.reviews.summary;
+const guide = page.size_guide ?? undefined;
 const recommendedTitle =
   recommended?.title ??
   t(
@@ -77,7 +79,9 @@ const BUY_KEYS = [
       </Fragment>
       <Fragment slot="buy">
         <!-- Delivery, returns and payments stay next to the button (SHOP-84). -->
-        <BuyBox client:idle options={p.options} variants={p.variants} labels={pick(BUY_KEYS)} selected={Astro.url.searchParams.get("variant")} />
+        <BuyBox client:idle options={p.options} variants={p.variants} labels={pick(BUY_KEYS)} selected={Astro.url.searchParams.get("variant")}>
+          {guide && <a href={guide.href} data-size-guide class="-my-2 inline-flex min-h-11 items-center self-start text-[15px] font-semibold text-identity-ink underline underline-offset-4">{t("product.size_guide")}</a>}
+        </BuyBox>
         <TrustRow shop={shop} delivery={page.delivery_estimate} />
       </Fragment>
       <Fragment slot="more">
@@ -99,6 +103,7 @@ const BUY_KEYS = [
       </ul>
     </nav>
 
+    {guide && <SizeGuide guide={guide} shop={shop} />}
     <ProductDetails product={p} shop={shop} />
     <Reviews reviews={page.reviews} shop={shop} />
     <RecommendationSlot products={recommended?.products ?? []} shop={shop} title={recommendedTitle} id="recommended" />

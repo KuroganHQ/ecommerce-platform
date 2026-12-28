@@ -104,6 +104,7 @@ pub struct NewTenant<'a> {
     pub name: &'a str,
     pub owner_user_id: &'a str,
     pub owner_email: &'a str,
+    pub signup_user_id: Option<&'a str>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -114,7 +115,7 @@ pub struct CreatedTenant {
 }
 
 /// Creates a tenant with its default CZ market and its price list, the `<slug>.localhost` domain and the owner's
-/// staff membership, in one transaction. Superadmin only (CLI).
+/// staff membership, in one transaction. The CLI, and self-signup (`signup_user_id`).
 pub async fn create_tenant(db: &PgPool, t: &NewTenant<'_>) -> Result<CreatedTenant, Error> {
     validate_slug(t.slug)?;
     let name = t.name.trim();
@@ -126,15 +127,22 @@ pub async fn create_tenant(db: &PgPool, t: &NewTenant<'_>) -> Result<CreatedTena
 
     let mut tx = tenant_tx(db, tenant_id).await?;
     sqlx::query!(
-        "INSERT INTO platform.tenants (id, slug, name) VALUES ($1, $2, $3)",
+        "INSERT INTO platform.tenants (id, slug, name, signup_user_id) VALUES ($1, $2, $3, $4)",
         tenant_id,
         t.slug,
-        name
+        name,
+        t.signup_user_id
     )
     .execute(&mut *tx)
     .await
     .map_err(|e| {
-        if unique_violation(&e) {
+        let constraint = e.as_database_error().and_then(|d| d.constraint());
+        if constraint == Some("tenants_signup_user_id") {
+            Error::Conflict {
+                code: "store_limit_reached",
+                detail: "you already created a store".into(),
+            }
+        } else if unique_violation(&e) {
             Error::Conflict {
                 code: "already_exists",
                 detail: format!("tenant {} already exists", t.slug),
@@ -744,6 +752,8 @@ pub struct Resolved {
     pub checkout_origins: Vec<CheckoutOriginPolicy>,
     /// The running A/B experiment (SHOP-96); the edge asks for an arm only while it is set.
     pub experiment: Option<crate::experiments::ExperimentRef>,
+    /// Whether AI assistants may use the shop over MCP.
+    pub assistant_access: bool,
 }
 
 /// Where checkout runs for one exact shop origin (same-origin-checkout.md, Routing).
@@ -1034,6 +1044,8 @@ async fn account_shop_host(db: &PgPool, label: &str) -> Result<Option<String>, E
 async fn resolve_shop(db: &PgPool, host: String) -> Result<Option<Resolved>, Error> {
     let Some(d) = sqlx::query!(
         r#"SELECT d.tenant_id, d.market_id, t.slug, s.token AS "token?",
+                t.settings -> 'assistant_access' IS DISTINCT FROM 'false'::jsonb
+                    AS "assistant_access!",
                 (SELECT m.hostname FROM platform.domains m
                  WHERE m.market_id = d.market_id AND m.is_primary AND m.verified_at IS NOT NULL
                    AND m.certificate_at IS NOT NULL AND m.hostname <> d.hostname
@@ -1107,6 +1119,7 @@ async fn resolve_shop(db: &PgPool, host: String) -> Result<Option<Resolved>, Err
         checkout_artifact,
         checkout_origins,
         experiment,
+        assistant_access: d.assistant_access,
     }))
 }
 

@@ -40,6 +40,7 @@ export const placeOrderBody = (f: URLSearchParams) => ({
   accept_withdrawal: ticked(f, "accept_withdrawal"),
   email_marketing: ticked(f, "email_marketing"),
   review_invites: ticked(f, "review_invites"),
+  ...(ticked(f, "heureka_offered") && { heureka_refused: ticked(f, "heureka_refused") }),
   notes: f.get("notes") || null,
 });
 

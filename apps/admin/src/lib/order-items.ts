@@ -73,6 +73,7 @@ const refusals = [
   "payment_in_progress",
   "shipping_unavailable",
   "currency_changed",
+  "vat_country_changed",
   "charge_not_supported",
   "too_many_lines",
   "iban_required",

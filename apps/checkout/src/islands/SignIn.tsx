@@ -1,6 +1,6 @@
 import { t } from "@platform/storefront-sdk/format";
 import type { SignInResult } from "@platform/storefront-sdk/types";
-import { createSignal, Show } from "solid-js";
+import { createSignal, onMount, Show } from "solid-js";
 import { call } from "../lib/client";
 import { Button, TextField } from "../ui.tsx";
 import HydratedControls from "./HydratedControls";
@@ -22,12 +22,47 @@ export function problemText(m: M, code: string | null): string {
   }
 }
 
-/** Sign in with an email link (default) or a password (A5). */
-export default function SignIn(props: { m: M; redirect?: string | undefined }) {
+export type GoogleNote = "confirm" | "failed" | "too_many";
+const NOTES: Record<GoogleNote, string> = {
+  confirm: "account.google_confirm",
+  failed: "account.google_failed",
+  too_many: "account.too_many",
+};
+export const googleNote = (value: string | null): GoogleNote | undefined =>
+  value !== null && Object.hasOwn(NOTES, value) ? (value as GoogleNote) : undefined;
+
+const GoogleLogo = () => (
+  <svg viewBox="0 0 48 48" width="18" height="18" aria-hidden="true">
+    <path
+      fill="#EA4335"
+      d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"
+    />
+    <path
+      fill="#4285F4"
+      d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"
+    />
+    <path
+      fill="#FBBC05"
+      d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"
+    />
+    <path
+      fill="#34A853"
+      d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"
+    />
+  </svg>
+);
+
+/** Sign in with an email link (default), with Google or with a password (A5). */
+export default function SignIn(props: {
+  m: M;
+  redirect?: string | undefined;
+  google?: boolean;
+  note?: GoogleNote | undefined;
+}) {
   const m = props.m;
   const [email, setEmail] = createSignal("");
   const [password, setPassword] = createSignal("");
-  const [busy, setBusy] = createSignal<"link" | "password" | null>(null);
+  const [busy, setBusy] = createSignal<"link" | "password" | "google" | null>(null);
   const [error, setError] = createSignal("");
   const [sent, setSent] = createSignal("");
 
@@ -64,8 +99,37 @@ export default function SignIn(props: { m: M; redirect?: string | undefined }) {
     else setError(problemText(m, r.code));
   }
 
+  async function toGoogle() {
+    setError("");
+    setSent("");
+    setBusy("google");
+    const r = await call<{ url: string }>("POST", "/_p/account/google/start", {
+      ...(props.redirect ? { redirect: props.redirect } : {}),
+    });
+    if (r.ok && r.data) return window.location.assign(r.data.url);
+    setBusy(null);
+    setError(t(m, r.code === "too_many_attempts" ? "account.too_many" : "account.google_failed"));
+  }
+
+  let note: HTMLParagraphElement | undefined;
+  onMount(() => note?.focus());
+
   return (
     <HydratedControls class="grid gap-5">
+      <Show when={props.note}>
+        {(kind) => (
+          <p
+            ref={note}
+            tabindex="-1"
+            data-testid="google-note"
+            class={`rounded-md p-3 text-sm ${
+              kind() === "confirm" ? "bg-identity-wash" : "border border-sale/40 text-sale"
+            }`}
+          >
+            {t(m, NOTES[kind()])}
+          </p>
+        )}
+      </Show>
       <form class="grid gap-3" noValidate onSubmit={sendLink} aria-describedby="sign-in-status">
         <TextField
           label={t(m, "account.email")}
@@ -93,6 +157,28 @@ export default function SignIn(props: { m: M; redirect?: string | undefined }) {
           </p>
         </Show>
       </div>
+
+      <Show when={props.google}>
+        <div class="grid gap-3">
+          <p class="flex items-center gap-3 text-xs text-muted-foreground before:h-px before:flex-1 before:bg-border after:h-px after:flex-1 after:bg-border">
+            {t(m, "account.or")}
+          </p>
+          <Button
+            variant="secondary"
+            aria-describedby="google-first"
+            loading={busy() === "google"}
+            onClick={toGoogle}
+          >
+            <Show when={busy() !== "google"}>
+              <GoogleLogo />
+            </Show>
+            {t(m, "account.google_button")}
+          </Button>
+          <p id="google-first" class="text-xs text-muted-foreground">
+            {t(m, "account.google_first")}
+          </p>
+        </div>
+      </Show>
 
       <details class="rounded-md border border-border p-3">
         <summary class="cursor-pointer text-sm font-semibold">

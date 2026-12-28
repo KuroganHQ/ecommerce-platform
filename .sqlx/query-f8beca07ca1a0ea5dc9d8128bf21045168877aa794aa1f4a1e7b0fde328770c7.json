@@ -1,0 +1,35 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT hostname AS name, platform.is_platform_hostname(hostname) AS \"platform!\"\n           FROM platform.domains WHERE tenant_id = $1 AND verified_at IS NOT NULL\n           ORDER BY 2, is_primary DESC, hostname",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "name",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "platform.domains",
+            "name": "hostname"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "platform!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      null
+    ]
+  },
+  "hash": "f8beca07ca1a0ea5dc9d8128bf21045168877aa794aa1f4a1e7b0fde328770c7"
+}

@@ -3,6 +3,7 @@
 //! (preview, caps, apply with price history + audit), quotas and metering, tenant isolation.
 
 use std::collections::BTreeMap;
+use std::sync::{Arc, Mutex};
 
 use chrono::Utc;
 use commerce::ai::fields::EntityType;
@@ -29,9 +30,14 @@ async fn setup(db: &PgPool) -> (PgPool, Shop, Ai) {
 }
 
 pub async fn stub_ai(reply: Value) -> Ai {
+    recording_ai(reply, Arc::default()).await
+}
+
+pub async fn recording_ai(reply: Value, sent: Arc<Mutex<Vec<Value>>>) -> Ai {
     let app = axum::Router::new().route(
         "/v1/messages",
         axum::routing::post(move |axum::Json(body): axum::Json<Value>| {
+            sent.lock().unwrap().push(body.clone());
             let mut reply = reply.clone();
             reply["model"] = body["model"].clone();
             reply["usage"] = json!({ "input_tokens": 100, "output_tokens": 20 });
@@ -121,6 +127,7 @@ fn request(kind: ProposalKind, t: EntityType, id: &str) -> NewProposal {
         target_locales: vec![],
         tone: Tone::Friendly,
         length: Length::Short,
+        search_page: None,
     }
 }
 
@@ -666,6 +673,14 @@ async fn pages_and_menus_translate_as_whole_units(db: PgPool) {
     use commerce::content::{self, PageInput};
     let (runtime, shop, ai) = setup(&db).await;
     let mut tx = tenant_tx(&runtime, shop.tenant).await.unwrap();
+    let picture: uuid::Uuid = sqlx::query_scalar(
+        "INSERT INTO assets (tenant_id, status, key) VALUES ($1, 'ready', 'originals/x') RETURNING id",
+    )
+    .bind(shop.tenant)
+    .fetch_one(&mut *tx)
+    .await
+    .unwrap();
+    let long = "a".repeat(198);
     let page: PageInput = serde_json::from_value(json!({
         "kind": "page", "legal_type": null, "published_at": null, "image_asset_id": null,
         "translations": [{
@@ -674,7 +689,10 @@ async fn pages_and_menus_translate_as_whole_units(db: PgPool) {
             "blocks": [
                 {"type": "heading", "text": "Doručení", "level": 2},
                 {"type": "rich_text", "html": "<p>Viz <a href=\"https://shop.example/x\">tabulka</a>.</p>"},
-                {"type": "faq", "items": [{"question": "Kdy?", "answer_html": "<p>Zítra.</p>"}]}
+                {"type": "faq", "items": [{"question": "Kdy?", "answer_html": "<p>Zítra.</p>"}]},
+                {"type": "table", "caption": "Rozměry", "columns": ["", "Hrudník"], "rows": [["Malá", "88-92"], ["< 70 cm", "> 70 cm"]]},
+                {"type": "image", "asset_id": picture, "alt": "", "caption": "<em>Vpředu</em>"},
+                {"type": "table", "caption": long, "columns": ["Pas"], "rows": [["1"]]}
             ]
         }]
     }))
@@ -705,6 +723,14 @@ async fn pages_and_menus_translate_as_whole_units(db: PgPool) {
     assert!(html.contains("href=\"https://shop.example/x\""), "{html}");
     assert!(html.ends_with(". [en]</p>"), "{html}");
     assert_eq!(blocks[2]["items"][0]["question"], "Kdy? [en]");
+    assert_eq!(
+        blocks[3],
+        json!({ "type": "table", "caption": "Rozměry [en]", "columns": ["", "Hrudník [en]"],
+                "rows": [["Malá [en]", "88-92"], ["< 70 cm [en]", "> 70 cm [en]"]] }),
+        "words are translated, numbers and signs stay"
+    );
+    assert_eq!(blocks[4]["caption"], "Vpředu [en]");
+    assert_eq!(blocks[5]["caption"].as_str().unwrap().len(), 200);
     accept(&runtime, shop.tenant, id, &[("en", "blocks")])
         .await
         .unwrap();
@@ -733,7 +759,7 @@ async fn pages_and_menus_translate_as_whole_units(db: PgPool) {
         (en.title.as_str(), en.slug.as_str()),
         ("Doprava [en]", "doprava-en")
     );
-    assert_eq!(en.blocks.len(), 3);
+    assert_eq!(en.blocks.len(), 6);
     let entries = menus::entries(&mut tx, "main").await.unwrap().unwrap();
     assert_eq!(entries[0].label_i18n["sk"], "Akce [sk]");
     let labelled = marks::list(&mut tx, EntityType::Menu, "main")

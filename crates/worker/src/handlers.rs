@@ -3,11 +3,12 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use commerce::ai::{Ai, Outcome, alt_text, chat, plan, proposals, review_summary};
+use commerce::ai::{Ai, Outcome, alt_text, chat, plan, proposals, review_summary, shop_start};
 use commerce::domain_checks;
 use commerce::experiments;
 use commerce::feeds::{export, import};
 use commerce::insights;
+use commerce::marketing::ecomail::{Ecomail, exchange};
 use commerce::media::{self, Processed};
 use commerce::notifications::{self, Step};
 use commerce::payments::tatrapay::questions;
@@ -35,7 +36,8 @@ use crate::runner::{Ctx, Handlers, JobError};
 pub const EVENTS_LOG: &str = queue::JOB_OF_EVERY_EVENT;
 /// Hourly retention: finished jobs, dispatched events, expired idempotency keys (A12),
 /// zero-result search queries older than 90 days (A20), expired customer sessions and sign-in
-/// links, day-old rate-limit rows and IP salts (§14), day-old processed SNS message ids.
+/// links, day-old rate-limit rows and IP salts (§14), day-old processed SNS message ids,
+/// searches from Google older than 90 days.
 pub const MAINTENANCE_CLEANUP: &str = "maintenance.cleanup";
 
 const JOB_RETENTION: Duration = Duration::from_secs(7 * 86_400);
@@ -62,12 +64,16 @@ pub struct Extra {
     pub webhooks: Option<commerce::webhooks::Webhooks>,
     /// Ad-platform forwarding (WP20); `None` without `SECRETS_KEY`.
     pub ads: Option<commerce::adtracking::AdTracking>,
+    pub ecomail: Option<Ecomail>,
+    pub heureka: Option<commerce::heureka::Heureka>,
     /// WP11: the Fio API poller (token key, API base URL).
     pub fio: Option<Fio>,
     /// WP23: the theme builder (`THEME_BUILDER_URL` + `THEME_BUILDER_TOKEN`).
     pub theme_builder: Option<ThemeBuilder>,
     /// WP12: carriers (tracking), the ČNB client and the Typst renderer.
     pub fulfillment: Option<Fulfillment>,
+    pub billing: Option<commerce::billing::Billing>,
+    pub search_console: Option<commerce::search_console::SearchConsole>,
     pub admin_origin: String,
     pub domains: Option<domain_checks::Checker>,
 }
@@ -104,6 +110,10 @@ impl Extra {
             theme_builder: None,
             fulfillment: None,
             ads: None,
+            ecomail: None,
+            heureka: None,
+            billing: None,
+            search_console: None,
             admin_origin: "http://admin.localhost".into(),
             domains: None,
         })
@@ -150,8 +160,11 @@ pub fn all(
         .as_ref()
         .and_then(|f| f.payments.stripe.clone());
     let ads = extra.ads.clone();
+    let ecomail = extra.ecomail.clone();
+    let heureka = extra.heureka.clone();
     let (admin1, admin2) = (extra.admin_origin.clone(), extra.admin_origin.clone());
-    let (ai1, ai2, ai3, ai4, ai5, ai6, ai7, ai8) = (
+    let (ai1, ai2, ai3, ai4, ai5, ai6, ai7, ai8, ai9) = (
+        extra.ai.clone(),
         extra.ai.clone(),
         extra.ai.clone(),
         extra.ai.clone(),
@@ -163,8 +176,12 @@ pub fn all(
     );
     let theme_builder = extra.theme_builder.clone();
     let ai_builder = extra.theme_builder.clone();
-    let (theme_storage, ai_storage, alt_storage) =
-        (storage.clone(), storage.clone(), storage.clone());
+    let (theme_storage, ai_storage, alt_storage, start_storage) = (
+        storage.clone(),
+        storage.clone(),
+        storage.clone(),
+        storage.clone(),
+    );
     let (e1, e2, e3, e4) = (extra.clone(), extra.clone(), extra.clone(), extra);
     let data_import_fetch = e2.fetch.clone();
     let urls = e4.urls.clone();
@@ -177,6 +194,8 @@ pub fn all(
     let flow_event_urls = campaign_urls.clone();
     let domains = e4.domains.clone();
     let flow_tick_urls = campaign_urls.clone();
+    let billing = e4.billing.clone();
+    let search_console = e4.search_console.clone();
     Handlers::default()
         .register(EDGE_PURGE, move |_ctx, job| {
             edge_purge(job, e1.edge.clone())
@@ -279,10 +298,17 @@ pub fn all(
         .register(questions::ASK_JOB, move |ctx, job| {
             ask_payment(ctx, job, asks.clone())
         })
+        .register(commerce::billing::EVENT_JOB, move |ctx, job| {
+            billing_event(ctx, job, billing.clone())
+        })
         .register(PAYMENTS_REMIND, move |ctx, job| {
             payments_remind(ctx, job, urls.clone())
         })
         .register(stripe::ALL_HOSTS_JOB, stripe_hosts_all)
+        .register(commerce::search_console::DUE_JOB, search_console_due)
+        .register(commerce::search_console::READ_JOB, move |ctx, job| {
+            search_console_read(ctx, job, search_console.clone())
+        })
         .register(stripe::HOSTS_JOB, move |ctx, job| {
             stripe_hosts(ctx, job, hosts_stripe.clone())
         })
@@ -300,6 +326,13 @@ pub fn all(
             ad_deliver(ctx, job, ads.clone())
         })
         .register(AD_REFUND_JOB, ad_refund)
+        .register(exchange::TICK_JOB, ecomail_tick)
+        .register(exchange::SYNC_JOB, move |ctx, job| {
+            ecomail_sync(ctx, job, ecomail.clone())
+        })
+        .register(commerce::heureka::REPORT_JOB, move |ctx, job| {
+            heureka_report(ctx, job, heureka.clone())
+        })
         .register(SWEEP_JOB, move |ctx, job| {
             ops_sweep(ctx, job, sweep_storage.clone(), m5.clone())
         })
@@ -320,6 +353,9 @@ pub fn all(
             ai_alt_text(ctx, job, ai5.clone(), alt_storage.clone())
         })
         .register(chat::JOB, move |ctx, job| ai_chat(ctx, job, ai8.clone()))
+        .register(shop_start::JOB, move |ctx, job| {
+            ai_shop_start(ctx, job, ai9.clone(), start_storage.clone())
+        })
         .register(insights::JOB, move |ctx, job| {
             insights_run(ctx, job, ai6.clone())
         })
@@ -453,6 +489,28 @@ async fn provider_event(ctx: Ctx, job: Job, f: Option<Fulfillment>) -> Result<()
     }
 }
 
+async fn billing_event(
+    ctx: Ctx,
+    job: Job,
+    billing: Option<commerce::billing::Billing>,
+) -> Result<(), JobError> {
+    let billing = billing.ok_or_else(|| JobError::Retry("billing is not configured".into()))?;
+    let id = job
+        .payload
+        .get("id")
+        .and_then(serde_json::Value::as_str)
+        .and_then(|s| s.parse::<Uuid>().ok())
+        .ok_or_else(|| JobError::Permanent("billing event job without id".into()))?;
+    match commerce::billing::process_event(&ctx.db, &billing, id).await {
+        Ok(outcome) => {
+            tracing::info!(event = %id, ?outcome, "billing event processed");
+            Ok(())
+        }
+        Err(platform::Error::NotFound) => Err(JobError::Permanent("unknown event".into())),
+        Err(e) => Err(JobError::Retry(e.to_string())),
+    }
+}
+
 fn ai_outcome(r: Result<Outcome, platform::Error>) -> Result<(), JobError> {
     match r {
         Ok(Outcome::Done) => Ok(()),
@@ -504,6 +562,12 @@ async fn ai_alt_text(ctx: Ctx, job: Job, ai: Ai, storage: Storage) -> Result<(),
         .map_err(|e| JobError::Permanent(format!("bad payload: {e}")))?;
     let last = job.attempts >= job.max_attempts;
     ai_outcome(alt_text::run(&ctx.db, &ai, &storage, tenant, payload, last).await)
+}
+
+async fn ai_shop_start(ctx: Ctx, job: Job, ai: Ai, storage: Storage) -> Result<(), JobError> {
+    let (tenant, id) = tenant_and(&job, "proposal_id")?;
+    let last = job.attempts >= job.max_attempts;
+    ai_outcome(shop_start::run(&ctx.db, &storage, &ai, tenant, id, last).await)
 }
 
 async fn ai_chat(ctx: Ctx, job: Job, ai: Ai) -> Result<(), JobError> {
@@ -863,6 +927,35 @@ async fn stripe_hosts_all(ctx: Ctx, _job: Job) -> Result<(), JobError> {
     Ok(())
 }
 
+async fn search_console_due(ctx: Ctx, job: Job) -> Result<(), JobError> {
+    let failed = |e: platform::Error| JobError::Retry(e.to_string());
+    for tenant in commerce::search_console::due(&ctx.db)
+        .await
+        .map_err(failed)?
+    {
+        let mut read = commerce::search_console::read_job(tenant);
+        read.idempotency_key = Some(format!("{}:{tenant}:{}", read.kind, job.id));
+        queue::enqueue(&ctx.db, &read).await?;
+    }
+    Ok(())
+}
+
+async fn search_console_read(
+    ctx: Ctx,
+    job: Job,
+    google: Option<commerce::search_console::SearchConsole>,
+) -> Result<(), JobError> {
+    let tenant = job
+        .tenant_id
+        .ok_or_else(|| JobError::Permanent("search console read without tenant".into()))?;
+    let Some(google) = google else {
+        return Ok(());
+    };
+    commerce::search_console::read(&ctx.db, &google, tenant, chrono::Utc::now())
+        .await
+        .map_err(|e| JobError::Retry(e.to_string()))
+}
+
 async fn stripe_hosts(ctx: Ctx, job: Job, client: Option<stripe::Stripe>) -> Result<(), JobError> {
     let tenant = job
         .tenant_id
@@ -1063,6 +1156,9 @@ async fn maintenance_cleanup(ctx: Ctx, _job: Job) -> Result<(), JobError> {
     let ad_deliveries = sqlx::query_scalar!(r#"SELECT platform.purge_ad_deliveries() AS "n!""#)
         .fetch_one(&ctx.db)
         .await?;
+    let searches = sqlx::query_scalar!(r#"SELECT platform.purge_search_console_rows() AS "n!""#)
+        .fetch_one(&ctx.db)
+        .await?;
     let sns_messages = sqlx::query!(
         "DELETE FROM platform.sns_messages WHERE received_at < now() - interval '1 day'"
     )
@@ -1084,6 +1180,7 @@ async fn maintenance_cleanup(ctx: Ctx, _job: Job) -> Result<(), JobError> {
         customer_auth,
         flow_watch_quotas,
         ad_deliveries,
+        searches,
         sns_messages,
         "cleanup done"
     );
@@ -1192,6 +1289,33 @@ async fn campaign_batch(ctx: Ctx, job: Job, urls: PublicUrls) -> Result<(), JobE
 
 /// A10: cancels unpaid orders whose payment window closed and releases their stock; the
 /// customer gets the cancellation email (WP12).
+async fn ecomail_tick(ctx: Ctx, job: Job) -> Result<(), JobError> {
+    let shops = sqlx::query_scalar!(r#"SELECT platform.ecomail_shops() AS "tenant!""#)
+        .fetch_all(&ctx.db)
+        .await?;
+    for tenant in shops {
+        let mut sync = queue::NewJob::new(exchange::SYNC_JOB, serde_json::json!({}));
+        sync.tenant_id = Some(tenant);
+        sync.max_attempts = 1;
+        sync.idempotency_key = Some(format!("{}:{tenant}:{}", exchange::SYNC_JOB, job.id));
+        queue::enqueue(&ctx.db, &sync).await?;
+    }
+    Ok(())
+}
+
+async fn ecomail_sync(ctx: Ctx, job: Job, ecomail: Option<Ecomail>) -> Result<(), JobError> {
+    let tenant = job
+        .tenant_id
+        .ok_or_else(|| JobError::Permanent("ecomail.sync without tenant".into()))?;
+    let Some(ecomail) = ecomail else {
+        tracing::warn!("an Ecomail key is stored but SECRETS_KEY is not set: no exchange");
+        return Ok(());
+    };
+    exchange::sync(&ctx.db, &ecomail, tenant)
+        .await
+        .map_err(|e| JobError::Retry(e.to_string()))
+}
+
 async fn ask_all_payments(ctx: Ctx, _job: Job, f: Option<Fulfillment>) -> Result<(), JobError> {
     let payments = f.map(|f| f.payments).unwrap_or_default();
     questions::ask_due(&ctx.db, &payments, 500)
@@ -1417,6 +1541,18 @@ async fn ad_deliver(
         Outcome::Dead => Err(JobError::Permanent("ad delivery failed permanently".into())),
         _ => Ok(()),
     }
+}
+
+async fn heureka_report(
+    ctx: Ctx,
+    job: Job,
+    heureka: Option<commerce::heureka::Heureka>,
+) -> Result<(), JobError> {
+    let (tenant, order) = tenant_and(&job, "order_id")?;
+    let heureka = heureka.ok_or_else(|| JobError::Retry("SECRETS_KEY is not configured".into()))?;
+    commerce::heureka::report(&ctx.db, &heureka, tenant, order)
+        .await
+        .map_err(|e| JobError::Retry(e.to_string()))
 }
 
 /// `order.refunded` → refund deliveries for the platforms that take refunds (WP20).

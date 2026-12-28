@@ -30,14 +30,14 @@ Continue selling when out of stock,Weight value (grams),Weight unit for display,
 Requires shipping,Fulfillment service,Product image URL,Image position,Image alt text,\
 Variant image URL,Gift card,SEO title,SEO description";
 
-struct Pictures {
-    base: String,
+pub(crate) struct Pictures {
+    pub(crate) base: String,
     asked: Arc<Mutex<Vec<String>>>,
     hanging: Arc<Notify>,
 }
 
 impl Pictures {
-    async fn serve() -> Self {
+    pub(crate) async fn serve() -> Self {
         let asked: Arc<Mutex<Vec<String>>> = Arc::default();
         let hanging = Arc::new(Notify::new());
         let (log, hangs) = (asked.clone(), hanging.clone());
@@ -74,7 +74,7 @@ impl Pictures {
         format!("{}/{name}", self.base)
     }
 
-    fn asked(&self) -> Vec<String> {
+    pub(crate) fn asked(&self) -> Vec<String> {
         let mut asked = self.asked.lock().unwrap().clone();
         asked.sort();
         asked

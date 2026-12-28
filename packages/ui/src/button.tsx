@@ -1,5 +1,6 @@
 import { Button as KButton } from "@kobalte/core/button";
-import { type ComponentProps, type JSX, Show, splitProps } from "solid-js";
+import { Tooltip as KTooltip } from "@kobalte/core/tooltip";
+import { type ComponentProps, type JSX, mergeProps, Show, splitProps } from "solid-js";
 import { Icon, type IconName } from "./icon.tsx";
 import { Spinner } from "./states.tsx";
 
@@ -25,13 +26,13 @@ const filledDisabled = "disabled:border-border disabled:bg-subtle";
 // No colour transitions: state changes are instant (and axe never samples a half-faded colour).
 const base =
   "inline-flex shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-md border font-semibold " +
-  "disabled:cursor-not-allowed disabled:text-faint-foreground aria-disabled:cursor-not-allowed aria-[pressed=true]:border-primary " +
+  "disabled:text-faint-foreground aria-[pressed=true]:border-primary " +
   "aria-[pressed=true]:bg-accent-50 aria-[pressed=true]:text-accent-700";
 
 const styles: Record<ButtonVariant, Record<ButtonCategory, string>> = {
   default: {
-    primary: `border-border-strong bg-card text-foreground hover:border-input active:bg-neutral-50 ${filledDisabled}`,
-    secondary: `border-border-strong bg-card text-foreground hover:border-input active:bg-neutral-50 ${filledDisabled}`,
+    primary: `border-border-strong bg-card text-foreground not-disabled:hover:border-input not-disabled:hover:bg-subtle not-disabled:active:bg-neutral-50 ${filledDisabled}`,
+    secondary: `border-border-strong bg-card text-foreground not-disabled:hover:border-input not-disabled:hover:bg-subtle not-disabled:active:bg-neutral-50 ${filledDisabled}`,
     tertiary:
       "border-transparent text-accent-700 not-disabled:hover:bg-muted not-disabled:active:bg-muted",
   },
@@ -50,6 +51,9 @@ const styles: Record<ButtonVariant, Record<ButtonCategory, string>> = {
 const quietIcon =
   "border-transparent text-muted-foreground not-disabled:hover:bg-muted not-disabled:hover:text-foreground";
 
+export const tooltipClass =
+  "z-[70] max-w-64 rounded-sm bg-toast px-2.5 py-1.5 text-xs text-toast-foreground";
+
 /** Class list for button-looking elements (e.g. router links styled as buttons). */
 export function buttonClass(style: ButtonStyle = {}, extra = ""): string {
   const small = style.size === "small";
@@ -65,17 +69,21 @@ export function buttonClass(style: ButtonStyle = {}, extra = ""): string {
   return [base, quiet ? quietIcon : look, size, style.block ? "w-full" : "", extra].join(" ");
 }
 
-export interface ButtonProps extends ComponentProps<"button">, ButtonStyle {
+export interface ButtonProps extends Omit<ComponentProps<"button">, "type">, ButtonStyle {
+  type?: "button" | "submit" | "reset";
   /** Shows a spinner and disables the button; the label stays for screen readers. */
   loading?: boolean;
   /** Leading icon. */
   icon?: IconName;
   /** Toggle state (sets `aria-pressed`), e.g. in a button group used as a filter. */
   selected?: boolean;
+  tooltipPlacement?: "top" | "bottom" | "right" | "left";
 }
 
+/** An `iconOnly` button shows its `aria-label` as a tooltip on hover and keyboard focus. */
 export function Button(props: ButtonProps) {
   const [local, rest] = splitProps(props, [
+    "tooltipPlacement",
     "variant",
     "category",
     "size",
@@ -87,15 +95,16 @@ export function Button(props: ButtonProps) {
     "class",
     "children",
   ]);
-  return (
-    <KButton
-      type="button"
-      aria-pressed={local.selected}
-      {...rest}
-      disabled={rest.disabled || local.loading}
-      aria-busy={local.loading || undefined}
-      class={buttonClass(local, local.class)}
-    >
+  const look = mergeProps(rest, {
+    get disabled() {
+      return rest.disabled || local.loading;
+    },
+    get class() {
+      return buttonClass(local, local.class);
+    },
+  });
+  const content = () => (
+    <>
       <Show
         when={local.loading}
         fallback={<Show when={local.icon}>{(name) => <Icon name={name()} />}</Show>}
@@ -103,7 +112,37 @@ export function Button(props: ButtonProps) {
         <Spinner size="sm" />
       </Show>
       {local.children}
-    </KButton>
+    </>
+  );
+  return (
+    <Show
+      when={local.iconOnly && rest["aria-label"]}
+      fallback={
+        <KButton
+          type="button"
+          aria-pressed={local.selected}
+          aria-busy={local.loading || undefined}
+          {...look}
+        >
+          {content()}
+        </KButton>
+      }
+    >
+      <KTooltip placement={local.tooltipPlacement ?? "bottom"} openDelay={300} gutter={6}>
+        <KTooltip.Trigger
+          as={KButton}
+          type="button"
+          aria-pressed={local.selected}
+          aria-busy={local.loading || undefined}
+          {...look}
+        >
+          {content()}
+        </KTooltip.Trigger>
+        <KTooltip.Portal>
+          <KTooltip.Content class={tooltipClass}>{rest["aria-label"]}</KTooltip.Content>
+        </KTooltip.Portal>
+      </KTooltip>
+    </Show>
   );
 }
 

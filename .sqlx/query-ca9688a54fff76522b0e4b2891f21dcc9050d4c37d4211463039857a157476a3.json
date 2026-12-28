@@ -1,0 +1,22 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE products SET status = $2, brand = $3, gpsr = $4, unit_measure = $5,\n                unit_quantity = $6::float8, heureka_category = $7, google_category = $8,\n                size_guide_id = $9, updated_at = now()\n         WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Text",
+        "Jsonb",
+        "Text",
+        "Float8",
+        "Text",
+        "Text",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "ca9688a54fff76522b0e4b2891f21dcc9050d4c37d4211463039857a157476a3"
+}

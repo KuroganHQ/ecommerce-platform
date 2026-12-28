@@ -18,8 +18,8 @@ use super::cards::{self, ProductCard};
 use super::images::{self, Image};
 use super::pages::MenuItem;
 use super::product::{breadcrumb_ld, home_link};
-use super::{CacheHints, Context, Link, Seo, alternates, messages, plain_excerpt};
-use crate::content::blocks::FaqItem;
+use super::{CacheHints, Context, Link, Seo, alternates, locale_path, messages, plain_excerpt};
+use crate::content::blocks::{FaqItem, plain_text, table_html};
 use crate::content::menus::{MenuEntry, MenuLink};
 use crate::content::{Block, LegalType, PageKind};
 use crate::media::AssetVariant;
@@ -95,12 +95,16 @@ pub struct BlogPost {
 
 const BLOG_POSTS: i64 = 50;
 
-struct Found {
-    id: Uuid,
+pub(crate) const CMS: &[&str] = &["page", "legal"];
+pub(crate) const POSTS: &[&str] = &["blog_post"];
+
+pub(crate) struct Found {
+    pub id: Uuid,
+    pub locale: String,
     kind: String,
     published_at: DateTime<Utc>,
     image: Option<Value>,
-    title: String,
+    pub title: String,
     slug: String,
     excerpt: String,
     blocks: Value,
@@ -109,7 +113,7 @@ struct Found {
 }
 
 /// The visible page with `slug` (in any locale) among `kinds`, in the best translation.
-async fn find(
+pub(crate) async fn find(
     tx: &mut TenantTx,
     ctx: &Context,
     slug: &str,
@@ -134,7 +138,7 @@ async fn find(
     };
     Ok(sqlx::query_as!(
         Found,
-        r#"SELECT p.id, p.kind, p.published_at AS "published_at!", a.variants AS "image?",
+        r#"SELECT p.id, t.locale, p.kind, p.published_at AS "published_at!", a.variants AS "image?",
                   t.title, t.slug, t.excerpt, t.blocks, t.seo_title, t.seo_description
            FROM pages p
            CROSS JOIN LATERAL (
@@ -156,17 +160,23 @@ fn image_of(variants: Option<&Value>, alt: &str) -> Option<Image> {
     images::from_variants(&v, alt.to_owned())
 }
 
-/// Resolves stored blocks: images (ready assets only), product cards, localized shop paths.
-async fn views(tx: &mut TenantTx, ctx: &Context, stored: &Value) -> Result<Vec<BlockView>, Error> {
-    // Stored blocks were validated on write; a block that no longer parses is skipped.
-    let blocks: Vec<Block> = stored
+/// Stored blocks were validated on write; a block that no longer parses is skipped.
+fn parsed(stored: &Value) -> Vec<Block> {
+    stored
         .as_array()
-        .map(|a| {
-            a.iter()
-                .filter_map(|b| serde_json::from_value(b.clone()).ok())
-                .collect()
-        })
-        .unwrap_or_default();
+        .into_iter()
+        .flatten()
+        .filter_map(|b| serde_json::from_value(b.clone()).ok())
+        .collect()
+}
+
+/// Resolves blocks: images (ready assets only), product cards, localized shop paths. A table goes
+/// out as rich text, so themes published before tables existed show it too.
+async fn views(
+    tx: &mut TenantTx,
+    ctx: &Context,
+    blocks: Vec<Block>,
+) -> Result<Vec<BlockView>, Error> {
     let (asset_ids, product_ids) = crate::content::blocks::references(&blocks);
     let assets: HashMap<Uuid, Value> = sqlx::query!(
         "SELECT id, variants FROM assets WHERE id = ANY($1) AND status = 'ready'",
@@ -216,6 +226,13 @@ async fn views(tx: &mut TenantTx, ctx: &Context, stored: &Value) -> Result<Vec<B
                         .collect(),
                 },
                 Block::Faq { items } => BlockView::Faq { items },
+                Block::Table {
+                    caption,
+                    columns,
+                    rows,
+                } => BlockView::RichText {
+                    html: table_html(&caption, &columns, &rows),
+                },
             })
         })
         .collect())
@@ -281,10 +298,10 @@ pub async fn cms_page(
     ctx: &Context,
     slug: &str,
 ) -> Result<Option<CmsPage>, Error> {
-    let Some(found) = find(tx, ctx, slug, &["page", "legal"]).await? else {
+    let Some(found) = find(tx, ctx, slug, CMS).await? else {
         return Ok(None);
     };
-    let blocks = views(tx, ctx, &found.blocks).await?;
+    let blocks = views(tx, ctx, parsed(&found.blocks)).await?;
     let cache = CacheHints::public(300, tags(found.id, &blocks, false));
     let kind = PageKind::parse(&found.kind);
     let path = kind.path(&found.slug);
@@ -323,6 +340,60 @@ pub async fn cms_page(
     }))
 }
 
+/// The size guide of a product: a page of the shop, to be read without leaving the product.
+#[derive(Debug, Clone, PartialEq, Serialize, ToSchema)]
+pub struct SizeGuide {
+    pub title: String,
+    /// The language of the text: the request locale, else the market's default one.
+    pub locale: String,
+    /// The guide as a page of its own, in `locale`.
+    pub href: String,
+    /// The blocks of the page without its product grids.
+    pub blocks: Vec<BlockView>,
+}
+
+/// The page as a size guide, or `None` while it is hidden or has nothing to read in the request
+/// locale and the market's default one. Unlike a page asked for by its address, it never shows a
+/// third language. For a page still to be published, also the moment when that happens.
+pub(super) async fn size_guide(
+    tx: &mut TenantTx,
+    ctx: &Context,
+    page_id: Uuid,
+) -> Result<(Option<SizeGuide>, Option<DateTime<Utc>>), Error> {
+    let texts = sqlx::query!(
+        r#"SELECT p.kind, p.published_at AS "published_at!", t.locale, t.title, t.slug, t.blocks
+           FROM pages p JOIN page_translations t ON t.page_id = p.id
+           WHERE p.id = $1 AND p.status = 'published' AND p.published_at IS NOT NULL
+             AND t.locale IN ($2, $3)
+           ORDER BY (t.locale = $2) DESC"#,
+        page_id,
+        ctx.locale,
+        ctx.market.default_locale
+    )
+    .fetch_all(&mut **tx)
+    .await?;
+    for text in texts {
+        if text.published_at > ctx.now {
+            return Ok((None, Some(text.published_at)));
+        }
+        let mut blocks = parsed(&text.blocks);
+        blocks.retain(|b| !matches!(b, Block::ProductGrid { .. }));
+        let has_text = !plain_text(&blocks).is_empty();
+        let blocks = views(tx, ctx, blocks).await?;
+        if has_text || blocks.iter().any(|b| matches!(b, BlockView::Image { .. })) {
+            let path = PageKind::parse(&text.kind).path(&text.slug);
+            let guide = SizeGuide {
+                title: text.title,
+                href: locale_path(&ctx.market.default_locale, &text.locale, &path),
+                locale: text.locale,
+                blocks,
+            };
+            return Ok((Some(guide), None));
+        }
+    }
+    Ok((None, None))
+}
+
 pub(super) async fn newest_posts(
     tx: &mut TenantTx,
     ctx: &Context,
@@ -351,7 +422,7 @@ pub(super) async fn newest_posts(
         .map(|r| {
             let excerpt = if r.excerpt.is_empty() {
                 let blocks: Vec<Block> = serde_json::from_value(r.blocks).unwrap_or_default();
-                plain_excerpt(&crate::content::blocks::plain_text(&blocks), 200)
+                plain_excerpt(&plain_text(&blocks), 200)
             } else {
                 r.excerpt
             };
@@ -396,10 +467,10 @@ pub async fn blog_post(
     ctx: &Context,
     slug: &str,
 ) -> Result<Option<BlogPost>, Error> {
-    let Some(found) = find(tx, ctx, slug, &["blog_post"]).await? else {
+    let Some(found) = find(tx, ctx, slug, POSTS).await? else {
         return Ok(None);
     };
-    let blocks = views(tx, ctx, &found.blocks).await?;
+    let blocks = views(tx, ctx, parsed(&found.blocks)).await?;
     let cache = CacheHints::public(300, tags(found.id, &blocks, true));
     let kind = PageKind::parse(&found.kind);
     let path = kind.path(&found.slug);

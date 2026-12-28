@@ -13,6 +13,7 @@ const sharedState = [
   "storefront/newsletter.spec.ts",
   "admin/ai.spec.ts",
   "admin/ai-alt-texts.spec.ts",
+  "admin/ecomail.spec.ts",
 ];
 const security = [
   "checkout/platform-isolation.spec.ts",

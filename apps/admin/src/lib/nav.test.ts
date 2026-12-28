@@ -84,6 +84,7 @@ describe("the menu a role sees", () => {
         "/content/redirects",
         "/settings/search",
         "/settings/recommendations",
+        "/settings/shopping-assistants",
       ],
       analytics: ["/analytics", "/insights", "/experiments"],
     });
@@ -95,14 +96,25 @@ describe("the menu a role sees", () => {
           "/markets",
           "/settings/domains",
           "/settings/checkout-origins",
+          "/settings/customer-sign-in",
           "/content/legal",
+          "/billing",
         ],
       ],
       ["payments", ["/settings/payments", "/settings/tax"]],
       ["shipping", ["/settings/shipping", "/settings/modules"]],
       ["emails", ["/settings/emails", "/settings/email-branding", "/settings/staff-emails"]],
       ["team", ["/staff", "/audit-log", "/data/privacy"]],
-      ["integrations", ["/feeds", "/settings/ad-tracking", "/settings/webhooks"]],
+      [
+        "integrations",
+        [
+          "/feeds",
+          "/settings/ad-tracking",
+          "/settings/ecomail",
+          "/settings/heureka",
+          "/settings/webhooks",
+        ],
+      ],
       ["import", ["/imports", "/data/imports"]],
       ["assistant", ["/settings/ai"]],
     ]);
@@ -110,14 +122,30 @@ describe("the menu a role sees", () => {
 
   it("hides the topics a staff member can open nothing in", () => {
     expect(outline("settings", staff)).toEqual({
-      shop: ["/settings/brand", "/markets", "/settings/domains", "/content/legal"],
+      shop: [
+        "/settings/brand",
+        "/markets",
+        "/settings/domains",
+        "/settings/customer-sign-in",
+        "/content/legal",
+      ],
       payments: ["/settings/payments", "/settings/tax"],
       shipping: ["/settings/shipping", "/settings/modules"],
       emails: ["/settings/email-branding", "/settings/staff-emails"],
-      integrations: ["/feeds"],
+      integrations: ["/feeds", "/settings/ecomail"],
       assistant: ["/settings/ai"],
     });
     expect(outline("shop", staff).analytics).toEqual(["/analytics", "/insights"]);
+  });
+
+  it("shows Google searches only where the installation can read them", () => {
+    const access: Access = { role: "staff", superadmin: false, searchConsole: true };
+    expect(outline("shop", access).analytics).toEqual([
+      "/analytics",
+      "/insights",
+      "/insights/google",
+    ]);
+    expect(outline("shop", owner).analytics).not.toContain("/insights/google");
   });
 
   it("opens a section on the first page the role may see", () => {
@@ -137,15 +165,16 @@ describe("the menu a role sees", () => {
 
 it("keeps every page of the old menu but AI bulk edit, with its role", () => {
   const old = {
-    staff: `/ /analytics /insights /orders /customers /withdrawals /payments/exceptions /payments/bank /products
+    staff: `/ /analytics /insights /insights/google /orders /customers /withdrawals /payments/exceptions /payments/bank /products
       /categories /parameters /inventory /collections /price-lists /sales /coupons
       /marketing/campaigns /marketing/segments /marketing/subscribers /marketing/reviews
       /marketing/flows /content/pages /content/blog /content/menus /content/legal
       /content/redirects /themes /themes/look /home-page /feeds /data/archived-orders /settings/search
-      /settings/recommendations /settings/ai /settings/brand /markets /settings/shipping /settings/modules /settings/payments
-      /settings/tax /settings/domains /settings/email-branding /settings/staff-emails /platform/jobs`,
+      /settings/recommendations /settings/shopping-assistants /settings/customer-sign-in /settings/ai /settings/brand /markets /settings/shipping /settings/modules /settings/payments
+      /settings/tax /settings/domains /settings/email-branding /settings/staff-emails /settings/ecomail /platform/jobs`,
     admin: `/experiments /imports /data/imports /data/privacy /settings/emails
-      /staff /audit-log /settings/webhooks /settings/ad-tracking /settings/checkout-origins`,
+      /staff /audit-log /settings/webhooks /settings/ad-tracking /settings/heureka /settings/checkout-origins`,
+    owner: "/billing",
   };
   const pages = sections.flatMap((s) => s.pages);
   for (const [min, hrefs] of Object.entries(old))
@@ -168,7 +197,7 @@ describe("finding a page by typing", () => {
   });
 
   it("finds every page and section by its name in each language", () => {
-    const access: Access = { role: "owner", superadmin: true };
+    const access: Access = { role: "owner", superadmin: true, searchConsole: true };
     const pages = [settingsOverview, accountSecurity, ...sections.flatMap((s) => s.pages)];
     for (const names of [cs, sk, en].map((d) => flatten(d))) {
       for (const page of pages) expect(found(names[page.label], access)).toContain(page.href);

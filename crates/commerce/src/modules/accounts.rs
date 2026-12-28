@@ -11,10 +11,11 @@ use uuid::Uuid;
 
 use super::ModuleKind;
 use crate::audit;
-use crate::carriers::{Carriers, Field, Module, SENDER_LABEL, Settings};
+use crate::carriers::{CarrierKind, Carriers, Field, Module, SENDER_LABEL, Settings, balikovna};
 use crate::markets::invalid;
 use crate::payments::Payments;
 use crate::payments::{besteron, gopay, paypal, payu, tatrapay};
+use crate::shipping;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
@@ -195,6 +196,8 @@ pub async fn configure(
         store_address(tx, None).await?;
     }
     let public_key = (module.public_key)(&settings);
+    let takes_cash =
+        kind != ModuleKind::Carrier(CarrierKind::Balikovna) || balikovna::takes_cash(&settings);
     let sender_label = settings.0.remove(SENDER_LABEL.key);
     let sender_label = sender_label.unwrap_or_else(|| module.key.to_owned());
     let sealed = serde_json::to_vec(&HashMap::from([(sealed_name(kind), settings.0)]))
@@ -204,21 +207,26 @@ pub async fn configure(
         .seal(&sealed, &aad(tx.tenant_id(), kind));
     sqlx::query!(
         "INSERT INTO carrier_accounts (tenant_id, carrier, credentials, public_key, sender_label,
-             updated_by)
-         VALUES ($1, $2, $3, $4, $5, $6)
+             updated_by, takes_cash)
+         VALUES ($1, $2, $3, $4, $5, $6, $7)
          ON CONFLICT (tenant_id, carrier) DO UPDATE SET credentials = EXCLUDED.credentials,
              public_key = EXCLUDED.public_key, sender_label = EXCLUDED.sender_label,
              updated_by = EXCLUDED.updated_by, updated_at = now(),
+             takes_cash = EXCLUDED.takes_cash,
              check_result = NULL, checked_at = NULL, check_part = NULL, check_banks = '{}'",
         tx.tenant_id(),
         module.key,
         sealed,
         public_key,
         sender_label,
-        actor
+        actor,
+        takes_cash
     )
     .execute(&mut **tx)
     .await?;
+    if kind == ModuleKind::Carrier(CarrierKind::Balikovna) {
+        shipping::changed(tx).await?;
+    }
     audit::record(
         tx,
         actor,
@@ -308,6 +316,9 @@ pub async fn remove(
         &json!({ "carrier": kind.as_str() }),
     )
     .await?;
+    if matches!(kind, ModuleKind::Carrier(_)) {
+        shipping::changed(tx).await?;
+    }
     Ok(())
 }
 
@@ -498,6 +509,13 @@ pub async fn enabled(tx: &mut TenantTx) -> Result<Vec<ModuleKind>, Error> {
     Ok(keys.iter().filter_map(|key| known(key)).collect())
 }
 
+pub(crate) async fn without_cash(tx: &mut TenantTx) -> Result<Vec<ModuleKind>, Error> {
+    let keys = sqlx::query_scalar!("SELECT carrier FROM carrier_accounts WHERE NOT takes_cash")
+        .fetch_all(&mut **tx)
+        .await?;
+    Ok(keys.iter().filter_map(|key| known(key)).collect())
+}
+
 pub async fn set_enabled(
     tx: &mut TenantTx,
     actor: &str,
@@ -547,6 +565,9 @@ pub async fn set_enabled(
         &json!({ "carrier": kind.as_str() }),
     )
     .await?;
+    if matches!(kind, ModuleKind::Carrier(_)) {
+        shipping::changed(tx).await?;
+    }
     Ok(())
 }
 

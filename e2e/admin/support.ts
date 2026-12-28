@@ -364,7 +364,7 @@ export async function adminApi<T = { id: string }>(
     ] as const,
   );
   expect(answer.ok, `${method} ${path}: ${answer.status} ${answer.text}`).toBe(true);
-  return JSON.parse(answer.text);
+  return JSON.parse(answer.text || "null");
 }
 
 export async function newShop(browser: Browser, slug: string): Promise<Page> {

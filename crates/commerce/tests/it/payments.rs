@@ -310,6 +310,7 @@ async fn place(runtime: &PgPool, s: &Setup, m: M, kind: MethodKind) -> Placement
         accept_withdrawal: true,
         email_marketing: false,
         review_invites: false,
+        heureka_refused: None,
         notes: None,
     };
     let placed = checkout::place_order(
@@ -2404,6 +2405,7 @@ async fn a_card_refund_that_fails_after_the_cancellation_is_credited_once(db: Pg
     let rates = Rates {
         http: reqwest::Client::new(),
         url: "http://127.0.0.1:1/cnb".into(),
+        ecb_url: "http://127.0.0.1:1/ecb".into(),
     };
     invoicing::issue(&runtime, &rates, t, a.order_id, Utc::now())
         .await

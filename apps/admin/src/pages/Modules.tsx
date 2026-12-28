@@ -4,6 +4,7 @@ import {
   Button,
   Card,
   ConfirmDialog,
+  type IconName,
   linkClass,
   SelectField,
   TextField,
@@ -290,6 +291,7 @@ function AccountRow(props: { module: Module; editable: boolean }) {
       size={step.next ? "medium" : "small"}
       category={step.next ? "primary" : "tertiary"}
       variant={step.next && step.action !== "switchOff" && !open() ? "confirm" : "default"}
+      icon={step.next ? undefined : stepIcons[step.action]}
       loading={busy(step.action)}
       disabled={work.isPending}
       aria-label={`${stepLabel(step.action)}: ${name()}`}
@@ -324,7 +326,7 @@ function AccountRow(props: { module: Module; editable: boolean }) {
         <Alert tone="error">{errorMessage(work.error)}</Alert>
       </Show>
       <Show when={props.editable && otherSteps(props.module).length}>
-        <div class="-ml-2 flex flex-wrap gap-1">
+        <div class="-ml-3 flex flex-wrap gap-1">
           <For each={otherSteps(props.module)}>{(action) => <Step action={action} />}</For>
         </div>
       </Show>
@@ -368,6 +370,14 @@ function AccountRow(props: { module: Module; editable: boolean }) {
 
 const refusedField = (error: unknown) =>
   error instanceof ApiError && error.code === "invalid_carrier_account" ? error.field : undefined;
+
+const stepIcons: Record<Action, IconName> = {
+  change: "pencil",
+  check: "retry",
+  switchOn: "power",
+  switchOff: "power",
+  disconnect: "disconnect",
+};
 
 function State(props: { module: Module; checking: boolean }) {
   const on = () => props.module.enabled;
@@ -417,6 +427,26 @@ function State(props: { module: Module; checking: boolean }) {
   );
 }
 
+function choicesOf(module: Module, f: Field) {
+  if (f.kind === "country")
+    return [
+      { value: "", label: t("modules.chooseCountry") },
+      ...module.countries.map((c) => ({ value: c, label: countryName(c) })),
+    ];
+  if (f.kind === "cod_service")
+    return [
+      { value: "", label: t("modules.chooseCodService") },
+      ...(["41", "DU", "none"] as const).map((s) => ({
+        value: s,
+        label: t(`modules.codServices.${s}`),
+      })),
+    ];
+  return [
+    { value: "", label: t("modules.chooseParcelSize") },
+    ...PARCEL_SIZES.map((s) => ({ value: s, label: t(`modules.parcelSizes.${s}`) })),
+  ];
+}
+
 function AccountForm(props: {
   module: Module;
   pending: boolean;
@@ -434,7 +464,8 @@ function AccountForm(props: {
   const problem = (f: Field) => {
     const before = sent();
     if (!before) return undefined;
-    if (props.refused === f.key && before[f.key] === value(f)) return t("modules.refusedValue");
+    if (props.refused === f.key && before[f.key] === value(f))
+      return t(f.key === "cod_account" ? "modules.refusedAccount" : "modules.refusedValue");
     return fieldProblem(module, f, typed());
   };
   const help = (f: Field) =>
@@ -470,20 +501,7 @@ function AccountForm(props: {
             required={f.required}
             disabled={props.pending}
             value={value(f)}
-            options={
-              f.kind === "country"
-                ? [
-                    { value: "", label: t("modules.chooseCountry") },
-                    ...module.countries.map((c) => ({ value: c, label: countryName(c) })),
-                  ]
-                : [
-                    { value: "", label: t("modules.chooseParcelSize") },
-                    ...PARCEL_SIZES.map((s) => ({
-                      value: s,
-                      label: t(`modules.parcelSizes.${s}`),
-                    })),
-                  ]
-            }
+            options={choicesOf(module, f)}
             onChange={set}
             error={problem(f)}
           />

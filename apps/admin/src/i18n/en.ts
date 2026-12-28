@@ -18,6 +18,10 @@ export const en = {
     dpdLabelStays:
       "DPD cannot cancel a label, it is cancelled only here. Destroy the label with the number {{parcel}}: if it stays on a parcel, DPD carries and charges it.",
     dpdLabelDestroyed: "I destroyed the label with the number {{parcel}} and want a new one.",
+    postParcelStays:
+      "Česká pošta keeps the parcel, it is cancelled only here. Cancel it in Podání Online ({{parcel}}) and destroy a printed label.",
+    postParcelCancelled:
+      "The parcel {{parcel}} is not in Podání Online or I cancelled it there, and I want a new label.",
     parcelSize: "Parcel size",
     usualParcelSize: "The usual size of the account",
     reason: "Reason",
@@ -271,6 +275,7 @@ export const en = {
     feature_assistant_chat: "Assistant",
     feature_theme_edit: "Theme changes with AI",
     feature_theme_wish: "Simple theme wishes",
+    feature_shop_start: "A shop from a short description",
     glossary: "Glossary",
     glossaryDesc:
       "Words that translations keep as they are, such as brand names, or always translate the same way.",
@@ -382,6 +387,16 @@ export const en = {
     button: "Button",
     product_grid: "Products",
     faq: "Questions and answers",
+    table: "Table",
+    tableCaption: "Name of the table",
+    tableCaptionHint:
+      "Shown above the table, for example Sizes in cm. Screen readers announce the table by it.",
+    tableHeading: "Heading of column {{column}}",
+    tableCell: "Row {{row}}, column {{column}}",
+    tableAddRow: "Add row",
+    tableAddColumn: "Add column",
+    tableRemoveRow: "Remove row {{row}}",
+    tableRemoveColumn: "Remove column {{column}}",
     headingText: "Heading text",
     level: "Size",
     body: "Body text",
@@ -738,6 +753,7 @@ export const en = {
     trySearch: "Try it in the shop",
     waitingImport: "An import waits for you",
     viewPublishedPage: "View published page",
+    phoneView: "See it on a phone",
     viewPublishedPost: "View published article",
     noText: "(no text)",
     menuLanguage:
@@ -776,7 +792,7 @@ export const en = {
     deliveryFrom: "Delivery from (working days)",
     deliveryTo: "Delivery to (working days)",
     deliveryHint:
-      "From the order to the handover, your packing included. Customers see the dates at checkout. Weekends are skipped, public holidays are not, so add days before them. Empty fields promise nothing.",
+      "From the order to the handover, your packing included. Customers see the dates for goods in stock on the product page and at checkout. The product page and the shop texts promise a time only when every active method has one. Weekends and your closing days are skipped. Empty fields promise nothing.",
     tierHint: "Heavier parcels than the last limit cannot use this method.",
     addTier: "Add a weight",
     upTo: "Up to {{weight}}",
@@ -813,6 +829,33 @@ export const en = {
     confirmRecording: "Confirm",
     confirmRecordingFirst: "First confirm that you record these payments yourself.",
   },
+  dispatch: {
+    title: "Dispatch days",
+    lead: "When parcels leave your shop. The promised delivery time counts from here, for all markets.",
+    edit: "Edit dispatch days",
+    weekdays: "You dispatch on",
+    cutoff: "Same-day dispatch until",
+    noCutoff: "midnight",
+    cutoffHint:
+      "Czech and Slovak time. An order placed later counts from the next dispatch day. Leave empty to count the whole day.",
+    closed: "Closed",
+    neverClosed: "No closing days",
+    andMore: "and {{count}} more",
+    closedHint: "The promised delivery skips these days.",
+    from: "Closed from",
+    to: "To (optional)",
+    addDays: "Add closing days",
+    holidays: "Public holidays",
+    czech: "Czech",
+    slovak: "Slovak",
+    year: "Year",
+    addHolidays: "Add holidays",
+    closedCount: "Closing days: {{count}}",
+    removeDay: "Remove {{day}}",
+    noWeekday: "Choose at least one day on which you dispatch.",
+    badPeriod:
+      "Enter the first closing day. The last one must not be before it, and one period can last a year at most.",
+  },
   carriers: {
     packeta_pickup: "Packeta – pickup point",
     packeta_home: "Packeta – home delivery",
@@ -823,6 +866,7 @@ export const en = {
     dpd_cz_address: "DPD – home delivery",
     gls_point: "GLS – pickup point or box",
     dpd_cz_point: "DPD – pickup point or box",
+    balikovna_point: "Balíkovna – pickup point or box",
     personal_pickup: "Personal pickup",
   },
   payments: {
@@ -1359,6 +1403,24 @@ export const en = {
       refund_return: "The customer withdrew from the contract and sent the goods back.",
     },
   },
+  pohoda: {
+    title: "Documents for POHODA",
+    intro:
+      "The invoices and credit notes issued in a period, in one file that the accountant loads into POHODA.",
+    from: "Issued from",
+    to: "Issued until",
+    again: "POHODA does not take over a document it already has, so periods may overlap.",
+    settings:
+      "Before the first import, set the tolerance of the VAT calculation in POHODA's global settings, under taxes, to at least CZK 1 (EUR 0.02 in the Slovak edition). For sales with the VAT of another EU country, turn on historical rates and OSS there.",
+    currency:
+      "For a document in another currency, POHODA computes the VAT in your home currency itself. It can differ from the PDF by a few cents.",
+    download: "Download file",
+    documents: {
+      one: "{{count}} document",
+      few: "{{count}} documents",
+      other: "{{count}} documents",
+    },
+  },
   orders: {
     title: "Orders",
     search: "Search by order number, email or name",
@@ -1615,8 +1677,7 @@ export const en = {
     carrier_exception: "The carrier reports a problem",
     returned_to_sender: "Parcel came back undelivered",
     invoice_issued: "Invoice {{number}} issued",
-    invoice_delayed:
-      "ČNB exchange rate not published yet; the invoice will be issued automatically",
+    invoice_delayed: "Exchange rate not available yet; the invoice will be issued automatically",
     credit_note_issued: "Credit note {{number}} issued",
     address_changed: "Delivery address changed",
     items_changed: "Items changed",
@@ -2126,6 +2187,8 @@ export const en = {
     experiments: "A/B tests",
     collections: "Collections",
     recommendations: "Recommendations",
+    shoppingAssistants: "Shopping assistants",
+    customerSignIn: "Customer sign-in",
     exceptions: "Payment exceptions",
     bank: "Bank transactions",
     priceLists: "Price lists",
@@ -2134,6 +2197,7 @@ export const en = {
     taxProfile: "Tax",
     main: "Main navigation",
     insights: "Insights",
+    googleSearches: "Google searches",
     products: "Products",
     categories: "Categories",
     parameters: "Parameters",
@@ -2144,6 +2208,8 @@ export const en = {
     security: "Account security",
     webhooks: "Webhooks",
     adTracking: "Ad tracking",
+    ecomail: "Ecomail",
+    heureka: "Heureka questionnaires",
     checkoutOrigins: "Checkout domains",
     domains: "Domains",
     platform: "Platform",
@@ -2328,6 +2394,10 @@ export const en = {
     eraseConfirm: "This cannot be undone. Type the address again to confirm.",
     confirmEmail: "Email again",
     erased: "Erased: {{orders}} orders anonymized, {{invoices}} invoices kept.",
+    eraseByHand: "Still to delete at Ecomail by hand: {{count}}",
+    eraseByHandDesc:
+      "The shop cannot do this itself. The Ecomail settings name the account to delete the person from; confirm it there afterwards.",
+    eraseByHandOpen: "Open the Ecomail settings",
     accessDone: "The file was downloaded.",
     archiveEmptyDesc: "Orders you import from your previous shop will appear here.",
     privacyLead:
@@ -2475,6 +2545,7 @@ export const en = {
       field_brand: "Brand",
       field_description: "Description",
       field_categories: "Categories",
+      field_size_guide: "Size guide",
       field_option_name: "Option {{n}}",
       field_option_value: "Value of option {{n}}",
       field_sku: "SKU",
@@ -2504,6 +2575,8 @@ export const en = {
       error_negative_stock: "The stock would drop below zero.",
       error_below_reserved: "The stock would drop below what orders have reserved.",
       error_invalid_category: "A category has at most 10 levels of 200 characters.",
+      error_unknown_size_guide:
+        "The shop has no page with this address. If the page has no text in the shop's main language, write its language first, for example en/sizes.",
       error_too_long: "The text is too long.",
       error_invalid_text: "Line breaks are not allowed here.",
       error_missing_option_name: "The option has a value but no name.",
@@ -2514,14 +2587,26 @@ export const en = {
         "The picture could not be downloaded. The rest of the product is not affected.",
       error_too_many_images: "A product takes at most 100 pictures. This one is left out.",
       error_gift_card: "Gift cards are not imported.",
+      error_unsupported_type:
+        "Only simple products and products with variants are imported, not grouped, external, virtual or downloadable ones.",
+      error_any_value:
+        "In WooCommerce this variant is for any value of an option. Give it one value there, or add it here by hand.",
+      error_missing_parent:
+        "The product this variant belongs to is not in the file. Export all products into one file.",
+      error_too_many_options: "A product takes at most 5 options, such as size or colour.",
+      error_no_variants:
+        "None of the variants of this product is in the file. When you export, choose variations as well.",
+      error_disabled_variant: "The variant is switched off in WooCommerce.",
+      error_shared_stock:
+        "The variants of this product share one stock in WooCommerce. They arrive without stock; enter it for each variant.",
       noPriceList:
-        "Your main market has no price list yet, so the prices in the file have nowhere to go. Create a price list, tick the main market in it, and then check this file again.",
+        "The market these prices belong to has no price list yet, so they have nowhere to go. Create a price list, tick that market in it, and then check this file again.",
       goesOn:
         "The import goes on when you leave this page. With many pictures it can take several minutes.",
       shopifyHint:
         'Moving from Shopify? Upload the product file as you exported it there. New products arrive as drafts with their pictures. Not taken over: tags, Shopify\'s tax category, metafields, "continue selling when out of stock", gift cards, redirects from old addresses, other languages, texts for search engines, compare-at prices, prices of other markets and barcodes that are not an EAN. If your Shopify store has several locations, the file holds no stock.',
       shopifyTitle: "A product file from Shopify",
-      shopifyPrices:
+      foreignPrices:
         "The file names no currency. Its prices belong to the market {{market}} and count as {{currency}}.",
       untracked: {
         one: "{{count}} new variant has no stock tracking at Shopify. It will stay on sale without counting pieces.",
@@ -2529,15 +2614,55 @@ export const en = {
         other:
           "{{count}} new variants have no stock tracking at Shopify. They will stay on sale without counting pieces.",
       },
+      unknownLanguage:
+        "The columns of this WooCommerce file are in a language we do not know. In WordPress, switch the language of your profile to English, Czech or Slovak and export the products again with all columns.",
+      woocommerceHint:
+        "Moving from WooCommerce? Upload the file from Products → Export, with all columns and all product types. New products arrive as drafts with their pictures. Prices are taken as they stand in the file and count as prices with VAT. Not taken over: sale prices, tags, attributes that make no variants, texts for search engines, reviews and redirects from old addresses. A short description is used only when the product has no long one.",
+      woocommerceTitle: "A product file from WooCommerce",
+      woocommerceMarket: "Market of the prices in the file",
+      woocommerceUntracked: {
+        one: "{{count}} new variant has no stock tracking in WooCommerce. It will stay on sale without counting pieces.",
+        few: "{{count}} new variants have no stock tracking in WooCommerce. They will stay on sale without counting pieces.",
+        other:
+          "{{count}} new variants have no stock tracking in WooCommerce. They will stay on sale without counting pieces.",
+      },
     },
   },
   errors: {
+    invalid_search_console_property:
+      "Enter the property as Google shows it, for example https://www.shop.com/ or shop.com.",
+    search_console_not_covered:
+      "This property does not belong to a verified address of this shop. Enter the property of your shop's own domain or of its address on our platform.",
+    search_console_no_access:
+      "Google does not let us read this property. Check that you added our address to its users, and that the property is written exactly as Google shows it. A new user can take a few minutes to work.",
+    search_console_property_taken: "Another shop on this platform already reads this property.",
+    search_console_changed:
+      "Somebody ended or changed this connection meanwhile. Load the page again.",
+    search_console_busy: "Google asked us to wait. Try again in 15 minutes.",
+    search_console_unreachable: "Google did not answer. Try again in a while.",
+    search_console_platform_key:
+      "Google refuses the access of this platform. The operator of the platform has to fix it.",
+    search_page_mismatch: "The address of this page has changed. Reload the page.",
+    store_limit_reached: "You have already created a shop with this account.",
+    subscription_exists:
+      "This shop already has a subscription. Change it with the Manage subscription button.",
+    no_billing_account: "Choose a plan first.",
+    billing_not_configured: "Subscriptions are not set up on this platform yet.",
+    unknown_plan: "This plan is no longer offered.",
+    reserved_slug: "This address is reserved. Choose another one.",
+    rate_limited: "Too many requests. Wait a while and try again.",
     view_name_taken: "You already have a view with this name.",
     too_many_views: "You already have 20 saved views. Delete one first.",
     too_many_orders:
       "That is more than 50,000 orders. Filter them, for example by order date, and export them in parts.",
     too_many_subscribers:
       "That is more than 100,000 subscribers. Filter the list and export it in parts.",
+    invalid_period: "The period ends before it starts.",
+    no_invoices_in_period: "No document was issued in this period.",
+    too_many_invoices: "That is more than 5,000 documents. Choose a shorter period.",
+    pohoda_several_companies:
+      "Different companies issued documents in this period. Choose a period in which the shop had one company ID.",
+    pohoda_other_country: "POHODA is only for Czech and Slovak companies.",
     too_many_rows: "That is more than 50,000 rows. Filter the list and export it in parts.",
     export_busy: "An export is already being prepared.",
     erasure_blocked: "Some orders are still in progress.",
@@ -2581,6 +2706,9 @@ export const en = {
     ai_invalid_output: "The AI returned an unusable answer. Try again.",
     proposal_stale: "The text changed after the proposal was made. Generate a new proposal.",
     proposal_not_ready: "The proposal is no longer open.",
+    invalid_shop_start:
+      "Check the description (10 to 1500 characters) and the product names. Each can be there only once.",
+    shop_has_content: "The shop already has content of its own here.",
     plan_not_ready: "The plan was already applied or is not ready.",
     translation_missing: "There is no text in the chosen language yet.",
     nothing_to_translate: "There is nothing to translate in the chosen language.",
@@ -2627,6 +2755,18 @@ export const en = {
       "It is cancelled here, but the label may be paid at InPost. Before you create a new one, look at InPost for the parcel with the ID {{parcel}}.",
     cancelled_label_still_valid:
       "It is cancelled here, but DPD cannot cancel a label. Before you create a new one, destroy the label with the number {{parcel}}: if it stays on a parcel, DPD carries and charges it.",
+    cancelled_label_at_post:
+      "It is cancelled here, but Česká pošta may still have the parcel. Before you create a new label, find the parcel {{parcel}} in Podání Online and cancel it. Destroy a printed label.",
+    parcel_maybe_sent:
+      "We do not know whether Česká pošta got the parcel, it did not answer. We do not send it again, so that there are not two. Look in Podání Online for a parcel with the note {{parcel}}. If it is there, cancel it. Then cancel the label here and create a new one.",
+    post_recipient_refused:
+      "Česká pošta does not take the details of the recipient. Check the name, company, phone and email in the order and create the label again.",
+    post_sender_refused:
+      "Česká pošta does not take something from your account: the technological number, the postcode of the posting post office or the number of the posting place. Correct the Balíkovna account in the settings of carriers and create the label again.",
+    cod_not_in_contract:
+      "Your contract with Česká pošta has no cash on delivery. Agree on it with Česká pošta, or agree on another payment with the customer.",
+    parcel_too_valuable:
+      "Balíkovna takes only parcels worth up to {{limit}}. Send it with another carrier.",
     dpd_name_refused:
       "DPD does not take the name of the recipient. It has to fit on two lines of 31 characters. Shorten it in the order and create the label again.",
     dpd_street_refused:
@@ -2658,6 +2798,16 @@ export const en = {
     carrier_rejected: "The carrier rejected the shipment. Check its address and weight.",
     carrier_unavailable: "The carrier is unavailable. Try again later.",
     carrier_not_checked: "Check the connection to the carrier first.",
+    ecomail_not_connected: "Enter the Ecomail API key first.",
+    ecomail_connected: "The shop is already connected. End this connection first.",
+    ecomail_ending: "The connection is ending. Wait until it has ended, or end it now.",
+    ecomail_list_chosen: "A connection keeps its list. End it and start a new one.",
+    ecomail_list_not_chosen: "Choose a contact list first.",
+    ecomail_changed: "Somebody changed the connection meanwhile. Nothing was saved, try again.",
+    invalid_ecomail_key: "The key has 8 to 200 characters without spaces.",
+    ecomail_key_refused: "Ecomail does not accept this key. Copy it again from Ecomail.",
+    unknown_ecomail_list:
+      "The list is not at Ecomail any more. Check the connection and choose another one.",
     carrier_account_changed: "Somebody changed this account meanwhile. Open it again.",
     payu_open_payments:
       "A payment or refund through this PayU account may still be on its way. You can change or remove the account or currency when PayU has the result, {{until}} at the latest.",
@@ -3011,6 +3161,85 @@ export const en = {
     bestSellers: "Best sellers",
     ordersIn: "Orders in {{currency}}",
     pieces: "{{count}} sold",
+  },
+  shopStart: {
+    title: "A shop from a short description",
+    lead: "Write what you sell and to whom. AI proposes a look, a home page and the first products.",
+    offer:
+      "Write a few sentences about what you sell. We propose a look, a home page and the first products, and you approve what you like.",
+    open: "Describe the shop",
+    description: "What do you sell, and to whom?",
+    descriptionHint:
+      "A few sentences are enough. Say what makes your goods different and which mood suits them.",
+    descriptionMissing: "Write at least one sentence about what you sell.",
+    products: "First products",
+    productsHint: "Optional. Give the names of up to three things you really sell.",
+    product: "Product {{number}}",
+    nothingMadeUp:
+      "AI is told not to make up prices, stock, delivery times, reviews or certificates, but it can be wrong. You check the texts before you use them.",
+    ask: "Prepare a proposal",
+    backToProposal: "Back to the proposal",
+    writing: "We are preparing the proposal. You can leave this page, it will wait for you here.",
+    ready: "The proposal is ready.",
+    failed: "The proposal could not be prepared",
+    onlyApproved: "Only what you approve goes into your shop",
+    approveParts: "Approve it part by part, in any order. You can change or undo everything later.",
+    writtenByAi:
+      "AI wrote the texts. You answer for what your shop tells customers, so read and check them before you approve.",
+    numbersRemoved: "We left out sentences with a number you did not write.",
+    changeRequest: "Change the request",
+    notApproved: "This part could not be used",
+    toCheck: "Check these sentences with extra care. Customers will rely on them:",
+    toCheckAbove: "Check the sentences marked above with extra care.",
+    homeChecked: "I have checked the home page texts in every language and they are true",
+    productChecked: "I have checked the texts of {{name}} and they are true",
+    textsUnchecked: "Check the texts first, then tick the box to confirm it.",
+    theme: "Look: {{name}}",
+    themeOwnLook: "With the colours and fonts that belong to this theme.",
+    look: "Proposed colours and fonts",
+    withLook: "Use the proposed colours and fonts too",
+    buildTakes:
+      "We build and check the look first. It usually takes one to three minutes, and you can approve other parts meanwhile. Then you see it and publish it.",
+    prepareTheme: "Prepare the look",
+    publishLook: "Use the look",
+    building:
+      "We are building and checking the look. It usually takes one to three minutes. You can approve other parts or leave this page meanwhile.",
+    buildFailed: "The look did not pass the checks. Your shop looks the same as before.",
+    themeReady: "The look is ready. Customers see it once you publish it.",
+    publishTheme: "Publish the look",
+    hidePreview: "Hide the preview",
+    themeLive: "The look is in your shop",
+    themeReplaced: "Your shop has a newer look now",
+    editLook: "Change colours and fonts",
+    home: "Home page",
+    language: "Language of the texts",
+    homeHint:
+      "Categories and products appear on the page by themselves once your shop has them. You add pictures when you edit the page.",
+    publishHome: "Publish the home page",
+    homeLive: "The home page is published",
+    editHome: "Edit the page",
+    draftOf: "Product: {{name}}",
+    noText: "The text for this product could not be prepared. The draft will only have its name.",
+    createDraft: "Create a draft",
+    createDraftOf: "Create a draft: {{name}}",
+    draftMade: "The draft is ready, customers do not see it",
+    finishDraft: "Add the price, a photo and the stock",
+    replaceHomeTitle: "Replace your home page?",
+    replaceHome:
+      "Your shop already has a home page of its own or a draft of one. The published page stays in the version history and you can bring it back, the draft is deleted.",
+    replaceHomeConfirm: "Replace the page",
+    replaceLookTitle: "Replace your colours and fonts?",
+    replaceLook:
+      "Your shop already has colours or fonts of its own. The proposed ones replace them. You can bring the earlier look back from the history.",
+    replaceLookConfirm: "Replace",
+    byHand: {
+      off: "AI is not available in this shop now",
+      usedUp: "This shop has used up its monthly AI allowance",
+      lead: "You can prepare the shop without it, you only write the texts yourself:",
+      theme: "Choose a theme and colours",
+      home: "Edit the home page",
+      product: "Add the first product",
+    },
   },
   firstSteps: {
     greet: "Let's get your shop ready",
@@ -3421,6 +3650,7 @@ export const en = {
     changed_variants: "variants",
     changed_status: "status",
     changed_categories: "categories",
+    changed_guide: "size guide",
     changed_brand: "brand",
     changed_parameters: "parameters",
     changed_pricing: "unit price and tax",
@@ -3501,6 +3731,23 @@ export const en = {
     m: "m",
     m2: "m²",
     pcs: "pcs",
+  },
+  sizeGuide: {
+    label: "Size guide",
+    byCategory: "By category",
+    noneHere: "None",
+    categoryHint:
+      "Holds for the products of this category and its subcategories. A product's own guide comes first.",
+    bulkHint: "Products follow the guide of their category again.",
+    shown: "Shoppers find a link to it beside the choice of size.",
+    where:
+      "It is shown where it has a text in the shopper's language or in the main language of the market. Languages of the page: {{languages}}.",
+    hidden: "The page is hidden, so shoppers see no link.",
+    fromCategory: "Shoppers see “{{guide}}” from the category “{{category}}”.",
+    fromHidden: "“{{guide}}” from the category “{{category}}” is hidden, so shoppers see no link.",
+    none: "No category of the product has a guide, so shoppers see no link.",
+    open: "Open the guide",
+    write: "Write a new guide",
   },
   categories: {
     title: "Categories",
@@ -3819,6 +4066,12 @@ export const en = {
         synonyms_updated: "Changed the search synonyms",
         rebuild_requested: "Asked to build the product search again",
       },
+      assistant_access: {
+        updated: "Changed the access of shopping assistants",
+      },
+      google_sign_in: {
+        updated: "Changed customers' sign-in with Google",
+      },
       recommendations: {
         settings_updated: "Changed the product recommendations",
       },
@@ -3875,6 +4128,9 @@ export const en = {
         counter_recording_confirmed:
           "Confirmed that the shop itself records counter payments for shipping method",
       },
+      dispatch_calendar: {
+        updated: "Changed the dispatch days",
+      },
       carrier_account: {
         updated: "Changed the connection to carrier",
         removed: "Removed the connection to carrier",
@@ -3894,8 +4150,20 @@ export const en = {
         add: "Blocked email address",
         remove: "Unblocked email address",
       },
+      heureka_account: {
+        updated: "Changed review questionnaires for",
+      },
+      search_console: {
+        connected: "Connected Google Search Console",
+        disconnected: "Disconnected Google Search Console",
+      },
       ad_platform: {
         updated: "Changed ad tracking for",
+      },
+      ecomail: {
+        updated: "Changed the connection to Ecomail",
+        removed: "Ended the connection to Ecomail",
+        done_by_hand: "Confirmed a removal by hand at Ecomail",
       },
       webhook: {
         created: "Created webhook",
@@ -3951,6 +4219,7 @@ export const en = {
         restored: "Put back earlier colours, fonts and corners",
       },
       payment_exception: { exported: "Downloaded a table of payment exceptions" },
+      invoice: { exported: "Downloaded documents for POHODA" },
       archived_order: { exported: "Downloaded a table of archived orders" },
       email: { exported: "Downloaded a table of emails" },
       activity: { exported: "Downloaded the activity log" },
@@ -4462,6 +4731,152 @@ export const en = {
     staysLater:
       "Confirming does not move the checkout. It stays at {{host}} until the platform operator switches the new address on and the shop owner moves the checkout.",
   },
+  ecomail: {
+    title: "Ecomail",
+    lead: "Keep the people who take your newsletter in step with one contact list at Ecomail.",
+    adminOnly: "Only an owner or administrator can change this connection.",
+    connection: "Connection",
+    notConnected: "Not connected",
+    on: "On",
+    off: "Off",
+    failing: "Not working",
+    ending: "Ending",
+    key: "API key",
+    keyEnds: "ends in {{hint}}",
+    list: "List",
+    noList: "Not chosen",
+    apiKey: "Ecomail API key",
+    apiKeyHint:
+      "In Ecomail: Manage your account, For developers. Stored encrypted and never shown again.",
+    saveKey: "Save and check",
+    check_passed: "Ecomail accepts the key.",
+    check_refused:
+      "Ecomail does not accept the key. End the connection and start a new one with a valid key.",
+    check_unreachable:
+      "Ecomail does not answer. The key can be fine; check it again in a few minutes.",
+    chooseList: "Contact list",
+    chooseListHint:
+      "The connection keeps this list. For another one, end it and start a new connection.",
+    saveList: "Save the list",
+    listSaved: "List saved",
+    switchOnHint:
+      "Nothing is exchanged yet. After you switch it on, everybody with a confirmed subscription is sent to the list.",
+    switchOn: "Switch on",
+    switchOff: "Switch off",
+    checkConnection: "Check the connection",
+    switchOffTitle: "Switch the exchange with Ecomail off?",
+    switchOffDesc:
+      "Nobody's subscription changes, here or at Ecomail. Until you switch it on again, people who unsubscribe in one place stay subscribed in the other.",
+    end: "End the connection",
+    endTitle: "End the connection to Ecomail?",
+    endDesc:
+      "Nobody new is sent from now on. One last exchange reads who left at Ecomail, unsubscribes there who left here, and deletes the people you erased. Then the key is deleted and people who unsubscribe in one place stay subscribed in the other. What cannot be done stays on this page for you to do by hand.",
+    endingTitle: "The connection is ending",
+    endingDesc:
+      "The last exchange with Ecomail runs, usually within a few minutes. If Ecomail does not answer, the connection ends at about {{at}} and what is left waits here for you. After that you can start a new connection.",
+    endNow: "End it now",
+    endNowTitle: "End the connection without the last exchange?",
+    endNowDesc:
+      "The key is deleted at once. What the last exchange would have done stays on this page for you to do by hand at Ecomail. People who left at Ecomail since the last exchange stay subscribed here.",
+    byHand: "Do at Ecomail by hand: {{count}}",
+    byHandDesc:
+      "The shop cannot do this any more, or Ecomail refused it. Do it in the account the entry names, then confirm it here.",
+    byHandHelp: "How to unsubscribe or delete a contact at Ecomail (in Czech)",
+    byHand_delete: "Delete {{email}} from the account",
+    byHand_unsubscribe: "Unsubscribe {{email}} from the list",
+    byHandWhere: "List {{list}}, connected {{from}} – {{to}}, key ends in {{hint}}",
+    byHandNow: "now",
+    byHandDone: "Done",
+    byHandDoneFor: "Done at Ecomail: {{email}}",
+    exchange: "Exchange",
+    never: "Not yet",
+    workedAt: "Last worked",
+    sent: "Subscribers sent to the list",
+    waiting: "Changes waiting to be sent",
+    erasuresWaiting: "Erased people waiting to be deleted at Ecomail",
+    problemAt: "Last tried {{at}}.",
+    problem_key_refused: "Ecomail does not accept the key",
+    advice_key_refused:
+      "End the connection and start a new one with a valid key. What waits then stays on this page for you to do by hand.",
+    problem_list_gone: "The list is not at Ecomail any more",
+    advice_list_gone: "End the connection and start a new one with another list.",
+    problem_unreachable: "Ecomail does not answer",
+    advice_unreachable: "We try again every minute. Nothing gets lost.",
+    problem_asked_to_wait: "Ecomail asked us to slow down",
+    advice_asked_to_wait: "We continue by ourselves. Nothing gets lost.",
+    refused: "Addresses Ecomail refused: {{count}}",
+    refusedAdvice:
+      "Check them, and whether your Ecomail plan has room for more contacts. We try them again once a day.",
+    ruleConfirmed:
+      "Only people who confirmed their subscription are sent, with their language in the custom field LANGUAGE. An order alone sends nobody.",
+    ruleLeaving:
+      "Whoever unsubscribes here is unsubscribed at Ecomail. Whoever unsubscribes at Ecomail, cannot be delivered to or reports spam gets no more newsletters from here either.",
+    ruleNoConsent: "Somebody added only at Ecomail does not become a subscriber here.",
+    ruleErase: "A person you erase here is deleted from all your lists at Ecomail.",
+    webhook: "Webhook address",
+    webhookDesc:
+      "Paste it at Ecomail into the settings of the list, at the bottom. Unsubscriptions then arrive within a minute, otherwise within an hour. Keep the address to yourself.",
+    copyAddress: "Copy address",
+    copied: "Address copied",
+  },
+  heureka: {
+    title: "Heureka questionnaires",
+    lead: "Heureka asks your customers how satisfied they were. We hand it the orders for you.",
+    beforeTitle: "Before you switch it on",
+    beforeContract:
+      "First activate the service in your shop's administration at Heureka. You find the key there too, one for Heureka.cz and another for Heureka.sk.",
+    beforeFeed: "Heureka asks about the products only when it reads our product feed.",
+    beforeUntried:
+      "We built the connection from Heureka's documentation and have not tried it with a real key yet. After the first order, check at Heureka that it arrived.",
+    beforeReviews:
+      "The shop itself no longer asks for a review of an order Heureka got, so a customer never gets two requests.",
+    beforeObjections:
+      "Heureka keeps a list of people who refused the questionnaires and sends them none. When a customer refuses the questionnaires or your commercial messages in another way than the link in a questionnaire, such as by email or by unsubscribing from the newsletter, its terms (8.4.3 and 8.8.17) require you to tell Heureka too without undue delay. The same goes when they change their mind and want the questionnaires again. We do not do this for you.",
+    key: "Secret key",
+    keyHelp:
+      "32 characters from the administration of {{site}}. We store it encrypted and never show it again.",
+    keyStored: "A key is stored. Fill this in only to change it.",
+    keyInvalid: "The key has 32 letters and digits. Copy all of it from Heureka.",
+    keyMissing: "Enter the key first.",
+    market: "Market whose orders are sent",
+    marketTaken: "The other Heureka already gets the orders of this market. Choose another one.",
+    enable: "Send new orders",
+    enableHelp:
+      "The checkout tells the customer that a questionnaire will come and lets them refuse it.",
+    on: "On",
+    off: "Off",
+    saved: "{{site}}: saved",
+    privacy: "Paragraph for your privacy page",
+    privacyHelp:
+      "Heureka requires you to tell customers about the questionnaires. Paste this text into your privacy page and have a lawyer check it.",
+    language: "Language of the paragraph",
+    copy: "Copy",
+    copied: "The paragraph is copied",
+    orderTitle: "Heureka questionnaire",
+    openSettings: "Open the Heureka settings",
+    status_waiting: "Waiting to be sent",
+    status_sending: "Being sent",
+    status_sent: "Sent",
+    status_refused: "Customer refused",
+    status_objected: "Not sent",
+    status_switched_off: "Not sent",
+    status_wrong_key: "Sending failed",
+    status_rejected: "Sending failed",
+    status_unclear: "Not certain",
+    why_waiting: "We will hand the order to {{site}} in a moment.",
+    why_sending: "We are handing the order to {{site}}.",
+    why_sent: "{{site}} took the order over.",
+    why_refused:
+      "The customer refused the questionnaire in the checkout. We sent nothing to {{site}}.",
+    why_objected:
+      "The customer refused our marketing or review requests earlier, or their address is blocked. We sent nothing to {{site}}.",
+    why_switched_off: "The service was switched off before the order was sent.",
+    why_wrong_key:
+      "{{site}} does not know the stored key. Enter it again. We will not send this order any more.",
+    why_rejected: "{{site}} did not take the order. We do not send it again.",
+    why_unclear:
+      "{{site}} did not answer, so it may have the order. We do not send it again, so that the customer does not get two questionnaires. Check it in Heureka's administration.",
+  },
   adTracking: {
     title: "Ad tracking",
     lead: "Tell ad platforms about visits and purchases of people who agreed to advertising.",
@@ -4638,6 +5053,38 @@ export const en = {
     },
     notOnHome: "not on the home page now",
     leftOut: "{{count}} left out: {{reason}}",
+  },
+  customerSignIn: {
+    description:
+      "The email link and a password always work. Here you decide whether to offer customers their Google account too.",
+    google: "Offer sign-in with Google",
+    googleHint:
+      "The first time, the customer also confirms their address by email. If you switch this off, connected accounts stay saved and customers sign in with the email link.",
+    adminOnly: "Only the owner or an administrator can change this.",
+    notSetUp:
+      "Sign-in with Google is not set up on the platform yet, so customers are not offered it.",
+  },
+  shoppingAssistants: {
+    description:
+      "A customer can let their own AI assistant shop with them. It searches your products, reads prices, stock and your terms, and fills a cart. The customer always finishes the order and pays in your checkout.",
+    allow: "Let shopping assistants into the shop",
+    allowHint: "When this is off, the address stops working. The shop itself stays as it is.",
+    adminOnly: "Only the owner or an administrator can change this.",
+    address: "Address for the assistant",
+    addressHint:
+      "Anyone may use it. It shows only what your shop shows to every visitor, never orders or customers.",
+    notPublished: "The address starts working once you publish a theme.",
+    copy: "Copy the address",
+    copied: "Address copied",
+    copyFailed: "The address could not be copied. Select it and copy it by hand.",
+    try: "How to try it",
+    tryCopy: "Copy the address.",
+    tryConnect:
+      "In your AI assistant's settings, add your own connector (it may be called an MCP server) and paste the address. No sign-in is needed.",
+    tryAsk:
+      "Ask it to find something in your shop and prepare a cart. It gives you a link that opens the cart in your checkout. The link works once, for an hour.",
+    tryNote:
+      "Not every assistant can add its own connectors, and some offer it only in a paid plan.",
   },
   recommendations: {
     title: "Recommendations",
@@ -4973,6 +5420,7 @@ export const en = {
     reason: "Reason",
     reason_bounce: "Cannot be delivered",
     reason_complaint: "Reported as spam",
+    reason_ecomail_bounce: "Not deliverable from Ecomail, blocks newsletters only",
     reason_manual: "Blocked by hand",
     note: "Note",
     noSuppressions: "No blocked addresses",
@@ -5162,6 +5610,7 @@ export const en = {
     reason_watch_unsubscribed: "Alert cancelled",
     reason_source_missing: "The cart, order or request no longer exists",
     reason_review_invites: "Asked for a review",
+    reason_heureka_asks: "The order goes to Heureka",
     clockTitle: "Test clock",
     clockDesc:
       "Development only, never available in production: moves this shop's flow time forward and immediately runs everything that becomes due.",
@@ -5224,6 +5673,90 @@ export const en = {
       other: "Tried {{count}} times, it will be tried again",
     },
     stillGoes: "It is still sent, although an earlier one was not delivered.",
+  },
+  searchConsole: {
+    title: "Google searches",
+    description:
+      "Pages that Google shows often, but just below the first results. A better title and description can lift them.",
+    connectTitle: "Connect Google Search Console",
+    connectHint:
+      "It takes about five minutes. Google shows your pages for searches; here you see which of them nearly made it.",
+    step1:
+      "Open Google Search Console and choose the property of your shop. If you have none yet, add it and verify it there first.",
+    step2: "Go to Settings, then Users and permissions, and choose Add user.",
+    step3: "Add this address with the permission Restricted:",
+    step4: "Enter the property below and check the connection.",
+    openGoogle: "Open Google Search Console",
+    newWindow: "opens in a new window",
+    copy: "Copy the address",
+    copied: "Address copied",
+    property: "Property",
+    propertyHelp:
+      "Exactly as Google shows it, for example {{example}}. For a property of the type Domain enter only the domain, for example {{domain}}.",
+    connect: "Check and connect",
+    promise:
+      "We can only read, never change anything at Google. Searches stay in your shop, nobody else sees them, and they are deleted after 90 days or when you disconnect.",
+    askAdmin: "Google Search Console is not connected",
+    askAdminHint: "The owner or an administrator of the shop can connect it on this page.",
+    working: "Working",
+    waiting: "Reading for the first time",
+    broken: "Not working",
+    delayed: "Delayed",
+    lastRead: "Last read",
+    never: "Not yet",
+    through: "Numbers up to",
+    nextRead: "Next read",
+    checkAgain: "Check again",
+    checked: "The connection works. The numbers are being read.",
+    disconnect: "Disconnect",
+    disconnectTitle: "Disconnect Google Search Console?",
+    disconnectHint:
+      "All searches and numbers read so far will be deleted here. Nothing changes at Google; you can remove our address from the users there yourself.",
+    disconnected: "Google Search Console is disconnected and its numbers are deleted",
+    problem: {
+      not_covered:
+        "The connected property no longer matches a verified address of this shop, so we read nothing from it. Verify the domain again, or disconnect and connect another property.",
+      no_access:
+        "Google does not let us read this property. Add {{account}} to its users with the permission Restricted, then check again.",
+      busy: "Google asked us to wait. We will try again by ourselves.",
+      unreachable: "Google did not answer. We will try again by ourselves.",
+      platform_key:
+        "Google refuses the access of this platform. You do not have to do anything; the operator of the platform has to fix it.",
+    },
+    reading: "The first numbers are being read. This page refreshes by itself.",
+    early: "Nothing can be seen yet",
+    earlyHint: {
+      one: "So far there is {{count}} finished day. We need at least 7, and 200 views in Google from searches that were shown at least 10 times each. Come back later.",
+      few: "So far there are {{count}} finished days. We need at least 7, and 200 views in Google from searches that were shown at least 10 times each. Come back later.",
+      other:
+        "So far there are {{count}} finished days. We need at least 7, and 200 views in Google from searches that were shown at least 10 times each. Come back later.",
+    },
+    none: "No page stands just below the first results",
+    noneHint: "Nothing between positions 8 and 20 was shown at least 50 times in this period.",
+    pages: {
+      one: "{{count}} page just below the first results",
+      few: "{{count}} pages just below the first results",
+      other: "{{count}} pages just below the first results",
+    },
+    period: "{{from}} to {{to}}, average positions 8 to 20",
+    kind_product: "Product",
+    kind_category: "Category",
+    kind_page: "Page",
+    searches: "Searches of {{name}}",
+    search: "Search",
+    shown: "Shown",
+    clicks: "Clicks",
+    position: "Average position",
+    justBelow: "just below",
+    rareNote:
+      "Searches shown fewer than 10 times, and those with an email address or a phone number, are left out.",
+    noRecord:
+      "No product, category or page of your shop has this address, so there is no text to improve.",
+    propose: "Suggest a title and description",
+    proposeFor: "Suggest a title and description: {{name}}",
+    proposal: "Suggestion for {{name}}",
+    notOnPage:
+      "“{{word}}” is in the searches but not in the text of the page. Approve it only if it is true.",
   },
   insights: {
     title: "Insights",
@@ -5989,6 +6522,8 @@ export const en = {
     noPayment: "The shop offers no payment method for this order.",
     codDpdBox:
       "At a DPD box the customer pays online: DPD sends them a link and the box opens after they pay.",
+    codBalikovnaBox:
+      "At a Balíkovna box the customer pays online beforehand: Česká pošta sends them a link by email or SMS.",
     codInpostPoint:
       "With InPost the customer pays online: by a link or in its app, the locker opens after they pay.",
     codLater: "Cash on delivery appears with a shipping method that allows it.",
@@ -6084,6 +6619,8 @@ export const en = {
       shipping_unavailable: "The shipping method of this order cannot carry the new items.",
       currency_changed:
         "The shop now sells in another currency, so nothing can be added to this order.",
+      vat_country_changed:
+        "The shop now charges the VAT of another country than this order has. Sell the added item in a new order.",
       charge_not_supported: "The order was rounded for cash, so its items cannot be changed.",
       too_many_lines: "Too many different items were added.",
       iban_required: "Enter the account the money goes back to.",
@@ -6210,6 +6747,8 @@ export const en = {
     between: "Number of characters allowed: {{min}} to {{max}}. Now there are {{count}}.",
     refusedValue:
       "This value contains characters that do not belong there. Copy it again from the place described here.",
+    refusedAccount:
+      "This is not a valid Czech account number. Enter it like 19-2000145399/0800. The service Dobírka – účet needs it.",
     methodOff: "{{carrier}} is switched off, so customers are not offered this method.",
     methodCurrency:
       "{{carrier}} takes orders in {{currency}} only, so customers in this market are not offered this method.",
@@ -6389,6 +6928,12 @@ export const en = {
     pay_disconnectTitle: "Disconnect {{carrier}}?",
     pay_disconnectDesc:
       "This deletes the saved account with its keys and also switches {{carrier}} off. To use it again, you have to enter the keys again.",
+    chooseCodService: "Choose the service from your contract",
+    codServices: {
+      "41": "Bezdokladová dobírka (41)",
+      DU: "Dobírka – účet (DU)",
+      none: "My contract has no cash on delivery",
+    },
     chooseParcelSize: "Choose a size",
     parcelSizes: {
       A: "A – up to 8 × 38 × 64 cm",
@@ -6418,6 +6963,74 @@ export const en = {
     dpd_cz_address_id_label: "ID of the pickup address (it4em)",
     dpd_cz_address_id_help:
       "The number of the address where DPD collects your parcels. You get it from DPD support. DPD uses this address as the sender.",
+    balikovna_name: "Balíkovna",
+    balikovna_about:
+      "Delivery to a Balíkovna pickup point, post office or box in Czechia. You need a contract with Česká pošta for Balíkovna and access to its B2B interface. We have not tried it with a real account of Česká pošta yet. A parcel can weigh at most 15\u00a0kg and be worth at most CZK\u00a050,000. Cash on delivery goes up to CZK\u00a050,000, only in Czech crowns, and has to be in your contract. We cannot cancel a parcel from here, you cancel it in Podání Online.",
+    balikovna_api_token_label: "Api-Token",
+    balikovna_api_token_help:
+      "You generate it in the user application of Česká pošta (Pošta Online), in the part for the B2B interface.",
+    balikovna_secret_key_label: "Secret key (secretKey)",
+    balikovna_secret_key_help: "It is made together with the Api-Token. Copy it right away.",
+    balikovna_contract_id_label: "Contract ID (ID CČK složky)",
+    balikovna_contract_id_help:
+      "A number from your contract with Česká pošta, at most 12 digits. Your sales contact at Česká pošta tells you.",
+    balikovna_customer_id_label: "Technological number (technologické číslo)",
+    balikovna_customer_id_help:
+      "It is in your contract with Česká pošta, for example U219. The connection check does not prove it, a mistake shows with the first label.",
+    balikovna_post_code_label: "Postcode of the posting post office",
+    balikovna_post_code_help:
+      "The post office where you hand over parcels under your contract. The connection check does not prove it, a mistake shows with the first label.",
+    balikovna_location_number_label: "Number of the posting place (podací místo)",
+    balikovna_location_number_help:
+      "You find it in the settings of posting places in Podání Online, often it is 1. Česká pošta takes the address of the sender from it.",
+    balikovna_cod_service_label: "Cash on delivery in your contract",
+    balikovna_cod_service_help:
+      "Your contract (Dohoda) with Česká pošta names it among the additional services. For Bezdokladová dobírka you also signed an Evidenční list with Česká pošta. If you choose that you have none, we do not offer customers cash on delivery with Balíkovna.",
+    balikovna_cod_account_label: "Account for the cash collected",
+    balikovna_cod_account_help:
+      "Only for Dobírka – účet: the Czech account Česká pošta sends the collected money to, for example 19-2000145399/0800. With Bezdokladová dobírka the account in the Evidenční list applies, leave this empty.",
+  },
+  signup: {
+    title: "Create your shop",
+    lead: "Enter your email. We will send you a link to sign in and set up your shop.",
+    submit: "Email me a sign-in link",
+    sentTitle: "Check your email",
+    sentDesc:
+      "We sent a sign-in link to {{email}}. It is valid for 15 minutes. Open it to create your shop.",
+    haveAccount: "Already have an account? Sign in",
+    link: "New here? Create a shop",
+    storeTitle: "Create your shop",
+    storeLead: "Name your shop and choose its address. You can connect your own domain later.",
+    storeName: "Shop name",
+    storeSlug: "Shop address",
+    storeSlugHint: "Lowercase letters, digits and hyphens, for example my-shop.",
+    createStore: "Create shop",
+  },
+  billing: {
+    title: "Subscription",
+    lead: "What your shop pays for this platform. Stripe handles payments, invoices and cancellation.",
+    current: "Current state",
+    plan: "Plan",
+    status: "Status",
+    noSubscription: "No subscription",
+    renewsOn: "Renews on",
+    endsOn: "Ends on",
+    plans: "Plans",
+    choose: "Choose plan",
+    manage: "Manage subscription",
+    checkoutDone: "Thank you. Your subscription will appear here once Stripe confirms it.",
+    notConfiguredTitle: "Subscriptions are not set up",
+    notConfiguredDesc: "The platform offers no plans yet. Your shop keeps working as it is.",
+    statuses: {
+      trialing: "Trial",
+      active: "Active",
+      past_due: "Payment overdue",
+      unpaid: "Unpaid",
+      paused: "Paused",
+      incomplete: "Awaiting payment",
+      incomplete_expired: "Expired",
+      canceled: "Canceled",
+    },
   },
 };
 

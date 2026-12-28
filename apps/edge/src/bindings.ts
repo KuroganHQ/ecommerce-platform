@@ -26,6 +26,7 @@ export interface RequestContext {
   tags: Set<string>;
   anyPrivate: boolean;
   minMaxAge: number | null;
+  validUntilMs: number | null;
   /** Binding calls made by this render (fan-out budget, see MAX_SUBREQUESTS). */
   subrequests: number;
 }
@@ -45,6 +46,7 @@ export class ContextRegistry {
       tags: new Set(),
       anyPrivate: false,
       minMaxAge: null,
+      validUntilMs: null,
       subrequests: 0,
       ...extra,
     });
@@ -83,6 +85,7 @@ const CREDENTIAL_HEADERS = [
   "x-link-grant",
   "x-session",
   "x-customer-session",
+  "x-google-browser",
   "x-consent-subject",
   "x-client-ip",
   "x-experiment",
@@ -129,6 +132,7 @@ export const CHECKOUT_OPERATIONS: Operation[] = [
   { method: "GET", path: /^\/cart$/ },
   // WP9: the signed-in customer (session from the context) and their consent.
   { method: "GET", path: /^\/customer\/me$/ },
+  { method: "GET", path: /^\/customer\/google$/ },
   { method: "GET", path: /^\/customer\/addresses$/ },
   { method: "GET", path: /^\/consent$/ },
   { method: "GET", path: /^\/customer\/consent$/ },
@@ -145,9 +149,10 @@ export const CHECKOUT_OPERATIONS: Operation[] = [
   { method: "GET", path: /^\/newsletter\/(confirmation|preferences)$/ },
   // WP16: the review form (review link token in the query).
   { method: "GET", path: /^\/reviews\/invitation$/ },
+  { method: "GET", path: /^\/flows\/assistant-cart$/ },
   {
     method: "GET",
-    path: /^\/link-grants\/(withdrawal|review|newsletter-confirmation|newsletter-preferences)$/,
+    path: /^\/link-grants\/(withdrawal|review|newsletter-confirmation|newsletter-preferences|assistant-cart)$/,
   },
   { method: "GET", path: /^\/order-again$/ },
 ];
@@ -241,11 +246,13 @@ function collectCacheHints(ctx: RequestContext, body: ArrayBuffer) {
     return;
   }
   if (typeof hints !== "object" || hints === null) return;
-  const h = hints as { public?: unknown; max_age?: unknown; tags?: unknown };
+  const h = hints as { public?: unknown; max_age?: unknown; tags?: unknown; valid_until?: unknown };
   if (h.public === false) ctx.anyPrivate = true;
   if (typeof h.max_age === "number" && h.max_age >= 0) {
     ctx.minMaxAge = Math.min(ctx.minMaxAge ?? h.max_age, h.max_age);
   }
+  const until = typeof h.valid_until === "string" ? Date.parse(h.valid_until) : Number.NaN;
+  if (!Number.isNaN(until)) ctx.validUntilMs = Math.min(ctx.validUntilMs ?? until, until);
   if (Array.isArray(h.tags)) {
     for (const t of h.tags) if (typeof t === "string" && t.length <= 128) ctx.tags.add(t);
   }

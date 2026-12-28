@@ -559,6 +559,7 @@ impl Sold<'_> {
         let rates = commerce::invoicing::Rates {
             http: reqwest::Client::new(),
             url: "http://127.0.0.1:1/cnb".into(),
+            ecb_url: "http://127.0.0.1:1/ecb".into(),
         };
         let (db, tenant) = (&self.c.runtime, self.c.shop.tenant);
         commerce::invoicing::issue(db, &rates, tenant, self.order, chrono::Utc::now())
@@ -629,6 +630,7 @@ async fn an_exempt_prepaid_order_is_invoiced_at_dispatch_without_what_was_refund
     assert_eq!(invoice.lines[0].quantity, 2);
     assert_eq!(invoice.totals.gross_minor, EXEMPT - 422);
     assert_eq!(invoice.totals.vat_minor, 0);
+    assert_eq!(invoice.vat_country, None);
     assert_eq!(
         invoice.taxable_supply_date,
         commerce::invoicing::prague::date(chrono::Utc::now())
@@ -1128,7 +1130,8 @@ async fn a_refund_stripe_accepted_answers_success_when_the_parcel_leaves_meanwhi
 
 impl Sold<'_> {
     async fn owner_sends(&self, path: &str, body: Value) -> Value {
-        let call = Call::post(path, body).key("k").tenant(self.c.shop.tenant);
+        let key = commerce::id::new_id().to_string();
+        let call = Call::post(path, body).key(&key).tenant(self.c.shop.tenant);
         let (status, body, _) = call.token(&sign(&claims("owner"))).send(&self.c.s).await;
         assert_eq!(status, StatusCode::OK, "{body}");
         body
@@ -1195,6 +1198,104 @@ async fn a_change_in_euros_credits_at_the_old_rate_and_invoices_at_todays(db: Pg
     assert_eq!(note.totals.gross_minor, -1_040);
     assert_eq!(added.totals.gross_minor, 600);
     assert_eq!(sold.document(first).await, issued);
+}
+
+impl Ctx {
+    async fn distance_sales(&self, mode: commerce::tax::DistanceSalesMode) {
+        let mut tx = platform::db::tenant_tx(&self.runtime, self.shop.tenant)
+            .await
+            .unwrap();
+        let input = commerce::tax::TaxProfileInput {
+            establishment_country: "CZ".into(),
+            vat_payer: true,
+            vat_id: Some("CZ12345678".into()),
+            sk_ic_dph: None,
+            distance_sales_mode: mode,
+            confirm_origin_threshold: true,
+            cash_rounding_in_vat_base: false,
+        };
+        commerce::tax::upsert(&mut tx, "t", &input).await.unwrap();
+        tx.commit().await.unwrap();
+    }
+
+    async fn vat_country(&self, order: Uuid) -> Option<String> {
+        let mut tx = platform::db::tenant_tx(&self.runtime, self.shop.tenant)
+            .await
+            .unwrap();
+        sqlx::query_scalar("SELECT vat_decision->>'country' FROM orders WHERE id = $1")
+            .bind(order)
+            .fetch_one(&mut *tx)
+            .await
+            .unwrap()
+    }
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_document_keeps_the_country_whose_vat_the_pieces_were_sold_with(db: PgPool) {
+    use commerce::invoicing::Issued;
+    use commerce::tax::DistanceSalesMode::{Destination, OriginThreshold};
+    let (c, card) = setup(db).await.with_card_payouts().await;
+    c.distance_sales(OriginThreshold).await;
+    let sold = c.sell(None).await;
+    sold.paid_by_card().await;
+    c.distance_sales(Destination).await;
+    let Issued::New(first) = sold.issue().await else {
+        panic!("no invoice on payment");
+    };
+    card.answers("succeeded");
+    sold.owner_changes(
+        json!({"lines": [{"order_line_id": sold.line, "quantity": 1}],
+                               "add": [{"variant_id": c.shop.variants[1]}]}),
+    )
+    .await;
+    let Issued::New(added) = sold.issue().await else {
+        panic!("no invoice for the added item");
+    };
+    let mut tx = platform::db::tenant_tx(&c.runtime, c.shop.tenant)
+        .await
+        .unwrap();
+    let note: Uuid = sqlx::query_scalar("SELECT id FROM invoices WHERE kind = 'credit_note'")
+        .fetch_one(&mut *tx)
+        .await
+        .unwrap();
+    let mut kept = Vec::new();
+    for id in [first, note, added] {
+        let doc = sold.document(id).await;
+        kept.push((doc.vat_country, doc.vat_recap[0].rate.to_string()));
+    }
+    let vat = |country: &str, rate: &str| (Some(country.to_owned()), rate.to_owned());
+    assert_eq!(kept, [vat("CZ", "21"), vat("CZ", "21"), vat("SK", "23")]);
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn an_unpaid_order_takes_no_item_with_the_vat_of_another_country(db: PgPool) {
+    use commerce::tax::DistanceSalesMode::{Destination, OriginThreshold};
+    let (c, _) = setup(db).await.with_card_payouts().await;
+    c.distance_sales(OriginThreshold).await;
+    let cart = c.checkout_cart(3).await;
+    let view = c.fill(&cart, None).await;
+    let (status, placed) = c.place(&cart, &view, "k").await;
+    assert_eq!(status, StatusCode::CREATED, "{placed}");
+    let mut tx = platform::db::tenant_tx(&c.runtime, c.shop.tenant)
+        .await
+        .unwrap();
+    let (order, line): (Uuid, Uuid) = sqlx::query_as("SELECT order_id, id FROM order_lines")
+        .fetch_one(&mut *tx)
+        .await
+        .unwrap();
+    let placed = Sold { c: &c, order, line };
+    let add = json!({"add": [{"variant_id": c.shop.variants[1]}]});
+    placed.owner_changes(add.clone()).await;
+    assert_eq!(c.vat_country(order).await.as_deref(), Some("CZ"));
+    c.distance_sales(Destination).await;
+    let preview = format!("/admin/v1/orders/{order}/edits/preview");
+    let call = Call::post(&preview, add).tenant(c.shop.tenant);
+    let (status, refused, _) = call.token(&sign(&claims("owner"))).send(&c.s).await;
+    assert_eq!(status, StatusCode::CONFLICT, "{refused}");
+    assert_eq!(refused["code"], "vat_country_changed");
+    let fewer = json!({"lines": [{"order_line_id": line, "quantity": 1}]});
+    placed.owner_changes(fewer).await;
+    assert_eq!(c.vat_country(order).await.as_deref(), Some("CZ"));
 }
 
 #[sqlx::test(migrations = "../../migrations")]
@@ -1329,18 +1430,8 @@ impl Ctx {
         tx.commit().await.unwrap();
     }
 
-    async fn staff(&self, path: &str) -> (StatusCode, String, axum::response::Response) {
-        Call::get(path)
-            .token(&sign(&claims("owner")))
-            .tenant(self.shop.tenant)
-            .send_text(&self.s)
-            .await
-    }
-}
-
-impl Sold<'_> {
-    async fn invoiced_by_a_slovak_seller(&self) {
-        let mut tx = platform::db::tenant_tx(&self.c.runtime, self.c.shop.tenant)
+    async fn legal_entity_is_slovak(&self) {
+        let mut tx = platform::db::tenant_tx(&self.runtime, self.shop.tenant)
             .await
             .unwrap();
         commerce::content::legal::put_entity(
@@ -1360,6 +1451,20 @@ impl Sold<'_> {
         .await
         .unwrap();
         tx.commit().await.unwrap();
+    }
+
+    async fn staff(&self, path: &str) -> (StatusCode, String, axum::response::Response) {
+        Call::get(path)
+            .token(&sign(&claims("owner")))
+            .tenant(self.shop.tenant)
+            .send_text(&self.s)
+            .await
+    }
+}
+
+impl Sold<'_> {
+    async fn invoiced_by_a_slovak_seller(&self) {
+        self.c.legal_entity_is_slovak().await;
         assert!(matches!(
             self.issue().await,
             commerce::invoicing::Issued::New(_)
@@ -1410,6 +1515,53 @@ async fn staff_download_the_e_invoice_and_its_credit_note_of_a_slovak_company(db
     assert_eq!(status, StatusCode::OK, "{note}");
     assert!(note.contains(&format!("<cbc:ID>{number}</cbc:ID>")));
     assert!(note.contains("<cbc:TaxInclusiveAmount currencyID=\"EUR\">5.20<"));
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_slovak_sale_in_koruna_waits_for_the_ecb_rate_and_states_the_vat_in_euros(db: PgPool) {
+    use commerce::invoicing::{Issued, prague};
+    let c = setup(db).await;
+    c.seller_moves_to_slovakia(Some("2020999999")).await;
+    let sold = c.sell(Some(slovak_company())).await;
+    let mut tx = platform::db::tenant_tx(&c.runtime, c.shop.tenant)
+        .await
+        .unwrap();
+    sqlx::query("UPDATE orders SET currency = 'CZK'")
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+    c.legal_entity_is_slovak().await;
+    assert_eq!(sold.issue().await, Issued::RateUnavailable);
+    assert!(sold.documents().await.is_empty());
+
+    let yesterday = prague::date(chrono::Utc::now()).pred_opt().unwrap();
+    sqlx::query(
+        "INSERT INTO platform.ecb_rates (currency, fixing_date, rate_micro)
+         VALUES ('CZK', $1, 24493000)",
+    )
+    .bind(yesterday)
+    .execute(&c.runtime)
+    .await
+    .unwrap();
+    let Issued::New(invoice) = sold.issue().await else {
+        panic!("no invoice");
+    };
+    let note = sold.refund(1, false).await.unwrap();
+    for id in [invoice, note] {
+        let doc = sold.document(id).await;
+        let eur = doc.eur_recap.unwrap();
+        assert_eq!(
+            (eur.rate.fixing_date, eur.rate.rate_micro),
+            (yesterday, 24_493_000)
+        );
+    }
+    for document in sold.documents().await {
+        assert_eq!(document["e_invoice"], json!({"missing": []}), "{document}");
+        let (status, xml, _) = sold.e_invoice(&document).await;
+        assert_eq!(status, StatusCode::OK, "{xml}");
+        assert!(xml.contains("<cbc:TaxCurrencyCode>EUR<"), "{xml}");
+    }
 }
 
 #[sqlx::test(migrations = "../../migrations")]

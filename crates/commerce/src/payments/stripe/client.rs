@@ -112,7 +112,14 @@ impl Stripe {
         self.publishable_key.as_deref()
     }
 
-    async fn call(
+    pub fn with_webhook_secret(&self, secret: &str) -> Self {
+        Self {
+            webhook_secret: secret.as_bytes().to_vec(),
+            ..self.clone()
+        }
+    }
+
+    pub(crate) async fn call(
         &self,
         method: reqwest::Method,
         path: &str,
@@ -182,7 +189,7 @@ impl Stripe {
         Ok(body)
     }
 
-    fn str_field(v: &Value, field: &str) -> Result<String, Error> {
+    pub(crate) fn str_field(v: &Value, field: &str) -> Result<String, Error> {
         v.get(field)
             .and_then(Value::as_str)
             .map(str::to_owned)

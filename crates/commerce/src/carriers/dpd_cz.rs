@@ -15,9 +15,9 @@ use super::{
     ShipmentRequest, TIMEOUT, Tracked,
 };
 use crate::money::Currency;
-use crate::shipping::{Carrier, PointList};
+use crate::shipping::Carrier;
 
-const NAME: &str = "DPD";
+pub(super) const NAME: &str = "DPD";
 const API_KEY: &str = "api_key";
 const CUSTOMER: &str = "customer_number";
 const ADDRESS: &str = "address_id";
@@ -366,9 +366,6 @@ pub(crate) async fn announce(
         }],
         "services": services,
     }]);
-    if let Some(point) = point {
-        c.refuse_closed(NAME, PointList::DpdCz, point).await?;
-    }
     let answer = send(c, s, "v1/shipments", Some(&body), 256 * 1024)
         .await?
         .map_err(|problem| refusal(&problem))?;

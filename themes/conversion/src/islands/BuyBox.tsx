@@ -1,6 +1,6 @@
 import { type Messages, t } from "@platform/storefront-sdk/format";
 import type { ProductOption, StockState, Variant } from "@platform/storefront-sdk/types";
-import { createMemo, createSignal, For, onCleanup, onMount, Show } from "solid-js";
+import { createMemo, createSignal, For, type JSX, onMount, Show } from "solid-js";
 import { addToCart, openCart } from "../lib/cart-store";
 import Icon from "../lib/Icon";
 import { check } from "../lib/icons";
@@ -12,6 +12,8 @@ type Props = {
   labels: Messages;
   /** SKU from `?variant=` (feed links land on their offer). */
   selected?: string | null;
+  /** The link to the size guide, below the choice of variants. */
+  children?: JSX.Element;
 };
 
 const STOCK_CLASS: Record<StockState, string> = {
@@ -68,7 +70,6 @@ export default function BuyBox(props: Props) {
     if (index !== null && index !== undefined) setImageIndex(index);
   }
 
-  let reset: ReturnType<typeof setTimeout> | undefined;
   async function add() {
     const v = variant();
     if (!v || !canBuy()) return;
@@ -77,7 +78,7 @@ export default function BuyBox(props: Props) {
       await addToCart(v.id);
       setState("added");
       openCart();
-      reset = setTimeout(() => setState("idle"), 2000);
+      setTimeout(() => setState("idle"), 2000);
     } catch {
       setState("error");
     }
@@ -87,9 +88,7 @@ export default function BuyBox(props: Props) {
     if (!mainButton) return;
     const io = new IntersectionObserver(([e]) => setBarVisible(!(e?.isIntersecting ?? true)));
     io.observe(mainButton);
-    onCleanup(() => io.disconnect());
   });
-  onCleanup(() => clearTimeout(reset));
 
   const buttonLabel = () =>
     state() === "added"
@@ -154,7 +153,7 @@ export default function BuyBox(props: Props) {
   );
 
   return (
-    <div class="flex flex-col gap-5" data-sold-out={stock() === "out_of_stock" ? "" : undefined}>
+    <div class="flex flex-col gap-5" data-stock={stock()}>
       <div>
         <Price />
         <Show when={reduced()}>
@@ -227,6 +226,8 @@ export default function BuyBox(props: Props) {
           </fieldset>
         )}
       </For>
+
+      {props.children}
 
       <div aria-live="polite" class="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
         <Show

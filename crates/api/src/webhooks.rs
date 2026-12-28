@@ -9,6 +9,7 @@ use axum::Json;
 use axum::body::Bytes;
 use axum::extract::rejection::{PathRejection, QueryRejection};
 use axum::extract::{DefaultBodyLimit, Path, Query, State};
+use axum::handler::Handler;
 use axum::http::header::CACHE_CONTROL;
 use axum::http::{HeaderMap, StatusCode, header};
 use axum::response::{Html, IntoResponse, Redirect, Response};
@@ -16,6 +17,7 @@ use axum::routing::{MethodRouter, get, post};
 use base64::Engine;
 use chrono::Utc;
 use commerce::marketing::deliverability::{self, Applied};
+use commerce::marketing::ecomail;
 use commerce::marketing::sns::SnsEnvelope;
 use commerce::payments::provider::ProviderKind;
 use commerce::payments::{self, FakeEvent, paypal, payu, stripe, tatrapay};
@@ -37,9 +39,11 @@ pub fn routes() -> OpenApiRouter<AppState> {
     OpenApiRouter::new()
         .routes(routes!(fake_webhook))
         .routes(routes!(stripe_webhook))
+        .routes(routes!(stripe_billing_webhook))
         .routes(routes!(payu_webhook))
         .route(TATRAPAY_RETURN, get(back_from_tatrapay))
-        .route(PAYPAL, paypal_hints())
+        .route(PAYPAL, hints(paypal_hint))
+        .route(ECOMAIL, hints(ecomail_hint))
         .route(BESTERON, get(besteron_message))
         .route(BESTERON_RETURN, get(back_from_besteron))
         .route(GOPAY, get(gopay_message))
@@ -85,6 +89,41 @@ async fn stripe_webhook(
             code: "invalid_signature",
         })?;
     let new = stripe::receive(&s.db, stripe, signature, &body).await?;
+    Ok(Json(Received {
+        received: true,
+        new,
+    }))
+}
+
+/// Stripe billing webhook (SHOP-45): subscription events of the platform's own account, signed
+/// with `STRIPE_BILLING_WEBHOOK_SECRET`. Stored like Connect events and processed by
+/// `billing.stripe_event`. `404` when billing is not set up.
+#[utoipa::path(
+    post,
+    path = "/webhooks/stripe/billing",
+    tag = "webhooks",
+    params(("Stripe-Signature" = String, Header)),
+    request_body(content = String, content_type = "application/json", description = "A Stripe event"),
+    responses(
+        (status = 200, body = Received),
+        (status = 401, description = "invalid_signature", body = platform::Problem, content_type = "application/problem+json"),
+        (status = 404, body = platform::Problem, content_type = "application/problem+json"),
+        (status = 422, description = "invalid_event", body = platform::Problem, content_type = "application/problem+json"),
+    )
+)]
+async fn stripe_billing_webhook(
+    State(s): State<AppState>,
+    headers: HeaderMap,
+    body: Bytes,
+) -> Result<Json<Received>, Error> {
+    let billing = s.billing.as_ref().ok_or(Error::NotFound)?;
+    let signature = headers
+        .get(STRIPE_SIGNATURE_HEADER)
+        .and_then(|v| v.to_str().ok())
+        .ok_or(Error::Unauthorized {
+            code: "invalid_signature",
+        })?;
+    let new = commerce::billing::receive(&s.db, billing, signature, &body).await?;
     Ok(Json(Received {
         received: true,
         new,
@@ -215,10 +254,11 @@ const NOT_OURS: &str = "<!doctype html><html lang=\"sk\"><meta charset=\"utf-8\"
     <p lang=\"en\">You will find your order through the link in the e-mail from the shop.</p>";
 
 const PAYPAL: &str = "/webhooks/paypal/{tenant}/{random}";
-const PAYPAL_MESSAGE_BYTES: usize = 64 * 1024;
+const ECOMAIL: &str = "/webhooks/ecomail/{tenant}/{secret}";
+const HINT_BYTES: usize = 64 * 1024;
 
-fn paypal_hints() -> MethodRouter<AppState> {
-    post(paypal_hint).layer(DefaultBodyLimit::max(PAYPAL_MESSAGE_BYTES))
+fn hints<H: Handler<T, AppState>, T: 'static>(hint: H) -> MethodRouter<AppState> {
+    post(hint).layer(DefaultBodyLimit::max(HINT_BYTES))
 }
 
 async fn paypal_hint(
@@ -227,6 +267,15 @@ async fn paypal_hint(
     body: Bytes,
 ) -> Result<StatusCode, Error> {
     paypal::settle::hint(&s.db, tenant, &random, &body).await?;
+    Ok(StatusCode::OK)
+}
+
+async fn ecomail_hint(
+    State(s): State<AppState>,
+    Path((tenant, secret)): Path<(Uuid, String)>,
+    body: Bytes,
+) -> Result<StatusCode, Error> {
+    ecomail::hint(&s.db, tenant, &secret, &body).await?;
     Ok(StatusCode::OK)
 }
 

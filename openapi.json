@@ -1442,6 +1442,249 @@
         ]
       }
     },
+    "/admin/v1/ai/shop-start": {
+      "get": {
+        "tags": [
+          "ai"
+        ],
+        "summary": "The proposed first version of the shop. Owner or admin, like the other calls for it.",
+        "operationId": "get_shop_start",
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "The tenant to act in; the caller must be a member.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CurrentShopStart"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "staff_jwt": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "ai"
+        ],
+        "summary": "Has a theme with colours and fonts, a home page and drafts of the named products proposed (a\njob): poll `GET /ai/shop-start` until it is `ready` or `failed`. A repeated request returns the\nproposal that is there and costs nothing; another description replaces it. Honors\n`Idempotency-Key`: without it, the same request after a failed proposal is a new one.",
+        "operationId": "create_shop_start",
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "The tenant to act in; the caller must be a member.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "1-255 visible ASCII characters; kept for 24 hours.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewShopStart"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShopStart"
+                }
+              }
+            }
+          },
+          "402": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "idempotency_conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "invalid_body, invalid_shop_start",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "staff_jwt": []
+          }
+        ]
+      }
+    },
+    "/admin/v1/ai/shop-start/{id}/approve": {
+      "post": {
+        "tags": [
+          "ai"
+        ],
+        "summary": "Takes one part of the proposal into the shop; the others can wait. Repeating it changes\nnothing. `409 shop_has_content` asks for `replace` where the shop has something of its own;\n`422 texts_not_checked` asks the owner to confirm having checked the texts of the part.",
+        "operationId": "approve_shop_start",
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "The tenant to act in; the caller must be a member.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ShopStartPart"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShopStart"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "proposal_not_ready, shop_has_content, builds_in_progress, no_presets, theme_test_running, hero_test_running, home_test_running",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "staff_jwt": []
+          }
+        ]
+      }
+    },
     "/admin/v1/ai/usage": {
       "get": {
         "tags": [
@@ -2083,6 +2326,97 @@
           },
           "422": {
             "description": "`unsupported_type`, `file_too_large`, `image_too_large`, `corrupt_image`, `size_mismatch`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "staff_jwt": []
+          }
+        ]
+      }
+    },
+    "/admin/v1/assistant-access": {
+      "get": {
+        "tags": [
+          "storefront-admin"
+        ],
+        "summary": "Whether AI shopping assistants may use the shop, and the addresses they connect to.",
+        "operationId": "get_access",
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "The tenant to act in; the caller must be a member.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssistantAccess"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "staff_jwt": []
+          }
+        ]
+      },
+      "put": {
+        "tags": [
+          "storefront-admin"
+        ],
+        "summary": "Lets AI shopping assistants in or keeps them out. Owner or admin.",
+        "operationId": "put_access",
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "The tenant to act in; the caller must be a member.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AssistantAccessInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssistantAccess"
+                }
+              }
+            }
+          },
+          "403": {
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -2765,6 +3099,231 @@
           },
           "422": {
             "description": "invalid_resolution",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "staff_jwt": []
+          }
+        ]
+      }
+    },
+    "/admin/v1/billing": {
+      "get": {
+        "tags": [
+          "billing"
+        ],
+        "summary": "The store's plan and subscription.",
+        "operationId": "overview",
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "The tenant to act in; the caller must be a member.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BillingOverview"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "staff_jwt": []
+          }
+        ]
+      }
+    },
+    "/admin/v1/billing/checkout": {
+      "post": {
+        "tags": [
+          "billing"
+        ],
+        "summary": "A Stripe Checkout page subscribing the store to `plan` (login at most 15 minutes old).",
+        "operationId": "checkout",
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "The tenant to act in; the caller must be a member.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CheckoutRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StripeRedirect"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "subscription_exists",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "unknown_plan",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "billing_not_configured",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "staff_jwt": []
+          }
+        ]
+      }
+    },
+    "/admin/v1/billing/portal": {
+      "post": {
+        "tags": [
+          "billing"
+        ],
+        "summary": "The Stripe customer portal: card, invoices, plan changes and cancellation (login at most\n15 minutes old).",
+        "operationId": "portal",
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "The tenant to act in; the caller must be a member.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StripeRedirect"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "no_billing_account",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "billing_not_configured",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -3680,6 +4239,57 @@
               "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "staff_jwt": []
+          }
+        ]
+      }
+    },
+    "/admin/v1/categories/size-guide": {
+      "get": {
+        "tags": [
+          "catalog"
+        ],
+        "summary": "The size guide that a product in these categories takes over when it has none of its own.",
+        "operationId": "category_size_guide",
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "The tenant to act in; the caller must be a member.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "category_id",
+            "in": "query",
+            "description": "In the query, repeat the key for each category.",
+            "required": false,
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "maxItems": 50
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AppliedSizeGuide"
                 }
               }
             }
@@ -4969,6 +5579,97 @@
         ]
       }
     },
+    "/admin/v1/customer-sign-in": {
+      "get": {
+        "tags": [
+          "storefront-admin"
+        ],
+        "summary": "How customers may sign in to their accounts besides the e-mail link and a password.",
+        "operationId": "get_sign_in",
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "The tenant to act in; the caller must be a member.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CustomerSignIn"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "staff_jwt": []
+          }
+        ]
+      },
+      "put": {
+        "tags": [
+          "storefront-admin"
+        ],
+        "summary": "Offers customers Google or stops offering it. Owner or admin.",
+        "operationId": "put_sign_in",
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "The tenant to act in; the caller must be a member.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CustomerSignInInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CustomerSignIn"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "staff_jwt": []
+          }
+        ]
+      }
+    },
     "/admin/v1/customers": {
       "get": {
         "tags": [
@@ -5799,6 +6500,106 @@
         ]
       }
     },
+    "/admin/v1/dispatch-calendar": {
+      "get": {
+        "tags": [
+          "checkout"
+        ],
+        "summary": "When the shop hands parcels over; every promised delivery date counts from it. A shop that\nnever saved one gets the default: Monday to Friday, no cut-off hour, never closed.",
+        "operationId": "get_dispatch_calendar",
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "The tenant to act in; the caller must be a member.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DispatchCalendar"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "staff_jwt": []
+          }
+        ]
+      },
+      "put": {
+        "tags": [
+          "checkout"
+        ],
+        "summary": "Replaces the dispatch calendar (admin). Past closing days are dropped.",
+        "operationId": "put_dispatch_calendar",
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "The tenant to act in; the caller must be a member.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DispatchCalendar"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DispatchCalendar"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "staff_jwt": []
+          }
+        ]
+      }
+    },
     "/admin/v1/documents": {
       "post": {
         "tags": [
@@ -6291,6 +7092,328 @@
             }
           },
           "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "staff_jwt": []
+          }
+        ]
+      }
+    },
+    "/admin/v1/ecomail": {
+      "get": {
+        "tags": [
+          "marketing"
+        ],
+        "summary": "The connection, when it last worked and what failed (never the key).",
+        "operationId": "get_ecomail",
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "The tenant to act in; the caller must be a member.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EcomailState"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "staff_jwt": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "marketing"
+        ],
+        "summary": "Ends the connection. Nobody new is sent from here on. One last exchange reads who left at\nEcomail, takes off who left the shop and does the waiting deletions; then the key is deleted.\nWhat Ecomail refuses, or does not answer for 15 minutes, is left to the merchant (`by_hand`).",
+        "operationId": "end_ecomail",
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "The tenant to act in; the caller must be a member.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "now",
+            "in": "query",
+            "description": "Without the last exchange: what it would have done is left to the merchant (`by_hand`).",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "204": {},
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "staff_jwt": []
+          }
+        ]
+      },
+      "patch": {
+        "tags": [
+          "marketing"
+        ],
+        "summary": "Starts a connection with an API key, chooses its list, or switches it (absent fields are kept).\nEcomail is asked about a key and a list before they are stored. Neither changes afterwards: for\nanother one, end the connection and start a new one.",
+        "operationId": "update_ecomail",
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "The tenant to act in; the caller must be a member.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EcomailUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EcomailState"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "ecomail_not_connected, ecomail_connected, ecomail_ending, ecomail_list_chosen, ecomail_list_not_chosen, ecomail_changed",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "invalid_ecomail_key, ecomail_key_refused, unknown_ecomail_list",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "staff_jwt": []
+          }
+        ]
+      }
+    },
+    "/admin/v1/ecomail/by-hand/{id}": {
+      "delete": {
+        "tags": [
+          "marketing"
+        ],
+        "summary": "Takes an entry off `by_hand`: somebody removed the person at Ecomail.",
+        "operationId": "ecomail_done_by_hand",
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "The tenant to act in; the caller must be a member.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {},
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "staff_jwt": []
+          }
+        ]
+      }
+    },
+    "/admin/v1/ecomail/check": {
+      "post": {
+        "tags": [
+          "marketing"
+        ],
+        "summary": "Asks Ecomail whether it accepts the stored key and which lists the account has.",
+        "operationId": "check_ecomail",
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "The tenant to act in; the caller must be a member.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EcomailCheck"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "ecomail_not_connected, ecomail_ending",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -7722,6 +8845,163 @@
         ]
       }
     },
+    "/admin/v1/heureka": {
+      "get": {
+        "tags": [
+          "heureka"
+        ],
+        "summary": "The review questionnaires of Heureka.cz and Heureka.sk (never the keys).",
+        "operationId": "list_heureka_accounts",
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "The tenant to act in; the caller must be a member.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HeurekaAccounts"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "staff_jwt": []
+          }
+        ]
+      }
+    },
+    "/admin/v1/heureka/{country}": {
+      "put": {
+        "tags": [
+          "heureka"
+        ],
+        "summary": "Sets the key, the market and the switch of one Heureka. Needs a login under 15 minutes old.",
+        "operationId": "update_heureka_account",
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "The tenant to act in; the caller must be a member.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "country",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/HeurekaCountry"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HeurekaAccountInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HeurekaAccount"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "heureka_market_taken",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "invalid_heureka_key | heureka_key_missing | unknown_market",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "staff_jwt": []
+          }
+        ]
+      }
+    },
     "/admin/v1/home": {
       "get": {
         "tags": [
@@ -9028,6 +10308,82 @@
             }
           },
           "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "staff_jwt": []
+          }
+        ]
+      }
+    },
+    "/admin/v1/invoices/pohoda": {
+      "post": {
+        "tags": [
+          "fulfillment"
+        ],
+        "summary": "The invoices and credit notes issued in a period as one POHODA XML file, for the Czech or the\nSlovak edition by the seller's country. `Content-Disposition` names the file.\nOwner or admin, signed in within the last 15 minutes (A9); audited.",
+        "operationId": "export_for_pohoda",
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "The tenant to act in; the caller must be a member.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PohodaExport"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/xml": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "reauth_required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "invalid_period | no_invoices_in_period | too_many_invoices | pohoda_several_companies | pohoda_other_country",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -11636,7 +12992,7 @@
             }
           },
           "409": {
-            "description": "change_waiting | cash_collected | order_refunded | payment_on_its_way | already_refunded | invoice_pending | refund_pending | refund_part_failed | order_shipped | order_cancelled | payment_exception | payment_window_closed | label_exists | last_item | order_changed | out_of_stock | insufficient_stock | shipping_unavailable | currency_changed | charge_not_supported",
+            "description": "change_waiting | cash_collected | order_refunded | payment_on_its_way | already_refunded | invoice_pending | refund_pending | refund_part_failed | order_shipped | order_cancelled | payment_exception | payment_window_closed | label_exists | last_item | order_changed | out_of_stock | insufficient_stock | shipping_unavailable | currency_changed | vat_country_changed | charge_not_supported",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -14718,6 +16074,81 @@
         ]
       }
     },
+    "/admin/v1/products/size-guide": {
+      "post": {
+        "tags": [
+          "catalog"
+        ],
+        "summary": "Gives up to 100 products one size guide of their own, each like a save of its whole document.\nA refused product does not stop the others.",
+        "operationId": "set_product_size_guide",
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "The tenant to act in; the caller must be a member.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProductSizeGuideChange"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductStatusResult"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`invalid_products`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "staff_jwt": []
+          }
+        ]
+      }
+    },
     "/admin/v1/products/status": {
       "post": {
         "tags": [
@@ -16669,6 +18100,181 @@
         ]
       }
     },
+    "/admin/v1/search-console": {
+      "get": {
+        "tags": [
+          "search-console"
+        ],
+        "summary": "The connection to Google Search Console and the pages that stand just below the first results.",
+        "operationId": "get_search_console",
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "The tenant to act in; the caller must be a member.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SearchConsoleState"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "this installation has no account at Google",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "staff_jwt": []
+          }
+        ]
+      },
+      "put": {
+        "tags": [
+          "search-console"
+        ],
+        "summary": "Checks a property with Google and connects it. Another property than the present one deletes\nwhat was read before; the same one is checked again and read now.",
+        "operationId": "connect_search_console",
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "The tenant to act in; the caller must be a member.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SearchConsoleInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SearchConsoleState"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "search_console_no_access | search_console_property_taken | search_console_changed | search_console_busy | search_console_unreachable | search_console_platform_key",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "invalid_search_console_property | search_console_not_covered",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "staff_jwt": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "search-console"
+        ],
+        "summary": "Disconnects the property and deletes everything read from it.",
+        "operationId": "disconnect_search_console",
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "The tenant to act in; the caller must be a member.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {},
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "staff_jwt": []
+          }
+        ]
+      }
+    },
     "/admin/v1/search/rebuild": {
       "post": {
         "tags": [
@@ -18191,6 +19797,87 @@
             }
           },
           "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "staff_jwt": []
+          }
+        ]
+      }
+    },
+    "/admin/v1/stores": {
+      "post": {
+        "tags": [
+          "signup"
+        ],
+        "summary": "Creates a store owned by the caller, like `api admin create-tenant`. One per user\n(`409 store_limit_reached`); platform superadmins are not limited. `404` unless\n`SELF_SIGNUP=1`.",
+        "operationId": "create_store",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewStore"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreatedStore"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "store_limit_reached | already_exists",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -21810,6 +23497,101 @@
         }
       }
     },
+    "/signup": {
+      "get": {
+        "tags": [
+          "signup"
+        ],
+        "summary": "Whether self-signup is on. `404` when it is off.",
+        "operationId": "signup_status",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignupStatus"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "signup"
+        ],
+        "summary": "Mails a sign-in link to the address, creating the (unverified) user when new. The answer is\nthe same for every valid address. Rate-limited per client IP (`429 rate_limited`).",
+        "operationId": "signup",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SignupRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignupAccepted"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "invalid_email",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "rate_limited",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/storefront/v1/cart": {
       "get": {
         "tags": [
@@ -22467,6 +24249,168 @@
         ],
         "summary": "Sets the quantity (0 removes the line).",
         "operationId": "update_line",
+        "parameters": [
+          {
+            "name": "X-Storefront-Token",
+            "in": "header",
+            "description": "The tenant's public storefront token.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Market",
+            "in": "header",
+            "description": "Market id resolved from the shop host by the edge.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "X-Locale",
+            "in": "header",
+            "description": "Locale hint (one of the market's locales).",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "X-Cart-Token",
+            "in": "header",
+            "description": "Cart capability from the `cart` cookie (shop) or `__Host-cart` (checkout origin).",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LineUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CartView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/storefront/v1/cart/link": {
+      "post": {
+        "tags": [
+          "storefront"
+        ],
+        "summary": "A single-use link that opens a copy of this cart in the shop's checkout. The cart and its\ncapability stay as they are, and learn nothing about what the shopper does with the copy.",
+        "operationId": "cart_link",
+        "parameters": [
+          {
+            "name": "X-Storefront-Token",
+            "in": "header",
+            "description": "The tenant's public storefront token.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Market",
+            "in": "header",
+            "description": "Market id resolved from the shop host by the edge.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "X-Locale",
+            "in": "header",
+            "description": "Locale hint (one of the market's locales).",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "X-Cart-Token",
+            "in": "header",
+            "description": "Cart capability from the `cart` cookie (shop) or `__Host-cart` (checkout origin).",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CartLink"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "cart_empty",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/storefront/v1/cart/variants/{id}": {
+      "put": {
+        "tags": [
+          "storefront"
+        ],
+        "summary": "Sets how many pieces of a variant are in the cart, whether it has a line or not (0 leaves\nnone). Repeating the call changes nothing.",
+        "operationId": "set_variant",
         "parameters": [
           {
             "name": "X-Storefront-Token",
@@ -25028,6 +26972,315 @@
         }
       }
     },
+    "/storefront/v1/customer/google": {
+      "get": {
+        "tags": [
+          "storefront"
+        ],
+        "summary": "Whether the sign-in page offers Google.",
+        "operationId": "google_sign_in",
+        "parameters": [
+          {
+            "name": "X-Storefront-Token",
+            "in": "header",
+            "description": "The tenant's public storefront token.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Market",
+            "in": "header",
+            "description": "Market id resolved from the shop host by the edge.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "X-Locale",
+            "in": "header",
+            "description": "Locale hint (one of the market's locales).",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GoogleSignInOffer"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "storefront"
+        ],
+        "summary": "Removes the customer's Google account and signs out their other devices. The e-mail link\nkeeps working.",
+        "operationId": "remove_google",
+        "parameters": [
+          {
+            "name": "X-Storefront-Token",
+            "in": "header",
+            "description": "The tenant's public storefront token.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Market",
+            "in": "header",
+            "description": "Market id resolved from the shop host by the edge.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "X-Locale",
+            "in": "header",
+            "description": "Locale hint (one of the market's locales).",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "X-Customer-Session",
+            "in": "header",
+            "description": "Session token from the checkout origin's `__Host-sid` cookie (set by the edge).",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {},
+          "401": {
+            "description": "not_signed_in",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/storefront/v1/customer/google/finish": {
+      "post": {
+        "tags": [
+          "storefront"
+        ],
+        "operationId": "finish_google",
+        "parameters": [
+          {
+            "name": "X-Storefront-Token",
+            "in": "header",
+            "description": "The tenant's public storefront token.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Market",
+            "in": "header",
+            "description": "Market id resolved from the shop host by the edge.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "X-Locale",
+            "in": "header",
+            "description": "Locale hint (one of the market's locales).",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "X-Client-Ip",
+            "in": "header",
+            "description": "The client's IP (rate limits; stored only as a salted hash).",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GoogleReturn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "headers": {
+              "X-Session-Token": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "New session when signed in (for the edge only)"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GoogleResult"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/storefront/v1/customer/google/start": {
+      "post": {
+        "tags": [
+          "storefront"
+        ],
+        "operationId": "start_google",
+        "parameters": [
+          {
+            "name": "X-Storefront-Token",
+            "in": "header",
+            "description": "The tenant's public storefront token.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Market",
+            "in": "header",
+            "description": "Market id resolved from the shop host by the edge.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "X-Locale",
+            "in": "header",
+            "description": "Locale hint (one of the market's locales).",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "X-Client-Ip",
+            "in": "header",
+            "description": "The client's IP (rate limits; stored only as a salted hash).",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GoogleStart"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "headers": {
+              "X-Google-Browser": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Binds the attempt to this browser (for the edge only)"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GoogleAddress"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not offered here",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "too_many_attempts",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Google does not answer",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/storefront/v1/customer/login": {
       "post": {
         "tags": [
@@ -26313,6 +28566,78 @@
         }
       }
     },
+    "/storefront/v1/flows/assistant-cart": {
+      "get": {
+        "tags": [
+          "storefront"
+        ],
+        "summary": "The cart an assistant prepared behind a link. Reading consumes nothing.",
+        "operationId": "assistant_cart",
+        "parameters": [
+          {
+            "name": "X-Storefront-Token",
+            "in": "header",
+            "description": "The tenant's public storefront token.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Market",
+            "in": "header",
+            "description": "Market id resolved from the shop host by the edge.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "X-Locale",
+            "in": "header",
+            "description": "Locale hint (one of the market's locales).",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "token",
+            "in": "query",
+            "description": "The token of the `/restore-cart?token=` link.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssistantCart"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not an assistant's link",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/storefront/v1/flows/restore-cart": {
       "post": {
         "tags": [
@@ -26518,6 +28843,78 @@
           },
           "409": {
             "description": "checkout_mode_changed",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/storefront/v1/link-grants/assistant-cart": {
+      "get": {
+        "tags": [
+          "storefront"
+        ],
+        "summary": "The cart an assistant prepared behind the grant's link. Reading consumes nothing.",
+        "operationId": "assistant_cart_by_grant",
+        "parameters": [
+          {
+            "name": "X-Storefront-Token",
+            "in": "header",
+            "description": "The tenant's public storefront token.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Market",
+            "in": "header",
+            "description": "Market id resolved from the shop host by the edge.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "X-Locale",
+            "in": "header",
+            "description": "Locale hint (one of the market's locales).",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "X-Link-Grant",
+            "in": "header",
+            "description": "The link grant from the `__Host-Http-cap` cookie.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssistantCart"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "no restore grant, or its link is not an assistant's",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -31063,6 +33460,76 @@
           }
         }
       }
+    },
+    "/webhooks/stripe/billing": {
+      "post": {
+        "tags": [
+          "webhooks"
+        ],
+        "summary": "Stripe billing webhook (SHOP-45): subscription events of the platform's own account, signed\nwith `STRIPE_BILLING_WEBHOOK_SECRET`. Stored like Connect events and processed by\n`billing.stripe_event`. `404` when billing is not set up.",
+        "operationId": "stripe_billing_webhook",
+        "parameters": [
+          {
+            "name": "Stripe-Signature",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "A Stripe event",
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "string"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Received"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "invalid_signature",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "invalid_event",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -31814,6 +34281,17 @@
             "format": "date-time",
             "description": "When a person settled the exception (it then leaves the work list), and how."
           },
+          "heureka": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/HeurekaOrder",
+                "description": "Absent when the checkout did not offer Heureka's review questionnaire."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "invoices": {
             "type": "array",
             "items": {
@@ -32049,6 +34527,7 @@
           "Home",
           "Dashboard",
           "Insights",
+          "SearchConsole",
           "Orders",
           "Withdrawals",
           "PaymentExceptions",
@@ -32077,6 +34556,8 @@
           "Redirects",
           "SearchSynonyms",
           "Recommendations",
+          "CustomerSignIn",
+          "ShoppingAssistants",
           "Experiments",
           "Brand",
           "Markets",
@@ -32091,10 +34572,13 @@
           "EmailBranding",
           "StaffEmails",
           "Staff",
+          "Billing",
           "AuditLog",
           "Privacy",
           "Feeds",
           "AdTracking",
+          "Ecomail",
+          "Heureka",
           "Webhooks",
           "ShopImport",
           "DataImport",
@@ -33028,6 +35512,22 @@
         },
         "additionalProperties": false
       },
+      "AppliedSizeGuide": {
+        "type": "object",
+        "properties": {
+          "size_guide": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/CategorySizeGuide",
+                "description": "Absent when neither the categories nor their parents have one."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
       "ApplyBrand": {
         "type": "object",
         "description": "Which parts of a store import's brand suggestion to apply; the values come from the run.",
@@ -33058,6 +35558,19 @@
           "total": {
             "type": "integer",
             "format": "int64"
+          }
+        }
+      },
+      "ApprovedTheme": {
+        "type": "object",
+        "properties": {
+          "revision_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The theme version that is built and then waits to be published; null when the shop had the\ntheme already, and the colours and fonts are live."
           }
         }
       },
@@ -33467,6 +35980,77 @@
           }
         }
       },
+      "AssistantAccess": {
+        "type": "object",
+        "required": [
+          "enabled",
+          "published",
+          "addresses"
+        ],
+        "properties": {
+          "addresses": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AssistantAddress"
+            },
+            "description": "One address per market with a working domain and per language of that market."
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "published": {
+            "type": "boolean",
+            "description": "Whether the shop has a live theme; until then the addresses answer 404."
+          }
+        }
+      },
+      "AssistantAccessInput": {
+        "type": "object",
+        "required": [
+          "enabled"
+        ],
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          }
+        },
+        "additionalProperties": false
+      },
+      "AssistantAddress": {
+        "type": "object",
+        "required": [
+          "market",
+          "locale",
+          "url"
+        ],
+        "properties": {
+          "locale": {
+            "type": "string"
+          },
+          "market": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          }
+        }
+      },
+      "AssistantCart": {
+        "type": "object",
+        "properties": {
+          "cart": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/CartView",
+                "description": "`None` once the link was used or has expired."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
       "AtBank": {
         "type": "object",
         "required": [
@@ -33756,6 +36340,7 @@
               "bank_transaction.exported",
               "payment_exception.exported",
               "archived_order.exported",
+              "invoice.exported",
               "product.created",
               "product.updated",
               "product.deleted",
@@ -33858,16 +36443,25 @@
               "shipping_method.updated",
               "shipping_method.deleted",
               "shipping_method.counter_recording_confirmed",
+              "dispatch_calendar.updated",
               "carrier_account.updated",
               "carrier_account.removed",
               "carrier_account.switched_on",
               "carrier_account.switched_off",
               "brand.name_updated",
+              "assistant_access.updated",
+              "google_sign_in.updated",
               "email_branding.update",
               "email_text.update",
               "email_suppression.add",
               "email_suppression.remove",
               "ad_platform.updated",
+              "ecomail.updated",
+              "ecomail.removed",
+              "ecomail.done_by_hand",
+              "heureka_account.updated",
+              "search_console.connected",
+              "search_console.disconnected",
               "webhook.created",
               "webhook.updated",
               "webhook.deleted",
@@ -34458,6 +37052,54 @@
           "ended"
         ]
       },
+      "BillingOverview": {
+        "type": "object",
+        "required": [
+          "configured",
+          "plan",
+          "cancel_at_period_end",
+          "subscription_open",
+          "plans"
+        ],
+        "properties": {
+          "cancel_at_period_end": {
+            "type": "boolean"
+          },
+          "configured": {
+            "type": "boolean",
+            "description": "`false`: billing is not set up (`BILLING_PLANS`, Stripe); checkout and portal answer 503."
+          },
+          "current_period_end": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "plan": {
+            "type": "string",
+            "description": "The store's current plan (`standard` without a paid subscription)."
+          },
+          "plans": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Plans the store can choose."
+          },
+          "status": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Stripe's subscription status (`active`, `past_due`, `canceled`, ...); `null` before the\nfirst subscription."
+          },
+          "subscription_open": {
+            "type": "boolean",
+            "description": "The subscription still exists: plan changes and cancellation go through the portal, and\ncheckout answers `409 subscription_exists`."
+          }
+        }
+      },
       "Block": {
         "oneOf": [
           {
@@ -34596,6 +37238,44 @@
                 "type": "string",
                 "enum": [
                   "faq"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "A table of plain texts. The first cell of a row names the row.",
+            "required": [
+              "caption",
+              "columns",
+              "rows",
+              "type"
+            ],
+            "properties": {
+              "caption": {
+                "type": "string"
+              },
+              "columns": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "The header row, 1-12 cells."
+              },
+              "rows": {
+                "type": "array",
+                "items": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "description": "1-100 rows with as many cells as `columns`."
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "table"
                 ]
               }
             }
@@ -35096,6 +37776,14 @@
               "type": "string"
             },
             "description": "Purge tags (`product:<id>`, `category:<id>`, `shop`, ...)."
+          },
+          "valid_until": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "From this moment the model is wrong: it must not be served even while a new one is made."
           }
         }
       },
@@ -35343,6 +38031,7 @@
           "dpd_cz_address",
           "gls_point",
           "dpd_cz_point",
+          "balikovna_point",
           "personal_pickup"
         ]
       },
@@ -35353,7 +38042,8 @@
           "ppl",
           "gls",
           "inpost",
-          "dpd_cz"
+          "dpd_cz",
+          "balikovna"
         ]
       },
       "CarrierMark": {
@@ -35479,6 +38169,23 @@
           }
         }
       },
+      "CartLink": {
+        "type": "object",
+        "required": [
+          "url",
+          "expires_at"
+        ],
+        "properties": {
+          "expires_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "url": {
+            "type": "string",
+            "description": "Opens the cart in the shop's checkout, once."
+          }
+        }
+      },
       "CartView": {
         "type": "object",
         "required": [
@@ -35601,6 +38308,14 @@
             "type": "integer",
             "format": "int32"
           },
+          "size_guide_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The page with the size guide of the products here and in the subcategories."
+          },
           "translations": {
             "type": "array",
             "items": {
@@ -35669,6 +38384,24 @@
           }
         ],
         "description": "A category with its subtree."
+      },
+      "CategorySizeGuide": {
+        "type": "object",
+        "description": "The size guide a product takes from its categories, and the category that has it.",
+        "required": [
+          "page_id",
+          "category_id"
+        ],
+        "properties": {
+          "category_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "page_id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
       },
       "CategorySuggestion": {
         "type": "object",
@@ -35781,6 +38514,14 @@
               "null"
             ],
             "format": "uuid"
+          },
+          "size_guide_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The page with the size guide of the products here and in the subcategories."
           },
           "translations": {
             "type": "array",
@@ -35919,7 +38660,8 @@
           "preview_token",
           "home_token",
           "home_texts",
-          "pages"
+          "pages",
+          "nothing_for_sale"
         ],
         "properties": {
           "artifact_id": {
@@ -35935,6 +38677,10 @@
           "home_token": {
             "type": "string",
             "description": "Shows a home page with every section at its limits, which is measured in place of the\nshop's own."
+          },
+          "nothing_for_sale": {
+            "type": "boolean",
+            "description": "Without an active product with a price there is no purchase to try."
           },
           "pages": {
             "type": "array",
@@ -36157,6 +38903,18 @@
           }
         }
       },
+      "CheckoutRequest": {
+        "type": "object",
+        "required": [
+          "plan"
+        ],
+        "properties": {
+          "plan": {
+            "type": "string",
+            "description": "One of the configured plans."
+          }
+        }
+      },
       "CheckoutStart": {
         "type": "object",
         "properties": {
@@ -36212,6 +38970,17 @@
             "type": [
               "string",
               "null"
+            ]
+          },
+          "heureka": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/HeurekaCountry",
+                "description": "The Heureka that asks the buyer for a review after the order, unless they refuse here;\n`null` while the service is off for the market."
+              },
+              {
+                "type": "null"
+              }
             ]
           },
           "legal": {
@@ -37563,6 +40332,23 @@
           }
         }
       },
+      "CreatedStore": {
+        "type": "object",
+        "required": [
+          "tenant_id",
+          "hostname"
+        ],
+        "properties": {
+          "hostname": {
+            "type": "string"
+          },
+          "tenant_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Send as `X-Tenant-Id` to act in the new store."
+          }
+        }
+      },
       "Currency": {
         "type": "string",
         "description": "Currencies used by EU markets: the euro and the member states' own currencies.\n`BGN` is historic (Bulgaria adopted the euro on 2026-01-01) and kept for old documents.",
@@ -37576,6 +40362,22 @@
           "RON",
           "SEK"
         ]
+      },
+      "CurrentShopStart": {
+        "type": "object",
+        "properties": {
+          "proposal": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ShopStart",
+                "description": "Null before the first one."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
       },
       "CustomerDetail": {
         "allOf": [
@@ -37781,6 +40583,34 @@
           }
         }
       },
+      "CustomerSignIn": {
+        "type": "object",
+        "required": [
+          "google_available",
+          "google_enabled"
+        ],
+        "properties": {
+          "google_available": {
+            "type": "boolean",
+            "description": "The platform has a Google client; without one the switch does nothing."
+          },
+          "google_enabled": {
+            "type": "boolean"
+          }
+        }
+      },
+      "CustomerSignInInput": {
+        "type": "object",
+        "required": [
+          "google_enabled"
+        ],
+        "properties": {
+          "google_enabled": {
+            "type": "boolean"
+          }
+        },
+        "additionalProperties": false
+      },
       "CustomerSummary": {
         "type": "object",
         "required": [
@@ -37858,7 +40688,8 @@
           "locale",
           "email_verified",
           "has_password",
-          "recently_verified"
+          "recently_verified",
+          "google_connected"
         ],
         "properties": {
           "email": {
@@ -37866,6 +40697,10 @@
           },
           "email_verified": {
             "type": "boolean"
+          },
+          "google_connected": {
+            "type": "boolean",
+            "description": "The customer signs in with Google too, and can remove that."
           },
           "has_password": {
             "type": "boolean"
@@ -38333,7 +41168,7 @@
           "shopify": {
             "oneOf": [
               {
-                "$ref": "#/components/schemas/ShopifyFile",
+                "$ref": "#/components/schemas/PriceMarket",
                 "description": "Products: set when the file is Shopify's product export."
               },
               {
@@ -38344,6 +41179,17 @@
           "truncated": {
             "type": "boolean",
             "description": "More errors than listed (200)."
+          },
+          "woocommerce": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PriceMarket",
+                "description": "Products: set when the file is WooCommerce's product export."
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         }
       },
@@ -38738,6 +41584,48 @@
           "used_up"
         ]
       },
+      "DispatchCalendar": {
+        "type": "object",
+        "description": "The default is a shop without the setting: Monday to Friday, no cut-off hour, never closed.",
+        "required": [
+          "weekdays",
+          "closed_days"
+        ],
+        "properties": {
+          "closed_days": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "date"
+            },
+            "description": "Days without dispatch, public holidays included. They do not count as working days."
+          },
+          "cutoff": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "An order placed before this time of a dispatch day (Czech and Slovak time) leaves the same\nday. `null` takes orders until midnight.",
+            "example": "14:00:00"
+          },
+          "weekdays": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int32"
+            },
+            "description": "Days on which parcels leave the shop: 1 is Monday, 7 is Sunday. At least one.",
+            "example": [
+              1,
+              2,
+              3,
+              4,
+              5
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
       "DistanceSalesMode": {
         "type": "string",
         "enum": [
@@ -38991,6 +41879,279 @@
             "description": "What the document lacks for the file; empty when it can be downloaded."
           }
         }
+      },
+      "EcomailByHand": {
+        "type": "object",
+        "description": "A person the shop cannot remove at Ecomail: somebody has to do it there.",
+        "required": [
+          "id",
+          "email",
+          "what",
+          "connected_from",
+          "key_hint"
+        ],
+        "properties": {
+          "connected_from": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "connected_to": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "Absent while the shop is still connected."
+          },
+          "email": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "key_hint": {
+            "type": "string",
+            "description": "The last characters of the key of that connection."
+          },
+          "list": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The list of the connection the person belongs to."
+          },
+          "what": {
+            "$ref": "#/components/schemas/EcomailRemoval"
+          }
+        }
+      },
+      "EcomailCheck": {
+        "type": "object",
+        "required": [
+          "result",
+          "lists"
+        ],
+        "properties": {
+          "lists": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EcomailList"
+            },
+            "description": "The lists of the account, to choose from."
+          },
+          "result": {
+            "$ref": "#/components/schemas/EcomailCheckResult"
+          }
+        }
+      },
+      "EcomailCheckResult": {
+        "type": "string",
+        "enum": [
+          "passed",
+          "refused",
+          "unreachable"
+        ]
+      },
+      "EcomailList": {
+        "type": "object",
+        "required": [
+          "id",
+          "name"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
+      "EcomailProblem": {
+        "type": "string",
+        "enum": [
+          "key_refused",
+          "list_gone",
+          "unreachable",
+          "asked_to_wait"
+        ]
+      },
+      "EcomailRefusal": {
+        "type": "object",
+        "description": "An address Ecomail does not take. It is tried again once a day.",
+        "required": [
+          "email",
+          "at"
+        ],
+        "properties": {
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "email": {
+            "type": "string"
+          }
+        }
+      },
+      "EcomailRemoval": {
+        "type": "string",
+        "enum": [
+          "delete",
+          "unsubscribe"
+        ]
+      },
+      "EcomailState": {
+        "type": "object",
+        "required": [
+          "connected",
+          "enabled",
+          "sent",
+          "waiting",
+          "erasures_waiting",
+          "by_hand",
+          "by_hand_total",
+          "refused",
+          "refused_total"
+        ],
+        "properties": {
+          "by_hand": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EcomailByHand"
+            },
+            "description": "Up to 20 people to remove at Ecomail by hand, the oldest first."
+          },
+          "by_hand_total": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "callback_url": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The address for the list's webhook at Ecomail. It holds a secret: only for administrators."
+          },
+          "connected": {
+            "type": "boolean"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "ends_by": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "The merchant ended the connection and its last exchange runs. It is given up at this time\nwhen Ecomail does not answer."
+          },
+          "erasures_waiting": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Erased people Ecomail has not deleted yet."
+          },
+          "key_hint": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The last characters of the stored key, to tell keys apart."
+          },
+          "list": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/EcomailList"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "problem": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/EcomailProblem",
+                "description": "Why the last exchange stopped; absent once one went through."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "problem_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "refused": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EcomailRefusal"
+            },
+            "description": "Up to 20 addresses Ecomail refused, the newest first."
+          },
+          "refused_total": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "sent": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Subscribers the list has from the shop."
+          },
+          "wait_until": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "waiting": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Changes in the shop that Ecomail does not have yet."
+          },
+          "worked_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When Ecomail last answered an exchange."
+          }
+        }
+      },
+      "EcomailUpdate": {
+        "type": "object",
+        "description": "Absent fields keep their value. A key starts a connection; its list is chosen once.",
+        "properties": {
+          "enabled": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "key": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Stored encrypted, never returned."
+          },
+          "list_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          }
+        },
+        "additionalProperties": false
       },
       "EditDocument": {
         "type": "object",
@@ -39248,7 +42409,8 @@
           "consent_records_pseudonymized",
           "emails_anonymized",
           "reviews_anonymized",
-          "files_deleted"
+          "files_deleted",
+          "ecomail_by_hand"
         ],
         "properties": {
           "archived_orders_anonymized": {
@@ -39266,6 +42428,11 @@
             ],
             "format": "uuid",
             "description": "The customer account that was deleted."
+          },
+          "ecomail_by_hand": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Contacts at Ecomail the shop cannot delete: they wait in the Ecomail settings to be deleted\nby hand."
           },
           "emails_anonymized": {
             "type": "integer",
@@ -40199,7 +43366,8 @@
           "password",
           "country",
           "parcel_size",
-          "payment_methods"
+          "payment_methods",
+          "cod_service"
         ]
       },
       "FieldRef": {
@@ -40812,6 +43980,72 @@
           }
         }
       },
+      "GoogleAddress": {
+        "type": "object",
+        "required": [
+          "url"
+        ],
+        "properties": {
+          "url": {
+            "type": "string",
+            "description": "Where the browser goes: Google's own page."
+          }
+        }
+      },
+      "GoogleResult": {
+        "type": "object",
+        "required": [
+          "outcome",
+          "redirect"
+        ],
+        "properties": {
+          "outcome": {
+            "$ref": "#/components/schemas/Outcome"
+          },
+          "redirect": {
+            "type": "string",
+            "description": "Relative path on the account origin the customer was going to."
+          }
+        }
+      },
+      "GoogleReturn": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The one-use code from the platform's return address; absent when Google refused."
+          }
+        },
+        "additionalProperties": false
+      },
+      "GoogleSignInOffer": {
+        "type": "object",
+        "required": [
+          "available"
+        ],
+        "properties": {
+          "available": {
+            "type": "boolean",
+            "description": "The platform has Google set up and the merchant has not switched it off."
+          }
+        }
+      },
+      "GoogleStart": {
+        "type": "object",
+        "properties": {
+          "redirect": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Relative path on the account origin to land on after sign-in (default `/account`)."
+          }
+        },
+        "additionalProperties": false
+      },
       "Gpsr": {
         "type": "object",
         "description": "EU General Product Safety Regulation data (Regulation (EU) 2023/988, art. 19).",
@@ -41222,6 +44456,117 @@
             "type": "string"
           }
         }
+      },
+      "HeurekaAccount": {
+        "type": "object",
+        "description": "The review questionnaire of one Heureka. Never its key.",
+        "required": [
+          "country",
+          "enabled"
+        ],
+        "properties": {
+          "country": {
+            "$ref": "#/components/schemas/HeurekaCountry"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "market_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The market whose orders are sent; absent until a key is stored."
+          },
+          "updated_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          }
+        }
+      },
+      "HeurekaAccountInput": {
+        "type": "object",
+        "required": [
+          "market_id",
+          "enabled"
+        ],
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "key": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The secret key from the shop's administration at Heureka; left out = the stored one."
+          },
+          "market_id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "additionalProperties": false
+      },
+      "HeurekaAccounts": {
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HeurekaAccount"
+            }
+          }
+        }
+      },
+      "HeurekaCountry": {
+        "type": "string",
+        "enum": [
+          "cz",
+          "sk"
+        ]
+      },
+      "HeurekaOrder": {
+        "type": "object",
+        "description": "What happened to an order at Heureka's review questionnaire.",
+        "required": [
+          "country",
+          "status",
+          "updated_at"
+        ],
+        "properties": {
+          "country": {
+            "$ref": "#/components/schemas/HeurekaCountry"
+          },
+          "status": {
+            "$ref": "#/components/schemas/HeurekaOrderStatus"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "HeurekaOrderStatus": {
+        "type": "string",
+        "enum": [
+          "waiting",
+          "refused",
+          "objected",
+          "switched_off",
+          "sending",
+          "sent",
+          "wrong_key",
+          "rejected",
+          "unclear"
+        ]
       },
       "HomeButton": {
         "type": "object",
@@ -43700,7 +47045,7 @@
           },
           {
             "type": "object",
-            "description": "An abandoned-cart reminder's restore link (`/restore-cart?token=`); single use.",
+            "description": "An abandoned-cart reminder's or an assistant's link (`/restore-cart?token=`); single use.",
             "required": [
               "token",
               "kind"
@@ -44384,7 +47729,8 @@
           "user_id",
           "email",
           "memberships",
-          "is_superadmin"
+          "is_superadmin",
+          "search_console"
         ],
         "properties": {
           "email": {
@@ -44400,6 +47746,10 @@
               "$ref": "#/components/schemas/Membership"
             },
             "description": "Tenants the user can act in (send one as `X-Tenant-Id`)."
+          },
+          "search_console": {
+            "type": "boolean",
+            "description": "Whether this installation can read Google Search Console."
           },
           "user_id": {
             "type": "string"
@@ -45240,6 +48590,14 @@
             "format": "uuid",
             "description": "`null` for a root category. The new category is appended to its siblings."
           },
+          "size_guide_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The page with the size guide of the products here and in the subcategories."
+          },
           "translations": {
             "type": "array",
             "items": {
@@ -45368,7 +48726,7 @@
           "market_id": {
             "type": "string",
             "format": "uuid",
-            "description": "Customers without a `locale` get this market's default locale; subscribers join it."
+            "description": "Customers without a `locale` get this market's default locale; subscribers join it; the\nprices of a WooCommerce product file belong to it."
           },
           "upload_size": {
             "type": "integer",
@@ -45667,6 +49025,13 @@
             "description": "Language of the text to write; the source language for `translate`.",
             "example": "cs"
           },
+          "search_page": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`seo` only: the public address of the text, as the Search Console report names it. The\nsearches it is shown for are given to the model as data."
+          },
           "target_locales": {
             "type": "array",
             "items": {
@@ -45703,6 +49068,42 @@
           }
         },
         "additionalProperties": false
+      },
+      "NewShopStart": {
+        "type": "object",
+        "required": [
+          "description"
+        ],
+        "properties": {
+          "description": {
+            "type": "string",
+            "description": "What the shop sells and to whom, 10-1500 characters."
+          },
+          "products": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Names of real products, at most 3 different ones of 1-200 characters."
+          }
+        },
+        "additionalProperties": false
+      },
+      "NewStore": {
+        "type": "object",
+        "required": [
+          "name",
+          "slug"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "slug": {
+            "type": "string",
+            "description": "The store's subdomain: 1-63 lowercase letters, digits or single inner hyphens."
+          }
+        }
       },
       "NewSubscription": {
         "type": "object",
@@ -47044,10 +50445,11 @@
       },
       "Outcome": {
         "type": "string",
-        "description": "Outcome of a payment attempt reported by a provider.",
         "enum": [
-          "succeeded",
-          "failed"
+          "signed_in",
+          "confirm",
+          "failed",
+          "too_many"
         ]
       },
       "OutdatedOrderEdit": {
@@ -48180,6 +51582,13 @@
             "type": "boolean",
             "description": "Optional, unchecked by default (A20)."
           },
+          "heureka_refused": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "The answer to `heureka` in the checkout: true = the buyer wants no questionnaire. Left out\nwhen the checkout did not offer the choice; the order is then not sent to Heureka."
+          },
           "notes": {
             "type": [
               "string",
@@ -48331,6 +51740,26 @@
             "format": "int32"
           }
         }
+      },
+      "PohodaExport": {
+        "type": "object",
+        "required": [
+          "from",
+          "to"
+        ],
+        "properties": {
+          "from": {
+            "type": "string",
+            "format": "date",
+            "description": "The first day of issue, in Prague time."
+          },
+          "to": {
+            "type": "string",
+            "format": "date",
+            "description": "The last day of issue."
+          }
+        },
+        "additionalProperties": false
       },
       "PointKind": {
         "type": "string",
@@ -48716,6 +52145,23 @@
           }
         }
       },
+      "PriceMarket": {
+        "type": "object",
+        "description": "Where the prices of another platform's file go: it names no currency.",
+        "required": [
+          "price_market",
+          "currency"
+        ],
+        "properties": {
+          "currency": {
+            "type": "string"
+          },
+          "price_market": {
+            "type": "string",
+            "description": "The name of the market."
+          }
+        }
+      },
       "PriceRange": {
         "type": "object",
         "required": [
@@ -48907,6 +52353,14 @@
             "items": {
               "$ref": "#/components/schemas/ParameterValue"
             }
+          },
+          "size_guide_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The page with the product's own size guide; `null` leaves it to its categories."
           },
           "status": {
             "$ref": "#/components/schemas/ProductStatus"
@@ -49256,6 +52710,14 @@
               "$ref": "#/components/schemas/ParameterValue"
             }
           },
+          "size_guide_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The page with the product's own size guide; `null` leaves it to its categories."
+          },
           "status": {
             "$ref": "#/components/schemas/ProductStatus"
           },
@@ -49431,6 +52893,31 @@
           }
         }
       },
+      "ProductSizeGuideChange": {
+        "type": "object",
+        "required": [
+          "ids"
+        ],
+        "properties": {
+          "ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "1-100 different products."
+          },
+          "size_guide_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The page with the guide; `null` leaves the products to their categories."
+          }
+        },
+        "additionalProperties": false
+      },
       "ProductSource": {
         "oneOf": [
           {
@@ -49565,7 +53052,7 @@
             "oneOf": [
               {
                 "$ref": "#/components/schemas/Problem",
-                "description": "Why this product stayed as it was; absent when it has the status now."
+                "description": "Why this product stayed as it was; absent when it has the asked value now."
               },
               {
                 "type": "null"
@@ -49873,6 +53360,13 @@
           "progress": {
             "$ref": "#/components/schemas/Progress"
           },
+          "search_page": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The address whose searches the texts were written with."
+          },
           "status": {
             "$ref": "#/components/schemas/ProposalStatus"
           },
@@ -49894,7 +53388,7 @@
             "items": {
               "type": "string"
             },
-            "description": "Things to check before accepting (e.g. a glossary term not kept)."
+            "description": "Things to check before accepting: a sentence (e.g. a glossary term not kept), or\n`not_on_page:<field>:<word>` for a word of that proposed field that comes from a search\nand not from the page: a person has to choose that field."
           }
         }
       },
@@ -50816,12 +54310,17 @@
           "country_codes",
           "storefront_token",
           "retained_artifacts",
-          "checkout_origins"
+          "checkout_origins",
+          "assistant_access"
         ],
         "properties": {
           "account_label": {
             "type": "string",
             "description": "The market's account origin label ([`account_host_label`])."
+          },
+          "assistant_access": {
+            "type": "boolean",
+            "description": "Whether AI assistants may use the shop over MCP."
           },
           "checkout_artifact": {
             "type": [
@@ -52166,6 +55665,278 @@
           }
         }
       },
+      "SearchConsoleConnection": {
+        "type": "object",
+        "required": [
+          "property",
+          "connected_at",
+          "next_read_at"
+        ],
+        "properties": {
+          "connected_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "last_read_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When everything was last read without a problem."
+          },
+          "next_read_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "problem": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/SearchConsoleProblem",
+                "description": "What went wrong in the last read; absent when it worked."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "problem_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "property": {
+            "type": "string",
+            "description": "As Google writes it: `sc-domain:shop.example` or `https://www.shop.example/`."
+          },
+          "read_through": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "The last day whose numbers are here."
+          }
+        }
+      },
+      "SearchConsoleInput": {
+        "type": "object",
+        "required": [
+          "property"
+        ],
+        "properties": {
+          "property": {
+            "type": "string",
+            "description": "`sc-domain:shop.example`, `https://www.shop.example/`, or just the domain."
+          }
+        },
+        "additionalProperties": false
+      },
+      "SearchConsolePage": {
+        "type": "object",
+        "required": [
+          "address",
+          "impressions",
+          "clicks",
+          "searches"
+        ],
+        "properties": {
+          "address": {
+            "type": "string"
+          },
+          "clicks": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "impressions": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Of the searches for which the page stands just below the first results."
+          },
+          "record": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/SearchConsoleRecord",
+                "description": "Absent when nothing in the shop has this address: there is no text to propose."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "searches": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SearchConsoleSearch"
+            },
+            "description": "Those searches first, then others the page is shown for; at most 10."
+          }
+        }
+      },
+      "SearchConsoleProblem": {
+        "type": "string",
+        "enum": [
+          "not_covered",
+          "no_access",
+          "busy",
+          "unreachable",
+          "platform_key"
+        ]
+      },
+      "SearchConsoleRecord": {
+        "type": "object",
+        "description": "The product, category or page behind an address, in the language of the text it shows.",
+        "required": [
+          "entity_type",
+          "id",
+          "name",
+          "locale",
+          "market_code",
+          "market_name"
+        ],
+        "properties": {
+          "entity_type": {
+            "$ref": "#/components/schemas/EntityType"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "locale": {
+            "type": "string"
+          },
+          "market_code": {
+            "type": "string"
+          },
+          "market_name": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
+      "SearchConsoleReport": {
+        "type": "object",
+        "description": "The last 28 finished days.",
+        "required": [
+          "days",
+          "impressions",
+          "enough",
+          "pages"
+        ],
+        "properties": {
+          "days": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Days read so far."
+          },
+          "enough": {
+            "type": "boolean",
+            "description": "`false`: too little data to say anything; `pages` is empty."
+          },
+          "from": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "impressions": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Of the searches that are looked at: on addresses the shop has now, shown at least 10 times."
+          },
+          "pages": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SearchConsolePage"
+            },
+            "description": "Pages just below the first results, the most shown first; at most 50."
+          },
+          "through": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          }
+        }
+      },
+      "SearchConsoleSearch": {
+        "type": "object",
+        "required": [
+          "query",
+          "impressions",
+          "clicks",
+          "position",
+          "just_below"
+        ],
+        "properties": {
+          "clicks": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "impressions": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "just_below": {
+            "type": "boolean",
+            "description": "Shown often and just below the first results."
+          },
+          "position": {
+            "type": "number",
+            "format": "double",
+            "description": "The average position; 1 is the first result."
+          },
+          "query": {
+            "type": "string"
+          }
+        }
+      },
+      "SearchConsoleState": {
+        "type": "object",
+        "required": [
+          "account",
+          "hosts"
+        ],
+        "properties": {
+          "account": {
+            "type": "string",
+            "description": "The address the merchant lets into their property."
+          },
+          "connection": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/SearchConsoleConnection"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "hosts": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The verified hosts of the shop, its own domains first: a property has to cover one."
+          },
+          "report": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/SearchConsoleReport"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
       "SearchHit": {
         "type": "object",
         "required": [
@@ -52421,6 +56192,22 @@
         },
         "additionalProperties": false
       },
+      "SentenceToCheck": {
+        "type": "object",
+        "description": "A sentence of a kind customers rely on. Nobody has decided whether it is true.",
+        "required": [
+          "language",
+          "text"
+        ],
+        "properties": {
+          "language": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          }
+        }
+      },
       "Seo": {
         "type": "object",
         "required": [
@@ -52493,7 +56280,8 @@
             "type": [
               "string",
               "null"
-            ]
+            ],
+            "description": "What staff find the parcel by at the carrier."
           },
           "carrier_status": {
             "type": [
@@ -52617,7 +56405,7 @@
             "oneOf": [
               {
                 "$ref": "#/components/schemas/DeliveryDays",
-                "description": "`null` promises no delivery date in checkout."
+                "description": "`null` promises no delivery date, in checkout nor on the shop's pages."
               },
               {
                 "type": "null"
@@ -52698,7 +56486,7 @@
             "oneOf": [
               {
                 "$ref": "#/components/schemas/DeliveryDays",
-                "description": "0-60 days; `null` promises no delivery date in checkout."
+                "description": "0-60 days; `null` promises no delivery date, in checkout nor on the shop's pages."
               },
               {
                 "type": "null"
@@ -53045,6 +56833,149 @@
           }
         }
       },
+      "ShopStart": {
+        "type": "object",
+        "required": [
+          "id",
+          "status",
+          "input",
+          "products",
+          "numbers_removed",
+          "created_at"
+        ],
+        "properties": {
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "error": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`ai_quota_exceeded`, `ai_unavailable`, `ai_refused` or `ai_invalid_output`."
+          },
+          "home": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/StartHome",
+                "description": "Null when nothing usable was proposed."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "input": {
+            "$ref": "#/components/schemas/NewShopStart"
+          },
+          "numbers_removed": {
+            "type": "boolean",
+            "description": "Sentences with a number the owner did not write were taken out."
+          },
+          "products": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StartProduct"
+            },
+            "description": "In the order of the names."
+          },
+          "status": {
+            "$ref": "#/components/schemas/ProposalStatus",
+            "description": "`pending`, `ready` or `failed`."
+          },
+          "theme": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/StartTheme",
+                "description": "Null when nothing usable was proposed."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "ShopStartPart": {
+        "oneOf": [
+          {
+            "type": "object",
+            "description": "Prepares a version of the theme, or publishes the colours and fonts of the theme the shop\nalready has.",
+            "required": [
+              "with_look",
+              "part"
+            ],
+            "properties": {
+              "part": {
+                "type": "string",
+                "enum": [
+                  "theme"
+                ]
+              },
+              "replace": {
+                "type": "boolean",
+                "description": "Take over the colours and fonts the shop has."
+              },
+              "with_look": {
+                "type": "boolean",
+                "description": "Take the colours and fonts too."
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "Publishes the home page.",
+            "required": [
+              "part"
+            ],
+            "properties": {
+              "part": {
+                "type": "string",
+                "enum": [
+                  "home"
+                ]
+              },
+              "replace": {
+                "type": "boolean",
+                "description": "Take over the home page the shop has, with its draft."
+              },
+              "texts_checked": {
+                "type": "boolean",
+                "description": "The owner has checked the texts and answers for them."
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "Creates a draft of the product at this place of `products`, from 0.",
+            "required": [
+              "number",
+              "part"
+            ],
+            "properties": {
+              "number": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "part": {
+                "type": "string",
+                "enum": [
+                  "product"
+                ]
+              },
+              "texts_checked": {
+                "type": "boolean",
+                "description": "The owner has checked the texts and answers for them; not needed without a text."
+              }
+            }
+          }
+        ]
+      },
       "ShopVersion": {
         "type": "object",
         "description": "What the shop shows at one moment.",
@@ -53075,23 +57006,6 @@
           }
         },
         "additionalProperties": false
-      },
-      "ShopifyFile": {
-        "type": "object",
-        "description": "Where the prices of a Shopify file go: it names no currency.",
-        "required": [
-          "price_market",
-          "currency"
-        ],
-        "properties": {
-          "currency": {
-            "type": "string"
-          },
-          "price_market": {
-            "type": "string",
-            "description": "The name of the shop's main market."
-          }
-        }
       },
       "ShortLine": {
         "type": "object",
@@ -53137,6 +57051,40 @@
           "redirect": {
             "type": "string",
             "description": "Relative path on the checkout origin to continue to."
+          }
+        }
+      },
+      "SignupAccepted": {
+        "type": "object",
+        "required": [
+          "accepted"
+        ],
+        "properties": {
+          "accepted": {
+            "type": "boolean",
+            "description": "Always `true`: whether the address already had an account is not revealed."
+          }
+        }
+      },
+      "SignupRequest": {
+        "type": "object",
+        "required": [
+          "email"
+        ],
+        "properties": {
+          "email": {
+            "type": "string"
+          }
+        }
+      },
+      "SignupStatus": {
+        "type": "object",
+        "required": [
+          "enabled"
+        ],
+        "properties": {
+          "enabled": {
+            "type": "boolean"
           }
         }
       },
@@ -53242,6 +57190,36 @@
           "timed_out": {
             "type": "boolean",
             "description": "The crawl stopped at its time limit."
+          }
+        }
+      },
+      "SizeGuide": {
+        "type": "object",
+        "description": "The size guide of a product: a page of the shop, to be read without leaving the product.",
+        "required": [
+          "title",
+          "locale",
+          "href",
+          "blocks"
+        ],
+        "properties": {
+          "blocks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BlockView"
+            },
+            "description": "The blocks of the page without its product grids."
+          },
+          "href": {
+            "type": "string",
+            "description": "The guide as a page of its own, in `locale`."
+          },
+          "locale": {
+            "type": "string",
+            "description": "The language of the text: the request locale, else the market's default one."
+          },
+          "title": {
+            "type": "string"
           }
         }
       },
@@ -53431,6 +57409,119 @@
           },
           "user_id": {
             "type": "string"
+          }
+        }
+      },
+      "StartHome": {
+        "type": "object",
+        "required": [
+          "hero",
+          "sections",
+          "to_check",
+          "approved"
+        ],
+        "properties": {
+          "approved": {
+            "type": "boolean"
+          },
+          "hero": {
+            "$ref": "#/components/schemas/HomeHero",
+            "description": "A text that is left out is the built-in one."
+          },
+          "sections": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HomeSection"
+            },
+            "description": "The sections the page gets besides the standard ones."
+          },
+          "to_check": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SentenceToCheck"
+            },
+            "description": "Sentences about something customers rely on, to be read with extra care."
+          }
+        }
+      },
+      "StartProduct": {
+        "type": "object",
+        "required": [
+          "name",
+          "language",
+          "short_description",
+          "description_html",
+          "to_check"
+        ],
+        "properties": {
+          "description_html": {
+            "type": "string"
+          },
+          "language": {
+            "type": "string",
+            "description": "Of the texts."
+          },
+          "name": {
+            "type": "string",
+            "description": "As the owner wrote it."
+          },
+          "product_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The draft made from it."
+          },
+          "short_description": {
+            "type": "string"
+          },
+          "to_check": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SentenceToCheck"
+            },
+            "description": "Sentences about something customers rely on, to be read with extra care."
+          }
+        }
+      },
+      "StartTheme": {
+        "type": "object",
+        "description": "A theme of the gallery with colours and fonts.",
+        "required": [
+          "preset",
+          "look"
+        ],
+        "properties": {
+          "approved": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ApprovedTheme"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "look": {
+            "type": "object",
+            "description": "Colours and fonts that differ from the theme's own, in the groups `colors` and `fonts`.",
+            "additionalProperties": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string"
+              },
+              "propertyNames": {
+                "type": "string"
+              }
+            },
+            "propertyNames": {
+              "type": "string"
+            }
+          },
+          "preset": {
+            "type": "string",
+            "description": "`key` of the theme in `GET /admin/v1/themes/presets`."
           }
         }
       },
@@ -53714,6 +57805,18 @@
           "test",
           "simulator"
         ]
+      },
+      "StripeRedirect": {
+        "type": "object",
+        "required": [
+          "url"
+        ],
+        "properties": {
+          "url": {
+            "type": "string",
+            "description": "The Stripe-hosted page to send the owner to."
+          }
+        }
       },
       "StripeStatus": {
         "type": "object",
@@ -54100,7 +58203,7 @@
           },
           "reason": {
             "type": "string",
-            "description": "`bounce`, `complaint` or `manual`."
+            "description": "`bounce`, `complaint`, `ecomail_bounce` or `manual`."
           }
         }
       },
@@ -54803,7 +58906,8 @@
             "description": "The delivery methods checkout offers in this market, in checkout order."
           },
           "delivery": {
-            "type": "string"
+            "type": "string",
+            "description": "The slowest delivery of goods in stock in this market; empty when a method has no time set."
           },
           "payment_methods": {
             "type": "array",
@@ -55387,6 +59491,13 @@
           "reason"
         ],
         "properties": {
+          "country": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The country whose VAT the prices carry. Missing without VAT, and on older orders."
+          },
           "reason": {
             "$ref": "#/components/schemas/VatReason"
           },
@@ -56126,6 +60237,18 @@
     {
       "name": "ad-tracking",
       "description": "Admin API: ad-platform forwarders (Meta, GA4, Google Ads, Sklik) and their delivery log"
+    },
+    {
+      "name": "signup",
+      "description": "Merchant self-signup (SELF_SIGNUP): sign-in link, then the first store"
+    },
+    {
+      "name": "search-console",
+      "description": "Admin API: the shop's property in Google Search Console and its searches"
+    },
+    {
+      "name": "billing",
+      "description": "Admin API: the store's subscription (Stripe Checkout and customer portal)"
     },
     {
       "name": "platform",

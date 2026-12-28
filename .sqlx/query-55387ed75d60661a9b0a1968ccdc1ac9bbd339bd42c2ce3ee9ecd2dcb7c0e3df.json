@@ -1,0 +1,20 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO carrier_accounts (tenant_id, carrier, credentials, public_key, sender_label,\n             updated_by, takes_cash)\n         VALUES ($1, $2, $3, $4, $5, $6, $7)\n         ON CONFLICT (tenant_id, carrier) DO UPDATE SET credentials = EXCLUDED.credentials,\n             public_key = EXCLUDED.public_key, sender_label = EXCLUDED.sender_label,\n             updated_by = EXCLUDED.updated_by, updated_at = now(),\n             takes_cash = EXCLUDED.takes_cash,\n             check_result = NULL, checked_at = NULL, check_part = NULL, check_banks = '{}'",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Bytea",
+        "Text",
+        "Text",
+        "Text",
+        "Bool"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "55387ed75d60661a9b0a1968ccdc1ac9bbd339bd42c2ce3ee9ecd2dcb7c0e3df"
+}
