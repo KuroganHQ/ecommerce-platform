@@ -365,8 +365,16 @@ async fn objected(tx: &mut TenantTx, email: &str, customer: Option<Uuid>) -> Res
     if notifications::is_suppressed(tx, email, Stream::Marketing).await? {
         return Ok(true);
     }
+    let accounts = sqlx::query_scalar!(
+        "SELECT id FROM customers
+         WHERE id = $1 OR (email = $2 AND email_verified_at IS NOT NULL)",
+        customer,
+        email
+    )
+    .fetch_all(&mut **tx)
+    .await?;
     let mut subjects = vec![Subject::Email(email.to_owned())];
-    subjects.extend(customer.map(Subject::Customer));
+    subjects.extend(accounts.into_iter().map(Subject::Customer));
     for purpose in [
         ConsentPurpose::EmailMarketing,
         ConsentPurpose::ReviewInvites,
@@ -482,7 +490,7 @@ async fn start(
         id.len() <= ITEM_ID_MAX
             && id
                 .bytes()
-                .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+                .all(|b| b.is_ascii_alphanumeric() || b"/_-".contains(&b))
     });
     sqlx::query!(
         "UPDATE heureka_orders SET status = 'sending', item_ids = $2, updated_at = now()

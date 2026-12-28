@@ -1,7 +1,11 @@
 use axum::http::StatusCode;
+use commerce::heureka::{self, Heureka};
+use platform::crypto::SecretBox;
+use platform::http::SafeClient;
 use serde_json::{Value, json};
 use sqlx::PgPool;
 
+use crate::checkout;
 use crate::common::*;
 use crate::manual_orders::{Ctx, setup};
 
@@ -64,4 +68,61 @@ async fn an_order_by_hand_is_not_sent(db: PgPool) {
             .await
             .unwrap();
     assert_eq!(jobs, 0);
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_refusal_in_the_account_stops_a_guest_order_of_the_same_address(db: PgPool) {
+    let c = checkout::setup(db).await;
+    let token = sign(&claims("owner"));
+    let on = json!({ "key": KEY, "market_id": c.shop.cz, "enabled": true });
+    let call = Call::put("/admin/v1/heureka/cz", on).token(&token);
+    let (status, body, _) = call.tenant(c.shop.tenant).send(&c.s).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+
+    let email = "jana@example.test";
+    let path = "/storefront/v1/customer/magic-link";
+    c.call(Call::post(path, json!({ "email": email }))).await;
+    let mut tx = platform::db::tenant_tx(&c.runtime, c.shop.tenant)
+        .await
+        .unwrap();
+    let mail: String =
+        sqlx::query_scalar("SELECT body_text FROM email_messages WHERE template = 'magic_link'")
+            .fetch_one(&mut *tx)
+            .await
+            .unwrap();
+    drop(tx);
+    let link = &mail.split("token=").nth(1).unwrap()[..64];
+    let path = "/storefront/v1/customer/magic-link/consume";
+    let (_, _, res) = c.call(Call::post(path, json!({ "token": link }))).await;
+    let session = res.headers()["x-session-token"]
+        .to_str()
+        .unwrap()
+        .to_owned();
+    let refusal = json!({ "purposes": { "review_invites": false }, "text_version": "v1" });
+    let call = Call::post("/storefront/v1/customer/consent", refusal);
+    let (status, body, _) = c.call(call.header("x-customer-session", session)).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+
+    let cart = c.checkout_cart().await;
+    let view = c.fill(&cart).await;
+    assert_eq!(view["email"], json!(email));
+    let mut order = checkout::Ctx::place_body(&view);
+    order["heureka_refused"] = json!(false);
+    let call = Call::post("/storefront/v1/checkout/place-order", order).key("guest");
+    let (status, placed, _) = c.checkout(&cart, call).await;
+    assert_eq!(status, StatusCode::CREATED, "{placed}");
+    let id = placed["order_id"].as_str().unwrap();
+
+    let http = SafeClient::new(["localhost".to_owned()]).unwrap();
+    let nobody = Some("http://localhost:1".to_owned());
+    let worker = Heureka::new(SecretBox::new(&[9; 32]), http, nobody);
+    heureka::report(&c.runtime, &worker, c.shop.tenant, id.parse().unwrap())
+        .await
+        .unwrap();
+
+    let path = format!("/admin/v1/orders/{id}");
+    let call = Call::get(&path).token(&token).tenant(c.shop.tenant);
+    let (_, detail, _) = call.send(&c.s).await;
+    assert_eq!(detail["customer_id"], Value::Null, "a guest order");
+    assert_eq!(detail["heureka"]["status"], "objected");
 }

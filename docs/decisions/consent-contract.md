@@ -122,4 +122,10 @@ latest record speaks for the person.
 - The other way round it does count: the order is not sent when the latest `email_marketing` or
   `review_invites` record of the buyer is a refusal, or the address is suppressed (terms 8.4.3).
   A missing record is no objection. This is resolved right before the call.
-- The checkout sends `heureka_refused` only when it showed the choice. Without it nothing is sent.
+- The buyer is the address of the order, the account that placed it and, for a guest order, the
+  account with that address. An account counts by its address only once that address is verified, as
+  when guest orders and newsletter subscribers join an account. The latest record of them all wins.
+- The checkout sends `heureka_refused` only when the choice was on the screen as the buyer pressed the
+  button. Without it nothing is sent.
+- Nothing here tells Heureka about an objection. Its terms (8.4.3, 8.8.17) ask the merchant to do that; the
+  settings page says so.

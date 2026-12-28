@@ -12,7 +12,7 @@ import type { Hono } from "hono";
 
 export const UNKNOWN_KEY = "0".repeat(32);
 export const SILENT_KEY = "f".repeat(32);
-const ITEM_ID = /^[0-9A-Za-z_-]{1,36}$/;
+const ITEM_ID = /^[0-9A-Za-z/_-]{1,36}$/;
 const MAX_ORDERS = 500;
 
 interface Order {

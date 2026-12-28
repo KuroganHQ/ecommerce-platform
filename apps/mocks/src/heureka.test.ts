@@ -3,7 +3,12 @@ import { app } from "./app.ts";
 import { SILENT_KEY, UNKNOWN_KEY } from "./heureka.ts";
 
 const KEY = "a1".repeat(16);
-const order = { apiKey: KEY, email: "jana@example.test", orderId: 100001, productItemIds: ["T-1"] };
+const order = {
+  apiKey: KEY,
+  email: "jana@example.test",
+  orderId: 100001,
+  productItemIds: ["T-1/M"],
+};
 const send = async (body: unknown, country = "cz", type = "application/json") => {
   const res = await app.request(`/heureka/${country}/shop-certification/v2/order/log`, {
     method: "POST",
@@ -36,7 +41,7 @@ test("refuses what the documentation refuses", async () => {
   for (const wrong of [
     { email: undefined },
     { orderId: "A-1" },
-    { productItemIds: ["TEE/1"] },
+    { productItemIds: ["TEE 1"] },
     { productItemIds: ["T-1", "T-1"] },
   ])
     expect(await send({ ...order, ...wrong }), JSON.stringify(wrong)).toBe(400);

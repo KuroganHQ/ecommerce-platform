@@ -407,23 +407,78 @@ async fn people_who_objected_to_marketing_are_not_sent(db: PgPool) {
 }
 
 #[sqlx::test(migrations = "../../migrations")]
-async fn item_ids_heureka_cannot_take_are_left_out(db: PgPool) {
+async fn only_a_verified_account_objects_for_the_orders_of_its_address(db: PgPool) {
     let rt = testkit::runtime_pool(&db, 4).await;
-    let s = shop(&rt, "itemids").await;
-    let (heureka, stand_in) = stand_in().await;
+    let s = shop(&rt, "account").await;
+    let (heureka, _) = stand_in().await;
     on_in_cz(&rt, &s).await;
-    let order = captured(&rt, &s, s.cz, "CZK").await;
     let mut tx = tenant_tx(&rt, s.tenant).await.unwrap();
-    sqlx::query("UPDATE variants SET sku = 'TEE/1' WHERE id = $1")
-        .bind(s.variants[0])
+    let account: Uuid = sqlx::query_scalar(
+        "INSERT INTO customers (tenant_id, email, locale) VALUES ($1, $2, 'cs') RETURNING id",
+    )
+    .bind(s.tenant)
+    .bind(BUYER)
+    .fetch_one(&mut *tx)
+    .await
+    .unwrap();
+    tx.commit().await.unwrap();
+    let choose = async |subject, granted| {
+        let mut tx = tenant_tx(&rt, s.tenant).await.unwrap();
+        let purpose = ConsentPurpose::EmailMarketing;
+        consent::record_server(&mut tx, &subject, purpose, granted, "v1", "account", None)
+            .await
+            .unwrap();
+        tx.commit().await.unwrap();
+    };
+    let sent = async || {
+        let order = captured(&rt, &s, s.cz, "CZK").await;
+        heureka::report(&rt, &heureka, s.tenant, order)
+            .await
+            .unwrap();
+        status(&rt, &s, order).await.unwrap()
+    };
+
+    choose(Subject::Customer(account), false).await;
+    assert_eq!(sent().await, Status::Sent, "nobody proved the address");
+    let mut tx = tenant_tx(&rt, s.tenant).await.unwrap();
+    sqlx::query("UPDATE customers SET email_verified_at = now()")
         .execute(&mut *tx)
         .await
         .unwrap();
     tx.commit().await.unwrap();
-    heureka::report(&rt, &heureka, s.tenant, order)
-        .await
-        .unwrap();
-    assert_eq!(stand_in.calls()[0].1["productItemIds"], json!([]));
+    assert_eq!(sent().await, Status::Objected);
+    choose(Subject::Email(BUYER.into()), true).await;
+    assert_eq!(sent().await, Status::Sent, "the later choice counts");
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn item_ids_follow_the_characters_of_heurekas_feed(db: PgPool) {
+    let rt = testkit::runtime_pool(&db, 4).await;
+    let s = shop(&rt, "itemids").await;
+    let (heureka, stand_in) = stand_in().await;
+    on_in_cz(&rt, &s).await;
+    let too_long = "A".repeat(37);
+    for (sku, sent) in [
+        ("TEE/1_a-B", json!(["TEE/1_a-B"])),
+        ("TEE 1", json!([])),
+        ("TEE.1", json!([])),
+        (&too_long, json!([])),
+    ] {
+        let order = captured(&rt, &s, s.cz, "CZK").await;
+        let mut tx = tenant_tx(&rt, s.tenant).await.unwrap();
+        sqlx::query("UPDATE variants SET sku = $2 WHERE id = $1")
+            .bind(s.variants[0])
+            .bind(sku)
+            .execute(&mut *tx)
+            .await
+            .unwrap();
+        tx.commit().await.unwrap();
+        heureka::report(&rt, &heureka, s.tenant, order)
+            .await
+            .unwrap();
+        let call = stand_in.calls().pop().unwrap();
+        assert_eq!(call.1["productItemIds"], sent, "{sku}");
+    }
 }
 
 #[sqlx::test(migrations = "../../migrations")]
