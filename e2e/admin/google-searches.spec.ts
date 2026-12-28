@@ -157,6 +157,7 @@ test("an open proposal goes with the searches when the shop disconnects", async 
   await grant([row(`pages/${SLUG}`, "keramický hrnek", 20, 11, 1)]);
   await main().getByRole("button", { name: "Check again" }).click();
   await expect(main().getByRole("alert")).toHaveCount(0);
+  await page.reload();
   const hrnek = card("Hrnek z kameniny");
   await hrnek.getByRole("button", { name: /^Suggest a title/ }).press("Enter");
   await expect(hrnek.getByRole("button", { name: "Approve selected (1)" })).toBeVisible();
