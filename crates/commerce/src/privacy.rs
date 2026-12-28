@@ -376,8 +376,8 @@ pub async fn access(tx: &mut TenantTx, actor: &str, raw_email: &str) -> Result<V
 /// Deleted: the customer account (addresses, sessions, affinity cascade), the newsletter
 /// subscriber (its campaign sends cascade), analytics and ad-forwarding rows, suppressions,
 /// sign-in links and rate-limit rows, delivered webhook payloads naming the subject, and (by
-/// queued jobs, retried until done) the contact at Ecomail of a connected shop, label PDFs, packing-slip/label sheets, previous data
-/// exports and the files of imports not yet applied. Anonymized: orders and their addresses,
+/// queued jobs, retried until done) the contact at Ecomail of a connected shop, label PDFs,
+/// packing-slip/label sheets, previous data exports and the files of imports not yet applied. Anonymized: orders and their addresses,
 /// notes and address-change events, archived orders, carts, withdrawals, the mail log, import
 /// reports, reviews (author, IP hash and order link removed; review invites deleted). Consent records get a random subject id (anonymous evidence). Kept as issued:
 /// invoices, credit notes and bank transactions (tax and accounting law). Audited with counts
