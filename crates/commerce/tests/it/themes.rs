@@ -288,7 +288,7 @@ async fn only_a_shop_with_nothing_for_sale_is_checked_without_a_purchase(db: PgP
             false,
         ),
         (
-            "DELETE FROM price_intervals",
+            "UPDATE price_intervals SET valid_to = now() WHERE valid_to IS NULL",
             "a0000000000000000000000000000002",
             true,
         ),

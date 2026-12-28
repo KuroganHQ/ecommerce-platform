@@ -47,7 +47,7 @@ pub(super) fn to_check<'a>(
 
 /// A whole part, in one piece or in groups of three, and a decimal part of one or two digits.
 static NUMBER: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"(\p{N}{1,3}(?:[\s.,]\p{N}{3})+|\p{N}+)(?:[.,](\p{N}{1,2}))?")
+    Regex::new(r"(\p{N}{1,3}(?:[ \u{a0}\u{202f}.,]\p{N}{3})+|\p{N}+)(?:[.,](\p{N}{1,2}))?")
         .unwrap_or_else(|_| unreachable!())
 });
 
@@ -115,6 +115,7 @@ mod tests {
         for (own, text) in [
             ("Hrnky od 49 Kč.", "Hrnky od 49,00 Kč."),
             ("Hrnky od 49,90 Kč.", "Mugs from CZK 49.90."),
+            ("Hrnky, sada 3\n499 Kč za sadu.", "Sada stojí 499 Kč."),
             (
                 "Doprava zdarma nad 1500 Kč.",
                 "Free shipping over CZK 1,500.",
@@ -129,6 +130,7 @@ mod tests {
         for (own, text) in [
             ("Hrnky od 49,90 Kč.", "Hrnky od 90 Kč."),
             ("Hrnky od 49,90 Kč.", "Hrnky od 49 Kč."),
+            ("Hrnky, sada 3\n499 Kč za sadu.", "Sada stojí 3499 Kč."),
             ("Doprava zdarma nad 1 500 Kč.", "Doprava zdarma nad 500 Kč."),
         ] {
             assert_eq!(keep(own, text), (String::new(), true), "{own}");

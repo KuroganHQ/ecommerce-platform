@@ -1115,7 +1115,9 @@ async fn check_spec(
                    SELECT FROM products p
                    JOIN variants v ON v.product_id = p.id
                    JOIN price_intervals i ON i.variant_id = v.id
-                   WHERE p.status = 'active') AS "nothing!""#
+                   WHERE p.status = 'active' AND i.valid_from <= $1
+                     AND (i.valid_to IS NULL OR i.valid_to > $1)) AS "nothing!""#,
+            now
         )
         .fetch_one(&mut **tx)
         .await?,
