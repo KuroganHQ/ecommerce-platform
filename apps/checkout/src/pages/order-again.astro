@@ -30,6 +30,7 @@ const why = (l: OrderAgainLine) =>
       in_cart: l.in_cart,
     },
   );
+const intro = pageToken ? "order_again.intro" : "order_again.intro_checkout";
 const card = "rounded-lg border border-border bg-card p-4";
 Astro.response.headers.set("Cache-Control", "no-store");
 ---
@@ -57,9 +58,7 @@ Astro.response.headers.set("Cache-Control", "no-store");
             </p>
           )}
           <p>
-            {t(m, added.length > 0 ? "order_again.intro" : "order_again.nothing", {
-              number: view.number,
-            })}
+            {t(m, added.length > 0 ? intro : "order_again.nothing", { number: view.number })}
           </p>
           {added.length > 0 && (
             <section aria-labelledby="added" class={card}>

@@ -394,6 +394,7 @@
   "order_again.cart_full": "Do košíka sa už nezmestí.",
   "order_again.changed": "Ponuka sa medzitým zmenila a nič sme nepridali. Skontrolujte prosím tovar znova.",
   "order_again.intro": "Tovar z objednávky {number} pridáme do vášho košíka. Platia dnešné ceny a zľavy. Čo už v košíku máte, v ňom zostane.",
+  "order_again.intro_checkout": "Tovar z objednávky {number} pridáme do pokladne. Platia dnešné ceny a zľavy. Tovar z košíka v obchode ostane tam a do tejto objednávky sa nedostane.",
   "order_again.invalid": "Táto stránka už neplatí. Ak ste tovar pridali, máte ho v košíku. Inak otvorte objednávku vo svojom účte a skúste to znova.",
   "order_again.left_out": "Vynecháme",
   "order_again.limited_stock": "Objednali ste {ordered} ks, na sklade je len {available} ks.",

@@ -348,7 +348,7 @@ describe("confirmation, preference and unsubscribe forms use the grant and _pt (
   test("order again needs the page's token and a same-origin navigation", async () => {
     const cookie = `__Host-Http-cap=${GRANT}`;
     const stale = await post("/_p/order-again", `_pt=${tokenOf(OLD)}`, { cookie });
-    expect(stale.headers.get("location")).toBe("/_p/order-again");
+    expect(stale.headers.get("location")).toBe("/_p/order-again?error=changed");
     for (const h of [
       { "sec-fetch-mode": "cors", "sec-fetch-dest": "empty" } as Record<string, string>,
       { origin: "http://evil.example", "sec-fetch-site": "cross-site" },

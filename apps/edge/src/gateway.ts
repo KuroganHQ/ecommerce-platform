@@ -2345,14 +2345,14 @@ ${
   ): Promise<Response> {
     const form = await navigationForm(site, req);
     if (form instanceof Response) return form;
+    const again = action.page === ORDER_AGAIN_PAGE;
     const grant = capabilityCookie(req, LINK_GRANT_COOKIE);
     if (
       !grant ||
       form.getAll("_pt").length !== 1 ||
       !verifyPageToken(opts.pageTokenSecret, site.shopOrigin, grant, form.get("_pt"))
     )
-      return seeOther(action.page);
-    const again = action.page === ORDER_AGAIN_PAGE;
+      return seeOther(again ? `${action.page}?error=changed` : action.page);
     const shopCart = again ? capabilityCookie(req, SHOP_CART_COOKIE) : undefined;
     const res = await upstream(
       new Request(`${opts.apiOrigin}/storefront/v1${action.api}`, {

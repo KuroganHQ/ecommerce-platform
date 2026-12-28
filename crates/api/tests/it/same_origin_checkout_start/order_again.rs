@@ -394,6 +394,68 @@ async fn a_change_after_the_page_was_read_is_shown_first(db: PgPool) {
 }
 
 #[sqlx::test(migrations = "../../migrations")]
+async fn another_reason_for_the_same_pieces_is_shown_first(db: PgPool) {
+    let c = setup(db, CheckoutMode::SameOrigin).await;
+    let a = c.earlier_order(c.shop.cz, "CZK").await;
+    let shop_cart = c.shop_cart().await;
+    c.stock(0, 1).await;
+    let grant = c.granted(&a).await;
+    let (_, view) = c.preview(&grant, Some(&shop_cart)).await;
+    assert_eq!(outcome(&view)[0], (3, 0, Some("limited_stock")));
+    c.stock(0, 0).await;
+    let (status, body) = c.fill(&grant, Some(&shop_cart), &view["seen"]).await;
+    assert_eq!(status, StatusCode::CONFLICT, "{body}");
+    let (_, view) = c.preview(&grant, Some(&shop_cart)).await;
+    assert_eq!(outcome(&view)[0], (3, 0, Some("out_of_stock")));
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_grant_works_only_for_its_own_purpose(db: PgPool) {
+    let c = setup(db, CheckoutMode::SameOrigin).await;
+    let a = c.earlier_order(c.shop.cz, "CZK").await;
+    let grant = c.granted(&a).await;
+    let restore = "/storefront/v1/link-grants/restore-cart";
+    let call = async |call: Call| c.edge.call(call).header(GRANT, &grant).send(&c.s).await;
+    let (status, _, _) = call(Call::get(restore)).await;
+    assert_eq!(status, StatusCode::METHOD_NOT_ALLOWED, "the address exists");
+    let (status, body, _) = call(Call::post(restore, json!({}))).await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "{body}");
+    let (status, _) = c.preview(&grant, None).await;
+    assert_eq!(status, StatusCode::OK, "the refusal does not spend it");
+    c.sql(
+        "UPDATE link_grants SET scope = 'restore_cart' WHERE tenant_id = $1",
+        c.shop.tenant,
+    )
+    .await;
+    let (status, _) = c.preview(&grant, None).await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "a grant to restore a cart");
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn order_again_links_are_exported_and_erased_with_the_customer(db: PgPool) {
+    let c = setup(db, CheckoutMode::SameOrigin).await;
+    let a = c.earlier_order(c.shop.cz, "CZK").await;
+    c.link(&a).await;
+    let mut tx = platform::db::tenant_tx(&c.runtime, c.shop.tenant)
+        .await
+        .unwrap();
+    let export = commerce::privacy::access(&mut tx, "t", JANA).await.unwrap();
+    let links = export["flow_restore_tokens"].as_array().unwrap();
+    assert_eq!(links.len(), 1);
+    assert_eq!(links[0]["order_id"], json!(a.order));
+    let request = commerce::privacy::ErasureRequest {
+        email: JANA.into(),
+        confirm_email: JANA.into(),
+    };
+    commerce::privacy::erase(&mut tx, "t", &request)
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+    let links = c.number("SELECT count(*) FROM flow_restore_tokens").await;
+    assert_eq!(links, 0);
+}
+
+#[sqlx::test(migrations = "../../migrations")]
 async fn an_order_with_nothing_left_to_sell_adds_nothing(db: PgPool) {
     let c = setup(db, CheckoutMode::SameOrigin).await;
     let a = c.earlier_order(c.shop.cz, "CZK").await;

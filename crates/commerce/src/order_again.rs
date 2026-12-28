@@ -270,7 +270,8 @@ async fn plan(
                 free_lines -= 1;
             }
         }
-        seen.push_str(&format!("{:?}:{};", line.variant_id, line.added));
+        let (variant, added, reason) = (line.variant_id, line.added, line.reason);
+        seen.push_str(&format!("{variant:?}:{added}:{reason:?};"));
         lines.push(line);
     }
     Ok(OrderAgainView {
