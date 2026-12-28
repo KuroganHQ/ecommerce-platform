@@ -174,7 +174,7 @@ function PrivacyRequests() {
       ),
     onSuccess: (r) => {
       // Orders, subscribers, the archive and exports all changed.
-      void qc.invalidateQueries();
+      void qc.invalidateQueries({ queryKey: tenantKey() });
       setConfirmOpen(false);
       setConfirmEmail("");
       setEmail("");
