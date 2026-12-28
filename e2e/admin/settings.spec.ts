@@ -233,6 +233,35 @@ test("shipping prices by weight are entered in kilograms", async () => {
   await fitsPhone();
 });
 
+test("dispatch days, the cut-off hour and holidays are set by keyboard", async () => {
+  await openPage(page, "Settings", "Shipping", "Shipping methods");
+  const card = page.getByRole("region", { name: "Dispatch days" });
+  await expect(card).toContainText("No closing days");
+  await card.getByRole("button", { name: "Edit dispatch days" }).press("Enter");
+  const dialog = page.getByRole("dialog", { name: "Dispatch days" });
+  await dialog.getByRole("checkbox", { name: "Friday" }).press("Space");
+  await dialog.getByLabel("Same-day dispatch until").fill("14:00");
+  await dialog.getByRole("button", { name: "Add holidays" }).press("Enter");
+  const status = dialog.getByRole("status");
+  await expect(status).not.toHaveText("No closing days");
+  const added = Number((await status.textContent())?.replace(/\D/g, ""));
+  const removals = dialog.getByRole("button", { name: /^Remove / });
+  await expect(removals).toHaveCount(added);
+  await removals.first().press("Enter");
+  await expect(status).toHaveText(`Closing days: ${added - 1}`);
+  await expect(removals.first(), "the focus stays in the list").toBeFocused();
+  await expectAccessible(page, "dispatch days form");
+  await dialog.getByRole("button", { name: "Save" }).press("Enter");
+  await expect(dialog).toBeHidden();
+  await expect(card).toContainText("14:00");
+  expect(
+    sql(`SELECT concat_ws(' ', weekdays, cutoff, cardinality(closed_days))
+         FROM dispatch_calendars WHERE tenant_id = '${tenant}'`),
+  ).toBe(`{1,2,3,4} 14:00:00 ${added - 1}`);
+  await expectAccessible(page, "dispatch days");
+  await fitsPhone();
+});
+
 test("cash at the shop's own counter needs a confirmation that the shop records it", async () => {
   const mine = `tenant_id = '${tenant}' AND carrier = 'personal_pickup'`;
   const confirmed = () =>

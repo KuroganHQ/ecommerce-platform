@@ -3,7 +3,7 @@
 //! wins; heavier carts cannot use the method), an optional free-over threshold on the goods
 //! after the coupon, and cash on delivery with its fee.
 
-use chrono::{DateTime, Duration, Utc};
+use chrono::{DateTime, Utc};
 use platform::Error;
 use platform::db::TenantTx;
 use platform::queue;
@@ -15,12 +15,12 @@ use uuid::Uuid;
 use crate::audit;
 use crate::carriers::CarrierKind;
 use crate::catalog::{I18n, check_i18n};
-use crate::invoicing::prague;
+use crate::dispatch::DispatchCalendar;
 use crate::markets::invalid;
 use crate::modules::{ModuleKind, accounts};
 use crate::money::Currency;
 use crate::storefront::MarketCtx;
-use crate::storefront::product::{DeliveryEstimate, add_business_days};
+use crate::storefront::product::DeliveryEstimate;
 use crate::tax;
 
 /// Upper bound for a fee (10^8 minor units).
@@ -207,13 +207,8 @@ impl DeliveryDays {
         })
     }
 
-    /// The expected dates of an order placed at `at`. Weekends do not count, public holidays do:
-    /// the platform has no holiday calendar.
-    pub fn ordered_at(self, at: DateTime<Utc>) -> DeliveryEstimate {
-        let yesterday = prague::date(at) - Duration::days(1);
-        let first_working_day = add_business_days(yesterday, 1);
-        let after =
-            |days: i16| add_business_days(first_working_day, u32::from(days.unsigned_abs()));
+    pub fn ordered_at(self, at: DateTime<Utc>, calendar: &DispatchCalendar) -> DeliveryEstimate {
+        let after = |days: i16| calendar.working_days_after_dispatch(at, days.unsigned_abs());
         DeliveryEstimate {
             from: after(self.from),
             to: after(self.to),
@@ -770,7 +765,7 @@ mod tests {
     fn delivery_is_counted_in_working_days_of_the_shop() {
         let expected = |ordered: &str, from, to| {
             let at = ordered.parse().unwrap();
-            let d = DeliveryDays { from, to }.ordered_at(at);
+            let d = DeliveryDays { from, to }.ordered_at(at, &DispatchCalendar::default());
             (d.from.to_string(), d.to.to_string())
         };
         let days = |a: &str, b: &str| (a.to_owned(), b.to_owned());

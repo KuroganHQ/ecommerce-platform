@@ -2457,3 +2457,35 @@ async fn every_page_promises_the_delivery_time_the_merchant_set(db: PgPool) {
     sql("UPDATE inventory_levels SET allow_backorder = false").await;
     assert_eq!(estimate(cz).await, Value::Null, "sold out");
 }
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn an_admin_sets_the_dispatch_calendar(db: PgPool) {
+    const PATH: &str = "/admin/v1/dispatch-calendar";
+    let c = setup(db).await;
+    let unset = json!({"weekdays": [1, 2, 3, 4, 5], "cutoff": null, "closed_days": []});
+    let (status, body) = c.owner(Call::get(PATH)).await;
+    assert_eq!((status, &body), (StatusCode::OK, &unset));
+
+    let tomorrow = commerce::invoicing::prague::date(Utc::now()) + chrono::Days::new(1);
+    let input = json!({"weekdays": [5, 1, 1], "cutoff": "14:00", "closed_days": [tomorrow]});
+    let (status, saved) = c.owner(Call::put(PATH, input)).await;
+    assert_eq!(status, StatusCode::OK, "{saved}");
+    let expected = json!({"weekdays": [1, 5], "cutoff": "14:00:00", "closed_days": [tomorrow]});
+    assert_eq!(saved, expected);
+    assert_eq!(c.owner(Call::get(PATH)).await.1, expected);
+
+    let far = tomorrow + chrono::Days::new(5 * 366);
+    for bad in [
+        json!({"weekdays": [], "cutoff": null, "closed_days": []}),
+        json!({"weekdays": [8], "cutoff": null, "closed_days": []}),
+        json!({"weekdays": [1], "cutoff": null, "closed_days": [far]}),
+        json!({"weekdays": [1], "cutoff": "25:00", "closed_days": []}),
+    ] {
+        let (status, body) = c.owner(Call::put(PATH, bad)).await;
+        assert!(status.is_client_error(), "{body}");
+    }
+    assert_eq!(c.owner(Call::get(PATH)).await.1, expected, "kept");
+    let (status, _) = c.owner(Call::put(PATH, unset.clone())).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(c.owner(Call::get(PATH)).await.1, unset);
+}
