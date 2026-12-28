@@ -3,6 +3,7 @@ import {
   eventually,
   expectAccessible,
   openPage,
+  rowAction,
   run,
   signInOwner,
   sql,
@@ -20,7 +21,9 @@ const [stays, leavesShop, leavesEcomail, waits, erased] = [
   "erased",
 ].map(at) as [string, string, string, string, string];
 
-test.describe.configure({ mode: "serial" });
+test.afterAll(() => {
+  sql(`DELETE FROM subscribers WHERE email LIKE '%-${run}@example.test'`);
+});
 
 const tell = (page: Page, what: string, data: object) =>
   page.request.put(`${MOCKS}/${what}`, { data: { key: KEY, list: 1, ...data } });
@@ -84,8 +87,8 @@ test("newsletter contacts stay in step with a list at Ecomail", async ({ browser
   await tell(page, "contacts", { email: leavesEcomail, does: "leaves" });
   await openPage(page, "Customers", "Subscribers");
   await page.getByLabel("Search by email").fill(leavesShop);
-  await page.getByRole("button", { name: `More actions: ${leavesShop}` }).click();
-  await page.getByRole("menuitem", { name: "Unsubscribe" }).click();
+  await expect(page.getByText(stays)).toHaveCount(0);
+  await rowAction(page, leavesShop, "Unsubscribe");
   await page.getByRole("dialog").getByRole("button", { name: "Unsubscribe" }).click();
   await expect(page.getByText("Unsubscribed").first()).toBeVisible();
   await page.goto("/data/privacy");
