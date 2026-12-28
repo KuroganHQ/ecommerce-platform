@@ -1,11 +1,10 @@
-import { Button, Dialog } from "@platform/ui";
+import { Alert, Button, Dialog } from "@platform/ui";
 import { createMutation } from "@tanstack/solid-query";
-import { createSignal, createUniqueId } from "solid-js";
-import { t } from "../../i18n/index.ts";
+import { createSignal, createUniqueId, Show } from "solid-js";
+import { errorMessage, t } from "../../i18n/index.ts";
 import { lastMonth } from "../../lib/analytics.ts";
 import { api, tenantHeader, unwrap } from "../../lib/api.ts";
 import { download } from "../../lib/portability.ts";
-import { ApiProblem } from "../CheckoutSettings.tsx";
 import { DateInput } from "../DateInput.tsx";
 
 export function PohodaExport() {
@@ -81,7 +80,9 @@ export function PohodaExport() {
           </div>
           <p class="text-sm text-muted-foreground">{t("pohoda.again")}</p>
           <p class="text-sm text-muted-foreground">{t("pohoda.settings")}</p>
-          <ApiProblem error={save.error} />
+          <Show when={save.error}>
+            {(error) => <Alert tone="error">{errorMessage(error())}</Alert>}
+          </Show>
         </form>
       </Dialog>
     </>
