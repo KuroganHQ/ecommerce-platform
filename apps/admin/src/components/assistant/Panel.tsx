@@ -1,5 +1,5 @@
 import { Dialog as KDialog } from "@kobalte/core/dialog";
-import { Alert, Badge, Button, ErrorState, Icon, TextField, TooltipButton } from "@platform/ui";
+import { Alert, Badge, Button, ErrorState, Icon, TextField } from "@platform/ui";
 import { useLocation } from "@solidjs/router";
 import { createMutation, useQueryClient } from "@tanstack/solid-query";
 import {
@@ -253,18 +253,21 @@ function Panel(props: { title: JSX.Element }) {
             <Badge tone="info">{t("ai.demo")}</Badge>
           </Show>
         </div>
-        <TooltipButton
+        <Button
           category="tertiary"
           iconOnly
           icon="history"
           aria-label={t("assistant.recent")}
-          tooltip={t("assistant.recent")}
           aria-expanded={listing()}
           onClick={() => setListing(!listing())}
         />
-        <Button category="tertiary" onClick={() => open({ view: "new" })}>
-          {t("assistant.newChat")}
-        </Button>
+        <Button
+          category="tertiary"
+          iconOnly
+          icon="new-chat"
+          aria-label={t("assistant.newChat")}
+          onClick={() => open({ view: "new" })}
+        />
         <Button
           category="tertiary"
           iconOnly

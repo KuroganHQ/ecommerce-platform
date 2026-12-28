@@ -324,7 +324,7 @@ export default function Domains() {
         description={can("owner") ? t("domains.lead") : t("domains.ownerOnly")}
         actions={
           <Show when={can("owner")}>
-            <Button variant="confirm" onClick={openAdd}>
+            <Button variant="confirm" icon="plus" onClick={openAdd}>
               {t("domains.add")}
             </Button>
           </Show>

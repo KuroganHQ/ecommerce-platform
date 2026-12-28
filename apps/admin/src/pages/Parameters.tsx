@@ -122,7 +122,7 @@ export default function Parameters() {
 
   const formId = createUniqueId();
   const newButton = () => (
-    <Button variant="confirm" onClick={() => open("new")}>
+    <Button variant="confirm" icon="plus" onClick={() => open("new")}>
       {t("parameters.new")}
     </Button>
   );

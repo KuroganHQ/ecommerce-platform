@@ -162,24 +162,23 @@ export default function AuditLog() {
                   <tr class="hover:bg-subtle">
                     <td class={tdClass}>
                       <Sentence entry={e} />
-                      <p class="figures mt-0.5 flex flex-wrap gap-x-3 text-xs text-muted-foreground @2xl:hidden">
+                      <p class="mt-0.5 flex flex-wrap gap-x-3 text-xs text-muted-foreground @2xl:hidden">
                         <span class="wrap-anywhere">{actor(e)}</span>
                         <span class="whitespace-nowrap">{formatDateTime(e.at)}</span>
                       </p>
                     </td>
                     <td class={`${tdClass} wrap-anywhere ${wide}`}>{actor(e)}</td>
-                    <td
-                      class={`${tdClass} figures whitespace-nowrap text-muted-foreground ${wide}`}
-                    >
+                    <td class={`${tdClass} whitespace-nowrap text-muted-foreground ${wide}`}>
                       {formatDateTime(e.at)}
                     </td>
                     <td class={`${tdClass} text-right`}>
-                      <Button category="tertiary" size="small" onClick={() => setOpen(e)}>
-                        {t("audit.details")}
-                        <span class="sr-only">
-                          : {sentence(e).did} {sentence(e).record}
-                        </span>
-                      </Button>
+                      <Button
+                        iconOnly
+                        category="tertiary"
+                        icon="eye"
+                        aria-label={`${t("audit.details")}: ${sentence(e).did} ${sentence(e).record}`}
+                        onClick={() => setOpen(e)}
+                      />
                     </td>
                   </tr>
                 )}
@@ -205,7 +204,7 @@ export default function AuditLog() {
                 <dt>{t("audit.actor")}</dt>
                 <dd class="wrap-anywhere">{actor(e())}</dd>
                 <dt>{t("audit.time")}</dt>
-                <dd class="figures">{formatDateTime(e().at)}</dd>
+                <dd>{formatDateTime(e().at)}</dd>
               </dl>
               <Collapse summary={t("audit.technical")}>
                 <dl class="grid gap-3 [&_dd]:font-mono [&_dd]:text-xs [&_dt]:text-muted-foreground">

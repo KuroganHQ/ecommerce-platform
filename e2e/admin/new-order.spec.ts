@@ -115,7 +115,7 @@ test("only this address may frame the map", async () => {
   await page.getByRole("link", { name: "New order" }).click();
   await expect(total()).toBeVisible();
   expect(await loadedAs()).toBe("navigate /orders/new");
-  await page.getByRole("link", { name: "← Orders" }).click();
+  await page.getByRole("main").getByRole("link", { name: "Orders", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Orders", level: 1 })).toBeVisible();
   expect(await loadedAs()).toBe("navigate /orders");
 });

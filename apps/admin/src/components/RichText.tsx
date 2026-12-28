@@ -6,7 +6,7 @@
  * supported and has no replacement for this use; a full editor (Tiptap/ProseMirror, ~150 kB)
  * is disproportionate here.
  */
-import { labelClass } from "@platform/ui";
+import { Icon, type IconName, labelClass } from "@platform/ui";
 import DOMPurify from "dompurify";
 import { createEffect, createSignal, createUniqueId, For, onCleanup, onMount } from "solid-js";
 import { t } from "../i18n/index.ts";
@@ -23,7 +23,7 @@ export function sanitizeHtml(html: string): string {
 type Command = {
   id: string;
   label: () => string;
-  glyph: string;
+  icon: IconName;
   run: () => void;
   state?: () => boolean;
 };
@@ -51,49 +51,49 @@ export function RichText(props: {
     {
       id: "bold",
       label: () => t("rte.bold"),
-      glyph: "B",
+      icon: "bold",
       run: () => exec("bold"),
       state: () => document.queryCommandState("bold"),
     },
     {
       id: "italic",
       label: () => t("rte.italic"),
-      glyph: "I",
+      icon: "italic",
       run: () => exec("italic"),
       state: () => document.queryCommandState("italic"),
     },
     {
       id: "h2",
       label: () => t("rte.heading"),
-      glyph: "H2",
+      icon: "heading-2",
       run: () => block("h2"),
       state: () => document.queryCommandValue("formatBlock").toLowerCase() === "h2",
     },
     {
       id: "h3",
       label: () => t("rte.subheading"),
-      glyph: "H3",
+      icon: "heading-3",
       run: () => block("h3"),
       state: () => document.queryCommandValue("formatBlock").toLowerCase() === "h3",
     },
     {
       id: "ul",
       label: () => t("rte.bulletList"),
-      glyph: "•",
+      icon: "list-bullet",
       run: () => exec("insertUnorderedList"),
       state: () => document.queryCommandState("insertUnorderedList"),
     },
     {
       id: "ol",
       label: () => t("rte.numberedList"),
-      glyph: "1.",
+      icon: "list-numbered",
       run: () => exec("insertOrderedList"),
       state: () => document.queryCommandState("insertOrderedList"),
     },
     {
       id: "link",
       label: () => t("rte.link"),
-      glyph: "↗",
+      icon: "link",
       run: () => {
         const url = window.prompt(t("rte.linkPrompt"), "https://");
         if (url === null) return;
@@ -101,7 +101,12 @@ export function RichText(props: {
         else if (/^(https?:|mailto:)/i.test(url.trim())) exec("createLink", url.trim());
       },
     },
-    { id: "clear", label: () => t("rte.clear"), glyph: "⌫", run: () => exec("removeFormat") },
+    {
+      id: "clear",
+      label: () => t("rte.clear"),
+      icon: "clear-format",
+      run: () => exec("removeFormat"),
+    },
   ];
 
   const refreshState = () => {
@@ -163,9 +168,8 @@ export function RichText(props: {
             {(c) => (
               <button
                 type="button"
-                class="grid h-control-sm min-w-control-sm place-items-center rounded-sm px-1.5 text-xs font-semibold text-muted-foreground
+                class="grid h-control-sm min-w-control-sm place-items-center rounded-sm text-muted-foreground
                   hover:bg-muted hover:text-heading aria-pressed:bg-primary aria-pressed:text-primary-foreground"
-                classList={{ italic: c.id === "italic" }}
                 aria-label={c.label()}
                 title={c.label()}
                 aria-pressed={c.state ? (active()[c.id] ?? false) : undefined}
@@ -173,7 +177,7 @@ export function RichText(props: {
                 onMouseDown={(e) => e.preventDefault()}
                 onClick={() => c.run()}
               >
-                <span aria-hidden="true">{c.glyph}</span>
+                <Icon name={c.icon} size={16} />
               </button>
             )}
           </For>

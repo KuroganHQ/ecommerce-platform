@@ -1,4 +1,5 @@
-import { FilterBar, type FilterField } from "@platform/ui";
+import { FilterBar, type FilterBarSlots, type FilterField } from "@platform/ui";
+import { splitProps } from "solid-js";
 import { t } from "../../i18n/index.ts";
 import type { Change } from "../../lib/filter-params.ts";
 import {
@@ -9,7 +10,10 @@ import {
 } from "../../lib/order-filter.ts";
 import { amountField, daysField, marketField, optionsField } from "../filter-fields.tsx";
 
-export function OrderFilters(props: { filter: OrderFilter; onChange: Change<OrderFilter> }) {
+export function OrderFilters(
+  props: { filter: OrderFilter; onChange: Change<OrderFilter> } & FilterBarSlots,
+) {
+  const [, slots] = splitProps(props, ["filter", "onChange"]);
   const fields: readonly FilterField[] = [
     daysField(
       { id: "placed", label: "orders.filter.placed" },
@@ -46,6 +50,7 @@ export function OrderFilters(props: { filter: OrderFilter; onChange: Change<Orde
   ];
   return (
     <FilterBar
+      {...slots}
       label={t("orders.filter.title")}
       addLabel={t("orders.filter.add")}
       doneLabel={t("orders.filter.done")}

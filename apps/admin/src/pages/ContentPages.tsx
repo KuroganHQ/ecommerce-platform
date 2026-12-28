@@ -57,6 +57,7 @@ export default function ContentPages() {
   }));
   const newLink = () => (
     <A class={buttonClass({ variant: "confirm" })} href={`${base()}/new`}>
+      <Icon name="plus" />
       {t(blog() ? "content.newPost" : "content.newPage")}
     </A>
   );
@@ -119,7 +120,7 @@ export default function ContentPages() {
                           <tr class="relative hover:bg-subtle">
                             <td class={tdClass}>
                               <A
-                                class="font-semibold text-accent-700 wrap-anywhere after:absolute after:inset-0 hover:underline"
+                                class="font-semibold text-heading wrap-anywhere after:absolute after:inset-0 hover:text-accent-700 hover:underline"
                                 href={`${base()}/${p.id}`}
                               >
                                 {title}
@@ -148,7 +149,7 @@ export default function ContentPages() {
                               </Show>
                             </td>
                             <td
-                              class={`${tdClass} ${wide} figures text-right whitespace-nowrap text-muted-foreground`}
+                              class={`${tdClass} ${wide} text-right whitespace-nowrap text-muted-foreground`}
                             >
                               {formatDateTime(p.updated_at)}
                             </td>

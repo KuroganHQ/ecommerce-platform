@@ -633,15 +633,19 @@ function Workspace(props: { versions: readonly Version[]; canEdit: boolean }) {
             </div>
             <Button
               category="tertiary"
-              size="small"
+              iconOnly
+              icon={listing() ? "arrow-left" : "history"}
+              aria-label={t(listing() ? "themes.chat.backToChat" : "themes.chat.earlier")}
               aria-expanded={listing()}
               onClick={() => setListing(!listing())}
-            >
-              {t(listing() ? "themes.chat.backToChat" : "themes.chat.earlier")}
-            </Button>
-            <Button category="tertiary" size="small" onClick={start}>
-              {t("themes.chat.new")}
-            </Button>
+            />
+            <Button
+              category="tertiary"
+              iconOnly
+              icon="new-chat"
+              aria-label={t("themes.chat.new")}
+              onClick={start}
+            />
           </header>
           <Show
             when={!listing()}

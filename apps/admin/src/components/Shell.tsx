@@ -11,7 +11,6 @@ import {
   type IconName,
   LoadingState,
   Menu,
-  TooltipButton,
 } from "@platform/ui";
 import { A, useLocation, useNavigate } from "@solidjs/router";
 import {
@@ -413,14 +412,13 @@ export function Shell(props: { children: JSX.Element }) {
                       onPick={closeDrawer}
                       hide={
                         <Show when={docked}>
-                          <TooltipButton
+                          <Button
                             category="tertiary"
                             iconOnly
                             icon="sidebar"
                             class="ml-auto"
-                            placement="right"
+                            tooltipPlacement="right"
                             aria-label={t("app.hideSidebar")}
-                            tooltip={t("app.hideSidebar")}
                             onClick={() => toggleSidebar(false)}
                           />
                         </Show>
@@ -474,13 +472,12 @@ export function Shell(props: { children: JSX.Element }) {
                     <div class="@container flex min-w-0 flex-1 flex-col pb-(--bottom-bar)">
                       <header class="flex w-full max-w-330 shrink-0 items-center gap-2 px-4 pt-3 pb-1 md:px-8 md:pt-4">
                         <Show when={!sidebarOpen()}>
-                          <TooltipButton
+                          <Button
                             category="tertiary"
                             iconOnly
                             icon="sidebar"
                             class="-ml-2 hidden md:inline-flex"
                             aria-label={t("app.showSidebar")}
-                            tooltip={t("app.showSidebar")}
                             onClick={() => toggleSidebar(true)}
                           />
                         </Show>

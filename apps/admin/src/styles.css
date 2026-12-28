@@ -13,6 +13,35 @@
   }
 }
 
+@layer base {
+  html {
+    scroll-padding-top: 3.5rem;
+  }
+
+  :is(button, select, summary, [type="checkbox"], [type="radio"], [type="file"], [type="color"]),
+  :is([role="button"], [role="tab"], [role="menuitem"], [role="option"]) {
+    cursor: pointer;
+  }
+
+  :is(:disabled, [aria-disabled="true"], [data-disabled]) {
+    cursor: not-allowed;
+  }
+
+  [aria-busy="true"]:disabled {
+    cursor: progress;
+  }
+}
+
+@utility slide-in {
+  animation: slide-in 120ms ease-out;
+}
+
+@keyframes slide-in {
+  from {
+    transform: translateY(-0.25rem) scale(0.98);
+  }
+}
+
 /* Rich text inside the product/category editors and previews. */
 @layer components {
   .prose-admin :where(h2) {

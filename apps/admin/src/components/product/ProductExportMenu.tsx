@@ -27,11 +27,11 @@ export function ProductExportMenu(props: {
   return (
     <Menu
       triggerLabel={t("products.export")}
-      triggerClass={buttonClass({ size: "small" })}
+      triggerClass={buttonClass()}
       trigger={
         <>
           <Icon name="export" />
-          {t("products.export")}
+          <span class="max-md:sr-only">{t("products.export")}</span>
         </>
       }
       items={[
@@ -40,7 +40,7 @@ export function ProductExportMenu(props: {
             ? plural("products.exportChosen", props.selected.length)
             : plural("products.exportToRead", props.total),
           icon: "download",
-          disabled: file.busy(),
+          disabled: file.busy() || !props.total,
           onSelect: () => void file.save(),
         },
         {
