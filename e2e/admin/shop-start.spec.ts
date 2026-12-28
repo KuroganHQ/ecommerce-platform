@@ -1,4 +1,4 @@
-import { expect, type Page, test } from "@playwright/test";
+import { expect, type Locator, type Page, test } from "@playwright/test";
 import { admin, id, type Json, live, version } from "./mock-shop.ts";
 import { expectAccessible, tooWide } from "./support.ts";
 
@@ -129,8 +129,12 @@ async function open(page: Page, state: State, locale = "en") {
 
 const card = (page: Page, name: string) => page.getByRole("region", { name });
 
+const confirmTexts = async (part: Locator) => {
+  if (await part.getByRole("checkbox").isChecked()) return;
+  await part.getByText(/^I have checked/).click();
+};
 const publishHome = async (page: Page) => {
-  await card(page, "Home page").getByRole("checkbox").check({ force: true });
+  await confirmTexts(card(page, "Home page"));
   await card(page, "Home page").getByRole("button", { name: "Publish the home page" }).click();
 };
 const ownContent = (part: Json) =>
@@ -263,7 +267,7 @@ test("a slower answer does not bring back the button of a finished part", async 
   });
   await publishHome(page);
   const product = card(page, "Product: Morning mug");
-  await product.getByRole("checkbox").check({ force: true });
+  await confirmTexts(product);
   await product.getByRole("button").click();
   await expect(product).toContainText("The draft is ready");
   release();
