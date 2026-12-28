@@ -870,6 +870,14 @@ pub(super) const DEEDS: &[(&str, Words)] = &[
         ),
     ),
     (
+        "assistant_access.updated",
+        words(
+            "Změněn přístup nákupních asistentů",
+            "Zmenený prístup nákupných asistentov",
+            "Changed the access of shopping assistants",
+        ),
+    ),
+    (
         "email_branding.update",
         words(
             "Změněno logo obchodu",

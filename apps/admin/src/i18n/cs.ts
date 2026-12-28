@@ -2156,6 +2156,7 @@ export const cs: Dictionary = {
     experiments: "A/B testy",
     collections: "Kolekce",
     recommendations: "Doporučení",
+    shoppingAssistants: "Nákupní asistenti",
     exceptions: "Platební výjimky",
     bank: "Bankovní transakce",
     priceLists: "Ceníky",
@@ -3885,6 +3886,9 @@ export const cs: Dictionary = {
         synonyms_updated: "Upravena synonyma pro vyhledávání",
         rebuild_requested: "Vyžádáno nové sestavení vyhledávání",
       },
+      assistant_access: {
+        updated: "Změněn přístup nákupních asistentů",
+      },
       recommendations: {
         settings_updated: "Upraveno doporučování produktů",
       },
@@ -4808,6 +4812,28 @@ export const cs: Dictionary = {
     },
     notOnHome: "teď není na úvodní stránce",
     leftOut: "{{count}} vynecháno: {{reason}}",
+  },
+  shoppingAssistants: {
+    description:
+      "Zákazník může nakupovat se svým AI asistentem. Ten hledá ve vašem zboží, přečte ceny, sklad i podmínky a naplní košík. Objednávku vždy dokončí a zaplatí zákazník sám ve vaší pokladně.",
+    allow: "Pustit nákupní asistenty do obchodu",
+    allowHint: "Po vypnutí adresa přestane fungovat. Samotný obchod se nezmění.",
+    adminOnly: "Změnit to může jen majitel nebo správce.",
+    address: "Adresa pro asistenta",
+    addressHint:
+      "Použít ji může kdokoli. Ukazuje jen to, co váš obchod ukazuje každému návštěvníkovi, nikdy objednávky ani zákazníky.",
+    notPublished: "Adresa začne fungovat, až zveřejníte vzhled obchodu.",
+    copy: "Zkopírovat adresu",
+    copied: "Adresa zkopírována",
+    copyFailed: "Adresu se nepodařilo zkopírovat. Označte ji a zkopírujte ručně.",
+    try: "Jak to vyzkoušet",
+    tryCopy: "Zkopírujte adresu.",
+    tryConnect:
+      "V nastavení svého AI asistenta přidejte vlastní konektor (někde se jmenuje MCP server) a vložte adresu. Přihlášení není potřeba.",
+    tryAsk:
+      "Požádejte ho, ať ve vašem obchodě něco najde a připraví košík. Dostanete odkaz, který košík otevře ve vaší pokladně. Odkaz funguje jednou a platí hodinu.",
+    tryNote:
+      "Vlastní konektor neumí přidat každý asistent a někteří ho nabízejí jen v placeném tarifu.",
   },
   recommendations: {
     title: "Doporučení",

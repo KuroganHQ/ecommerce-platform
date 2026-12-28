@@ -2175,6 +2175,7 @@ export const en = {
     experiments: "A/B tests",
     collections: "Collections",
     recommendations: "Recommendations",
+    shoppingAssistants: "Shopping assistants",
     exceptions: "Payment exceptions",
     bank: "Bank transactions",
     priceLists: "Price lists",
@@ -3929,6 +3930,9 @@ export const en = {
         synonyms_updated: "Changed the search synonyms",
         rebuild_requested: "Asked to build the product search again",
       },
+      assistant_access: {
+        updated: "Changed the access of shopping assistants",
+      },
       recommendations: {
         settings_updated: "Changed the product recommendations",
       },
@@ -4845,6 +4849,28 @@ export const en = {
     },
     notOnHome: "not on the home page now",
     leftOut: "{{count}} left out: {{reason}}",
+  },
+  shoppingAssistants: {
+    description:
+      "A customer can let their own AI assistant shop with them. It searches your products, reads prices, stock and your terms, and fills a cart. The customer always finishes the order and pays in your checkout.",
+    allow: "Let shopping assistants into the shop",
+    allowHint: "When this is off, the address stops working. The shop itself stays as it is.",
+    adminOnly: "Only the owner or an administrator can change this.",
+    address: "Address for the assistant",
+    addressHint:
+      "Anyone may use it. It shows only what your shop shows to every visitor, never orders or customers.",
+    notPublished: "The address starts working once you publish a theme.",
+    copy: "Copy the address",
+    copied: "Address copied",
+    copyFailed: "The address could not be copied. Select it and copy it by hand.",
+    try: "How to try it",
+    tryCopy: "Copy the address.",
+    tryConnect:
+      "In your AI assistant's settings, add your own connector (it may be called an MCP server) and paste the address. No sign-in is needed.",
+    tryAsk:
+      "Ask it to find something in your shop and prepare a cart. It gives you a link that opens the cart in your checkout. The link works once, for an hour.",
+    tryNote:
+      "Not every assistant can add its own connectors, and some offer it only in a paid plan.",
   },
   recommendations: {
     title: "Recommendations",

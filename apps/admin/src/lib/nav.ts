@@ -157,6 +157,12 @@ export const sections: readonly NavSection[] = [
         label: "nav.recommendations",
         min: "staff",
       },
+      {
+        href: "/settings/shopping-assistants",
+        chatPage: "shopping_assistants",
+        label: "nav.shoppingAssistants",
+        min: "staff",
+      },
     ],
   },
   {

@@ -355,6 +355,21 @@ async fn restore_grant_single_use(db: PgPool) {
     .await;
 
     let grant = c.grant_for("restore_cart", &link.token).await;
+    let look = || Call::get("/storefront/v1/link-grants/assistant-cart");
+    assert_eq!(
+        c.by_grant(look(), &grant).await.0,
+        StatusCode::NOT_FOUND,
+        "the reminder is no assistant's cart"
+    );
+    c.fixture(sqlx::query(
+        "UPDATE flow_restore_tokens SET from_assistant = true",
+    ))
+    .await;
+    let (status, body) = c.by_grant(look(), &grant).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let body: Value = serde_json::from_str(&body).unwrap();
+    assert_eq!(body["cart"]["lines"].as_array().unwrap().len(), 2, "{body}");
+
     let restore = || Call::post("/storefront/v1/link-grants/restore-cart", json!({}));
     let (status, body) = c.by_grant(restore(), &grant).await;
     assert_eq!(status, StatusCode::OK, "{body}");

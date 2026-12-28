@@ -1,20 +1,22 @@
 //! Watch subscriptions and checkout-origin capability actions (WP19).
 use axum::Json;
 use axum::body::Bytes;
-use axum::extract::State;
+use axum::extract::rejection::QueryRejection;
+use axum::extract::{Query, State};
 use axum::http::HeaderMap;
 use axum::response::{IntoResponse, Response};
+use commerce::assistant::{self, AssistantCart};
 use commerce::checkout_access;
 use commerce::flows::{self, WatchInput, WatchStatus};
 use platform::Error;
 use serde::{Deserialize, Serialize};
-use utoipa::ToSchema;
+use utoipa::{IntoParams, ToSchema};
 use utoipa_axum::{router::OpenApiRouter, routes};
 
 use super::customer::{ip_hash, no_store};
 use super::{Shopper, StorefrontHeaders, with_ctx};
 use crate::AppState;
-use crate::admin::parse_json;
+use crate::admin::{parse_json, query_params};
 
 pub fn routes() -> OpenApiRouter<AppState> {
     OpenApiRouter::new()
@@ -23,11 +25,18 @@ pub fn routes() -> OpenApiRouter<AppState> {
         .routes(routes!(watch_unsubscribe))
         .routes(routes!(flow_unsubscribe))
         .routes(routes!(restore_cart))
+        .routes(routes!(assistant_cart))
 }
 
 #[derive(Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct TokenInput {
+    pub token: String,
+}
+#[derive(Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
+pub struct CartLinkQuery {
+    /// The token of the `/restore-cart?token=` link.
     pub token: String,
 }
 #[derive(Serialize, ToSchema)]
@@ -132,4 +141,28 @@ async fn restore_cart(
     Ok(no_store(
         Json(RestoreResult { cart_token: token }).into_response(),
     ))
+}
+
+/// The cart an assistant prepared behind a link. Reading consumes nothing.
+#[utoipa::path(
+    get,
+    path = "/storefront/v1/flows/assistant-cart",
+    tag = "storefront",
+    params(StorefrontHeaders, CartLinkQuery),
+    responses(
+        (status = 200, body = AssistantCart),
+        (status = 404, description = "not an assistant's link", body = platform::Problem, content_type = "application/problem+json"),
+    )
+)]
+async fn assistant_cart(
+    shopper: Shopper,
+    State(s): State<AppState>,
+    query: Result<Query<CartLinkQuery>, QueryRejection>,
+) -> Result<Response, Error> {
+    let q = query_params(query)?;
+    let cart = with_ctx(&s, &shopper, async |tx, ctx| {
+        assistant::linked_cart(tx, ctx, &q.token).await
+    })
+    .await?;
+    Ok(no_store(Json(cart).into_response()))
 }

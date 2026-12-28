@@ -325,7 +325,7 @@ function Exchange(props: { state: State }) {
   return (
     <Card labelledBy="ecomail-exchange" title={t("ecomail.exchange")}>
       <div class="flex flex-col gap-4 text-sm">
-        <Show when={(props.state.enabled || props.state.ends_by) && props.state.problem} keyed>
+        <Show when={(props.state.enabled || !!props.state.ends_by) && props.state.problem} keyed>
           {(problem) => (
             <Alert
               tone={problem === "asked_to_wait" ? "warning" : "error"}
