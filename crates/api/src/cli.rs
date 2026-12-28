@@ -285,7 +285,7 @@ async fn suppress_email(
     notifications::suppress(&mut tx, email, reason, note).await?;
     let reason = sqlx::query_scalar!(
         "SELECT reason FROM email_suppressions WHERE email = lower(btrim($1))",
-        email
+        email.trim()
     )
     .fetch_one(&mut *tx)
     .await?;
@@ -459,4 +459,27 @@ async fn reindex(db: &PgPool, tenant: Option<&str>) -> anyhow::Result<()> {
 fn print_json(value: &serde_json::Value) -> anyhow::Result<()> {
     println!("{}", serde_json::to_string_pretty(value)?);
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[sqlx::test(migrations = "../../migrations")]
+    async fn a_pasted_address_is_blocked_and_keeps_the_stricter_reason(db: PgPool) {
+        let runtime = testkit::runtime_pool(&db, 2).await;
+        let (tenant, _) = testkit::tenant(&runtime, "demo").await;
+        for reason in ["bounce", "complaint"] {
+            suppress_email(&runtime, "demo", " Buyer@Example.test\t", reason, None)
+                .await
+                .unwrap();
+        }
+        let mut tx = platform::db::tenant_tx(&runtime, tenant).await.unwrap();
+        let stored: Vec<(String, String)> =
+            sqlx::query_as("SELECT email, reason FROM email_suppressions")
+                .fetch_all(&mut *tx)
+                .await
+                .unwrap();
+        assert_eq!(stored, [("buyer@example.test".into(), "bounce".into())]);
+    }
 }
