@@ -4,7 +4,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use chrono::{Datelike, Duration, NaiveDate, Weekday};
+use chrono::NaiveDate;
 use platform::Error;
 use platform::db::TenantTx;
 use serde::Serialize;
@@ -17,6 +17,7 @@ use super::images::Image;
 use super::listing::param_value;
 use super::{CacheHints, Context, Link, Seo, alternates, messages, plain_excerpt};
 use crate::catalog::products::{Gpsr, GpsrParty};
+use crate::dispatch;
 use crate::shipping::{self, DeliveryDays};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
@@ -107,19 +108,6 @@ pub struct ProductPage {
     pub reviews: crate::reviews::ProductReviews,
     pub seo: Seo,
     pub cache: CacheHints,
-}
-
-/// `days` business days (Mon-Fri) after `from`; public holidays count as business days.
-pub fn add_business_days(from: NaiveDate, days: u32) -> NaiveDate {
-    let mut d = from;
-    let mut left = days;
-    while left > 0 {
-        d += Duration::days(1);
-        if !matches!(d.weekday(), Weekday::Sat | Weekday::Sun) {
-            left -= 1;
-        }
-    }
-    d
 }
 
 fn party(p: GpsrParty) -> GpsrPartyView {
@@ -391,12 +379,13 @@ pub async fn product_page(
         .map(|v| v.weight_g)
         .max();
     let mut methods = shipping::offered(tx, &ctx.market, None).await?;
-    let delivery_estimate = heaviest
-        .and_then(|weight_g| {
-            methods.retain(|m| m.quote(0, weight_g).is_some());
-            DeliveryDays::across(&methods)
-        })
-        .map(|days| days.ordered_at(ctx.now));
+    let delivery_days = heaviest.and_then(|weight_g| {
+        methods.retain(|m| m.quote(0, weight_g).is_some());
+        DeliveryDays::across(&methods)
+    });
+    let calendar = dispatch::get(tx).await?;
+    let delivery_estimate = delivery_days.map(|days| days.ordered_at(ctx.now, &calendar));
+    let valid_until = delivery_days.map(|_| calendar.dates_hold_until(ctx.now));
 
     let default_variant = variant_views
         .iter()
@@ -475,7 +464,7 @@ pub async fn product_page(
         delivery_estimate,
         reviews,
         seo,
-        cache: CacheHints::public(60, vec![format!("product:{product_id}")]),
+        cache: CacheHints::public(60, vec![format!("product:{product_id}")]).until(valid_until),
     }))
 }
 
@@ -496,24 +485,6 @@ fn strip_nulls(v: Value) -> Value {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn business_days_skip_weekends() {
-        let fri = NaiveDate::from_ymd_opt(2026, 9, 25).unwrap_or_default();
-        assert_eq!(
-            add_business_days(fri, 1),
-            NaiveDate::from_ymd_opt(2026, 9, 28).unwrap_or_default()
-        );
-        assert_eq!(
-            add_business_days(fri, 3),
-            NaiveDate::from_ymd_opt(2026, 9, 30).unwrap_or_default()
-        );
-        let sat = NaiveDate::from_ymd_opt(2026, 9, 26).unwrap_or_default();
-        assert_eq!(
-            add_business_days(sat, 1),
-            NaiveDate::from_ymd_opt(2026, 9, 28).unwrap_or_default()
-        );
-    }
 
     #[test]
     fn schema_org_decimals() {

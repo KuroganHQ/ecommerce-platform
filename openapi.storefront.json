@@ -9362,6 +9362,14 @@
               "type": "string"
             },
             "description": "Purge tags (`product:<id>`, `category:<id>`, `shop`, ...)."
+          },
+          "valid_until": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "From this moment the model is wrong: it must not be served even while a new one is made."
           }
         }
       },

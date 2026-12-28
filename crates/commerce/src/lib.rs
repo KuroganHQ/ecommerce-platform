@@ -23,6 +23,7 @@ pub mod company;
 pub mod consent;
 pub mod content;
 pub mod customers;
+pub mod dispatch;
 pub mod documents;
 pub mod domain_checks;
 pub mod experiments;

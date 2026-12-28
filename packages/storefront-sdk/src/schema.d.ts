@@ -1802,6 +1802,11 @@ export interface components {
             public: boolean;
             /** @description Purge tags (`product:<id>`, `category:<id>`, `shop`, ...). */
             tags: string[];
+            /**
+             * Format: date-time
+             * @description From this moment the model is wrong: it must not be served even while a new one is made.
+             */
+            valid_until?: string | null;
         };
         /** @enum {string} */
         Carrier: "packeta_pickup" | "packeta_home" | "ppl" | "gls_address" | "inpost_address" | "inpost_point" | "dpd_cz_address" | "gls_point" | "dpd_cz_point" | "personal_pickup";

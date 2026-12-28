@@ -5,7 +5,7 @@
 | WP0 | ~~CI does not smoke-test the auth image~~: CI now boots it against disposable Postgres and checks `/healthz` + clean shutdown in `scripts/smoke-images.sh`. | done (WP15) |
 | WP1 | ~~Manual smoke paths lack browser coverage~~: staff, catalog, search, checkout and cross-tenant checks are in `e2e/`; smoke scripts remain optional diagnostics. | done (WP15) |
 | WP2 | ~~Artifact GC (private bucket `artifacts/` + edge cache volume)~~ done in WP23 (`themes.maintenance`, edge `pruneArtifacts`) | done |
-| WP2 | Size chart, dispatch cutoff/holidays on the PDP and a curated font library: not in the M1 spec (§9.2 asks for a delivery estimate, which the PDP shows); each needs a new merchant data model (size tables per product type, a dispatch calendar, self-hosted font assets the builder can subset). Font tokens stay free text but allowlist-validated (A6), so nothing unsafe reaches CSS. | later (content model) |
+| WP2 | Size chart and a curated font library: not in the M1 spec (§9.2 asks for a delivery estimate, which the PDP shows); each needs a new merchant data model (size tables per product type, self-hosted font assets the builder can subset). Font tokens stay free text but allowlist-validated (A6), so nothing unsafe reaches CSS. | later (content model) |
 | WP4 | A sale change recomputes every priced variant of the tenant; narrow it for very large catalogs | later (perf) |
 | WP4 | Price history returns the full timeline per variant (no pagination) | later |
 | WP5 | The staff table has no invitation-accepted state: §5.3 defines no invitation lifecycle, and acceptance happens in the auth service (its own schema and DB role), so the API would need a first-sign-in marker on `staff_members` written from the staff extractor. | later (staff UX) |
@@ -105,5 +105,4 @@
 | Conversion theme | Real social proof: units sold on the PDP (from the bestseller counts, hidden under a minimum) and a countdown tied to the sale's real end date (no per-visitor reset). No live "N people viewing" | next |
 | Conversion theme | External reviews (Google, Trustpilot, Heureka): a merchant-entered badge (rating, count, as-of date) plus a few hand-picked quotes labelled as selected and unverified, linking to the profile. Platform policy forbids storing Google API reviews; native product reviews stay the verified source | next |
 | Conversion theme | New CMS blocks for landing pages: stats (number + label) and a logo strip. No pricing table | next |
-| SHOP-261 | Expected delivery dates skip weekends, not public holidays, and know no order cut-off hour; the admin says so for holidays. A holiday calendar per country would also serve the product page | later (only if merchants ask) |
 | SHOP-261 | A refused discount code with a minimum does not name the missing amount: the problem answer carries a code, not values | later |

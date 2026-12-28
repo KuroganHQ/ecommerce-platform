@@ -8,8 +8,10 @@ use axum::extract::rejection::{PathRejection, QueryRejection};
 use axum::extract::{Path, Query, RawQuery, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::Response;
+use chrono::Utc;
 use commerce::customers::export::CustomerExport;
 use commerce::customers::{self, CustomerFilter};
+use commerce::dispatch::{self, DispatchCalendar};
 use commerce::orders::export::{self, OrderExport};
 use commerce::orders::{self, AdminOrder, AdminOrderPage, OrderFilter};
 use commerce::payments::{self, MethodKind, PaymentMethod, PaymentMethodInput};
@@ -33,6 +35,7 @@ pub fn routes() -> OpenApiRouter<AppState> {
     OpenApiRouter::new()
         .routes(routes!(list_shipping, create_shipping))
         .routes(routes!(get_shipping, update_shipping, delete_shipping))
+        .routes(routes!(get_dispatch_calendar, put_dispatch_calendar))
         .routes(routes!(list_payment_methods))
         .routes(routes!(configure_payment_method))
         .routes(routes!(list_orders))
@@ -200,6 +203,55 @@ async fn delete_shipping(
     })
     .await?;
     Ok(StatusCode::NO_CONTENT)
+}
+
+/// When the shop hands parcels over; every promised delivery date counts from it. A shop that
+/// never saved one gets the default: Monday to Friday, no cut-off hour, never closed.
+#[utoipa::path(
+    get,
+    path = "/admin/v1/dispatch-calendar",
+    tag = "checkout",
+    security(("staff_jwt" = [])),
+    params(TenantHeader),
+    responses((status = 200, body = DispatchCalendar))
+)]
+async fn get_dispatch_calendar(
+    staff: TenantStaff,
+    State(s): State<AppState>,
+) -> Result<Json<DispatchCalendar>, Error> {
+    Ok(Json(
+        in_tx(&s, staff.tenant_id, async |tx| dispatch::get(tx).await).await?,
+    ))
+}
+
+/// Replaces the dispatch calendar (admin). Past closing days are dropped.
+#[utoipa::path(
+    put,
+    path = "/admin/v1/dispatch-calendar",
+    tag = "checkout",
+    security(("staff_jwt" = [])),
+    params(TenantHeader),
+    request_body = DispatchCalendar,
+    responses(
+        (status = 200, body = DispatchCalendar),
+        (status = 403, body = platform::Problem, content_type = "application/problem+json"),
+        (status = 422, body = platform::Problem, content_type = "application/problem+json"),
+    )
+)]
+async fn put_dispatch_calendar(
+    staff: TenantStaff,
+    State(s): State<AppState>,
+    body: Bytes,
+) -> Result<Json<DispatchCalendar>, Error> {
+    staff.require(Role::Admin)?;
+    let input: DispatchCalendar = parse_json(&body)?;
+    let actor = &staff.user.user_id;
+    Ok(Json(
+        in_tx(&s, staff.tenant_id, async |tx| {
+            dispatch::put(tx, actor, input, Utc::now()).await
+        })
+        .await?,
+    ))
 }
 
 // ---------------------------------------------------------------------------------------

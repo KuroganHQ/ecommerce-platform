@@ -32,10 +32,15 @@ What proven shops do in their checkout, what ours did, and what we decided. Scre
 
 - Two optional numbers on a shipping method: working days from the order to the handover, packing
   included. One range instead of separate dispatch and carrier times, because the customer sees one.
-- The server counts from the order day in Czech and Slovak time; an order on a weekend counts from
-  Monday. Dates are absent when no days are entered or when an item is not on hand.
-- **Public holidays are not skipped.** The platform has no holiday calendar, the lists differ by
-  country and change by law. The admin field says so and tells the shop to add days before them.
+- The server counts from the day the order leaves the shop, in Czech and Slovak time: the shop's
+  dispatch weekdays, cut-off hour and closing days (`crates/commerce/src/dispatch.rs`). Without that
+  setting it counts from the order day, or from Monday for a weekend. Dates are absent when no days
+  are entered or when an item is not on hand.
+- **A closing day is never a working day**, neither for the packing nor for the way to the customer,
+  because one range covers both. Public holidays are ordinary closing days: the admin adds a year of
+  Czech or Slovak ones (`apps/admin/src/lib/dispatch.ts`) and the shop may delete any of them.
+- **A page with a date expires at the cut-off hour and at midnight.** Its model says so in
+  `cache.valid_until`, and the edge does not serve it past that moment, not even as stale.
 
 ## Small gaps fixed
 
