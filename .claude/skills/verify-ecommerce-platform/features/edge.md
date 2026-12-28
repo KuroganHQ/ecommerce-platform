@@ -21,7 +21,7 @@ and keeps the Storefront and Internal APIs off the public API host.
 
 Preconditions:
 
-- Held stack up; `stack.sh doctor 3` is green.
+- Held stack up; `stack.sh doctor $N` is green.
 
 - **Cache.** Run `curl -sS -o /dev/null -D - http://demo.localhost:63080/` twice. Headers show
   `Cache-Control: public, max-age=0, must-revalidate` and `X-Edge-Cache` (`HIT` on the repeat).
