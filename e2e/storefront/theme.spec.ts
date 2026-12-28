@@ -234,7 +234,7 @@ test("a sold-out variant promises no delivery, the others do", async ({ page, co
   const delivery = main(page).getByText(/^Doručení /);
   const returns = main(page)
     .getByRole("listitem")
-    .filter({ hasText: /^Odstoupení od smlouvy do 14 dnů od převzetí zboží$/ });
+    .filter({ hasText: /^Spotřebitelé mohou odstoupit do 14 dnů od převzetí$/ });
   await expect(delivery).toBeVisible();
   await page.locator("label", { hasText: "Petrolejová" }).click();
   await page.locator("label", { hasText: /^S/ }).click();

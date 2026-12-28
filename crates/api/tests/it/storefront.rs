@@ -1198,12 +1198,9 @@ async fn a_shop_promises_about_returns_only_what_its_merchant_set(db: PgPool) {
     assert_eq!(market["returns"], json!({ "days": null, "free": false }));
 
     let law = [
-        ("cs", "Odstoupení od smlouvy do 14 dnů od převzetí zboží"),
-        ("sk", "Odstúpenie od zmluvy do 14 dní od prevzatia tovaru"),
-        (
-            "en",
-            "Right to withdraw within 14 days of receiving the goods",
-        ),
+        ("cs", "Spotřebitelé mohou odstoupit do 14 dnů od převzetí"),
+        ("sk", "Spotrebitelia môžu odstúpiť do 14 dní od prevzatia"),
+        ("en", "Consumers can withdraw within 14 days of receipt"),
     ];
     for (locale, text) in law {
         assert_eq!(line(cz, locale).await, text);
@@ -1246,14 +1243,18 @@ async fn a_shop_promises_about_returns_only_what_its_merchant_set(db: PgPool) {
             (
                 "cs",
                 "odstoupeni-od-smlouvy",
-                ["hradíme my, ne vy", "nesete vy"],
+                ["platí to místo níže uvedené věty", "nesete vy"],
             ),
             (
                 "sk",
                 "odstupenie-od-zmluvy",
-                ["hradíme my, nie vy", "znášate vy"],
+                ["platí to namiesto nižšie uvedenej vety", "znášate vy"],
             ),
-            ("en", "withdrawal", ["we pay", "you bear"]),
+            (
+                "en",
+                "withdrawal",
+                ["this replaces the sentence below", "In that case you bear"],
+            ),
         ] {
             let html = first_block(cz, locale, slug).await["html"].to_string();
             assert!(html.contains(&days.to_string()), "{html}");
