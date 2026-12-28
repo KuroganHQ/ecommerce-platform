@@ -538,3 +538,31 @@ async fn an_isolated_shop_fills_the_checkout_cart(db: PgPool) {
     assert_eq!(body["cart_token"], checkout.as_str());
     assert_eq!(c.quantities(&checkout).await, c.both(6, 10));
 }
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_link_asked_for_while_the_order_is_erased_is_refused(db: PgPool) {
+    let c = setup(db, CheckoutMode::SameOrigin).await;
+    let a = c.earlier_order(c.shop.cz, "CZK").await;
+    c.sql(
+        "UPDATE orders SET email = 'kontakt@example.test' WHERE id = $1",
+        a.order,
+    )
+    .await;
+    let mut tx = platform::db::tenant_tx(&c.runtime, c.shop.tenant)
+        .await
+        .unwrap();
+    let request = commerce::privacy::ErasureRequest {
+        email: "kontakt@example.test".into(),
+        confirm_email: "kontakt@example.test".into(),
+    };
+    commerce::privacy::erase(&mut tx, "t", &request)
+        .await
+        .unwrap();
+    let ((status, body), ()) = tokio::join!(c.ask(&c.edge, Some(&a.session), a.order), async {
+        tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+        tx.commit().await.unwrap();
+    });
+    assert_eq!(status, StatusCode::NOT_FOUND, "{body}");
+    let links = c.number("SELECT count(*) FROM flow_restore_tokens").await;
+    assert_eq!(links, 0);
+}

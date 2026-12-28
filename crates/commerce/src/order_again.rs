@@ -61,6 +61,7 @@ pub async fn link(
     customer: Uuid,
     order: Uuid,
 ) -> Result<String, Error> {
+    orders::lock(tx, order).await?;
     if orders::customer_of(tx, order).await? != Some(customer) {
         return Err(Error::NotFound);
     }
