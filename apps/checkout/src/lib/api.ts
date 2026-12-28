@@ -11,6 +11,7 @@ import type {
   NewsletterConfirmation,
   NewsletterPreferences,
   Order,
+  OrderAgainView,
   OrderPage,
   ReviewInvitation,
   ShopModel,
@@ -69,6 +70,12 @@ export function checkoutApi(request: Request) {
         ? get<WithdrawalForm>(`/withdrawals/${token}`)
         : Promise.resolve(null),
     withdrawalByGrant: () => get<WithdrawalForm>("/link-grants/withdrawal"),
+    orderAgain: (token?: string) =>
+      token === undefined
+        ? get<OrderAgainView>("/order-again")
+        : TOKEN.test(token)
+          ? get<OrderAgainView>(`/order-again?token=${token}`)
+          : Promise.resolve(null),
     reviewByGrant: () => get<ReviewInvitation>("/link-grants/review"),
     newsletterConfirmationByGrant: () =>
       get<NewsletterConfirmation>("/link-grants/newsletter-confirmation"),

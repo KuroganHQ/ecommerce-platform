@@ -20,6 +20,7 @@ mod files;
 mod flows;
 mod link_grants;
 mod newsletter;
+mod order_again;
 mod orders;
 mod pages;
 mod reviews;
@@ -61,6 +62,7 @@ pub fn routes() -> OpenApiRouter<AppState> {
         .merge(reviews::routes())
         .merge(flows::routes())
         .merge(link_grants::routes())
+        .merge(order_again::routes())
 }
 
 fn header<'a>(parts: &'a Parts, name: &str) -> Option<&'a str> {

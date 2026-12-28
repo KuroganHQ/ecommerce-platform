@@ -1,0 +1,29 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE flow_restore_tokens SET used_at = now()\n           WHERE token_hash = $1 AND market_id = $2 AND used_at IS NULL AND expires_at > now()\n           RETURNING order_id AS \"order_id!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "order_id!",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "flow_restore_tokens",
+            "name": "order_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Bytea",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      true
+    ]
+  },
+  "hash": "0cda822b9d08ba4ef9e3c145aa1bb83260f1ead2e572305d11cea672e359a406"
+}
