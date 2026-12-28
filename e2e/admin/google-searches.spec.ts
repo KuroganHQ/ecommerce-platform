@@ -137,5 +137,5 @@ test("a refusal later is said and the older numbers stay", async () => {
   await expect(main().getByRole("alert")).toContainText(
     "Google does not let us read this property",
   );
-  await expect(card("Hrnek z kameniny")).toBeVisible();
+  await expect(main().getByText("2 pages just below the first results")).toBeVisible();
 });
