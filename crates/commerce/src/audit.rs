@@ -232,6 +232,7 @@ pub const ACTIONS: &[(AuditArea, &[&str])] = &[
             "shipping_method.updated",
             "shipping_method.deleted",
             "shipping_method.counter_recording_confirmed",
+            "dispatch_calendar.updated",
             "carrier_account.updated",
             "carrier_account.removed",
             "carrier_account.switched_on",

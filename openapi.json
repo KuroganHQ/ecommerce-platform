@@ -2781,6 +2781,231 @@
         ]
       }
     },
+    "/admin/v1/billing": {
+      "get": {
+        "tags": [
+          "billing"
+        ],
+        "summary": "The store's plan and subscription.",
+        "operationId": "overview",
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "The tenant to act in; the caller must be a member.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BillingOverview"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "staff_jwt": []
+          }
+        ]
+      }
+    },
+    "/admin/v1/billing/checkout": {
+      "post": {
+        "tags": [
+          "billing"
+        ],
+        "summary": "A Stripe Checkout page subscribing the store to `plan` (login at most 15 minutes old).",
+        "operationId": "checkout",
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "The tenant to act in; the caller must be a member.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CheckoutRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StripeRedirect"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "subscription_exists",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "unknown_plan",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "billing_not_configured",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "staff_jwt": []
+          }
+        ]
+      }
+    },
+    "/admin/v1/billing/portal": {
+      "post": {
+        "tags": [
+          "billing"
+        ],
+        "summary": "The Stripe customer portal: card, invoices, plan changes and cancellation (login at most\n15 minutes old).",
+        "operationId": "portal",
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "The tenant to act in; the caller must be a member.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StripeRedirect"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "no_billing_account",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "billing_not_configured",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "staff_jwt": []
+          }
+        ]
+      }
+    },
     "/admin/v1/brand": {
       "get": {
         "tags": [
@@ -5783,6 +6008,106 @@
             }
           },
           "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "staff_jwt": []
+          }
+        ]
+      }
+    },
+    "/admin/v1/dispatch-calendar": {
+      "get": {
+        "tags": [
+          "checkout"
+        ],
+        "summary": "When the shop hands parcels over; every promised delivery date counts from it. A shop that\nnever saved one gets the default: Monday to Friday, no cut-off hour, never closed.",
+        "operationId": "get_dispatch_calendar",
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "The tenant to act in; the caller must be a member.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DispatchCalendar"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "staff_jwt": []
+          }
+        ]
+      },
+      "put": {
+        "tags": [
+          "checkout"
+        ],
+        "summary": "Replaces the dispatch calendar (admin). Past closing days are dropped.",
+        "operationId": "put_dispatch_calendar",
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "The tenant to act in; the caller must be a member.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DispatchCalendar"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DispatchCalendar"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -18283,6 +18608,87 @@
         ]
       }
     },
+    "/admin/v1/stores": {
+      "post": {
+        "tags": [
+          "signup"
+        ],
+        "summary": "Creates a store owned by the caller, like `api admin create-tenant`. One per user\n(`409 store_limit_reached`); platform superadmins are not limited. `404` unless\n`SELF_SIGNUP=1`.",
+        "operationId": "create_store",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewStore"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreatedStore"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "store_limit_reached | already_exists",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "staff_jwt": []
+          }
+        ]
+      }
+    },
     "/admin/v1/subscribers": {
       "get": {
         "tags": [
@@ -21879,6 +22285,101 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Readiness"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/signup": {
+      "get": {
+        "tags": [
+          "signup"
+        ],
+        "summary": "Whether self-signup is on. `404` when it is off.",
+        "operationId": "signup_status",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignupStatus"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "signup"
+        ],
+        "summary": "Mails a sign-in link to the address, creating the (unverified) user when new. The answer is\nthe same for every valid address. Rate-limited per client IP (`429 rate_limited`).",
+        "operationId": "signup",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SignupRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignupAccepted"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "invalid_email",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "rate_limited",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
                 }
               }
             }
@@ -30849,6 +31350,76 @@
           }
         }
       }
+    },
+    "/webhooks/stripe/billing": {
+      "post": {
+        "tags": [
+          "webhooks"
+        ],
+        "summary": "Stripe billing webhook (SHOP-45): subscription events of the platform's own account, signed\nwith `STRIPE_BILLING_WEBHOOK_SECRET`. Stored like Connect events and processed by\n`billing.stripe_event`. `404` when billing is not set up.",
+        "operationId": "stripe_billing_webhook",
+        "parameters": [
+          {
+            "name": "Stripe-Signature",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "A Stripe event",
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "string"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Received"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "invalid_signature",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "invalid_event",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -31877,6 +32448,7 @@
           "EmailBranding",
           "StaffEmails",
           "Staff",
+          "Billing",
           "AuditLog",
           "Privacy",
           "Feeds",
@@ -33645,6 +34217,7 @@
               "shipping_method.updated",
               "shipping_method.deleted",
               "shipping_method.counter_recording_confirmed",
+              "dispatch_calendar.updated",
               "carrier_account.updated",
               "carrier_account.removed",
               "carrier_account.switched_on",
@@ -34244,6 +34817,54 @@
           "equivalent",
           "ended"
         ]
+      },
+      "BillingOverview": {
+        "type": "object",
+        "required": [
+          "configured",
+          "plan",
+          "cancel_at_period_end",
+          "subscription_open",
+          "plans"
+        ],
+        "properties": {
+          "cancel_at_period_end": {
+            "type": "boolean"
+          },
+          "configured": {
+            "type": "boolean",
+            "description": "`false`: billing is not set up (`BILLING_PLANS`, Stripe); checkout and portal answer 503."
+          },
+          "current_period_end": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "plan": {
+            "type": "string",
+            "description": "The store's current plan (`standard` without a paid subscription)."
+          },
+          "plans": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Plans the store can choose."
+          },
+          "status": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Stripe's subscription status (`active`, `past_due`, `canceled`, ...); `null` before the\nfirst subscription."
+          },
+          "subscription_open": {
+            "type": "boolean",
+            "description": "The subscription still exists: plan changes and cancellation go through the portal, and\ncheckout answers `409 subscription_exists`."
+          }
+        }
       },
       "Block": {
         "oneOf": [
@@ -34883,6 +35504,14 @@
               "type": "string"
             },
             "description": "Purge tags (`product:<id>`, `category:<id>`, `shop`, ...)."
+          },
+          "valid_until": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "From this moment the model is wrong: it must not be served even while a new one is made."
           }
         }
       },
@@ -35941,6 +36570,18 @@
           "placed_as_guest": {
             "type": "boolean",
             "description": "The checkout was linked to an account, but the account origin vouched for no account or\nanother one, so the order belongs to no account (A2.4)."
+          }
+        }
+      },
+      "CheckoutRequest": {
+        "type": "object",
+        "required": [
+          "plan"
+        ],
+        "properties": {
+          "plan": {
+            "type": "string",
+            "description": "One of the configured plans."
           }
         }
       },
@@ -37350,6 +37991,23 @@
           }
         }
       },
+      "CreatedStore": {
+        "type": "object",
+        "required": [
+          "tenant_id",
+          "hostname"
+        ],
+        "properties": {
+          "hostname": {
+            "type": "string"
+          },
+          "tenant_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Send as `X-Tenant-Id` to act in the new store."
+          }
+        }
+      },
       "Currency": {
         "type": "string",
         "description": "Currencies used by EU markets: the euro and the member states' own currencies.\n`BGN` is historic (Bulgaria adopted the euro on 2026-01-01) and kept for old documents.",
@@ -38120,7 +38778,7 @@
           "shopify": {
             "oneOf": [
               {
-                "$ref": "#/components/schemas/ShopifyFile",
+                "$ref": "#/components/schemas/PriceMarket",
                 "description": "Products: set when the file is Shopify's product export."
               },
               {
@@ -38131,6 +38789,17 @@
           "truncated": {
             "type": "boolean",
             "description": "More errors than listed (200)."
+          },
+          "woocommerce": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PriceMarket",
+                "description": "Products: set when the file is WooCommerce's product export."
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         }
       },
@@ -38524,6 +39193,48 @@
           "ended",
           "used_up"
         ]
+      },
+      "DispatchCalendar": {
+        "type": "object",
+        "description": "The default is a shop without the setting: Monday to Friday, no cut-off hour, never closed.",
+        "required": [
+          "weekdays",
+          "closed_days"
+        ],
+        "properties": {
+          "closed_days": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "date"
+            },
+            "description": "Days without dispatch, public holidays included. They do not count as working days."
+          },
+          "cutoff": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "An order placed before this time of a dispatch day (Czech and Slovak time) leaves the same\nday. `null` takes orders until midnight.",
+            "example": "14:00:00"
+          },
+          "weekdays": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int32"
+            },
+            "description": "Days on which parcels leave the shop: 1 is Monday, 7 is Sunday. At least one.",
+            "example": [
+              1,
+              2,
+              3,
+              4,
+              5
+            ]
+          }
+        },
+        "additionalProperties": false
       },
       "DistanceSalesMode": {
         "type": "string",
@@ -45102,7 +45813,7 @@
           "market_id": {
             "type": "string",
             "format": "uuid",
-            "description": "Customers without a `locale` get this market's default locale; subscribers join it."
+            "description": "Customers without a `locale` get this market's default locale; subscribers join it; the\nprices of a WooCommerce product file belong to it."
           },
           "upload_size": {
             "type": "integer",
@@ -45437,6 +46148,22 @@
           }
         },
         "additionalProperties": false
+      },
+      "NewStore": {
+        "type": "object",
+        "required": [
+          "name",
+          "slug"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "slug": {
+            "type": "string",
+            "description": "The store's subdomain: 1-63 lowercase letters, digits or single inner hyphens."
+          }
+        }
       },
       "NewSubscription": {
         "type": "object",
@@ -48381,6 +49108,23 @@
           },
           "sku": {
             "type": "string"
+          }
+        }
+      },
+      "PriceMarket": {
+        "type": "object",
+        "description": "Where the prices of another platform's file go: it names no currency.",
+        "required": [
+          "price_market",
+          "currency"
+        ],
+        "properties": {
+          "currency": {
+            "type": "string"
+          },
+          "price_market": {
+            "type": "string",
+            "description": "The name of the market."
           }
         }
       },
@@ -52744,23 +53488,6 @@
         },
         "additionalProperties": false
       },
-      "ShopifyFile": {
-        "type": "object",
-        "description": "Where the prices of a Shopify file go: it names no currency.",
-        "required": [
-          "price_market",
-          "currency"
-        ],
-        "properties": {
-          "currency": {
-            "type": "string"
-          },
-          "price_market": {
-            "type": "string",
-            "description": "The name of the shop's main market."
-          }
-        }
-      },
       "ShortLine": {
         "type": "object",
         "description": "A line the stock does not cover.",
@@ -52805,6 +53532,40 @@
           "redirect": {
             "type": "string",
             "description": "Relative path on the checkout origin to continue to."
+          }
+        }
+      },
+      "SignupAccepted": {
+        "type": "object",
+        "required": [
+          "accepted"
+        ],
+        "properties": {
+          "accepted": {
+            "type": "boolean",
+            "description": "Always `true`: whether the address already had an account is not revealed."
+          }
+        }
+      },
+      "SignupRequest": {
+        "type": "object",
+        "required": [
+          "email"
+        ],
+        "properties": {
+          "email": {
+            "type": "string"
+          }
+        }
+      },
+      "SignupStatus": {
+        "type": "object",
+        "required": [
+          "enabled"
+        ],
+        "properties": {
+          "enabled": {
+            "type": "boolean"
           }
         }
       },
@@ -53382,6 +54143,18 @@
           "test",
           "simulator"
         ]
+      },
+      "StripeRedirect": {
+        "type": "object",
+        "required": [
+          "url"
+        ],
+        "properties": {
+          "url": {
+            "type": "string",
+            "description": "The Stripe-hosted page to send the owner to."
+          }
+        }
       },
       "StripeStatus": {
         "type": "object",
@@ -55802,6 +56575,14 @@
     {
       "name": "ad-tracking",
       "description": "Admin API: ad-platform forwarders (Meta, GA4, Google Ads, Sklik) and their delivery log"
+    },
+    {
+      "name": "signup",
+      "description": "Merchant self-signup (SELF_SIGNUP): sign-in link, then the first store"
+    },
+    {
+      "name": "billing",
+      "description": "Admin API: the store's subscription (Stripe Checkout and customer portal)"
     },
     {
       "name": "platform",

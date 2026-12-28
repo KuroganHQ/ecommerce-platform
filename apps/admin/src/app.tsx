@@ -11,6 +11,7 @@ import { openAssistant } from "./lib/assistant.ts";
 import { bootstrapSession, status } from "./lib/session.ts";
 import { Login } from "./pages/Login.tsx";
 import { ResetPassword } from "./pages/ResetPassword.tsx";
+import { Signup } from "./pages/Signup.tsx";
 
 const Home = lazyPage(() => import("./pages/Home.tsx"));
 const Dashboard = lazyPage(() => import("./pages/Dashboard.tsx"));
@@ -24,6 +25,7 @@ const Domains = lazyPage(() => import("./pages/Domains.tsx"));
 const Markets = lazyPage(() => import("./pages/Markets.tsx"));
 const Staff = lazyPage(() => import("./pages/Staff.tsx"));
 const StaffEmails = lazyPage(() => import("./pages/StaffEmails.tsx"));
+const Billing = lazyPage(() => import("./pages/Billing.tsx"));
 const AuditLog = lazyPage(() => import("./pages/AuditLog.tsx"));
 const Security = lazyPage(() => import("./pages/Security.tsx"));
 const PriceLists = lazyPage(() => import("./pages/PriceLists.tsx"));
@@ -125,6 +127,7 @@ export function App() {
       <Router root={Root}>
         <Route path="/login" component={Login} />
         <Route path="/reset-password" component={ResetPassword} />
+        <Route path="/signup" component={Signup} />
         <Route path="/" component={Protected}>
           <Route path="/" component={Home} />
           <Route path="/analytics" component={Dashboard} />
@@ -187,6 +190,7 @@ export function App() {
           <Route path="/settings/payments" component={PaymentMethods} />
           <Route path="/settings/tax" component={TaxProfile} />
           <Route path="/staff" component={Staff} />
+          <Route path="/billing" component={Billing} />
           <Route path="/audit-log" component={AuditLog} />
           <Route path="/settings/webhooks" component={Webhooks} />
           <Route path="/settings/ad-tracking" component={AdTracking} />

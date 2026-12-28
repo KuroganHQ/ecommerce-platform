@@ -657,6 +657,60 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/v1/billing": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The store's plan and subscription. */
+        get: operations["overview"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/billing/checkout": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** A Stripe Checkout page subscribing the store to `plan` (login at most 15 minutes old). */
+        post: operations["checkout"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/billing/portal": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * The Stripe customer portal: card, invoices, plan changes and cancellation (login at most
+         *     15 minutes old).
+         */
+        post: operations["portal"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/admin/v1/brand": {
         parameters: {
             query?: never;
@@ -1256,6 +1310,27 @@ export interface paths {
          *     that products change like an edit in the admin.
          */
         post: operations["apply_data_import"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/dispatch-calendar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * When the shop hands parcels over; every promised delivery date counts from it. A shop that
+         *     never saved one gets the default: Monday to Friday, no cut-off hour, never closed.
+         */
+        get: operations["get_dispatch_calendar"];
+        /** Replaces the dispatch calendar (admin). Past closing days are dropped. */
+        put: operations["put_dispatch_calendar"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -3929,6 +4004,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/v1/stores": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Creates a store owned by the caller, like `api admin create-tenant`. One per user
+         *     (`409 store_limit_reached`); platform superadmins are not limited. `404` unless
+         *     `SELF_SIGNUP=1`.
+         */
+        post: operations["create_store"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/admin/v1/subscribers": {
         parameters: {
             query?: never;
@@ -4899,6 +4995,27 @@ export interface paths {
         get: operations["readyz"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/signup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Whether self-signup is on. `404` when it is off. */
+        get: operations["signup_status"];
+        put?: never;
+        /**
+         * Mails a sign-in link to the address, creating the (unverified) user when new. The answer is
+         *     the same for every valid address. Rate-limited per client IP (`429 rate_limited`).
+         */
+        post: operations["signup"];
         delete?: never;
         options?: never;
         head?: never;
@@ -6608,6 +6725,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/webhooks/stripe/billing": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Stripe billing webhook (SHOP-45): subscription events of the platform's own account, signed
+         *     with `STRIPE_BILLING_WEBHOOK_SECRET`. Stored like Connect events and processed by
+         *     `billing.stripe_event`. `404` when billing is not set up.
+         */
+        post: operations["stripe_billing_webhook"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -6921,7 +7059,7 @@ export interface components {
             score: number;
         };
         /** @enum {string} */
-        AiAdminPage: "Home" | "Dashboard" | "Insights" | "Orders" | "Withdrawals" | "PaymentExceptions" | "BankTransactions" | "ArchivedOrders" | "Products" | "Categories" | "Collections" | "Inventory" | "Parameters" | "Customers" | "Segments" | "Subscribers" | "Campaigns" | "Flows" | "Reviews" | "Sales" | "Coupons" | "PriceLists" | "Theme" | "Look" | "HomePage" | "ContentPages" | "Blog" | "Menus" | "Redirects" | "SearchSynonyms" | "Recommendations" | "Experiments" | "Brand" | "Markets" | "Domains" | "CheckoutOrigins" | "Legal" | "PaymentMethods" | "Tax" | "ShippingMethods" | "Carriers" | "Emails" | "EmailBranding" | "StaffEmails" | "Staff" | "AuditLog" | "Privacy" | "Feeds" | "AdTracking" | "Webhooks" | "ShopImport" | "DataImport" | "AiSettings";
+        AiAdminPage: "Home" | "Dashboard" | "Insights" | "Orders" | "Withdrawals" | "PaymentExceptions" | "BankTransactions" | "ArchivedOrders" | "Products" | "Categories" | "Collections" | "Inventory" | "Parameters" | "Customers" | "Segments" | "Subscribers" | "Campaigns" | "Flows" | "Reviews" | "Sales" | "Coupons" | "PriceLists" | "Theme" | "Look" | "HomePage" | "ContentPages" | "Blog" | "Menus" | "Redirects" | "SearchSynonyms" | "Recommendations" | "Experiments" | "Brand" | "Markets" | "Domains" | "CheckoutOrigins" | "Legal" | "PaymentMethods" | "Tax" | "ShippingMethods" | "Carriers" | "Emails" | "EmailBranding" | "StaffEmails" | "Staff" | "Billing" | "AuditLog" | "Privacy" | "Feeds" | "AdTracking" | "Webhooks" | "ShopImport" | "DataImport" | "AiSettings";
         AiChatContext: {
             page: components["schemas"]["AiAdminPage"];
             record?: components["schemas"]["AiChatRecord"] | null;
@@ -7472,7 +7610,7 @@ export interface components {
         AuditArea: "orders" | "products" | "customers" | "marketing" | "discounts" | "store" | "analytics" | "settings" | "team" | "data" | "assistant";
         AuditEntry: {
             /** @enum {string} */
-            action: "order.address_changed" | "order.cancelled" | "order.change_dropped" | "order.change_expired" | "order.change_waiting" | "order.cod_collected" | "order.cod_delivered" | "order.cod_remitted" | "order.created" | "order.exception_resolved" | "order.exported" | "order.items_changed" | "refund.created" | "withdrawal.goods_received" | "withdrawal.exported" | "cod_report.imported" | "bank_statement.imported" | "bank_transaction.assigned" | "bank_transaction.resolved" | "bank_transaction.exported" | "payment_exception.exported" | "archived_order.exported" | "invoice.exported" | "product.created" | "product.updated" | "product.deleted" | "product.exported" | "category.created" | "category.updated" | "category.moved" | "category.deleted" | "collection.created" | "collection.updated" | "collection.deleted" | "parameter.created" | "parameter.updated" | "parameter.deleted" | "inventory.adjusted" | "inventory.settings_updated" | "inventory.exported" | "asset.created" | "asset.completed" | "asset.imported" | "asset.retried" | "asset.deleted" | "customer.exported" | "segment.create" | "segment.update" | "segment.delete" | "subscriber.unsubscribe" | "subscriber.export" | "privacy.accessed" | "privacy.erased" | "campaign.create" | "campaign.update" | "campaign.delete" | "campaign.schedule" | "campaign.cancel" | "campaign.test_send" | "flows.configured" | "flows.run_cancelled" | "review.moderated" | "review.exported" | "review.replied" | "review.reply_removed" | "coupon.created" | "coupon.exported" | "coupon.updated" | "coupon.deleted" | "sale.created" | "sale.exported" | "sale.updated" | "sale.deleted" | "price_list.created" | "price_list.updated" | "variant_prices.upserted" | "variant_price.deleted" | "theme.published" | "theme.rolled_back" | "theme.revision_created" | "look.published" | "look.restored" | "theme.ai_run_started" | "theme.ai_run_accepted" | "theme.ai_run_cancelled" | "theme.ai_run_discarded" | "page.created" | "page.updated" | "page.deleted" | "menu.saved" | "menu.deleted" | "home.published" | "home.restored" | "redirect.created" | "redirect.updated" | "redirect.deleted" | "search.synonyms_updated" | "search.rebuild_requested" | "recommendations.settings_updated" | "experiment.created" | "experiment.started" | "experiment.stopped" | "experiment.promoted" | "insight.dismissed" | "insight.reopened" | "tenant.created" | "market.created" | "market.updated" | "domain.added" | "domain.verified" | "domain.made_main" | "domain.removed" | "checkout_origin.history_recorded" | "checkout_origin.mode_switched" | "storefront_token.rotated" | "legal_entity.updated" | "tax_profile.updated" | "payment_method.configured" | "bank_account.configured" | "stripe_account.created" | "stripe_account.updated" | "shipping_method.created" | "shipping_method.updated" | "shipping_method.deleted" | "shipping_method.counter_recording_confirmed" | "carrier_account.updated" | "carrier_account.removed" | "carrier_account.switched_on" | "carrier_account.switched_off" | "brand.name_updated" | "email_branding.update" | "email_text.update" | "email_suppression.add" | "email_suppression.remove" | "ad_platform.updated" | "webhook.created" | "webhook.updated" | "webhook.deleted" | "webhook.secret_rotated" | "webhook.redelivered" | "staff.invited" | "staff.role_changed" | "staff.removed" | "staff.emails_changed" | "staff.low_stock_limit_changed" | "import.created" | "import.analyze" | "import.apply" | "import.brand_applied" | "data_import.created" | "data_import.analyze" | "data_import.apply" | "data_export.created" | "activity.exported" | "email.exported" | "data_export.downloaded" | "ai.proposal.accepted" | "ai.bulk_plan.confirmed" | "ai.bulk_plan.applied" | "ai.settings_updated" | "ai.glossary.updated" | "ai.quota.set";
+            action: "order.address_changed" | "order.cancelled" | "order.change_dropped" | "order.change_expired" | "order.change_waiting" | "order.cod_collected" | "order.cod_delivered" | "order.cod_remitted" | "order.created" | "order.exception_resolved" | "order.exported" | "order.items_changed" | "refund.created" | "withdrawal.goods_received" | "withdrawal.exported" | "cod_report.imported" | "bank_statement.imported" | "bank_transaction.assigned" | "bank_transaction.resolved" | "bank_transaction.exported" | "payment_exception.exported" | "archived_order.exported" | "invoice.exported" | "product.created" | "product.updated" | "product.deleted" | "product.exported" | "category.created" | "category.updated" | "category.moved" | "category.deleted" | "collection.created" | "collection.updated" | "collection.deleted" | "parameter.created" | "parameter.updated" | "parameter.deleted" | "inventory.adjusted" | "inventory.settings_updated" | "inventory.exported" | "asset.created" | "asset.completed" | "asset.imported" | "asset.retried" | "asset.deleted" | "customer.exported" | "segment.create" | "segment.update" | "segment.delete" | "subscriber.unsubscribe" | "subscriber.export" | "privacy.accessed" | "privacy.erased" | "campaign.create" | "campaign.update" | "campaign.delete" | "campaign.schedule" | "campaign.cancel" | "campaign.test_send" | "flows.configured" | "flows.run_cancelled" | "review.moderated" | "review.exported" | "review.replied" | "review.reply_removed" | "coupon.created" | "coupon.exported" | "coupon.updated" | "coupon.deleted" | "sale.created" | "sale.exported" | "sale.updated" | "sale.deleted" | "price_list.created" | "price_list.updated" | "variant_prices.upserted" | "variant_price.deleted" | "theme.published" | "theme.rolled_back" | "theme.revision_created" | "look.published" | "look.restored" | "theme.ai_run_started" | "theme.ai_run_accepted" | "theme.ai_run_cancelled" | "theme.ai_run_discarded" | "page.created" | "page.updated" | "page.deleted" | "menu.saved" | "menu.deleted" | "home.published" | "home.restored" | "redirect.created" | "redirect.updated" | "redirect.deleted" | "search.synonyms_updated" | "search.rebuild_requested" | "recommendations.settings_updated" | "experiment.created" | "experiment.started" | "experiment.stopped" | "experiment.promoted" | "insight.dismissed" | "insight.reopened" | "tenant.created" | "market.created" | "market.updated" | "domain.added" | "domain.verified" | "domain.made_main" | "domain.removed" | "checkout_origin.history_recorded" | "checkout_origin.mode_switched" | "storefront_token.rotated" | "legal_entity.updated" | "tax_profile.updated" | "payment_method.configured" | "bank_account.configured" | "stripe_account.created" | "stripe_account.updated" | "shipping_method.created" | "shipping_method.updated" | "shipping_method.deleted" | "shipping_method.counter_recording_confirmed" | "dispatch_calendar.updated" | "carrier_account.updated" | "carrier_account.removed" | "carrier_account.switched_on" | "carrier_account.switched_off" | "brand.name_updated" | "email_branding.update" | "email_text.update" | "email_suppression.add" | "email_suppression.remove" | "ad_platform.updated" | "webhook.created" | "webhook.updated" | "webhook.deleted" | "webhook.secret_rotated" | "webhook.redelivered" | "staff.invited" | "staff.role_changed" | "staff.removed" | "staff.emails_changed" | "staff.low_stock_limit_changed" | "import.created" | "import.analyze" | "import.apply" | "import.brand_applied" | "data_import.created" | "data_import.analyze" | "data_import.apply" | "data_export.created" | "activity.exported" | "email.exported" | "data_export.downloaded" | "ai.proposal.accepted" | "ai.bulk_plan.confirmed" | "ai.bulk_plan.applied" | "ai.settings_updated" | "ai.glossary.updated" | "ai.quota.set";
             /** @description Better Auth user id, or `platform` for superadmin operations. */
             actor: string;
             /** @description Absent for the platform, automatic changes and people who left the team. */
@@ -7671,6 +7809,27 @@ export interface components {
          * @enum {string}
          */
         Basis: "equivalent" | "ended";
+        BillingOverview: {
+            cancel_at_period_end: boolean;
+            /** @description `false`: billing is not set up (`BILLING_PLANS`, Stripe); checkout and portal answer 503. */
+            configured: boolean;
+            /** Format: date-time */
+            current_period_end?: string | null;
+            /** @description The store's current plan (`standard` without a paid subscription). */
+            plan: string;
+            /** @description Plans the store can choose. */
+            plans: string[];
+            /**
+             * @description Stripe's subscription status (`active`, `past_due`, `canceled`, ...); `null` before the
+             *     first subscription.
+             */
+            status?: string | null;
+            /**
+             * @description The subscription still exists: plan changes and cancellation go through the portal, and
+             *     checkout answers `409 subscription_exists`.
+             */
+            subscription_open: boolean;
+        };
         /** @description One block of a page. `type` selects the variant. */
         Block: {
             /** Format: int32 */
@@ -7842,6 +8001,11 @@ export interface components {
             public: boolean;
             /** @description Purge tags (`product:<id>`, `category:<id>`, `shop`, ...). */
             tags: string[];
+            /**
+             * Format: date-time
+             * @description From this moment the model is wrong: it must not be served even while a new one is made.
+             */
+            valid_until?: string | null;
         };
         Campaign: {
             content: {
@@ -8213,6 +8377,10 @@ export interface components {
              *     another one, so the order belongs to no account (A2.4).
              */
             placed_as_guest: boolean;
+        };
+        CheckoutRequest: {
+            /** @description One of the configured plans. */
+            plan: string;
         };
         CheckoutStart: {
             /** @description The browser's current checkout capability (`__Host-Http-cart`), revoked by the start. */
@@ -8631,6 +8799,14 @@ export interface components {
             /** Format: uuid */
             order_id: string;
         };
+        CreatedStore: {
+            hostname: string;
+            /**
+             * Format: uuid
+             * @description Send as `X-Tenant-Id` to act in the new store.
+             */
+            tenant_id: string;
+        };
         /**
          * @description Currencies used by EU markets: the euro and the member states' own currencies.
          *     `BGN` is historic (Bulgaria adopted the euro on 2026-01-01) and kept for old documents.
@@ -8908,9 +9084,10 @@ export interface components {
              * @description Data rows in the file.
              */
             rows: number;
-            shopify?: components["schemas"]["ShopifyFile"] | null;
+            shopify?: components["schemas"]["PriceMarket"] | null;
             /** @description More errors than listed (200). */
             truncated: boolean;
+            woocommerce?: components["schemas"]["PriceMarket"] | null;
         };
         /** @enum {string} */
         DataImportStatus: "pending" | "analyzing" | "analyzed" | "applying" | "applied" | "failed";
@@ -9036,6 +9213,28 @@ export interface components {
          * @enum {string}
          */
         DiscountState: "scheduled" | "running" | "ended" | "used_up";
+        /** @description The default is a shop without the setting: Monday to Friday, no cut-off hour, never closed. */
+        DispatchCalendar: {
+            /** @description Days without dispatch, public holidays included. They do not count as working days. */
+            closed_days: string[];
+            /**
+             * @description An order placed before this time of a dispatch day (Czech and Slovak time) leaves the same
+             *     day. `null` takes orders until midnight.
+             * @example 14:00:00
+             */
+            cutoff?: string | null;
+            /**
+             * @description Days on which parcels leave the shop: 1 is Monday, 7 is Sunday. At least one.
+             * @example [
+             *       1,
+             *       2,
+             *       3,
+             *       4,
+             *       5
+             *     ]
+             */
+            weekdays: number[];
+        };
         /** @enum {string} */
         DistanceSalesMode: "origin_threshold" | "destination";
         DocumentInput: {
@@ -11071,7 +11270,8 @@ export interface components {
             mapping?: components["schemas"]["BTreeMap"];
             /**
              * Format: uuid
-             * @description Customers without a `locale` get this market's default locale; subscribers join it.
+             * @description Customers without a `locale` get this market's default locale; subscribers join it; the
+             *     prices of a WooCommerce product file belong to it.
              */
             market_id: string;
             /**
@@ -11223,6 +11423,11 @@ export interface components {
              *     it may name a person.
              */
             query: string;
+        };
+        NewStore: {
+            name: string;
+            /** @description The store's subdomain: 1-63 lowercase letters, digits or single inner hyphens. */
+            slug: string;
         };
         NewSubscription: {
             active?: boolean;
@@ -12200,6 +12405,12 @@ export interface components {
             /** @description The names of its option values, in option order; empty without options. */
             name: components["schemas"]["BTreeMap"][];
             sku: string;
+        };
+        /** @description Where the prices of another platform's file go: it names no currency. */
+        PriceMarket: {
+            currency: string;
+            /** @description The name of the market. */
+            price_market: string;
         };
         PriceRange: {
             /** Format: int64 */
@@ -13669,12 +13880,6 @@ export interface components {
              */
             theme: string;
         };
-        /** @description Where the prices of a Shopify file go: it names no currency. */
-        ShopifyFile: {
-            currency: string;
-            /** @description The name of the shop's main market. */
-            price_market: string;
-        };
         /** @description A line the stock does not cover. */
         ShortLine: {
             /** Format: int32 */
@@ -13693,6 +13898,16 @@ export interface components {
             customer: components["schemas"]["CustomerView"];
             /** @description Relative path on the checkout origin to continue to. */
             redirect: string;
+        };
+        SignupAccepted: {
+            /** @description Always `true`: whether the address already had an account is not revealed. */
+            accepted: boolean;
+        };
+        SignupRequest: {
+            email: string;
+        };
+        SignupStatus: {
+            enabled: boolean;
         };
         SimulateAccountInput: {
             /**
@@ -13897,6 +14112,10 @@ export interface components {
         };
         /** @enum {string} */
         StripePlatformMode: "live" | "test" | "simulator";
+        StripeRedirect: {
+            /** @description The Stripe-hosted page to send the owner to. */
+            url: string;
+        };
         StripeStatus: {
             account?: components["schemas"]["StripeAccount"] | null;
             mode?: components["schemas"]["StripePlatformMode"] | null;
@@ -16351,6 +16570,169 @@ export interface operations {
             };
         };
     };
+    overview: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The tenant to act in; the caller must be a member. */
+                "X-Tenant-Id": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BillingOverview"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    checkout: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The tenant to act in; the caller must be a member. */
+                "X-Tenant-Id": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CheckoutRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StripeRedirect"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description subscription_exists */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description unknown_plan */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description billing_not_configured */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    portal: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The tenant to act in; the caller must be a member. */
+                "X-Tenant-Id": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StripeRedirect"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description no_billing_account */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description billing_not_configured */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     get_brand: {
         parameters: {
             query?: never;
@@ -18148,6 +18530,70 @@ export interface operations {
                 };
             };
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_dispatch_calendar: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The tenant to act in; the caller must be a member. */
+                "X-Tenant-Id": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DispatchCalendar"];
+                };
+            };
+        };
+    };
+    put_dispatch_calendar: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The tenant to act in; the caller must be a member. */
+                "X-Tenant-Id": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DispatchCalendar"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DispatchCalendar"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -25817,6 +26263,70 @@ export interface operations {
             };
         };
     };
+    create_store: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewStore"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CreatedStore"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description store_limit_reached | already_exists */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     list_subscribers: {
         parameters: {
             query?: {
@@ -28080,6 +28590,90 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Readiness"];
+                };
+            };
+        };
+    };
+    signup_status: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SignupStatus"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    signup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SignupRequest"];
+            };
+        };
+        responses: {
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SignupAccepted"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description invalid_email */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description rate_limited */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
                 };
             };
         };
@@ -32739,6 +33333,58 @@ export interface operations {
         };
     };
     stripe_webhook: {
+        parameters: {
+            query?: never;
+            header: {
+                "Stripe-Signature": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        /** @description A Stripe event */
+        requestBody: {
+            content: {
+                "application/json": string;
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Received"];
+                };
+            };
+            /** @description invalid_signature */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description invalid_event */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    stripe_billing_webhook: {
         parameters: {
             query?: never;
             header: {

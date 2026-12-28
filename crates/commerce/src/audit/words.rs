@@ -826,6 +826,14 @@ pub(super) const DEEDS: &[(&str, Words)] = &[
         ),
     ),
     (
+        "dispatch_calendar.updated",
+        words(
+            "Upraveny dny odesílání",
+            "Upravené dni odosielania",
+            "Changed the dispatch days",
+        ),
+    ),
+    (
         "carrier_account.updated",
         words(
             "Upraveno propojení s dopravcem",

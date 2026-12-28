@@ -28,6 +28,7 @@ export default {
       }
       case "/p/private": { await sf("/pages/product/private"); return html("private"); }
       case "/p/short": { await sf("/pages/product/short"); return html("short"); }
+      case "/p/over": { await sf("/pages/product/over"); return html("over"); }
       case "/p/theme-no-store": return html("x", { "cache-control": "no-store" });
       case "/p/sets-cookie": return html("x", { "set-cookie": "evil=1; Domain=.demo.localhost; Path=/" });
       case "/c/slow": { await new Promise((r) => setTimeout(r, 5000)); return html("slow"); }
@@ -203,6 +204,10 @@ export function fakeApi() {
           headers: { "content-type": "application/problem+json", "retry-after": "7" },
         },
       );
+    if (p === "/pages/product/over")
+      return Response.json({
+        cache: { public: true, max_age: 60, tags: [], valid_until: "2020-01-01T13:00:00Z" },
+      });
     if (p === "/pages/product/short")
       return Response.json({ cache: { public: true, max_age: 5, tags: ["product:short"] } });
     if (p === "/cart" && req.method === "POST") {

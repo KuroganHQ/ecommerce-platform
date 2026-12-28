@@ -3,8 +3,9 @@ use std::sync::Arc;
 
 use sha2::{Digest, Sha256};
 
-use super::product_file::{Col, File, Line, Picture, Problem, picture_url, unguard};
+use super::product_file::{Col, File, Line, Origin, Picture, Problem, picture_url, unguard};
 use super::table::{self, FileError};
+use crate::catalog::products::MAX_OPTIONS;
 use crate::catalog::{MAX_HTML, ean_valid};
 use crate::feeds::slugify;
 
@@ -129,7 +130,7 @@ fn grams(v: &str) -> Option<String> {
     }
 }
 
-fn gtin(barcodes: &str) -> Option<String> {
+pub(super) fn gtin(barcodes: &str) -> Option<String> {
     barcodes
         .split(';')
         .map(|code| code.rsplit(':').next().unwrap_or_default())
@@ -137,9 +138,9 @@ fn gtin(barcodes: &str) -> Option<String> {
         .find(|code| ean_valid(code))
 }
 
-fn built_sku(handle: &str, cells: &BTreeMap<Col, Arc<str>>) -> String {
+pub(super) fn built_sku(handle: &str, cells: &BTreeMap<Col, Arc<str>>) -> String {
     let parts: Vec<&str> = std::iter::once(handle)
-        .chain((0..3).filter_map(|n| cells.get(&Col::OptionValue(n)).map(AsRef::as_ref)))
+        .chain((0..MAX_OPTIONS).filter_map(|n| cells.get(&Col::OptionValue(n)).map(AsRef::as_ref)))
         .collect();
     let slugs: Vec<String> = parts.iter().map(|p| slugify(p, usize::MAX)).collect();
     let digest = hex::encode(Sha256::digest(parts.join("\n")));
@@ -315,7 +316,7 @@ pub(super) fn read(
         ignored,
         markets: vec![price_markets.to_vec()],
         stamp: None,
-        shopify: true,
+        origin: Some(Origin::Shopify),
         problems,
         lines,
     })

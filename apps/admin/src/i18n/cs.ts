@@ -769,7 +769,7 @@ export const cs: Dictionary = {
     deliveryFrom: "Doručení od (pracovní dny)",
     deliveryTo: "Doručení do (pracovní dny)",
     deliveryHint:
-      "Od objednávky po předání zákazníkovi, i s vaším balením. Zákazník uvidí data u zboží skladem na stránce produktu a v pokladně. Produkt a texty obchodu slíbí čas, jen když ho mají všechny zapnuté způsoby. Víkendy se přeskočí, svátky ne, proto před nimi dny přidejte. Prázdná pole neslibují nic.",
+      "Od objednávky po předání zákazníkovi, i s vaším balením. Zákazník uvidí data u zboží skladem na stránce produktu a v pokladně. Produkt a texty obchodu slíbí čas, jen když ho mají všechny zapnuté způsoby. Víkendy a dny, kdy máte zavřeno, se přeskočí. Prázdná pole neslibují nic.",
     tierHint: "Těžší zásilky než poslední limit tento způsob nemohou použít.",
     addTier: "Přidat hmotnost",
     upTo: "Do {{weight}}",
@@ -805,6 +805,33 @@ export const cs: Dictionary = {
     recorded_ekasa: "Tyto platby evidujeme sami v eKase",
     confirmRecording: "Potvrdit",
     confirmRecordingFirst: "Nejdřív potvrďte, že tyto platby evidujete sami.",
+  },
+  dispatch: {
+    title: "Dny odesílání",
+    lead: "Kdy z vašeho obchodu odcházejí zásilky. Od toho se počítá slíbená doba doručení na všech trzích.",
+    edit: "Upravit dny odesílání",
+    weekdays: "Odesíláte v",
+    cutoff: "Odeslání tentýž den do",
+    noCutoff: "půlnoci",
+    cutoffHint:
+      "Český a slovenský čas. Pozdější objednávka se počítá od dalšího dne odesílání. Prázdné pole počítá celý den.",
+    closed: "Zavřeno",
+    neverClosed: "Žádné dny, kdy máte zavřeno",
+    andMore: "a další ({{count}})",
+    closedHint: "Slíbené doručení tyto dny přeskočí.",
+    from: "Zavřeno od",
+    to: "Do (nepovinné)",
+    addDays: "Přidat dny",
+    holidays: "Státní svátky",
+    czech: "České",
+    slovak: "Slovenské",
+    year: "Rok",
+    addHolidays: "Přidat svátky",
+    closedCount: "Dny, kdy máte zavřeno: {{count}}",
+    removeDay: "Odebrat {{day}}",
+    noWeekday: "Vyberte aspoň jeden den, kdy odesíláte.",
+    badPeriod:
+      "Zadejte první den, kdy máte zavřeno. Poslední nesmí být dřív a jedno období může trvat nejvýš rok.",
   },
   carriers: {
     packeta_pickup: "Zásilkovna (Packeta) – výdejní místo",
@@ -2510,14 +2537,27 @@ export const cs: Dictionary = {
       error_image_failed: "Obrázek se nepodařilo stáhnout. Zbytku produktu se to netýká.",
       error_too_many_images: "Produkt může mít nejvýše 100 obrázků. Tento se vynechá.",
       error_gift_card: "Dárkové karty se neimportují.",
+      error_unsupported_type:
+        "Importují se jen jednoduché produkty a produkty s variantami, ne seskupené, externí, virtuální ani ke stažení.",
+      error_any_value:
+        "Tato varianta platí ve WooCommerce pro jakoukoli hodnotu vlastnosti. Vyberte jí tam jednu hodnotu, nebo ji tady přidejte ručně.",
+      error_missing_parent:
+        "Produkt, ke kterému varianta patří, v souboru není. Exportujte všechny produkty do jednoho souboru.",
+      error_too_many_options:
+        "Produkt může mít nejvýš 5 vlastností, například velikost nebo barvu.",
+      error_no_variants:
+        "V souboru není žádná varianta tohoto produktu. Při exportu vyberte i varianty.",
+      error_disabled_variant: "Varianta je ve WooCommerce vypnutá.",
+      error_shared_stock:
+        "Varianty tohoto produktu mají ve WooCommerce společný sklad. Přijdou bez kusů na skladě, doplňte je u každé varianty.",
       noPriceList:
-        "Hlavní trh zatím nemá ceník, takže ceny ze souboru není kam uložit. Vytvořte ceník, zaškrtněte v něm hlavní trh a pak tento soubor zkontrolujte znovu.",
+        "Trh, kterému ceny patří, zatím nemá ceník, takže je není kam uložit. Vytvořte ceník, zaškrtněte v něm tento trh a pak soubor zkontrolujte znovu.",
       goesOn:
         "Import poběží dál, i když tuto stránku opustíte. S mnoha obrázky může trvat několik minut.",
       shopifyHint:
         "Přecházíte ze Shopify? Nahrajte soubor s produkty tak, jak jste ho tam exportovali. Nové produkty přijdou jako koncepty i s obrázky. Nepřevezmou se: štítky, daňová kategorie Shopify, metafields, volba „prodávat i po vyprodání“, dárkové karty, přesměrování ze starých adres, další jazyky, texty pro vyhledávače, původní ceny, ceny jiných trhů a čárové kódy, které nejsou EAN. Pokud má váš obchod v Shopify více poboček, sklad v souboru není.",
       shopifyTitle: "Soubor s produkty ze Shopify",
-      shopifyPrices:
+      foreignPrices:
         "Soubor neuvádí měnu. Jeho ceny patří trhu {{market}} a počítají se v měně {{currency}}.",
       untracked: {
         one: "{{count}} nová varianta nemá v Shopify sledovaný sklad. Zůstane v prodeji bez počítání kusů.",
@@ -2525,9 +2565,28 @@ export const cs: Dictionary = {
         other:
           "{{count}} nových variant nemá v Shopify sledovaný sklad. Zůstanou v prodeji bez počítání kusů.",
       },
+      unknownLanguage:
+        "Sloupce tohoto souboru z WooCommerce jsou v jazyce, který neznáme. Přepněte ve WordPressu jazyk svého profilu na češtinu, slovenštinu nebo angličtinu a exportujte produkty znovu se všemi sloupci.",
+      woocommerceHint:
+        "Přecházíte z WooCommerce? Nahrajte soubor z Produkty → Exportovat, se všemi sloupci a všemi typy produktů. Nové produkty přijdou jako koncepty i s obrázky. Ceny se převezmou tak, jak jsou v souboru, a počítají se jako ceny s DPH. Nepřevezmou se: akční ceny, štítky, vlastnosti, které netvoří varianty, texty pro vyhledávače, recenze a přesměrování ze starých adres. Krátký popis se použije, jen když produkt nemá dlouhý.",
+      woocommerceTitle: "Soubor s produkty z WooCommerce",
+      woocommerceMarket: "Trh, kterému patří ceny v souboru",
+      woocommerceUntracked: {
+        one: "{{count}} nová varianta nemá ve WooCommerce sledovaný sklad. Zůstane v prodeji bez počítání kusů.",
+        few: "{{count}} nové varianty nemají ve WooCommerce sledovaný sklad. Zůstanou v prodeji bez počítání kusů.",
+        other:
+          "{{count}} nových variant nemá ve WooCommerce sledovaný sklad. Zůstanou v prodeji bez počítání kusů.",
+      },
     },
   },
   errors: {
+    store_limit_reached: "S tímto účtem jste už obchod založili.",
+    subscription_exists: "Tento obchod už má předplatné. Změňte ho tlačítkem Spravovat předplatné.",
+    no_billing_account: "Nejdřív vyberte tarif.",
+    billing_not_configured: "Předplatné zatím na platformě není nastavené.",
+    unknown_plan: "Tento tarif už nenabízíme.",
+    reserved_slug: "Tato adresa je vyhrazená. Zvolte jinou.",
+    rate_limited: "Příliš mnoho požadavků. Chvíli počkejte a zkuste to znovu.",
     view_name_taken: "Pohled s tímto názvem už máte.",
     too_many_views: "Máte už 20 uložených pohledů. Nejdřív některý odstraňte.",
     too_many_orders:
@@ -3854,6 +3913,9 @@ export const cs: Dictionary = {
         deleted: "Smazán způsob dopravy",
         counter_recording_confirmed:
           "Potvrzeno, že obchod sám eviduje platby na výdejním místě, u způsobu dopravy",
+      },
+      dispatch_calendar: {
+        updated: "Upraveny dny odesílání",
       },
       carrier_account: {
         updated: "Upraveno propojení s dopravcem",
@@ -6389,5 +6451,47 @@ export const cs: Dictionary = {
     dpd_cz_address_id_label: "ID adresy svozu (it4em)",
     dpd_cz_address_id_help:
       "Číslo adresy, kde DPD vaše balíky vyzvedává. Dostanete ho od podpory DPD. Tuto adresu má DPD jako odesílatele.",
+  },
+  signup: {
+    title: "Založte si obchod",
+    lead: "Zadejte e-mail. Pošleme vám odkaz pro přihlášení a založení obchodu.",
+    submit: "Poslat odkaz pro přihlášení",
+    sentTitle: "Zkontrolujte e-mail",
+    sentDesc:
+      "Odkaz pro přihlášení jsme poslali na {{email}}. Platí 15 minut. Otevřete ho a založte si obchod.",
+    haveAccount: "Už máte účet? Přihlaste se",
+    link: "Jste tu poprvé? Založte si obchod",
+    storeTitle: "Založte si obchod",
+    storeLead: "Pojmenujte obchod a zvolte jeho adresu. Vlastní doménu můžete připojit později.",
+    storeName: "Název obchodu",
+    storeSlug: "Adresa obchodu",
+    storeSlugHint: "Malá písmena, číslice a pomlčky, například muj-obchod.",
+    createStore: "Založit obchod",
+  },
+  billing: {
+    title: "Předplatné",
+    lead: "Co váš obchod platí za tuto platformu. Platby, faktury a zrušení vyřizuje Stripe.",
+    current: "Současný stav",
+    plan: "Tarif",
+    status: "Stav",
+    noSubscription: "Bez předplatného",
+    renewsOn: "Obnoví se",
+    endsOn: "Skončí",
+    plans: "Tarify",
+    choose: "Vybrat tarif",
+    manage: "Spravovat předplatné",
+    checkoutDone: "Děkujeme. Předplatné se tu objeví, jakmile ho Stripe potvrdí.",
+    notConfiguredTitle: "Předplatné není nastavené",
+    notConfiguredDesc: "Platforma zatím nenabízí žádné tarify. Váš obchod funguje dál beze změny.",
+    statuses: {
+      trialing: "Zkušební období",
+      active: "Aktivní",
+      past_due: "Platba po splatnosti",
+      unpaid: "Nezaplaceno",
+      paused: "Pozastaveno",
+      incomplete: "Čeká na platbu",
+      incomplete_expired: "Vypršelo",
+      canceled: "Zrušeno",
+    },
   },
 };

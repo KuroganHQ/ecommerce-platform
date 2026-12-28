@@ -5,6 +5,8 @@
 use std::collections::BTreeMap;
 use std::sync::LazyLock;
 
+use chrono::NaiveDate;
+
 type Catalog = BTreeMap<String, String>;
 
 fn parse(json: &str) -> Catalog {
@@ -36,6 +38,14 @@ pub fn format(locale: &str, key: &str, args: &[(&str, &str)]) -> String {
         out = out.replace(&format!("{{{name}}}"), value);
     }
     out
+}
+
+pub fn short_date(locale: &str, date: NaiveDate) -> String {
+    let pattern = match locale.split('-').next() {
+        Some("cs" | "sk") => "%-d.\u{a0}%-m.",
+        _ => "%-d\u{a0}%b",
+    };
+    date.format(pattern).to_string()
 }
 
 #[cfg(test)]

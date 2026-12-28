@@ -13,10 +13,10 @@ use sqlx::PgPool;
 use uuid::Uuid;
 
 use super::imports::{
-    self, DataImport, DataImportProgress, DataImportReport, NewProduct, RowChange, RowError,
-    ShopifyFile,
+    self, DataImport, DataImportProgress, DataImportReport, NewProduct, PriceMarket, RowChange,
+    RowError,
 };
-use super::product_file::{self as file, Col, CsvFormat, File, Line, Picture, Problem};
+use super::product_file::{self as file, Col, CsvFormat, File, Line, Origin, Picture, Problem};
 use super::table;
 use crate::ai::proposals::i18n_get;
 use crate::audit;
@@ -46,7 +46,7 @@ const LONGEST_TURN: Duration = Duration::from_secs(30);
 struct Shop {
     locale: String,
     main_code: String,
-    main_market: ShopifyFile,
+    main_market: PriceMarket,
     media_base: String,
     price_lists: Vec<(Uuid, Vec<String>)>,
     categories: HashMap<Uuid, String>,
@@ -60,10 +60,10 @@ impl Shop {
             .map(|(list, _)| *list)
     }
 
-    fn main_market_codes(&self) -> Vec<String> {
+    fn sharing_prices_with(&self, market: &str) -> Vec<String> {
         let lists = self.price_lists.iter().map(|(_, codes)| codes);
         lists
-            .filter(|codes| codes.contains(&self.main_code))
+            .filter(|codes| codes.iter().any(|c| c == market))
             .flatten()
             .cloned()
             .collect()
@@ -149,7 +149,7 @@ async fn shop(tx: &mut TenantTx, storage: &Storage) -> Result<Shop, Error> {
     Ok(Shop {
         locale,
         main_code: main.code,
-        main_market: ShopifyFile {
+        main_market: PriceMarket {
             price_market: main.name,
             currency: main.currency,
         },
@@ -1225,18 +1225,37 @@ pub(super) async fn run(
 ) -> Result<(), Error> {
     let mut tx = tenant_tx(db, tenant_id).await?;
     let shop = shop(&mut tx, storage).await?;
-    let main = shop.main_market_codes();
-    let parsed = tokio::task::spawn_blocking(move || file::read(&bytes, &main))
+    let chosen = sqlx::query!(
+        "SELECT code, name, currency FROM markets WHERE id = $1",
+        run.market_id
+    )
+    .fetch_one(&mut *tx)
+    .await?;
+    let of_main = shop.sharing_prices_with(&shop.main_code);
+    let of_chosen = shop.sharing_prices_with(&chosen.code);
+    let chosen = PriceMarket {
+        price_market: chosen.name,
+        currency: chosen.currency,
+    };
+    let price_markets = move |origin| match origin {
+        Origin::Shopify => of_main.clone(),
+        Origin::WooCommerce => of_chosen.clone(),
+    };
+    let parsed = tokio::task::spawn_blocking(move || file::read(&bytes, price_markets))
         .await
         .map_err(internal)?;
     let file = match parsed {
         Ok(f) => f,
         Err(e) => return imports::fail(db, tenant_id, run.id, &e.0).await,
     };
-    if file.shopify && file.markets.iter().all(Vec::is_empty) {
+    let shopify = (file.origin == Some(Origin::Shopify)).then(|| shop.main_market.clone());
+    let woocommerce = (file.origin == Some(Origin::WooCommerce)).then_some(chosen);
+    if let Some(market) = shopify.as_ref().or(woocommerce.as_ref())
+        && file.markets.iter().all(Vec::is_empty)
+    {
         let detail = format!(
-            "the main market {} has no price list for the prices of this file; create one and check the file again",
-            shop.main_market.price_market
+            "the market {} has no price list for the prices of this file; create one and check the file again",
+            market.price_market
         );
         return imports::fail(db, tenant_id, run.id, &detail).await;
     }
@@ -1244,7 +1263,8 @@ pub(super) async fn run(
         headers: file.headers.clone(),
         ignored: file.ignored.clone(),
         rows: u32::try_from(file.lines.len()).unwrap_or(u32::MAX),
-        shopify: file.shopify.then(|| shop.main_market.clone()),
+        shopify,
+        woocommerce,
         ..DataImportReport::default()
     };
     let unknown = |markets: &&Vec<String>| shop.price_lists_of(markets).next().is_none();

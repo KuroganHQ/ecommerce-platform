@@ -99,6 +99,7 @@ const entry = (over: Partial<CacheEntry> = {}): CacheEntry => ({
   body: new Uint8Array(10),
   storedAt: 0,
   ttlMs: 60_000,
+  validUntilMs: null,
   tags: ["product:1"],
   tenantId: "t1",
   ...over,
@@ -111,6 +112,13 @@ describe("HtmlCache", () => {
     expect(c.get("k", 59_999)?.fresh).toBe(true);
     expect(c.get("k", 60_000)?.fresh).toBe(false);
     expect(c.get("k", 360_000)).toBeNull();
+  });
+
+  test("a page is not served past the moment its content turns wrong, not even as stale", () => {
+    const c = new HtmlCache();
+    c.set("k", entry({ validUntilMs: 30_000 }));
+    expect(c.get("k", 29_999)?.fresh).toBe(true);
+    expect(c.get("k", 30_000)).toBeNull();
   });
 
   test("purge by tag is scoped to the tenant when both are given", () => {

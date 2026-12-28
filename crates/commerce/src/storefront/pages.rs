@@ -268,15 +268,26 @@ pub async fn shop(
         })
         .collect();
     let methods = crate::shipping::offered(tx, &ctx.market, None).await?;
-    let slowest = crate::shipping::DeliveryDays::across(&methods).map(|d| d.to.max(1));
-    let delivery = slowest.map_or_else(String::new, |days| {
-        let key = if days == 1 {
-            "trust.delivery.one"
-        } else {
-            "trust.delivery.other"
-        };
-        messages::format(&ctx.locale, key, &[("count", &days.to_string())])
-    });
+    let calendar = crate::dispatch::get(tx).await?;
+    let days = crate::shipping::DeliveryDays::across(&methods);
+    let dated = days.filter(|_| !calendar.is_default());
+    let delivery = match (dated, days) {
+        (Some(days), _) => {
+            let date = days.ordered_at(ctx.now, &calendar).to;
+            let date = messages::short_date(&ctx.locale, date);
+            messages::format(&ctx.locale, "trust.delivery.date", &[("date", &date)])
+        }
+        (None, Some(days)) => {
+            let days = days.to.max(1);
+            let key = if days == 1 {
+                "trust.delivery.one"
+            } else {
+                "trust.delivery.other"
+            };
+            messages::format(&ctx.locale, key, &[("count", &days.to_string())])
+        }
+        (None, None) => String::new(),
+    };
     let carriers = methods
         .into_iter()
         .map(|m| CarrierMark {
@@ -345,7 +356,8 @@ pub async fn shop(
             })],
             robots: None,
         },
-        cache: CacheHints::public(300, vec!["shop".into()]),
+        cache: CacheHints::public(300, vec!["shop".into()])
+            .until(dated.map(|_| calendar.dates_hold_until(ctx.now))),
     })
 }
 

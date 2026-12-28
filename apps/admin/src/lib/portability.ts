@@ -89,6 +89,12 @@ export function headerRow(text: string): string[] {
   return cells.filter((c) => c !== "");
 }
 
+/** WooCommerce's product export, whose header is in the language of its admin. */
+export function isWooCommerce(headers: string[]): boolean {
+  const has = (...names: string[]) => headers.some((h) => names.includes(h.toLowerCase()));
+  return has("type", "typ") && has("regular price", "běžná cena", "normálna cena");
+}
+
 /** Field → header for every field whose name matches a header (case-insensitive). */
 export function guessMapping(kind: ImportKind, headers: string[]): Record<string, string> {
   const out: Record<string, string> = {};
