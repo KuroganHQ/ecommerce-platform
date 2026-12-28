@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT id, kind, entity_type, entity_id, params, status, progress, changes, warnings,\n                error, model, created_at, updated_at\n         FROM ai_proposals WHERE id = $1",
+  "query": "SELECT id, kind, entity_type, entity_id, params, status, progress, changes, warnings,\n                error, model, created_at, updated_at\n         FROM ai_proposals WHERE id = $1 AND kind <> 'shop_start'",
   "describe": {
     "columns": [
       {
@@ -168,5 +168,5 @@
       false
     ]
   },
-  "hash": "b6171394bebedfd01a6663fc6c944e1dd64a9d8cddcd12b7fd9d7cd304fcde12"
+  "hash": "01824c72d936086e3113340be01299da259e5630b065a0c58ed63b2538b0dc96"
 }

@@ -1442,6 +1442,227 @@
         ]
       }
     },
+    "/admin/v1/ai/shop-start": {
+      "get": {
+        "tags": [
+          "ai"
+        ],
+        "summary": "The proposed first version of the shop. Owner or admin, like the other calls for it.",
+        "operationId": "get_shop_start",
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "The tenant to act in; the caller must be a member.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CurrentShopStart"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "staff_jwt": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "ai"
+        ],
+        "summary": "Has a theme with colours and fonts, a home page and drafts of the named products proposed (a\njob): poll `GET /ai/shop-start` until it is `ready` or `failed`. A repeated request returns the\nproposal that is there and costs nothing; another description replaces it.",
+        "operationId": "create_shop_start",
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "The tenant to act in; the caller must be a member.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewShopStart"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShopStart"
+                }
+              }
+            }
+          },
+          "402": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "invalid_body, invalid_shop_start",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "staff_jwt": []
+          }
+        ]
+      }
+    },
+    "/admin/v1/ai/shop-start/{id}/approve": {
+      "post": {
+        "tags": [
+          "ai"
+        ],
+        "summary": "Takes one part of the proposal into the shop; the others can wait. Repeating it changes\nnothing. `409 shop_has_content` asks for `replace` where the shop has something of its own.",
+        "operationId": "approve_shop_start",
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "The tenant to act in; the caller must be a member.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ShopStartPart"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShopStart"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "proposal_not_ready, shop_has_content, builds_in_progress, no_presets, theme_test_running, hero_test_running, home_test_running",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "staff_jwt": []
+          }
+        ]
+      }
+    },
     "/admin/v1/ai/usage": {
       "get": {
         "tags": [
@@ -33243,6 +33464,19 @@
           }
         }
       },
+      "ApprovedTheme": {
+        "type": "object",
+        "properties": {
+          "revision_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The theme version that is built and then waits to be published; null when the shop had the\ntheme already, and the colours and fonts are live."
+          }
+        }
+      },
       "ArchivedOrder": {
         "type": "object",
         "required": [
@@ -37835,6 +38069,22 @@
           "RON",
           "SEK"
         ]
+      },
+      "CurrentShopStart": {
+        "type": "object",
+        "properties": {
+          "proposal": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ShopStart",
+                "description": "Null before the first one."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
       },
       "CustomerDetail": {
         "allOf": [
@@ -45921,6 +46171,26 @@
         },
         "additionalProperties": false
       },
+      "NewShopStart": {
+        "type": "object",
+        "required": [
+          "description"
+        ],
+        "properties": {
+          "description": {
+            "type": "string",
+            "description": "What the shop sells and to whom, 10-1500 characters."
+          },
+          "products": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Names of real products, at most 3 different ones of 1-200 characters."
+          }
+        },
+        "additionalProperties": false
+      },
       "NewStore": {
         "type": "object",
         "required": [
@@ -53209,6 +53479,151 @@
           }
         }
       },
+      "ShopStart": {
+        "type": "object",
+        "required": [
+          "id",
+          "status",
+          "input",
+          "products",
+          "claims_removed",
+          "replaces_look",
+          "replaces_home",
+          "created_at"
+        ],
+        "properties": {
+          "claims_removed": {
+            "type": "boolean",
+            "description": "Sentences that promised something the owner did not write were taken out."
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "error": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`ai_quota_exceeded`, `ai_unavailable`, `ai_refused` or `ai_invalid_output`."
+          },
+          "home": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/StartHome",
+                "description": "Null when nothing usable was proposed."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "input": {
+            "$ref": "#/components/schemas/NewShopStart"
+          },
+          "products": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StartProduct"
+            },
+            "description": "In the order of the names."
+          },
+          "replaces_home": {
+            "type": "boolean",
+            "description": "The shop has a home page or a draft of its own, which the approved one would take over."
+          },
+          "replaces_look": {
+            "type": "boolean",
+            "description": "The shop has colours and fonts of its own, which the approved ones would take over."
+          },
+          "status": {
+            "$ref": "#/components/schemas/ProposalStatus",
+            "description": "`pending`, `ready` or `failed`."
+          },
+          "theme": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/StartTheme",
+                "description": "Null when nothing usable was proposed."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "ShopStartPart": {
+        "oneOf": [
+          {
+            "type": "object",
+            "description": "Prepares a version of the theme, or publishes the colours and fonts of the theme the shop\nalready has.",
+            "required": [
+              "with_look",
+              "part"
+            ],
+            "properties": {
+              "part": {
+                "type": "string",
+                "enum": [
+                  "theme"
+                ]
+              },
+              "replace": {
+                "type": "boolean",
+                "description": "Take over the colours and fonts the shop has."
+              },
+              "with_look": {
+                "type": "boolean",
+                "description": "Take the colours and fonts too."
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "Publishes the home page.",
+            "required": [
+              "part"
+            ],
+            "properties": {
+              "part": {
+                "type": "string",
+                "enum": [
+                  "home"
+                ]
+              },
+              "replace": {
+                "type": "boolean",
+                "description": "Take over the home page the shop has, with its draft."
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "Creates a draft of the product at this place of `products`, from 0.",
+            "required": [
+              "number",
+              "part"
+            ],
+            "properties": {
+              "number": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "part": {
+                "type": "string",
+                "enum": [
+                  "product"
+                ]
+              }
+            }
+          }
+        ]
+      },
       "ShopVersion": {
         "type": "object",
         "description": "What the shop shows at one moment.",
@@ -53612,6 +54027,114 @@
           },
           "user_id": {
             "type": "string"
+          }
+        }
+      },
+      "StartHome": {
+        "type": "object",
+        "required": [
+          "hero",
+          "sections",
+          "own_claims",
+          "approved"
+        ],
+        "properties": {
+          "approved": {
+            "type": "boolean"
+          },
+          "hero": {
+            "$ref": "#/components/schemas/HomeHero",
+            "description": "A text that is left out is the built-in one."
+          },
+          "own_claims": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Sentences that repeat something of the description a customer could rely on."
+          },
+          "sections": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HomeSection"
+            },
+            "description": "The sections the page gets besides the standard ones."
+          }
+        }
+      },
+      "StartProduct": {
+        "type": "object",
+        "required": [
+          "name",
+          "short_description",
+          "description_html",
+          "own_claims"
+        ],
+        "properties": {
+          "description_html": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string",
+            "description": "As the owner wrote it."
+          },
+          "own_claims": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Sentences that repeat something of the description a customer could rely on."
+          },
+          "product_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The draft made from it."
+          },
+          "short_description": {
+            "type": "string"
+          }
+        }
+      },
+      "StartTheme": {
+        "type": "object",
+        "description": "A theme of the gallery with colours and fonts.",
+        "required": [
+          "preset",
+          "look"
+        ],
+        "properties": {
+          "approved": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ApprovedTheme"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "look": {
+            "type": "object",
+            "description": "Colours and fonts that differ from the theme's own, in the groups `colors` and `fonts`.",
+            "additionalProperties": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string"
+              },
+              "propertyNames": {
+                "type": "string"
+              }
+            },
+            "propertyNames": {
+              "type": "string"
+            }
+          },
+          "preset": {
+            "type": "string",
+            "description": "`key` of the theme in `GET /admin/v1/themes/presets`."
           }
         }
       },

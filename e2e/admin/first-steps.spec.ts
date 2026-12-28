@@ -83,6 +83,9 @@ test("an empty shop opens the first step and lists the others", async ({ page })
   await expect(recommended(page)).toContainText("You can sell without it.");
   await expect(recommended(page).getByRole("link")).toHaveCount(2);
   await expect(page.getByRole("region", { name: "Waiting for you" })).toHaveCount(0);
+  await expect(
+    page.getByRole("region", { name: "A shop from a short description" }).getByRole("link"),
+  ).toHaveAttribute("href", "/start");
   await expectAccessible(page, "home of an empty shop");
   await current(page).getByRole("link", { name: "Add a product" }).click();
   await expect(page).toHaveURL("/products/new");
@@ -177,6 +180,7 @@ test("staff see only their steps, and who does the rest", async ({ page }) => {
   await home(page, { steps: GAPS, role: "staff" });
   await expect(steps(page).getByRole("listitem")).toHaveCount(1);
   await expect(steps(page).getByText("0 of 1 done")).toBeVisible();
+  await expect(page.getByRole("link", { name: "Describe the shop" })).toHaveCount(0);
   await expect(recommended(page)).toHaveCount(0);
 
   await page.unrouteAll();

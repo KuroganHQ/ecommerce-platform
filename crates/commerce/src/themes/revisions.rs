@@ -569,6 +569,23 @@ pub(crate) async fn ensure_preset_current(tx: &mut TenantTx, id: Uuid) -> Result
     ensure_made_from(tx, live, &revision).await
 }
 
+pub(crate) async fn still_usable(tx: &mut TenantTx, id: Uuid) -> Result<bool, Error> {
+    let status = sqlx::query_scalar!("SELECT status FROM theme_revisions WHERE id = $1", id)
+        .fetch_optional(&mut **tx)
+        .await?;
+    match status.as_deref() {
+        None | Some("failed") => Ok(false),
+        Some(_) => match ensure_preset_current(tx, id).await {
+            Ok(()) => Ok(true),
+            Err(Error::Conflict {
+                code: "preset_outdated",
+                ..
+            }) => Ok(false),
+            Err(e) => Err(e),
+        },
+    }
+}
+
 async fn ensure_made_from(tx: &mut TenantTx, live: Option<Uuid>, r: &Row) -> Result<(), Error> {
     if r.change != Change::Preset.as_str() || r.published_at.is_some() {
         return Ok(());

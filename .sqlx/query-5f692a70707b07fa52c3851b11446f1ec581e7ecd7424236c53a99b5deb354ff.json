@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE ai_proposals SET status = 'ready', changes = $2, warnings = $3, model = $4,\n                        updated_at = now()\n                 WHERE id = $1 AND status = 'pending'",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Jsonb",
+        "Jsonb",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "5f692a70707b07fa52c3851b11446f1ec581e7ecd7424236c53a99b5deb354ff"
+}

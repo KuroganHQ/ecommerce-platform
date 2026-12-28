@@ -138,14 +138,46 @@ pub async fn preset_gallery(tx: &mut TenantTx, storage: &Storage) -> Result<Pres
     })
 }
 
+pub(crate) struct Choices {
+    pub current: String,
+    all: Vec<Preset>,
+}
+
+pub(crate) async fn choices(
+    tx: &mut TenantTx,
+    storage: &Storage,
+) -> Result<Option<Choices>, Error> {
+    let Some(live) = active_id(tx).await? else {
+        return Ok(None);
+    };
+    let presets = Presets::of(&revision_source(tx, storage, live).await?);
+    Ok(presets.map(|p| Choices {
+        current: p.active.preset,
+        all: p.all,
+    }))
+}
+
+impl Choices {
+    pub fn list(&self) -> impl Iterator<Item = (&str, Option<&String>, &Value)> {
+        let all = self.all.iter();
+        all.map(|p| (p.key.as_str(), p.audience.get("en"), &p.tokens))
+    }
+
+    pub fn fitting(&self, key: &str, wanted: &Value) -> Option<Value> {
+        let preset = self.all.iter().find(|p| p.key == key)?;
+        Some(look::fitting(&preset.key, &preset.tokens, wanted))
+    }
+}
+
 /// A new version of the live theme with preset `key`: the shop's source with everything it
 /// changed in it, the layout of the preset, and its colours, fonts and corners under the shop's
-/// own ones.
+/// own ones. `own` are values of the look the shop chose together with the preset.
 pub async fn switch_preset(
     tx: &mut TenantTx,
     storage: &Storage,
     actor: &str,
     key: &str,
+    own: &Value,
 ) -> Result<RevisionSummary, Error> {
     let no_presets = || Error::Conflict {
         code: "no_presets",
@@ -169,7 +201,7 @@ pub async fn switch_preset(
         });
     }
     let looks = looks_since_the_switch(tx, live).await?;
-    let look = apply(&mut source, &presets, target, &looks)?;
+    let look = apply(&mut source, &presets, target, &looks, own)?;
     let requests = requests_behind(tx, storage, live).await?;
     let edits = park_checks_of_hidden_edits(&mut source, requests, &presets.active, target);
     let left_out = LeftOut { edits, look };
@@ -215,7 +247,7 @@ pub(super) async fn keep_own_look(
         fresh.files.insert(TOKENS_FILE.to_owned(), tokens.clone());
     }
     let looks = looks_since_the_switch(tx, live).await?;
-    apply(fresh, &old, target, &looks)?;
+    apply(fresh, &old, target, &looks, &json!({}))?;
     Ok(())
 }
 
@@ -240,6 +272,7 @@ fn apply(
     from: &Presets,
     target: &Preset,
     looks: &[Value],
+    chosen: &Value,
 ) -> Result<Vec<String>, Error> {
     let look = source
         .files
@@ -256,7 +289,12 @@ fn apply(
     };
     let defaults = from.get(&from.active.preset);
     let defaults = defaults.map(|p| inked(p.tokens.clone()));
-    let overrides = own_values(&inked(look), defaults.as_ref(), &from.active, looks);
+    let mut overrides = own_values(&inked(look), defaults.as_ref(), &from.active, looks);
+    for group in look::GROUPS {
+        for (key, value) in chosen[group].as_object().into_iter().flatten() {
+            overrides[group][key] = value.clone();
+        }
+    }
     let (tokens, left_out) = look::readable_with(&target.key, &target.tokens, &overrides);
     let active = Active {
         preset: target.key.clone(),
