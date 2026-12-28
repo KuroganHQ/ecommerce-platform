@@ -351,10 +351,48 @@ pub async fn add_line(
     line: &NewLine,
 ) -> Result<(), Error> {
     check_quantity(line.quantity, false)?;
+    let existing = quantity_of(tx, cart, line.variant_id).await?;
+    let quantity = (existing.unwrap_or(0) + line.quantity).min(MAX_LINE_QUANTITY);
+    set_variant(tx, ctx, cart, line.variant_id, quantity).await
+}
+
+async fn quantity_of(
+    tx: &mut TenantTx,
+    cart: &CartRef,
+    variant_id: Uuid,
+) -> Result<Option<i32>, Error> {
+    Ok(sqlx::query_scalar!(
+        "SELECT quantity FROM cart_lines WHERE cart_id = $1 AND variant_id = $2",
+        cart.id,
+        variant_id
+    )
+    .fetch_optional(&mut **tx)
+    .await?)
+}
+
+/// Sets how many pieces of a variant sold in the market are in the cart; 0 leaves none.
+pub async fn set_variant(
+    tx: &mut TenantTx,
+    ctx: &Context,
+    cart: &CartRef,
+    variant_id: Uuid,
+    quantity: i32,
+) -> Result<(), Error> {
+    check_quantity(quantity, true)?;
+    if quantity == 0 {
+        sqlx::query!(
+            "DELETE FROM cart_lines WHERE cart_id = $1 AND variant_id = $2",
+            cart.id,
+            variant_id
+        )
+        .execute(&mut **tx)
+        .await?;
+        return touch(tx, cart.id).await;
+    }
     let product_id = sqlx::query_scalar!(
         "SELECT v.product_id FROM variants v JOIN products p ON p.id = v.product_id
          WHERE v.id = $1 AND p.status = 'active'",
-        line.variant_id
+        variant_id
     )
     .fetch_optional(&mut **tx)
     .await?
@@ -362,18 +400,11 @@ pub async fn add_line(
     let priced = cards::priced_variants(tx, ctx, &[product_id])
         .await?
         .into_iter()
-        .any(|v| v.id == line.variant_id);
+        .any(|v| v.id == variant_id);
     if !priced {
         return Err(invalid("unknown_variant", "this variant is not for sale"));
     }
-    let existing = sqlx::query_scalar!(
-        "SELECT quantity FROM cart_lines WHERE cart_id = $1 AND variant_id = $2",
-        cart.id,
-        line.variant_id
-    )
-    .fetch_optional(&mut **tx)
-    .await?;
-    if existing.is_none() {
+    if quantity_of(tx, cart, variant_id).await?.is_none() {
         let count = sqlx::query_scalar!(
             "SELECT count(*) AS \"n!\" FROM cart_lines WHERE cart_id = $1",
             cart.id
@@ -384,15 +415,14 @@ pub async fn add_line(
             return Err(too_many_lines());
         }
     }
-    let quantity = (existing.unwrap_or(0) + line.quantity).min(MAX_LINE_QUANTITY);
-    ensure_stock(tx, line.variant_id, quantity).await?;
+    ensure_stock(tx, variant_id, quantity).await?;
     sqlx::query!(
         "INSERT INTO cart_lines (tenant_id, cart_id, variant_id, quantity) VALUES ($1, $2, $3, $4)
          ON CONFLICT (tenant_id, cart_id, variant_id)
          DO UPDATE SET quantity = EXCLUDED.quantity, updated_at = now()",
         tx.tenant_id(),
         cart.id,
-        line.variant_id,
+        variant_id,
         quantity
     )
     .execute(&mut **tx)

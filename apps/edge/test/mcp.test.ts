@@ -19,6 +19,7 @@ type Call = { method: string; path: string; headers: Record<string, string>; bod
 let calls: Call[];
 let limited: boolean;
 let quantity: number;
+let variants: number;
 let gw: Gateway;
 
 const money = (amount: number) => ({
@@ -143,6 +144,13 @@ async function api(req: Request): Promise<Response> {
             price: money(1390),
             stock: "out_of_stock",
           },
+          ...Array.from({ length: variants - 2 }, (_, i) => ({
+            id: `variant-${i + 3}`,
+            sku: `M-${i + 3}`,
+            options: {},
+            price: money(1290),
+            stock: "in_stock",
+          })),
         ],
       },
     });
@@ -172,6 +180,9 @@ async function api(req: Request): Promise<Response> {
       if (line.variant_id === BLUE) return refusal(409, "out_of_stock", "only 0 in stock");
       quantity += line.quantity;
     }
+    if (p === `/cart/variants/${BLUE}`) return refusal(409, "out_of_stock", "only 0 in stock");
+    if (p === `/cart/variants/${RED}`)
+      quantity = (JSON.parse(body) as { quantity: number }).quantity;
     if (p === `/cart/lines/${LINE}`) quantity = (JSON.parse(body) as { quantity: number }).quantity;
     return Response.json(cart());
   }
@@ -240,6 +251,7 @@ beforeEach(() => {
   calls = [];
   limited = false;
   quantity = 0;
+  variants = 2;
 });
 afterAll(() => gw?.dispose());
 
@@ -344,7 +356,7 @@ describe("reading the shop", () => {
           url: `${SHOP}/p/mikina`,
           variant_id: RED,
           price: "1290 Kč",
-          in_stock: true,
+          any_variant_in_stock: true,
         },
       ],
     });
@@ -381,6 +393,24 @@ describe("reading the shop", () => {
     expect((data.description as string).length).toBe(4000);
     expect(text.length).toBeLessThan(8000);
     expect((await use("get_product", { slug: "nic" })).data).toEqual({ error: "not_found" });
+  });
+
+  test("reads every variant of a large product, page by page", async () => {
+    variants = 250;
+    const seen: unknown[] = [];
+    for (const [variants_page, count] of [
+      [1, 100],
+      [2, 100],
+      [3, 50],
+      [4, 0],
+    ] as const) {
+      const { data } = await use("get_product", { slug: "mikina", variants_page });
+      expect(data).toMatchObject({ variants_total: 250, variants_page, variants_total_pages: 3 });
+      const page = data.variants as { variant_id: string }[];
+      expect(page.length).toBe(count);
+      seen.push(...page.map((v) => v.variant_id));
+    }
+    expect(new Set(seen).size).toBe(250);
   });
 
   test("links to the address the assistant came on", async () => {
@@ -468,6 +498,13 @@ describe("the assistant's cart", () => {
     });
     const gone = [{ variant_id: RED, quantity: 0 }];
     expect((await use("update_cart", { cart_id: CART, items: gone })).data.lines).toEqual([]);
+  });
+
+  test("ends on the number asked for when a call is repeated before its answer", async () => {
+    const again = () =>
+      use("update_cart", { cart_id: CART, items: [{ variant_id: RED, quantity: 2 }] });
+    await Promise.all([again(), again()]);
+    expect((await use("get_cart", { cart_id: CART })).data.item_count).toBe(2);
   });
 
   test("says what the shop refused and keeps the rest", async () => {

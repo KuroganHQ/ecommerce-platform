@@ -1,3 +1,4 @@
+import { createHmac } from "node:crypto";
 import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -7,6 +8,7 @@ import { StaticResolver } from "../src/sites.ts";
 import {
   buildArtifact,
   fakeApi,
+  LINK_GRANT,
   ORDER_ID,
   ORDER_LINK,
   platformCheckoutWorker,
@@ -17,6 +19,8 @@ const OWN = "http://fresh.localhost:8280";
 const SEPARATE = "http://demo.localhost:8280";
 const ONE_LANGUAGE = "http://one.localhost:8280";
 const API = "http://api.test/storefront/v1";
+const PAGE_TOKEN_SECRET = "test-page-token-secret-0123456789abcdef";
+const CART_LINK = "7d".repeat(32);
 const NAVIGATE = {
   "sec-fetch-site": "same-origin",
   "sec-fetch-mode": "navigate",
@@ -77,6 +81,27 @@ class Browser {
   }
 }
 
+async function withCartLinks(req: Request): Promise<Response> {
+  const p = new URL(req.url).pathname.replace("/storefront/v1", "");
+  const base =
+    req.headers.get("x-shop-origin") === OWN ? OWN : "http://checkout.demo.localhost:8280";
+  const body = await req.clone().text();
+  const answer = await api.fn(req);
+  if (p === "/cart/link")
+    return Response.json({
+      url: `${base}/restore-cart?token=${CART_LINK}`,
+      expires_at: "2026-12-28T11:00:00Z",
+    });
+  if (p === "/link-grants" && body.includes("restore_cart"))
+    return Response.json(
+      { resource: { kind: "restore_cart" } },
+      { status: 201, headers: { "x-link-grant": LINK_GRANT } },
+    );
+  if (p === "/link-grants/restore-cart" || p === "/flows/restore-cart")
+    return Response.json({ cart_token: "8e".repeat(32) });
+  return answer;
+}
+
 const languages = () => [
   ...new Set(api.calls.filter((c) => c.url.startsWith(API)).map((c) => c.headers["x-locale"])),
 ];
@@ -86,7 +111,9 @@ beforeAll(async () => {
   const checkout = await buildArtifact(root, "checkout", platformCheckoutWorker, {
     "_checkout/0123456789abcdef/app.js": "1",
   });
+  const assisted = { theme_artifact: "a".repeat(32), assistant_access: true };
   const own = (origin: string) => ({
+    ...assisted,
     checkout_origins: [
       { origin, mode: "same_origin" as const, mode_generation: 1, checkout_origin: origin },
     ],
@@ -101,7 +128,7 @@ beforeAll(async () => {
         locales: ["cs", "sk"],
         ...own(OWN),
       }),
-      "demo.localhost": site({ locales: ["cs", "sk"] }),
+      "demo.localhost": site({ locales: ["cs", "sk"], ...assisted }),
       "one.localhost": site({
         tenant_id: "t-one",
         shop_host: "one.localhost",
@@ -113,8 +140,8 @@ beforeAll(async () => {
     mediaOrigin: "http://media.test",
     scheme: "http",
     purgeToken: "purge-token-0123456789abcdef",
-    upstream: api.fn,
-    pageTokenSecret: "test-page-token-secret-0123456789abcdef",
+    upstream: withCartLinks,
+    pageTokenSecret: PAGE_TOKEN_SECRET,
   });
 });
 
@@ -190,6 +217,53 @@ describe("an order link opens the order in its language on any device (SHOP-228)
     api.calls.length = 0;
     await new Browser(origin).open(order);
     expect(languages()).toEqual(["cs"]);
+  });
+});
+
+describe("an assistant's cart opens in the language of the assistant's address (SHOP-284)", () => {
+  test.each([
+    ["the shop's own address", OWN, OWN, "/restore-cart", `${OWN}/checkout`],
+    [
+      "the separate checkout address",
+      SEPARATE,
+      "http://checkout.demo.localhost:8280",
+      "/_p/flows/restore-cart",
+      "http://checkout.demo.localhost:8280/",
+    ],
+  ])("on %s", async (_, shop, checkout, form, page) => {
+    const asked = await gw.fetch(
+      new Request(`${shop}/sk/_p/mcp`, {
+        method: "POST",
+        headers: {
+          host: new URL(shop).host,
+          "content-type": "application/json",
+          accept: "application/json, text/event-stream",
+        },
+        body: JSON.stringify({
+          jsonrpc: "2.0",
+          id: 1,
+          method: "tools/call",
+          params: { name: "create_checkout_link", arguments: { cart_id: "ca".repeat(32) } },
+        }),
+      }),
+    );
+    const link = /http[^"\\]+restore-cart[^"\\]+/.exec(await asked.text())?.[0] ?? "";
+    expect(link).toMatch(`${checkout}/restore-cart?token=`);
+
+    const browser = new Browser(checkout);
+    await browser.open(link);
+    const pageToken = createHmac("sha256", PAGE_TOKEN_SECRET)
+      .update(`pt1|${new URL(checkout).host}|${LINK_GRANT}`)
+      .digest("base64url");
+    const at = await browser.open(`${checkout}${form}`, {
+      method: "POST",
+      body: new URLSearchParams(
+        checkout === shop ? { _pt: pageToken } : { token: CART_LINK },
+      ).toString(),
+      headers: { origin: checkout, "content-type": "application/x-www-form-urlencoded" },
+    });
+    expect(at).toBe(page);
+    expect(languages()).toEqual(["sk"]);
   });
 });
 

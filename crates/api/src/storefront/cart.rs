@@ -32,6 +32,7 @@ pub fn routes() -> OpenApiRouter<AppState> {
         .routes(routes!(create_cart, get_cart))
         .routes(routes!(add_line))
         .routes(routes!(update_line, remove_line))
+        .routes(routes!(set_variant))
         .routes(routes!(apply_coupon))
         .routes(routes!(remove_coupon))
         .routes(routes!(start_handoff))
@@ -280,6 +281,31 @@ async fn remove_line(
         mutation("DELETE /cart/lines", id.as_bytes()),
         async |tx, _, c| cart::remove_line(tx, c, id).await,
     )
+    .await
+}
+
+/// Sets how many pieces of a variant are in the cart, whether it has a line or not (0 leaves
+/// none). Repeating the call changes nothing.
+#[utoipa::path(
+    put,
+    path = "/storefront/v1/cart/variants/{id}",
+    tag = "storefront",
+    params(StorefrontHeaders, CartHeader, ("id" = Uuid, Path)),
+    request_body = LineUpdate,
+    responses((status = 200, body = CartView))
+)]
+async fn set_variant(
+    shopper: Shopper,
+    State(s): State<AppState>,
+    headers: HeaderMap,
+    id: Result<Path<Uuid>, PathRejection>,
+    body: Bytes,
+) -> Result<Response, Error> {
+    let id = line_id(id)?;
+    let update: LineUpdate = parse_json(&body)?;
+    with_cart(&s, &shopper, &headers, None, async |tx, ctx, c| {
+        cart::set_variant(tx, ctx, c, id, update.quantity).await
+    })
     .await
 }
 

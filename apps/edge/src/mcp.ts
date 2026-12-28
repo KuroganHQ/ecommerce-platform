@@ -3,7 +3,7 @@ import { z } from "zod";
 
 const PER_PAGE = 10;
 const MAX_ITEMS = 20;
-const MAX_VARIANTS = 100;
+const VARIANTS_PER_PAGE = 100;
 const MAX_PARAMETERS = 50;
 const MAX_PAGES = 50;
 const MAX_DESCRIPTION = 4_000;
@@ -79,7 +79,6 @@ type Block =
   | { type: "faq"; items: { question: string; answer_html: string }[] };
 interface Cart {
   lines: {
-    id: string;
     variant_id: string;
     product_name: string;
     variant_label: string;
@@ -207,7 +206,7 @@ function shopServer(
     "search_products",
     {
       title: "Search products",
-      description: `Searches this shop's products by words. Returns ${PER_PAGE} per page with the current price (VAT included) and whether they can be bought now.`,
+      description: `Searches this shop's products by words. Returns ${PER_PAGE} per page with the current price (VAT included) of one variant and its variant_id, and whether any variant of the product can be bought now. get_product has the stock of each variant.`,
       inputSchema: z.object({
         query: z.string().trim().min(1).max(200),
         page: z.number().int().min(1).max(100).default(1),
@@ -235,7 +234,7 @@ function shopServer(
             url: url(`/p/${h.slug}`),
             variant_id: h.variant_id,
             price: h.price.formatted,
-            in_stock: h.in_stock,
+            any_variant_in_stock: h.in_stock,
           })),
         };
       }),
@@ -245,9 +244,11 @@ function shopServer(
     "get_product",
     {
       title: "Read a product",
-      description:
-        "Reads one product by its slug: description, parameters, expected delivery dates, and every variant with its variant_id, price (VAT included) and stock.",
-      inputSchema: z.object({ slug }),
+      description: `Reads one product by its slug: description, parameters, expected delivery dates, and its variants with their variant_id, price (VAT included) and stock, ${VARIANTS_PER_PAGE} per page.`,
+      inputSchema: z.object({
+        slug,
+        variants_page: z.number().int().min(1).max(100).default(1),
+      }),
       annotations: READS,
     },
     (args) =>
@@ -256,6 +257,7 @@ function shopServer(
           `/pages/product/${args.slug}`,
         );
         const description = plain(p.description_html);
+        const from = (args.variants_page - 1) * VARIANTS_PER_PAGE;
         const named = (chosen: Record<string, string>) =>
           Object.fromEntries(
             p.options
@@ -276,7 +278,7 @@ function shopServer(
             p.parameters.slice(0, MAX_PARAMETERS).map((x) => [x.name, x.value]),
           ),
           delivery: delivery_estimate ?? undefined,
-          variants: p.variants.slice(0, MAX_VARIANTS).map((v) => ({
+          variants: p.variants.slice(from, from + VARIANTS_PER_PAGE).map((v) => ({
             variant_id: v.id,
             sku: v.sku,
             options: named(v.options),
@@ -288,7 +290,9 @@ function shopServer(
               : undefined,
             stock: v.stock,
           })),
-          more_variants: Math.max(0, p.variants.length - MAX_VARIANTS) || undefined,
+          variants_total: p.variants.length,
+          variants_page: args.variants_page,
+          variants_total_pages: Math.ceil(p.variants.length / VARIANTS_PER_PAGE),
         };
       }),
   );
@@ -380,12 +384,8 @@ function shopServer(
         }
         let cart = await onCart(id);
         for (const { variant_id, quantity } of items) {
-          const line = cart.lines.find((l) => l.variant_id === variant_id);
-          if (!line && quantity === 0) continue;
           try {
-            cart = line
-              ? await onCart(id, `/lines/${line.id}`, "PATCH", { quantity })
-              : await onCart(id, "/lines", "POST", { variant_id, quantity });
+            cart = await onCart(id, `/variants/${variant_id}`, "PUT", { quantity });
           } catch (err) {
             if (!(err instanceof Refused)) throw err;
             refused.push({ variant_id, ...err.answer });

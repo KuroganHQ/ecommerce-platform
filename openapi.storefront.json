@@ -822,6 +822,87 @@
         }
       }
     },
+    "/storefront/v1/cart/variants/{id}": {
+      "put": {
+        "tags": [
+          "storefront"
+        ],
+        "summary": "Sets how many pieces of a variant are in the cart, whether it has a line or not (0 leaves\nnone). Repeating the call changes nothing.",
+        "operationId": "set_variant",
+        "parameters": [
+          {
+            "name": "X-Storefront-Token",
+            "in": "header",
+            "description": "The tenant's public storefront token.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Market",
+            "in": "header",
+            "description": "Market id resolved from the shop host by the edge.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "X-Locale",
+            "in": "header",
+            "description": "Locale hint (one of the market's locales).",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "X-Cart-Token",
+            "in": "header",
+            "description": "Cart capability from the `cart` cookie (shop) or `__Host-cart` (checkout origin).",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LineUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CartView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/storefront/v1/checkout": {
       "get": {
         "tags": [
@@ -4505,6 +4586,78 @@
         }
       }
     },
+    "/storefront/v1/flows/assistant-cart": {
+      "get": {
+        "tags": [
+          "storefront"
+        ],
+        "summary": "The cart an assistant prepared behind a link. Reading consumes nothing.",
+        "operationId": "assistant_cart",
+        "parameters": [
+          {
+            "name": "X-Storefront-Token",
+            "in": "header",
+            "description": "The tenant's public storefront token.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Market",
+            "in": "header",
+            "description": "Market id resolved from the shop host by the edge.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "X-Locale",
+            "in": "header",
+            "description": "Locale hint (one of the market's locales).",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "token",
+            "in": "query",
+            "description": "The token of the `/restore-cart?token=` link.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssistantCart"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not an assistant's link",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/storefront/v1/flows/restore-cart": {
       "post": {
         "tags": [
@@ -4710,6 +4863,78 @@
           },
           "409": {
             "description": "checkout_mode_changed",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/storefront/v1/link-grants/assistant-cart": {
+      "get": {
+        "tags": [
+          "storefront"
+        ],
+        "summary": "The cart an assistant prepared behind the grant's link. Reading consumes nothing.",
+        "operationId": "assistant_cart_by_grant",
+        "parameters": [
+          {
+            "name": "X-Storefront-Token",
+            "in": "header",
+            "description": "The tenant's public storefront token.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Market",
+            "in": "header",
+            "description": "Market id resolved from the shop host by the edge.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "X-Locale",
+            "in": "header",
+            "description": "Locale hint (one of the market's locales).",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "X-Link-Grant",
+            "in": "header",
+            "description": "The link grant from the `__Host-Http-cap` cookie.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssistantCart"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "no restore grant, or its link is not an assistant's",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -8972,6 +9197,22 @@
           }
         }
       },
+      "AssistantCart": {
+        "type": "object",
+        "properties": {
+          "cart": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/CartView",
+                "description": "`None` once the link was used or has expired."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
       "AtBank": {
         "type": "object",
         "required": [
@@ -11540,7 +11781,7 @@
           },
           {
             "type": "object",
-            "description": "An abandoned-cart reminder's restore link (`/restore-cart?token=`); single use.",
+            "description": "An abandoned-cart reminder's or an assistant's link (`/restore-cart?token=`); single use.",
             "required": [
               "token",
               "kind"

@@ -35,6 +35,8 @@ test("newsletter link pages read their grant, never act on it through the bindin
   for (const path of [
     "/link-grants/newsletter-confirmation",
     "/link-grants/newsletter-preferences",
+    "/link-grants/assistant-cart",
+    "/flows/assistant-cart",
   ]) {
     expect(can("GET", path), path).toBe(true);
     for (const method of ["POST", "PUT", "DELETE"])

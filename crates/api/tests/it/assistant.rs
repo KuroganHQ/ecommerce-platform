@@ -11,6 +11,7 @@ use crate::common::*;
 
 const ACCESS: &str = "/admin/v1/assistant-access";
 const LINK: &str = "/storefront/v1/cart/link";
+const OPENED: &str = "/storefront/v1/flows/assistant-cart?token=";
 const RESTORE: &str = "/storefront/v1/flows/restore-cart";
 
 struct Ctx {
@@ -125,6 +126,20 @@ async fn a_cart_link_opens_a_copy_once_and_tells_the_assistant_nothing(db: PgPoo
     let (_, before) = c.cz(Call::get("/storefront/v1/cart"), &cart).await;
     let token = c.link(&cart).await;
 
+    let read = format!("{OPENED}{token}");
+    let look = || Call::get(&read);
+    let (status, body, _) = c.at(&c.other, c.other.cz, look(), None).await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "another shop: {body}");
+    for _ in 0..2 {
+        let (status, body, _) = c.at(&c.shop, c.shop.cz, look(), None).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        let cart = &body["cart"];
+        assert_eq!(cart["total"], before["total"], "looking uses nothing");
+        for field in ["variant_id", "quantity"] {
+            assert_eq!(cart["lines"][0][field], before["lines"][0][field]);
+        }
+    }
+
     let open = || Call::post(RESTORE, json!({ "token": token }));
     let (status, body, _) = c.at(&c.other, c.other.cz, open(), None).await;
     assert_eq!(status, StatusCode::NOT_FOUND, "another shop: {body}");
@@ -136,6 +151,8 @@ async fn a_cart_link_opens_a_copy_once_and_tells_the_assistant_nothing(db: PgPoo
     let shopper = body["cart_token"].as_str().unwrap().to_owned();
     let (status, body, _) = c.at(&c.shop, c.shop.cz, open(), None).await;
     assert_eq!(status, StatusCode::NOT_FOUND, "the second opening: {body}");
+    let (status, body, _) = c.at(&c.shop, c.shop.cz, look(), None).await;
+    assert_eq!((status, &body["cart"]), (StatusCode::OK, &Value::Null));
 
     let (status, checkout) = c.cz(Call::get("/storefront/v1/checkout"), &shopper).await;
     assert_eq!(status, StatusCode::OK, "{checkout}");
@@ -200,6 +217,56 @@ async fn a_cart_link_is_short_lived_and_needs_goods(db: PgPool) {
     let open = Call::post(RESTORE, json!({ "token": token }));
     let (status, body, _) = c.at(&c.shop, c.shop.cz, open, None).await;
     assert_eq!(status, StatusCode::NOT_FOUND, "expired: {body}");
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_reminder_link_is_not_an_assistants_cart(db: PgPool) {
+    let c = setup(db).await;
+    let cart = c.filled().await;
+    let token = c.link(&cart).await;
+    let reminder = c
+        .row("UPDATE flow_restore_tokens SET from_assistant = DEFAULT RETURNING true")
+        .await;
+    assert!(reminder);
+    let read = format!("{OPENED}{token}");
+    let (status, body, _) = c.at(&c.shop, c.shop.cz, Call::get(&read), None).await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "{body}");
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn setting_a_variant_ends_on_that_number(db: PgPool) {
+    let c = setup(db).await;
+    let cart = c.cart().await;
+    let path = format!("/storefront/v1/cart/variants/{}", c.shop.variants[0]);
+    let set = |quantity: i32| c.cz(Call::put(&path, json!({ "quantity": quantity })), &cart);
+
+    let ((first, a), (second, b)) = tokio::join!(set(2), set(2));
+    assert_eq!((first, second), (StatusCode::OK, StatusCode::OK), "{a} {b}");
+    let (_, now) = c.cz(Call::get("/storefront/v1/cart"), &cart).await;
+    assert_eq!(now["item_count"], 2, "{now}");
+
+    let (_, body) = set(1).await;
+    assert_eq!(body["item_count"], 1);
+    for quantity in [-1, 1000] {
+        let (status, body) = set(quantity).await;
+        assert_eq!(
+            (status, &body["code"]),
+            (StatusCode::UNPROCESSABLE_ENTITY, &json!("invalid_quantity"))
+        );
+    }
+    for _ in 0..2 {
+        let (status, body) = set(0).await;
+        assert_eq!((status, &body["lines"]), (StatusCode::OK, &json!([])));
+    }
+
+    let unknown = format!("/storefront/v1/cart/variants/{}", Uuid::nil());
+    let (status, body) = c
+        .cz(Call::put(&unknown, json!({ "quantity": 1 })), &cart)
+        .await;
+    assert_eq!(
+        (status, &body["code"]),
+        (StatusCode::UNPROCESSABLE_ENTITY, &json!("unknown_variant"))
+    );
 }
 
 #[sqlx::test(migrations = "../../migrations")]

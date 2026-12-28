@@ -5,6 +5,8 @@ use serde::Serialize;
 use serde_json::json;
 use utoipa::ToSchema;
 
+use crate::cart::{CartRef, CartView};
+use crate::link_access::{self, Scope};
 use crate::storefront::{self, Context, PlatformLink, PublicUrls, locale_path};
 use crate::{audit, capability, cart, checkout_access, themes};
 
@@ -95,8 +97,9 @@ pub async fn cart_link(tx: &mut TenantTx, ctx: &Context, token: &str) -> Result<
     let minted = capability::mint();
     let expires_at = ctx.now + Duration::minutes(CART_LINK_MINUTES);
     sqlx::query!(
-        "INSERT INTO flow_restore_tokens (tenant_id, token_hash, cart_id, expires_at)
-         VALUES ($1, $2, $3, $4)",
+        "INSERT INTO flow_restore_tokens
+             (tenant_id, token_hash, cart_id, expires_at, from_assistant)
+         VALUES ($1, $2, $3, $4, true)",
         tx.tenant_id(),
         minted.hash,
         copy,
@@ -108,5 +111,62 @@ pub async fn cart_link(tx: &mut TenantTx, ctx: &Context, token: &str) -> Result<
     Ok(CartLink {
         url: links.href(PlatformLink::RestoreCart(&minted.token)),
         expires_at,
+    })
+}
+
+#[derive(Debug, Clone, Serialize, ToSchema)]
+pub struct AssistantCart {
+    /// `None` once the link was used or has expired.
+    pub cart: Option<CartView>,
+}
+
+/// The cart behind an assistant's link, without using the link. A reminder's link is `404`.
+pub async fn linked_cart(
+    tx: &mut TenantTx,
+    ctx: &Context,
+    token: &str,
+) -> Result<AssistantCart, Error> {
+    if !capability::well_formed(token) {
+        return Err(Error::NotFound);
+    }
+    cart_by_link(tx, ctx, &capability::hash(token)).await
+}
+
+pub async fn linked_cart_by_grant(
+    tx: &mut TenantTx,
+    ctx: &Context,
+    grant: &str,
+) -> Result<AssistantCart, Error> {
+    let link = link_access::read_link(tx, ctx, grant, Scope::RestoreCart).await?;
+    cart_by_link(tx, ctx, &link).await
+}
+
+async fn cart_by_link(
+    tx: &mut TenantTx,
+    ctx: &Context,
+    link: &[u8],
+) -> Result<AssistantCart, Error> {
+    let found = sqlx::query!(
+        r#"SELECT c.id, c.market_id,
+                  (t.used_at IS NULL AND t.expires_at > $3 AND c.status = 'open') AS "usable!"
+           FROM flow_restore_tokens t JOIN carts c ON c.id = t.cart_id
+           WHERE t.token_hash = $1 AND t.from_assistant AND c.market_id = $2"#,
+        link,
+        ctx.market.id,
+        ctx.now
+    )
+    .fetch_optional(&mut **tx)
+    .await?
+    .ok_or(Error::NotFound)?;
+    let cart = CartRef {
+        id: found.id,
+        market_id: found.market_id,
+    };
+    Ok(AssistantCart {
+        cart: if found.usable {
+            Some(cart::view(tx, ctx, &cart).await?)
+        } else {
+            None
+        },
     })
 }
