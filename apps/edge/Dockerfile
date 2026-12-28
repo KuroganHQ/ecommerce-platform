@@ -4,6 +4,10 @@
 # Debian, not Alpine: the workerd binary needs glibc.
 FROM node:24.21.0-bookworm-slim
 WORKDIR /repo
+# workerd does not start without a system CA store, and the slim image has none.
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends ca-certificates \
+ && rm -rf /var/lib/apt/lists/*
 RUN corepack enable
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY packages/config/package.json packages/config/
