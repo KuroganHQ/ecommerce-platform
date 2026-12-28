@@ -10,12 +10,12 @@ the matching feature file as the recipe. `SKILL.md` owns launch, doctor, evidenc
   `owner@lnen.example`, the review fixture and the same-origin origins `demo-fresh(-sk).localhost`.
 - API recipes run on the native API (SKILL.md A, empty database) or on a held stack (seeded).
 - `stack.sh doctor <slot>` names your worktree as owner and shows the commit you mean to prove.
-- Ports below are slot 3 (`63080` HTTP, `63443` HTTPS, Mailpit `63825`); slot 4 uses `4xxxx`.
+- Ports below are slot 3 (`63080` HTTP, `63443` HTTPS, Mailpit `63825`); slot 1 uses `61xxx`, slot 2 `62xxx`, slot 4 `64xxx`. Use the slot `up` gave you.
 - Never drive the dev stack on `8080` for a proof.
 
 ## Driving conventions
 
-- Prefer the repo's Playwright specs (`stack.sh e2e 3 ...`); write an ad-hoc script only for a path
+- Prefer the repo's Playwright specs (`stack.sh e2e $N ...`); write an ad-hoc script only for a path
   no spec covers.
 - Locate by ARIA role and Czech accessible name on the CZ shop, `data-testid` on checkout and order
   pages, never by CSS position.

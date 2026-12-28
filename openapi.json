@@ -27942,6 +27942,95 @@
         }
       }
     },
+    "/storefront/v1/customer/orders/{id}/order-again": {
+      "post": {
+        "tags": [
+          "storefront"
+        ],
+        "summary": "A link that fills the shop's cart from one of the signed-in customer's orders.",
+        "operationId": "order_again_link",
+        "parameters": [
+          {
+            "name": "X-Storefront-Token",
+            "in": "header",
+            "description": "The tenant's public storefront token.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Market",
+            "in": "header",
+            "description": "Market id resolved from the shop host by the edge.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "X-Locale",
+            "in": "header",
+            "description": "Locale hint (one of the market's locales).",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "X-Customer-Session",
+            "in": "header",
+            "description": "Session token from the checkout origin's `__Host-sid` cookie (set by the edge).",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderAgainLink"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/storefront/v1/customer/orders/{id}/withdrawal": {
       "get": {
         "tags": [
@@ -30411,6 +30500,207 @@
             }
           },
           "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/storefront/v1/order-again": {
+      "get": {
+        "tags": [
+          "storefront"
+        ],
+        "summary": "What the order would add to the cart now, and what is left out and why. Adds nothing.",
+        "operationId": "read_order_again",
+        "parameters": [
+          {
+            "name": "X-Storefront-Token",
+            "in": "header",
+            "description": "The tenant's public storefront token.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Market",
+            "in": "header",
+            "description": "Market id resolved from the shop host by the edge.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "X-Locale",
+            "in": "header",
+            "description": "Locale hint (one of the market's locales).",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "X-Link-Grant",
+            "in": "header",
+            "description": "Same-origin shop: the link grant from the `__Host-Http-cap` cookie.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "X-Cart-Token",
+            "in": "header",
+            "description": "The browser's open cart: the shop cart, or the checkout of an isolated shop.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "token",
+            "in": "query",
+            "description": "Isolated shop: the link's token.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderAgainView"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "no order-again grant, or its link was used or expired",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "storefront"
+        ],
+        "summary": "Adds the goods to the open cart, or to a new one, and consumes the link. `cart_token` is a\nshop cart on a same-origin shop and a checkout on an isolated one.",
+        "operationId": "fill_from_order",
+        "parameters": [
+          {
+            "name": "X-Storefront-Token",
+            "in": "header",
+            "description": "The tenant's public storefront token.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Market",
+            "in": "header",
+            "description": "Market id resolved from the shop host by the edge.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "X-Locale",
+            "in": "header",
+            "description": "Locale hint (one of the market's locales).",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "X-Link-Grant",
+            "in": "header",
+            "description": "Same-origin shop: the link grant from the `__Host-Http-cap` cookie.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "X-Cart-Token",
+            "in": "header",
+            "description": "The browser's open cart: the shop cart, or the checkout of an isolated shop.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FillInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RestoreResult"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "no order-again grant, or its link was used or expired",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "goods_changed | out_of_stock | insufficient_stock",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -43096,6 +43386,26 @@
         },
         "additionalProperties": false
       },
+      "FillInput": {
+        "type": "object",
+        "required": [
+          "seen"
+        ],
+        "properties": {
+          "seen": {
+            "type": "string",
+            "description": "`seen` of the outcome the shopper has read."
+          },
+          "token": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Isolated shop: the link's token."
+          }
+        },
+        "additionalProperties": false
+      },
       "FirstStep": {
         "type": "object",
         "required": [
@@ -44021,6 +44331,20 @@
                 "type": "string",
                 "enum": [
                   "restore_cart"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "order_again"
                 ]
               }
             }
@@ -46737,6 +47061,25 @@
                 "type": "string"
               }
             }
+          },
+          {
+            "type": "object",
+            "description": "The account's order-again link (`/_p/order-again?token=`); single use.",
+            "required": [
+              "token",
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "order_again"
+                ]
+              },
+              "token": {
+                "type": "string"
+              }
+            }
           }
         ]
       },
@@ -49389,6 +49732,92 @@
           },
           "street": {
             "type": "string"
+          }
+        }
+      },
+      "OrderAgainLine": {
+        "type": "object",
+        "required": [
+          "name",
+          "options_label",
+          "ordered",
+          "added",
+          "in_cart"
+        ],
+        "properties": {
+          "added": {
+            "type": "integer",
+            "format": "int32",
+            "description": "How many pieces go into the cart now."
+          },
+          "available": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Pieces in stock, with `limited_stock` only."
+          },
+          "in_cart": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Pieces the cart already holds."
+          },
+          "name": {
+            "type": "string",
+            "description": "Name and options as they were ordered."
+          },
+          "options_label": {
+            "type": "string"
+          },
+          "ordered": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "reason": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/LeftOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "OrderAgainLink": {
+        "type": "object",
+        "required": [
+          "url"
+        ],
+        "properties": {
+          "url": {
+            "type": "string",
+            "description": "The page on the shop: single use, valid 30 minutes."
+          }
+        }
+      },
+      "OrderAgainView": {
+        "type": "object",
+        "required": [
+          "number",
+          "lines",
+          "seen"
+        ],
+        "properties": {
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OrderAgainLine"
+            }
+          },
+          "number": {
+            "type": "string"
+          },
+          "seen": {
+            "type": "string",
+            "description": "Sent back when filling the cart: the outcome the shopper has read."
           }
         }
       },

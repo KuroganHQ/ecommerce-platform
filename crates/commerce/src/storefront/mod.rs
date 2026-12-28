@@ -183,6 +183,7 @@ pub enum PlatformLink<'a> {
     FlowOneClick(&'a str),
     FlowUnsubscribe(&'a str),
     RestoreCart(&'a str),
+    OrderAgain(&'a str),
     WatchConfirm(&'a str),
     WatchUnsubscribe(&'a str),
 }
@@ -226,6 +227,8 @@ impl PlatformLinks {
             PlatformLink::FlowOneClick(t) => format!("/_p/flows/unsubscribe?token={t}"),
             PlatformLink::FlowUnsubscribe(t) => format!("/flows/unsubscribe?token={t}"),
             PlatformLink::RestoreCart(t) => format!("/restore-cart?token={t}"),
+            PlatformLink::OrderAgain(t) if same => format!("/_p/order-again?token={t}"),
+            PlatformLink::OrderAgain(t) => format!("/order-again?token={t}"),
             PlatformLink::WatchConfirm(t) => format!("/watch/confirm?token={t}"),
             PlatformLink::WatchUnsubscribe(t) => format!("/watch/unsubscribe?token={t}"),
         };

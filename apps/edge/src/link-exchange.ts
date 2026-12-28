@@ -29,7 +29,10 @@ type ActionKind =
   | "watch_confirmation"
   | "watch_unsubscribe"
   | "flow_unsubscribe"
-  | "restore_cart";
+  | "restore_cart"
+  | "order_again";
+
+export const ORDER_AGAIN_PAGE = "/_p/order-again";
 
 const ACTION_LINKS: Record<ActionKind, { page: string; parameter: string; clean?: string }> = {
   withdrawal: { page: "/withdraw", parameter: "t", clean: WITHDRAWAL_PAGE },
@@ -40,6 +43,7 @@ const ACTION_LINKS: Record<ActionKind, { page: string; parameter: string; clean?
   watch_unsubscribe: { page: "/watch/unsubscribe", parameter: "token" },
   flow_unsubscribe: { page: "/flows/unsubscribe", parameter: "token" },
   restore_cart: { page: "/restore-cart", parameter: "token" },
+  order_again: { page: ORDER_AGAIN_PAGE, parameter: "token" },
 };
 const ACTION_PAGES = new Map(
   Object.entries(ACTION_LINKS).map(([kind, a]) => [a.page, { ...a, kind: kind as ActionKind }]),
@@ -164,6 +168,7 @@ export const GRANT_FORMS: ReadonlyMap<string, GrantForm> = new Map([
     },
   ],
   [RESTORE_PAGE, { api: "/link-grants/restore-cart", page: RESTORE_PAGE, done: "/checkout" }],
+  [ORDER_AGAIN_PAGE, { api: "/order-again", page: ORDER_AGAIN_PAGE, done: "/checkout" }],
 ]);
 
 export const GRANT_PAGES: ReadonlySet<string> = new Set([

@@ -343,6 +343,42 @@ async fn ensure_stock(tx: &mut TenantTx, variant_id: Uuid, quantity: i32) -> Res
     Ok(())
 }
 
+pub(crate) async fn for_sale(
+    tx: &mut TenantTx,
+    ctx: &Context,
+    variant_id: Uuid,
+) -> Result<bool, Error> {
+    let Some(product_id) = sqlx::query_scalar!(
+        "SELECT v.product_id FROM variants v JOIN products p ON p.id = v.product_id
+         WHERE v.id = $1 AND p.status = 'active'",
+        variant_id
+    )
+    .fetch_optional(&mut **tx)
+    .await?
+    else {
+        return Ok(false);
+    };
+    Ok(cards::priced_variants(tx, ctx, &[product_id])
+        .await?
+        .into_iter()
+        .any(|v| v.id == variant_id))
+}
+
+pub(crate) async fn quantities(
+    tx: &mut TenantTx,
+    cart_id: Uuid,
+) -> Result<HashMap<Uuid, i32>, Error> {
+    Ok(sqlx::query!(
+        "SELECT variant_id, quantity FROM cart_lines WHERE cart_id = $1",
+        cart_id
+    )
+    .fetch_all(&mut **tx)
+    .await?
+    .into_iter()
+    .map(|l| (l.variant_id, l.quantity))
+    .collect())
+}
+
 /// Adds `quantity` of a variant sold in the market (merged into an existing line).
 pub async fn add_line(
     tx: &mut TenantTx,
@@ -389,19 +425,7 @@ pub async fn set_variant(
         .await?;
         return touch(tx, cart.id).await;
     }
-    let product_id = sqlx::query_scalar!(
-        "SELECT v.product_id FROM variants v JOIN products p ON p.id = v.product_id
-         WHERE v.id = $1 AND p.status = 'active'",
-        variant_id
-    )
-    .fetch_optional(&mut **tx)
-    .await?
-    .ok_or_else(|| invalid("unknown_variant", "this variant is not for sale"))?;
-    let priced = cards::priced_variants(tx, ctx, &[product_id])
-        .await?
-        .into_iter()
-        .any(|v| v.id == variant_id);
-    if !priced {
+    if !for_sale(tx, ctx, variant_id).await? {
         return Err(invalid("unknown_variant", "this variant is not for sale"));
     }
     if quantity_of(tx, cart, variant_id).await?.is_none() {
