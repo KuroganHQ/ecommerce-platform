@@ -3,7 +3,6 @@ import { lstat, mkdir, readdir, readFile, rename, rm, writeFile } from "node:fs/
 import { createRequire } from "node:module";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
-import wrangler from "../wrangler.json" with { type: "json" };
 import { isPlatformPath } from "./platform-routes.ts";
 import { type ThemeTokens, validateTokens } from "./tokens.ts";
 
@@ -13,7 +12,7 @@ import { type ThemeTokens, validateTokens } from "./tokens.ts";
  * Bump together with the pinned workerd/miniflare versions after re-running the WP2 checks.
  */
 export const RUNTIME = {
-  compatibility_date: wrangler.compatibility_date,
+  compatibility_date: "2026-09-21",
   compatibility_flags: [] as string[],
 } as const;
 

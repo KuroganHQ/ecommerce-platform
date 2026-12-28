@@ -7,8 +7,7 @@
     ".": "./src/index.ts",
     "./vite": "./src/vite.ts",
     "./lint": "./src/lint.ts",
-    "./budget": "./src/budget.ts",
-    "./wrangler.json": "./wrangler.json"
+    "./budget": "./src/budget.ts"
   },
   "bin": {
     "theme-kit": "./src/cli.ts"
