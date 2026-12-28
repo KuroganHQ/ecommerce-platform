@@ -37,7 +37,9 @@ async fn only(points: &PickupPoints, query: &str) -> ListedPoint {
     found.remove(0)
 }
 
-fn hours(point: &ListedPoint) -> Vec<(u8, u8, Vec<(&str, &str)>)> {
+type Days<'a> = (u8, u8, Vec<(&'a str, &'a str)>);
+
+fn hours(point: &ListedPoint) -> Vec<Days<'_>> {
     point
         .hours
         .iter()
