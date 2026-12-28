@@ -44,6 +44,7 @@ use crate::company::{Company, CompanyInput, Sale, VatDecision, ViesAnswer, ViesC
 use crate::consent::{self, ConsentChoice, ConsentPurpose, Purposes, Source, Subject};
 use crate::content::{self, LegalType, PageKind};
 use crate::customers::{self, AddressInput};
+use crate::dispatch;
 use crate::heureka;
 use crate::idempotency;
 use crate::inventory::{self, MovementRef};
@@ -921,6 +922,7 @@ pub async fn view(
     let methods = offered(tx, ctx, st.ship_to()).await?;
     let promises =
         methods.iter().any(|m| m.delivery_days.is_some()) && cart::all_on_hand(tx, cart.id).await?;
+    let calendar = dispatch::get(tx).await?;
     let shipping_methods = methods
         .iter()
         .map(|m| {
@@ -938,7 +940,7 @@ pub async fn view(
                 delivery: m
                     .delivery_days
                     .filter(|_| promises && quote.is_some())
-                    .map(|d| d.ordered_at(ctx.now)),
+                    .map(|d| d.ordered_at(ctx.now, &calendar)),
             })
         })
         .collect::<Result<_, Error>>()?;

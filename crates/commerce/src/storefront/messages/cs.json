@@ -497,6 +497,7 @@
   "sort.price_desc": "Nejdražší",
   "sort.recommended": "Doporučené",
   "trust.carriers": "Výdejní místa · Kurýr",
+  "trust.delivery.date": "Zboží skladem doručíme do {date}",
   "trust.delivery.one": "Zboží skladem doručíme do {count} pracovního dne",
   "trust.delivery.other": "Zboží skladem doručíme do {count} pracovních dnů",
   "trust.free_shipping_from": "Doprava zdarma od {amount}",

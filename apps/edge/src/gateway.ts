@@ -639,6 +639,7 @@ export function createGateway(opts: GatewayOptions) {
         rawHeaders: res.headers,
         body,
         pageModels: { anyPrivate: ctx?.anyPrivate ?? false, minMaxAge: ctx?.minMaxAge ?? null },
+        validUntilMs: ctx?.validUntilMs ?? null,
         tags: [...(ctx?.tags ?? [])],
         subrequests: ctx?.subrequests ?? 0,
       };
@@ -785,7 +786,8 @@ export function createGateway(opts: GatewayOptions) {
         headers: r.rawHeaders,
         pageModels: r.pageModels,
       });
-      const cacheable = verdict.cache && "ttl" in rv;
+      const holds = Date.now() < (r.validUntilMs ?? Infinity);
+      const cacheable = verdict.cache && "ttl" in rv && holds;
       // A page that stopped being cacheable must not keep being served stale.
       if (!cacheable) cache.delete(key);
       if (cacheable) {
@@ -797,6 +799,7 @@ export function createGateway(opts: GatewayOptions) {
             body: r.body,
             storedAt: Date.now(),
             ttlMs: rv.ttl * 1000,
+            validUntilMs: r.validUntilMs,
             tags: r.tags,
             tenantId: site.tenant_id,
           },

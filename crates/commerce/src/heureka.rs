@@ -290,7 +290,6 @@ pub async fn configure(
     })
 }
 
-/// The Heureka that gets the orders of `market` now.
 pub async fn offered(tx: &mut TenantTx, market: Uuid) -> Result<Option<Country>, Error> {
     sqlx::query_scalar!(
         "SELECT country FROM heureka_accounts WHERE market_id = $1 AND enabled",
@@ -302,7 +301,6 @@ pub async fn offered(tx: &mut TenantTx, market: Uuid) -> Result<Option<Country>,
     .transpose()
 }
 
-/// Keeps the buyer's answer with the order and queues the call unless they refused.
 pub async fn capture(
     tx: &mut TenantTx,
     market: Uuid,
@@ -353,7 +351,6 @@ pub async fn for_order(tx: &mut TenantTx, order: Uuid) -> Result<Option<OrderRep
     .transpose()
 }
 
-/// Whether Heureka asks the buyer of `order` for a review, or may be about to.
 pub async fn asks(tx: &mut TenantTx, order: Uuid) -> Result<bool, Error> {
     let report = for_order(tx, order).await?;
     Ok(report.is_some_and(|r| {
@@ -401,9 +398,9 @@ struct OrderLog {
     product_item_ids: Vec<String>,
 }
 
-/// Sends a waiting order to Heureka, at most once: the attempt is committed before the call, and
-/// an attempt found without a result is left as unclear. The key and the address stay out of
-/// every error and log line.
+/// Heureka has no idempotency key, so the attempt is committed before the call and an attempt
+/// without a result is never repeated:
+/// <https://github.com/heureka/overeno-zakazniky/blob/master/docs/api-documentation-en.md>
 pub async fn report(
     db: &PgPool,
     heureka: &Heureka,

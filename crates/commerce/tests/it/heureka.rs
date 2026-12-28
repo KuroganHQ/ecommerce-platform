@@ -1,6 +1,3 @@
-//! Heureka's review questionnaire: the buyer's refusal, one call per order, lost answers, both
-//! countries, the shop's own review requests, and the data of a person.
-
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 

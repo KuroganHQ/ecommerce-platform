@@ -21,16 +21,12 @@ export const statusTones: Record<Status, Tone> = {
   rejected: "error",
 };
 
-/** The market a key most likely belongs to: the one that sells in the country of the Heureka. */
 export const likelyMarket = (
   country: HeurekaCountry,
   markets: Pick<Schemas["Market"], "id" | "country_codes">[],
 ) => markets.find((m) => m.country_codes.includes(country.toUpperCase()))?.id ?? "";
 
-/**
- * The paragraph for the shop's privacy page, after the wording Heureka's terms (8.8.13) ask the
- * shop to use, in the language of its shoppers and in English.
- */
+/** Heureka's terms, 8.8.13, ask for this or a similar wording: https://heureka.group/cs/podminky-pouzivani/vseobecne-obchodni-podminky */
 export const PRIVACY_TEXTS: Record<HeurekaCountry, Record<string, string>> = {
   cz: {
     cs: "Vaši spokojenost s nákupem zjišťujeme prostřednictvím e-mailových dotazníků v rámci programu Ověřeno zákazníky, do něhož je náš e-shop zapojen. Dotazník vám zasíláme pokaždé, když u nás nakoupíte, pokud jeho zaslání neodmítnete v pokladně před odesláním objednávky nebo jste dříve neodmítli naše obchodní sdělení ve smyslu § 7 odst. 3 zákona č. 480/2004 Sb., o některých službách informační společnosti. Odmítnout ho můžete i později e-mailem na adresu podpora@heureka.cz, zaslaným z adresy, ze které byla učiněna objednávka, s datem objednávky a názvem našeho e-shopu. Osobní údaje pro zaslání dotazníků zpracováváme na základě našeho oprávněného zájmu (čl. 6 odst. 1 písm. f) GDPR), který spočívá ve zjišťování vaší spokojenosti s nákupem u nás. Pro zasílání dotazníků a vyhodnocování vaší zpětné vazby využíváme zpracovatele, kterým je provozovatel portálu Heureka.cz, společnost Heureka Group a.s., se sídlem Karolinská 706/3, 186 00 Praha 8 – Karlín, IČO: 078 22 774. Předáváme mu vaši e-mailovou adresu, číslo objednávky a informace o zakoupeném zboží. Proti zasílání dotazníků můžete kdykoli vznést námitku také pomocí odkazu v e-mailu s dotazníkem. V takovém případě vám dotazník nebudeme dále zasílat.",

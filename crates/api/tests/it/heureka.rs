@@ -1,6 +1,3 @@
-//! Heureka's review questionnaire through the admin API: who may set it, what it shows, and the
-//! orders it never gets.
-
 use axum::http::StatusCode;
 use serde_json::{Value, json};
 use sqlx::PgPool;
