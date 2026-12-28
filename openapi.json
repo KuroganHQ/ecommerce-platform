@@ -41292,7 +41292,8 @@
           "consent_records_pseudonymized",
           "emails_anonymized",
           "reviews_anonymized",
-          "files_deleted"
+          "files_deleted",
+          "ecomail_by_hand"
         ],
         "properties": {
           "archived_orders_anonymized": {
@@ -41310,6 +41311,11 @@
             ],
             "format": "uuid",
             "description": "The customer account that was deleted."
+          },
+          "ecomail_by_hand": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Contacts at Ecomail the shop cannot delete: they wait in the Ecomail settings to be deleted\nby hand."
           },
           "emails_anonymized": {
             "type": "integer",

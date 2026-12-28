@@ -77,6 +77,9 @@ pub struct ErasureReport {
     pub reviews_anonymized: i64,
     /// Private files (labels, document sheets, exports, import CSVs) queued for deletion.
     pub files_deleted: i64,
+    /// Contacts at Ecomail the shop cannot delete: they wait in the Ecomail settings to be deleted
+    /// by hand.
+    pub ecomail_by_hand: i64,
 }
 
 struct Subject {
@@ -637,7 +640,7 @@ pub async fn erase(
     )
     .execute(&mut **tx)
     .await?;
-    crate::marketing::ecomail::forget(tx, &s.email, s.customer_id).await?;
+    report.ecomail_by_hand = crate::marketing::ecomail::forget(tx, &s.email, s.customer_id).await?;
     report.subscribers_deleted = count(
         sqlx::query!(
             "DELETE FROM subscribers WHERE email = $1 OR customer_id = $2",

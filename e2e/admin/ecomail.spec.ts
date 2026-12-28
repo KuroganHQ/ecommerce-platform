@@ -154,7 +154,17 @@ test("a connection ends with a last exchange, the rest is done by hand", async (
 
   await page.goto("/data/privacy");
   await erase(page, second);
-  await page.goto("/settings/ecomail");
+  for (const [menu, language, title, name] of [
+    ["Language", "Czech", "Ještě smažte ručně v Ecomailu: 1", "cs"],
+    ["Jazyk", "Slovenština", "Ešte zmažte ručne v Ecomaile: 1", "sk"],
+    ["Jazyk", "Angličtina", "Still to delete at Ecomail by hand: 1", "en"],
+  ] as const) {
+    await page.getByRole("button", { name: menu, exact: true }).click();
+    await page.getByRole("menuitem", { name: language, exact: true }).click();
+    await expect(page.getByRole("alert").filter({ hasText: title })).toBeVisible();
+    await look(page, `ecomail-erased-${name}`);
+  }
+  await page.getByRole("link", { name: "Open the Ecomail settings" }).click();
   await expect(page.getByText("Do at Ecomail by hand: 1")).toBeVisible();
   await expect(page.getByText(`Delete ${second} from the account`)).toBeVisible();
   await expect(page.getByText(/^List Newsletter, connected .*, key ends in /)).toBeVisible();

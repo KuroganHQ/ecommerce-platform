@@ -507,6 +507,33 @@ impl T {
         privacy::erase(&mut tx, ACTOR, &request).await.unwrap();
         tx.commit().await.unwrap();
     }
+
+    /// Returns when `n` sessions wait for a lock.
+    async fn locked_out(&self, n: i64) {
+        let waiting = "SELECT count(*) FROM pg_stat_activity
+                       WHERE datname = current_database() AND wait_event_type = 'Lock'";
+        let reached = async {
+            let mut tx = self.db.begin().await.unwrap();
+            // Only the role that opened the sessions sees what they wait for.
+            sqlx::query("SET LOCAL ROLE NONE")
+                .execute(&mut *tx)
+                .await
+                .unwrap();
+            while sqlx::query_scalar::<_, i64>(waiting)
+                .fetch_one(&mut *tx)
+                .await
+                .unwrap()
+                != n
+            {
+                sqlx::query("SELECT pg_stat_clear_snapshot(), pg_sleep(0.01)")
+                    .execute(&mut *tx)
+                    .await
+                    .unwrap();
+            }
+        };
+        let reached = tokio::time::timeout(std::time::Duration::from_secs(10), reached).await;
+        reached.unwrap_or_else(|_| panic!("never {n} waiting"));
+    }
 }
 
 #[sqlx::test(migrations = "../../migrations")]
@@ -1392,4 +1419,143 @@ async fn our_own_bounce_at_the_same_moment_does_not_lock_it_out(db: PgPool) {
     };
     tokio::join!(t.sync(), ours);
     assert_eq!(t.local(jana).await, Status::Bounced);
+    let mut tx = tenant_tx(&t.db, t.shop.tenant).await.unwrap();
+    let orders = notifications::is_suppressed(&mut tx, email, Stream::Transactional).await;
+    assert!(orders.unwrap(), "our own bounce is the stricter reason");
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn who_confirms_again_during_the_last_exchange_is_not_sent(db: PgPool) {
+    let t = T::connected(&db, "eco-last-again").await;
+    let email = "jana@example.com";
+    for on_the_list in [None, Some(UNSUBSCRIBED)] {
+        let jana = subscribed(&t.db, &t.shop, email).await;
+        if let Some(status) = on_the_list {
+            t.at.has(email, status, Some(Utc::now() - Duration::days(1)));
+        }
+        t.leaves(jana).await;
+        t.end(false).await;
+        t.sql("UPDATE ecomail_connections SET read_at = now()")
+            .await;
+        let lookup = t.at.gate("GET jana@example.com");
+        let confirm = async {
+            lookup.reached().await;
+            subscribed(&t.db, &t.shop, email).await;
+            lookup.go.notify_one();
+        };
+        tokio::join!(t.sync(), confirm);
+        assert_eq!(t.local(jana).await, Status::Subscribed);
+        assert_eq!(t.at.writes(), [""; 0]);
+        assert_eq!(t.at.status(email), on_the_list);
+        assert!(!t.state().await.connected);
+        assert_eq!(t.by_hand().await, []);
+        t.leaves(jana).await;
+        t.save(Some(KEY), Some(LIST), Some(true)).await.unwrap();
+    }
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn who_left_before_the_first_exchange_is_left_to_the_merchant(db: PgPool) {
+    let email = "jana@example.com";
+    for slug in ["eco-first-now", "eco-first-key", "eco-first-late"] {
+        let t = T::connected(&db, slug).await;
+        let jana = subscribed(&t.db, &t.shop, email).await;
+        t.at.has(email, SUBSCRIBED, None);
+        t.leaves(jana).await;
+        t.end(false).await;
+        assert_eq!(t.state().await.waiting, 1, "{slug}");
+        match slug {
+            "eco-first-now" => t.end(true).await,
+            "eco-first-key" => t.at.data().revoked.push(KEY),
+            _ => {
+                t.at.data().any.push_back(Trouble::Down);
+                t.sync().await;
+                t.sql("UPDATE ecomail_connections SET end_by = now()").await;
+            }
+        }
+        t.sync().await;
+        assert!(!t.state().await.connected, "{slug}");
+        let entry = |what| [(email.to_owned(), what, "7f3a".to_owned())];
+        assert_eq!(
+            t.by_hand().await,
+            entry(EcomailRemoval::Unsubscribe),
+            "{slug}"
+        );
+        t.sql("UPDATE subscribers SET confirmed_at = NULL").await;
+        t.erase(email).await;
+        assert_eq!(t.by_hand().await, entry(EcomailRemoval::Delete), "{slug}");
+    }
+
+    let t = T::new(&db, "eco-never-on").await;
+    let jana = subscribed(&t.db, &t.shop, email).await;
+    t.leaves(jana).await;
+    t.save(Some(KEY), Some(LIST), None).await.unwrap();
+    t.erase("petr@example.com").await;
+    t.end(false).await;
+    assert_eq!(t.state().await.waiting, 0, "nobody was ever sent");
+    t.end(true).await;
+    let left = t.by_hand().await;
+    assert_eq!((left.len(), left[0].1), (1, EcomailRemoval::Delete));
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_bounce_during_an_erasure_does_not_keep_the_address(db: PgPool) {
+    let email = "jana@example.com";
+    for (slug, call) in [
+        ("eco-bounce-page", "GET bounced 1"),
+        ("eco-bounce-one", "GET jana@example.com"),
+    ] {
+        let t = T::connected(&db, slug).await;
+        subscribed(&t.db, &t.shop, email).await;
+        t.at.has(email, HARD_BOUNCE, None);
+        if slug == "eco-bounce-one" {
+            t.sql("UPDATE ecomail_connections SET read_at = now()")
+                .await;
+        }
+        let answer = t.at.gate(call);
+        let erase = async {
+            answer.reached().await;
+            let mut tx = tenant_tx(&t.db, t.shop.tenant).await.unwrap();
+            let request = ErasureRequest {
+                email: email.into(),
+                confirm_email: email.into(),
+            };
+            privacy::erase(&mut tx, ACTOR, &request).await.unwrap();
+            answer.go.notify_one();
+            t.locked_out(1).await;
+            tx.commit().await.unwrap();
+        };
+        tokio::join!(t.sync(), erase);
+        let blocked = "SELECT count(*) FROM email_suppressions";
+        assert_eq!(t.count(blocked).await, 0, "{call}");
+        t.sync().await;
+        assert_eq!(t.at.status(email), None, "{call}");
+    }
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_page_of_departures_and_an_erasure_do_not_lock_each_other_out(db: PgPool) {
+    let t = T::connected(&db, "eco-page-erase").await;
+    let email = "jana@example.com";
+    subscribed(&t.db, &t.shop, email).await;
+    t.sync().await;
+    t.at.leaves(email);
+    t.sql("UPDATE ecomail_connections SET read_at = NULL").await;
+    let mut other = tenant_tx(&t.db, t.shop.tenant).await.unwrap();
+    sqlx::query("SELECT 1 FROM ecomail_contacts FOR UPDATE")
+        .execute(&mut *other)
+        .await
+        .unwrap();
+    let erase = async {
+        t.locked_out(1).await;
+        t.erase(email).await;
+    };
+    let let_go = async {
+        t.locked_out(2).await;
+        other.commit().await.unwrap();
+    };
+    tokio::join!(t.sync(), erase, let_go);
+    t.sync().await;
+    assert_eq!(t.at.status(email), None);
+    assert_eq!(t.count("SELECT count(*) FROM subscribers").await, 0);
 }

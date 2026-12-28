@@ -9753,6 +9753,12 @@ export interface components {
              * @description The customer account that was deleted.
              */
             customer_id?: string | null;
+            /**
+             * Format: int64
+             * @description Contacts at Ecomail the shop cannot delete: they wait in the Ecomail settings to be deleted
+             *     by hand.
+             */
+            ecomail_by_hand: number;
             /** Format: int64 */
             emails_anonymized: number;
             /**

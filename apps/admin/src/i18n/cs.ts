@@ -2362,6 +2362,10 @@ export const cs: Dictionary = {
     eraseConfirm: "Tuto akci nelze vrátit. Pro potvrzení zadejte adresu znovu.",
     confirmEmail: "E-mail znovu",
     erased: "Vymazáno: anonymizováno {{orders}} objednávek, ponecháno {{invoices}} faktur.",
+    eraseByHand: "Ještě smažte ručně v Ecomailu: {{count}}",
+    eraseByHandDesc:
+      "Obchod to sám udělat nemůže. V nastavení Ecomailu najdete, ve kterém účtu osobu smazat, a pak to tam potvrdíte.",
+    eraseByHandOpen: "Otevřít nastavení Ecomailu",
     accessDone: "Soubor byl stažen.",
     archiveEmptyDesc: "Zde se objeví objednávky, které importujete z předchozího obchodu.",
     privacyLead: "Odneste si všechna data obchodu a vyřiďte žádosti lidí o jejich osobní údaje.",

@@ -647,7 +647,8 @@ impl SuppressionReason {
     }
 }
 
-/// Adds (or updates) a suppression for `email`.
+/// Adds (or updates) a suppression for `email`. One that blocks all mail is never replaced by one
+/// that blocks marketing only.
 pub async fn suppress(
     tx: &mut TenantTx,
     email: &str,
@@ -657,7 +658,9 @@ pub async fn suppress(
     let email = crate::staff::normalize_email(email)?;
     sqlx::query!(
         "INSERT INTO email_suppressions (tenant_id, email, reason, note) VALUES ($1, $2, $3, $4)
-         ON CONFLICT (tenant_id, email) DO UPDATE SET reason = EXCLUDED.reason, note = EXCLUDED.note",
+         ON CONFLICT (tenant_id, email) DO UPDATE SET reason = EXCLUDED.reason, note = EXCLUDED.note
+         WHERE email_suppressions.reason IN ('complaint', 'ecomail_bounce')
+            OR EXCLUDED.reason NOT IN ('complaint', 'ecomail_bounce')",
         tx.tenant_id(),
         email,
         reason.as_str(),

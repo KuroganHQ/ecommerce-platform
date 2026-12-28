@@ -154,7 +154,10 @@ async fn an_admin_confirms_what_was_done_by_hand(db: PgPool) {
     c.call("admin", Call::patch(settings, all)).await;
     let person = json!({"email": "jana@example.com", "confirm_email": "jana@example.com"});
     let (status, erased) = c
-        .call("admin", Call::post("/admin/v1/privacy/erasure", person))
+        .call(
+            "admin",
+            Call::post("/admin/v1/privacy/erasure", person.clone()),
+        )
         .await;
     assert!(status.is_success(), "{erased}");
     let (_, seen) = c.call("employee", Call::get(settings)).await;
@@ -162,10 +165,18 @@ async fn an_admin_confirms_what_was_done_by_hand(db: PgPool) {
         (&seen["erasures_waiting"], &seen["by_hand_total"]),
         (&json!(1), &json!(0))
     );
+    assert_eq!(erased["ecomail_by_hand"], 0, "the shop deletes it");
     c.call("admin", Call::delete("/admin/v1/ecomail?now=true"))
         .await;
     let (_, seen) = c.call("employee", Call::get(settings)).await;
     assert_eq!(seen["by_hand_total"], 1);
+    let (_, again) = c
+        .call("admin", Call::post("/admin/v1/privacy/erasure", person))
+        .await;
+    assert_eq!(
+        again["ecomail_by_hand"], 1,
+        "still open from the first time"
+    );
     let left = &seen["by_hand"][0];
     for (field, value) in [
         ("email", "jana@example.com"),

@@ -6,7 +6,8 @@
 //! - **Exchange** ([`exchange::sync`], every minute): an address whose state in the shop is not the
 //!   one settled with Ecomail is read there, then written to one side. The settled state is unknown
 //!   from before the read until the answer to the write, so a run can stop anywhere and be repeated.
-//!   No lock is held during a call: what changed meanwhile is settled by the next run.
+//!   No lock is held during a call: what changed meanwhile is settled by the next run. A page of
+//!   departures locks the connection before the subscribers, in the order an erasure does.
 //!   Only confirmed, consented subscribers are sent. "Subscribed" at Ecomail changes nothing here.
 //! - **Leaving**: the later of the confirmation in the shop and the unsubscription at Ecomail
 //!   decides; without a date, leaving does. A hard bounce or complaint there blocks our newsletters.
@@ -486,12 +487,13 @@ pub async fn hint(db: &PgPool, tenant: Uuid, secret: &str, message: &[u8]) -> Re
 }
 
 /// Before the subscribers of an erased person are deleted. The live connection deletes the contact;
-/// for each earlier one that still ran after the person subscribed, the merchant has to.
+/// for each earlier one that still ran after the person subscribed, the merchant has to. Returns
+/// how many entries for the merchant name the person.
 pub(crate) async fn forget(
     tx: &mut TenantTx,
     email: &str,
     customer: Option<Uuid>,
-) -> Result<(), Error> {
+) -> Result<i64, Error> {
     sqlx::query!("SELECT id FROM ecomail_connections WHERE ended_at IS NULL FOR SHARE")
         .fetch_optional(&mut **tx)
         .await?;
@@ -511,7 +513,18 @@ pub(crate) async fn forget(
     )
     .execute(&mut **tx)
     .await?;
-    Ok(())
+    let by_hand = sqlx::query_scalar!(
+        r#"WITH named AS (
+               UPDATE ecomail_removals SET what = 'delete'
+               WHERE email = $1 OR email IN (SELECT email FROM subscribers WHERE customer_id = $2)
+               RETURNING by_hand)
+           SELECT count(*) FILTER (WHERE by_hand) AS "n!" FROM named"#,
+        email,
+        customer
+    )
+    .fetch_one(&mut **tx)
+    .await?;
+    Ok(by_hand)
 }
 
 /// The merchant says that an entry of [`EcomailState::by_hand`] is done at Ecomail.

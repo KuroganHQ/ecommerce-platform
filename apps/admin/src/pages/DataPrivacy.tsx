@@ -15,7 +15,8 @@ import { A } from "@solidjs/router";
 import { createMutation, createQuery, useQueryClient } from "@tanstack/solid-query";
 import { createSignal, For, Show } from "solid-js";
 import { PageHeader, QueryState, Th, tableClass, tdClass } from "../components/Page.tsx";
-import { formatDateTime, t } from "../i18n/index.ts";
+import { formatDateTime, locale, t } from "../i18n/index.ts";
+import { formatNumber } from "../lib/analytics.ts";
 import { api, type Schemas, tenantHeader, unwrap } from "../lib/api.ts";
 import { contentError } from "../lib/content-api.ts";
 import { tenantKey, useMembership } from "../lib/me.ts";
@@ -136,6 +137,12 @@ function Exports() {
   );
 }
 
+const erased = (r: Schemas["ErasureReport"]) =>
+  t("data.erased", {
+    orders: String(r.orders_anonymized + r.archived_orders_anonymized),
+    invoices: String(r.invoices_retained),
+  });
+
 function PrivacyRequests() {
   const qc = useQueryClient();
   const [email, setEmail] = createSignal(""),
@@ -172,13 +179,7 @@ function PrivacyRequests() {
       setConfirmEmail("");
       setEmail("");
       setError(undefined);
-      showToast({
-        title: t("data.erased", {
-          orders: String(r.orders_anonymized + r.archived_orders_anonymized),
-          invoices: String(r.invoices_retained),
-        }),
-        closeLabel: t("common.close"),
-      });
+      if (!r.ecomail_by_hand) showToast({ title: erased(r), closeLabel: t("common.close") });
     },
     onError: (e: unknown) => {
       setConfirmOpen(false);
@@ -214,6 +215,25 @@ function PrivacyRequests() {
         </div>
         <Show when={error()}>
           <Alert tone="error">{error()}</Alert>
+        </Show>
+        <Show when={(erase.data?.ecomail_by_hand ?? 0) > 0 && erase.data}>
+          {(report) => (
+            <Alert
+              tone="turn"
+              live
+              title={t("data.eraseByHand", {
+                count: formatNumber(report().ecomail_by_hand, locale()),
+              })}
+            >
+              <p>{erased(report())}</p>
+              <p>
+                {t("data.eraseByHandDesc")}{" "}
+                <A class={linkClass} href="/settings/ecomail">
+                  {t("data.eraseByHandOpen")}
+                </A>
+              </p>
+            </Alert>
+          )}
         </Show>
         <div class="flex flex-col divide-y divide-border rounded-md border border-border">
           <div class="flex flex-wrap items-center justify-between gap-3 p-4">

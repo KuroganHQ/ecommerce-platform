@@ -2381,6 +2381,10 @@ export const en = {
     eraseConfirm: "This cannot be undone. Type the address again to confirm.",
     confirmEmail: "Email again",
     erased: "Erased: {{orders}} orders anonymized, {{invoices}} invoices kept.",
+    eraseByHand: "Still to delete at Ecomail by hand: {{count}}",
+    eraseByHandDesc:
+      "The shop cannot do this itself. The Ecomail settings name the account to delete the person from; confirm it there afterwards.",
+    eraseByHandOpen: "Open the Ecomail settings",
     accessDone: "The file was downloaded.",
     archiveEmptyDesc: "Orders you import from your previous shop will appear here.",
     privacyLead:

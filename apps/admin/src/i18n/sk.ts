@@ -2375,6 +2375,10 @@ export const sk: Dictionary = {
     eraseConfirm: "Túto akciu nie je možné vrátiť. Pre potvrdenie zadajte adresu znova.",
     confirmEmail: "E-mail znova",
     erased: "Vymazané: anonymizovaných {{orders}} objednávok, ponechaných {{invoices}} faktúr.",
+    eraseByHand: "Ešte zmažte ručne v Ecomaile: {{count}}",
+    eraseByHandDesc:
+      "Obchod to sám urobiť nemôže. V nastaveniach Ecomailu nájdete, v ktorom účte osobu zmazať, a potom to tam potvrdíte.",
+    eraseByHandOpen: "Otvoriť nastavenia Ecomailu",
     accessDone: "Súbor bol stiahnutý.",
     archiveEmptyDesc: "Tu sa objavia objednávky, ktoré importujete z predchádzajúceho obchodu.",
     privacyLead: "Odneste si všetky dáta obchodu a vybavte žiadosti ľudí o ich osobné údaje.",
