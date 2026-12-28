@@ -1,0 +1,18 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO categories (id, tenant_id, parent_id, position, image_asset_id, size_guide_id)\n         SELECT $1, $2, $3, coalesce(max(position) + 1, 0), $4, $5\n         FROM categories WHERE parent_id IS NOT DISTINCT FROM $3",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Uuid",
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "9e8bf7e6f5031ed1e2de270684458eeec8dcf21b7b87115342958c62fd1c5aee"
+}

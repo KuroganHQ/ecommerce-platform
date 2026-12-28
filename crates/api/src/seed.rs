@@ -556,6 +556,7 @@ impl Seeder<'_> {
                         &NewCategory {
                             parent_id: parent.and_then(|p| ids.get(p).copied()),
                             image_asset_id: None,
+                            size_guide_id: None,
                             translations: vec![
                                 translation(
                                     "cs",
@@ -953,6 +954,7 @@ impl Seeder<'_> {
             media: media_items,
             parameters,
             tax_categories: BTreeMap::new(),
+            size_guide_id: None,
         };
         let product = products::create(&mut tx, ACTOR, &input).await?;
         // Most of the catalog is older than a month; the last products of each kind are new.

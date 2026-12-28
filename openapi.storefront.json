@@ -13446,6 +13446,17 @@
           },
           "seo": {
             "$ref": "#/components/schemas/Seo"
+          },
+          "size_guide": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/SizeGuide",
+                "description": "The product's own size guide, else the one of its nearest category; absent while that page\ncannot be read."
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         }
       },
@@ -14266,6 +14277,36 @@
           }
         },
         "additionalProperties": false
+      },
+      "SizeGuide": {
+        "type": "object",
+        "description": "The size guide of a product: a page of the shop, to be read without leaving the product.",
+        "required": [
+          "title",
+          "locale",
+          "href",
+          "blocks"
+        ],
+        "properties": {
+          "blocks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BlockView"
+            },
+            "description": "The blocks of the page without its product grids."
+          },
+          "href": {
+            "type": "string",
+            "description": "The guide as a page of its own, in `locale`."
+          },
+          "locale": {
+            "type": "string",
+            "description": "The language of the text: the request locale, else the market's default one."
+          },
+          "title": {
+            "type": "string"
+          }
+        }
       },
       "Sort": {
         "type": "string",

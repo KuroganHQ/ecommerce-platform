@@ -69,3 +69,18 @@ test("names an unavailable swatch for screen readers", () => {
 
   expect(textOf(labels(html)[1] ?? "")).toBe("Popelavá (product.unavailable)");
 });
+
+test("keeps what the page adds between the choice of variants and the button", () => {
+  const html = (shown: ProductOption[], variants: Variant[]) =>
+    renderToString(() => (
+      <BuyBox options={shown} variants={variants} labels={{}}>
+        <a href="/pages/velikosti">Průvodce velikostmi</a>
+      </BuyBox>
+    ));
+  const shoes = html(options, [variant("CIHLA-M", "cihla", "m")]);
+  const link = shoes.indexOf('href="/pages/velikosti"');
+  expect(link).toBeGreaterThan(shoes.lastIndexOf("</fieldset>"));
+  expect(link).toBeLessThan(shoes.indexOf("btn-buy"));
+  const one = { ...variant("ONE", "", ""), options: {} };
+  expect(html([], [one])).toContain('href="/pages/velikosti"');
+});

@@ -1,4 +1,4 @@
-import { onCleanup, onMount } from "solid-js";
+import { onMount } from "solid-js";
 
 const OPEN_SHEETS = "[popover].sheet:popover-open, #search-sheet:popover-open";
 
@@ -10,6 +10,8 @@ const OPEN_SHEETS = "[popover].sheet:popover-open, #search-sheet:popover-open";
  * from 48rem the same field is the inline header search and would steal focus on load), also
  * when it was opened before this island hydrated, and it closes when the viewport grows into
  * the desktop layout (the top-layer copy would cover the header), keeping the field focused.
+ * The link to a product's size guide opens it as a dialog over the page. Nothing is taken off again:
+ * the shop loads whole pages, and the listeners go with theirs.
  * Stays `client:idle`: `client:load` cost ~75 ms of LCP on the product page (budget breach).
  */
 export default function Sheets() {
@@ -34,15 +36,17 @@ export default function Sheets() {
       search.hidePopover();
       if (hadFocus) field.focus();
     };
+    const onClick = (e: MouseEvent) => {
+      if (e.ctrlKey || e.metaKey || e.shiftKey) return;
+      if (!(e.target as Element).closest("[data-size-guide]")) return;
+      e.preventDefault();
+      document.querySelector<HTMLDialogElement>("#size-guide")?.showModal();
+    };
+    document.addEventListener("click", onClick);
     document.addEventListener("focusin", onFocus);
     // `toggle` does not bubble: listen in the capture phase.
     document.addEventListener("toggle", onToggle, true);
     desktop.addEventListener("change", onResize);
-    onCleanup(() => {
-      document.removeEventListener("focusin", onFocus);
-      document.removeEventListener("toggle", onToggle, true);
-      desktop.removeEventListener("change", onResize);
-    });
   });
   return null;
 }

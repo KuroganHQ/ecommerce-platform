@@ -376,6 +376,7 @@ impl Doc {
                     c.id,
                     &CategoryUpdate {
                         image_asset_id: c.image_asset_id,
+                        size_guide_id: c.size_guide_id,
                         translations: c.translations,
                     },
                 )
