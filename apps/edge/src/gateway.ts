@@ -786,7 +786,8 @@ export function createGateway(opts: GatewayOptions) {
         headers: r.rawHeaders,
         pageModels: r.pageModels,
       });
-      const cacheable = verdict.cache && "ttl" in rv;
+      const holds = Date.now() < (r.validUntilMs ?? Infinity);
+      const cacheable = verdict.cache && "ttl" in rv && holds;
       // A page that stopped being cacheable must not keep being served stale.
       if (!cacheable) cache.delete(key);
       if (cacheable) {
