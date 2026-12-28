@@ -3,6 +3,7 @@ import { t } from "@platform/storefront-sdk/format";
 import OrderDetails from "../../../components/OrderDetails.astro";
 import OrderDocuments from "../../../components/OrderDocuments.astro";
 import WithdrawalHistory from "../../../components/WithdrawalHistory.astro";
+import OrderAgain from "../../../islands/OrderAgain";
 import WithdrawalForm from "../../../islands/WithdrawalForm";
 import Checkout from "../../../layouts/Checkout.astro";
 import { accountLinks, checkoutApi, messages } from "../../../lib/api";
@@ -42,6 +43,7 @@ Astro.response.headers.set("Cache-Control", "no-store");
             {t(m, "order.status")}: <strong>{statusText(m, order.status, order.shipping.carrier)}</strong> ·{" "}
             {t(m, "order.payment")}: <strong>{t(m, `order.payment_status.${order.payment.status}`)}</strong>
           </p>
+          <OrderAgain client:load id={id} label={t(m, "order_again.button")} error={t(m, "flows.error")} />
           <OrderDetails order={order} m={m} />
           <OrderDocuments documents={documents} m={m} locale={shop?.locale ?? "cs"} />
           {withdrawal && <>

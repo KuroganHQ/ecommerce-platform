@@ -70,6 +70,7 @@ import {
   linkIngress,
   NEWSLETTER_CLICK,
   ONE_CLICK_PREFIX,
+  ORDER_AGAIN_PAGE,
   REOPEN_LINK_PAGE,
   REOPEN_LINK_PATH,
   RESTORE_PAGE,
@@ -185,6 +186,7 @@ const ACCOUNT_OPS: { method: string; path: RegExp }[] = [
   { method: "GET", path: /^\/consent$/ },
   { method: "POST", path: /^\/consent$/ },
   { method: "POST", path: /^\/orders\/[0-9a-f-]{36}\/withdrawal$/ },
+  { method: "POST", path: /^\/orders\/[0-9a-f-]{36}\/order-again$/ },
   { method: "POST", path: /^\/magic-link$/ },
   { method: "POST", path: /^\/magic-link\/consume$/ },
   { method: "POST", path: /^\/login$/ },
@@ -1913,6 +1915,38 @@ ${
         },
       });
     }
+    if (p === ORDER_AGAIN_PAGE) {
+      if (req.method !== "POST") return text(405, "Method not allowed", { allow: "POST" });
+      if (!sameOrigin(req, host, port)) return problem(403, "cross_origin", "cross-origin request");
+      const raw = await readCapped(req.body, MAX_JSON_BODY).catch(() => null);
+      if (!raw) return problem(413, "payload_too_large", `body over ${MAX_JSON_BODY} bytes`);
+      const form = new URLSearchParams(new TextDecoder().decode(raw));
+      const token = form.get("token") ?? "";
+      if (!TOKEN_RE.test(token)) return text(404, "Not found", noStore);
+      const cart = capabilityCookie(req, CHECKOUT_CART_COOKIE);
+      const res = await upstream(
+        new Request(`${opts.apiOrigin}/storefront/v1/order-again`, {
+          method: "POST",
+          headers: apiHeaders(site, {
+            "content-type": "application/json",
+            ...(cart ? { "x-cart-token": cart } : {}),
+          }),
+          body: JSON.stringify({ token, seen: form.get("seen") ?? "" }),
+        }),
+      );
+      const filled = res.ok
+        ? ((await res.json().catch(() => null)) as { cart_token?: unknown } | null)?.cart_token
+        : null;
+      if (!res.ok) await res.body?.cancel().catch(() => undefined);
+      const back = (location: string, cookie: Record<string, string> = {}) =>
+        new Response(null, { status: 303, headers: { location, ...cookie, ...noStore } });
+      if (typeof filled === "string" && TOKEN_RE.test(filled))
+        return back("/", {
+          "set-cookie": `${CHECKOUT_CART_COOKIE}=${filled}; Path=/; HttpOnly; Secure; SameSite=Lax`,
+        });
+      if (res.status === 404) return back("/order-again?invalid=1");
+      return back(`/order-again?token=${token}&error=${res.status === 409 ? "changed" : "1"}`);
+    }
     if (p === "/_p/watch/confirm") {
       if (req.method !== "POST") return text(405, "Method not allowed", { allow: "POST" });
       if (!sameOrigin(req, host, port)) return problem(403, "cross_origin", "cross-origin request");
@@ -2154,6 +2188,7 @@ ${
     const grantForm = GRANT_FORMS.get(url.pathname);
     if (grantForm && req.method === "POST") return grantFormPost(site, req, grantForm);
     if (GRANT_PAGES.has(url.pathname)) return grantPage(site, req, url);
+    if (url.pathname === ORDER_AGAIN_PAGE) return orderAgainPage(site, req, url);
     if (url.pathname === PLACE_ORDER_FORM) return placeOrder(site, req);
     const form = CHECKOUT_FORMS.get(url.pathname);
     if (form) return checkoutForm(site, req, form);
@@ -2254,6 +2289,21 @@ ${
     });
   }
 
+  function orderAgainPage(
+    site: SameOriginSite,
+    req: Request,
+    url: URL,
+  ): Promise<Response> | Response {
+    if (req.method !== "GET" && req.method !== "HEAD")
+      return text(405, "Method not allowed", { allow: "GET, HEAD" });
+    const linkGrant = capabilityCookie(req, LINK_GRANT_COOKIE);
+    return renderPlatform(site, req, new URL(`/order-again${url.search}`, site.shopOrigin), {
+      linkGrant,
+      cartToken: capabilityCookie(req, SHOP_CART_COOKIE),
+      grantPageToken: pageToken(opts.pageTokenSecret, site.shopOrigin, linkGrant),
+    });
+  }
+
   async function reviewForm(site: SameOriginSite, req: Request): Promise<Response> {
     const form = await navigationForm(site, req, MAX_REVIEW_FORM);
     if (form instanceof Response) return form;
@@ -2302,14 +2352,22 @@ ${
       !verifyPageToken(opts.pageTokenSecret, site.shopOrigin, grant, form.get("_pt"))
     )
       return seeOther(action.page);
+    const again = action.page === ORDER_AGAIN_PAGE;
+    const shopCart = again ? capabilityCookie(req, SHOP_CART_COOKIE) : undefined;
     const res = await upstream(
       new Request(`${opts.apiOrigin}/storefront/v1${action.api}`, {
         method: "POST",
-        headers: apiHeaders(site, { [LINK_GRANT_HEADER]: grant }),
+        headers: apiHeaders(site, {
+          [LINK_GRANT_HEADER]: grant,
+          ...(shopCart ? { "x-cart-token": shopCart } : {}),
+          ...(again ? { "content-type": "application/json" } : {}),
+        }),
+        ...(again ? { body: JSON.stringify({ seen: form.get("seen") ?? "" }) } : {}),
       }),
     );
-    if (!res.ok || action.page !== RESTORE_PAGE) {
+    if (!res.ok || (action.page !== RESTORE_PAGE && !again)) {
       await res.body?.cancel().catch(() => undefined);
+      if (again && res.status === 409) return seeOther(`${action.page}?error=changed`);
       if (res.status === 404) return seeOther(`${action.page}?link=invalid`);
       return seeOther(res.ok ? action.done : `${action.page}?error=1`);
     }
@@ -2465,7 +2523,7 @@ ${
     const sameOrigin = sameOriginShop(site);
     if (sameOrigin) {
       const localized = inCheckoutLanguage(site, req, url);
-      if (isPlatformPagePath(p) || p.startsWith("/_p/fake-pay/"))
+      if (isPlatformPagePath(p) || p.startsWith("/_p/fake-pay/") || p === ORDER_AGAIN_PAGE)
         return platformPage(localized, req, url);
       if (p.startsWith("/_p/orders/"))
         return sameOriginOrderApi(
@@ -2662,6 +2720,7 @@ ${
     if (p === "/_p/reviews") return reviewSubmit(site, req, host, port);
     if (
       p === "/_p/flows/restore-cart" ||
+      p === ORDER_AGAIN_PAGE ||
       p === "/_p/watch/confirm" ||
       p === "/watch/unsubscribe" ||
       p === "/flows/unsubscribe" ||
@@ -2766,7 +2825,8 @@ ${
       url.pathname.startsWith("/newsletter/") ||
       url.pathname === "/review" ||
       url.pathname === "/watch/confirm" ||
-      url.pathname === "/restore-cart"
+      url.pathname === "/restore-cart" ||
+      url.pathname === "/order-again"
     )
       headers.set("referrer-policy", "same-origin");
     else if (

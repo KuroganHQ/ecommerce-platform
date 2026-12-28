@@ -513,10 +513,10 @@ pub async fn restore_cart(
         return Ok(None);
     }
     let Some(cart_id) = sqlx::query_scalar!(
-        "UPDATE flow_restore_tokens SET used_at = $3
+        r#"UPDATE flow_restore_tokens SET used_at = $3
          WHERE token_hash = $1 AND used_at IS NULL AND expires_at > $3
            AND cart_id IN (SELECT id FROM carts WHERE market_id = $2 AND status = 'open')
-         RETURNING cart_id",
+         RETURNING cart_id AS "cart_id!""#,
         capability::hash(token),
         ctx.market.id,
         ctx.now

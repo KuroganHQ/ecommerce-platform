@@ -1,11 +1,11 @@
 {
   "db_name": "PostgreSQL",
-  "query": "UPDATE flow_restore_tokens SET used_at = $3\n         WHERE token_hash = $1 AND used_at IS NULL AND expires_at > $3\n           AND cart_id IN (SELECT id FROM carts WHERE market_id = $2 AND status = 'open')\n         RETURNING cart_id",
+  "query": "UPDATE flow_restore_tokens SET used_at = $3\n         WHERE token_hash = $1 AND used_at IS NULL AND expires_at > $3\n           AND cart_id IN (SELECT id FROM carts WHERE market_id = $2 AND status = 'open')\n         RETURNING cart_id AS \"cart_id!\"",
   "describe": {
     "columns": [
       {
         "ordinal": 0,
-        "name": "cart_id",
+        "name": "cart_id!",
         "type_info": "Uuid",
         "origin": {
           "Table": {
@@ -23,8 +23,8 @@
       ]
     },
     "nullable": [
-      false
+      true
     ]
   },
-  "hash": "1993f3dd27cf33eac8d814dc7163adeeb7b07bf232f69b43d41dbb5488663093"
+  "hash": "10c66d37bff7f2ab4a0ff83d5a4b756dc4e5e39295762f9bfbf7a598902b190b"
 }

@@ -127,3 +127,6 @@ export type PublicReview = S["PublicReview"];
 export type RatingSummary = S["RatingSummary"];
 /** Reviews (WP16): the order line behind a review link. */
 export type ReviewInvitation = S["ReviewInvitation"];
+/** What an earlier order would add to the cart now (`/order-again`). */
+export type OrderAgainView = S["OrderAgainView"];
+export type OrderAgainLine = S["OrderAgainLine"];

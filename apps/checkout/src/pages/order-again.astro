@@ -1,0 +1,116 @@
+---
+import { t } from "@platform/storefront-sdk/format";
+import type { OrderAgainLine } from "@platform/storefront-sdk/types";
+import SubmitOnce from "../islands/SubmitOnce";
+import Checkout from "../layouts/Checkout.astro";
+import { checkoutApi, grantPageToken, shopUrl } from "../lib/api";
+import { Button } from "../ui.tsx";
+
+// What an earlier order adds to the cart now; the button's POST adds it once. The edge serves it
+// at `/_p/order-again` on a same-origin shop, where the shop's cart cookie reaches it.
+const api = checkoutApi(Astro.request);
+const query = Astro.url.searchParams;
+const token = query.get("token") ?? "";
+const pageToken = grantPageToken(Astro.request);
+const [shop, view] = await Promise.all([
+  api.shop(),
+  pageToken || token ? api.orderAgain(pageToken ? undefined : token) : null,
+]);
+const m = shop?.messages ?? {};
+const error = query.get("error");
+const added = view?.lines.filter((l) => l.added > 0) ?? [];
+const leftOut = view?.lines.filter((l) => l.added === 0) ?? [];
+const name = (l: OrderAgainLine) => (l.options_label ? `${l.name} (${l.options_label})` : l.name);
+const why = (l: OrderAgainLine) =>
+  l.reason &&
+  t(
+    m,
+    `order_again.${l.reason}${l.reason === "limited_stock" && l.in_cart > 0 ? "_in_cart" : ""}`,
+    {
+      ordered: l.ordered,
+      available: l.available ?? 0,
+      in_cart: l.in_cart,
+    },
+  );
+const card = "rounded-lg border border-border bg-card p-4";
+Astro.response.headers.set("Cache-Control", "no-store");
+---
+
+<Checkout
+  title={t(m, "order_again.title")}
+  shopName={shop?.name ?? ""}
+  logo={shop?.logo}
+  shopUrl={shopUrl(Astro.url)}
+  lang={shop?.locale ?? "cs"}
+  accountLabel={t(m, "account.nav")}
+  accountUrl={shop?.account_url}
+  platformLinks={!pageToken}
+  publicPath={pageToken ? "/_p/order-again" : undefined}
+>
+  <div class="grid max-w-xl gap-4">
+    <h1 class="font-display text-2xl font-bold">{t(m, "order_again.title")}</h1>
+    {
+      view ? (
+        <>
+          {error && (
+            <p role="alert" class="font-medium text-error-700">
+              {t(m, error === "changed" ? "order_again.changed" : "flows.error")}
+            </p>
+          )}
+          <p>
+            {t(m, added.length > 0 ? "order_again.intro" : "order_again.nothing", {
+              number: view.number,
+            })}
+          </p>
+          {added.length > 0 && (
+            <section aria-labelledby="added" class={card}>
+              <h2 id="added" class="mb-3 font-display text-lg font-bold">
+                {t(m, "order_again.added")}
+              </h2>
+              <ul class="grid gap-3 text-sm">
+                {added.map((l) => (
+                  <li>
+                    <span class="font-semibold tabular-nums">{l.added}×</span> {name(l)}
+                    {l.reason && <span class="mt-0.5 block text-muted-foreground">{why(l)}</span>}
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+          {leftOut.length > 0 && (
+            <section aria-labelledby="left-out" class={card}>
+              <h2 id="left-out" class="mb-3 font-display text-lg font-bold">
+                {t(m, "order_again.left_out")}
+              </h2>
+              <ul class="grid gap-3 text-sm">
+                {leftOut.map((l) => (
+                  <li>
+                    <span class="font-semibold tabular-nums">{l.ordered}×</span> {name(l)}
+                    <span class="mt-0.5 block text-muted-foreground">{why(l)}</span>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+          {added.length > 0 && (
+            <form method="post" action="/_p/order-again" data-details>
+              <input type="hidden" name="seen" value={view.seen} />
+              {pageToken ? (
+                <input type="hidden" name="_pt" value={pageToken} />
+              ) : (
+                <input type="hidden" name="token" value={token} />
+              )}
+              <Button type="submit" variant="primary" class="max-sm:w-full">
+                {t(m, "order_again.submit")}
+              </Button>
+              <SubmitOnce client:load />
+            </form>
+          )}
+        </>
+      ) : (
+        <p role="alert">{t(m, "order_again.invalid")}</p>
+      )
+    }
+    <a href={shopUrl(Astro.url)} class="text-sm text-identity-ink underline">{t(m, "nl.back")}</a>
+  </div>
+</Checkout>

@@ -1,0 +1,18 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO flow_restore_tokens (tenant_id, token_hash, order_id, market_id, expires_at)\n         VALUES ($1, $2, $3, $4, now() + make_interval(mins => $5))",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Bytea",
+        "Uuid",
+        "Uuid",
+        "Int4"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "50fb8bd15f037ae40c29e004b5469392b40378bdf7c44a2cb40935fb38ed3efa"
+}

@@ -1,0 +1,49 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT variant_id, sum(quantity)::int AS \"quantity!\",\n                  (array_agg(name ORDER BY position))[1] AS \"name!\",\n                  (array_agg(options_label ORDER BY position))[1] AS \"options_label!\"\n           FROM order_lines WHERE order_id = $1\n           GROUP BY variant_id, CASE WHEN variant_id IS NULL THEN id END\n           ORDER BY min(position)",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "variant_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "order_lines",
+            "name": "variant_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "quantity!",
+        "type_info": "Int4",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 2,
+        "name": "name!",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 3,
+        "name": "options_label!",
+        "type_info": "Text",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      true,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "4090feeb89c004d9e6c2b188de9c1b005ff1009b686fcf2c1c443a1c56cc344e"
+}

@@ -241,8 +241,9 @@ pub async fn access(tx: &mut TenantTx, actor: &str, raw_email: &str) -> Result<V
     .await?;
     let flow_restore_tokens: Value = sqlx::query_scalar(
         "SELECT coalesce(jsonb_agg(jsonb_build_object('cart_id',t.cart_id,
+            'order_id',t.order_id,
             'created_at',t.created_at,'expires_at',t.expires_at,'used_at',t.used_at)), '[]'::jsonb)
-         FROM flow_restore_tokens t WHERE t.cart_id IN
+         FROM flow_restore_tokens t WHERE t.order_id=ANY($3) OR t.cart_id IN
             (SELECT c.id FROM carts c WHERE lower(btrim(c.email))=$1 OR c.customer_id=$2
              OR c.id IN (SELECT o.cart_id FROM orders o WHERE o.id=ANY($3)))",
     )
@@ -454,7 +455,7 @@ pub async fn erase(
     .execute(&mut **tx)
     .await?;
     sqlx::query(
-        "DELETE FROM flow_restore_tokens t WHERE t.cart_id IN
+        "DELETE FROM flow_restore_tokens t WHERE t.order_id=ANY($3) OR t.cart_id IN
         (SELECT c.id FROM carts c WHERE lower(btrim(c.email))=$1 OR c.customer_id=$2
          OR c.id IN (SELECT o.cart_id FROM orders o WHERE o.id=ANY($3)))",
     )

@@ -46,6 +46,7 @@ const LINKS: [string, string, string][] = [
   ["/watch/unsubscribe?token=", "watch_unsubscribe", "/watch/unsubscribe"],
   ["/flows/unsubscribe?token=", "flow_unsubscribe", "/flows/unsubscribe"],
   ["/restore-cart?token=", "restore_cart", "/restore-cart"],
+  ["/_p/order-again?token=", "order_again", "/_p/order-again"],
 ];
 
 const FORMS: [string, string, string, string][] = [
@@ -117,6 +118,10 @@ function api() {
       return actionStatus === 200
         ? Response.json({ cart_token: RESTORED })
         : new Response(null, { status: actionStatus });
+    if (p === "/order-again")
+      return actionStatus === 200
+        ? Response.json({ cart_token: RESTORED })
+        : Response.json({ code: "goods_changed" }, { status: actionStatus });
     if (p.startsWith("/link-grants/")) return new Response(null, { status: actionStatus });
     if (p === "/cart/checkout") return Response.json({ cart_token: CHECKOUT });
     if (p === "/unsubscribe" || p === "/newsletter/unsubscribe")
@@ -155,6 +160,7 @@ beforeAll(async () => {
           { origin: FRESH, mode: "same_origin", mode_generation: 1, checkout_origin: FRESH },
         ],
       }),
+      "old.localhost": site({ tenant_id: "t-old", shop_host: "old.localhost" }),
     }),
     checkoutArtifact: checkout.id,
     apiOrigin: "http://api.test",
@@ -308,6 +314,86 @@ describe("confirmation, preference and unsubscribe forms use the grant and _pt (
     expect(apiPaths()).toEqual(["/link-grants/restore-cart", "/cart/checkout"]);
     expect(calls[1]?.headers["x-cart-token"]).toBe(RESTORED);
     expect(JSON.parse(calls[1]?.body ?? "")).toEqual({ previous: OLD });
+  });
+
+  test("order again adds to the shop's cart and starts checkout from it", async () => {
+    const res = await post("/_p/order-again", `_pt=${tokenOf(GRANT)}&seen=abc`, {
+      cookie: `__Host-Http-cap=${GRANT}; cart=${OLD}; __Host-sid=${LINK}`,
+    });
+    expect(res.status).toBe(303);
+    expect(res.headers.get("location")).toBe("/checkout");
+    expect(res.headers.getSetCookie()).toEqual([
+      `__Host-Http-cart=${CHECKOUT}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=86400`,
+      `cart=${RESTORED}; Path=/_p; HttpOnly; Secure; SameSite=Lax; Max-Age=2592000`,
+    ]);
+    expect(apiPaths()).toEqual(["/order-again", "/cart/checkout"]);
+    expect(calls[0]?.headers).toMatchObject({ "x-link-grant": GRANT, "x-cart-token": OLD });
+    expect(calls[0]?.headers["x-customer-session"]).toBeUndefined();
+    expect(JSON.parse(calls[0]?.body ?? "")).toEqual({ seen: "abc" });
+  });
+
+  test.each([
+    [409, "/_p/order-again?error=changed"],
+    [404, "/_p/order-again?link=invalid"],
+    [500, "/_p/order-again?error=1"],
+  ])("order again answered %i goes back to its page", async (status, location) => {
+    actionStatus = status;
+    const res = await post("/_p/order-again", `_pt=${tokenOf(GRANT)}&seen=abc`, {
+      cookie: `__Host-Http-cap=${GRANT}`,
+    });
+    expect(res.headers.get("location")).toBe(location);
+    expect(res.headers.getSetCookie()).toEqual([]);
+  });
+
+  test("order again needs the page's token and a same-origin navigation", async () => {
+    const cookie = `__Host-Http-cap=${GRANT}`;
+    const stale = await post("/_p/order-again", `_pt=${tokenOf(OLD)}`, { cookie });
+    expect(stale.headers.get("location")).toBe("/_p/order-again");
+    for (const h of [
+      { "sec-fetch-mode": "cors", "sec-fetch-dest": "empty" } as Record<string, string>,
+      { origin: "http://evil.example", "sec-fetch-site": "cross-site" },
+    ])
+      expect(
+        (await post("/_p/order-again", `_pt=${tokenOf(GRANT)}`, { cookie, ...h })).status,
+      ).toBe(403);
+    expect(calls).toEqual([]);
+  });
+});
+
+describe("order again on an isolated shop runs on its checkout origin", () => {
+  const CO = "http://checkout.old.localhost:8280";
+  const press = (headers: Record<string, string> = {}, at = CO) =>
+    send(
+      `${at}/_p/order-again`,
+      { ...FORM, origin: at, ...headers },
+      { method: "POST", body: `token=${LINK}&seen=abc` },
+    );
+
+  test("adds to the open checkout and opens it", async () => {
+    const res = await press({ cookie: `__Host-cart=${OLD}` });
+    expect(res.status).toBe(303);
+    expect(res.headers.get("location")).toBe("/");
+    expect(res.headers.getSetCookie()).toEqual([
+      `__Host-cart=${RESTORED}; Path=/; HttpOnly; Secure; SameSite=Lax`,
+    ]);
+    expect(apiPaths()).toEqual(["/order-again"]);
+    expect(calls[0]?.headers["x-cart-token"]).toBe(OLD);
+    expect(JSON.parse(calls[0]?.body ?? "")).toEqual({ token: LINK, seen: "abc" });
+  });
+
+  test.each([
+    [409, `/order-again?token=${LINK}&error=changed`],
+    [404, "/order-again?invalid=1"],
+    [500, `/order-again?token=${LINK}&error=1`],
+  ])("a %i goes back to its page", async (status, location) => {
+    actionStatus = status;
+    expect((await press()).headers.get("location")).toBe(location);
+  });
+
+  test("another site and the shop origin cannot press it", async () => {
+    expect((await press({ origin: "http://evil.example" })).status).toBe(403);
+    expect((await press({}, "http://old.localhost:8280")).status).toBe(404);
+    expect(calls).toEqual([]);
   });
 });
 

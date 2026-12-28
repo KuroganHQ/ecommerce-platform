@@ -134,6 +134,14 @@ account origin in `form-action`, because Chromium checks the 303 of the step 1 a
 (Firefox 155 does not apply `form-action` to redirects). No wildcard, and no other page or
 directive changes.
 
+Amendment (SHOP-278): "order again" is the second hand-over from the account origin. The account
+page asks the API for a link to one of the customer's own orders: single use, 30 minutes, bound to
+the tenant and the market, naming the order and not the customer. On `<shop>` it follows C5
+(`/_p/order-again?token=` → link grant → clean URL). The page is under `/_p` because the shop's
+`cart` cookie is; it is navigation-only like every platform page (C1). It shows what will be added,
+and its form adds the goods once and starts checkout (C10). On an isolated origin the same page
+runs on `checkout.<shop>/order-again`, like `/restore-cart`, and fills the checkout cart there.
+
 ## Controls on `<shop>`
 
 **C1. Navigation-only platform pages.** For every platform page path (§ Routing) the edge
@@ -310,7 +318,7 @@ in the page model points at `<shop>/_p/checkout/start`.
 In same-origin mode (below), on `<shop>`: `/checkout`, `/checkout/identify/start`, `/checkout/identify`,
 `/o/<token>` → `/o/<id>`,
 `/withdraw`, `/review`, `/restore-cart`, `/consent`, `/newsletter`, `/newsletter/*`,
-`/watch/*`, `/flows/*`, plus `/_p/fake-pay/*` locally. The `/_p/*` operations keep their paths,
+`/watch/*`, `/flows/*`, `/_p/order-again`, plus `/_p/fake-pay/*` locally. The `/_p/*` operations keep their paths,
 except `/_p/account/*`, which moves to the account origin.
 
 `checkout.<shop>` answers only legacy routes, through an explicit map: each known path answers
