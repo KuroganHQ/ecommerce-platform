@@ -1,0 +1,26 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT carrier FROM carrier_accounts WHERE NOT takes_cash",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "carrier",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "carrier_accounts",
+            "name": "carrier"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "6af8b02ab3fb9a9fa67b9dd1823059680c5bd6b01939cf8fb3398a52234cd2c5"
+}

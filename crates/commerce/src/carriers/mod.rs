@@ -1,12 +1,15 @@
 //! Carrier integrations (spec §10.5): Packeta (REST/XML API), PPL (CPL API, OAuth client
-//! credentials), GLS (MyGLS) and InPost (ShipX): shipment creation with the label PDF, tracking,
-//! and Packeta pickup-point validation. Credentials are per tenant, sealed with `SecretBox` (AAD
-//! `carrier:<tenant>:<carrier>`) and never returned by the API.
+//! credentials), GLS (MyGLS), InPost (ShipX), DPD Czechia (GeoAPI) and Balíkovna (B2B-ZSK):
+//! shipment creation with the label PDF, tracking, and Packeta pickup-point validation.
+//! Credentials are per tenant, sealed with `SecretBox` (AAD `carrier:<tenant>:<carrier>`) and
+//! never returned by the API.
 //!
 //! The endpoints are platform configuration (`PACKETA_API_URL`, `PPL_API_URL`, `GLS_API_URL`,
-//! `INPOST_API_URL`), never tenant input, so the plain HTTP client is used (not the SSRF-safe
-//! fetcher); locally they point to `apps/mocks`, which serves the same request/response shapes.
+//! `INPOST_API_URL`, `DPD_CZ_API_URL`, `BALIKOVNA_API_URL`), never tenant input, so the plain
+//! HTTP client is used (not the SSRF-safe fetcher); locally they point to `apps/mocks`, which
+//! serves the same request/response shapes.
 
+pub mod balikovna;
 pub mod dpd_cz;
 pub mod gls;
 pub mod inpost;
@@ -61,12 +64,16 @@ pub enum FieldKind {
     Country,
     ParcelSize,
     PaymentMethods,
+    /// The cash on delivery a contract with Česká pošta has: `41`, `DU` or `none`.
+    CodService,
 }
 
 pub(crate) enum TakenBack {
     Yes,
     AlreadySold,
 }
+
+pub(crate) const MAYBE_SENT: &str = "parcel_maybe_sent";
 
 pub(crate) const PAID_LABEL_LEFT: &str = "paid_label_left_at_carrier";
 
@@ -118,15 +125,17 @@ pub enum CarrierKind {
     Gls,
     Inpost,
     DpdCz,
+    Balikovna,
 }
 
 impl CarrierKind {
-    pub const ALL: [Self; 5] = [
+    pub const ALL: [Self; 6] = [
         Self::Packeta,
         Self::Ppl,
         Self::Gls,
         Self::Inpost,
         Self::DpdCz,
+        Self::Balikovna,
     ];
 
     pub fn module(self) -> &'static Module {
@@ -136,26 +145,29 @@ impl CarrierKind {
             Self::Gls => &gls::MODULE,
             Self::Inpost => &inpost::MODULE,
             Self::DpdCz => &dpd_cz::MODULE,
+            Self::Balikovna => &balikovna::MODULE,
         }
     }
 
     pub(crate) fn labels_once(self) -> bool {
         match self {
             Self::Packeta | Self::Ppl => false,
-            Self::Gls | Self::Inpost | Self::DpdCz => true,
+            Self::Gls | Self::Inpost | Self::DpdCz | Self::Balikovna => true,
         }
     }
 
     pub(crate) fn delivers_to(self, country: &str) -> bool {
         match self {
             Self::Packeta | Self::Ppl => true,
-            Self::Gls | Self::Inpost | Self::DpdCz => self.module().countries.contains(&country),
+            Self::Gls | Self::Inpost | Self::DpdCz | Self::Balikovna => {
+                self.module().countries.contains(&country)
+            }
         }
     }
 
     pub(crate) fn takes_phone(self, phone: &str) -> bool {
         match self {
-            Self::Packeta | Self::Ppl | Self::Gls | Self::DpdCz => true,
+            Self::Packeta | Self::Ppl | Self::Gls | Self::DpdCz | Self::Balikovna => true,
             Self::Inpost => inpost::polish_phone(phone).is_some(),
         }
     }
@@ -166,12 +178,13 @@ impl CarrierKind {
             Self::Gls => gls::cash_currency(country) == currency,
             Self::Inpost => country == "PL" && currency == Currency::Pln.code(),
             Self::DpdCz => dpd_cz::cash_currency(country) == currency,
+            Self::Balikovna => country == "CZ" && currency == Currency::Czk.code(),
         }
     }
 
     pub(crate) fn sells_in(self, currency: Currency) -> bool {
         match self {
-            Self::Packeta | Self::Ppl | Self::Gls | Self::DpdCz => true,
+            Self::Packeta | Self::Ppl | Self::Gls | Self::DpdCz | Self::Balikovna => true,
             Self::Inpost => self.module().currencies.contains(&currency),
         }
     }
@@ -179,15 +192,29 @@ impl CarrierKind {
     pub(crate) fn cancelled_parcel_blocks_a_new_label(self) -> bool {
         match self {
             Self::Packeta | Self::Ppl | Self::Gls => false,
-            Self::Inpost | Self::DpdCz => true,
+            Self::Inpost | Self::DpdCz | Self::Balikovna => true,
         }
     }
 
     /// Its parcel counts from the print on. The others take an unprinted one back.
     pub(crate) fn forgets_an_unprinted_parcel(self) -> bool {
         match self {
-            Self::Packeta | Self::Ppl | Self::Gls | Self::Inpost => false,
+            Self::Packeta | Self::Ppl | Self::Gls | Self::Inpost | Self::Balikovna => false,
             Self::DpdCz => true,
+        }
+    }
+
+    pub(crate) fn mark_before_sending(self, req: &ShipmentRequest) -> Option<String> {
+        match self {
+            Self::Packeta | Self::Ppl | Self::Gls | Self::Inpost | Self::DpdCz => None,
+            Self::Balikovna => Some(gls::reference(req)),
+        }
+    }
+
+    pub(crate) fn shown_to_staff(self, carrier_ref: &str) -> &str {
+        match self {
+            Self::Packeta | Self::Ppl | Self::Gls | Self::Inpost | Self::DpdCz => carrier_ref,
+            Self::Balikovna => balikovna::note(carrier_ref),
         }
     }
 
@@ -204,6 +231,10 @@ impl CarrierKind {
             Self::DpdCz => (
                 "cancelled_label_still_valid",
                 "DPD cannot cancel a label, destroy it before you create a new one",
+            ),
+            Self::Balikovna => (
+                "cancelled_label_at_post",
+                "Česká pošta may still have it, cancel it in Podání Online before you create a new one",
             ),
         }
     }
@@ -234,9 +265,12 @@ pub struct Carriers {
     pub gls_url: String,
     pub inpost_url: String,
     pub dpd_cz_url: String,
+    pub balikovna_url: String,
     pub gls_points: Option<PickupPoints>,
     pub dpd_cz_points: Option<PickupPoints>,
     pub inpost_points: Option<inpost_points::InpostPoints>,
+    pub balikovna_points: Option<PickupPoints>,
+    balikovna_http: reqwest::Client,
     /// `SECRETS_KEY`; without it no credentials can be stored or used.
     pub secrets: Option<Arc<SecretBox>>,
     ppl_tokens: Arc<Mutex<TokenCache>>,
@@ -250,6 +284,7 @@ impl std::fmt::Debug for Carriers {
             .field("gls_url", &self.gls_url)
             .field("inpost_url", &self.inpost_url)
             .field("dpd_cz_url", &self.dpd_cz_url)
+            .field("balikovna_url", &self.balikovna_url)
             .field("secrets", &self.secrets.is_some())
             .finish_non_exhaustive()
     }
@@ -267,19 +302,24 @@ impl Carriers {
         dpd_cz_url: String,
         secrets: Option<Arc<SecretBox>>,
     ) -> Result<Self, Error> {
-        let http = reqwest::Client::builder()
-            .redirect(reqwest::redirect::Policy::none())
-            .timeout(TIMEOUT)
-            .build()
-            .map_err(|e| Error::Internal(format!("carrier HTTP client: {e}")))?;
+        let client = || {
+            reqwest::Client::builder()
+                .redirect(reqwest::redirect::Policy::none())
+                .timeout(TIMEOUT)
+        };
+        let failed = |e| Error::Internal(format!("carrier HTTP client: {e}"));
+        let roots = reqwest::Certificate::from_pem_bundle(balikovna::ROOTS).map_err(failed)?;
         Ok(Self {
-            http,
+            http: client().build().map_err(failed)?,
+            balikovna_http: client().tls_certs_merge(roots).build().map_err(failed)?,
             packeta_url,
             packeta_validate_url,
             ppl_url: ppl_url.trim_end_matches('/').to_owned(),
             gls_url,
             inpost_url: inpost_url.trim_end_matches('/').to_owned(),
             dpd_cz_url: dpd_cz_url.trim_end_matches('/').to_owned(),
+            balikovna_url: String::new(),
+            balikovna_points: None,
             gls_points: None,
             dpd_cz_points: None,
             inpost_points: None,
@@ -292,6 +332,7 @@ impl Carriers {
         match list {
             PointList::Gls => self.gls_points.as_ref(),
             PointList::DpdCz => self.dpd_cz_points.as_ref(),
+            PointList::Balikovna => self.balikovna_points.as_ref(),
             PointList::Inpost => None,
         }
     }
@@ -347,10 +388,20 @@ impl Carriers {
 
     pub(crate) async fn refuse_closed(
         &self,
-        name: &str,
-        list: PointList,
-        point: &PickupPoint,
+        account: &Account,
+        req: &ShipmentRequest,
     ) -> Result<(), Error> {
+        let Some(point) = &req.pickup_point else {
+            return Ok(());
+        };
+        let (name, list) = match account.carrier {
+            CarrierKind::Packeta | CarrierKind::Ppl | CarrierKind::Balikovna => return Ok(()),
+            CarrierKind::Inpost => {
+                return inpost::refuse_closed(self, &account.settings, req, point).await;
+            }
+            CarrierKind::Gls => (gls::NAME, PointList::Gls),
+            CarrierKind::DpdCz => (dpd_cz::NAME, PointList::DpdCz),
+        };
         let Some(points) = self.held_points(list) else {
             return Ok(());
         };
@@ -367,6 +418,17 @@ impl Carriers {
 
     pub fn with_dpd_cz_points(mut self, url: &str, timing: Timing) -> Self {
         self.dpd_cz_points = Some(PickupPoints::dpd_cz(&self.http, url, timing));
+        self
+    }
+
+    pub fn with_balikovna(mut self, url: &str) -> Self {
+        url.trim_end_matches('/')
+            .clone_into(&mut self.balikovna_url);
+        self
+    }
+
+    pub fn with_balikovna_points(mut self, url: &str, timing: Timing) -> Self {
+        self.balikovna_points = Some(PickupPoints::balikovna(&self.http, url, timing));
         self
     }
 
@@ -499,6 +561,13 @@ pub struct Announced {
     pub tracking_url: Option<String>,
 }
 
+#[derive(Debug)]
+pub(crate) enum Settled {
+    Final,
+    Parcel(String),
+    Refused(Error),
+}
+
 /// The label of an announced shipment (phase 2), with its final references.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Label {
@@ -534,6 +603,7 @@ impl Carriers {
             CarrierKind::Gls => gls::check(self, settings).await,
             CarrierKind::Inpost => inpost::check(self, settings).await,
             CarrierKind::DpdCz => dpd_cz::check(self, settings).await,
+            CarrierKind::Balikovna => balikovna::check(self, settings).await,
         }
     }
 
@@ -551,6 +621,21 @@ impl Carriers {
             CarrierKind::Gls => gls::announce(self, &account.settings, req).await,
             CarrierKind::Inpost => inpost::announce(self, &account.settings, req).await,
             CarrierKind::DpdCz => dpd_cz::announce(self, &account.settings, req).await,
+            CarrierKind::Balikovna => balikovna::announce(self, &account.settings, req).await,
+        }
+    }
+
+    pub(crate) async fn settle(
+        &self,
+        account: &Account,
+        carrier_ref: &str,
+        req: &ShipmentRequest,
+    ) -> Result<Settled, Error> {
+        match account.carrier {
+            CarrierKind::Balikovna => {
+                balikovna::settle(self, &account.settings, carrier_ref, req).await
+            }
+            _ => Ok(Settled::Final),
         }
     }
 
@@ -569,6 +654,7 @@ impl Carriers {
                 inpost::label(self, &account.settings, announced, maybe_bought).await
             }
             CarrierKind::DpdCz => dpd_cz::label(self, &account.settings, announced).await,
+            CarrierKind::Balikovna => balikovna::label(self, &account.settings, announced).await,
         }
     }
 
@@ -594,6 +680,7 @@ impl Carriers {
             CarrierKind::Gls => gls::delete(self, &account.settings, carrier_ref).await,
             CarrierKind::Inpost => inpost::delete(self, &account.settings, carrier_ref).await,
             CarrierKind::DpdCz => Err(dpd_cz::delete()),
+            CarrierKind::Balikovna => Err(balikovna::delete()),
         }
     }
 
@@ -610,6 +697,7 @@ impl Carriers {
             CarrierKind::Gls => gls::track(self, &account.settings, number).await,
             CarrierKind::Inpost => inpost::track(self, &account.settings, carrier_ref).await,
             CarrierKind::DpdCz => dpd_cz::track(self, &account.settings, carrier_ref).await,
+            CarrierKind::Balikovna => balikovna::track(self, &account.settings, carrier_ref).await,
         }
     }
 }
@@ -715,7 +803,10 @@ mod tests {
             let module = carrier.module();
             assert!(
                 module.fields.contains(&SENDER_LABEL)
-                    || matches!(carrier, CarrierKind::Inpost | CarrierKind::DpdCz),
+                    || matches!(
+                        carrier,
+                        CarrierKind::Inpost | CarrierKind::DpdCz | CarrierKind::Balikovna
+                    ),
                 "{key}: its account needs a sender"
             );
             for other in CarrierKind::ALL {

@@ -48,6 +48,7 @@ const SearchSynonyms = lazyPage(() => import("./pages/SearchSynonyms.tsx"));
 const Collections = lazyPage(() => import("./pages/Collections.tsx"));
 const Recommendations = lazyPage(() => import("./pages/Recommendations.tsx"));
 const ShippingMethods = lazyPage(() => import("./pages/ShippingMethods.tsx"));
+const ShoppingAssistants = lazyPage(() => import("./pages/ShoppingAssistants.tsx"));
 const PaymentMethods = lazyPage(() => import("./pages/PaymentMethods.tsx"));
 const PaymentExceptions = lazyPage(() => import("./pages/PaymentExceptions.tsx"));
 const BankTransactions = lazyPage(() => import("./pages/BankTransactions.tsx"));
@@ -174,6 +175,7 @@ export function App() {
           <Route path="/settings/search" component={SearchSynonyms} />
           <Route path="/collections" component={Collections} />
           <Route path="/settings/recommendations" component={Recommendations} />
+          <Route path="/settings/shopping-assistants" component={ShoppingAssistants} />
           <Route path="/settings/ai" component={AiSettings} />
           <Route path="/orders" component={Orders} />
           <Route path="/orders/new" component={NewOrder} />

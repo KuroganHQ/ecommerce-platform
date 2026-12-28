@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO flow_restore_tokens\n             (tenant_id, token_hash, cart_id, expires_at, from_assistant)\n         VALUES ($1, $2, $3, $4, true)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Bytea",
+        "Uuid",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "e305cf1e30f6582a10bcf6ed283ec6a3d8f24644faf30cc416668458ba8d51e6"
+}

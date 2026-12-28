@@ -9,10 +9,13 @@
   },
   "dependencies": {
     "@hono/node-server": "catalog:",
+    "@modelcontextprotocol/server": "catalog:",
     "@platform/theme-kit": "workspace:*",
-    "miniflare": "catalog:"
+    "miniflare": "catalog:",
+    "zod": "catalog:"
   },
   "devDependencies": {
+    "@modelcontextprotocol/client": "catalog:",
     "@platform/config": "workspace:*"
   }
 }

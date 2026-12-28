@@ -1169,6 +1169,17 @@ async fn a_pickup_point_closed_after_the_order_is_told_before_the_label(db: PgPo
 }
 
 #[sqlx::test(migrations = "../../migrations")]
+async fn a_label_cancelled_while_its_point_is_checked_never_reaches_gls(db: PgPool) {
+    let (mut c, _, _) = Ctx::ready(db).await;
+    let (points, path) = c.point_order("bank_transfer").await;
+    let cancel = c.admin(Call::delete(&path));
+    let (made, cancelled) = points.gate.while_asked(c.label(&path), cancel).await;
+    assert_eq!(cancelled.0, StatusCode::NO_CONTENT, "{}", cancelled.1);
+    assert_eq!(code(&made), (409, "label_cancelled"));
+    assert_eq!(c.calls(PREPARE), 0);
+}
+
+#[sqlx::test(migrations = "../../migrations")]
 async fn cash_at_a_hungarian_point_has_a_lower_limit_than_at_home(db: PgPool) {
     let (mut c, _, home) = Ctx::ready(db).await;
     let (_points, path) = c.point_order("cod").await;

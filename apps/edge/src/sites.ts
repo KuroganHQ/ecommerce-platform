@@ -50,6 +50,7 @@ export interface Site {
     homeToken?: string | undefined;
   };
   experiment?: RunningExperiment | null;
+  assistant_access?: boolean | undefined;
 }
 
 /** `commerce::experiments::ExperimentRef`. */
@@ -167,6 +168,7 @@ interface Resolved {
   checkout_artifact: string | null;
   checkout_origins: CheckoutPolicy[];
   experiment?: RunningExperiment | null;
+  assistant_access?: boolean;
 }
 
 /**
@@ -212,6 +214,7 @@ function toSite(r: Resolved): Site {
     checkout_artifact: r.checkout_artifact,
     checkout_origins: r.checkout_origins,
     experiment: r.experiment ?? null,
+    assistant_access: r.assistant_access,
   };
 }
 

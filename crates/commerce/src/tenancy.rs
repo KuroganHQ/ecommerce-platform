@@ -752,6 +752,8 @@ pub struct Resolved {
     pub checkout_origins: Vec<CheckoutOriginPolicy>,
     /// The running A/B experiment (SHOP-96); the edge asks for an arm only while it is set.
     pub experiment: Option<crate::experiments::ExperimentRef>,
+    /// Whether AI assistants may use the shop over MCP.
+    pub assistant_access: bool,
 }
 
 /// Where checkout runs for one exact shop origin (same-origin-checkout.md, Routing).
@@ -1042,6 +1044,8 @@ async fn account_shop_host(db: &PgPool, label: &str) -> Result<Option<String>, E
 async fn resolve_shop(db: &PgPool, host: String) -> Result<Option<Resolved>, Error> {
     let Some(d) = sqlx::query!(
         r#"SELECT d.tenant_id, d.market_id, t.slug, s.token AS "token?",
+                t.settings -> 'assistant_access' IS DISTINCT FROM 'false'::jsonb
+                    AS "assistant_access!",
                 (SELECT m.hostname FROM platform.domains m
                  WHERE m.market_id = d.market_id AND m.is_primary AND m.verified_at IS NOT NULL
                    AND m.certificate_at IS NOT NULL AND m.hostname <> d.hostname
@@ -1115,6 +1119,7 @@ async fn resolve_shop(db: &PgPool, host: String) -> Result<Option<Resolved>, Err
         checkout_artifact,
         checkout_origins,
         experiment,
+        assistant_access: d.assistant_access,
     }))
 }
 

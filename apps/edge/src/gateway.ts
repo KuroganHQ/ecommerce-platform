@@ -1665,6 +1665,46 @@ ${
     );
   }
 
+  async function mcp(site: Site, req: Request, host: string, port: string): Promise<Response> {
+    if (!site.assistant_access || !site.theme_artifact || site.preview)
+      return problem(404, "not_found", "unknown platform route");
+    const origin = req.headers.get("origin");
+    if (origin !== null && !isOrigin(origin, host, port))
+      return problem(403, "cross_origin", "cross-origin request");
+    if (req.method !== "POST") return text(405, "Method not allowed", { allow: "POST" });
+    const body = await readJsonBody(req, MAX_JSON_BODY);
+    if (body instanceof Response) return body;
+    let message: unknown;
+    try {
+      message = JSON.parse(new TextDecoder().decode(body));
+    } catch {
+      return problem(400, "invalid_json", "the body is not JSON");
+    }
+    if (Array.isArray(message)) return problem(400, "batch_not_supported", "send one message");
+    const { serveMcp } = await import("./mcp.ts");
+    return serveMcp(
+      req,
+      message,
+      {
+        origin: site.shopOrigin ?? `${scheme}://${host}${port}`,
+        checkoutLanguage: site.locales.length > 1 ? site.locale : null,
+      },
+      (path, { method = "GET", cart, body } = {}) =>
+        upstream(
+          new Request(`${opts.apiOrigin}/storefront/v1${path}`, {
+            method,
+            headers: apiHeaders(site, {
+              accept: "application/json",
+              ...(cart ? { "x-cart-token": cart } : {}),
+              ...(body === undefined ? {} : { "content-type": "application/json" }),
+            }),
+            ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+          }),
+        ),
+      (err) => log({ level: "warn", msg: "mcp request refused", err: err.message.slice(0, 200) }),
+    );
+  }
+
   async function publicProxy(site: Site, req: Request, url: URL, rest: string): Promise<Response> {
     if (req.method !== "GET") return text(405, "Method not allowed", { allow: "GET" });
     if (!STOREFRONT_OPERATIONS.some((o) => o.path.test(rest)))
@@ -2518,6 +2558,7 @@ ${
       if (split.path === "/_p/watch") return watchSubscribe(localized, req, host, port);
       if (split.path.startsWith("/_p/public/"))
         return publicProxy(localized, req, inner, split.path.slice("/_p/public".length));
+      if (split.path === "/_p/mcp") return mcp(localized, req, host, port);
       if (!split.path.startsWith("/_") && !split.path.startsWith("/media/"))
         return renderTheme(localized, inner, req, port, `/${split.locale}`);
       return text(404, "Not found");
@@ -2552,6 +2593,7 @@ ${
     if (p === "/_p/e") return events(site, req, host, port);
     if (p === "/_p/newsletter") return newsletter(site, req, host, port);
     if (p === "/_p/watch") return watchSubscribe(site, req, host, port);
+    if (p === "/_p/mcp") return mcp(site, req, host, port);
     if (p === "/_p/speculation-rules.json") {
       return new Response(SPECULATION_RULES, {
         headers: {

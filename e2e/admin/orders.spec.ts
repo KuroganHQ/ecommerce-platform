@@ -257,6 +257,20 @@ test("a label InPost or DPD cannot cancel asks before it is cancelled", async ()
     .press("Space");
   await expect(create).toBeEnabled();
   await page.keyboard.press("Escape");
+  const parcel = "NB0000000077F";
+  set("balikovna_point", "label_created", parcel);
+  await page.reload();
+  await asks("Cancel label", `Cancel it in Podání Online (${parcel})`);
+  set("balikovna_point", "cancelled", parcel);
+  await page.reload();
+  await expect(main()).toContainText(`find the parcel ${parcel} in Podání Online`);
+  await main().getByRole("button", { name: "Create label" }).click();
+  await expect(create).toBeDisabled();
+  await dialog
+    .getByRole("checkbox", { name: `The parcel ${parcel} is not in Podání` })
+    .press("Space");
+  await expect(create).toBeEnabled();
+  await page.keyboard.press("Escape");
   set(carrier, status, ref);
 });
 
