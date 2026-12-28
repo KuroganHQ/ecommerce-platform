@@ -120,5 +120,10 @@ test("newsletter contacts stay in step with a list at Ecomail", async ({ browser
 });
 
 async function erase(page: Page, email: string) {
-  await page.getByLabel("Email address", { exact: true }).fill(email);
+  await page.getByLabel("Person's email", { exact: true }).fill(email);
+  await page.getByRole("button", { name: "Erase their data" }).click();
+  const dialog = page.getByRole("dialog", { name: "Erase personal data?" });
+  await dialog.getByRole("textbox").fill(email);
+  await dialog.getByRole("button", { name: "Erase their data" }).click();
+  await expect(page.getByText(/^Erased:/)).toBeVisible();
 }

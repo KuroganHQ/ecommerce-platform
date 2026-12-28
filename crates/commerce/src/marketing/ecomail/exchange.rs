@@ -273,7 +273,8 @@ impl Run<'_> {
                 .await?;
             self.answered = true;
             let mut tx = self.tx_while_connected().await?;
-            let emails = page.contacts.iter().map(|c| c.email.to_lowercase());
+            let lowercase = |c: &Contact| c.email.as_ref().map(|email| email.to_lowercase());
+            let emails = page.contacts.iter().filter_map(lowercase);
             let locals: Vec<Local> = sqlx::query_as(concat!(
                 "SELECT * FROM (",
                 wishes!(),
@@ -284,7 +285,7 @@ impl Run<'_> {
             .await?;
             for local in locals {
                 let mut rows = page.contacts.iter();
-                let there = rows.find(|c| c.email.to_lowercase() == local.email);
+                let there = rows.find(|c| lowercase(c).as_ref() == Some(&local.email));
                 if let Some(there) = there
                     && let Some(news) = local.news(there)
                 {

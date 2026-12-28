@@ -304,7 +304,9 @@ function Exchange(props: { state: State }) {
         <Show when={props.state.refused_total}>
           <Alert
             tone="warning"
-            title={t("ecomail.refused", { count: formatNumber(props.state.refused_total, locale()) })}
+            title={t("ecomail.refused", {
+              count: formatNumber(props.state.refused_total, locale()),
+            })}
           >
             <p>{t("ecomail.refusedAdvice")}</p>
             <ul class="mt-2 list-disc pl-5">

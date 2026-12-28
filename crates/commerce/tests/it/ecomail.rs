@@ -212,7 +212,8 @@ async fn page(
         let found = found.filter(|((l, _), c)| *l == list && wanted.contains(&c.status));
         let rows: Vec<_> = found.map(|((_, email), c)| row(list, email, c)).collect();
         let last = rows.len().div_ceil(2).max(1);
-        let shown: Vec<_> = rows.into_iter().skip((page - 1) * 2).take(2).collect();
+        let mut shown: Vec<_> = rows.into_iter().skip((page - 1) * 2).take(2).collect();
+        shown.push(json!({"email": null, "status": wanted[0], "unsubscribed_at": "yesterday"}));
         let next = (page < last).then_some("https://next.example/");
         let body = json!({"current_page": page, "data": shown, "last_page": last,
                           "next_page_url": next});

@@ -7,7 +7,7 @@ use platform::Error;
 use platform::crypto::SecretBox;
 use reqwest::header::{HeaderValue, RETRY_AFTER};
 use reqwest::{Method, StatusCode, Url};
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::{Value, json};
 use utoipa::ToSchema;
 
@@ -48,10 +48,16 @@ pub struct EcomailList {
 
 #[derive(Debug, Clone, Deserialize)]
 pub(super) struct Contact {
-    #[serde(default)]
-    pub email: String,
+    /// A contact at Ecomail can have a phone number only.
+    pub email: Option<String>,
     pub status: i16,
+    #[serde(default, deserialize_with = "time")]
     pub unsubscribed_at: Option<DateTime<Utc>>,
+}
+
+fn time<'de, D: Deserializer<'de>>(value: D) -> Result<Option<DateTime<Utc>>, D::Error> {
+    let value = Value::deserialize(value)?;
+    Ok(value.as_str().and_then(|at| at.parse().ok()))
 }
 
 pub(super) struct Page {
@@ -204,9 +210,7 @@ impl Ecomail {
             .await?;
         match status {
             StatusCode::NOT_FOUND => Ok(None),
-            _ if status.is_success() => {
-                Ok(serde_json::from_value(answer["unsubscribed_at"].clone()).unwrap_or(None))
-            }
+            _ if status.is_success() => Ok(time(&answer["unsubscribed_at"]).unwrap_or(None)),
             _ => Err(No::ContactRefused),
         }
     }
