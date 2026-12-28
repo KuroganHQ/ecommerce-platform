@@ -11,6 +11,7 @@ pub mod admin_billing;
 pub mod admin_brand;
 pub mod admin_catalog;
 pub mod admin_content;
+pub mod admin_customer_sign_in;
 pub mod admin_domains;
 pub mod admin_email;
 pub mod admin_experiments;
@@ -45,7 +46,9 @@ pub mod auth;
 pub mod auth_service;
 pub mod cli;
 pub use platform::edge;
+pub mod google;
 pub mod internal;
+pub mod jwks;
 pub mod rate_limit;
 pub mod seed;
 pub mod signup;
@@ -132,6 +135,8 @@ pub struct AppState {
     pub self_signup: Option<Arc<rate_limit::StorefrontLimiter>>,
     pub billing: Option<commerce::billing::Billing>,
     pub domains: platform::config::DomainConfig,
+    /// Customers signing in with Google; `None` = nobody is offered it.
+    pub google: Option<Arc<google::GoogleSignIn>>,
 }
 
 #[derive(Clone)]
@@ -264,6 +269,8 @@ fn documented_routes() -> (Router<AppState>, OpenApiSpec) {
         .merge(admin_home::routes())
         .merge(admin_brand::routes())
         .merge(admin_assistant::routes())
+        .merge(admin_customer_sign_in::routes())
+        .merge(google::routes())
         .merge(admin_flows::routes())
         .merge(admin_billing::routes())
         .merge(signup::routes())

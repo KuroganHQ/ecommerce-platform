@@ -2169,6 +2169,7 @@ export const cs: Dictionary = {
     collections: "Kolekce",
     recommendations: "Doporučení",
     shoppingAssistants: "Nákupní asistenti",
+    customerSignIn: "Přihlášení zákazníků",
     exceptions: "Platební výjimky",
     bank: "Bankovní transakce",
     priceLists: "Ceníky",
@@ -3997,6 +3998,9 @@ export const cs: Dictionary = {
       assistant_access: {
         updated: "Změněn přístup nákupních asistentů",
       },
+      google_sign_in: {
+        updated: "Změněno přihlašování zákazníků přes Google",
+      },
       recommendations: {
         settings_updated: "Upraveno doporučování produktů",
       },
@@ -4886,6 +4890,15 @@ export const cs: Dictionary = {
     },
     notOnHome: "teď není na úvodní stránce",
     leftOut: "{{count}} vynecháno: {{reason}}",
+  },
+  customerSignIn: {
+    description:
+      "Odkaz z e-mailu a heslo fungují vždy. Tady rozhodnete, jestli zákazníkům nabídnete i účet Google.",
+    google: "Nabídnout přihlášení přes Google",
+    googleHint:
+      "Napoprvé zákazník ještě potvrdí svou adresu e-mailem. Když volbu vypnete, propojení účtů zůstanou uložená a zákazníci se přihlásí odkazem z e-mailu.",
+    adminOnly: "Změnit to může jen vlastník nebo správce.",
+    notSetUp: "Přihlášení přes Google zatím není na platformě nastavené, zákazníkům se nenabízí.",
   },
   shoppingAssistants: {
     description:

@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO customer_auth_attempts (tenant_id, kind, email, ip_hash)\n         VALUES ($1, 'google_start', '', $2)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Bytea"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "108a6a5812926b66977a28e7c2a58537b51e9d34ec15f44a41f869af1032e71d"
+}

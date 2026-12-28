@@ -201,6 +201,12 @@ export const sections: readonly NavSection[] = [
         label: "nav.checkoutOrigins",
         min: "admin",
       },
+      {
+        href: "/settings/customer-sign-in",
+        chatPage: "customer_sign_in",
+        label: "nav.customerSignIn",
+        min: "staff",
+      },
       { href: "/content/legal", chatPage: "legal", label: "content.legal", min: "staff" },
       { href: "/billing", chatPage: "billing", label: "billing.title", min: "owner" },
     ],

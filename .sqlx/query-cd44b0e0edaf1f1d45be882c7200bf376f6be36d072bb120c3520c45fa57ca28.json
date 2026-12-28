@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE platform.tenants\n         SET settings = settings || jsonb_build_object('google_sign_in', $2::boolean)\n         WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Bool"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "cd44b0e0edaf1f1d45be882c7200bf376f6be36d072bb120c3520c45fa57ca28"
+}

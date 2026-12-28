@@ -3390,6 +3390,315 @@
         }
       }
     },
+    "/storefront/v1/customer/google": {
+      "get": {
+        "tags": [
+          "storefront"
+        ],
+        "summary": "Whether the sign-in page offers Google.",
+        "operationId": "google_sign_in",
+        "parameters": [
+          {
+            "name": "X-Storefront-Token",
+            "in": "header",
+            "description": "The tenant's public storefront token.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Market",
+            "in": "header",
+            "description": "Market id resolved from the shop host by the edge.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "X-Locale",
+            "in": "header",
+            "description": "Locale hint (one of the market's locales).",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GoogleSignInOffer"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "storefront"
+        ],
+        "summary": "Removes the customer's Google account and signs out their other devices. The e-mail link\nkeeps working.",
+        "operationId": "remove_google",
+        "parameters": [
+          {
+            "name": "X-Storefront-Token",
+            "in": "header",
+            "description": "The tenant's public storefront token.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Market",
+            "in": "header",
+            "description": "Market id resolved from the shop host by the edge.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "X-Locale",
+            "in": "header",
+            "description": "Locale hint (one of the market's locales).",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "X-Customer-Session",
+            "in": "header",
+            "description": "Session token from the checkout origin's `__Host-sid` cookie (set by the edge).",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {},
+          "401": {
+            "description": "not_signed_in",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/storefront/v1/customer/google/finish": {
+      "post": {
+        "tags": [
+          "storefront"
+        ],
+        "operationId": "finish_google",
+        "parameters": [
+          {
+            "name": "X-Storefront-Token",
+            "in": "header",
+            "description": "The tenant's public storefront token.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Market",
+            "in": "header",
+            "description": "Market id resolved from the shop host by the edge.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "X-Locale",
+            "in": "header",
+            "description": "Locale hint (one of the market's locales).",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "X-Client-Ip",
+            "in": "header",
+            "description": "The client's IP (rate limits; stored only as a salted hash).",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GoogleReturn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "headers": {
+              "X-Session-Token": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "New session when signed in (for the edge only)"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GoogleResult"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/storefront/v1/customer/google/start": {
+      "post": {
+        "tags": [
+          "storefront"
+        ],
+        "operationId": "start_google",
+        "parameters": [
+          {
+            "name": "X-Storefront-Token",
+            "in": "header",
+            "description": "The tenant's public storefront token.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Market",
+            "in": "header",
+            "description": "Market id resolved from the shop host by the edge.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "X-Locale",
+            "in": "header",
+            "description": "Locale hint (one of the market's locales).",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "X-Client-Ip",
+            "in": "header",
+            "description": "The client's IP (rate limits; stored only as a salted hash).",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GoogleStart"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "headers": {
+              "X-Google-Browser": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Binds the attempt to this browser (for the edge only)"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GoogleAddress"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not offered here",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "too_many_attempts",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Google does not answer",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/storefront/v1/customer/login": {
       "post": {
         "tags": [
@@ -10545,7 +10854,8 @@
           "locale",
           "email_verified",
           "has_password",
-          "recently_verified"
+          "recently_verified",
+          "google_connected"
         ],
         "properties": {
           "email": {
@@ -10553,6 +10863,10 @@
           },
           "email_verified": {
             "type": "boolean"
+          },
+          "google_connected": {
+            "type": "boolean",
+            "description": "The customer signs in with Google too, and can remove that."
           },
           "has_password": {
             "type": "boolean"
@@ -10943,6 +11257,72 @@
           "delivered",
           "returned"
         ]
+      },
+      "GoogleAddress": {
+        "type": "object",
+        "required": [
+          "url"
+        ],
+        "properties": {
+          "url": {
+            "type": "string",
+            "description": "Where the browser goes: Google's own page."
+          }
+        }
+      },
+      "GoogleResult": {
+        "type": "object",
+        "required": [
+          "outcome",
+          "redirect"
+        ],
+        "properties": {
+          "outcome": {
+            "$ref": "#/components/schemas/Outcome"
+          },
+          "redirect": {
+            "type": "string",
+            "description": "Relative path on the account origin the customer was going to."
+          }
+        }
+      },
+      "GoogleReturn": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The one-use code from the platform's return address; absent when Google refused."
+          }
+        },
+        "additionalProperties": false
+      },
+      "GoogleSignInOffer": {
+        "type": "object",
+        "required": [
+          "available"
+        ],
+        "properties": {
+          "available": {
+            "type": "boolean",
+            "description": "The platform has Google set up and the merchant has not switched it off."
+          }
+        }
+      },
+      "GoogleStart": {
+        "type": "object",
+        "properties": {
+          "redirect": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Relative path on the account origin to land on after sign-in (default `/account`)."
+          }
+        },
+        "additionalProperties": false
       },
       "GpsrPartyView": {
         "type": "object",
@@ -12686,10 +13066,11 @@
       },
       "Outcome": {
         "type": "string",
-        "description": "Outcome of a payment attempt reported by a provider.",
         "enum": [
-          "succeeded",
-          "failed"
+          "signed_in",
+          "confirm",
+          "failed",
+          "too_many"
         ]
       },
       "PacketaWidget": {

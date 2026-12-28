@@ -878,6 +878,14 @@ pub(super) const DEEDS: &[(&str, Words)] = &[
         ),
     ),
     (
+        "google_sign_in.updated",
+        words(
+            "Změněno přihlašování zákazníků přes Google",
+            "Zmenené prihlasovanie zákazníkov cez Google",
+            "Changed customers' sign-in with Google",
+        ),
+    ),
+    (
         "email_branding.update",
         words(
             "Změněno logo obchodu",

@@ -124,6 +124,13 @@ pub async fn access(tx: &mut TenantTx, actor: &str, raw_email: &str) -> Result<V
     )
     .fetch_one(&mut **tx)
     .await?;
+    let sign_in_connections = sqlx::query_scalar!(
+        r#"SELECT coalesce(jsonb_agg(to_jsonb(i) ORDER BY i.created_at), '[]') AS "v!"
+           FROM customer_identities i WHERE i.customer_id = $1"#,
+        s.customer_id
+    )
+    .fetch_one(&mut **tx)
+    .await?;
     let orders = sqlx::query_scalar!(
         r#"SELECT coalesce(jsonb_agg(to_jsonb(o) || jsonb_build_object(
                    'lines', (SELECT coalesce(jsonb_agg(to_jsonb(l) ORDER BY l.position), '[]')
@@ -338,6 +345,7 @@ pub async fn access(tx: &mut TenantTx, actor: &str, raw_email: &str) -> Result<V
         "generated_at": chrono::Utc::now(),
         "customer": customer,
         "addresses": addresses,
+        "sign_in_connections": sign_in_connections,
         "orders": orders,
         "archived_orders": archived,
         "invoices": invoices,
@@ -368,10 +376,10 @@ pub async fn access(tx: &mut TenantTx, actor: &str, raw_email: &str) -> Result<V
 /// Also refused while a CSV import is being checked or applied or a data export is being
 /// prepared (either could bring the data back).
 ///
-/// Deleted: the customer account (addresses, sessions, affinity cascade), the newsletter
-/// subscriber (its campaign sends cascade), analytics and ad-forwarding rows, what was sent to
-/// Heureka with the buyer's choice, suppressions,
-/// sign-in links and rate-limit rows, delivered webhook payloads naming the subject, and (by
+/// Deleted: the customer account (addresses, sessions, sign-in connections, affinity cascade), the
+/// newsletter subscriber (its campaign sends cascade), analytics and ad-forwarding rows, what was
+/// sent to Heureka with the buyer's choice, suppressions, sign-in links, attempts with Google and
+/// rate-limit rows, delivered webhook payloads naming the subject, and (by
 /// a queued job, retried until done) label PDFs, packing-slip/label sheets, previous data
 /// exports and the files of imports not yet applied. Anonymized: orders and their addresses,
 /// notes and address-change events, archived orders, carts, withdrawals, the mail log, import
@@ -665,9 +673,24 @@ pub async fn erase(
     )
     .execute(&mut **tx)
     .await?;
-    sqlx::query!("DELETE FROM customer_magic_links WHERE email = $1", s.email)
-        .execute(&mut **tx)
-        .await?;
+    sqlx::query!(
+        "DELETE FROM customer_magic_links
+         WHERE email = $1 OR (google_issuer, google_subject) IN
+             (SELECT issuer, subject FROM customer_identities WHERE customer_id = $2)",
+        s.email,
+        s.customer_id
+    )
+    .execute(&mut **tx)
+    .await?;
+    sqlx::query!(
+        "DELETE FROM customer_google_attempts
+         WHERE email = $1 OR (issuer, subject) IN
+             (SELECT issuer, subject FROM customer_identities WHERE customer_id = $2)",
+        s.email,
+        s.customer_id
+    )
+    .execute(&mut **tx)
+    .await?;
     // Delivered webhook payloads may carry the address or the orders.
     sqlx::query!(
         "DELETE FROM webhook_deliveries d
@@ -703,7 +726,6 @@ pub async fn erase(
         sqlx::query!("DELETE FROM events WHERE customer_id = $1", cid)
             .execute(&mut **tx)
             .await?;
-        // Addresses, sessions and affinity cascade; orders and carts were detached above.
         sqlx::query!("DELETE FROM customers WHERE id = $1", cid)
             .execute(&mut **tx)
             .await?;

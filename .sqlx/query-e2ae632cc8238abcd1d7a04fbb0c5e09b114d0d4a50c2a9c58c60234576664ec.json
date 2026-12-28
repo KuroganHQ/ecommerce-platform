@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT account_origin FROM customer_google_attempts WHERE state_hash = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "account_origin",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "customer_google_attempts",
+            "name": "account_origin"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Bytea"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "e2ae632cc8238abcd1d7a04fbb0c5e09b114d0d4a50c2a9c58c60234576664ec"
+}

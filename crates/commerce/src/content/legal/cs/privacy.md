@@ -7,7 +7,7 @@ Správcem osobních údajů je {{company_name}}, IČO {{company_id}}, se sídlem
 
 - **Vyřízení objednávky** (plnění smlouvy, čl. 6 odst. 1 písm. b) GDPR): jméno, adresa, e-mail, telefon, obsah objednávky a platby.
 - **Účetnictví a daně** (právní povinnost, čl. 6 odst. 1 písm. c) GDPR): faktury a související údaje po dobu stanovenou zákonem (zpravidla 10 let).
-- **Zákaznický účet** (plnění smlouvy): přihlašovací údaje a adresy, dokud účet nezrušíte.
+- **Zákaznický účet** (plnění smlouvy): přihlašovací údaje a adresy, dokud účet nezrušíte. Přihlásíte-li se přes Google, předá nám váš e-mail a identifikátor vašeho účtu Google; propojení můžete v účtu kdykoli odebrat.
 - **Obchodní sdělení a měření návštěvnosti** (souhlas, čl. 6 odst. 1 písm. a) GDPR): jen pokud jste udělili souhlas; souhlas můžete kdykoli odvolat.
 - **Ochrana našich práv** (oprávněný zájem, čl. 6 odst. 1 písm. f) GDPR): po dobu promlčecích lhůt.
 

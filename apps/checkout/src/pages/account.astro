@@ -1,6 +1,6 @@
 ---
 import { t } from "@platform/storefront-sdk/format";
-import SignIn from "../islands/SignIn";
+import SignIn, { googleNote } from "../islands/SignIn";
 import SignOut from "../islands/SignOut";
 import Checkout from "../layouts/Checkout.astro";
 import { accountLinks, checkoutApi, messages } from "../lib/api";
@@ -10,7 +10,9 @@ import { statusText } from "../lib/delivery";
 const api = checkoutApi(Astro.request);
 const [shop, me] = await Promise.all([api.shop(), api.me()]);
 const orders = me ? await api.orders() : [];
+const google = me ? false : await api.google();
 const m = shop?.messages ?? {};
+const note = googleNote(Astro.url.searchParams.get("google"));
 const next = Astro.url.searchParams.get("next") ?? undefined;
 const links = [
   {
@@ -91,7 +93,13 @@ const links = [
         <h1 class="font-display text-2xl font-bold">{t(m, "account.sign_in")}</h1>
         <p class="text-sm text-muted-foreground">{t(m, "account.sign_in_intro")}</p>
         <div class="rounded-lg border border-border bg-card p-4">
-          <SignIn client:load m={messages(m, "account.")} redirect={next} />
+          <SignIn
+            client:load
+            m={messages(m, "account.")}
+            redirect={next}
+            google={google}
+            note={note}
+          />
         </div>
       </div>
     )
