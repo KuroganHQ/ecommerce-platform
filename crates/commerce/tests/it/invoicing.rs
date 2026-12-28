@@ -90,6 +90,7 @@ fn cz_order() -> OrderSource {
         currency: Currency::Czk,
         vat_payer: true,
         vat_treatment: VatTreatment::Standard,
+        vat_country: None,
         lines: vec![
             SourceLine {
                 id: id(1),

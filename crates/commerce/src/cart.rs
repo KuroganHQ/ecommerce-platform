@@ -528,7 +528,7 @@ pub(crate) struct Priced {
     pub coupon: Option<(Uuid, Result<(), &'static str>)>,
     /// Total weight of the available lines in grams (unknown weights count as 0).
     pub weight_g: i64,
-    pub vat_payer: bool,
+    pub vat_country: Option<String>,
 }
 
 /// A cart line as it becomes an order line.
@@ -543,17 +543,17 @@ pub(crate) struct LineMeta {
     pub available: bool,
 }
 
-/// The liable country's VAT for each product (A3), `ZERO` for a non-VAT-payer, plus the
-/// liable country's standard rate for ancillary fees.
+/// The liable country (A3; `None` for a non-VAT-payer) and its VAT for each product, plus its
+/// standard rate for ancillary fees.
 async fn rates(
     tx: &mut TenantTx,
     product_ids: &[Uuid],
     ship_to: &str,
     today: NaiveDate,
-) -> Result<(bool, HashMap<Uuid, TaxRate>, TaxRate), Error> {
+) -> Result<(Option<String>, HashMap<Uuid, TaxRate>, TaxRate), Error> {
     let profile = tax::require(tx).await?;
     let Some(country) = tax::liable_country(&profile, ship_to)?.map(str::to_owned) else {
-        return Ok((false, HashMap::new(), TaxRate::ZERO));
+        return Ok((None, HashMap::new(), TaxRate::ZERO));
     };
     let parse = |c: tax_categories::TaxCategory| {
         c.rate
@@ -571,7 +571,8 @@ async fn rates(
     let standard = tax_categories::rate(tx, &country, "standard", today)
         .await?
         .ok_or_else(|| invalid("no_tax_rate", format!("no VAT rate is known for {country}")))?;
-    Ok((true, out, parse(standard)?))
+    let standard = parse(standard)?;
+    Ok((Some(country), out, standard))
 }
 
 async fn price(tx: &mut TenantTx, ctx: &Context, cart_id: Uuid) -> Result<Priced, Error> {
@@ -652,8 +653,8 @@ async fn price(tx: &mut TenantTx, ctx: &Context, cart_id: Uuid) -> Result<Priced
         .clone()
         .or_else(|| ctx.market.country_codes.first().cloned())
         .unwrap_or_default();
-    let (vat_payer, product_rates, fallback_rate) = if product_ids.is_empty() {
-        (false, HashMap::new(), TaxRate::ZERO)
+    let (vat_country, product_rates, fallback_rate) = if product_ids.is_empty() {
+        (None, HashMap::new(), TaxRate::ZERO)
     } else {
         rates(tx, &product_ids, &ship_to, prague::date(ctx.now)).await?
     };
@@ -750,7 +751,7 @@ async fn price(tx: &mut TenantTx, ctx: &Context, cart_id: Uuid) -> Result<Priced
 
     let input = CartInput {
         currency: ctx.market.currency,
-        vat_payer,
+        vat_payer: vat_country.is_some(),
         lines: lines
             .iter()
             .filter_map(|l| {
@@ -857,7 +858,7 @@ async fn price(tx: &mut TenantTx, ctx: &Context, cart_id: Uuid) -> Result<Priced
         lines: meta,
         coupon: coupon_state,
         input,
-        vat_payer,
+        vat_country,
     })
 }
 

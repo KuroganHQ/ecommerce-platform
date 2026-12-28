@@ -57,6 +57,7 @@ const LIST_PAGES: Record<string, string> = {
   flow: "/marketing/flows",
   heureka_account: "/settings/heureka",
   insight_signal: "/insights",
+  invoice: "/orders",
   legal_entity: "/content/legal",
   look: "/themes",
   low_stock_limit: "/settings/staff-emails",
@@ -230,6 +231,8 @@ function detail(e: Entry): string | undefined {
       return typeof diff.rows === "number" ? plural("customers.count", diff.rows) : undefined;
     case "order.exported":
       return typeof diff.rows === "number" ? plural("orders.count", diff.rows) : undefined;
+    case "invoice.exported":
+      return typeof diff.rows === "number" ? plural("pohoda.documents", diff.rows) : undefined;
     case "product.exported":
       return typeof diff.rows === "number" ? plural("products.count", diff.rows) : undefined;
     case "inventory.exported":

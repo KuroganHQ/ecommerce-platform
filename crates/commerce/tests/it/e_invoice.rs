@@ -59,6 +59,7 @@ fn order() -> OrderSource {
         currency: Currency::Eur,
         vat_payer: true,
         vat_treatment: VatTreatment::Standard,
+        vat_country: None,
         lines: vec![
             line(1, "Tričko \"Basic\" <M> & ponožky", "23", 3, 1_290, 3_333),
             line(2, "Minerálna voda", "19", 7, 89, 623),

@@ -3210,6 +3210,8 @@ export interface components {
         };
         /** @description How a sale is taxed and why. An order keeps the decision it was placed with. */
         VatDecision: {
+            /** @description The country whose VAT the prices carry. Missing without VAT, and on older orders. */
+            country?: string | null;
             reason: components["schemas"]["VatReason"];
             treatment: components["schemas"]["VatTreatment"];
             vies?: components["schemas"]["ViesAnswer"] | null;
