@@ -1386,6 +1386,20 @@ export const sk: Dictionary = {
       refund_return: "Zákazník odstúpil od zmluvy a tovar poslal späť.",
     },
   },
+  pohoda: {
+    title: "Doklady pre POHODU",
+    intro:
+      "Faktúry a dobropisy vystavené v danom období v jednom súbore, ktorý účtovník načíta do programu POHODA.",
+    from: "Vystavené od",
+    to: "Vystavené do",
+    again: "Doklad, ktorý už POHODA má, druhýkrát neprevezme. Obdobia sa preto môžu prekrývať.",
+    settings:
+      "Pred prvým načítaním treba v POHODE v Globálnom nastavení v časti Dane nastaviť toleranciu výpočtu DPH aspoň na 0,02 € (v českej POHODE na 1 Kč). Pre predaje s DPH inej krajiny EÚ sa tam zapínajú historické sadzby a režim OSS.",
+    currency:
+      "Pri doklade v cudzej mene si POHODA počíta DPH v domácej mene sama. Od PDF sa môže líšiť o niekoľko centov.",
+    download: "Stiahnuť súbor",
+    documents: { one: "{{count}} doklad", few: "{{count}} doklady", other: "{{count}} dokladov" },
+  },
   orders: {
     title: "Objednávky",
     search: "Číslo objednávky, e-mail alebo meno",
@@ -2592,6 +2606,12 @@ export const sk: Dictionary = {
       "To je viac ako 50 000 objednávok. Vyfiltrujte ich, napríklad podľa dátumu objednávky, a exportujte ich po častiach.",
     too_many_subscribers:
       "To je viac ako 100 000 odberateľov. Vyfiltrujte zoznam a exportujte ho po častiach.",
+    invalid_period: "Obdobie sa končí skôr, ako sa začína.",
+    no_invoices_in_period: "V tomto období nebol vystavený žiadny doklad.",
+    too_many_invoices: "To je viac ako 5 000 dokladov. Zvoľte kratšie obdobie.",
+    pohoda_several_companies:
+      "V tomto období vystavovali doklady rôzne firmy. Zvoľte obdobie, v ktorom mal obchod len jedno IČO.",
+    pohoda_other_country: "POHODA je len pre české a slovenské firmy.",
     too_many_rows: "To je viac ako 50 000 riadkov. Vyfiltrujte zoznam a exportujte ho po častiach.",
     export_busy: "Export sa už pripravuje.",
     erasure_blocked: "Niektoré objednávky ešte nie sú vybavené.",
@@ -4081,6 +4101,7 @@ export const sk: Dictionary = {
         restored: "Vrátené staršie farby, písma a zaoblenie",
       },
       payment_exception: { exported: "Stiahnutá tabuľka platobných výnimiek" },
+      invoice: { exported: "Stiahnuté doklady pre POHODU" },
       archived_order: { exported: "Stiahnutá tabuľka archivovaných objednávok" },
       email: { exported: "Stiahnutá tabuľka e-mailov" },
       activity: { exported: "Stiahnutá história zmien" },
@@ -6211,6 +6232,8 @@ export const sk: Dictionary = {
       payment_in_progress: "Zákazník práve platí. Skúste to o pár minút.",
       shipping_unavailable: "Spôsob dopravy tejto objednávky nové položky neunesie.",
       currency_changed: "Obchod teraz predáva v inej mene, do objednávky sa preto nedá nič pridať.",
+      vat_country_changed:
+        "Obchod teraz účtuje DPH inej krajiny, než má táto objednávka. Pridaný tovar predajte v novej objednávke.",
       charge_not_supported:
         "Objednávka je zaokrúhlená kvôli hotovosti, jej položky sa preto nedajú zmeniť.",
       too_many_lines: "Pridali ste príliš veľa rôznych položiek.",

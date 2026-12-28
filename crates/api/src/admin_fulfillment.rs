@@ -18,6 +18,7 @@ use commerce::checkout::CheckoutAddress;
 use commerce::documents::{self, DocumentInput, GeneratedDocument};
 use commerce::fulfillment::{self, LabelInput, ShipmentView};
 use commerce::invoicing;
+use commerce::invoicing::pohoda::{self, PohodaExport};
 use commerce::order_edits::{self, Answer, ItemChanges, OrderEditInput, OrderEditPreview};
 use commerce::refunds::{self, CancelInput, CancelOutcome, RefundInput, RefundOutcome, RefundPlan};
 use commerce::tenancy::Role;
@@ -57,6 +58,7 @@ pub fn routes() -> OpenApiRouter<AppState> {
         .routes(routes!(refund_exception))
         .routes(routes!(invoice_url))
         .routes(routes!(e_invoice))
+        .routes(routes!(export_for_pohoda))
         .routes(routes!(create_document))
         .routes(routes!(get_document))
         .routes(routes!(list_withdrawals))
@@ -418,7 +420,7 @@ async fn update_address(
     request_body = ItemChanges,
     responses(
         (status = 200, body = OrderEditPreview),
-        (status = 409, description = "change_waiting | cash_collected | order_refunded | payment_on_its_way | already_refunded | invoice_pending | refund_pending | refund_part_failed | order_shipped | order_cancelled | payment_exception | payment_window_closed | label_exists | last_item | order_changed | out_of_stock | insufficient_stock | shipping_unavailable | currency_changed | charge_not_supported", body = platform::Problem, content_type = "application/problem+json"),
+        (status = 409, description = "change_waiting | cash_collected | order_refunded | payment_on_its_way | already_refunded | invoice_pending | refund_pending | refund_part_failed | order_shipped | order_cancelled | payment_exception | payment_window_closed | label_exists | last_item | order_changed | out_of_stock | insufficient_stock | shipping_unavailable | currency_changed | vat_country_changed | charge_not_supported", body = platform::Problem, content_type = "application/problem+json"),
         (status = 422, description = "unknown_variant | invalid_quantity | too_many_lines | nothing_to_change", body = platform::Problem, content_type = "application/problem+json"),
     )
 )]
@@ -737,8 +739,12 @@ async fn e_invoice(
         invoicing::e_invoice(tx, id).await
     })
     .await?;
-    let file = format!("attachment; filename=\"{number}.xml\"");
-    Ok((
+    Ok(xml_file(&format!("{number}.xml"), xml))
+}
+
+fn xml_file(name: &str, xml: Vec<u8>) -> Response {
+    let file = format!("attachment; filename=\"{name}\"");
+    (
         [
             (header::CONTENT_TYPE, "application/xml"),
             (header::CONTENT_DISPOSITION, file.as_str()),
@@ -746,7 +752,36 @@ async fn e_invoice(
         ],
         xml,
     )
-        .into_response())
+        .into_response()
+}
+
+/// The invoices and credit notes issued in a period as one POHODA XML file, for the Czech or the
+/// Slovak edition by the seller's country. `Content-Disposition` names the file.
+/// Owner or admin, signed in within the last 15 minutes (A9); audited.
+#[utoipa::path(
+    post,
+    path = "/admin/v1/invoices/pohoda",
+    tag = "fulfillment",
+    security(("staff_jwt" = [])),
+    params(TenantHeader),
+    request_body = PohodaExport,
+    responses(
+        (status = 200, content_type = "application/xml", body = String),
+        (status = 401, description = "reauth_required", body = platform::Problem, content_type = "application/problem+json"),
+        (status = 403, body = platform::Problem, content_type = "application/problem+json"),
+        (status = 422, description = "invalid_period | no_invoices_in_period | too_many_invoices | pohoda_several_companies | pohoda_other_country", body = platform::Problem, content_type = "application/problem+json"),
+    )
+)]
+async fn export_for_pohoda(
+    staff: TenantStaff,
+    State(s): State<AppState>,
+    body: Bytes,
+) -> Result<Response, Error> {
+    staff.require(Role::Admin)?;
+    staff.require_fresh_auth()?;
+    let period: PohodaExport = parse_json(&body)?;
+    let xml = pohoda::export(&s.db, staff.tenant_id, &staff.user.user_id, &period).await?;
+    Ok(xml_file(&period.file_name(), xml))
 }
 
 // ---------------------------------------------------------------------------------------

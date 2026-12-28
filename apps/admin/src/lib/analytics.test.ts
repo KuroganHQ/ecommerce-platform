@@ -4,6 +4,7 @@ import {
   dailySeries,
   formatChange,
   groupEvents,
+  lastMonth,
   longerRange,
   mainCurrency,
   niceMax,
@@ -30,6 +31,13 @@ describe("date ranges", () => {
     expect(lastDay("2026-10-25T00:30:00+02:00")).toBe("2026-10-25");
     expect(lastDay("2026-10-25T23:30:00+01:00")).toBe("2026-10-25");
     expect(lastDay("2026-10-26T00:30:00+01:00")).toBe("2026-10-26");
+  });
+
+  it("last month is the whole calendar month before today in the shop", () => {
+    const month = (at: string) => lastMonth(new Date(at));
+    expect(month("2027-01-15T12:00:00Z")).toEqual({ from: "2026-12-01", to: "2026-12-31" });
+    expect(month("2028-03-31T12:00:00Z")).toEqual({ from: "2028-02-01", to: "2028-02-29" });
+    expect(month("2026-10-31T23:30:00Z")).toEqual({ from: "2026-10-01", to: "2026-10-31" });
   });
 
   it("names the day of a moment as the clock on the wall does", () => {

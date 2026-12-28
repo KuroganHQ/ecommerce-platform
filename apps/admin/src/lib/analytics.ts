@@ -30,6 +30,11 @@ export const shopDay = (at: string | Date) => shopClock.format(new Date(at));
 export const presetRange = (days: number, now = new Date()): DayRange =>
   daysUntil(shopDay(now), days);
 
+export function lastMonth(now = new Date()): DayRange {
+  const [year = 0, month = 1] = shopDay(now).split("-").map(Number);
+  return { from: isoDay(Date.UTC(year, month - 2, 1)), to: isoDay(Date.UTC(year, month - 1, 0)) };
+}
+
 export function validRange(from: string, to: string): boolean {
   const f = dayMs(from);
   const t = dayMs(to);

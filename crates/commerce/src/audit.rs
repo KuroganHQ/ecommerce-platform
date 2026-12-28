@@ -94,6 +94,7 @@ pub const ACTIONS: &[(AuditArea, &[&str])] = &[
             "bank_transaction.exported",
             "payment_exception.exported",
             "archived_order.exported",
+            "invoice.exported",
         ],
     ),
     (
