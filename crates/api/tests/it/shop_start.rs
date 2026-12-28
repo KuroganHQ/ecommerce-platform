@@ -90,7 +90,6 @@ async fn approve(c: &Ctx, start: &Value, part: Value) -> (StatusCode, Value) {
     as_user(c, "boss", Call::post(&uri, part)).await
 }
 
-/// Approves `part` while `saving` still holds what an editor has just saved.
 async fn approve_during(
     c: &Ctx,
     start: &Value,

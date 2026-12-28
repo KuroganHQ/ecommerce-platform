@@ -66,7 +66,6 @@ fn sentences(text: &str) -> Vec<&str> {
     trimmed.filter(|s| !s.is_empty()).collect()
 }
 
-/// `text` without the sentences that have a number missing in `own`.
 pub(super) fn with_own_numbers(own: &str, text: &str, removed: &mut bool) -> String {
     let own = numbers(own);
     let all = sentences(text);
