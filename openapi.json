@@ -38293,7 +38293,7 @@
           "shopify": {
             "oneOf": [
               {
-                "$ref": "#/components/schemas/ShopifyFile",
+                "$ref": "#/components/schemas/PriceMarket",
                 "description": "Products: set when the file is Shopify's product export."
               },
               {
@@ -38304,6 +38304,17 @@
           "truncated": {
             "type": "boolean",
             "description": "More errors than listed (200)."
+          },
+          "woocommerce": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PriceMarket",
+                "description": "Products: set when the file is WooCommerce's product export."
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         }
       },
@@ -45474,7 +45485,7 @@
           "market_id": {
             "type": "string",
             "format": "uuid",
-            "description": "Customers without a `locale` get this market's default locale; subscribers join it."
+            "description": "Customers without a `locale` get this market's default locale; subscribers join it; the\nprices of a WooCommerce product file belong to it."
           },
           "upload_size": {
             "type": "integer",
@@ -48733,6 +48744,23 @@
           },
           "sku": {
             "type": "string"
+          }
+        }
+      },
+      "PriceMarket": {
+        "type": "object",
+        "description": "Where the prices of another platform's file go: it names no currency.",
+        "required": [
+          "price_market",
+          "currency"
+        ],
+        "properties": {
+          "currency": {
+            "type": "string"
+          },
+          "price_market": {
+            "type": "string",
+            "description": "The name of the market."
           }
         }
       },
@@ -52637,7 +52665,7 @@
             "oneOf": [
               {
                 "$ref": "#/components/schemas/DeliveryDays",
-                "description": "`null` promises no delivery date in checkout."
+                "description": "`null` promises no delivery date, in checkout nor on the shop's pages."
               },
               {
                 "type": "null"
@@ -52718,7 +52746,7 @@
             "oneOf": [
               {
                 "$ref": "#/components/schemas/DeliveryDays",
-                "description": "0-60 days; `null` promises no delivery date in checkout."
+                "description": "0-60 days; `null` promises no delivery date, in checkout nor on the shop's pages."
               },
               {
                 "type": "null"
@@ -53095,23 +53123,6 @@
           }
         },
         "additionalProperties": false
-      },
-      "ShopifyFile": {
-        "type": "object",
-        "description": "Where the prices of a Shopify file go: it names no currency.",
-        "required": [
-          "price_market",
-          "currency"
-        ],
-        "properties": {
-          "currency": {
-            "type": "string"
-          },
-          "price_market": {
-            "type": "string",
-            "description": "The name of the shop's main market."
-          }
-        }
       },
       "ShortLine": {
         "type": "object",
@@ -54823,7 +54834,8 @@
             "description": "The delivery methods checkout offers in this market, in checkout order."
           },
           "delivery": {
-            "type": "string"
+            "type": "string",
+            "description": "The slowest delivery of goods in stock in this market; empty when a method has no time set."
           },
           "payment_methods": {
             "type": "array",

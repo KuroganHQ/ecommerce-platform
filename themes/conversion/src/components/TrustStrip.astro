@@ -18,7 +18,7 @@ const { t } = i18n(shop);
 const free = shop.free_shipping_threshold;
 const delivery = free
   ? t("trust.free_shipping_from", { amount: free.formatted })
-  : !Astro.locals.soldOut && shop.trust.delivery;
+  : shop.trust.delivery;
 const facts: { icon: "truck" | "returns" | "card"; text: string }[] = [
   ...(delivery ? [{ icon: "truck" as const, text: delivery }] : []),
   { icon: "returns", text: shop.trust.returns },
