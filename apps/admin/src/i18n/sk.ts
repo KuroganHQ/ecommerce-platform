@@ -2171,6 +2171,7 @@ export const sk: Dictionary = {
     collections: "Kolekcie",
     recommendations: "Odporúčania",
     shoppingAssistants: "Nákupní asistenti",
+    customerSignIn: "Prihlásenie zákazníkov",
     exceptions: "Platobné výnimky",
     bank: "Bankové transakcie",
     priceLists: "Cenníky",
@@ -3988,6 +3989,9 @@ export const sk: Dictionary = {
       assistant_access: {
         updated: "Zmenený prístup nákupných asistentov",
       },
+      google_sign_in: {
+        updated: "Zmenené prihlasovanie zákazníkov cez Google",
+      },
       recommendations: {
         settings_updated: "Upravené odporúčanie produktov",
       },
@@ -4815,6 +4819,16 @@ export const sk: Dictionary = {
     },
     notOnHome: "teraz nie je na úvodnej stránke",
     leftOut: "{{count}} vynechané: {{reason}}",
+  },
+  customerSignIn: {
+    description:
+      "Odkaz z e-mailu a heslo fungujú vždy. Tu rozhodnete, či zákazníkom ponúknete aj účet Google.",
+    google: "Ponúknuť prihlásenie cez Google",
+    googleHint:
+      "Prvýkrát zákazník ešte potvrdí svoju adresu e-mailom. Keď voľbu vypnete, prepojenia účtov zostanú uložené a zákazníci sa prihlásia odkazom z e-mailu.",
+    adminOnly: "Zmeniť to môže len vlastník alebo správca.",
+    notSetUp:
+      "Prihlásenie cez Google zatiaľ nie je na platforme nastavené, zákazníkom sa neponúka.",
   },
   shoppingAssistants: {
     description:

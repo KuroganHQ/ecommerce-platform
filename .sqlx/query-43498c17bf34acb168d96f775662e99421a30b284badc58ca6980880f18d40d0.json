@@ -1,0 +1,30 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT redirect FROM customer_google_attempts\n         WHERE browser_hash = $1 AND market_id = $2 AND account_origin = $3",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "redirect",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "customer_google_attempts",
+            "name": "redirect"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Bytea",
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "43498c17bf34acb168d96f775662e99421a30b284badc58ca6980880f18d40d0"
+}

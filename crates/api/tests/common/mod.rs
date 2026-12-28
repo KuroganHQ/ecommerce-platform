@@ -214,6 +214,7 @@ pub fn state(db: PgPool, jwks: &Jwks, forced_interval: Duration) -> AppState {
         fetch: platform::http::SafeClient::new(["localhost".to_owned()]).unwrap(),
         same_origin_ready: true,
         domains: domains(),
+        google: None,
     }
 }
 

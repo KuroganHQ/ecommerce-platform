@@ -7,7 +7,7 @@ Prevádzkovateľom osobných údajov je {{company_name}}, IČO {{company_id}}, s
 
 - **Vybavenie objednávky** (plnenie zmluvy, čl. 6 ods. 1 písm. b) GDPR): meno, adresa, e-mail, telefón, obsah objednávky a platby.
 - **Účtovníctvo a dane** (zákonná povinnosť, čl. 6 ods. 1 písm. c) GDPR): faktúry po dobu stanovenú zákonom.
-- **Zákaznícky účet** (plnenie zmluvy): prihlasovacie údaje a adresy, kým účet nezrušíte.
+- **Zákaznícky účet** (plnenie zmluvy): prihlasovacie údaje a adresy, kým účet nezrušíte. Ak sa prihlásite cez Google, odovzdá nám váš e-mail a identifikátor vášho účtu Google; prepojenie môžete v účte kedykoľvek odobrať.
 - **Marketing a meranie návštevnosti** (súhlas, čl. 6 ods. 1 písm. a) GDPR): len s vaším súhlasom, ktorý môžete kedykoľvek odvolať.
 - **Ochrana našich práv** (oprávnený záujem, čl. 6 ods. 1 písm. f) GDPR): počas premlčacích lehôt.
 

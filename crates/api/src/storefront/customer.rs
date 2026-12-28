@@ -16,6 +16,7 @@ use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use commerce::account_codes::{self, Purpose};
 use commerce::consent::{self, ConsentChoice, ConsentState};
+use commerce::customers::google::{self, Finished, Outcome};
 use commerce::customers::{
     self, Address, AddressInput, CustomerView, MagicLinkRequest, MagicLinkToken, PasswordChange,
     PasswordLogin, PasswordOutcome, SignedIn,
@@ -37,6 +38,8 @@ use crate::admin::{IdParam, parse_json, path_id};
 pub const SESSION_HEADER: &str = "x-customer-session";
 pub const SESSION_TOKEN_HEADER: &str = "x-session-token";
 pub const SESSION_CLEAR_HEADER: &str = "x-session-clear";
+/// The browser's half of a Google sign-in, from the account origin's cookie (set by the edge).
+pub const GOOGLE_BROWSER_HEADER: &str = "x-google-browser";
 pub const CONSENT_SUBJECT_HEADER: &str = "x-consent-subject";
 pub const CLIENT_IP_HEADER: &str = "x-client-ip";
 /// The shopper's browser user agent, forwarded by the edge for ad platforms that require it
@@ -57,6 +60,9 @@ pub fn routes() -> OpenApiRouter<AppState> {
         .routes(routes!(my_order))
         .routes(routes!(get_account_consent, post_account_consent))
         .routes(routes!(issue_account_code))
+        .routes(routes!(google_sign_in, remove_google))
+        .routes(routes!(start_google))
+        .routes(routes!(finish_google))
 }
 
 pub(crate) fn header_str<'a>(headers: &'a HeaderMap, name: &str) -> Option<&'a str> {
@@ -115,15 +121,16 @@ pub struct SignInResult {
 }
 
 fn signed_in(s: SignedIn) -> Result<Response, Error> {
-    let mut res = Json(SignInResult {
+    let body = Json(SignInResult {
         customer: s.customer,
         redirect: s.redirect,
-    })
-    .into_response();
-    res.headers_mut().insert(
-        SESSION_TOKEN_HEADER,
-        HeaderValue::from_str(&s.session_token).map_err(|e| Error::Internal(e.to_string()))?,
-    );
+    });
+    with_token(body.into_response(), SESSION_TOKEN_HEADER, &s.session_token)
+}
+
+fn with_token(mut res: Response, header: &'static str, token: &str) -> Result<Response, Error> {
+    let value = HeaderValue::from_str(token).map_err(|e| Error::Internal(e.to_string()))?;
+    res.headers_mut().insert(header, value);
     Ok(no_store(res))
 }
 
@@ -168,11 +175,13 @@ async fn request_magic_link(
 async fn consume_magic_link(
     shopper: Shopper,
     State(s): State<AppState>,
+    headers: HeaderMap,
     body: Bytes,
 ) -> Result<Response, Error> {
     let input: MagicLinkToken = parse_json(&body)?;
+    let browser = header_str(&headers, GOOGLE_BROWSER_HEADER);
     let signed = with_ctx(&s, &shopper, async |tx, ctx| {
-        customers::consume_magic_link(tx, ctx, &input.token).await
+        customers::consume_magic_link(tx, ctx, &input.token, browser).await
     })
     .await?;
     signed_in(signed)
@@ -577,4 +586,151 @@ async fn issue_account_code(
     Ok(no_store(
         (StatusCode::CREATED, Json(AccountCode { code })).into_response(),
     ))
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct GoogleSignInOffer {
+    /// The platform has Google set up and the merchant has not switched it off.
+    pub available: bool,
+}
+
+/// Whether the sign-in page offers Google.
+#[utoipa::path(
+    get,
+    path = "/storefront/v1/customer/google",
+    tag = "storefront",
+    params(StorefrontHeaders),
+    responses((status = 200, body = GoogleSignInOffer))
+)]
+async fn google_sign_in(shopper: Shopper, State(s): State<AppState>) -> Result<Response, Error> {
+    let available = s.google.is_some()
+        && with_ctx(&s, &shopper, async |tx, _| google::enabled(tx).await).await?;
+    Ok(no_store(
+        Json(GoogleSignInOffer { available }).into_response(),
+    ))
+}
+
+/// Removes the customer's Google account and signs out their other devices. The e-mail link
+/// keeps working.
+#[utoipa::path(
+    delete,
+    path = "/storefront/v1/customer/google",
+    tag = "storefront",
+    params(StorefrontHeaders, SessionHeader),
+    responses(
+        (status = 204),
+        (status = 401, description = "not_signed_in", body = platform::Problem, content_type = "application/problem+json"),
+    )
+)]
+async fn remove_google(
+    shopper: Shopper,
+    State(s): State<AppState>,
+    headers: HeaderMap,
+) -> Result<Response, Error> {
+    let token = header_str(&headers, SESSION_HEADER);
+    with_ctx(&s, &shopper, async |tx, _| {
+        let session = customers::require(tx, token).await?;
+        google::disconnect(tx, &session).await
+    })
+    .await?;
+    Ok(no_store(StatusCode::NO_CONTENT.into_response()))
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct GoogleStart {
+    /// Relative path on the account origin to land on after sign-in (default `/account`).
+    #[serde(default)]
+    pub redirect: Option<String>,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct GoogleAddress {
+    /// Where the browser goes: Google's own page.
+    pub url: String,
+}
+
+#[utoipa::path(
+    post,
+    path = "/storefront/v1/customer/google/start",
+    tag = "storefront",
+    params(StorefrontHeaders, SignInHeaders),
+    request_body = GoogleStart,
+    responses(
+        (status = 201, body = GoogleAddress, headers(("X-Google-Browser" = String, description = "Binds the attempt to this browser (for the edge only)"))),
+        (status = 404, description = "Not offered here", body = platform::Problem, content_type = "application/problem+json"),
+        (status = 429, description = "too_many_attempts", body = platform::Problem, content_type = "application/problem+json"),
+        (status = 503, description = "Google does not answer", body = platform::Problem, content_type = "application/problem+json"),
+    )
+)]
+async fn start_google(
+    shopper: Shopper,
+    State(s): State<AppState>,
+    headers: HeaderMap,
+    body: Bytes,
+) -> Result<Response, Error> {
+    let client = s.google.clone().ok_or(Error::NotFound)?;
+    let input: GoogleStart = parse_json(&body)?;
+    let (started, locale) = with_ctx(&s, &shopper, async |tx, ctx| {
+        let ip = ip_hash(tx, &headers).await?;
+        let started = google::start(tx, ctx, input.redirect.as_deref(), ip.as_deref()).await?;
+        Ok((started, ctx.locale.clone()))
+    })
+    .await?;
+    let url = client.address(&started, &locale).await?.into();
+    let res = (StatusCode::CREATED, Json(GoogleAddress { url })).into_response();
+    with_token(res, GOOGLE_BROWSER_HEADER, &started.browser)
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct GoogleReturn {
+    /// The one-use code from the platform's return address; absent when Google refused.
+    #[serde(default)]
+    pub code: Option<String>,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct GoogleResult {
+    pub outcome: Outcome,
+    /// Relative path on the account origin the customer was going to.
+    pub redirect: String,
+}
+
+#[utoipa::path(
+    post,
+    path = "/storefront/v1/customer/google/finish",
+    tag = "storefront",
+    params(StorefrontHeaders, SignInHeaders),
+    request_body = GoogleReturn,
+    responses(
+        (status = 200, body = GoogleResult, headers(("X-Session-Token" = String, description = "New session when signed in (for the edge only)"))),
+    )
+)]
+async fn finish_google(
+    shopper: Shopper,
+    State(s): State<AppState>,
+    headers: HeaderMap,
+    body: Bytes,
+) -> Result<Response, Error> {
+    let input: GoogleReturn = parse_json(&body)?;
+    let browser = header_str(&headers, GOOGLE_BROWSER_HEADER);
+    let finished = with_ctx(&s, &shopper, async |tx, ctx| {
+        let ip = ip_hash(tx, &headers).await?;
+        google::finish(tx, ctx, browser, input.code.as_deref(), ip.as_deref()).await
+    })
+    .await?;
+    match finished {
+        Finished::NotYet { outcome, redirect } => Ok(no_store(
+            Json(GoogleResult { outcome, redirect }).into_response(),
+        )),
+        Finished::SignedIn(signed) => {
+            let body = Json(GoogleResult {
+                outcome: Outcome::SignedIn,
+                redirect: signed.redirect,
+            });
+            let token = &signed.session_token;
+            with_token(body.into_response(), SESSION_TOKEN_HEADER, token)
+        }
+    }
 }

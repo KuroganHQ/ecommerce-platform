@@ -96,6 +96,7 @@ describe("the menu a role sees", () => {
           "/markets",
           "/settings/domains",
           "/settings/checkout-origins",
+          "/settings/customer-sign-in",
           "/content/legal",
           "/billing",
         ],
@@ -112,7 +113,13 @@ describe("the menu a role sees", () => {
 
   it("hides the topics a staff member can open nothing in", () => {
     expect(outline("settings", staff)).toEqual({
-      shop: ["/settings/brand", "/markets", "/settings/domains", "/content/legal"],
+      shop: [
+        "/settings/brand",
+        "/markets",
+        "/settings/domains",
+        "/settings/customer-sign-in",
+        "/content/legal",
+      ],
       payments: ["/settings/payments", "/settings/tax"],
       shipping: ["/settings/shipping", "/settings/modules"],
       emails: ["/settings/email-branding", "/settings/staff-emails"],
@@ -144,7 +151,7 @@ it("keeps every page of the old menu but AI bulk edit, with its role", () => {
       /marketing/campaigns /marketing/segments /marketing/subscribers /marketing/reviews
       /marketing/flows /content/pages /content/blog /content/menus /content/legal
       /content/redirects /themes /themes/look /home-page /feeds /data/archived-orders /settings/search
-      /settings/recommendations /settings/shopping-assistants /settings/ai /settings/brand /markets /settings/shipping /settings/modules /settings/payments
+      /settings/recommendations /settings/shopping-assistants /settings/customer-sign-in /settings/ai /settings/brand /markets /settings/shipping /settings/modules /settings/payments
       /settings/tax /settings/domains /settings/email-branding /settings/staff-emails /platform/jobs`,
     admin: `/experiments /imports /data/imports /data/privacy /settings/emails
       /staff /audit-log /settings/webhooks /settings/ad-tracking /settings/checkout-origins`,

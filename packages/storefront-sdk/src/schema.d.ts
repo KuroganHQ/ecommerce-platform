@@ -592,6 +592,59 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/storefront/v1/customer/google": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Whether the sign-in page offers Google. */
+        get: operations["google_sign_in"];
+        put?: never;
+        post?: never;
+        /**
+         * Removes the customer's Google account and signs out their other devices. The e-mail link
+         *     keeps working.
+         */
+        delete: operations["remove_google"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/storefront/v1/customer/google/finish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["finish_google"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/storefront/v1/customer/google/start": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["start_google"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/storefront/v1/customer/login": {
         parameters: {
             query?: never;
@@ -2139,6 +2192,8 @@ export interface components {
         CustomerView: {
             email: string;
             email_verified: boolean;
+            /** @description The customer signs in with Google too, and can remove that. */
+            google_connected: boolean;
             has_password: boolean;
             /** Format: uuid */
             id: string;
@@ -2257,6 +2312,27 @@ export interface components {
         };
         /** @enum {string} */
         FulfillmentStatus: "unfulfilled" | "label_created" | "shipped" | "delivered" | "returned";
+        GoogleAddress: {
+            /** @description Where the browser goes: Google's own page. */
+            url: string;
+        };
+        GoogleResult: {
+            outcome: components["schemas"]["Outcome"];
+            /** @description Relative path on the account origin the customer was going to. */
+            redirect: string;
+        };
+        GoogleReturn: {
+            /** @description The one-use code from the platform's return address; absent when Google refused. */
+            code?: string | null;
+        };
+        GoogleSignInOffer: {
+            /** @description The platform has Google set up and the merchant has not switched it off. */
+            available: boolean;
+        };
+        GoogleStart: {
+            /** @description Relative path on the account origin to land on after sign-in (default `/account`). */
+            redirect?: string | null;
+        };
         GpsrPartyView: {
             address: string;
             email?: string | null;
@@ -2695,11 +2771,8 @@ export interface components {
             vat_decision?: components["schemas"]["VatDecision"] | null;
             vat_total: components["schemas"]["MoneyView"];
         };
-        /**
-         * @description Outcome of a payment attempt reported by a provider.
-         * @enum {string}
-         */
-        Outcome: "succeeded" | "failed";
+        /** @enum {string} */
+        Outcome: "signed_in" | "confirm" | "failed" | "too_many";
         /** @description The Packeta pickup-point widget (spec §10.5): loaded on interaction on the checkout origin. */
         PacketaWidget: {
             /** @description The widget's public API key. */
@@ -5139,6 +5212,162 @@ export interface operations {
                 };
             };
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    google_sign_in: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The tenant's public storefront token. */
+                "X-Storefront-Token": string;
+                /** @description Market id resolved from the shop host by the edge. */
+                "X-Market": string;
+                /** @description Locale hint (one of the market's locales). */
+                "X-Locale"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GoogleSignInOffer"];
+                };
+            };
+        };
+    };
+    remove_google: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The tenant's public storefront token. */
+                "X-Storefront-Token": string;
+                /** @description Market id resolved from the shop host by the edge. */
+                "X-Market": string;
+                /** @description Locale hint (one of the market's locales). */
+                "X-Locale"?: string | null;
+                /** @description Session token from the checkout origin's `__Host-sid` cookie (set by the edge). */
+                "X-Customer-Session": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description not_signed_in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    finish_google: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The tenant's public storefront token. */
+                "X-Storefront-Token": string;
+                /** @description Market id resolved from the shop host by the edge. */
+                "X-Market": string;
+                /** @description Locale hint (one of the market's locales). */
+                "X-Locale"?: string | null;
+                /** @description The client's IP (rate limits; stored only as a salted hash). */
+                "X-Client-Ip"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GoogleReturn"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    /** @description New session when signed in (for the edge only) */
+                    "X-Session-Token"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GoogleResult"];
+                };
+            };
+        };
+    };
+    start_google: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The tenant's public storefront token. */
+                "X-Storefront-Token": string;
+                /** @description Market id resolved from the shop host by the edge. */
+                "X-Market": string;
+                /** @description Locale hint (one of the market's locales). */
+                "X-Locale"?: string | null;
+                /** @description The client's IP (rate limits; stored only as a salted hash). */
+                "X-Client-Ip"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GoogleStart"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    /** @description Binds the attempt to this browser (for the edge only) */
+                    "X-Google-Browser"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GoogleAddress"];
+                };
+            };
+            /** @description Not offered here */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description too_many_attempts */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Google does not answer */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };

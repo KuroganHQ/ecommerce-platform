@@ -9,9 +9,11 @@
 //!   linked (WP10). Requests always answer the same way, known address or not.
 //! - Passwords: argon2id with the OWASP parameters (m=19 MiB, t=2, p=1). Setting or changing
 //!   one needs the current password or a magic-link sign-in within the last 10 minutes (A5).
+//! - Google ([`google`]): signs in a customer who connected it, never by address.
 //! - Redirects after sign-in: relative paths on the checkout origin only.
 
 pub mod export;
+pub mod google;
 
 use std::collections::HashMap;
 use std::sync::LazyLock;
@@ -159,6 +161,8 @@ pub struct CustomerView {
     /// A password can be set without the current one right now (A5: signed in with an email
     /// link within the last 10 minutes).
     pub recently_verified: bool,
+    /// The customer signs in with Google too, and can remove that.
+    pub google_connected: bool,
 }
 
 #[derive(Debug, Clone, Deserialize, ToSchema)]
@@ -290,8 +294,11 @@ pub async fn logout(tx: &mut TenantTx, token: &str) -> Result<(), Error> {
 
 pub async fn me(tx: &mut TenantTx, session: &Session) -> Result<CustomerView, Error> {
     let c = sqlx::query!(
-        "SELECT id, email, name, phone, locale, email_verified_at, password_hash IS NOT NULL AS \"has_password!\"
-         FROM customers WHERE id = $1",
+        r#"SELECT id, email, name, phone, locale, email_verified_at,
+                  password_hash IS NOT NULL AS "has_password!",
+                  EXISTS (SELECT 1 FROM customer_identities i WHERE i.customer_id = c.id)
+                      AS "google_connected!"
+           FROM customers c WHERE id = $1"#,
         session.customer_id
     )
     .fetch_optional(&mut **tx)
@@ -308,6 +315,7 @@ pub async fn me(tx: &mut TenantTx, session: &Session) -> Result<CustomerView, Er
         email_verified: c.email_verified_at.is_some(),
         has_password: c.has_password,
         recently_verified: session.recently_verified(Utc::now()),
+        google_connected: c.google_connected,
     })
 }
 
@@ -388,8 +396,20 @@ pub async fn request_magic_link(
     input: &MagicLinkRequest,
     ip_hash: Option<&[u8]>,
 ) -> Result<(), Error> {
-    let email = normalize_email(&input.email)?;
     let redirect = safe_redirect(input.redirect.as_deref());
+    send_link(tx, ctx, &input.email, &redirect, ip_hash, None).await
+}
+
+/// `connects`: opened in the browser of that attempt, the link also connects its Google account.
+async fn send_link(
+    tx: &mut TenantTx,
+    ctx: &Context,
+    email: &str,
+    redirect: &str,
+    ip_hash: Option<&[u8]>,
+    connects: Option<&google::Connects>,
+) -> Result<(), Error> {
+    let email = normalize_email(email)?;
     let (by_email, by_ip) = attempts(tx, "magic_link", &email, ip_hash).await?;
     if by_email >= MAGIC_LINKS_PER_EMAIL || by_ip >= MAGIC_LINKS_PER_IP {
         return Err(too_many());
@@ -397,15 +417,19 @@ pub async fn request_magic_link(
     record_attempt(tx, "magic_link", &email, ip_hash).await?;
     let minted = capability::mint();
     sqlx::query!(
-        "INSERT INTO customer_magic_links (tenant_id, token_hash, market_id, email, locale, redirect, expires_at)
-         VALUES ($1, $2, $3, $4, $5, $6, now() + make_interval(mins => $7))",
+        "INSERT INTO customer_magic_links (tenant_id, token_hash, market_id, email, locale, redirect,
+                                           expires_at, google_issuer, google_subject, browser_hash)
+         VALUES ($1, $2, $3, $4, $5, $6, now() + make_interval(mins => $7), $8, $9, $10)",
         tx.tenant_id(),
         minted.hash,
         ctx.market.id,
         email,
         ctx.locale,
         redirect,
-        i32::try_from(MAGIC_LINK_MINUTES).unwrap_or(15)
+        i32::try_from(MAGIC_LINK_MINUTES).unwrap_or(15),
+        connects.map(|c| c.issuer.as_str()),
+        connects.map(|c| c.subject.as_str()),
+        connects.map(|c| c.browser_hash.as_slice())
     )
     .execute(&mut **tx)
     .await?;
@@ -436,11 +460,13 @@ pub async fn request_magic_link(
 
 /// Consumes a magic link (atomically, once, on the market it was requested for) and signs
 /// the customer in, creating the account on first use. `400 invalid_magic_link` for unknown,
-/// used or expired links.
+/// used or expired links. `browser` is the browser's token from [`google::start`]: a link that
+/// confirms its attempt also connects the Google account.
 pub async fn consume_magic_link(
     tx: &mut TenantTx,
     ctx: &Context,
     token: &str,
+    browser: Option<&str>,
 ) -> Result<SignedIn, Error> {
     let invalid_link = || Error::BadRequest {
         code: "invalid_magic_link",
@@ -452,7 +478,7 @@ pub async fn consume_magic_link(
     let link = sqlx::query!(
         "UPDATE customer_magic_links SET used_at = now()
          WHERE token_hash = $1 AND market_id = $2 AND used_at IS NULL AND expires_at > now()
-         RETURNING email, locale, redirect",
+         RETURNING email, locale, redirect, google_issuer, google_subject, browser_hash",
         capability::hash(token),
         ctx.market.id
     )
@@ -495,6 +521,12 @@ pub async fn consume_magic_link(
         &json!({ "customer_id": c.id }),
     )
     .await?;
+    if let (Some(issuer), Some(subject), Some(browser_hash)) =
+        (link.google_issuer, link.google_subject, link.browser_hash)
+        && browser.is_some_and(|b| capability::hash(b) == browser_hash)
+    {
+        google::connect(tx, c.id, &issuer, &subject).await?;
+    }
     let session_token = create_session(tx, c.id, true).await?;
     let session = authenticate(tx, &session_token)
         .await?

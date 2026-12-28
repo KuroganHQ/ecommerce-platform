@@ -313,6 +313,83 @@ describe("A2 account half (SHOP-95 slice 3)", () => {
   });
 });
 
+const BROWSER = "b".repeat(64);
+const GOOGLE = `__Host-Http-google=${BROWSER}`;
+const SIGNED_IN =
+  "__Host-sid=sessiontoken_000000000001; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=2592000";
+
+describe("signing in with Google (SHOP-289)", () => {
+  test("only the account pages start it, and the attempt stays in an HttpOnly cookie", async () => {
+    const calls = api.calls.length;
+    for (const from of ["same-site", "cross-site", "none"])
+      expect((await post("/_p/account/google/start", { "sec-fetch-site": from })).status).toBe(403);
+    expect((await get(`${ACC}/_p/account/google/start`, sameOrigin)).status).toBe(404);
+    expect(api.calls.length).toBe(calls);
+
+    const res = await post(
+      "/_p/account/google/start",
+      { ...sameOrigin, origin: ACC, "x-google-browser": "f".repeat(64) },
+      JSON.stringify({ redirect: "/account/security" }),
+    );
+    expect(res.status).toBe(201);
+    expect(res.headers.getSetCookie()).toEqual([
+      `${GOOGLE}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=1800`,
+    ]);
+    expect(res.headers.has("x-google-browser")).toBe(false);
+    expect(await res.text()).not.toContain(BROWSER);
+    expect(api.calls.at(-1)?.headers["x-google-browser"]).toBeUndefined();
+  });
+
+  test("the browser that asked is signed in on a clean address", async () => {
+    const code = "a".repeat(64);
+    const res = await get(`${ACC}/google/return?code=${code}`, {
+      cookie: GOOGLE,
+      "sec-fetch-site": "cross-site",
+    });
+    expect(res.headers.getSetCookie()).toEqual([SIGNED_IN]);
+    await expectSeeOther(res, "/account/security");
+    expect(JSON.parse(api.calls.at(-1)?.body ?? "{}")).toEqual({ code });
+    expect(api.calls.at(-1)?.headers["x-google-browser"]).toBe(BROWSER);
+  });
+
+  test("everything else ends on the sign-in page and keeps where the customer was", async () => {
+    const back = (query: string, cookie = GOOGLE) =>
+      get(`${ACC}/google/return${query}`, { cookie });
+    const next = "&next=%2Faccount%2Fsecurity";
+    const refused = await back("");
+    expect(refused.headers.getSetCookie()).toEqual([]);
+    await expectSeeOther(refused, `/account?google=failed${next}`);
+    const confirm = await back(`?code=${"d".repeat(64)}`);
+    expect(confirm.headers.getSetCookie()).toEqual([]);
+    await expectSeeOther(confirm, `/account?google=confirm${next}`);
+
+    const forced = await back(`?code=${"a".repeat(64)}`, "");
+    expect(forced.headers.getSetCookie()).toEqual([]);
+    await expectSeeOther(forced, "/account?google=failed");
+    for (const odd of ["?code=x", `?code=${"a".repeat(64)}&code=${"d".repeat(64)}`]) {
+      await expectSeeOther(await back(odd), `/account?google=failed${next}`);
+      expect(JSON.parse(api.calls.at(-1)?.body ?? "{}"), odd).toEqual({});
+    }
+    await expectSeeOther(await back(`?code=${"e".repeat(64)}`), "/account?google=failed");
+    const posted = await get(`${ACC}/google/return`, { cookie: GOOGLE }, { method: "POST" });
+    expect(posted.status).toBe(405);
+    api.calls.length = 0;
+    for (const origin of [SHOP, CO])
+      await get(`${origin}/google/return?code=${"a".repeat(64)}`, { cookie: GOOGLE });
+    expect(api.calls.filter((c) => c.url.includes("/customer/google"))).toEqual([]);
+  });
+
+  test("the e-mail link carries the attempt of this browser", async () => {
+    await post("/_p/account/magic-link/consume", { ...sameOrigin, cookie: GOOGLE });
+    expect(api.calls.at(-1)?.headers["x-google-browser"]).toBe(BROWSER);
+    await get(`${ACC}/_p/account/google`, sameOrigin, { method: "DELETE" });
+    expect(api.calls.at(-1)).toMatchObject({
+      method: "DELETE",
+      url: "http://api.test/storefront/v1/customer/google",
+    });
+  });
+});
+
 const CO = "http://checkout.demo.localhost:8280";
 const LEGACY = [
   "/account",

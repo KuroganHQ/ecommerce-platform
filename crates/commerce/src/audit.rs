@@ -239,6 +239,7 @@ pub const ACTIONS: &[(AuditArea, &[&str])] = &[
             "carrier_account.switched_off",
             "brand.name_updated",
             "assistant_access.updated",
+            "google_sign_in.updated",
             "email_branding.update",
             "email_text.update",
             "email_suppression.add",

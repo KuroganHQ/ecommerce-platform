@@ -85,6 +85,7 @@ const CREDENTIAL_HEADERS = [
   "x-link-grant",
   "x-session",
   "x-customer-session",
+  "x-google-browser",
   "x-consent-subject",
   "x-client-ip",
   "x-experiment",
@@ -131,6 +132,7 @@ export const CHECKOUT_OPERATIONS: Operation[] = [
   { method: "GET", path: /^\/cart$/ },
   // WP9: the signed-in customer (session from the context) and their consent.
   { method: "GET", path: /^\/customer\/me$/ },
+  { method: "GET", path: /^\/customer\/google$/ },
   { method: "GET", path: /^\/customer\/addresses$/ },
   { method: "GET", path: /^\/consent$/ },
   { method: "GET", path: /^\/customer\/consent$/ },

@@ -444,13 +444,17 @@ separate cache namespace, never cached (already bypassed by the policy).
   (`<slug>` for the default market, `<market code>--<slug>` otherwise). The API's resolve
   response names it in `account_hostname`.
 - `<account origin>/_p/account/{magic-link, magic-link/consume, login, logout, me, password,
-  addresses[/<id>], consent, orders/<id>/withdrawal}` proxy to `/storefront/v1/customer/*`.
+  addresses[/<id>], consent, orders/<id>/withdrawal, google[/start]}` proxy to `/storefront/v1/customer/*`.
   Every method needs `Sec-Fetch-Site: same-origin`, a present `Origin` must equal the account
   origin, and bodies are JSON. Responses carry no CORS headers.
 - The session is `__Host-sid` (HttpOnly, Secure, SameSite=Lax, host-only on the account
   origin, 30 days, renewed on every successful account call). The API returns a new session
   in `X-Session-Token` and asks for deletion with `X-Session-Clear: 1` (or a `401`); the edge
   turns both into `Set-Cookie` and never forwards them.
+- Signing in with Google ([google-sign-in.md](google-sign-in.md)): `google/start` answers with
+  `X-Google-Browser`, which the edge keeps in `__Host-Http-google` and sends back with every
+  account call. `GET <account origin>/google/return` is where the API sends the browser after
+  Google; it ends in a redirect to the page the customer was going to, or to `/account?google=…`.
 - Only the account origin forwards the session (`X-Customer-Session`), with the client IP
   (`X-Client-Ip`, the last `X-Forwarded-For` hop appended by Caddy; used for rate limits and
   stored only as a salted hash). No cart or consent cookie is read there. Account pages get the
