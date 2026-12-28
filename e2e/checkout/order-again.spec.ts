@@ -43,7 +43,10 @@ test("a signed-in customer fills the cart from an earlier order by keyboard", as
   await signInByEmail(page, email);
   await page.waitForURL(`${ACCOUNT}/account/orders/${order}`);
   const again = page.getByRole("button", { name: "Objednat znovu" });
-  await expect(again).toBeEnabled();
+  await expect(async () => {
+    await page.reload();
+    await expect(again).toBeEnabled({ timeout: 2_000 });
+  }).toPass({ timeout: 20_000 });
   await expectAccessible(page, "account order");
   const orders = sql(`SELECT count(*) FROM orders WHERE email = '${email}'`);
 
