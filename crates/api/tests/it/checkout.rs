@@ -2438,6 +2438,20 @@ async fn every_page_promises_the_delivery_time_the_merchant_set(db: PgPool) {
     assert_eq!(purges().await, 9, "one for the account");
     assert_eq!(estimate(cz).await, five_to_seven, "the PPL account is off");
 
+    let mut up_to_5_kg = method(cz, "packeta_pickup", slow);
+    up_to_5_kg["weight_tiers"] = json!([{"up_to_g": 5000, "price_minor": 100}]);
+    save(&pickup, up_to_5_kg).await;
+    sql("UPDATE variants SET weight_g = 8000 WHERE is_default").await;
+    assert_eq!(estimate(cz).await, Value::Null, "one in stock is too heavy");
+    sql("UPDATE inventory_levels SET on_hand = 0
+         WHERE variant_id IN (SELECT id FROM variants WHERE is_default)")
+    .await;
+    assert_eq!(
+        estimate(cz).await,
+        five_to_seven,
+        "the heavy one is sold out"
+    );
+
     sql("UPDATE inventory_levels SET on_hand = 0, allow_backorder = true").await;
     assert_eq!(estimate(cz).await, Value::Null, "waits for the supplier");
     sql("UPDATE inventory_levels SET allow_backorder = false").await;

@@ -385,16 +385,18 @@ pub async fn product_page(
 
     let path = ctx.path(&format!("/p/{}", p.slug));
     let canonical = ctx.url(&path);
-    let best = variant_views
+    let heaviest = variants
         .iter()
-        .map(|v| v.stock)
-        .min()
-        .unwrap_or(StockState::OutOfStock);
-    let heaviest = variants.iter().map(|v| v.weight_g).max().unwrap_or(0);
+        .zip(&variant_views)
+        .filter(|(_, view)| matches!(view.stock, StockState::InStock | StockState::LowStock))
+        .map(|(v, _)| v.weight_g)
+        .max();
     let mut methods = shipping::offered(tx, &ctx.market, None).await?;
-    methods.retain(|m| m.quote(0, heaviest).is_some());
-    let delivery_estimate = DeliveryDays::across(&methods)
-        .filter(|_| matches!(best, StockState::InStock | StockState::LowStock))
+    let delivery_estimate = heaviest
+        .and_then(|weight_g| {
+            methods.retain(|m| m.quote(0, weight_g).is_some());
+            DeliveryDays::across(&methods)
+        })
         .map(|days| days.ordered_at(ctx.now));
 
     let default_variant = variant_views
