@@ -87,8 +87,6 @@ pub struct CartLink {
     pub expires_at: DateTime<Utc>,
 }
 
-/// A restore link to a copy of the open shop cart behind `token`. The copy does not point back
-/// to its source: placing its order would otherwise empty the source and so tell the assistant.
 pub async fn cart_link(tx: &mut TenantTx, ctx: &Context, token: &str) -> Result<CartLink, Error> {
     let source = cart::find(tx, ctx, token).await?;
     checkout_access::require_lines(tx, source.id).await?;
