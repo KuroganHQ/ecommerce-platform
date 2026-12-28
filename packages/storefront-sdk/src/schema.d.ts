@@ -136,6 +136,46 @@ export interface paths {
         patch: operations["update_line"];
         trace?: never;
     };
+    "/storefront/v1/cart/link": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * A single-use link that opens a copy of this cart in the shop's checkout. The cart and its
+         *     capability stay as they are, and learn nothing about what the shopper does with the copy.
+         */
+        post: operations["cart_link"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/storefront/v1/cart/variants/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Sets how many pieces of a variant are in the cart, whether it has a line or not (0 leaves
+         *     none). Repeating the call changes nothing.
+         */
+        put: operations["set_variant"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/storefront/v1/checkout": {
         parameters: {
             query?: never;
@@ -778,6 +818,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/storefront/v1/flows/assistant-cart": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The cart an assistant prepared behind a link. Reading consumes nothing. */
+        get: operations["assistant_cart"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/storefront/v1/flows/restore-cart": {
         parameters: {
             query?: never;
@@ -824,6 +881,23 @@ export interface paths {
          *     checkout mode, and revokes `previous`. The grant is in the `X-Link-Grant` response header.
          */
         post: operations["exchange"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/storefront/v1/link-grants/assistant-cart": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The cart an assistant prepared behind the grant's link. Reading consumes nothing. */
+        get: operations["assistant_cart_by_grant"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1679,6 +1753,9 @@ export interface components {
             /** Format: int32 */
             width: number;
         };
+        AssistantCart: {
+            cart?: components["schemas"]["CartView"] | null;
+        };
         AtBank: {
             /** @description The payment was accepted and the money is on its way. */
             accepted: boolean;
@@ -1831,6 +1908,12 @@ export interface components {
             variant_id: string;
             /** @description Option values, e.g. `Zelená / M`. */
             variant_label: string;
+        };
+        CartLink: {
+            /** Format: date-time */
+            expires_at: string;
+            /** @description Opens the cart in the shop's checkout, once. */
+            url: string;
         };
         CartView: {
             coupon?: components["schemas"]["CartCoupon"] | null;
@@ -3658,6 +3741,85 @@ export interface operations {
         };
     };
     update_line: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The tenant's public storefront token. */
+                "X-Storefront-Token": string;
+                /** @description Market id resolved from the shop host by the edge. */
+                "X-Market": string;
+                /** @description Locale hint (one of the market's locales). */
+                "X-Locale"?: string | null;
+                /** @description Cart capability from the `cart` cookie (shop) or `__Host-cart` (checkout origin). */
+                "X-Cart-Token": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LineUpdate"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CartView"];
+                };
+            };
+        };
+    };
+    cart_link: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The tenant's public storefront token. */
+                "X-Storefront-Token": string;
+                /** @description Market id resolved from the shop host by the edge. */
+                "X-Market": string;
+                /** @description Locale hint (one of the market's locales). */
+                "X-Locale"?: string | null;
+                /** @description Cart capability from the `cart` cookie (shop) or `__Host-cart` (checkout origin). */
+                "X-Cart-Token": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CartLink"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description cart_empty */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    set_variant: {
         parameters: {
             query?: never;
             header: {
@@ -5619,6 +5781,44 @@ export interface operations {
             };
         };
     };
+    assistant_cart: {
+        parameters: {
+            query: {
+                /** @description The token of the `/restore-cart?token=` link. */
+                token: string;
+            };
+            header: {
+                /** @description The tenant's public storefront token. */
+                "X-Storefront-Token": string;
+                /** @description Market id resolved from the shop host by the edge. */
+                "X-Market": string;
+                /** @description Locale hint (one of the market's locales). */
+                "X-Locale"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssistantCart"];
+                };
+            };
+            /** @description not an assistant's link */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     restore_cart: {
         parameters: {
             query?: never;
@@ -5726,6 +5926,43 @@ export interface operations {
             };
             /** @description checkout_mode_changed */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    assistant_cart_by_grant: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The tenant's public storefront token. */
+                "X-Storefront-Token": string;
+                /** @description Market id resolved from the shop host by the edge. */
+                "X-Market": string;
+                /** @description Locale hint (one of the market's locales). */
+                "X-Locale"?: string | null;
+                /** @description The link grant from the `__Host-Http-cap` cookie. */
+                "X-Link-Grant": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssistantCart"];
+                };
+            };
+            /** @description no restore grant, or its link is not an assistant's */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

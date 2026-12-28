@@ -9,6 +9,7 @@ mod ai;
 mod ai_chat;
 mod alt_texts;
 mod analytics_webhooks;
+mod assistant;
 mod audit_log;
 mod balikovna;
 mod besteron_module;

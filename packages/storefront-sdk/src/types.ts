@@ -48,6 +48,7 @@ export type SearchSuggest = S["Suggestions"];
 export type SearchResult = S["SearchResult"];
 export type SearchHit = S["SearchHit"];
 export type CartLine = S["CartLineView"];
+export type AssistantCart = S["AssistantCart"];
 export type Cart = S["CartView"];
 
 /** CMS and legal pages (`/pages/<slug>`) and the blog (WP13): content as typed blocks. */

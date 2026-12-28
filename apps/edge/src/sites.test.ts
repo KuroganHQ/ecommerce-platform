@@ -55,6 +55,7 @@ test("the API resolver maps the resolve response and caches nothing on errors", 
       retained_artifacts: [],
       checkout_artifact: null,
       checkout_origins: [sk],
+      assistant_access: true,
     });
   };
   const r = new ApiResolver("http://api:8000", "service-token", upstream);
@@ -71,6 +72,7 @@ test("the API resolver maps the resolve response and caches nothing on errors", 
     checkout_artifact: null,
     checkout_origins: [sk],
     experiment: null,
+    assistant_access: true,
   });
   expect(seen[0]).toBe(
     "http://api:8000/internal/v1/resolve?host=demo-sk.localhost Bearer service-token",
