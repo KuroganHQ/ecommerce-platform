@@ -66,6 +66,7 @@ pub async fn read(
     tenant: Uuid,
     now: DateTime<Utc>,
 ) -> Result<(), Error> {
+    let started = Instant::now();
     let mut tx = tenant_tx(db, tenant).await?;
     let turn = sqlx::query_as!(
         Turn,
@@ -81,7 +82,6 @@ pub async fn read(
     };
     tx.commit().await?;
 
-    let started = Instant::now();
     let read = Read {
         db,
         tenant,

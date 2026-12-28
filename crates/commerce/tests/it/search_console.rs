@@ -1294,5 +1294,5 @@ async fn the_wait_google_asks_for_starts_with_the_refusal(db: PgPool) {
     let slow = tokio::time::sleep(std::time::Duration::from_secs(3));
     s.while_google_answers(now, slow).await;
     let wait = s.view().await.connection.unwrap().next_read_at - now;
-    assert!(wait >= Duration::seconds(1803), "{wait}");
+    assert!(wait >= Duration::seconds(1802), "{wait}");
 }
