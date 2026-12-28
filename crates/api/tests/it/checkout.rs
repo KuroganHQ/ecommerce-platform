@@ -2329,3 +2329,117 @@ async fn a_delivery_date_is_shown_only_when_the_shop_entered_days(db: PgPool) {
     assert_eq!(cleared["delivery_days"], Value::Null);
     assert_eq!(delivery().await, Value::Null);
 }
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn every_page_promises_the_delivery_time_the_merchant_set(db: PgPool) {
+    let c = setup(db.clone()).await;
+    let cart = c.checkout_cart().await;
+    let get = async |path: &str, market: Uuid, locale: &str| {
+        let (status, body, _) = Call::get(path)
+            .header("x-storefront-token", c.shop.token.clone())
+            .header("x-market", market.to_string())
+            .header("x-shop-origin", c.shop.origin_of(market).as_str())
+            .header("x-locale", locale)
+            .send(&c.s)
+            .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        body
+    };
+    let product = format!("/storefront/v1/pages/product/{}", c.shop.slug);
+    let estimate =
+        async |market: Uuid| get(&product, market, "cs").await["delivery_estimate"].clone();
+    let promise = async |market: Uuid, locale: &str| {
+        get("/storefront/v1/shop", market, locale).await["trust"]["delivery"].clone()
+    };
+    let in_checkout = async |method: usize| {
+        let (_, view, _) = c
+            .checkout(&cart, Call::get("/storefront/v1/checkout"))
+            .await;
+        view["shipping_methods"][method]["delivery"].clone()
+    };
+    let method = |market: Uuid, carrier: &str, days: Value| {
+        json!({"market_id": market, "carrier": carrier, "name_i18n": {"cs": "Doprava"},
+            "price_minor": 100, "position": 1, "delivery_days": days})
+    };
+    let add = async |body: Value| {
+        let (status, saved) = c.owner(Call::post(METHODS, body)).await;
+        assert_eq!(status, StatusCode::CREATED, "{saved}");
+        format!("{METHODS}/{}", saved["id"].as_str().unwrap())
+    };
+    let save = async |path: &str, body: Value| {
+        let (status, saved) = c.owner(Call::put(path, body)).await;
+        assert_eq!(status, StatusCode::OK, "{saved}");
+    };
+    let sql = async |sql: &'static str| {
+        let mut tx = platform::db::tenant_tx(&c.runtime, c.shop.tenant)
+            .await
+            .unwrap();
+        sqlx::query(sql).execute(&mut *tx).await.unwrap();
+        tx.commit().await.unwrap();
+    };
+    let (cz, sk) = (c.shop.cz, c.shop.sk);
+
+    assert_eq!(estimate(cz).await, Value::Null, "nothing entered");
+    assert_eq!(promise(cz, "cs").await, "", "nothing entered");
+
+    let pickup = format!("{METHODS}/{}", c.pickup);
+    let slow = json!({"from": 5, "to": 7});
+    save(&pickup, method(cz, "packeta_pickup", slow.clone())).await;
+    let five_to_seven = estimate(cz).await;
+    assert_ne!(five_to_seven, Value::Null);
+    assert_eq!(five_to_seven, in_checkout(0).await, "one usable method");
+    let seven = "Zboží skladem doručíme do 7 pracovních dnů";
+    assert_eq!(promise(cz, "cs").await, seven);
+    assert_eq!(estimate(sk).await, Value::Null, "the time of the CZ market");
+    assert_eq!(promise(sk, "sk").await, "", "the time of the CZ market");
+
+    add(method(sk, "packeta_pickup", json!({"from": 0, "to": 1}))).await;
+    let text = promise(sk, "sk").await;
+    assert_eq!(text, "Tovar na sklade doručíme do 1 pracovného dňa");
+    assert_eq!(
+        estimate(cz).await,
+        five_to_seven,
+        "the time of the SK market"
+    );
+
+    let fast = add(method(cz, "ppl", json!({"from": 1, "to": 2}))).await;
+    let range = estimate(cz).await;
+    assert_eq!(range["from"], in_checkout(1).await["from"], "the fastest");
+    assert_eq!(range["to"], five_to_seven["to"], "the slowest");
+    assert_eq!(promise(cz, "cs").await, seven, "the slowest");
+
+    let mut light = method(cz, "ppl", json!({"from": 1, "to": 2}));
+    light["weight_tiers"] = json!([{"up_to_g": 1, "price_minor": 100}]);
+    save(&fast, light).await;
+    sql("UPDATE variants SET weight_g = 5000").await;
+    assert_eq!(estimate(cz).await, five_to_seven, "too heavy for PPL");
+
+    save(&fast, method(cz, "ppl", Value::Null)).await;
+    assert_eq!(estimate(cz).await, Value::Null, "PPL has no time");
+    assert_eq!(promise(cz, "cs").await, "", "PPL has no time");
+    let mut off = method(cz, "ppl", Value::Null);
+    off["active"] = json!(false);
+    save(&fast, off).await;
+    assert_eq!(estimate(cz).await, five_to_seven, "PPL is off");
+    save(&fast, method(cz, "ppl", json!({"from": 1, "to": 2}))).await;
+    let purges = async || -> i64 {
+        let sent = "SELECT count(*) FROM queue.outbox WHERE type = 'shipping_method.changed'";
+        sqlx::query_scalar(sent).fetch_one(&db).await.unwrap()
+    };
+    assert_eq!(purges().await, 8, "one for each save, the setup's included");
+    let mut tx = platform::db::tenant_tx(&c.runtime, c.shop.tenant)
+        .await
+        .unwrap();
+    let ppl = commerce::carriers::CarrierKind::Ppl;
+    commerce::modules::accounts::set_enabled(&mut tx, "t", ppl, false)
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+    assert_eq!(purges().await, 9, "one for the account");
+    assert_eq!(estimate(cz).await, five_to_seven, "the PPL account is off");
+
+    sql("UPDATE inventory_levels SET on_hand = 0, allow_backorder = true").await;
+    assert_eq!(estimate(cz).await, Value::Null, "waits for the supplier");
+    sql("UPDATE inventory_levels SET allow_backorder = false").await;
+    assert_eq!(estimate(cz).await, Value::Null, "sold out");
+}

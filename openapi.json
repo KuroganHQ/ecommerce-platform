@@ -52188,7 +52188,7 @@
             "oneOf": [
               {
                 "$ref": "#/components/schemas/DeliveryDays",
-                "description": "`null` promises no delivery date in checkout."
+                "description": "`null` promises no delivery date, in checkout nor on the shop's pages."
               },
               {
                 "type": "null"
@@ -52269,7 +52269,7 @@
             "oneOf": [
               {
                 "$ref": "#/components/schemas/DeliveryDays",
-                "description": "0-60 days; `null` promises no delivery date in checkout."
+                "description": "0-60 days; `null` promises no delivery date, in checkout nor on the shop's pages."
               },
               {
                 "type": "null"
@@ -54374,7 +54374,8 @@
             "description": "The delivery methods checkout offers in this market, in checkout order."
           },
           "delivery": {
-            "type": "string"
+            "type": "string",
+            "description": "The slowest delivery of goods in stock in this market; empty when a method has no time set."
           },
           "payment_methods": {
             "type": "array",

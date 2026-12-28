@@ -38,6 +38,7 @@ pub const EVENTS: &[&str] = &[
     crate::experiments::CHANGED_EVENT,
     crate::home::CHANGED_EVENT,
     crate::brand::CHANGED_EVENT,
+    crate::shipping::CHANGED_EVENT,
 ];
 
 pub fn for_event(event_type: &str, payload: &Value) -> Option<Purge> {
@@ -100,6 +101,10 @@ mod tests {
             Some(Purge::Tenant)
         );
         assert_eq!(for_event("brand.changed", &json!({})), Some(Purge::Tenant));
+        assert_eq!(
+            for_event("shipping_method.changed", &json!({})),
+            Some(Purge::Tenant)
+        );
         assert_eq!(
             for_event("home.changed", &json!({})),
             Some(Purge::Tags(vec!["home".into()]))

@@ -769,7 +769,7 @@ export const cs: Dictionary = {
     deliveryFrom: "Doručení od (pracovní dny)",
     deliveryTo: "Doručení do (pracovní dny)",
     deliveryHint:
-      "Od objednávky po předání zákazníkovi, i s vaším balením. Zákazník uvidí data v pokladně. Víkendy se přeskočí, svátky ne, proto před nimi dny přidejte. Prázdná pole neslibují nic.",
+      "Od objednávky po předání zákazníkovi, i s vaším balením. Zákazník uvidí data u zboží skladem na stránce produktu a v pokladně. Produkt a texty obchodu slíbí čas, jen když ho mají všechny zapnuté způsoby. Víkendy se přeskočí, svátky ne, proto před nimi dny přidejte. Prázdná pole neslibují nic.",
     tierHint: "Těžší zásilky než poslední limit tento způsob nemohou použít.",
     addTier: "Přidat hmotnost",
     upTo: "Do {{weight}}",

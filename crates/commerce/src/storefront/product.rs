@@ -17,7 +17,7 @@ use super::images::Image;
 use super::listing::param_value;
 use super::{CacheHints, Context, Link, Seo, alternates, messages, plain_excerpt};
 use crate::catalog::products::{Gpsr, GpsrParty};
-use crate::invoicing::prague;
+use crate::shipping::{self, DeliveryDays};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
 pub struct OptionValueView {
@@ -100,7 +100,8 @@ pub struct DeliveryEstimate {
 pub struct ProductPage {
     pub product: ProductDetail,
     pub breadcrumbs: Vec<Link>,
-    /// Absent when nothing is in stock.
+    /// From the fastest to the slowest delivery of the product in this market. Absent when nothing
+    /// is in stock, or when a method that can carry it has no time set.
     pub delivery_estimate: Option<DeliveryEstimate>,
     /// Published reviews, their summary and the verification disclosure link (WP16).
     pub reviews: crate::reviews::ProductReviews,
@@ -108,8 +109,7 @@ pub struct ProductPage {
     pub cache: CacheHints,
 }
 
-/// `days` business days (Mon-Fri) after `from`. ponytail: no public holidays yet (WP10
-/// shipping brings carrier calendars).
+/// `days` business days (Mon-Fri) after `from`; public holidays count as business days.
 pub fn add_business_days(from: NaiveDate, days: u32) -> NaiveDate {
     let mut d = from;
     let mut left = days;
@@ -390,12 +390,12 @@ pub async fn product_page(
         .map(|v| v.stock)
         .min()
         .unwrap_or(StockState::OutOfStock);
-    let today = prague::date(ctx.now);
-    let delivery_estimate =
-        matches!(best, StockState::InStock | StockState::LowStock).then(|| DeliveryEstimate {
-            from: add_business_days(today, 1),
-            to: add_business_days(today, 3),
-        });
+    let heaviest = variants.iter().map(|v| v.weight_g).max().unwrap_or(0);
+    let mut methods = shipping::offered(tx, &ctx.market, None).await?;
+    methods.retain(|m| m.quote(0, heaviest).is_some());
+    let delivery_estimate = DeliveryDays::across(&methods)
+        .filter(|_| matches!(best, StockState::InStock | StockState::LowStock))
+        .map(|days| days.ordered_at(ctx.now));
 
     let default_variant = variant_views
         .iter()

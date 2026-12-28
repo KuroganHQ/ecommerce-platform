@@ -8,6 +8,7 @@ use commerce::redirects::{self, RedirectInput};
 use commerce::storefront::{self, PublicUrls};
 use commerce::{tenancy, themes};
 use platform::db::tenant_tx;
+use serde_json::json;
 use sqlx::PgPool;
 use testkit::storefront::Shop;
 use uuid::Uuid;
@@ -636,6 +637,14 @@ async fn the_delivery_estimate_counts_from_the_day_of_the_shop(db: PgPool) {
     let shop = testkit::storefront::shop(&runtime, "estimate").await;
     testkit::storefront::sold_since_2025(&runtime, &shop).await;
     let mut tx = tenant_tx(&runtime, shop.tenant).await.unwrap();
+    let method = serde_json::from_value(json!({
+        "market_id": shop.cz, "carrier": "personal_pickup", "name_i18n": {"cs": "Odběr"},
+        "price_minor": 0, "delivery_days": {"from": 1, "to": 3}, "counter_recording_confirmed": true
+    }))
+    .unwrap();
+    commerce::shipping::create(&mut tx, "t", &method)
+        .await
+        .unwrap();
     for (now, from, to, case) in [
         (
             "2026-01-13T22:30:00Z",
@@ -663,8 +672,8 @@ async fn the_delivery_estimate_counts_from_the_day_of_the_shop(db: PgPool) {
         ),
         (
             "2026-03-29T21:30:00Z",
-            "2026-03-30",
-            "2026-04-01",
+            "2026-03-31",
+            "2026-04-02",
             "Sunday 29 March 23:30",
         ),
         (
@@ -675,8 +684,8 @@ async fn the_delivery_estimate_counts_from_the_day_of_the_shop(db: PgPool) {
         ),
         (
             "2026-10-25T22:30:00Z",
-            "2026-10-26",
-            "2026-10-28",
+            "2026-10-27",
+            "2026-10-29",
             "Sunday 25 October 23:30",
         ),
         (

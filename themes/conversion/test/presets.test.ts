@@ -2,7 +2,8 @@ import { readFileSync } from "node:fs";
 import solid from "@astrojs/solid-js/server.js";
 import { experimental_AstroContainer as AstroContainer } from "astro/container";
 import type { AstroComponentFactory } from "astro/runtime/server/index.js";
-import { beforeEach, describe, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { truck } from "../src/lib/icons";
 import presets from "../src/theme/presets.json";
 
 const pages = vi.hoisted((): Record<string, unknown> => ({}));
@@ -78,14 +79,17 @@ pages["/shop"] = {
     "price.unit": "{price} / {unit}",
     "price.lowest_30_days": "Nejnižší cena za 30 dní před slevou: {price}",
     "product.out_of_stock": "Vyprodáno",
+    "product.delivery": "Doručení {from}–{to}",
+    "checkout.delivery_on": "Doručení: {from}",
     "listing.empty": "V této kategorii zatím nic není.",
     "cart.add": "Přidat do košíku",
+    "trust.free_shipping_from": "Doprava zdarma od {amount}",
   },
   free_shipping_threshold: money("1 500 Kč"),
   consent: { purposes: [], policy_url: "/pages/cookies", text_version: "1" },
   tracking: { rum_sample_rate: 0 },
   trust: {
-    delivery: "Do dvou dnů",
+    delivery: "Do sedmi dnů",
     returns: "Vrácení 30 dní",
     payments: [],
     payment_methods: [],
@@ -182,11 +186,12 @@ const product = (name: string, variants: object[]) => ({
   },
 });
 pages["/pages/product/vyprodana"] = product("Vyprodaná", [{ ...variant, stock: "out_of_stock" }]);
+pages["/pages/product/ceka"] = product("Čeká", [{ ...variant, stock: "backorder" }]);
 pages["/recommendations"] = { products: [], strategy: "none" };
 pages["/pages/product/mikina"] = {
   seo,
   breadcrumbs: [{ label: "Domů", href: "/" }],
-  delivery_estimate: null,
+  delivery_estimate: { from: "2026-01-12", to: "2026-01-14" },
   reviews: {
     summary: { average: 4.8, count: 12, histogram: [0, 0, 0, 2, 10] },
     items: [],
@@ -348,7 +353,8 @@ describe.each(presets)("preset $key", (preset) => {
       "1 192 Kč",
       "Nejnižší cena za 30 dní před slevou: 1 341 Kč",
       "Přidat do košíku",
-      "Do dvou dnů",
+      "Doručení po 12. 1.–st 14. 1.",
+      "Doprava zdarma od 1 500 Kč",
       "Materiál",
       "Popis mikiny",
     ])
@@ -356,15 +362,48 @@ describe.each(presets)("preset $key", (preset) => {
     expect(html.match(/<img[^>]*fetchpriority="high"/g)).toHaveLength(1);
   });
 
-  test("a product nobody can buy promises no delivery, only returns", async () => {
-    const paidDelivery = { ...(pages["/shop"] as object), free_shipping_threshold: null };
-    const shop = pages["/shop"];
-    pages["/shop"] = paidDelivery;
-    const product = await import("../src/pages/p/[slug].astro");
-    const [sold, sellable] = [await whole(product, "vyprodana"), await whole(product, "mikina")];
-    pages["/shop"] = shop;
-    expect(sellable).toContain("Do dvou dnů");
-    expect(sold).not.toContain("Do dvou dnů");
-    expect(sold).toContain("Vrácení 30 dní");
+  test("a delivery on one day names the day once", async () => {
+    const slug = "/pages/product/mikina";
+    const range = pages[slug] as object;
+    pages[slug] = { ...range, delivery_estimate: { from: "2026-01-12", to: "2026-01-12" } };
+    const html = await main(await import("../src/pages/p/[slug].astro"), "mikina");
+    pages[slug] = range;
+    expect(html).toContain("Doručení: po 12. 1.");
+  });
+
+  describe("a shop with paid delivery", () => {
+    const shop = pages["/shop"] as { trust: object };
+    const sells = (delivery: string) => {
+      pages["/shop"] = {
+        ...shop,
+        free_shipping_threshold: null,
+        trust: { ...shop.trust, delivery },
+      };
+    };
+    afterEach(() => {
+      pages["/shop"] = shop;
+    });
+
+    test("only goods in stock promise a delivery, the others returns", async () => {
+      sells("Do sedmi dnů");
+      const product = await import("../src/pages/p/[slug].astro");
+      expect(await whole(product, "mikina")).toContain("Do sedmi dnů");
+      for (const slug of ["vyprodana", "ceka"]) {
+        const html = await whole(product, slug);
+        expect(html).not.toMatch(/Do sedmi dnů|Doručení/);
+        expect(html).toContain("Vrácení 30 dní");
+      }
+    });
+
+    test("without a set time no page leaves an empty promise", async () => {
+      sells("");
+      const [home, product] = [
+        await whole(await import("../src/pages/index.astro")),
+        await main(await import("../src/pages/p/[slug].astro"), "ceka"),
+      ];
+      expect(home).toContain("Vrácení 30 dní");
+      expect(home).not.toMatch(/<p class="bg-panel[^>]*><\/p>/);
+      expect(product).not.toContain(truck);
+    });
   });
 });
