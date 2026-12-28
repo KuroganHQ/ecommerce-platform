@@ -13,8 +13,8 @@ vi.stubGlobal("fetch", async (request: Request | string) =>
     : Response.json(status === 200 ? {} : { code: "refused" }, { status }),
 );
 
-const { api, queryClient, tenantHeader } = await import("./api.ts");
-const { tenantKey } = await import("./me.ts");
+const { api, queryClient, setTenantId, tenantHeader } = await import("./api.ts");
+const { keepRowsOfSameShop, tenantKey } = await import("./me.ts");
 const { bootstrapSession } = await import("./session.ts");
 await import("./queries.ts");
 await bootstrapSession();
@@ -187,4 +187,12 @@ it("no page opens as the draft it was before all of them were published", async 
   expect(await opened()).toBeUndefined();
   status = 422;
   expect(await opened()).toEqual({ status: "draft" });
+});
+
+it("keeps the rows of a list while a filter loads others, but never into another shop", () => {
+  const before = { queryKey: tenantKey("orders", { status: ["new"] }) };
+  expect(keepRowsOfSameShop(["row"], before)).toEqual(["row"]);
+  setTenantId("shop-b");
+  expect(keepRowsOfSameShop(["row"], before)).toBeUndefined();
+  setTenantId("shop-a");
 });

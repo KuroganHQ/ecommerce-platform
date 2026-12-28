@@ -2,12 +2,13 @@ import {
   Button,
   errorClass,
   FilterBar,
+  type FilterBarSlots,
   type FilterField,
   FilterOptions,
   SelectField,
   TextField,
 } from "@platform/ui";
-import { createSignal, Show } from "solid-js";
+import { createSignal, Show, splitProps } from "solid-js";
 import { contentLocales, locale, t } from "../../i18n/index.ts";
 import type { Schemas } from "../../lib/api.ts";
 import { type Change, rangeText } from "../../lib/filter-params.ts";
@@ -17,11 +18,14 @@ import { categoryOptions, useBrands, useCategoryTree, useMarkets } from "../../l
 import { flagField } from "../filter-fields.tsx";
 import { backorderField, stockField } from "./stock-fields.tsx";
 
-export function ProductFilters(props: {
-  filter: ProductFilter;
-  inView: boolean;
-  onChange: Change<ProductFilter>;
-}) {
+export function ProductFilters(
+  props: {
+    filter: ProductFilter;
+    inView: boolean;
+    onChange: Change<ProductFilter>;
+  } & FilterBarSlots,
+) {
+  const [, slots] = splitProps(props, ["filter", "inView", "onChange"]);
   const markets = useMarkets();
   const brands = useBrands();
   const tree = useCategoryTree();
@@ -141,6 +145,7 @@ export function ProductFilters(props: {
   ];
   return (
     <FilterBar
+      {...slots}
       label={t("products.filter.title")}
       addLabel={t("orders.filter.add")}
       doneLabel={t("orders.filter.done")}

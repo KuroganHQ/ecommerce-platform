@@ -1,4 +1,13 @@
-import { Badge, Button, buttonClass, Card, EmptyState, linkClass, showToast } from "@platform/ui";
+import {
+  Badge,
+  Button,
+  buttonClass,
+  Card,
+  EmptyState,
+  Icon,
+  linkClass,
+  showToast,
+} from "@platform/ui";
 import { A, useParams } from "@solidjs/router";
 import { createMutation, createQuery, useQueryClient } from "@tanstack/solid-query";
 import { createMemo, createSignal, For, type JSX, Show } from "solid-js";
@@ -38,7 +47,7 @@ export default function Experiments() {
 }
 
 const titleClass =
-  "font-semibold text-accent-700 wrap-anywhere after:absolute after:inset-0 hover:underline";
+  "font-semibold text-heading wrap-anywhere after:absolute after:inset-0 hover:text-accent-700 hover:underline";
 
 function Row(props: { href: string; title: string; aside?: JSX.Element; children?: JSX.Element }) {
   return (
@@ -116,6 +125,7 @@ function ExperimentList() {
   const newTest = () => (
     <Show when={can("admin")}>
       <A href="/experiments/new" class={buttonClass({ variant: "confirm" })}>
+        <Icon name="plus" />
         {t("experiments.new")}
       </A>
     </Show>

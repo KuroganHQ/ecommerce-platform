@@ -9,6 +9,7 @@ import {
   Icon,
   LoadingState,
   linkClass,
+  listTableClass,
   Menu,
   SearchBox,
   showToast,
@@ -20,10 +21,11 @@ import { PageHeader, QueryState, Th, tableClass, tdClass } from "../components/P
 import { ProductThumb } from "../components/ProductThumb.tsx";
 import { StockExport } from "../components/product/StockExport.tsx";
 import { StockFilters } from "../components/product/StockFilters.tsx";
+import { SelectAll } from "../components/Row.tsx";
 import { createStockEdit, StockChangeRow, StockInput } from "../components/StockEdit.tsx";
 import { errorMessage, formatDateTime, plural, productName, t } from "../i18n/index.ts";
 import { api, type Schemas, tenantHeader, unwrap } from "../lib/api.ts";
-import { tenantKey, useMembership } from "../lib/me.ts";
+import { keepRowsOfSameShop, tenantKey, useMembership } from "../lib/me.ts";
 import { levelFilter } from "../lib/product-filter.ts";
 import { useSearchText } from "../lib/search-text.ts";
 import { claims } from "../lib/session.ts";
@@ -126,6 +128,7 @@ export default function Inventory() {
           },
         }),
       ),
+    placeholderData: keepRowsOfSameShop,
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (last) => last.next_cursor ?? undefined,
   }));
@@ -188,19 +191,35 @@ export default function Inventory() {
 
   return (
     <>
-      <PageHeader title={t("inventory.title")} />
-      <div class="mb-2 flex flex-wrap items-center gap-2">
-        <SearchBox
-          class="min-w-60 flex-1"
-          label={t("products.search")}
-          placeholder={t("products.search")}
-          clearLabel={t("common.clearSearch")}
-          value={text()}
-          onChange={setText}
-        />
-        <StockFilters filter={filter()} onChange={setParams} />
-      </div>
-      <p class="mb-4 text-sm text-muted-foreground">{t("inventory.typeHint")}</p>
+      <PageHeader title={t("inventory.title")} description={t("inventory.typeHint")} />
+      <StockFilters
+        filter={filter()}
+        onChange={setParams}
+        busy={levels.isPlaceholderData}
+        search={
+          <SearchBox
+            label={t("products.search")}
+            placeholder={t("products.search")}
+            clearLabel={t("common.clearSearch")}
+            value={text()}
+            onChange={setText}
+          />
+        }
+        actions={
+          <Show when={can("admin")}>
+            <StockExport
+              filter={filter()}
+              total={total() ?? 0}
+              selected={picked().map((r) => r.variant_id)}
+            />
+          </Show>
+        }
+        summary={
+          <Show when={total() !== undefined}>
+            <p role="status">{plural("products.variants", total() ?? 0)}</p>
+          </Show>
+        }
+      />
       <Show when={filter().product_id}>
         <p class="mb-4 text-sm text-muted-foreground">
           {t("inventory.filtered", { name: rows()[0] ? productName(rows()[0]?.name ?? {}) : "…" })}{" "}
@@ -223,6 +242,7 @@ export default function Inventory() {
                     description={t("inventory.emptyDesc")}
                     action={
                       <A href="/products/new" class={buttonClass({ variant: "confirm" })}>
+                        <Icon name="plus" />
                         {t("products.new")}
                       </A>
                     }
@@ -250,45 +270,25 @@ export default function Inventory() {
                 ) : undefined
               }
             >
-              <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-b border-border bg-subtle px-4 py-2.5 sm:px-5">
-                <Checkbox
-                  class="@max-2xl:hidden"
-                  label={
-                    levels.hasNextPage
-                      ? t("products.selectShown", { n: String(rows().length) })
-                      : t("products.selectAll", { n: String(rows().length) })
-                  }
-                  checked={picked().length === rows().length}
-                  onChange={(on) =>
-                    select(
-                      rows().map((r) => r.variant_id),
-                      on,
-                    )
-                  }
-                />
-                <Show when={total()}>
-                  {(count) => (
-                    <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
-                      <p role="status" class="text-sm text-muted-foreground">
-                        {plural("products.variants", count())}
-                      </p>
-                      <Show when={can("admin")}>
-                        <StockExport
-                          filter={filter()}
-                          total={count()}
-                          selected={picked().map((r) => r.variant_id)}
-                        />
-                      </Show>
-                    </div>
-                  )}
-                </Show>
-              </div>
-              <div class="overflow-x-auto">
-                <table class={tableClass}>
+              <div class="@max-2xl:overflow-x-auto">
+                <table class={listTableClass}>
                   <thead>
                     <tr>
-                      <Th class="hidden w-10 pr-0 @2xl:table-cell" srOnly>
-                        {t("inventory.selection")}
+                      <Th class="hidden w-10 pr-0 @2xl:table-cell">
+                        <SelectAll
+                          label={t(
+                            levels.hasNextPage ? "products.selectShown" : "products.selectAll",
+                            { n: String(rows().length) },
+                          )}
+                          rows={rows().length}
+                          chosen={picked().length}
+                          onChange={(on) =>
+                            select(
+                              rows().map((r) => r.variant_id),
+                              on,
+                            )
+                          }
+                        />
                       </Th>
                       <Th>{t("inventory.product")}</Th>
                       <Th class="hidden text-right @2xl:table-cell">{t("inventory.reserved")}</Th>

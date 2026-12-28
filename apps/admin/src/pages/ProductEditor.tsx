@@ -1192,6 +1192,8 @@ function Editor(props: { id: string }) {
   const jump = (id: string, label: string) => (
     <Button
       size="small"
+      category="tertiary"
+      icon="chevron-down"
       onClick={() => {
         const part = document.getElementById(id);
         part?.scrollIntoView();
@@ -1246,7 +1248,7 @@ function Editor(props: { id: string }) {
         }
       />
       <Show when={loaded()}>
-        <nav aria-label={t("editor.jump")} class="mb-4 flex flex-wrap gap-2">
+        <nav aria-label={t("editor.jump")} class="-mt-2 mb-3 -ml-3 flex flex-wrap gap-1">
           {jump("prices", t("prices.title"))}
           {jump("variants", t("editor.variants"))}
           <span class="contents @4xl:hidden">{jump("general", t("editor.visibility"))}</span>

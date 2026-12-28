@@ -42,3 +42,11 @@ export function tenantKey(...parts: unknown[]): unknown[] {
   // by the next one, even if it lands after the cache was cleared.
   return ["t", claims()?.sub, tenantId(), ...parts];
 }
+
+export function keepRowsOfSameShop<T>(
+  rows: T | undefined,
+  query: { queryKey: readonly unknown[] } | undefined,
+): T | undefined {
+  const mine = tenantKey();
+  return mine.every((part, i) => query?.queryKey[i] === part) ? rows : undefined;
+}

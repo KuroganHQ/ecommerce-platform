@@ -39,7 +39,7 @@ import {
 import { api, type Schemas, tenantHeader, unwrap } from "../lib/api.ts";
 import { emailName, mailProblem, TEMPLATES } from "../lib/emails.ts";
 import { EMAIL_STATUSES, EMAIL_STREAMS, emailFilter, emailsAsked } from "../lib/log-filter.ts";
-import { tenantKey, useMembership } from "../lib/me.ts";
+import { keepRowsOfSameShop, tenantKey, useMembership } from "../lib/me.ts";
 import { isErased } from "../lib/orders.ts";
 
 type Message = Schemas["MessageSummary"];
@@ -360,6 +360,7 @@ function Suppressions() {
           },
         }),
       ),
+    placeholderData: keepRowsOfSameShop,
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (last) => last.next_after ?? undefined,
   }));
@@ -409,6 +410,7 @@ function Suppressions() {
           onChange={setQ}
         />
         <Button
+          icon="plus"
           variant="confirm"
           onClick={() => {
             setEmail("");

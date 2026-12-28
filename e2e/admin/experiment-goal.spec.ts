@@ -342,7 +342,7 @@ const leave = {
     await openPage(page, "Analytics", "A/B tests");
   },
   "another page": async (page: Page) => {
-    await main(page).getByRole("link", { name: "← A/B tests" }).click();
+    await main(page).getByRole("link", { name: "A/B tests", exact: true }).click();
   },
 };
 

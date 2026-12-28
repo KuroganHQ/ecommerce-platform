@@ -69,7 +69,7 @@ export default function ShippingMethods() {
         description={can("admin") ? t("shipping.lead") : t("shipping.adminOnly")}
         actions={
           <Show when={can("admin") && markets.data?.items.length}>
-            <Button variant="confirm" onClick={() => setEditing("new")}>
+            <Button variant="confirm" icon="plus" onClick={() => setEditing("new")}>
               {t("shipping.new")}
             </Button>
           </Show>

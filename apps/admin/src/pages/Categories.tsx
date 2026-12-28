@@ -253,7 +253,7 @@ export default function Categories() {
             <Show when={(tree.data?.items.length ?? 0) > 0}>
               <Button onClick={() => setOrdering(true)}>{t("categories.order")}</Button>
             </Show>
-            <Button variant="confirm" onClick={() => openCreate()}>
+            <Button variant="confirm" icon="plus" onClick={() => openCreate()}>
               {t("categories.new")}
             </Button>
           </Show>
@@ -269,7 +269,7 @@ export default function Categories() {
                 title={t("categories.emptyTitle")}
                 description={t("categories.emptyDesc")}
                 action={
-                  <Button variant="confirm" onClick={() => openCreate()}>
+                  <Button variant="confirm" icon="plus" onClick={() => openCreate()}>
                     {t("categories.new")}
                   </Button>
                 }
@@ -289,9 +289,11 @@ export default function Categories() {
                     >
                       <span class="min-w-0 flex-1 text-sm">
                         <Show when={row.depth > 0}>
-                          <span class="mr-1 text-muted-foreground" aria-hidden="true">
-                            └
-                          </span>
+                          <Icon
+                            name="child"
+                            size={14}
+                            class="mr-1.5 inline text-faint-foreground"
+                          />
                         </Show>
                         <button
                           type="button"

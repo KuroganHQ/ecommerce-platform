@@ -6,6 +6,8 @@ import {
   Card,
   Checkbox,
   EmptyState,
+  Icon,
+  listTableClass,
   SearchBox,
   showToast,
   Tabs,
@@ -14,14 +16,15 @@ import {
 import { A, useSearchParams } from "@solidjs/router";
 import { createInfiniteQuery, createMutation, useQueryClient } from "@tanstack/solid-query";
 import { createEffect, createMemo, createSignal, For, Show } from "solid-js";
-import { PageHeader, QueryState, Th, tableClass, tdClass } from "../components/Page.tsx";
+import { PageHeader, QueryState, Th, tdClass } from "../components/Page.tsx";
 import { ProductThumb } from "../components/ProductThumb.tsx";
 import { ProductExportMenu } from "../components/product/ProductExportMenu.tsx";
 import { ProductFilters } from "../components/product/ProductFilters.tsx";
 import { ProductStock } from "../components/product/ProductStock.tsx";
+import { SelectAll } from "../components/Row.tsx";
 import { errorMessage, locale, plural, productName, t } from "../i18n/index.ts";
 import { ApiError, api, type Schemas, tenantHeader, unwrap } from "../lib/api.ts";
-import { tenantKey, useMembership } from "../lib/me.ts";
+import { keepRowsOfSameShop, tenantKey, useMembership } from "../lib/me.ts";
 import { formatMoney } from "../lib/money.ts";
 import {
   PRODUCT_VIEWS,
@@ -89,6 +92,7 @@ export default function Products() {
           },
         }),
       ),
+    placeholderData: keepRowsOfSameShop,
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (last) => last.next_cursor ?? undefined,
   }));
@@ -171,21 +175,38 @@ export default function Products() {
 
   const list = (
     <>
-      <div class="mb-4 flex flex-wrap items-center gap-2">
-        <SearchBox
-          class="min-w-60 flex-1"
-          label={t("products.search")}
-          placeholder={t("products.search")}
-          clearLabel={t("common.clearSearch")}
-          value={text()}
-          onChange={setText}
-        />
-        <ProductFilters
-          filter={filter()}
-          inView={view() !== "all"}
-          onChange={(change) => setParams(productParams(change))}
-        />
-      </div>
+      <ProductFilters
+        filter={filter()}
+        inView={view() !== "all"}
+        onChange={(change) => setParams(productParams(change))}
+        busy={products.isPlaceholderData}
+        search={
+          <SearchBox
+            label={t("products.search")}
+            placeholder={t("products.search")}
+            clearLabel={t("common.clearSearch")}
+            value={text()}
+            onChange={setText}
+          />
+        }
+        actions={
+          <Show when={can("admin")}>
+            <ProductExportMenu
+              filter={filter()}
+              total={total() ?? 0}
+              selected={selectedRows().map((p) => p.id)}
+            />
+          </Show>
+        }
+        summary={
+          <Show when={total() !== undefined}>
+            <p role="status">{plural("products.count", total() ?? 0)}</p>
+            <Show when={pricedMarket()}>
+              {(market) => <p>· {t("products.pricesIn", { market: market() })}</p>}
+            </Show>
+          </Show>
+        }
+      />
       <Show when={refused().length > 0}>
         <Alert
           tone="warning"
@@ -221,6 +242,7 @@ export default function Products() {
                     action={
                       <Show when={view() === "all"}>
                         <A href="/products/new" class={buttonClass({ variant: "confirm" })}>
+                          <Icon name="plus" />
                           {t("products.new")}
                         </A>
                       </Show>
@@ -254,47 +276,25 @@ export default function Products() {
                 ) : undefined
               }
             >
-              <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-b border-border bg-subtle px-4 sm:px-5 py-2.5">
-                <Checkbox
-                  label={
-                    products.hasNextPage
-                      ? t("products.selectShown", { n: String(rows().length) })
-                      : t("products.selectAll", { n: String(rows().length) })
-                  }
-                  checked={selectedRows().length === rows().length}
-                  onChange={(on) =>
-                    select(
-                      rows().map((p) => p.id),
-                      on,
-                    )
-                  }
-                />
-                <div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted-foreground">
-                  <Show when={pricedMarket()}>
-                    {(market) => <p>{t("products.pricesIn", { market: market() })}</p>}
-                  </Show>
-                  <Show when={total()}>
-                    {(count) => (
-                      <>
-                        <p role="status">{plural("products.count", count())}</p>
-                        <Show when={can("admin")}>
-                          <ProductExportMenu
-                            filter={filter()}
-                            total={count()}
-                            selected={selectedRows().map((p) => p.id)}
-                          />
-                        </Show>
-                      </>
-                    )}
-                  </Show>
-                </div>
-              </div>
-              <div class="overflow-x-auto">
-                <table class={tableClass}>
+              <div class="@max-2xl:overflow-x-auto">
+                <table class={listTableClass}>
                   <thead>
                     <tr>
-                      <Th class="w-10 pr-0" srOnly>
-                        {t("products.selection")}
+                      <Th class="w-10 pr-0">
+                        <SelectAll
+                          label={t(
+                            products.hasNextPage ? "products.selectShown" : "products.selectAll",
+                            { n: String(rows().length) },
+                          )}
+                          rows={rows().length}
+                          chosen={selectedRows().length}
+                          onChange={(on) =>
+                            select(
+                              rows().map((p) => p.id),
+                              on,
+                            )
+                          }
+                        />
                       </Th>
                       <Th>{t("products.colName")}</Th>
                       <Th class="hidden @2xl:table-cell">{t("products.colStatus")}</Th>
@@ -415,6 +415,7 @@ export default function Products() {
         title={t("products.title")}
         actions={
           <A href="/products/new" class={buttonClass({ variant: "confirm" })}>
+            <Icon name="plus" />
             {t("products.new")}
           </A>
         }

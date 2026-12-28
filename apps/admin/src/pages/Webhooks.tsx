@@ -32,7 +32,7 @@ import { errorMessage, formatDateTime, plural, t } from "../i18n/index.ts";
 import { groupEvents } from "../lib/analytics.ts";
 import { ApiError, api, type Schemas, tenantHeader, unwrap } from "../lib/api.ts";
 import { endpointLabel } from "../lib/deliveries.ts";
-import { tenantKey, useMembership } from "../lib/me.ts";
+import { keepRowsOfSameShop, tenantKey, useMembership } from "../lib/me.ts";
 
 type Subscription = Schemas["Subscription"];
 type Delivery = Schemas["Delivery"];
@@ -154,6 +154,7 @@ export default function Webhooks() {
           },
         }),
       ),
+    placeholderData: keepRowsOfSameShop,
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (last) => last.next_cursor ?? undefined,
     enabled: can("admin") && list.isSuccess,
@@ -311,7 +312,7 @@ export default function Webhooks() {
         description={t("webhooks.lead")}
         actions={
           <Show when={list.isSuccess}>
-            <Button variant="confirm" onClick={() => openForm("new")}>
+            <Button variant="confirm" icon="plus" onClick={() => openForm("new")}>
               {t("webhooks.new")}
             </Button>
           </Show>
@@ -355,7 +356,7 @@ export default function Webhooks() {
                     title={t("webhooks.emptyTitle")}
                     description={t("webhooks.emptyDesc")}
                     action={
-                      <Button variant="confirm" onClick={() => openForm("new")}>
+                      <Button variant="confirm" icon="plus" onClick={() => openForm("new")}>
                         {t("webhooks.new")}
                       </Button>
                     }
