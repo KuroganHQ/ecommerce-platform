@@ -496,7 +496,14 @@ pub async fn deleted_by_hand(tx: &mut TenantTx, actor: &str, id: Uuid) -> Result
     if done.rows_affected() == 0 {
         return Err(Error::NotFound);
     }
-    let what = "ecomail.deleted_by_hand";
-    audit::record(tx, actor, what, "ecomail", None, &json!({})).await?;
+    audit::record(
+        tx,
+        actor,
+        "ecomail.deleted_by_hand",
+        "ecomail",
+        None,
+        &json!({}),
+    )
+    .await?;
     Ok(())
 }
