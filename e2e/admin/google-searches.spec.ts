@@ -1,10 +1,18 @@
 import { expect, type Page, test } from "@playwright/test";
-import { expectAccessible, openPage, screenshot, signInOwner, sql, tooWide } from "./support.ts";
+import {
+  expectAccessible,
+  openPage,
+  run,
+  screenshot,
+  signInOwner,
+  sql,
+  tooWide,
+} from "./support.ts";
 
 test.describe.configure({ mode: "serial" });
 
 const DEMO = "(SELECT id FROM platform.tenants WHERE slug = 'demo')";
-const SLUG = "e2e-hrnek-search-console";
+const SLUG = `e2e-hrnek-${run}`;
 const BODY = JSON.stringify([
   { type: "rich_text", html: "<p>Ručně točený hrnek z kameniny, objem 300 ml.</p>" },
 ]);
@@ -32,7 +40,7 @@ const row = (path: string, query: string, impressions: number, position: number,
 const cleanUp = () => {
   sql(`DELETE FROM search_console_connections WHERE tenant_id = ${DEMO}`);
   sql(`DELETE FROM pages WHERE id IN (SELECT page_id FROM page_translations
-       WHERE tenant_id = ${DEMO} AND slug = '${SLUG}')`);
+       WHERE tenant_id = ${DEMO} AND slug LIKE 'e2e-hrnek-%')`);
 };
 const main = () => page.getByRole("main");
 const field = () => main().getByLabel("Property");
