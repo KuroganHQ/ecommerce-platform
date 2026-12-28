@@ -206,7 +206,9 @@ function blocksHtml(blocks: unknown[]): string {
   const add = (from: Record<string, unknown>, keys: readonly string[]) => {
     for (const k of keys) {
       const v = from[k];
-      if (typeof v === "string" && v.trim()) out.push(k.endsWith("html") ? v : paragraph(v));
+      if (typeof v !== "string" || !v.trim()) continue;
+      if (!k.endsWith("html")) out.push(paragraph(v));
+      else out.push(v.trimStart().startsWith("<") ? v : `<p>${v}</p>`);
     }
   };
   for (const b of blocks) {

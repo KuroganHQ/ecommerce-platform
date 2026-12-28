@@ -23,6 +23,12 @@ describe("AI preview helpers", () => {
     ).toBe(
       "<p>A &lt;b&gt;</p><p>B</p><p>Q?</p><p>A.</p><p>T</p><p>Pas</p><p>S | 70</p><p>&lt;M | &gt; 70</p>",
     );
+    expect(
+      displayValue("blocks", [
+        { type: "rich_text", html: "Pas &amp; boky" },
+        { type: "rich_text", html: "Větší" },
+      ]),
+    ).toBe("<p>Pas &amp; boky</p><p>Větší</p>");
     expect(displayValue("labels", [{ path: "0", label: "Akce & více" }])).toBe(
       "<p>Akce &amp; více</p>",
     );
