@@ -104,6 +104,11 @@ async fn token(State(g): State<Google>, body: String) -> Response {
 
 async fn site(State(g): State<Google>, Path(site): Path<String>, headers: HeaderMap) -> Response {
     assert_eq!(headers["authorization"], "Bearer t0ken");
+    let hold = g.lock().unwrap().hold.take();
+    if let Some((here, go)) = hold {
+        here.notify_one();
+        go.notified().await;
+    }
     match g.lock().unwrap().sites.get(&site) {
         Some(level) => Json(json!({ "siteUrl": site, "permissionLevel": level })).into_response(),
         None => refusal(403, "forbidden", None),
@@ -281,14 +286,25 @@ impl Stage {
         g.asked.iter().map(expression).collect()
     }
 
-    async fn while_google_answers(&self, now: DateTime<Utc>, meanwhile: impl Future<Output = ()>) {
+    async fn while_google_answers<T>(
+        &self,
+        asking: impl Future<Output = T>,
+        meanwhile: impl Future<Output = ()>,
+    ) -> T {
         let (here, go) = (Arc::new(Notify::new()), Arc::new(Notify::new()));
         self.google.lock().unwrap().hold = Some((here.clone(), go.clone()));
-        tokio::join!(self.read_at(now), async {
+        let (answer, ()) = tokio::join!(asking, async {
             here.notified().await;
             meanwhile.await;
             go.notify_one();
         });
+        answer
+    }
+
+    async fn disconnect(&self) {
+        let mut tx = tenant_tx(&self.runtime, self.shop.tenant).await.unwrap();
+        search_console::disconnect(&mut tx, OWNER).await.unwrap();
+        tx.commit().await.unwrap();
     }
 
     async fn proposal(&self, ai: &commerce::ai::Ai, page: &str) -> Uuid {
@@ -962,7 +978,7 @@ async fn an_address_lost_during_a_read_is_neither_asked_for_nor_stored(db: PgPoo
         ));
     }
     s.rows(rows);
-    s.while_google_answers(Utc::now(), lose(&db, "b.kava.example"))
+    s.while_google_answers(s.read_at(Utc::now()), lose(&db, "b.kava.example"))
         .await;
     let asked = s.asked_for();
     assert!(asked[0].contains(r"b\.kava"));
@@ -990,7 +1006,7 @@ async fn an_address_lost_during_a_read_is_neither_asked_for_nor_stored(db: PgPoo
         9.0,
     )]);
     let before = s.asked();
-    s.while_google_answers(Utc::now(), lose(&db, "a.kava.example"))
+    s.while_google_answers(s.read_at(Utc::now()), lose(&db, "a.kava.example"))
         .await;
     assert_eq!(s.asked(), before + 1);
     assert!(s.stored().await.is_empty());
@@ -1292,7 +1308,35 @@ async fn the_wait_google_asks_for_starts_with_the_refusal(db: PgPool) {
     s.google.lock().unwrap().refusals = vec![(429, "rateLimitExceeded", Some(1800))];
     let now = Utc::now();
     let slow = tokio::time::sleep(std::time::Duration::from_secs(3));
-    s.while_google_answers(now, slow).await;
+    s.while_google_answers(s.read_at(now), slow).await;
     let wait = s.view().await.connection.unwrap().next_read_at - now;
     assert!(wait >= Duration::seconds(1802), "{wait}");
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_slow_check_does_not_bring_an_ended_or_replaced_connection_back(db: PgPool) {
+    let s = stage(&db).await;
+    s.allow(PROPERTY);
+    s.allow("sc-domain:shop.localhost");
+    s.connect(PROPERTY).await.unwrap();
+    s.while_google_answers(s.connect(PROPERTY), async {
+        s.connect(PROPERTY).await.unwrap();
+    })
+    .await
+    .expect("two checks of the same connection");
+
+    let late = s
+        .while_google_answers(s.connect(PROPERTY), async {
+            s.connect("sc-domain:shop.localhost").await.unwrap();
+        })
+        .await;
+    assert_eq!(late.unwrap_err(), "search_console_changed");
+    let kept = s.view().await.connection.unwrap().property;
+    assert_eq!(kept, "sc-domain:shop.localhost");
+
+    let late = s
+        .while_google_answers(s.connect(&kept), s.disconnect())
+        .await;
+    assert_eq!(late.unwrap_err(), "search_console_changed");
+    assert!(s.view().await.connection.is_none());
 }

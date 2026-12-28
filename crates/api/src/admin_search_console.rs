@@ -69,7 +69,7 @@ async fn get_search_console(
         (status = 200, body = search_console::State),
         (status = 403, body = platform::Problem, content_type = "application/problem+json"),
         (status = 404, body = platform::Problem, content_type = "application/problem+json"),
-        (status = 409, description = "search_console_no_access | search_console_property_taken | search_console_busy | search_console_unreachable | search_console_platform_key", body = platform::Problem, content_type = "application/problem+json"),
+        (status = 409, description = "search_console_no_access | search_console_property_taken | search_console_changed | search_console_busy | search_console_unreachable | search_console_platform_key", body = platform::Problem, content_type = "application/problem+json"),
         (status = 422, description = "invalid_search_console_property | search_console_not_covered", body = platform::Problem, content_type = "application/problem+json"),
     )
 )]

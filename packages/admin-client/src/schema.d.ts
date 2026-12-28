@@ -26435,7 +26435,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description search_console_no_access | search_console_property_taken | search_console_busy | search_console_unreachable | search_console_platform_key */
+            /** @description search_console_no_access | search_console_property_taken | search_console_changed | search_console_busy | search_console_unreachable | search_console_platform_key */
             409: {
                 headers: {
                     [name: string]: unknown;

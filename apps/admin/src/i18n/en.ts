@@ -2631,6 +2631,8 @@ export const en = {
     search_console_no_access:
       "Google does not let us read this property. Check that you added our address to its users, and that the property is written exactly as Google shows it. A new user can take a few minutes to work.",
     search_console_property_taken: "Another shop on this platform already reads this property.",
+    search_console_changed:
+      "Somebody ended or changed this connection meanwhile. Load the page again.",
     search_console_busy: "Google asked us to wait. Try again in 15 minutes.",
     search_console_unreachable: "Google did not answer. Try again in a while.",
     search_console_platform_key:

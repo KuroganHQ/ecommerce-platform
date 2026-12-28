@@ -2611,6 +2611,8 @@ export const cs: Dictionary = {
     search_console_no_access:
       "Google nám tuto službu nedovolí číst. Zkontrolujte, že jste naši adresu přidali mezi její uživatele a že je služba napsaná přesně tak, jak ji ukazuje Google. U nového uživatele to může trvat pár minut.",
     search_console_property_taken: "Tuto službu už čte jiný obchod na této platformě.",
+    search_console_changed:
+      "Někdo mezitím toto propojení zrušil nebo změnil. Načtěte stránku znovu.",
     search_console_busy: "Google nás požádal, ať počkáme. Zkuste to znovu za 15 minut.",
     search_console_unreachable: "Google neodpověděl. Zkuste to za chvíli znovu.",
     search_console_platform_key:

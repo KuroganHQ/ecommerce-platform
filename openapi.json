@@ -17881,7 +17881,7 @@
             }
           },
           "409": {
-            "description": "search_console_no_access | search_console_property_taken | search_console_busy | search_console_unreachable | search_console_platform_key",
+            "description": "search_console_no_access | search_console_property_taken | search_console_changed | search_console_busy | search_console_unreachable | search_console_platform_key",
             "content": {
               "application/problem+json": {
                 "schema": {

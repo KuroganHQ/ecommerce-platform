@@ -229,6 +229,7 @@ pub async fn connect(
     let property = property::parse(typed)?;
     let mut tx = tenant_tx(db, tenant).await?;
     let hosts = property::hosts(&mut tx).await?;
+    let before = connected_since(&mut tx).await?;
     tx.commit().await?;
     if !property::covers(&property, &hosts) {
         return Err(Problem::NotCovered.into());
@@ -239,6 +240,12 @@ pub async fn connect(
     }
 
     let mut tx = tenant_tx(db, tenant).await?;
+    if connected_since(&mut tx).await? != before {
+        return Err(Error::Conflict {
+            code: "search_console_changed",
+            detail: "the connection was ended or replaced while Google was asked".into(),
+        });
+    }
     forget_all_but(&mut tx, Some(&property)).await?;
     sqlx::query!(
         "INSERT INTO search_console_connections (tenant_id, property) VALUES ($1, $2)
@@ -272,6 +279,14 @@ pub async fn connect(
     let state = view(&mut tx, google).await?;
     tx.commit().await?;
     Ok(state)
+}
+
+async fn connected_since(tx: &mut TenantTx) -> Result<Option<DateTime<Utc>>, Error> {
+    Ok(
+        sqlx::query_scalar!("SELECT connected_at FROM search_console_connections FOR UPDATE")
+            .fetch_optional(&mut **tx)
+            .await?,
+    )
 }
 
 pub fn read_job(tenant: Uuid) -> NewJob<'static> {

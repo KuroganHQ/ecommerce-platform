@@ -2623,6 +2623,8 @@ export const sk: Dictionary = {
     search_console_no_access:
       "Google nám túto službu nedovolí čítať. Skontrolujte, že ste našu adresu pridali medzi jej používateľov a že je služba napísaná presne tak, ako ju ukazuje Google. Pri novom používateľovi to môže trvať pár minút.",
     search_console_property_taken: "Túto službu už číta iný obchod na tejto platforme.",
+    search_console_changed:
+      "Niekto medzitým toto prepojenie zrušil alebo zmenil. Načítajte stránku znova.",
     search_console_busy: "Google nás požiadal, aby sme počkali. Skúste to znova o 15 minút.",
     search_console_unreachable: "Google neodpovedal. Skúste to o chvíľu znova.",
     search_console_platform_key:
