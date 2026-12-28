@@ -522,7 +522,7 @@ pub async fn done_by_hand(tx: &mut TenantTx, actor: &str, id: Uuid) -> Result<()
     if done.rows_affected() == 0 {
         return Err(Error::NotFound);
     }
-    let action = "ecomail.done_by_hand";
-    audit::record(tx, actor, action, "ecomail", None, &json!({})).await?;
+    let detail = json!({});
+    audit::record(tx, actor, "ecomail.done_by_hand", "ecomail", None, &detail).await?;
     Ok(())
 }
