@@ -180,7 +180,7 @@
   & th {
     font-weight: 600;
   }
-  & thead :is(th, td) {
+  & thead {
     background: var(--color-muted);
   }
 }
