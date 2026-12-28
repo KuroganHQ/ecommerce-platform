@@ -215,15 +215,15 @@ pub struct Person {
 }
 
 /// Keeps the answer for the browser that asked; the code it needs works once, for a minute.
-pub async fn recognised(
+/// Without a `person` it only says which attempt failed.
+pub async fn answered(
     tx: &mut TenantTx,
     state: &State,
-    person: &Person,
+    person: Option<&Person>,
 ) -> Result<String, Error> {
     let code = capability::mint();
     let email = person
-        .email
-        .as_deref()
+        .and_then(|p| p.email.as_deref())
         .and_then(|e| normalize_email(e).ok());
     sqlx::query!(
         "UPDATE customer_google_attempts
@@ -233,8 +233,8 @@ pub async fn recognised(
         state.hash,
         code.hash,
         CODE_SECONDS,
-        person.issuer,
-        person.subject,
+        person.map(|p| p.issuer.as_str()),
+        person.map(|p| p.subject.as_str()),
         email
     )
     .execute(&mut **tx)
@@ -307,7 +307,7 @@ pub async fn finish(
                  WHERE browser_hash = $1 AND code_hash = $2 AND code_expires_at > now()
                    AND market_id = $3 AND account_origin = $4 FOR UPDATE) was
            WHERE a.state_hash = was.state_hash
-           RETURNING was.issuer AS "issuer!", was.subject AS "subject!", was.email AS "email?""#,
+           RETURNING was.issuer AS "issuer?", was.subject AS "subject?", was.email AS "email?""#,
         browser_hash,
         code_hash,
         ctx.market.id,
@@ -315,7 +315,8 @@ pub async fn finish(
     )
     .fetch_optional(&mut **tx)
     .await?;
-    let Some(answer) = answer else {
+    let person = answer.and_then(|a| Some((a.issuer?, a.subject?, a.email)));
+    let Some((issuer, subject, email)) = person else {
         return Ok(not_yet(Outcome::Failed));
     };
     if !enabled(tx).await? {
@@ -324,8 +325,8 @@ pub async fn finish(
     let connected = sqlx::query_scalar!(
         "UPDATE customer_identities SET last_used_at = now()
          WHERE issuer = $1 AND subject = $2 RETURNING customer_id",
-        answer.issuer,
-        answer.subject
+        issuer,
+        subject
     )
     .fetch_optional(&mut **tx)
     .await?;
@@ -335,12 +336,12 @@ pub async fn finish(
             redirect: safe_redirect(Some(redirect)),
         });
     }
-    let Some(email) = answer.email else {
+    let Some(email) = email else {
         return Ok(not_yet(Outcome::Failed));
     };
     let connects = Connects {
-        issuer: answer.issuer,
-        subject: answer.subject,
+        issuer,
+        subject,
         browser_hash,
     };
     match send_link(tx, ctx, &email, redirect, ip_hash, Some(&connects)).await {
@@ -388,8 +389,20 @@ pub(super) async fn connect(
     Ok(())
 }
 
-/// Removes the connection and, as a password change does, signs out every other device.
+/// Removes the connection and, as a password change does, signs out every other device. E-mail
+/// links on their way still sign in, but connect nothing any more.
 pub async fn disconnect(tx: &mut TenantTx, session: &Session) -> Result<(), Error> {
+    sqlx::query!(
+        "UPDATE customer_magic_links
+         SET google_issuer = NULL, google_subject = NULL, browser_hash = NULL
+         WHERE google_subject IS NOT NULL
+           AND (email = (SELECT email FROM customers WHERE id = $1)
+                OR (google_issuer, google_subject) IN
+                   (SELECT issuer, subject FROM customer_identities WHERE customer_id = $1))",
+        session.customer_id
+    )
+    .execute(&mut **tx)
+    .await?;
     sqlx::query!(
         "DELETE FROM customer_identities WHERE customer_id = $1",
         session.customer_id

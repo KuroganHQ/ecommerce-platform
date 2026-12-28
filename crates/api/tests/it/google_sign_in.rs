@@ -564,21 +564,23 @@ async fn a_refusal_or_an_outage_at_google_leads_back_to_the_sign_in_page(db: PgP
         "/sign-in/google/return?error=access_denied&state={}",
         asked.state
     );
+    browser.starts_for(Some("/account")).await;
     let back = c.returns(&refusal).await;
-    assert_eq!(back, SIGN_IN_PAGE);
     let finished = browser.finishes(&back).await;
     assert_eq!(
         (finished.outcome.as_str(), finished.redirect.as_str()),
         ("failed", next),
         "the checkout goes on"
     );
+    assert_eq!(c.returns(&refusal).await, SIGN_IN_PAGE, "once");
 
     for trouble in [Trouble::Down, Trouble::Slow] {
         *c.google.trouble.lock().unwrap() = Trouble::None;
         let url = browser.starts().await;
         let answer = c.google.agrees(&url, &JANA);
         *c.google.trouble.lock().unwrap() = trouble;
-        assert_eq!(c.returns(&answer.path()).await, SIGN_IN_PAGE);
+        let back = c.returns(&answer.path()).await;
+        assert_eq!(browser.finishes(&back).await.outcome, "failed");
     }
 
     let mut without_addresses = c.s.clone();
@@ -716,6 +718,24 @@ async fn the_customer_removes_the_connection_and_the_email_link_stays(db: PgPool
     assert_eq!(c.browser().signs_in_as(&JANA).await.outcome, "confirm");
     let body = c.browser().signs_in_by_mail(JANA.email).await;
     assert_eq!(body["customer"]["google_connected"], false);
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_link_sent_before_the_removal_signs_in_and_connects_nothing(db: PgPool) {
+    let c = setup(db).await;
+    let mut browser = c.browser();
+    assert_eq!(browser.signs_in_as(&JANA).await.outcome, "confirm");
+    let first = browser.link_sent_to(JANA.email).await;
+    assert_eq!(browser.signs_in_as(&JANA).await.outcome, "confirm");
+    let second = browser.link_sent_to(JANA.email).await;
+    assert_ne!(first, second);
+    let body = browser.opens(&first).await;
+    assert_eq!(body["customer"]["google_connected"], true);
+    let (status, body, _) = browser.call(Call::delete(GOOGLE)).await;
+    assert_eq!(status, StatusCode::NO_CONTENT, "{body}");
+    let body = browser.opens(&second).await;
+    assert_eq!(body["customer"]["google_connected"], false);
+    assert_eq!(c.connections().await, 0);
 }
 
 #[sqlx::test(migrations = "../../migrations")]

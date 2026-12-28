@@ -31,8 +31,8 @@ CREATE TABLE customer_google_attempts (
     email           text CHECK (length(email) <= 254),
     PRIMARY KEY (tenant_id, state_hash),
     FOREIGN KEY (tenant_id, market_id) REFERENCES markets (tenant_id, id),
-    CHECK (code_hash IS NULL OR (code_expires_at IS NOT NULL AND issuer IS NOT NULL
-                                 AND subject IS NOT NULL AND returned_at IS NOT NULL))
+    CHECK (code_hash IS NULL OR (code_expires_at IS NOT NULL AND returned_at IS NOT NULL)),
+    CHECK (num_nonnulls(issuer, subject) IN (0, 2))
 );
 CREATE INDEX customer_google_attempts_browser ON customer_google_attempts (tenant_id, browser_hash);
 CREATE INDEX customer_google_attempts_expiry ON customer_google_attempts (expires_at);

@@ -234,16 +234,18 @@ async fn back_from_google(
     };
     let meant_for_us = from.iss.is_none_or(|iss| iss == client.cfg.issuer);
     let mut back = returned.back;
-    if let (Some(attempt), Some(code), true) = (returned.open, from.code, meant_for_us) {
-        match client.person(&code, &attempt).await {
-            Ok(person) => {
-                let mut tx = tenant_tx(&s.db, state.tenant_id).await?;
-                let code = google::recognised(&mut tx, &state, &person).await?;
-                tx.commit().await?;
-                back = format!("{back}?code={code}");
+    if let Some(attempt) = returned.open {
+        let mut person = None;
+        if let Some(code) = from.code.filter(|_| meant_for_us) {
+            match client.person(&code, &attempt).await {
+                Ok(found) => person = Some(found),
+                Err(e) => tracing::warn!(error = %e, "Google sign-in failed"),
             }
-            Err(e) => tracing::warn!(error = %e, "Google sign-in failed"),
         }
+        let mut tx = tenant_tx(&s.db, state.tenant_id).await?;
+        let code = google::answered(&mut tx, &state, person.as_ref()).await?;
+        tx.commit().await?;
+        back = format!("{back}?code={code}");
     }
     Ok((headers, Redirect::to(&back)).into_response())
 }

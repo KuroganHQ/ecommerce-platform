@@ -35,7 +35,10 @@ decides whose account that is. Only a mailbox the customer proved to us does.
   other session of the customer, so whoever holds the mailbox now ends the access of whoever held it
   before. A first connection signs nobody out. A `sub` that already opens one customer is never
   moved to another.
-- **Removing it** in the account signs out the customer's other devices, as a password change does.
+- **Removing it** in the account signs out the customer's other devices, as a password change does. Confirmation e-mails
+  sent before still sign in, but connect nothing any more.
+- **A refusal or an error** comes back with a code too, one that names nobody. So the browser goes on where
+  this very attempt was started, also with a second one open.
 
 ## Threats
 

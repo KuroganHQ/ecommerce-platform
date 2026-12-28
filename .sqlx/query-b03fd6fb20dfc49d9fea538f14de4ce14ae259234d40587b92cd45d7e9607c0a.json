@@ -1,11 +1,11 @@
 {
   "db_name": "PostgreSQL",
-  "query": "UPDATE customer_google_attempts a\n           SET code_hash = NULL, issuer = NULL, subject = NULL, email = NULL\n           FROM (SELECT state_hash, issuer, subject, email FROM customer_google_attempts\n                 WHERE browser_hash = $1 AND code_hash = $2 AND code_expires_at > now()\n                   AND market_id = $3 AND account_origin = $4 FOR UPDATE) was\n           WHERE a.state_hash = was.state_hash\n           RETURNING was.issuer AS \"issuer!\", was.subject AS \"subject!\", was.email AS \"email?\"",
+  "query": "UPDATE customer_google_attempts a\n           SET code_hash = NULL, issuer = NULL, subject = NULL, email = NULL\n           FROM (SELECT state_hash, issuer, subject, email FROM customer_google_attempts\n                 WHERE browser_hash = $1 AND code_hash = $2 AND code_expires_at > now()\n                   AND market_id = $3 AND account_origin = $4 FOR UPDATE) was\n           WHERE a.state_hash = was.state_hash\n           RETURNING was.issuer AS \"issuer?\", was.subject AS \"subject?\", was.email AS \"email?\"",
   "describe": {
     "columns": [
       {
         "ordinal": 0,
-        "name": "issuer!",
+        "name": "issuer?",
         "type_info": "Text",
         "origin": {
           "Table": {
@@ -16,7 +16,7 @@
       },
       {
         "ordinal": 1,
-        "name": "subject!",
+        "name": "subject?",
         "type_info": "Text",
         "origin": {
           "Table": {
@@ -51,5 +51,5 @@
       true
     ]
   },
-  "hash": "400e9838ef148503900a70dbdbf9fdb12389e24e0be6d0fd6ffdc8af0bf5055a"
+  "hash": "b03fd6fb20dfc49d9fea538f14de4ce14ae259234d40587b92cd45d7e9607c0a"
 }
