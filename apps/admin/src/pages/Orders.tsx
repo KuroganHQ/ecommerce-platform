@@ -15,6 +15,7 @@ import { BulkDocuments } from "../components/order/BulkDocuments.tsx";
 import { Journey } from "../components/order/Journey.tsx";
 import { OrderExport } from "../components/order/OrderExport.tsx";
 import { OrderFilters } from "../components/order/OrderFilters.tsx";
+import { PohodaExport } from "../components/order/PohodaExport.tsx";
 import { customerName, Picture, viewMoney } from "../components/order/shared.tsx";
 import { PageHeader, QueryState, Th, tableClass, tdClass } from "../components/Page.tsx";
 import {
@@ -207,9 +208,14 @@ export default function Orders() {
       <PageHeader
         title={t("orders.title")}
         actions={
-          <A href="/orders/new" rel="external" class={buttonClass({ variant: "confirm" })}>
-            {t("newOrder.title")}
-          </A>
+          <>
+            <Show when={can("admin")}>
+              <PohodaExport />
+            </Show>
+            <A href="/orders/new" rel="external" class={buttonClass({ variant: "confirm" })}>
+              {t("newOrder.title")}
+            </A>
+          </>
         }
       />
       <Show when={filter().customer_id}>

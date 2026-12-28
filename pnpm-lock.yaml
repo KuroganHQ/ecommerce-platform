@@ -72,6 +72,9 @@ catalogs:
     wrangler:
       specifier: 4.137.0
       version: 4.137.0
+    xmllint-wasm:
+      specifier: 5.3.0
+      version: 5.3.0
     xslt3:
       specifier: 2.7.0
       version: 2.7.0
@@ -98,6 +101,9 @@ importers:
       vitest:
         specifier: 'catalog:'
         version: 5.0.1(@opentelemetry/api@1.9.1)(@types/node@24.13.6)(vite@8.3.0(@types/node@24.13.6)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))
+      xmllint-wasm:
+        specifier: 'catalog:'
+        version: 5.3.0(@types/node@24.13.6)
       xslt3:
         specifier: 'catalog:'
         version: 2.7.0
@@ -3869,6 +3875,12 @@ packages:
     resolution: {integrity: sha512-GCPAHLvrIH13+c0SuacwvRYj2SxJXQ4kaVTT5xgL3kPrz56XxkF21IGhjSE1+W0aw7gpBWRGXLCPnPby6lSpmQ==}
     engines: {node: '>=12'}
 
+  xmllint-wasm@5.3.0:
+    resolution: {integrity: sha512-sEgRXdf2t13eYCFCURmCE6h2hwleEOIS9VL/jOh9JJJnez2YXIooi2Ghm05/JZEPXyPawN8sMASPVZlmh8Sd6A==}
+    engines: {node: '>=16'}
+    peerDependencies:
+      '@types/node': '>=16'
+
   xslt3@2.7.0:
     resolution: {integrity: sha512-Vt32LhCt4CQULtGPWlGW++PhS+o3LA6z3PDvig9lDfbo2cIHcaEnyrRYDTilw4N0EbAyxCaw5E0B+DICZEYktQ==}
     hasBin: true
@@ -7191,6 +7203,10 @@ snapshots:
   ws@8.21.3: {}
 
   xdg-basedir@5.1.0: {}
+
+  xmllint-wasm@5.3.0(@types/node@24.13.6):
+    dependencies:
+      '@types/node': 24.13.6
 
   xslt3@2.7.0:
     dependencies:

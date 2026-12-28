@@ -1346,6 +1346,18 @@ export const cs: Dictionary = {
       refund_return: "Zákazník odstoupil od smlouvy a zboží poslal zpět.",
     },
   },
+  pohoda: {
+    title: "Doklady pro POHODU",
+    intro:
+      "Faktury a dobropisy vystavené v daném období v jednom souboru, který účetní načte do programu POHODA.",
+    from: "Vystaveno od",
+    to: "Vystaveno do",
+    again: "Doklad, který už POHODA má, podruhé nepřevezme. Období se proto mohou překrývat.",
+    settings:
+      "Před prvním načtením je v POHODĚ v Globálním nastavení v části Daně potřeba nastavit toleranci výpočtu DPH. Pro prodeje s DPH jiné země EU se tam zapínají historické sazby a režim OSS.",
+    download: "Stáhnout soubor",
+    documents: { one: "{{count}} doklad", few: "{{count}} doklady", other: "{{count}} dokladů" },
+  },
   orders: {
     title: "Objednávky",
     search: "Číslo objednávky, e-mail nebo jméno",
@@ -2520,6 +2532,12 @@ export const cs: Dictionary = {
       "To je více než 50 000 objednávek. Vyfiltrujte je, třeba podle data objednávky, a exportujte je po částech.",
     too_many_subscribers:
       "To je více než 100 000 odběratelů. Vyfiltrujte seznam a exportujte ho po částech.",
+    invalid_period: "Období končí dříve, než začíná.",
+    no_invoices_in_period: "V tomto období nebyl vystaven žádný doklad.",
+    too_many_invoices: "To je více než 5 000 dokladů. Zvolte kratší období.",
+    pohoda_several_companies:
+      "V tomto období vystavovaly doklady různé firmy. Zvolte období, ve kterém měl obchod jen jedno IČO.",
+    pohoda_other_country: "POHODA je jen pro české a slovenské firmy.",
     too_many_rows: "To je více než 50 000 řádků. Vyfiltrujte seznam a exportujte ho po částech.",
     export_busy: "Export se už připravuje.",
     erasure_blocked: "Některé objednávky ještě nejsou vyřízené.",
@@ -3911,6 +3929,7 @@ export const cs: Dictionary = {
         restored: "Vráceny starší barvy, písma a zaoblení",
       },
       payment_exception: { exported: "Stažena tabulka platebních výjimek" },
+      invoice: { exported: "Staženy doklady pro POHODU" },
       archived_order: { exported: "Stažena tabulka archivovaných objednávek" },
       email: { exported: "Stažena tabulka e-mailů" },
       activity: { exported: "Stažena historie změn" },

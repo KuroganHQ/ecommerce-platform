@@ -35,6 +35,7 @@ mod payu;
 mod pickup_points;
 mod platform_link_access;
 mod platform_links;
+mod pohoda;
 mod portability;
 mod pricing;
 mod product_csv;
