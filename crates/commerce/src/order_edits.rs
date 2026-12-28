@@ -148,6 +148,8 @@ struct Edit {
 struct Version {
     lines: Vec<Item>,
     total_minor: i64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    added_vat_country: Option<String>,
 }
 
 pub(crate) struct Waiting {
@@ -377,6 +379,7 @@ struct Prepared {
     locale: Locale,
     old: Vec<Item>,
     edit: Edit,
+    added_vat_country: Option<String>,
     settlement: Option<Settlement>,
 }
 
@@ -609,9 +612,9 @@ async fn todays_items(
     ctx: &Context,
     agreed: &Agreed,
     add: &[NewLine],
-) -> Result<Vec<Item>, Error> {
+) -> Result<(Vec<Item>, Option<String>), Error> {
     if add.is_empty() {
-        return Ok(Vec::new());
+        return Ok((Vec::new(), None));
     }
     sqlx::query("SAVEPOINT todays_items")
         .execute(&mut **tx)
@@ -648,12 +651,14 @@ async fn todays_items(
         vat_payer: agreed.vat_payer,
         ..today.input
     })?;
-    if decision.is_some_and(|d| !d.treatment.is_standard()) {
+    let exempt = decision.is_some_and(|d| !d.treatment.is_standard());
+    if exempt {
         priced = priced.without_vat();
     }
+    let vat_country = today.vat_country.filter(|_| agreed.vat_payer && !exempt);
     let mut lines: BTreeMap<Uuid, PricedLine> =
         priced.lines.into_iter().map(|l| (l.id, l)).collect();
-    today
+    let items = today
         .lines
         .into_iter()
         .map(|meta| {
@@ -673,7 +678,8 @@ async fn todays_items(
                 },
             })
         })
-        .collect()
+        .collect::<Result<_, Error>>()?;
+    Ok((items, vat_country))
 }
 
 async fn fees(tx: &mut TenantTx, order: &OrderRow, vat_payer: bool) -> Result<Fees, Error> {
@@ -898,7 +904,7 @@ async fn prepare(
             "the market now sells in another currency than this order",
         ));
     }
-    let added = todays_items(tx, &ctx, &agreed, &add).await?;
+    let (added, added_vat_country) = todays_items(tx, &ctx, &agreed, &add).await?;
     let charges = charges(tx, &order, agreed.vat_payer).await?;
     let edit = price_edit(&old, &removed, &refunded, added, charges)?;
     if edit.items.is_empty() {
@@ -918,6 +924,7 @@ async fn prepare(
         locale: Locale::from_tag(&ctx.locale),
         old,
         edit,
+        added_vat_country,
         settlement,
     };
     Ok((prepared, ctx))
@@ -1069,9 +1076,14 @@ async fn write(
     let id = crate::id::new_id();
     let now = Utc::now();
     let expires_at = p.days_to_pay().map(|days| now + Duration::days(days));
-    let version = |lines: &[Item], total_minor| {
+    let version = |lines: &[Item], total_minor, added_vat_country| {
         let lines = lines.to_vec();
-        serde_json::to_value(Version { lines, total_minor }).map_err(bad)
+        let version = Version {
+            lines,
+            total_minor,
+            added_vat_country,
+        };
+        serde_json::to_value(version).map_err(bad)
     };
     sqlx::query!(
         "INSERT INTO order_edits (id, tenant_id, order_id, before, after, actor, status, taxed_on,
@@ -1080,8 +1092,8 @@ async fn write(
         id,
         tx.tenant_id(),
         p.order.id,
-        version(&p.old, p.order.total_minor)?,
-        version(&p.edit.items, p.new_total())?,
+        version(&p.old, p.order.total_minor, None)?,
+        version(&p.edit.items, p.new_total(), p.added_vat_country.clone())?,
         actor,
         if expires_at.is_some() {
             "waiting"
@@ -1128,12 +1140,25 @@ async fn take_effect(
     let refunds = match p.settlement.take() {
         Some(s) => settle_paid(tx, p, s, id, actor, iban, now).await?,
         None => {
+            forget_unshared_vat_country(tx, p).await?;
             ask_for_payment(tx, p, actor).await?;
             Vec::new()
         }
     };
     record(tx, p.order.id, "order.items_changed", &summary, actor).await?;
     Ok(refunds)
+}
+
+async fn forget_unshared_vat_country(tx: &mut TenantTx, p: &Prepared) -> Result<(), Error> {
+    sqlx::query!(
+        "UPDATE orders SET vat_decision = vat_decision - 'country'
+         WHERE id = $1 AND vat_decision->>'country' <> $2",
+        p.order.id,
+        p.added_vat_country
+    )
+    .execute(&mut **tx)
+    .await?;
+    Ok(())
 }
 
 async fn record(
@@ -1291,6 +1316,7 @@ async fn apply_waiting(
         locale: Locale::from_tag(&agreed.locale),
         old: w.before.lines,
         edit,
+        added_vat_country: w.after.added_vat_country,
         settlement: Some(settlement),
     };
     end(tx, w.id, "applied", Some(paid_by), p.taxed_on(now)).await?;

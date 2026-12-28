@@ -1,6 +1,6 @@
 use std::io;
 
-use chrono::NaiveDate;
+use chrono::{Datelike, NaiveDate};
 use platform::Error;
 use platform::db::staff_snapshot;
 use quick_xml::events::{BytesDecl, BytesEnd, BytesStart, BytesText, Event};
@@ -72,14 +72,20 @@ impl Rules {
             .next()
     }
 
+    fn oss_country<'a>(&self, e: &'a Entry) -> Option<&'a str> {
+        let d = &e.document;
+        if !d.vat_payer || d.vat_treatment != VatTreatment::Standard {
+            return None;
+        }
+        let abroad = |country: &'a str| (country != d.supplier.country).then_some(country);
+        match &d.vat_country {
+            Some(country) => abroad(country),
+            None => abroad(&e.ship_to_country).filter(|_| self.taxed_at_destination(e)),
+        }
+    }
+
     fn taxed_at_destination(&self, e: &Entry) -> bool {
         let d = &e.document;
-        if !d.vat_payer
-            || d.vat_treatment != VatTreatment::Standard
-            || d.supplier.country == e.ship_to_country
-        {
-            return false;
-        }
         let all_from = |country: &str| {
             d.vat_recap
                 .iter()
@@ -138,7 +144,7 @@ struct Taxation<'a> {
     rules: &'a Rules,
     entry: &'a Entry,
     edition: Edition,
-    oss: bool,
+    oss: Option<&'a str>,
 }
 
 impl Taxation<'_> {
@@ -150,20 +156,18 @@ impl Taxation<'_> {
             };
         };
         let d = &self.entry.document;
-        let country = if self.oss {
-            &self.entry.ship_to_country
-        } else {
-            &d.supplier.country
-        };
+        let country = self.oss.unwrap_or(&d.supplier.country);
         let known_today = self.rules.code(country, d.taxable_supply_date, rate);
         let level = match self.rules.code(country, self.entry.taxed_on(), rate) {
             Some("standard") | None => Level::High,
-            Some("second_reduced") if self.edition == Edition::Slovak && !self.oss => Level::Third,
+            Some("second_reduced") if self.edition == Edition::Slovak && self.oss.is_none() => {
+                Level::Third
+            }
             Some(_) => Level::Low,
         };
         Vat {
             level,
-            percent: (self.oss || known_today.is_none()).then_some(rate),
+            percent: (self.oss.is_some() || known_today.is_none()).then_some(rate),
         }
     }
 }
@@ -271,6 +275,23 @@ fn exchange_rate(d: &Document) -> Option<(String, i32)> {
     Some((format!("{}.{:06}", micro / 1_000_000, micro % 1_000_000), 1))
 }
 
+/// POHODA keeps the VAT of the file only on a line whose net price equals its own calculation. From a
+/// price with VAT the calculation gives the nearest cent, and the two editions round a tie apart. A
+/// line that was divided differently (part of a refunded line) goes by its net price instead.
+fn divides_like_pohoda(l: &DocLine) -> bool {
+    let rate = i128::from(l.vat_rate.unwrap_or(TaxRate::ZERO).hundredths());
+    let (net, gross) = (i128::from(l.net_minor), i128::from(l.gross_minor));
+    2 * (net * (10_000 + rate) - gross * 10_000).abs() < 10_000 + rate
+}
+
+/// POHODA puts a correction into the corrections of the OSS return by itself, except when it is
+/// taxed in the month after the quarter of the sale: then it changes the return of that quarter,
+/// which can be filed only until the end of the same month, unless `correctionMOSS` is set.
+fn in_the_month_after_the_quarter(sold: NaiveDate, corrected: NaiveDate) -> bool {
+    let month = |day: NaiveDate| day.year() * 12 + day.month0().cast_signed();
+    month(corrected) == (month(sold) / 3 + 1) * 3
+}
+
 fn outside_vat(l: &DocLine) -> bool {
     l.kind == LineKind::Rounding && l.vat_rate.is_none()
 }
@@ -346,7 +367,7 @@ impl Xml {
                 rules,
                 entry,
                 edition: seller.edition,
-                oss: rules.taxed_at_destination(entry),
+                oss: rules.oss_country(entry),
             };
             let item = BytesStart::new("dat:dataPackItem")
                 .with_attributes([("version", "2.0"), ("id", entry.document.number.as_str())]);
@@ -408,10 +429,13 @@ impl Xml {
         self.node("inv:paymentType", |x| {
             x.text("typ:paymentType", payment_type(&d.payment.method))
         })?;
-        if t.oss {
-            self.reference("inv:MOSS", &t.entry.ship_to_country)?;
+        if let Some(country) = t.oss {
+            self.reference("inv:MOSS", country)?;
             if let Some(day) = t.entry.original_taxed_on {
                 self.text("inv:dateTaxOriginalDocumentMOSS", &day.to_string())?;
+                if in_the_month_after_the_quarter(day, d.taxable_supply_date) {
+                    self.text("inv:correctionMOSS", "true")?;
+                }
             }
         }
         Ok(())
@@ -420,7 +444,7 @@ impl Xml {
     /// Left out for OSS: POHODA then takes the one its user has set for OSS documents.
     fn classification(&mut self, t: &Taxation) -> io::Result<()> {
         let d = &t.entry.document;
-        if t.oss {
+        if t.oss.is_some() {
             return Ok(());
         }
         if d.vat_treatment == VatTreatment::IntraEuExempt {
@@ -460,9 +484,11 @@ impl Xml {
 
     fn item(&mut self, t: &Taxation, l: &DocLine) -> io::Result<()> {
         let vat = t.vat(l.vat_rate);
+        let with_vat = divides_like_pohoda(l);
+        let price = if with_vat { l.gross_minor } else { l.net_minor };
         // POHODA multiplies a unit price of two decimals, which must give the exact line total.
         let quantity = i64::from(l.quantity.max(1));
-        let (quantity, name) = if l.gross_minor % quantity == 0 {
+        let (quantity, name) = if price % quantity == 0 {
             (quantity, l.name.clone())
         } else {
             (1, format!("{quantity} × {}", l.name))
@@ -470,17 +496,17 @@ impl Xml {
         self.node("inv:invoiceItem", |x| {
             x.words("inv:text", Some(&name), 90)?;
             x.text("inv:quantity", &quantity.to_string())?;
-            x.text("inv:payVAT", "true")?;
+            x.text("inv:payVAT", if with_vat { "true" } else { "false" })?;
             x.text("inv:rateVAT", vat.name())?;
             if let Some(percent) = vat.percent {
                 x.text("inv:percentVAT", &percent.to_string())?;
             }
             x.node(currency_node(t), |x| {
-                x.text("typ:unitPrice", &amount(l.gross_minor / quantity))?;
+                x.text("typ:unitPrice", &amount(price / quantity))?;
                 x.text("typ:price", &amount(l.net_minor))?;
                 x.text("typ:priceVAT", &amount(l.vat_minor))
             })?;
-            if t.oss {
+            if t.oss.is_some() {
                 x.reference("inv:typeServiceMOSS", "GD")?;
             }
             x.words("inv:code", l.sku.as_deref(), 64)?;

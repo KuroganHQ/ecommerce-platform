@@ -2,10 +2,10 @@ use chrono::NaiveDate;
 use commerce::company::{Company, VatTreatment};
 use commerce::invoicing::document::{
     self, Customer, Document, EurRate, Issue, LineKind, OrderSource, OriginalRef, PaymentInfo,
-    Rate, SourceCharge, SourceLine, Supplier, render_model, to_credit,
+    Rate, Reversed, SourceCharge, SourceLine, Supplier, render_model, reverse_units, to_credit,
 };
 use commerce::invoicing::pohoda::{self, Entry, PohodaExport, Rules, StatutoryRate};
-use commerce::money::{Currency, Locale, Money};
+use commerce::money::{Currency, Locale, Money, div_round_half_up};
 use commerce::pricing::cart::{ChargeKind, ChargePortion};
 use commerce::tax::{DistanceSalesMode, TaxRate, vat_from_gross};
 use uuid::Uuid;
@@ -95,6 +95,7 @@ fn czech_order() -> OrderSource {
         currency: Currency::Czk,
         vat_payer: true,
         vat_treatment: VatTreatment::Standard,
+        vat_country: None,
         lines: vec![
             line(1, "Tričko <M> & ponožky", "21", 3, 38_699),
             line(2, "Káva", "12", 2, 24_900),
@@ -199,10 +200,11 @@ fn refunded_piece(src: &OrderSource, country: &str, number: &str, ship_to: &str)
     let invoice = document::invoice(src, issue("FV202700001", country, "stripe"));
     let mut kept = src.clone();
     let line = &mut kept.lines[0];
-    let piece = line.total_minor / i64::from(line.quantity);
+    let (total, vat) = (line.total_minor, line.tax_minor);
+    let (piece, piece_vat) = reverse_units(line.quantity, total, vat, Reversed::default(), 1);
     line.quantity -= 1;
     line.total_minor -= piece;
-    line.tax_minor -= vat_from_gross(piece, line.tax_rate);
+    line.tax_minor -= piece_vat;
     let note = document::credit_note(
         &kept,
         Issue {
@@ -286,6 +288,26 @@ fn total(xml: &str, tag: &str) -> i64 {
     values(xml, tag).into_iter().map(minor).sum()
 }
 
+/// The net price and the VAT POHODA computes itself, by the rules Stormware publishes for a line of
+/// a document: the Slovak edition takes the VAT out of a price with VAT, the Czech one the base.
+fn computed_by_pohoda(item: &str, rate: TaxRate) -> [(i64, i64); 2] {
+    let quantity: i64 = values(item, "inv:quantity")[0].parse().unwrap();
+    let price = quantity * total(item, "typ:unitPrice");
+    let part = |of: i64, over: i64| {
+        let exact = i128::from(price.abs()) * i128::from(of);
+        i64::try_from(div_round_half_up(exact, over.into())).unwrap() * price.signum()
+    };
+    let percent = i64::from(rate.hundredths());
+    if values(item, "inv:payVAT") == ["false"] {
+        return [(price, part(percent, 10_000)); 2];
+    }
+    let (vat, base) = (
+        part(percent, 10_000 + percent),
+        part(10_000, 10_000 + percent),
+    );
+    [(price - vat, vat), (base, price - base)]
+}
+
 fn adds_up_to_the_pdf(entry: &Entry) {
     let d = &entry.document;
     let xml = one(entry);
@@ -300,12 +322,24 @@ fn adds_up_to_the_pdf(entry: &Entry) {
         .sum();
 
     let mut gross = rounded;
-    for item in values(&xml, "inv:invoiceItem") {
-        let quantity: i64 = values(item, "inv:quantity")[0].parse().unwrap();
-        let line = quantity * total(item, "typ:unitPrice");
-        let parts = total(item, "typ:price") + total(item, "typ:priceVAT");
-        assert_eq!(line, parts, "{item}");
-        gross += line;
+    let printed_lines = d
+        .lines
+        .iter()
+        .filter(|l| !by_pohoda || l.kind != LineKind::Rounding);
+    let items = values(&xml, "inv:invoiceItem");
+    assert_eq!(items.len(), printed_lines.clone().count());
+    for (item, line) in items.into_iter().zip(printed_lines) {
+        let (net, vat) = (total(item, "typ:price"), total(item, "typ:priceVAT"));
+        assert_eq!((net, vat), (line.net_minor, line.vat_minor), "{item}");
+        let tolerance = i64::from(values(item, "inv:payVAT") == ["false"]);
+        for own in computed_by_pohoda(item, line.vat_rate.unwrap_or(TaxRate::ZERO)) {
+            assert_eq!(
+                net, own.0,
+                "POHODA takes our VAT only with its own net price: {item}"
+            );
+            assert!((vat - own.1).abs() <= tolerance, "{own:?} {item}");
+        }
+        gross += net + vat;
     }
     assert_eq!(printed["gross"], shown(gross), "{}", d.number);
     assert_eq!(printed["vat"], shown(total(&xml, "typ:priceVAT")));
@@ -350,6 +384,10 @@ fn czech_entries() -> Vec<Entry> {
         czech(&oss_order(), "FV202700005", "stripe", "SK"),
         refunded_piece(&czech_order(), "CZ", "DB202700001", "CZ"),
         refunded_piece(&oss_order(), "CZ", "DB202700002", "SK"),
+        Entry {
+            original_taxed_on: NaiveDate::from_ymd_opt(2026, 12, 30),
+            ..refunded_piece(&oss_order(), "CZ", "DB202700003", "SK")
+        },
     ]
 }
 
@@ -363,7 +401,16 @@ fn slovak_entries() -> Vec<Entry> {
         slovak(&cash, "FV202700002", "cod"),
         slovak(&crowns, "FV202700003", "stripe"),
         refunded_piece(&slovak_order(), "SK", "DB202700001", "SK"),
+        refunded_piece(&two_pieces(), "SK", "DB202700002", "SK"),
     ]
+}
+
+fn two_pieces() -> OrderSource {
+    OrderSource {
+        lines: vec![line(1, "Tričko", "23", 2, 2_004)],
+        charges: Vec::new(),
+        ..slovak_order()
+    }
 }
 
 fn untaxed_entries() -> Vec<Entry> {
@@ -572,6 +619,89 @@ fn the_rates_of_the_document_say_whose_vat_it_has() {
     assert!(is_oss(&same_rate, "NL", Destination));
     assert!(!is_oss(&same_rate, "NL", OriginThreshold));
     assert!(!is_oss(&same_rate, "CZ", Destination));
+}
+
+#[test]
+fn a_document_that_keeps_its_vat_country_does_not_follow_the_shops_setting() {
+    use DistanceSalesMode::{Destination, OriginThreshold};
+    let mut src = czech_order();
+    src.lines = vec![line(1, "Tričko", "21", 2, 2_000)];
+    src.charges.clear();
+    let moss = |vat_country: &str, distance_sales| {
+        let src = OrderSource {
+            vat_country: Some(vat_country.into()),
+            ..src.clone()
+        };
+        let rules = Rules {
+            distance_sales,
+            ..rules()
+        };
+        let sold = czech(&src, "FV202700001", "stripe", "NL");
+        let returned = refunded_piece(&src, "CZ", "DB202700001", "NL");
+        [sold, returned].map(|e| {
+            made(&[e], &rules)
+                .unwrap()
+                .contains("<typ:ids>NL</typ:ids>")
+        })
+    };
+    assert_eq!(moss("CZ", Destination), [false, false]);
+    assert_eq!(moss("NL", OriginThreshold), [true, true]);
+}
+
+#[test]
+fn a_document_stored_without_its_vat_country_can_still_be_read() {
+    let stored = serde_json::to_value(&czech_entries()[0].document).unwrap();
+    assert!(stored.get("vat_country").is_none());
+    let read: Document = serde_json::from_value(stored).unwrap();
+    assert_eq!(read.vat_country, None);
+}
+
+/// Stormware, release January 2022: a corrective document taxed in the month after the quarter of
+/// the sale goes to the corrections only with the flag. In other months POHODA decides by the two
+/// dates and does not let the flag change.
+#[test]
+fn a_credit_note_of_the_month_after_the_quarter_goes_to_the_corrections() {
+    let flag = |sold: NaiveDate, credited: NaiveDate| {
+        let mut note = refunded_piece(&oss_order(), "CZ", "DB202700001", "SK");
+        note.original_taxed_on = Some(sold);
+        note.document.taxable_supply_date = credited;
+        let xml = one(&note);
+        values(&xml, "inv:correctionMOSS") == ["true"]
+    };
+    let december = NaiveDate::from_ymd_opt(2026, 12, 31).unwrap();
+    let october = NaiveDate::from_ymd_opt(2026, 10, 1).unwrap();
+    assert!(flag(day(3, 30), day(4, 11)));
+    assert!(flag(day(1, 1), day(4, 30)));
+    assert!(flag(december, day(1, 1)));
+    assert!(flag(october, day(1, 31)));
+    assert!(!flag(day(1, 4), day(1, 20)));
+    assert!(!flag(day(1, 4), day(3, 31)));
+    assert!(!flag(day(3, 30), day(5, 1)));
+    assert!(!flag(december, day(4, 1)));
+    let at_home = one(&refunded_piece(&czech_order(), "CZ", "DB202700001", "CZ"));
+    assert!(values(&at_home, "inv:correctionMOSS").is_empty());
+}
+
+#[test]
+fn a_line_pohoda_would_split_differently_goes_by_its_net_price() {
+    let sent = |e: &Entry| {
+        adds_up_to_the_pdf(e);
+        let xml = one(e);
+        let of = |tag| values(&xml, tag)[0].to_owned();
+        let price = [of("typ:unitPrice"), of("typ:price"), of("typ:priceVAT")];
+        (of("inv:payVAT"), price)
+    };
+    let by_net = |price: [&str; 3]| ("false".to_owned(), price.map(str::to_owned));
+    let half = refunded_piece(&two_pieces(), "SK", "DB202700001", "SK");
+    assert_eq!(sent(&half), by_net(["-8.14", "-8.14", "-1.88"]));
+    let half_czech = refunded_piece(&two_pieces(), "CZ", "DB202700001", "SK");
+    assert_eq!(sent(&half_czech), by_net(["-8.14", "-8.14", "-1.88"]));
+
+    let mut tie = czech_order();
+    tie.lines = vec![line(1, "Rohlík", "12", 1, 350)];
+    tie.charges.clear();
+    let tie = czech(&tie, "FV202700001", "stripe", "CZ");
+    assert_eq!(sent(&tie), by_net(["3.12", "3.12", "0.38"]));
 }
 
 #[test]

@@ -450,4 +450,76 @@
       </inv:invoiceSummary>
     </inv:invoice>
   </dat:dataPackItem>
+  <dat:dataPackItem version="2.0" id="DB202700002">
+    <inv:invoice version="2.0">
+      <inv:invoiceHeader>
+        <inv:invoiceType>issuedCreditNotice</inv:invoiceType>
+        <inv:number>
+          <typ:numberRequested checkDuplicity="true">DB202700002</typ:numberRequested>
+        </inv:number>
+        <inv:symVar>100001</inv:symVar>
+        <inv:originalDocumentNumber>FV202700001</inv:originalDocumentNumber>
+        <inv:date>2027-01-20</inv:date>
+        <inv:dateTax>2027-01-20</inv:dateTax>
+        <inv:dateDue>2027-01-20</inv:dateDue>
+        <inv:classificationVAT>
+          <typ:classificationVATType>inland</typ:classificationVATType>
+        </inv:classificationVAT>
+        <inv:text>Dobropis k faktúre FV202700001</inv:text>
+        <inv:partnerIdentity>
+          <typ:address>
+            <typ:company>Vzor &amp; syn s.r.o.</typ:company>
+            <typ:name>Jana Nováková</typ:name>
+            <typ:city>Brno</typ:city>
+            <typ:street>Krátká 8</typ:street>
+            <typ:zip>602 00</typ:zip>
+            <typ:ico>50123456</typ:ico>
+            <typ:dic>2120123456</typ:dic>
+            <typ:icDph>SK2120123456</typ:icDph>
+            <typ:country>
+              <typ:ids>SK</typ:ids>
+            </typ:country>
+            <typ:email>jana@example.test</typ:email>
+          </typ:address>
+        </inv:partnerIdentity>
+        <inv:numberOrder>100001</inv:numberOrder>
+        <inv:paymentType>
+          <typ:paymentType>creditcard</typ:paymentType>
+        </inv:paymentType>
+      </inv:invoiceHeader>
+      <inv:invoiceDetail>
+        <inv:invoiceItem>
+          <inv:text>Tričko</inv:text>
+          <inv:quantity>1</inv:quantity>
+          <inv:payVAT>false</inv:payVAT>
+          <inv:rateVAT>high</inv:rateVAT>
+          <inv:homeCurrency>
+            <typ:unitPrice>-8.14</typ:unitPrice>
+            <typ:price>-8.14</typ:price>
+            <typ:priceVAT>-1.88</typ:priceVAT>
+          </inv:homeCurrency>
+          <inv:code>SKU-1</inv:code>
+        </inv:invoiceItem>
+      </inv:invoiceDetail>
+      <inv:invoiceSummary>
+        <inv:roundingDocument>none</inv:roundingDocument>
+        <inv:roundingVAT>none</inv:roundingVAT>
+        <inv:homeCurrency>
+          <typ:priceNone>0.00</typ:priceNone>
+          <typ:priceLow>0.00</typ:priceLow>
+          <typ:priceLowVAT>0.00</typ:priceLowVAT>
+          <typ:priceLowSum>0.00</typ:priceLowSum>
+          <typ:priceHigh>-8.14</typ:priceHigh>
+          <typ:priceHighVAT>-1.88</typ:priceHighVAT>
+          <typ:priceHighSum>-10.02</typ:priceHighSum>
+          <typ:price3>0.00</typ:price3>
+          <typ:price3VAT>0.00</typ:price3VAT>
+          <typ:price3Sum>0.00</typ:price3Sum>
+          <typ:round>
+            <typ:priceRound>0.00</typ:priceRound>
+          </typ:round>
+        </inv:homeCurrency>
+      </inv:invoiceSummary>
+    </inv:invoice>
+  </dat:dataPackItem>
 </dat:dataPack>

@@ -55056,6 +55056,13 @@
           "reason"
         ],
         "properties": {
+          "country": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The country whose VAT the prices carry. Missing without VAT, and on older orders."
+          },
           "reason": {
             "$ref": "#/components/schemas/VatReason"
           },

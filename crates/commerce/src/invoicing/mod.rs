@@ -182,12 +182,12 @@ pub async fn order_source(tx: &mut TenantTx, order_id: Uuid) -> Result<OrderSour
         .map(serde_json::from_value)
         .transpose()
         .map_err(|e| bad(e.to_string()))?;
-    let vat_treatment = o
+    let (vat_treatment, vat_country) = o
         .vat_decision
         .map(serde_json::from_value::<VatDecision>)
         .transpose()
         .map_err(|e| bad(e.to_string()))?
-        .map_or(VatTreatment::Standard, |d| d.treatment);
+        .map_or((VatTreatment::Standard, None), |d| (d.treatment, d.country));
     let customer = match a {
         Some(a) => Customer {
             name: a.name,
@@ -216,6 +216,7 @@ pub async fn order_source(tx: &mut TenantTx, order_id: Uuid) -> Result<OrderSour
         currency,
         vat_payer: o.vat_payer,
         vat_treatment,
+        vat_country,
         lines,
         charges,
         customer,
@@ -434,15 +435,18 @@ pub async fn ensure_no_invoice_pending(tx: &mut TenantTx, order_id: Uuid) -> Res
 }
 
 async fn keep_added(tx: &mut TenantTx, edit: Uuid, src: &mut OrderSource) -> Result<(), Error> {
-    let before = sqlx::query_scalar!(
-        r#"SELECT (l->>'id')::uuid AS "id!"
-           FROM order_edits, jsonb_array_elements(before->'lines') l WHERE order_edits.id = $1"#,
+    let change = sqlx::query!(
+        r#"SELECT ARRAY(SELECT (l->>'id')::uuid FROM jsonb_array_elements(before->'lines') l)
+                      AS "before!",
+                  after->>'added_vat_country' AS vat_country
+           FROM order_edits WHERE id = $1"#,
         edit
     )
-    .fetch_all(&mut **tx)
+    .fetch_one(&mut **tx)
     .await?;
-    src.lines.retain(|l| !before.contains(&l.id));
+    src.lines.retain(|l| !change.before.contains(&l.id));
     src.charges.clear();
+    src.vat_country = change.vat_country;
     Ok(())
 }
 
@@ -707,6 +711,7 @@ pub async fn issue_credit_notes(
             c.original,
             reason.map(str::to_owned),
         );
+        doc.vat_country.clone_from(&c.invoice.vat_country);
         if let (Some(orig), Some(this)) = (&c.invoice.czk_recap, doc.czk_recap.as_mut()) {
             document::settle_czk_residual(&c.invoice, orig, &c.prior, &doc.vat_recap, this);
         }

@@ -1354,7 +1354,9 @@ export const cs: Dictionary = {
     to: "Vystaveno do",
     again: "Doklad, který už POHODA má, podruhé nepřevezme. Období se proto mohou překrývat.",
     settings:
-      "Před prvním načtením je v POHODĚ v Globálním nastavení v části Daně potřeba nastavit toleranci výpočtu DPH. Pro prodeje s DPH jiné země EU se tam zapínají historické sazby a režim OSS.",
+      "Před prvním načtením je v POHODĚ v Globálním nastavení v části Daně potřeba nastavit toleranci výpočtu DPH aspoň na 1 Kč (ve slovenské POHODĚ na 0,02 €). Pro prodeje s DPH jiné země EU se tam zapínají historické sazby a režim OSS.",
+    currency:
+      "U dokladu v cizí měně si POHODA počítá DPH v domácí měně sama. Od PDF se může lišit o několik haléřů.",
     download: "Stáhnout soubor",
     documents: { one: "{{count}} doklad", few: "{{count}} doklady", other: "{{count}} dokladů" },
   },

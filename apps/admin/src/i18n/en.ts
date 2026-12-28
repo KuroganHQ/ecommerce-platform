@@ -1367,7 +1367,9 @@ export const en = {
     to: "Issued until",
     again: "POHODA does not take over a document it already has, so periods may overlap.",
     settings:
-      "Before the first import, set the tolerance of the VAT calculation in POHODA's global settings, under taxes. For sales with the VAT of another EU country, turn on historical rates and OSS there.",
+      "Before the first import, set the tolerance of the VAT calculation in POHODA's global settings, under taxes, to at least CZK 1 (EUR 0.02 in the Slovak edition). For sales with the VAT of another EU country, turn on historical rates and OSS there.",
+    currency:
+      "For a document in another currency, POHODA computes the VAT in your home currency itself. It can differ from the PDF by a few cents.",
     download: "Download file",
     documents: {
       one: "{{count}} document",

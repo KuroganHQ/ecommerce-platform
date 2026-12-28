@@ -831,7 +831,11 @@ async fn compute(
 ) -> Result<Computed, Error> {
     let mut priced = cart::priced(tx, ctx, cart_id).await?;
     let method = selected_shipping(tx, ctx, st).await?;
-    let vat = sale(st, &tax::require(tx).await?, method.as_ref()).decide(st.vies_check.as_ref());
+    let mut vat =
+        sale(st, &tax::require(tx).await?, method.as_ref()).decide(st.vies_check.as_ref());
+    if vat.treatment.is_standard() {
+        vat.country.clone_from(&priced.vat_country);
+    }
     let shipping_minor = method
         .as_ref()
         .and_then(|m| m.quote(priced.goods_minor, priced.weight_g));
@@ -1371,7 +1375,7 @@ async fn place(
         ctx.market.currency.code(),
         status.as_str(),
         ship_to,
-        c.priced.vat_payer,
+        c.priced.vat_country.is_some(),
         c.subtotal_minor,
         goods_discount(full),
         charge(full, ChargeKind::Shipping),

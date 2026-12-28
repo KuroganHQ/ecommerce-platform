@@ -647,4 +647,71 @@
       </inv:invoiceSummary>
     </inv:invoice>
   </dat:dataPackItem>
+  <dat:dataPackItem version="2.0" id="DB202700003">
+    <inv:invoice version="2.0">
+      <inv:invoiceHeader>
+        <inv:invoiceType>issuedCorrectiveTax</inv:invoiceType>
+        <inv:number>
+          <typ:numberRequested checkDuplicity="true">DB202700003</typ:numberRequested>
+        </inv:number>
+        <inv:symVar>100001</inv:symVar>
+        <inv:date>2027-01-20</inv:date>
+        <inv:dateTax>2027-01-20</inv:dateTax>
+        <inv:dateDue>2027-01-20</inv:dateDue>
+        <inv:text>Opravný daňový doklad k faktuře FV202700001</inv:text>
+        <inv:partnerIdentity>
+          <typ:address>
+            <typ:name>Jana Nováková</typ:name>
+            <typ:city>Brno</typ:city>
+            <typ:street>Krátká 8</typ:street>
+            <typ:zip>602 00</typ:zip>
+            <typ:country>
+              <typ:ids>SK</typ:ids>
+            </typ:country>
+            <typ:email>jana@example.test</typ:email>
+          </typ:address>
+        </inv:partnerIdentity>
+        <inv:numberOrder>100001</inv:numberOrder>
+        <inv:paymentType>
+          <typ:paymentType>creditcard</typ:paymentType>
+        </inv:paymentType>
+        <inv:MOSS>
+          <typ:ids>SK</typ:ids>
+        </inv:MOSS>
+        <inv:dateTaxOriginalDocumentMOSS>2026-12-30</inv:dateTaxOriginalDocumentMOSS>
+        <inv:correctionMOSS>true</inv:correctionMOSS>
+      </inv:invoiceHeader>
+      <inv:invoiceDetail>
+        <inv:invoiceItem>
+          <inv:text>Tričko</inv:text>
+          <inv:quantity>1</inv:quantity>
+          <inv:payVAT>true</inv:payVAT>
+          <inv:rateVAT>historyHigh</inv:rateVAT>
+          <inv:percentVAT>23</inv:percentVAT>
+          <inv:foreignCurrency>
+            <typ:unitPrice>-11.11</typ:unitPrice>
+            <typ:price>-9.03</typ:price>
+            <typ:priceVAT>-2.08</typ:priceVAT>
+          </inv:foreignCurrency>
+          <inv:typeServiceMOSS>
+            <typ:ids>GD</typ:ids>
+          </inv:typeServiceMOSS>
+          <inv:code>SKU-1</inv:code>
+        </inv:invoiceItem>
+      </inv:invoiceDetail>
+      <inv:invoiceSummary>
+        <inv:roundingDocument>none</inv:roundingDocument>
+        <inv:roundingVAT>none</inv:roundingVAT>
+        <inv:typeCalculateVATForeignCurrency>foreignAmount</inv:typeCalculateVATForeignCurrency>
+        <inv:foreignCurrency>
+          <typ:currency>
+            <typ:ids>EUR</typ:ids>
+          </typ:currency>
+          <typ:rate>24.305</typ:rate>
+          <typ:amount>1</typ:amount>
+          <typ:priceSum>-11.11</typ:priceSum>
+        </inv:foreignCurrency>
+      </inv:invoiceSummary>
+    </inv:invoice>
+  </dat:dataPackItem>
 </dat:dataPack>

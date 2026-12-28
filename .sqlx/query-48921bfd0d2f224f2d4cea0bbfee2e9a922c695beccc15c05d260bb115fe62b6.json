@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE orders SET vat_decision = vat_decision - 'country'\n         WHERE id = $1 AND vat_decision->>'country' <> $2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "48921bfd0d2f224f2d4cea0bbfee2e9a922c695beccc15c05d260bb115fe62b6"
+}

@@ -80,6 +80,7 @@ export function PohodaExport() {
           </div>
           <p class="text-sm text-muted-foreground">{t("pohoda.again")}</p>
           <p class="text-sm text-muted-foreground">{t("pohoda.settings")}</p>
+          <p class="text-sm text-muted-foreground">{t("pohoda.currency")}</p>
           <Show when={save.error}>
             {(error) => <Alert tone="error">{errorMessage(error())}</Alert>}
           </Show>
