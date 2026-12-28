@@ -1,16 +1,20 @@
 import { type Browser, expect, type Page, test } from "@playwright/test";
 import { createTenant, expectAccessible, openPage, run, signInByMail, sql } from "../admin/support";
 import { tabTo } from "../keyboard";
-import { testContext } from "../rate-client";
 import {
   ACCOUNT,
   ACCOUNT_SK,
+  acceptAndPlace,
+  CLEAN_ORDER,
   CZ,
   checkoutOf,
+  checkoutReady,
+  chooseCashOnDelivery,
   FRESH,
   mail,
-  newPage,
+  saveAddresses,
   saveContact,
+  securityContext,
   startSameOriginCheckout,
   toCheckout,
 } from "./support";
@@ -23,12 +27,12 @@ const note = (page: Page) => page.getByTestId("google-note");
 const emailForm = (page: Page) => page.locator("form").first();
 
 const fresh = async (browser: Browser, locale = "cs-CZ") =>
-  (await testContext(browser, { locale })).newPage();
+  (await securityContext(browser, { locale })).newPage();
 
 async function answer(page: Page, account: string, email: string, does = "Continue") {
   await expect(atGoogle(page)).toBeVisible();
-  await page.getByLabel("Account").fill(account);
-  await page.getByLabel("Email").fill(email);
+  await page.getByLabel("Account", { exact: true }).fill(account);
+  await page.getByLabel("Email", { exact: true }).fill(email);
   await page.getByRole("button", { name: does, exact: true }).click();
 }
 
@@ -42,6 +46,7 @@ async function linkFor(email: string, subject = "Přihlášení"): Promise<strin
 async function openLink(page: Page, email: string) {
   await page.goto(await linkFor(email));
   await page.getByRole("button", { name: "Přihlásit se" }).click();
+  await page.waitForURL((url) => url.pathname !== "/account/verify");
 }
 
 test("a new customer connects Google once and then signs in with it, also after a new address", async ({
@@ -113,7 +118,7 @@ test("an account with that address opens only by its e-mail, in the browser that
   await intruder.goto(`${ACCOUNT}/account`);
   await expect(signedInAs(intruder)).toHaveCount(0);
 
-  const queued = `SELECT count(*) FROM email_messages WHERE to_email = '${email}' AND status = 'sent'`;
+  const queued = `SELECT count(*) FROM email_messages WHERE to_email = '${email}' AND status = 'accepted'`;
   await expect.poll(() => sql(queued), { timeout: 20_000 }).toBe("2");
   await openLink(owner, email);
   await owner.goto(`${ACCOUNT}/account/security`);
@@ -156,7 +161,7 @@ test("a refusal, a wrong token and a foreign browser end on the sign-in page", a
     if (url.pathname === "/google/return") code = url.searchParams.get("code") ?? "";
   });
   await button(page).click();
-  await answer(page, `refused-${run}`, email, "Continue, signed with a new key");
+  await answer(page, `refused-${run}`, email);
   await expect(note(page)).toContainText("Ještě jeden krok");
   expect(code).toMatch(/^[0-9a-f]{64}$/);
   expect(await page.evaluate(() => navigation.entries().map((e) => e.url))).not.toContainEqual(
@@ -173,11 +178,10 @@ test("a checkout goes on after Google, on the shop's address and on its own", as
 }) => {
   const account = `checkout-${run}`;
   const email = `google-checkout-${run}@example.test`;
-  const page = await newPage(browser);
+  const page = await fresh(browser);
   await startSameOriginCheckout(page, FRESH);
   await saveContact(page, `buyer-${run}@example.test`);
-  const signIn = page.getByRole("button", { name: "Máte účet? Přihlaste se" });
-  await signIn.click();
+  await page.getByRole("button", { name: "Máte účet? Přihlaste se" }).click();
   await page.waitForURL(`${ACCOUNT}/account?next=*`);
   await button(page).click();
   await answer(page, account, email, "Cancel");
@@ -188,10 +192,17 @@ test("a checkout goes on after Google, on the shop's address and on its own", as
   await openLink(page, email);
   await page.waitForURL(`${FRESH}/checkout`);
   await expect(page.getByText(`buyer-${run}@example.test`).first()).toBeVisible();
-  await expect(signIn).toHaveCount(0);
+  await saveAddresses(page);
+  await checkoutReady(page);
+  await chooseCashOnDelivery(page, /PPL – kurýr/, /Testovací platba/);
+  await acceptAndPlace(page);
+  await page.waitForURL(CLEAN_ORDER);
+  await page.goto(`${ACCOUNT}/account`);
+  await expect(page.getByTestId("account-orders").getByRole("listitem")).toHaveCount(1);
   await page.context().close();
 
-  const isolated = await newPage(browser);
+  const isolated = await fresh(browser);
+  await isolated.context().addCookies([{ name: "consent", value: "", url: CZ }]);
   const checkout = checkoutOf(CZ);
   await toCheckout(isolated, CZ, "tricko-basic");
   await isolated.getByRole("navigation").getByRole("link", { name: "Můj účet" }).click();
@@ -200,7 +211,7 @@ test("a checkout goes on after Google, on the shop's address and on its own", as
   await isolated.waitForURL(`${ACCOUNT}/account`);
   await expect(signedInAs(isolated)).toContainText(email);
   await isolated.goto(`${checkout}/`);
-  await expect(isolated.getByText("Tričko Basic").first()).toBeVisible();
+  await expect(isolated.getByText("Tričko Basic").filter({ visible: true }).first()).toBeVisible();
   await isolated.context().close();
 });
 

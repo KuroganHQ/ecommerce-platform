@@ -10,7 +10,7 @@
   "account.google_failed": "Signing in with Google did not work. Try again, or have a link sent to you by email.",
   "account.google_first": "The first time, we also send you an email to confirm your address.",
   "account.google_remove": "Remove Google",
-  "account.google_remove_hint": "The email link always signs you in. We sign out your other devices.",
+  "account.google_remove_hint": "After that, you sign in with the email link. Removing it also signs out your other devices.",
   "account.google_removed": "We removed Google and signed out your other devices.",
   "account.google_title": "Sign in with Google",
   "account.invalid_credentials": "The email or password is wrong.",

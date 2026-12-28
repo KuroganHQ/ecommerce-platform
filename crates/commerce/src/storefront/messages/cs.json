@@ -10,7 +10,7 @@
   "account.google_failed": "Přihlášení přes Google se nepodařilo. Zkuste to znovu, nebo si nechte poslat odkaz e-mailem.",
   "account.google_first": "Poprvé vám ještě pošleme e-mail, kterým potvrdíte svou adresu.",
   "account.google_remove": "Odebrat Google",
-  "account.google_remove_hint": "Odkazem z e-mailu se přihlásíte vždy. Ostatní zařízení odhlásíme.",
+  "account.google_remove_hint": "Po odebrání se přihlásíte odkazem z e-mailu. Ostatní zařízení při tom odhlásíme.",
   "account.google_removed": "Google jsme odebrali a ostatní zařízení odhlásili.",
   "account.google_title": "Přihlášení přes Google",
   "account.invalid_credentials": "E-mail nebo heslo nesedí.",
