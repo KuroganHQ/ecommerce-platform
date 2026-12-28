@@ -40,7 +40,7 @@ x-search-console: &search-console
   SEARCH_CONSOLE_EMAIL: ${SEARCH_CONSOLE_EMAIL-search-console@platform.example}
   SEARCH_CONSOLE_PRIVATE_KEY: ${SEARCH_CONSOLE_PRIVATE_KEY------BEGIN PRIVATE KEY-----\nMIIEvAIBADANBgkqhkiG9w0BAQEFAASCBKYwggSiAgEAAoIBAQCyQuRCiYpULNb1\nfjNiFZmCAxxTEuKUHF/LNlcwRq4ED7yQ0cCUckowMYpZHFIjsQUhEcDFvW+KqdGU\n6WQB7d78J3oNWHkM9N2RAtt8uwb9yXXkZIFSo+q2t5UobRxqrZdnpq5dhLBmFL/U\nQXDFDoJuvCGl0rgcyeVpI9fmeem7cnnH8lGeiu3auAS3YHxKRZIvxHql6q+SY+xc\nBpfnLCDk8RI/UK7HYy7ZgZoz8n4j5ldxOLF9btx5PgGKHE8bQsdUTVAUtLyxd3D4\nrstHOOpR0V3oCCHzNx/H46CqmldX5/+gv1XBASmxoKPEK9GV2yXQJBV0VU9Z8lmw\ntxsRxAmfAgMBAAECggEALenswPaMGoIyG6kVsv29PC9w7DTBB0UHp1+ntVd/Gqyy\n9NoRsCp/0UnxSGJzBZ5io9HexQ+12xFCWgiDKbwK4weH+EgBZcTsDJ2fytChTFzH\ncLwyUwbFPaqrUG5KE3ACvz+/SXcTuDc/8XupgBfsoHj0cbGEmmWmIR6KTWK5QP4d\nL4wwL2Eaj8rlB/fCUJ10LLOwH0gzgWqTGJVSd/Nt5NM3Lo2hRiTy2d9XqNGF06Tz\nZ7Wrv8YBb5dFuuCJjTh2kGUOqZyissLm88Lsxi8RyHWZQ+3ZPRd31ImiKKxWdSaK\nEuUR04ugpmr2xsiIe3ghX8/me9Cox578MeqV9QsxAQKBgQDZkMQktgggqn3OPMfx\nfdzu5By9jcfsfX+QUpJgWFLkvXP8FER+XmLRrw3TnlJ0XnL0UAMSgzaB1hPKJs4b\nzYHOHKdIueCfQtxsBIZUcKtD7sDipGJ3xCyNMjy+304NJZ7Vm8ShAHHXz1TDdpWc\nIiwa/BtdlhnLHOqnVBQ49QflKQKBgQDRwJ9/uHImeLK9G8ROfkcUN+GJ2WeiLW3g\nPEidRXpEw72xcJ3IvVnET8mm6mowhH+n2flj7g+R4Kq+Bz6adzeS7Po+dRtEwEuG\nL/GdxGrUYIaguyrsv2jj7ytFATCj9LJ83TJx5ETC7gKjILTLWfQBAGugJym7rjtS\n/DMkmuXJhwKBgDdM1q5GHpa+/y82v9OgHFIUZUHBEfoIhC4Y7t/SU2+UwDBormg4\ncYG+rxMFAQxXHX0AAWfpNieWVH1jk6v5dm7/VX3k0TVp90D1fXdlFAM2Yoy5H9Y1\nZOWWyV3ywJIS5+Z/q2EJDea+6lqsf6aqAO/y+Lm292NrPDG/60v27ETRAoGAbueG\nbiW8VZMkDtGLrmUeeBZD7ntBTILwwcueKWn/CDTnK9b71pQnzqDRYqw3kYe9Z6bd\nMnVBTkSYgvmZpFq8y7b5aeTJkkSKqlzXSC/+vGR9SqcsPxnGAB8JpebHLSnI5jSe\n45FquhbW1iII9iyN06nBPmD2tAGf5HTtJcGxFikCgYB0rtJ52VPGWyUttOhHFOYZ\nxWpcfg0dpvup4nuTMrdnT1vEf+4EWoef+eyVjfx7uLwf8opc5yIEXaPEhFa21ac4\ngMwaKrXPImQanWBMQ8qtEeeD2vtw76wYoZX2y8CxnMF3mr2prJmR5t20Unt+lnQ5\n3YXomC9clhxy3AmUtknJQw==\n-----END PRIVATE KEY-----\n}
   SEARCH_CONSOLE_API_URL: ${SEARCH_CONSOLE_API_URL:-http://mocks:4010/google/webmasters/v3}
-  SEARCH_CONSOLE_TOKEN_URL: ${SEARCH_CONSOLE_TOKEN_URL:-http://mocks:4010/google/token}
+  SEARCH_CONSOLE_TOKEN_URL: ${SEARCH_CONSOLE_TOKEN_URL:-http://mocks:4010/google/service-account/token}
 
 services:
   postgres:
@@ -175,6 +175,7 @@ services:
       BESTERON_MESSAGES_TO: http://api:8000
       GOPAY_PAGE_URL: http://mocks.localhost:${HTTP_PORT:-8080}/gopay
       GOPAY_MESSAGES_TO: http://api:8000
+      GOOGLE_PAGE_URL: http://mocks.localhost:${HTTP_PORT:-8080}/google
     healthcheck:
       test: ["CMD", "wget", "-qO-", "http://127.0.0.1:4010/healthz"]
       interval: 2s
@@ -383,6 +384,10 @@ services:
       PAYPAL_API_URL: ${PAYPAL_API_URL:-http://mocks:4010/paypal}
       PAYPAL_NOTIFY_URL: ${PAYPAL_NOTIFY_URL-http://api:8000/webhooks/paypal}
       VIES_API_URL: ${VIES_API_URL:-http://mocks:4010/vies/rest-api}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID-local-google-client}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET-local-google-secret}
+      GOOGLE_RETURN_URL: ${GOOGLE_RETURN_URL-http://api.localhost:${HTTP_PORT:-8080}/sign-in/google/return}
+      GOOGLE_ISSUER_URL: ${GOOGLE_ISSUER_URL-http://mocks:4010/google}
       # Dev only (WP20): ad-platform connection tests go to the vendor mocks, reached through
       # the SSRF-safe client's dev allowlist. Both are ignored unless APP_ENV=dev.
       AD_PLATFORMS_BASE_URL: http://mocks:4010/ads

@@ -64,7 +64,7 @@ const isRow = (r: unknown): r is Row => {
 };
 
 export function searchConsoleRoutes(app: Hono) {
-  app.post("/google/token", async (c) => {
+  app.post("/google/service-account/token", async (c) => {
     const form = await c.req.parseBody();
     const refused = (error: string, error_description: string) =>
       c.json({ error, error_description }, 400);

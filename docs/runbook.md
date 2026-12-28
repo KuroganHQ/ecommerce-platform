@@ -386,6 +386,24 @@ M1 is verified locally against mocks (spec §17). Before a real shop launches:
       the first read of 28 days and the numbers of one day against Search Console itself. Look at
       the quota page of the project after the first shops: page and search together are Google's
       most expensive question.
+- [ ] **Sign-in with Google** (customers, one Google project for the whole platform):
+      1. In [Google Cloud](https://console.cloud.google.com/) create a project, then open Google Auth
+         Platform. Branding: app name, support e-mail, the platform's home page, privacy policy and
+         terms, and the platform's domain under authorized domains (confirm its ownership in Search
+         Console). Audience: external, published to production. Data access: only `openid` and
+         `.../auth/userinfo.email`.
+      2. Clients: create one of the type "Web application". The only authorized redirect URI is the
+         public https address of the API plus `/sign-in/google/return`. No JavaScript origins.
+      3. On the api service set `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` (shown once) and
+         `GOOGLE_RETURN_URL` to that exact address, letter for letter; `redirect_uri_mismatch` at
+         Google means they differ. Set `GOOGLE_ISSUER_URL` to an empty value.
+      With `docker-compose.yml` an empty id and secret keep Google off; left out, all four fall back
+      to the local stand-in and the API does not start in production. Built from Google's public
+      documentation and only tried against `apps/mocks`. Verify with a real account before a shop
+      launches: a first sign-in with its e-mail, a second one without, a refusal on Google's page,
+      and that the page names the platform. To change the secret, add a second one at Google, set
+      it, restart the api, then delete the old one. Turning it off (both empty) leaves the
+      connections stored and customers sign in with the e-mail link.
 - [ ] **Packeta + PPL**: sandbox labels and tracking; the real Packeta widget (`library.js` +
       callback) in the checkout CSP; the chosen pickup point verified against the API. Verify:
       test order end to end, label PDF, tracking status. WP12 specifics: the request shapes of

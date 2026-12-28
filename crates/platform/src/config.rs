@@ -668,6 +668,59 @@ impl FulfillmentConfig {
     }
 }
 
+/// Customers signing in with Google: one client for the whole platform. `None` without
+/// `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`: nobody is offered Google.
+#[derive(Debug, Clone)]
+pub struct GoogleSignInConfig {
+    pub client_id: String,
+    pub client_secret: String,
+    /// `GOOGLE_RETURN_URL`: the public address of `/sign-in/google/return` of the API, exactly as
+    /// registered at Google.
+    pub return_url: Url,
+    /// `GOOGLE_ISSUER_URL`: the local stand-in. Production always asks `https://accounts.google.com`.
+    pub issuer: String,
+}
+
+impl GoogleSignInConfig {
+    pub const ISSUER: &str = "https://accounts.google.com";
+
+    pub fn from_env(env: AppEnv) -> Result<Option<Self>, ConfigError> {
+        Self::from_lookup(&process_env, env)
+    }
+
+    pub fn from_lookup(lookup: Lookup, env: AppEnv) -> Result<Option<Self>, ConfigError> {
+        let (client_id, client_secret) = match (
+            get(lookup, "GOOGLE_CLIENT_ID"),
+            get(lookup, "GOOGLE_CLIENT_SECRET"),
+        ) {
+            (Some(id), Some(secret)) => (id, secret),
+            (None, None) => return Ok(None),
+            (None, _) => return Err(ConfigError::Missing("GOOGLE_CLIENT_ID")),
+            (_, None) => return Err(ConfigError::Missing("GOOGLE_CLIENT_SECRET")),
+        };
+        let return_url = url(lookup, "GOOGLE_RETURN_URL")?;
+        if env == AppEnv::Prod && return_url.scheme() != "https" {
+            return Err(ConfigError::Invalid {
+                name: "GOOGLE_RETURN_URL",
+                reason: "expected an https address".into(),
+            });
+        }
+        let issuer = get(lookup, "GOOGLE_ISSUER_URL").unwrap_or_else(|| Self::ISSUER.into());
+        if env == AppEnv::Prod && issuer != Self::ISSUER {
+            return Err(ConfigError::Invalid {
+                name: "GOOGLE_ISSUER_URL",
+                reason: format!("production signs customers in only at {}", Self::ISSUER),
+            });
+        }
+        Ok(Some(Self {
+            client_id,
+            client_secret,
+            return_url,
+            issuer,
+        }))
+    }
+}
+
 /// How the platform talks to Stripe (WP11).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum StripeMode {
@@ -1078,6 +1131,47 @@ mod tests {
             vars.extend(notify.map(|url| ("BESTERON_NOTIFY_URL", url)));
             let config = payments(&vars, env);
             assert_eq!(config.is_ok(), starts, "{address} {notify:?} {env:?}");
+        }
+    }
+
+    #[test]
+    fn google_is_off_until_its_client_exists_and_production_asks_only_google() {
+        let stand_in = ("GOOGLE_ISSUER_URL", "http://mocks:4010/google");
+        let id = ("GOOGLE_CLIENT_ID", "client");
+        let secret = ("GOOGLE_CLIENT_SECRET", "secret");
+        let back = (
+            "GOOGLE_RETURN_URL",
+            "https://api.shop.example/sign-in/google/return",
+        );
+        let plain = (
+            "GOOGLE_RETURN_URL",
+            "http://api.localhost/sign-in/google/return",
+        );
+        let look_alike = (
+            "GOOGLE_ISSUER_URL",
+            "https://accounts.google.com.attacker.example",
+        );
+        let config = |vars: &[(&'static str, &'static str)], app| {
+            GoogleSignInConfig::from_lookup(&env(vars), app).map(|c| c.map(|c| c.issuer))
+        };
+        assert_eq!(config(&[back, stand_in], AppEnv::Prod), Ok(None));
+        assert_eq!(
+            config(&[id, secret, back], AppEnv::Prod),
+            Ok(Some("https://accounts.google.com".into()))
+        );
+        assert_eq!(
+            config(&[id, secret, plain, stand_in], AppEnv::Dev),
+            Ok(Some("http://mocks:4010/google".into()))
+        );
+        for refused in [
+            vec![id, back],
+            vec![secret, back],
+            vec![id, secret],
+            vec![id, secret, plain],
+            vec![id, secret, back, stand_in],
+            vec![id, secret, back, look_alike],
+        ] {
+            assert!(config(&refused, AppEnv::Prod).is_err(), "{refused:?}");
         }
     }
 

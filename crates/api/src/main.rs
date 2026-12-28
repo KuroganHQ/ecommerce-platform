@@ -5,8 +5,9 @@ use anyhow::{Context, anyhow};
 use axum::http::HeaderValue;
 use clap::{Parser, Subcommand};
 use platform::config::{
-    ApiConfig, AppEnv, CheckoutConfig, DbConfig, FulfillmentConfig, MeiliConfig, OpsConfig,
-    PaymentsConfig, S3Config, ServiceTokenConfig, StaffAuthConfig, StorefrontConfig,
+    ApiConfig, AppEnv, CheckoutConfig, DbConfig, FulfillmentConfig, GoogleSignInConfig,
+    MeiliConfig, OpsConfig, PaymentsConfig, S3Config, ServiceTokenConfig, StaffAuthConfig,
+    StorefrontConfig,
 };
 use platform::storage::Storage;
 use sqlx::postgres::PgPoolOptions;
@@ -221,6 +222,20 @@ fn webhooks(ops: &OpsConfig, env: AppEnv) -> anyhow::Result<Option<commerce::web
     }))
 }
 
+fn google_sign_in(env: AppEnv) -> anyhow::Result<Option<Arc<api::google::GoogleSignIn>>> {
+    let Some(cfg) = GoogleSignInConfig::from_env(env)? else {
+        tracing::warn!(
+            "GOOGLE_CLIENT_ID not set: customers are not offered to sign in with Google"
+        );
+        return Ok(None);
+    };
+    let http = reqwest::Client::builder()
+        .timeout(Duration::from_secs(5))
+        .redirect(reqwest::redirect::Policy::none())
+        .build()?;
+    Ok(Some(Arc::new(api::google::GoogleSignIn::new(http, cfg))))
+}
+
 const SIGNUPS_PER_HOUR: u32 = 5;
 
 async fn serve() -> anyhow::Result<()> {
@@ -288,6 +303,7 @@ async fn serve() -> anyhow::Result<()> {
         fetch: platform::http::SafeClient::from_env()?,
         same_origin_ready: checkout_cfg.same_origin_ready,
         domains: platform::config::DomainConfig::from_env(cfg.env)?,
+        google: google_sign_in(cfg.env)?,
         experiments,
         auth_service,
         db: db.clone(),

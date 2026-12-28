@@ -97,6 +97,7 @@ fn state(db: PgPool) -> AppState {
         billing: None,
         search_console: None,
         domains: crate::common::domains(),
+        google: None,
     }
 }
 

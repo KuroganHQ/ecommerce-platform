@@ -1,5 +1,6 @@
 ---
 import { t } from "@platform/storefront-sdk/format";
+import GoogleConnection from "../../islands/GoogleConnection";
 import PasswordForm from "../../islands/PasswordForm";
 import Checkout from "../../layouts/Checkout.astro";
 import { accountLinks, checkoutApi, messages } from "../../lib/api";
@@ -30,5 +31,15 @@ const m = shop?.messages ?? {};
         recentlyVerified={me.recently_verified}
       />
     </div>
+    {
+      me.google_connected && (
+        <section aria-labelledby="google" class="rounded-lg border border-border bg-card p-4">
+          <h2 id="google" class="mb-2 font-display text-lg font-bold">
+            {t(m, "account.google_title")}
+          </h2>
+          <GoogleConnection client:load m={messages(m, "account.")} />
+        </section>
+      )
+    }
   </div>
 </Checkout>

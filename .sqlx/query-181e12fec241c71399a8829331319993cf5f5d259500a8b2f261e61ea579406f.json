@@ -1,0 +1,19 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE customer_google_attempts\n         SET code_hash = $2, code_expires_at = now() + make_interval(secs => $3), issuer = $4,\n             subject = $5, email = $6\n         WHERE state_hash = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Bytea",
+        "Bytea",
+        "Float8",
+        "Text",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "181e12fec241c71399a8829331319993cf5f5d259500a8b2f261e61ea579406f"
+}

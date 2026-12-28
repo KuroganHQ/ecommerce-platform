@@ -17,7 +17,7 @@ function assertion(change: object = {}, key = KEY) {
   const claims = {
     iss: ACCOUNT,
     scope: "https://www.googleapis.com/auth/webmasters.readonly",
-    aud: "http://mocks:4010/google/token",
+    aud: "http://mocks:4010/google/service-account/token",
     iat: now,
     exp: now + 600,
     ...change,
@@ -27,7 +27,7 @@ function assertion(change: object = {}, key = KEY) {
 }
 
 const token = (jwt: string) =>
-  app.request("/google/token", {
+  app.request("/google/service-account/token", {
     method: "POST",
     body: new URLSearchParams({
       grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer",

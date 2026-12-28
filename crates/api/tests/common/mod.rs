@@ -216,6 +216,7 @@ pub fn state(db: PgPool, jwks: &Jwks, forced_interval: Duration) -> AppState {
         same_origin_ready: true,
         search_console: None,
         domains: domains(),
+        google: None,
     }
 }
 

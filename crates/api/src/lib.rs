@@ -11,6 +11,7 @@ pub mod admin_billing;
 pub mod admin_brand;
 pub mod admin_catalog;
 pub mod admin_content;
+pub mod admin_customer_sign_in;
 pub mod admin_domains;
 pub mod admin_email;
 pub mod admin_experiments;
@@ -46,7 +47,9 @@ pub mod auth;
 pub mod auth_service;
 pub mod cli;
 pub use platform::edge;
+pub mod google;
 pub mod internal;
+pub mod jwks;
 pub mod rate_limit;
 pub mod seed;
 pub mod signup;
@@ -135,6 +138,8 @@ pub struct AppState {
     /// `None` without `SEARCH_CONSOLE_EMAIL`: the feature does not exist (404).
     pub search_console: Option<commerce::search_console::SearchConsole>,
     pub domains: platform::config::DomainConfig,
+    /// Customers signing in with Google; `None` = nobody is offered it.
+    pub google: Option<Arc<google::GoogleSignIn>>,
 }
 
 #[derive(Clone)]
@@ -268,6 +273,8 @@ fn documented_routes() -> (Router<AppState>, OpenApiSpec) {
         .merge(admin_home::routes())
         .merge(admin_brand::routes())
         .merge(admin_assistant::routes())
+        .merge(admin_customer_sign_in::routes())
+        .merge(google::routes())
         .merge(admin_flows::routes())
         .merge(admin_billing::routes())
         .merge(admin_search_console::routes())

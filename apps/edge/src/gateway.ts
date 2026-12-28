@@ -187,6 +187,8 @@ const ACCOUNT_OPS: { method: string; path: RegExp }[] = [
   { method: "POST", path: /^\/orders\/[0-9a-f-]{36}\/withdrawal$/ },
   { method: "POST", path: /^\/magic-link$/ },
   { method: "POST", path: /^\/magic-link\/consume$/ },
+  { method: "POST", path: /^\/google\/start$/ },
+  { method: "DELETE", path: /^\/google$/ },
   { method: "POST", path: /^\/login$/ },
   { method: "POST", path: /^\/logout$/ },
   { method: "GET", path: /^\/me$/ },
@@ -291,6 +293,8 @@ const handoffCookie = (shopHost: string, digest: string, value: string, maxAge: 
 /** Customer session (A1): checkout origin only, host-only via the `__Host-` prefix. */
 const SESSION_COOKIE = "__Host-sid";
 const SESSION_MAX_AGE = 30 * 86_400;
+const GOOGLE_COOKIE = "__Host-Http-google";
+const GOOGLE_RETURN = "/google/return";
 const CLEAR_SESSION_COOKIE = `${SESSION_COOKIE}=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0`;
 /**
  * Consent (A20, `docs/decisions/consent-contract.md`): the anonymous subject id (HttpOnly) and a
@@ -918,6 +922,9 @@ export function createGateway(opts: GatewayOptions) {
   const sessionCookie = (token: string) =>
     `${SESSION_COOKIE}=${token}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${SESSION_MAX_AGE}`;
 
+  const googleCookie = (token: string) =>
+    `${GOOGLE_COOKIE}=${token}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=1800`;
+
   /** A cookie value that must look like one of our 64-hex capabilities. */
   const capabilityCookie = (req: Request, name: string) => {
     const v = readCookie(req.headers, name);
@@ -943,12 +950,14 @@ export function createGateway(opts: GatewayOptions) {
       body = b;
     }
     const session = capabilityCookie(req, SESSION_COOKIE);
+    const google = capabilityCookie(req, GOOGLE_COOKIE);
     const res = await upstream(
       new Request(`${opts.apiOrigin}/storefront/v1/customer${rest}`, {
         method: req.method,
         headers: apiHeaders(site, {
           ...(body ? { "content-type": "application/json" } : {}),
           ...(session ? { "x-customer-session": session } : {}),
+          ...(google ? { "x-google-browser": google } : {}),
           ...(clientIp ? { "x-client-ip": clientIp } : {}),
         }),
         body,
@@ -963,6 +972,8 @@ export function createGateway(opts: GatewayOptions) {
       headers.append("set-cookie", CLEAR_SESSION_COOKIE);
     // 30 days sliding (§5.4): every successful use renews the cookie too.
     else if (res.ok && session) headers.append("set-cookie", sessionCookie(session));
+    const attempt = res.headers.get("x-google-browser");
+    if (attempt && TOKEN_RE.test(attempt)) headers.append("set-cookie", googleCookie(attempt));
     return new Response(res.status === 204 ? null : await res.arrayBuffer(), {
       status: res.status,
       headers: withRetryAfter(res, headers),
@@ -2861,6 +2872,37 @@ ${
     return seeOther(`${origin}/checkout/${purpose}?${new URLSearchParams({ state, code })}`);
   }
 
+  async function googleReturn(site: Site, req: Request, url: URL, clientIp: string | undefined) {
+    if (req.method !== "GET") return text(405, "Method not allowed", { allow: "GET" });
+    const [code, ...more] = url.searchParams.getAll("code");
+    const browser = capabilityCookie(req, GOOGLE_COOKIE);
+    const res = await upstream(
+      new Request(`${opts.apiOrigin}/storefront/v1/customer/google/finish`, {
+        method: "POST",
+        headers: apiHeaders(site, {
+          "content-type": "application/json",
+          ...(browser ? { "x-google-browser": browser } : {}),
+          ...(clientIp ? { "x-client-ip": clientIp } : {}),
+        }),
+        body: JSON.stringify(code && !more.length && TOKEN_RE.test(code) ? { code } : {}),
+      }),
+    );
+    const said = res.ok ? ((await res.json()) as { outcome: string; redirect: string }) : null;
+    const redirect = said && /^\/(?![/\\])/.test(said.redirect) ? said.redirect : "/account";
+    const minted = res.headers.get("x-session-token");
+    const headers = new Headers({ "cache-control": "no-store", "referrer-policy": "no-referrer" });
+    if (said?.outcome === "signed_in" && minted && TOKEN_RE.test(minted)) {
+      headers.append("set-cookie", sessionCookie(minted));
+      headers.set("location", redirect);
+    } else {
+      const google = said && said.outcome !== "signed_in" ? said.outcome : "failed";
+      const query = new URLSearchParams({ google });
+      if (redirect !== "/account") query.set("next", redirect);
+      headers.set("location", `/account?${query}`);
+    }
+    return new Response(null, { status: 303, headers });
+  }
+
   async function account(
     site: Site,
     req: Request,
@@ -2881,6 +2923,7 @@ ${
       });
     if (p === "/identify" || p === "/placement")
       return accountCode(site, req, url, p === "/identify" ? "identify" : "placement");
+    if (p === GOOGLE_RETURN) return googleReturn(site, req, url, clientIp);
     if (!ACCOUNT_PAGE_RE.test(p)) return text(404, "Not found");
     if (req.method !== "GET" && req.method !== "HEAD")
       return text(405, "Method not allowed", { allow: "GET, HEAD" });
