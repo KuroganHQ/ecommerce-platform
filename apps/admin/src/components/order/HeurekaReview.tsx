@@ -5,12 +5,13 @@ import { formatDateTime, t } from "../../i18n/index.ts";
 import type { Schemas } from "../../lib/api.ts";
 import { siteName, statusTones } from "../../lib/heureka.ts";
 import { useMembership } from "../../lib/me.ts";
+import { afterDelivery } from "./OrderSections.tsx";
 
 export function HeurekaReview(props: { report: Schemas["HeurekaOrder"] }) {
   const { can } = useMembership();
   const site = () => siteName(props.report.country);
   return (
-    <Card title={t("heureka.orderTitle")}>
+    <Card class={afterDelivery} title={t("heureka.orderTitle")}>
       <div class="grid gap-2 text-sm">
         <div>
           <Badge tone={statusTones[props.report.status]}>
