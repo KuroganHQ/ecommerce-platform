@@ -21,7 +21,6 @@ fn unavailable(detail: impl std::fmt::Display) -> Error {
     Error::Unavailable(format!("ECB rates: {detail}"))
 }
 
-/// "24.493" → 24493000.
 fn micro(value: &str) -> Option<i64> {
     let (units, fraction) = value.split_once('.').unwrap_or((value, ""));
     let digits = |s: &str| s.bytes().all(|b| b.is_ascii_digit());

@@ -300,8 +300,6 @@ fn a_slovak_vat_payers_koruna_document_has_the_vat_in_euros() {
         .iter()
         .map(|r| (r.net_minor, r.vat_minor, r.gross_minor))
         .collect();
-    // 21 %: 228.60 CZK / 24.305 = 9.4055 → 9.41 EUR, × 21 % = 1.9761 → 1.98 EUR;
-    // 12 %: 258.38 CZK / 24.305 = 10.6307 → 10.63 EUR, × 12 % = 1.2756 → 1.28 EUR.
     assert_eq!(amounts, [(941, 198, 1_139), (1_063, 128, 1_191)]);
     assert_eq!(eur.vat_minor, 326);
     assert!(doc.czk_recap.is_none());
