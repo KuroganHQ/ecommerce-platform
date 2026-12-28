@@ -733,6 +733,51 @@ pub enum StripeMode {
     Simulator,
 }
 
+/// The connection to Ecomail (newsletter contacts).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct EcomailConfig {
+    /// `ECOMAIL_API_URL`: Ecomail API v2 (`https://api2.ecomailapp.cz`, the local mock in compose).
+    pub api_url: Url,
+    /// `ECOMAIL_NOTIFY_URL`: the public address of `/webhooks/ecomail`. Unset: merchants get no
+    /// address for the list's webhook, and changes at Ecomail arrive with the hourly read only.
+    pub notify_url: Option<Url>,
+}
+
+impl EcomailConfig {
+    pub fn from_env(env: AppEnv) -> Result<Self, ConfigError> {
+        Self::from_lookup(&process_env, env)
+    }
+
+    pub fn from_lookup(lookup: Lookup, env: AppEnv) -> Result<Self, ConfigError> {
+        let https = |name, url: Url| match url.scheme() {
+            "http" if env == AppEnv::Prod => Err(ConfigError::Invalid {
+                name,
+                reason: "expected an https address".into(),
+            }),
+            _ => Ok(url),
+        };
+        let or_default = |name: &'static str, default: &str| match get(lookup, name) {
+            Some(_) => url(lookup, name),
+            None => Url::parse(default).map_err(|e| ConfigError::Invalid {
+                name,
+                reason: e.to_string(),
+            }),
+        };
+        let api_url = or_default("ECOMAIL_API_URL", "https://api2.ecomailapp.cz/")?;
+        let notify_url = match get(lookup, "ECOMAIL_NOTIFY_URL") {
+            Some(_) => Some(https(
+                "ECOMAIL_NOTIFY_URL",
+                url(lookup, "ECOMAIL_NOTIFY_URL")?,
+            )?),
+            None => None,
+        };
+        Ok(Self {
+            api_url: https("ECOMAIL_API_URL", api_url)?,
+            notify_url,
+        })
+    }
+}
+
 /// Stripe Connect settings. Not `Debug`: it holds the secret key and the webhook secret.
 #[derive(Clone, PartialEq, Eq)]
 pub struct StripeConfig {
@@ -1123,6 +1168,26 @@ mod tests {
             vars.extend(notify.map(|url| ("GOPAY_NOTIFY_URL", url)));
             let config = payments(&vars, env);
             assert_eq!(config.is_ok(), starts, "{address} {notify:?} {env:?}");
+        }
+    }
+
+    #[test]
+    fn ecomails_addresses_must_be_https_in_production() {
+        let config = |vars: &[(&'static str, &'static str)], env| {
+            let vars = vars.to_vec();
+            let lookup = move |name: &str| {
+                let found = vars.iter().find(|(key, _)| *key == name);
+                found.map(|(_, value)| (*value).to_owned())
+            };
+            EcomailConfig::from_lookup(&lookup, env)
+        };
+        let none = config(&[], AppEnv::Prod).unwrap();
+        assert_eq!(none.api_url.as_str(), "https://api2.ecomailapp.cz/");
+        assert_eq!(none.notify_url, None);
+        for name in ["ECOMAIL_API_URL", "ECOMAIL_NOTIFY_URL"] {
+            let local = [(name, "http://mocks:4010/ecomail")];
+            assert!(config(&local, AppEnv::Dev).is_ok());
+            assert!(config(&local, AppEnv::Prod).is_err(), "{name}");
         }
     }
 

@@ -1,0 +1,34 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE ecomail_connections SET busy_until = NULL,\n               worked_at = CASE WHEN $2 AND $3::text IS NULL THEN now() ELSE worked_at END,\n               problem = CASE WHEN $2 OR $3 IS NOT NULL THEN $3 ELSE problem END,\n               problem_at = CASE WHEN $3 IS NOT NULL THEN now()\n                                 WHEN $2 THEN NULL ELSE problem_at END,\n               wait_until = now() + make_interval(secs => $4),\n               end_by = CASE WHEN $2 AND $3 IS NULL AND end_by IS NOT NULL\n                             THEN now() + make_interval(secs => $5) ELSE end_by END\n           WHERE id = $1 AND ended_at IS NULL\n           RETURNING end_by IS NOT NULL AS \"ending!\",\n                     (started_at IS NULL OR (read_at IS NOT NULL AND read_status IS NULL))\n                     AND NOT EXISTS (SELECT 1 FROM ecomail_removals WHERE NOT by_hand) AS \"rest_done!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "ending!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "rest_done!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Bool",
+        "Text",
+        "Float8",
+        "Float8"
+      ]
+    },
+    "nullable": [
+      null,
+      null
+    ]
+  },
+  "hash": "bbc09695c08594f3ebb452495b5e1de0ee9fff06eaf2a823d9439060d2a5c157"
+}

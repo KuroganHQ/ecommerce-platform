@@ -2207,6 +2207,7 @@ export const en = {
     security: "Account security",
     webhooks: "Webhooks",
     adTracking: "Ad tracking",
+    ecomail: "Ecomail",
     heureka: "Heureka questionnaires",
     checkoutOrigins: "Checkout domains",
     domains: "Domains",
@@ -2392,6 +2393,10 @@ export const en = {
     eraseConfirm: "This cannot be undone. Type the address again to confirm.",
     confirmEmail: "Email again",
     erased: "Erased: {{orders}} orders anonymized, {{invoices}} invoices kept.",
+    eraseByHand: "Still to delete at Ecomail by hand: {{count}}",
+    eraseByHandDesc:
+      "The shop cannot do this itself. The Ecomail settings name the account to delete the person from; confirm it there afterwards.",
+    eraseByHandOpen: "Open the Ecomail settings",
     accessDone: "The file was downloaded.",
     archiveEmptyDesc: "Orders you import from your previous shop will appear here.",
     privacyLead:
@@ -2778,6 +2783,16 @@ export const en = {
     carrier_rejected: "The carrier rejected the shipment. Check its address and weight.",
     carrier_unavailable: "The carrier is unavailable. Try again later.",
     carrier_not_checked: "Check the connection to the carrier first.",
+    ecomail_not_connected: "Enter the Ecomail API key first.",
+    ecomail_connected: "The shop is already connected. End this connection first.",
+    ecomail_ending: "The connection is ending. Wait until it has ended, or end it now.",
+    ecomail_list_chosen: "A connection keeps its list. End it and start a new one.",
+    ecomail_list_not_chosen: "Choose a contact list first.",
+    ecomail_changed: "Somebody changed the connection meanwhile. Nothing was saved, try again.",
+    invalid_ecomail_key: "The key has 8 to 200 characters without spaces.",
+    ecomail_key_refused: "Ecomail does not accept this key. Copy it again from Ecomail.",
+    unknown_ecomail_list:
+      "The list is not at Ecomail any more. Check the connection and choose another one.",
     carrier_account_changed: "Somebody changed this account meanwhile. Open it again.",
     payu_open_payments:
       "A payment or refund through this PayU account may still be on its way. You can change or remove the account or currency when PayU has the result, {{until}} at the latest.",
@@ -4126,6 +4141,11 @@ export const en = {
       ad_platform: {
         updated: "Changed ad tracking for",
       },
+      ecomail: {
+        updated: "Changed the connection to Ecomail",
+        removed: "Ended the connection to Ecomail",
+        done_by_hand: "Confirmed a removal by hand at Ecomail",
+      },
       webhook: {
         created: "Created webhook",
         updated: "Changed webhook",
@@ -4691,6 +4711,94 @@ export const en = {
       "Confirming does not move the checkout. It stays at {{host}} until the shop owner moves it.",
     staysLater:
       "Confirming does not move the checkout. It stays at {{host}} until the platform operator switches the new address on and the shop owner moves the checkout.",
+  },
+  ecomail: {
+    title: "Ecomail",
+    lead: "Keep the people who take your newsletter in step with one contact list at Ecomail.",
+    adminOnly: "Only an owner or administrator can change this connection.",
+    connection: "Connection",
+    notConnected: "Not connected",
+    on: "On",
+    off: "Off",
+    failing: "Not working",
+    ending: "Ending",
+    key: "API key",
+    keyEnds: "ends in {{hint}}",
+    list: "List",
+    noList: "Not chosen",
+    apiKey: "Ecomail API key",
+    apiKeyHint:
+      "In Ecomail: Manage your account, For developers. Stored encrypted and never shown again.",
+    saveKey: "Save and check",
+    check_passed: "Ecomail accepts the key.",
+    check_refused:
+      "Ecomail does not accept the key. End the connection and start a new one with a valid key.",
+    check_unreachable:
+      "Ecomail does not answer. The key can be fine; check it again in a few minutes.",
+    chooseList: "Contact list",
+    chooseListHint:
+      "The connection keeps this list. For another one, end it and start a new connection.",
+    saveList: "Save the list",
+    listSaved: "List saved",
+    switchOnHint:
+      "Nothing is exchanged yet. After you switch it on, everybody with a confirmed subscription is sent to the list.",
+    switchOn: "Switch on",
+    switchOff: "Switch off",
+    checkConnection: "Check the connection",
+    switchOffTitle: "Switch the exchange with Ecomail off?",
+    switchOffDesc:
+      "Nobody's subscription changes, here or at Ecomail. Until you switch it on again, people who unsubscribe in one place stay subscribed in the other.",
+    end: "End the connection",
+    endTitle: "End the connection to Ecomail?",
+    endDesc:
+      "Nobody new is sent from now on. One last exchange reads who left at Ecomail, unsubscribes there who left here, and deletes the people you erased. Then the key is deleted and people who unsubscribe in one place stay subscribed in the other. What cannot be done stays on this page for you to do by hand.",
+    endingTitle: "The connection is ending",
+    endingDesc:
+      "The last exchange with Ecomail runs, usually within a few minutes. If Ecomail does not answer, the connection ends at about {{at}} and what is left waits here for you. After that you can start a new connection.",
+    endNow: "End it now",
+    endNowTitle: "End the connection without the last exchange?",
+    endNowDesc:
+      "The key is deleted at once. What the last exchange would have done stays on this page for you to do by hand at Ecomail. People who left at Ecomail since the last exchange stay subscribed here.",
+    byHand: "Do at Ecomail by hand: {{count}}",
+    byHandDesc:
+      "The shop cannot do this any more, or Ecomail refused it. Do it in the account the entry names, then confirm it here.",
+    byHandHelp: "How to unsubscribe or delete a contact at Ecomail (in Czech)",
+    byHand_delete: "Delete {{email}} from the account",
+    byHand_unsubscribe: "Unsubscribe {{email}} from the list",
+    byHandWhere: "List {{list}}, connected {{from}} – {{to}}, key ends in {{hint}}",
+    byHandNow: "now",
+    byHandDone: "Done",
+    byHandDoneFor: "Done at Ecomail: {{email}}",
+    exchange: "Exchange",
+    never: "Not yet",
+    workedAt: "Last worked",
+    sent: "Subscribers sent to the list",
+    waiting: "Changes waiting to be sent",
+    erasuresWaiting: "Erased people waiting to be deleted at Ecomail",
+    problemAt: "Last tried {{at}}.",
+    problem_key_refused: "Ecomail does not accept the key",
+    advice_key_refused:
+      "End the connection and start a new one with a valid key. What waits then stays on this page for you to do by hand.",
+    problem_list_gone: "The list is not at Ecomail any more",
+    advice_list_gone: "End the connection and start a new one with another list.",
+    problem_unreachable: "Ecomail does not answer",
+    advice_unreachable: "We try again every minute. Nothing gets lost.",
+    problem_asked_to_wait: "Ecomail asked us to slow down",
+    advice_asked_to_wait: "We continue by ourselves. Nothing gets lost.",
+    refused: "Addresses Ecomail refused: {{count}}",
+    refusedAdvice:
+      "Check them, and whether your Ecomail plan has room for more contacts. We try them again once a day.",
+    ruleConfirmed:
+      "Only people who confirmed their subscription are sent, with their language in the custom field LANGUAGE. An order alone sends nobody.",
+    ruleLeaving:
+      "Whoever unsubscribes here is unsubscribed at Ecomail. Whoever unsubscribes at Ecomail, cannot be delivered to or reports spam gets no more newsletters from here either.",
+    ruleNoConsent: "Somebody added only at Ecomail does not become a subscriber here.",
+    ruleErase: "A person you erase here is deleted from all your lists at Ecomail.",
+    webhook: "Webhook address",
+    webhookDesc:
+      "Paste it at Ecomail into the settings of the list, at the bottom. Unsubscriptions then arrive within a minute, otherwise within an hour. Keep the address to yourself.",
+    copyAddress: "Copy address",
+    copied: "Address copied",
   },
   heureka: {
     title: "Heureka questionnaires",
@@ -5293,6 +5401,7 @@ export const en = {
     reason: "Reason",
     reason_bounce: "Cannot be delivered",
     reason_complaint: "Reported as spam",
+    reason_ecomail_bounce: "Not deliverable from Ecomail, blocks newsletters only",
     reason_manual: "Blocked by hand",
     note: "Note",
     noSuppressions: "No blocked addresses",

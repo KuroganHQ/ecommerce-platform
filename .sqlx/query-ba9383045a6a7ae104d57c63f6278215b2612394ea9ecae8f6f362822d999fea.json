@@ -1,0 +1,148 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT credentials AS \"credentials!\", key_hint, list_id, list_name, enabled, end_by,\n                  wait_until, worked_at, problem AS \"problem: EcomailProblem\", problem_at,\n                  (SELECT count(*) FROM ecomail_contacts WHERE settled = 'in') AS \"sent!\",\n                  (SELECT count(refused) FROM ecomail_contacts) AS \"refused!\"\n           FROM ecomail_connections WHERE ended_at IS NULL",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "credentials!",
+        "type_info": "Bytea",
+        "origin": {
+          "Table": {
+            "table": "ecomail_connections",
+            "name": "credentials"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "key_hint",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "ecomail_connections",
+            "name": "key_hint"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "list_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "ecomail_connections",
+            "name": "list_id"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "list_name",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "ecomail_connections",
+            "name": "list_name"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "enabled",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "ecomail_connections",
+            "name": "enabled"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "end_by",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "ecomail_connections",
+            "name": "end_by"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "wait_until",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "ecomail_connections",
+            "name": "wait_until"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "worked_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "ecomail_connections",
+            "name": "worked_at"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "problem: EcomailProblem",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "ecomail_connections",
+            "name": "problem"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "problem_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "ecomail_connections",
+            "name": "problem_at"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "sent!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 11,
+        "name": "refused!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      true,
+      false,
+      true,
+      true,
+      false,
+      true,
+      true,
+      true,
+      true,
+      true,
+      null,
+      null
+    ]
+  },
+  "hash": "ba9383045a6a7ae104d57c63f6278215b2612394ea9ecae8f6f362822d999fea"
+}

@@ -296,6 +296,7 @@ export const sections: readonly NavSection[] = [
         label: "nav.adTracking",
         min: "admin",
       },
+      { href: "/settings/ecomail", chatPage: "ecomail", label: "nav.ecomail", min: "staff" },
       { href: "/settings/heureka", chatPage: "heureka", label: "nav.heureka", min: "admin" },
       { href: "/settings/webhooks", chatPage: "webhooks", label: "nav.webhooks", min: "admin" },
     ],

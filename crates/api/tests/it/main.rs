@@ -25,6 +25,7 @@ mod customers;
 mod domains;
 mod dpd_cz;
 mod dpd_cz_points;
+mod ecomail;
 mod experiments;
 mod feeds;
 mod first_steps;

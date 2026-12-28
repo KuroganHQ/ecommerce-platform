@@ -926,6 +926,30 @@ pub(super) const DEEDS: &[(&str, Words)] = &[
         ),
     ),
     (
+        "ecomail.updated",
+        words(
+            "Změněno propojení s Ecomailem",
+            "Zmenené prepojenie s Ecomailom",
+            "Changed the connection to Ecomail",
+        ),
+    ),
+    (
+        "ecomail.removed",
+        words(
+            "Ukončeno propojení s Ecomailem",
+            "Ukončené prepojenie s Ecomailom",
+            "Ended the connection to Ecomail",
+        ),
+    ),
+    (
+        "ecomail.done_by_hand",
+        words(
+            "Potvrzeno ruční odebrání v Ecomailu",
+            "Potvrdené ručné odobratie v Ecomaile",
+            "Confirmed a removal by hand at Ecomail",
+        ),
+    ),
+    (
         "heureka_account.updated",
         words(
             "Upraveny dotazníky spokojenosti pro",

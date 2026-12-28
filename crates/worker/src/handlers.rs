@@ -8,6 +8,7 @@ use commerce::domain_checks;
 use commerce::experiments;
 use commerce::feeds::{export, import};
 use commerce::insights;
+use commerce::marketing::ecomail::{Ecomail, exchange};
 use commerce::media::{self, Processed};
 use commerce::notifications::{self, Step};
 use commerce::payments::tatrapay::questions;
@@ -62,6 +63,7 @@ pub struct Extra {
     pub webhooks: Option<commerce::webhooks::Webhooks>,
     /// Ad-platform forwarding (WP20); `None` without `SECRETS_KEY`.
     pub ads: Option<commerce::adtracking::AdTracking>,
+    pub ecomail: Option<Ecomail>,
     pub heureka: Option<commerce::heureka::Heureka>,
     /// WP11: the Fio API poller (token key, API base URL).
     pub fio: Option<Fio>,
@@ -106,6 +108,7 @@ impl Extra {
             theme_builder: None,
             fulfillment: None,
             ads: None,
+            ecomail: None,
             heureka: None,
             billing: None,
             admin_origin: "http://admin.localhost".into(),
@@ -154,6 +157,7 @@ pub fn all(
         .as_ref()
         .and_then(|f| f.payments.stripe.clone());
     let ads = extra.ads.clone();
+    let ecomail = extra.ecomail.clone();
     let heureka = extra.heureka.clone();
     let (admin1, admin2) = (extra.admin_origin.clone(), extra.admin_origin.clone());
     let (ai1, ai2, ai3, ai4, ai5, ai6, ai7, ai8, ai9) = (
@@ -314,6 +318,10 @@ pub fn all(
             ad_deliver(ctx, job, ads.clone())
         })
         .register(AD_REFUND_JOB, ad_refund)
+        .register(exchange::TICK_JOB, ecomail_tick)
+        .register(exchange::SYNC_JOB, move |ctx, job| {
+            ecomail_sync(ctx, job, ecomail.clone())
+        })
         .register(commerce::heureka::REPORT_JOB, move |ctx, job| {
             heureka_report(ctx, job, heureka.clone())
         })
@@ -1240,6 +1248,33 @@ async fn campaign_batch(ctx: Ctx, job: Job, urls: PublicUrls) -> Result<(), JobE
 
 /// A10: cancels unpaid orders whose payment window closed and releases their stock; the
 /// customer gets the cancellation email (WP12).
+async fn ecomail_tick(ctx: Ctx, job: Job) -> Result<(), JobError> {
+    let shops = sqlx::query_scalar!(r#"SELECT platform.ecomail_shops() AS "tenant!""#)
+        .fetch_all(&ctx.db)
+        .await?;
+    for tenant in shops {
+        let mut sync = queue::NewJob::new(exchange::SYNC_JOB, serde_json::json!({}));
+        sync.tenant_id = Some(tenant);
+        sync.max_attempts = 1;
+        sync.idempotency_key = Some(format!("{}:{tenant}:{}", exchange::SYNC_JOB, job.id));
+        queue::enqueue(&ctx.db, &sync).await?;
+    }
+    Ok(())
+}
+
+async fn ecomail_sync(ctx: Ctx, job: Job, ecomail: Option<Ecomail>) -> Result<(), JobError> {
+    let tenant = job
+        .tenant_id
+        .ok_or_else(|| JobError::Permanent("ecomail.sync without tenant".into()))?;
+    let Some(ecomail) = ecomail else {
+        tracing::warn!("an Ecomail key is stored but SECRETS_KEY is not set: no exchange");
+        return Ok(());
+    };
+    exchange::sync(&ctx.db, &ecomail, tenant)
+        .await
+        .map_err(|e| JobError::Retry(e.to_string()))
+}
+
 async fn ask_all_payments(ctx: Ctx, _job: Job, f: Option<Fulfillment>) -> Result<(), JobError> {
     let payments = f.map(|f| f.payments).unwrap_or_default();
     questions::ask_due(&ctx.db, &payments, 500)

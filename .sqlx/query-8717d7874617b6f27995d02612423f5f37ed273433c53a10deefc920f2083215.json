@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT to_jsonb(k) AS \"v!\"\n           FROM ecomail_contacts k JOIN subscribers s ON s.id = k.subscriber_id\n           WHERE s.email = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "v!",
+        "type_info": "Jsonb",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "8717d7874617b6f27995d02612423f5f37ed273433c53a10deefc920f2083215"
+}

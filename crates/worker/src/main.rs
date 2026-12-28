@@ -91,6 +91,17 @@ async fn main() -> anyhow::Result<()> {
             urls.clone(),
         )
     });
+    let ecomail_cfg = platform::config::EcomailConfig::from_env(env)?;
+    let ecomail = ops
+        .secrets_key
+        .map(|key| {
+            commerce::marketing::ecomail::Ecomail::new(
+                &ecomail_cfg.api_url,
+                ecomail_cfg.notify_url.as_ref(),
+                platform::crypto::SecretBox::new(&key),
+            )
+        })
+        .transpose()?;
     let heureka = ops.secrets_key.map(|key| {
         commerce::heureka::Heureka::new(
             platform::crypto::SecretBox::new(&key),
@@ -120,6 +131,7 @@ async fn main() -> anyhow::Result<()> {
         billing: billing(&fulfillment.payments)?,
         fulfillment: Some(fulfillment),
         ads,
+        ecomail,
         heureka,
         admin_origin: admin_origin.trim_end_matches('/').to_owned(),
     };

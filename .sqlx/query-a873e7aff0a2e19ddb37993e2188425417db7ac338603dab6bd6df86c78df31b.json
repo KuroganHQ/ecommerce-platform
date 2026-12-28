@@ -1,0 +1,12 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM ecomail_contacts",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": []
+  },
+  "hash": "a873e7aff0a2e19ddb37993e2188425417db7ac338603dab6bd6df86c78df31b"
+}

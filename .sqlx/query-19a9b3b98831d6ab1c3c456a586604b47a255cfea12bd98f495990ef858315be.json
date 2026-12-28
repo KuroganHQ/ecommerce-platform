@@ -1,0 +1,40 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT s.email, k.refused_at AS \"at!\"\n           FROM ecomail_contacts k JOIN subscribers s ON s.id = k.subscriber_id\n           WHERE k.refused IS NOT NULL AND k.refused_at IS NOT NULL\n           ORDER BY k.refused_at DESC, s.email LIMIT $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "email",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "subscribers",
+            "name": "email"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "at!",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "ecomail_contacts",
+            "name": "refused_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      true
+    ]
+  },
+  "hash": "19a9b3b98831d6ab1c3c456a586604b47a255cfea12bd98f495990ef858315be"
+}

@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO ecomail_connections (tenant_id, credentials, key_hint, callback_hash)\n             VALUES ($1, $2, $3, $4)\n             ON CONFLICT (tenant_id) WHERE ended_at IS NULL DO NOTHING",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Bytea",
+        "Text",
+        "Bytea"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "bb0d0802ba5e34f7c6c482eb0c88dc83eaafe1c5c3401da04340071d5971cf7b"
+}

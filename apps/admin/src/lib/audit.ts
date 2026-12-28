@@ -52,6 +52,7 @@ const LIST_PAGES: Record<string, string> = {
   collection: "/collections",
   coupon: "/coupons",
   data_export: "/data/privacy",
+  ecomail: "/settings/ecomail",
   dispatch_calendar: "/settings/shipping",
   email_settings: "/settings/email-branding",
   email_suppression: "/settings/emails",

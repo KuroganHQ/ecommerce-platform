@@ -84,6 +84,7 @@ admin_pages! {
     Privacy "privacy" "/data/privacy" Admin "data export and customer data erasure",
     Feeds "feeds" "/feeds" Staff "product feeds for Heureka, Google and others",
     AdTracking "ad_tracking" "/settings/ad-tracking" Admin "conversion tracking for ads",
+    Ecomail "ecomail" "/settings/ecomail" Staff "newsletter contacts in step with Ecomail",
     Heureka "heureka" "/settings/heureka" Admin "Heureka review questionnaires (Ověřeno zákazníky, Overené zákazníkmi)",
     Webhooks "webhooks" "/settings/webhooks" Admin "webhooks for other systems",
     ShopImport "shop_import" "/imports" Admin "import from another shop",

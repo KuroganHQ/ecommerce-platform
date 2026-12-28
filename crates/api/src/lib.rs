@@ -13,6 +13,7 @@ pub mod admin_catalog;
 pub mod admin_content;
 pub mod admin_customer_sign_in;
 pub mod admin_domains;
+pub mod admin_ecomail;
 pub mod admin_email;
 pub mod admin_experiments;
 pub mod admin_feeds;
@@ -114,6 +115,8 @@ pub struct AppState {
     pub secrets: Option<platform::crypto::SecretBox>,
     /// Ad-platform forwarding (WP20); `None` without `SECRETS_KEY` (its admin routes answer 503).
     pub ads: Option<commerce::adtracking::AdTracking>,
+    /// Newsletter contacts at Ecomail; `None` without `SECRETS_KEY` (its admin routes answer 503).
+    pub ecomail: Option<commerce::marketing::ecomail::Ecomail>,
     /// Storefront API rate limits (§8.1).
     pub rate_limit: Arc<rate_limit::StorefrontLimiter>,
     /// Discount codes entered in the cart or checkout, on top of `rate_limit`.
@@ -261,6 +264,7 @@ fn documented_routes() -> (Router<AppState>, OpenApiSpec) {
         .merge(admin_heureka::routes())
         .merge(admin_platform::routes())
         .merge(admin_marketing::routes())
+        .merge(admin_ecomail::routes())
         .merge(admin_email::routes())
         .merge(admin_portability::routes())
         .merge(admin_reviews::routes())
