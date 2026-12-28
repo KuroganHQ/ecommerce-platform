@@ -496,6 +496,7 @@
   "sort.price_desc": "Price: high to low",
   "sort.recommended": "Recommended",
   "trust.carriers": "Pickup points · Courier",
+  "trust.delivery.date": "Items in stock delivered by {date}",
   "trust.delivery.one": "Items in stock delivered within {count} business day",
   "trust.delivery.other": "Items in stock delivered within {count} business days",
   "trust.free_shipping_from": "Free delivery from {amount}",

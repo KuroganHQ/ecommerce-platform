@@ -780,7 +780,7 @@ export const en = {
     deliveryFrom: "Delivery from (working days)",
     deliveryTo: "Delivery to (working days)",
     deliveryHint:
-      "From the order to the handover, your packing included. Customers see the dates for goods in stock on the product page and at checkout. The product page and the shop texts promise a time only when every active method has one. Weekends are skipped, public holidays are not, so add days before them. Empty fields promise nothing.",
+      "From the order to the handover, your packing included. Customers see the dates for goods in stock on the product page and at checkout. The product page and the shop texts promise a time only when every active method has one. Weekends and your closing days are skipped. Empty fields promise nothing.",
     tierHint: "Heavier parcels than the last limit cannot use this method.",
     addTier: "Add a weight",
     upTo: "Up to {{weight}}",
@@ -816,6 +816,33 @@ export const en = {
     recorded_ekasa: "We record these payments ourselves in eKasa",
     confirmRecording: "Confirm",
     confirmRecordingFirst: "First confirm that you record these payments yourself.",
+  },
+  dispatch: {
+    title: "Dispatch days",
+    lead: "When parcels leave your shop. The promised delivery time counts from here, for all markets.",
+    edit: "Edit dispatch days",
+    weekdays: "You dispatch on",
+    cutoff: "Same-day dispatch until",
+    noCutoff: "midnight",
+    cutoffHint:
+      "Czech and Slovak time. An order placed later counts from the next dispatch day. Leave empty to count the whole day.",
+    closed: "Closed",
+    neverClosed: "No closing days",
+    andMore: "and {{count}} more",
+    closedHint: "The promised delivery skips these days.",
+    from: "Closed from",
+    to: "To (optional)",
+    addDays: "Add closing days",
+    holidays: "Public holidays",
+    czech: "Czech",
+    slovak: "Slovak",
+    year: "Year",
+    addHolidays: "Add holidays",
+    closedCount: "Closing days: {{count}}",
+    removeDay: "Remove {{day}}",
+    noWeekday: "Choose at least one day on which you dispatch.",
+    badPeriod:
+      "Enter the first closing day. The last one must not be before it, and one period can last a year at most.",
   },
   carriers: {
     packeta_pickup: "Packeta – pickup point",
@@ -3922,6 +3949,9 @@ export const en = {
         deleted: "Deleted shipping method",
         counter_recording_confirmed:
           "Confirmed that the shop itself records counter payments for shipping method",
+      },
+      dispatch_calendar: {
+        updated: "Changed the dispatch days",
       },
       carrier_account: {
         updated: "Changed the connection to carrier",

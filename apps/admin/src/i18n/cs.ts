@@ -773,7 +773,7 @@ export const cs: Dictionary = {
     deliveryFrom: "Doručení od (pracovní dny)",
     deliveryTo: "Doručení do (pracovní dny)",
     deliveryHint:
-      "Od objednávky po předání zákazníkovi, i s vaším balením. Zákazník uvidí data u zboží skladem na stránce produktu a v pokladně. Produkt a texty obchodu slíbí čas, jen když ho mají všechny zapnuté způsoby. Víkendy se přeskočí, svátky ne, proto před nimi dny přidejte. Prázdná pole neslibují nic.",
+      "Od objednávky po předání zákazníkovi, i s vaším balením. Zákazník uvidí data u zboží skladem na stránce produktu a v pokladně. Produkt a texty obchodu slíbí čas, jen když ho mají všechny zapnuté způsoby. Víkendy a dny, kdy máte zavřeno, se přeskočí. Prázdná pole neslibují nic.",
     tierHint: "Těžší zásilky než poslední limit tento způsob nemohou použít.",
     addTier: "Přidat hmotnost",
     upTo: "Do {{weight}}",
@@ -809,6 +809,33 @@ export const cs: Dictionary = {
     recorded_ekasa: "Tyto platby evidujeme sami v eKase",
     confirmRecording: "Potvrdit",
     confirmRecordingFirst: "Nejdřív potvrďte, že tyto platby evidujete sami.",
+  },
+  dispatch: {
+    title: "Dny odesílání",
+    lead: "Kdy z vašeho obchodu odcházejí zásilky. Od toho se počítá slíbená doba doručení na všech trzích.",
+    edit: "Upravit dny odesílání",
+    weekdays: "Odesíláte v",
+    cutoff: "Odeslání tentýž den do",
+    noCutoff: "půlnoci",
+    cutoffHint:
+      "Český a slovenský čas. Pozdější objednávka se počítá od dalšího dne odesílání. Prázdné pole počítá celý den.",
+    closed: "Zavřeno",
+    neverClosed: "Žádné dny, kdy máte zavřeno",
+    andMore: "a další ({{count}})",
+    closedHint: "Slíbené doručení tyto dny přeskočí.",
+    from: "Zavřeno od",
+    to: "Do (nepovinné)",
+    addDays: "Přidat dny",
+    holidays: "Státní svátky",
+    czech: "České",
+    slovak: "Slovenské",
+    year: "Rok",
+    addHolidays: "Přidat svátky",
+    closedCount: "Dny, kdy máte zavřeno: {{count}}",
+    removeDay: "Odebrat {{day}}",
+    noWeekday: "Vyberte aspoň jeden den, kdy odesíláte.",
+    badPeriod:
+      "Zadejte první den, kdy máte zavřeno. Poslední nesmí být dřív a jedno období může trvat nejvýš rok.",
   },
   carriers: {
     packeta_pickup: "Zásilkovna (Packeta) – výdejní místo",
@@ -3883,6 +3910,9 @@ export const cs: Dictionary = {
         deleted: "Smazán způsob dopravy",
         counter_recording_confirmed:
           "Potvrzeno, že obchod sám eviduje platby na výdejním místě, u způsobu dopravy",
+      },
+      dispatch_calendar: {
+        updated: "Upraveny dny odesílání",
       },
       carrier_account: {
         updated: "Upraveno propojení s dopravcem",
