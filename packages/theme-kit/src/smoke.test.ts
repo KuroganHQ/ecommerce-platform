@@ -22,7 +22,12 @@ const PAGES: Record<string, string> = {
   "/_p/checkout/start": "<h2>Preview</h2>",
 };
 
-async function smoke(product: string, pages = "/,/c/x,/p/y", home = PAGES["/"]) {
+async function smoke(
+  product: string,
+  pages = "/,/c/x,/p/y",
+  home = PAGES["/"],
+  more: string[] = [],
+) {
   const server = createServer((req, res) => {
     if (req.url === "/_p/cart") return res.end(JSON.stringify({ total: { formatted: "1 Kč" } }));
     const body = { ...PAGES, "/": home, "/p/y": product }[req.url ?? ""];
@@ -37,7 +42,7 @@ async function smoke(product: string, pages = "/,/c/x,/p/y", home = PAGES["/"]) 
   const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
   const shots = await mkdtemp(path.join(tmpdir(), "smoke-"));
   try {
-    const args = ["--base", base, "--preview", "--pages", pages, "--shots", shots];
+    const args = ["--base", base, "--preview", "--pages", pages, "--shots", shots, ...more];
     const child = spawn(process.execPath, [SMOKE, ...args], { stdio: ["ignore", "pipe", "pipe"] });
     let log = "";
     for (const stream of [child.stdout, child.stderr])
@@ -72,6 +77,28 @@ test("a purchase that works passes with the six pictures", { timeout: 60_000 }, 
 test("a home page without categories does not stop the purchase", { timeout: 60_000 }, async () => {
   const { code, log } = await smoke(BUYABLE, undefined, "<button>Odmítnout</button>");
   expect(code, log).toBe(0);
+});
+
+test("a shop with nothing to buy is checked on its home page alone", {
+  timeout: 60_000,
+}, async () => {
+  const empty = "<button>Odmítnout</button>";
+  const { code, log, taken } = await smoke(BUYABLE, "/", empty, ["--nothing-for-sale"]);
+  expect(code, log).toBe(0);
+  expect(taken).toEqual(["home-desktop.png", "home-mobile.png"]);
+
+  const broken = `${empty}<script>throw new Error("broken island")</script>`;
+  const refused = await smoke(BUYABLE, "/", broken, ["--nothing-for-sale"]);
+  expect(refused.code).toBe(1);
+  expect(refused.log).toContain("broken island");
+});
+
+test("a shop that sells is not let through without a purchase when only its home page is measured", {
+  timeout: 60_000,
+}, async () => {
+  const { code, log } = await smoke(HIDDEN, "/");
+  expect(code).toBe(1);
+  expect(log).toContain(REASON);
 });
 
 test("a picture that cannot be taken does not hide why the purchase failed", {

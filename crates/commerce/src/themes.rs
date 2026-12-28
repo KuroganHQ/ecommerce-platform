@@ -16,7 +16,7 @@ mod builder;
 pub mod direct;
 pub mod keys;
 pub(crate) mod look;
-mod presets;
+pub(crate) mod presets;
 mod revisions;
 pub mod wish;
 

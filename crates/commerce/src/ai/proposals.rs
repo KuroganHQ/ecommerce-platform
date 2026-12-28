@@ -169,7 +169,7 @@ pub enum ProposalStatus {
 }
 
 impl ProposalStatus {
-    fn parse(s: &str) -> Self {
+    pub(super) fn parse(s: &str) -> Self {
         match s {
             "ready" => Self::Ready,
             "failed" => Self::Failed,
@@ -298,7 +298,7 @@ pub async fn get(tx: &mut TenantTx, id: Uuid) -> Result<Proposal, Error> {
     let r = sqlx::query!(
         "SELECT id, kind, entity_type, entity_id, params, status, progress, changes, warnings,
                 error, model, created_at, updated_at
-         FROM ai_proposals WHERE id = $1",
+         FROM ai_proposals WHERE id = $1 AND kind <> 'shop_start'",
         id
     )
     .fetch_optional(&mut **tx)
@@ -542,7 +542,7 @@ pub async fn run(
     }
 }
 
-async fn fail(db: &PgPool, tenant: Uuid, id: Uuid, code: &str) -> Result<(), Error> {
+pub(super) async fn fail(db: &PgPool, tenant: Uuid, id: Uuid, code: &str) -> Result<(), Error> {
     let mut tx = tenant_tx(db, tenant).await?;
     sqlx::query!(
         "UPDATE ai_proposals SET status = 'failed', error = $2, updated_at = now()

@@ -217,6 +217,7 @@ async function checkStep() {
       pages,
       "--shots",
       "/out/shots",
+      ...(process.env.NOTHING_FOR_SALE ? ["--nothing-for-sale"] : []),
     ],
     { cwd: "/work" },
   );

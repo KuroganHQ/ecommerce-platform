@@ -39,6 +39,7 @@ export interface CheckSpec {
   home_token: string;
   home_texts: HomeText[];
   pages: string[];
+  nothing_for_sale: boolean;
 }
 
 /** The platform API as the builder sees it (`/internal/v1/themes/*`, builder token). */
@@ -305,6 +306,7 @@ export async function runPipeline(cfg: PipelineConfig, tenant: string, revision:
         PREVIEW_BASE: `https://${check.preview_host}`,
         PREVIEW_COOKIE: `__Host-preview=${check.preview_token}`,
         PAGES: check.pages.join(","),
+        ...(check.nothing_for_sale && { NOTHING_FOR_SALE: "1" }),
         LIGHTHOUSE: lighthouse,
         LIGHTHOUSE_RUNS: String(cfg.lighthouseRuns),
         HOME_COOKIE: `__Host-preview=${check.home_token}`,
