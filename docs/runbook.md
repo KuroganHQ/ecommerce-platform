@@ -380,8 +380,10 @@ M1 is verified locally against mocks (spec §17). Before a real shop launches:
          `private_key` of the JSON file, on one line with its `\n`, for the API and the worker.
          Then destroy the file. With `docker-compose.yml` two empty values keep the feature off;
          left out, they fall back to the stand-in and the API does not start in production.
-      4. Leave `SEARCH_CONSOLE_API_URL` and `SEARCH_CONSOLE_TOKEN_URL` out; production accepts
-         only https addresses of `googleapis.com`.
+      4. With `docker-compose.yml` set `SEARCH_CONSOLE_API_URL` to
+         `https://www.googleapis.com/webmasters/v3` and `SEARCH_CONSOLE_TOKEN_URL` to
+         `https://oauth2.googleapis.com/token`: empty or left out they fall back to the stand-in and
+         the API does not start in production. Without compose these two are the defaults.
       Verify with one real property: adding the account as a restricted user, a refused property,
       the first read of 28 days and the numbers of one day against Search Console itself. Look at
       the quota page of the project after the first shops: page and search together are Google's
