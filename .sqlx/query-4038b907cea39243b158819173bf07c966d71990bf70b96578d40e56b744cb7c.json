@@ -1,0 +1,29 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT rate_micro FROM platform.ecb_rates WHERE currency = $1 AND fixing_date = $2",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "rate_micro",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "platform.ecb_rates",
+            "name": "rate_micro"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Date"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "4038b907cea39243b158819173bf07c966d71990bf70b96578d40e56b744cb7c"
+}

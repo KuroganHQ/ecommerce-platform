@@ -15,6 +15,7 @@ mod customers;
 mod domains;
 mod dpd_points;
 mod e_invoice;
+mod ecb;
 mod experiment_estimate;
 mod experiment_guardrails;
 mod experiment_lifecycle;

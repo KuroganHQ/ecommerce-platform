@@ -446,6 +446,7 @@ impl Ctx {
         let rates = commerce::invoicing::Rates {
             http: reqwest::Client::new(),
             url: "http://127.0.0.1:1/cnb".into(),
+            ecb_url: "http://127.0.0.1:1/ecb".into(),
         };
         let (db, tenant) = (&self.pay.runtime, self.pay.shop.tenant);
         let issued = commerce::invoicing::issue(db, &rates, tenant, id, chrono::Utc::now())

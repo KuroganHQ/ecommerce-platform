@@ -372,6 +372,9 @@ M1 is verified locally against mocks (spec §17). Before a real shop launches:
 - [ ] **ČNB rates**: the daily fixing URL (`CNB_RATES_URL`), weekends/holidays (last fixing
       used), a supply dated today before ~14:30 waits for that day's fixing (the order shows
       `invoice_delayed`). Verify: a holiday date against the ČNB site.
+- [ ] **ECB rates**: the euro reference rates (`ECB_RATES_URL`) for the VAT in euros on a Slovak
+      VAT payer's documents in another currency: the last rate published before the tax point.
+      Verify: a tax point on a Monday against Friday's rate on the ECB site.
 - [ ] **VIES** (company purchases): the VAT number check (`VIES_API_URL`, default the European
       Commission's REST API) is reachable from the API host. Verify: a checkout with a real VAT
       number of another EU country shows the price without VAT; without access to VIES the same
