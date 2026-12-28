@@ -3045,7 +3045,7 @@ export const cs: Dictionary = {
     writing: "Připravujeme návrh. Stránku můžete opustit, návrh tu na vás počká.",
     ready: "Návrh je hotový.",
     failed: "Návrh se nepodařilo připravit",
-    notPublic: "Zatím nic z toho není v obchodě",
+    onlyApproved: "V obchodě bude jen to, co schválíte",
     approveParts:
       "Schvalujte po částech a v jakém pořadí chcete. Všechno pak můžete upravit i vrátit.",
     claimsRemoved: "Věty, které slibovaly něco, co jste nenapsali, jsme vynechali.",

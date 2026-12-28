@@ -3067,7 +3067,7 @@ export const en = {
     writing: "We are preparing the proposal. You can leave this page, it will wait for you here.",
     ready: "The proposal is ready.",
     failed: "The proposal could not be prepared",
-    notPublic: "None of this is in your shop yet",
+    onlyApproved: "Only what you approve goes into your shop",
     approveParts: "Approve it part by part, in any order. You can change or undo everything later.",
     claimsRemoved: "We left out sentences that promised something you did not write.",
     changeRequest: "Change the request",

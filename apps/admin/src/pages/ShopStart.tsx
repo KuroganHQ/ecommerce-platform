@@ -237,11 +237,17 @@ function ByHand(props: { why: "off" | "usedUp" }) {
 
 function Proposal(props: { start: Start; onChange: () => void }) {
   const usage = useAiUsage();
+  const next = () => {
+    const { theme, home, products } = props.start;
+    if (theme && !theme.approved) return "theme";
+    if (home && !home.approved) return "home";
+    return products.findIndex((p) => !p.product_id);
+  };
   return (
     <div class="flex max-w-3xl flex-col gap-4">
       <Alert
         tone="info"
-        title={t("shopStart.notPublic")}
+        title={t("shopStart.onlyApproved")}
         actions={<Button onClick={props.onChange}>{t("shopStart.changeRequest")}</Button>}
       >
         {t("shopStart.approveParts")}
@@ -249,13 +255,15 @@ function Proposal(props: { start: Start; onChange: () => void }) {
         <Badge tone="info">{t(usage.data?.provider === "fake" ? "ai.demo" : "ai.aiLabel")}</Badge>
       </Alert>
       <Show when={props.start.theme}>
-        {(theme) => <ThemeCard start={props.start} theme={theme()} />}
+        {(theme) => <ThemeCard start={props.start} theme={theme()} next={next() === "theme"} />}
       </Show>
       <Show when={props.start.home}>
-        {(home) => <HomeCard start={props.start} home={home()} />}
+        {(home) => <HomeCard start={props.start} home={home()} next={next() === "home"} />}
       </Show>
       <Index each={props.start.products}>
-        {(product, i) => <ProductCard start={props.start} product={product()} number={i} />}
+        {(product, i) => (
+          <ProductCard start={props.start} product={product()} number={i} next={next() === i} />
+        )}
       </Index>
       <A href="/" class={buttonClass({}, "self-start max-sm:w-full")}>
         {t("firstSteps.goOn")}
@@ -356,7 +364,7 @@ function OwnClaims(props: { claims: string[] }) {
 
 const cardClass = "flex flex-col gap-4";
 
-function ThemeCard(props: { start: Start; theme: Theme }) {
+function ThemeCard(props: { start: Start; theme: Theme; next: boolean }) {
   const versions = useThemeVersions();
   const live = () => versions.data?.items.find((r) => r.active);
   const gallery = useThemePresets(() => live()?.id);
@@ -459,7 +467,7 @@ function ThemeCard(props: { start: Start; theme: Theme }) {
               <p class="max-w-prose text-sm text-muted-foreground">{t("shopStart.buildTakes")}</p>
             </Show>
             <Button
-              variant="confirm"
+              variant={props.next ? "confirm" : "default"}
               class="self-start max-sm:w-full"
               loading={approval.approve.isPending}
               onClick={press}
@@ -548,7 +556,7 @@ function ThemeCard(props: { start: Start; theme: Theme }) {
 const inLanguage = (texts: Record<string, string> | null | undefined, language: string) =>
   texts?.[language];
 
-function HomeCard(props: { start: Start; home: HomePage }) {
+function HomeCard(props: { start: Start; home: HomePage; next: boolean }) {
   const languages = () => {
     const { hero, sections } = props.home;
     const texts = [
@@ -629,7 +637,7 @@ function HomeCard(props: { start: Start; home: HomePage }) {
               <OwnClaims claims={props.home.own_claims} />
               <p class="max-w-prose text-sm text-muted-foreground">{t("shopStart.homeHint")}</p>
               <Button
-                variant="confirm"
+                variant={props.next ? "confirm" : "default"}
                 class="self-start max-sm:w-full"
                 loading={approval.approve.isPending}
                 onClick={press}
@@ -660,7 +668,7 @@ function HomeCard(props: { start: Start; home: HomePage }) {
   );
 }
 
-function ProductCard(props: { start: Start; product: Product; number: number }) {
+function ProductCard(props: { start: Start; product: Product; number: number; next: boolean }) {
   const heading = `start-product-${props.number}`;
   const approval = useApprove(() => props.start, heading, ["products", "todo"]);
   return (
@@ -682,7 +690,7 @@ function ProductCard(props: { start: Start; product: Product; number: number }) 
             <>
               <OwnClaims claims={props.product.own_claims} />
               <Button
-                variant="confirm"
+                variant={props.next ? "confirm" : "default"}
                 class="self-start max-sm:w-full"
                 aria-label={t("shopStart.createDraftOf", { name: props.product.name })}
                 loading={approval.approve.isPending}
