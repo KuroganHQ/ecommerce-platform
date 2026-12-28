@@ -1,6 +1,3 @@
-//! Issued invoices and credit notes as one POHODA XML file (`dataPack` 2.0), which an accountant
-//! imports into the Czech or the Slovak edition.
-
 use std::io;
 
 use chrono::NaiveDate;
@@ -44,7 +41,6 @@ impl PohodaExport {
 pub struct Entry {
     pub document: Document,
     pub ship_to_country: String,
-    /// Credit notes: the taxable supply date of the invoice they correct.
     pub original_taxed_on: Option<NaiveDate>,
 }
 
@@ -59,7 +55,6 @@ pub struct StatutoryRate {
 #[derive(Debug, Clone)]
 pub struct Rules {
     pub rates: Vec<StatutoryRate>,
-    /// How the shop taxes sales to other EU countries today.
     pub distance_sales: DistanceSalesMode,
 }
 
@@ -77,8 +72,6 @@ impl Rules {
             .next()
     }
 
-    /// Whether the document has the VAT of the country the goods went to. Its rates say so; the
-    /// shop's present setting decides only when both countries have them.
     fn taxed_at_destination(&self, e: &Entry) -> bool {
         let d = &e.document;
         if !d.vat_payer
@@ -123,7 +116,7 @@ enum Level {
 
 struct Vat {
     level: Level,
-    /// Not a rate POHODA knows for the day: another country's, or one no longer valid.
+    /// POHODA needs the percent of a rate it does not have for the day (`historyHigh`).
     percent: Option<TaxRate>,
 }
 
@@ -213,7 +206,7 @@ fn seller(entries: &[Entry]) -> Result<Seller, Error> {
     })
 }
 
-/// The file. The pack and its items keep their ids in every export, so that POHODA recognises a
+/// The ids of the pack and its items must not change between exports: POHODA recognises by them a
 /// document it already took over.
 pub fn xml(
     shop: Uuid,
@@ -250,7 +243,6 @@ fn heading(d: &Document, edition: Edition) -> String {
     }
 }
 
-/// The rounding of the whole document that gives the document's total, when POHODA has one.
 fn cash_rounding(d: &Document) -> Option<(&'static str, i64)> {
     let rounding: i64 = d
         .lines
@@ -290,7 +282,6 @@ impl Xml {
         Ok(())
     }
 
-    /// A text of the shop or its customer, cut to what the schema allows; an empty one is left out.
     fn words(&mut self, name: &str, value: Option<&str>, longest: usize) -> io::Result<()> {
         let printable = value.unwrap_or_default().chars();
         let text: String = printable
@@ -559,7 +550,6 @@ fn currency_node(t: &Taxation) -> &'static str {
     }
 }
 
-/// The documents issued in the period as a file (audited).
 pub async fn export(
     db: &PgPool,
     tenant_id: Uuid,

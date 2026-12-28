@@ -20,7 +20,6 @@ async function schema(edition: string, name: string) {
   return text.replace(/encoding="windows-1250"/i, 'encoding="UTF-8"');
 }
 
-/** The schema of a POHODA file and everything it imports. */
 async function schemas(edition: string) {
   mkdirSync(join(cache, edition), { recursive: true });
   const found = new Map<string, string>();

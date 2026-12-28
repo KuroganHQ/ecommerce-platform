@@ -127,7 +127,6 @@ fn slovak_order() -> OrderSource {
     }
 }
 
-/// A Czech seller's sale to a private buyer in Slovakia with Slovak VAT.
 fn oss_order() -> OrderSource {
     OrderSource {
         customer: person("SK"),
@@ -191,7 +190,6 @@ fn slovak(src: &OrderSource, number: &str, method: &str) -> Entry {
     entry(document::invoice(src, issue(number, "SK", method)), "SK")
 }
 
-/// The credit note of one piece of the first line.
 fn refunded_piece(src: &OrderSource, country: &str, number: &str, ship_to: &str) -> Entry {
     let invoice = document::invoice(src, issue("FV202700001", country, "stripe"));
     let mut kept = src.clone();
@@ -262,7 +260,6 @@ fn one(entry: &Entry) -> String {
     file(std::slice::from_ref(entry))
 }
 
-/// What stands inside every `<tag>`.
 fn values<'a>(xml: &'a str, tag: &str) -> Vec<&'a str> {
     let (open, close) = (format!("<{tag}"), format!("</{tag}>"));
     xml.split(&open)
@@ -284,7 +281,6 @@ fn total(xml: &str, tag: &str) -> i64 {
     values(xml, tag).into_iter().map(minor).sum()
 }
 
-/// What POHODA adds up from the lines, and the summary, are what the PDF says.
 fn adds_up_to_the_pdf(entry: &Entry) {
     let d = &entry.document;
     let xml = one(entry);
@@ -383,7 +379,6 @@ fn every_document_adds_up_to_its_pdf() {
     }
 }
 
-/// `tests/pohoda.test.ts` checks the same files against the schemas.
 #[test]
 fn files_match_golden() {
     for (name, entries) in [
