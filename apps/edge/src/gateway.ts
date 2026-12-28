@@ -1683,7 +1683,7 @@ ${
       req,
       message,
       {
-        origin: `${scheme}://${host}${port}`,
+        origin: site.shopOrigin ?? `${scheme}://${host}${port}`,
         checkoutLanguage: site.locales.length > 1 ? site.locale : null,
       },
       (path, { method = "GET", cart, body } = {}) =>

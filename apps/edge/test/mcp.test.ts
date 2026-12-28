@@ -383,6 +383,13 @@ describe("reading the shop", () => {
     expect((await use("get_product", { slug: "nic" })).data).toEqual({ error: "not_found" });
   });
 
+  test("links to the address the assistant came on", async () => {
+    const ask = { name: "get_shop_info", arguments: {} };
+    const message = { jsonrpc: "2.0", id: 1, method: "tools/call", params: ask };
+    const res = await rpc(message, { "x-forwarded-proto": "https" });
+    expect(await res.text()).toContain("https://demo.localhost:8280/");
+  });
+
   test("speaks the market and language of the address", async () => {
     const { data } = await use("get_shop_info", {}, `${SHOP}/en/_p/mcp`);
     for (const c of calls) {
