@@ -233,7 +233,6 @@ async fn plan(
         None => Default::default(),
     };
     let mut free_lines = MAX_LINES - held.len() as i64;
-    let mut seen = String::new();
     let mut lines = Vec::with_capacity(ordered.len());
     for l in ordered {
         let in_cart = l.variant_id.and_then(|v| held.get(&v)).copied();
@@ -270,13 +269,13 @@ async fn plan(
                 free_lines -= 1;
             }
         }
-        let (variant, added, reason) = (line.variant_id, line.added, line.reason);
-        seen.push_str(&format!("{variant:?}:{added}:{reason:?};"));
         lines.push(line);
     }
+    let shown = serde_json::to_string(&lines)
+        .map_err(|e| Error::Internal(format!("order-again lines: {e}")))?;
     Ok(OrderAgainView {
         number: number.to_string(),
         lines,
-        seen: hex::encode(capability::hash(&seen)),
+        seen: hex::encode(capability::hash(&shown)),
     })
 }

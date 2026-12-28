@@ -394,19 +394,30 @@ async fn a_change_after_the_page_was_read_is_shown_first(db: PgPool) {
 }
 
 #[sqlx::test(migrations = "../../migrations")]
-async fn another_reason_for_the_same_pieces_is_shown_first(db: PgPool) {
+async fn any_change_of_what_the_page_says_is_shown_first(db: PgPool) {
     let c = setup(db, CheckoutMode::SameOrigin).await;
     let a = c.earlier_order(c.shop.cz, "CZK").await;
     let shop_cart = c.shop_cart().await;
-    c.stock(0, 1).await;
-    let grant = c.granted(&a).await;
-    let (_, view) = c.preview(&grant, Some(&shop_cart)).await;
-    assert_eq!(outcome(&view)[0], (3, 0, Some("limited_stock")));
-    c.stock(0, 0).await;
-    let (status, body) = c.fill(&grant, Some(&shop_cart), &view["seen"]).await;
-    assert_eq!(status, StatusCode::CONFLICT, "{body}");
-    let (_, view) = c.preview(&grant, Some(&shop_cart)).await;
-    assert_eq!(outcome(&view)[0], (3, 0, Some("out_of_stock")));
+    for (before, after, reason) in [
+        (1, 0, "out_of_stock"),
+        (2, 1, "limited_stock"),
+        (0, 1, "limited_stock"),
+    ] {
+        c.stock(0, before).await;
+        c.sql(
+            "UPDATE cart_lines SET quantity = 2 WHERE tenant_id = $1",
+            c.shop.tenant,
+        )
+        .await;
+        let grant = c.granted(&a).await;
+        let (_, view) = c.preview(&grant, Some(&shop_cart)).await;
+        assert_eq!(view["lines"][0]["added"], 0, "{view}");
+        c.stock(0, after).await;
+        let (status, body) = c.fill(&grant, Some(&shop_cart), &view["seen"]).await;
+        assert_eq!(status, StatusCode::CONFLICT, "{before} to {after}: {body}");
+        let (_, view) = c.preview(&grant, Some(&shop_cart)).await;
+        assert_eq!(outcome(&view)[0], (3, 0, Some(reason)));
+    }
 }
 
 #[sqlx::test(migrations = "../../migrations")]
