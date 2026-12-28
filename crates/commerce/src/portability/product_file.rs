@@ -309,19 +309,16 @@ pub fn read(
         };
         columns.push((i, col));
     }
-    let is_ours = |(_, col): &(usize, Col)| matches!(col, Col::Title | Col::Price(_));
-    if !columns.iter().any(is_ours) && woocommerce::is_in_another_language(bytes, &headers) {
-        return Err(FileError(
-            "the columns of this WooCommerce file are in a language we do not know; switch your WordPress profile to English, Czech or Slovak and export the products again with all columns".into(),
-        ));
-    }
     if !columns
         .iter()
         .any(|(_, c)| matches!(c, Col::Sku | Col::VariantId))
     {
-        return Err(FileError(
-            "the file has no column named sku or variant_id".into(),
-        ));
+        let detail = if woocommerce::is_in_another_language(bytes, &headers) {
+            "the columns of this WooCommerce file are in a language we do not know; switch your WordPress profile to English, Czech or Slovak and export the products again with all columns"
+        } else {
+            "the file has no column named sku or variant_id"
+        };
+        return Err(FileError(detail.into()));
     }
     let (mut lines, mut problems) = (Vec::new(), Vec::new());
     table::each_row(reader, MAX_CELL, |position, record| {
@@ -392,7 +389,10 @@ mod tests {
         let f = read(native.as_bytes(), |_| Vec::new()).unwrap();
         assert_eq!((f.origin, f.ignored.len()), (None, 2));
         assert_eq!(f.lines[0].get(Col::Price(0)), Some("149"));
-        let german = "ID,Typ,SKU,Name,Regulärer Preis\n42,simple,MUG-1,Mug,149\n";
+        let stock = "ID,Type,SKU,Stock\n42,simple,MUG-1,12\n";
+        let f = read(stock.as_bytes(), |_| Vec::new()).unwrap();
+        assert_eq!(f.lines[0].get(Col::Stock), Some("12"));
+        let german = "ID,Typ,Artikelnummer,Name,Regulärer Preis\n42,simple,MUG-1,Mug,149\n";
         let refused = read(german.as_bytes(), |_| Vec::new()).unwrap_err();
         assert!(refused.0.contains("language"));
     }
