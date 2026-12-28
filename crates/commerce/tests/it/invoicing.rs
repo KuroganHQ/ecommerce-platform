@@ -348,7 +348,7 @@ fn partial_credit_notes_add_up_to_the_original_euro_recap() {
             original.clone(),
             None,
         );
-        document::settle_eur(&notes, &mut note);
+        document::settle_eur(&inv, &notes, &mut note);
         notes.push(note);
     }
     let of = |doc: &Document, rate: TaxRate| {
@@ -402,7 +402,7 @@ fn only_the_computed_euro_vat_is_rounded_not_its_base() {
 }
 
 #[test]
-fn a_small_last_credit_note_does_not_add_euro_vat_back() {
+fn a_credit_note_states_the_euro_vat_less_that_of_what_remains() {
     let inv = document::invoice(
         &koruna_order(&[(3, 24_900, 4_656), (1, 100, 19)]),
         slovak_issue_at(24_308_000),
@@ -425,13 +425,13 @@ fn a_small_last_credit_note_does_not_add_euro_vat_back() {
             },
             None,
         );
-        document::settle_eur(&notes, &mut note);
+        document::settle_eur(&inv, &notes, &mut note);
         notes.push(note);
     }
     let vat = |doc: &Document| doc.eur_recap.as_ref().unwrap().vat_minor;
     assert_eq!(
         notes.iter().map(vat).collect::<Vec<_>>(),
-        [-192, -191, -192, 0]
+        [-191, -192, -191, -1]
     );
     assert_eq!(vat(&inv), 575);
 }

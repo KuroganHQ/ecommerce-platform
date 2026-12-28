@@ -646,26 +646,27 @@ pub fn settle_czk_residual(
     this_czk.vat_minor = this_czk.rows.iter().map(|r| r.vat_minor).sum();
 }
 
-/// Restates the euro recap of a credit note as what is reversed so far, less what the `prior`
-/// credit notes of the same invoice stated. All of them then sum exactly to the invoice, and none
-/// turns the sign of the VAT, which Peppol refuses (PEPPOL-EN16931-R055).
-pub fn settle_eur(prior: &[Document], this: &mut Document) {
+/// Restates the euro recap of a credit note as § 25(3) of the Slovak VAT act defines a correction:
+/// what the `original` and the `prior` credit notes left stated, less the VAT of the base that
+/// remains. All credit notes then sum exactly to the invoice, and none turns the sign of the VAT,
+/// which Peppol refuses (PEPPOL-EN16931-R055).
+pub fn settle_eur(original: &Document, prior: &[Document], this: &mut Document) {
     let Some(eur) = &mut this.eur_recap else {
         return;
     };
-    let sum = |rows: fn(&Document) -> &[RecapRow], rate: TaxRate| -> (i64, i64) {
-        prior
-            .iter()
+    let stated = |rows: fn(&Document) -> &[RecapRow], rate: TaxRate| -> (i64, i64) {
+        std::iter::once(original)
+            .chain(prior)
             .flat_map(rows)
             .filter(|r| r.rate == rate)
             .fold((0, 0), |(n, v), r| (n + r.net_minor, v + r.vat_minor))
     };
     for (row, own) in eur.rows.iter_mut().zip(&this.vat_recap) {
-        let (reversed, _) = sum(|d| &d.vat_recap, own.rate);
-        let (net, vat) = sum(|d| d.eur_recap.as_ref().map_or(&[], |e| &e.rows), own.rate);
-        let so_far = eur.rate.row(own.rate, reversed + own.net_minor);
-        row.net_minor = so_far.net_minor - net;
-        row.vat_minor = so_far.vat_minor - vat;
+        let (base, _) = stated(|d| &d.vat_recap, own.rate);
+        let (net, vat) = stated(|d| d.eur_recap.as_ref().map_or(&[], |e| &e.rows), own.rate);
+        let remaining = eur.rate.row(own.rate, base + own.net_minor);
+        row.net_minor = remaining.net_minor - net;
+        row.vat_minor = remaining.vat_minor - vat;
         row.gross_minor = row.net_minor + row.vat_minor;
     }
     eur.vat_minor = eur.rows.iter().map(|r| r.vat_minor).sum();
