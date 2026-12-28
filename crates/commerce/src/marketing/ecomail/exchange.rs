@@ -151,10 +151,7 @@ pub async fn sync(db: &PgPool, ecomail: &Ecomail, tenant: Uuid) -> Result<(), Er
         until: Instant::now() + RUN,
         answered: false,
     };
-    let stop = match run.exchange().await {
-        Ok(()) => None,
-        Err(stop) => Some(stop),
-    };
+    let stop = run.exchange().await.err();
     let problem = match &stop {
         Some(Stop::No(No::KeyRefused)) => {
             Some((EcomailProblem::KeyRefused, Some(WAIT_AFTER_A_PROBLEM)))

@@ -118,6 +118,14 @@ impl StandIn {
         data.contacts.get(&(LIST, email.into())).map(|c| c.status)
     }
 
+    fn languages(&self) -> Vec<(String, Option<String>)> {
+        let data = self.data();
+        let contacts = data.contacts.iter();
+        contacts
+            .map(|((_, email), c)| (email.clone(), c.language.clone()))
+            .collect()
+    }
+
     fn has(&self, email: &str, status: i16, left_at: Option<DateTime<Utc>>) {
         let contact = Contact {
             status,
@@ -439,16 +447,11 @@ async fn only_confirmed_subscribers_are_sent_with_their_language(db: PgPool) {
 
     assert_eq!(t.state().await.waiting, 3);
     t.sync().await;
-    let data = t.at.data();
-    let sent = data.contacts.iter();
-    let sent: Vec<_> = sent
-        .map(|((_, email), c)| (email.as_str(), c.language.as_deref().unwrap()))
-        .collect();
     assert_eq!(
-        sent,
+        t.at.languages(),
         [("jana@example.com", "cs"), ("zuzana@example.com", "sk")]
+            .map(|(email, language)| (email.to_owned(), Some(language.to_owned())))
     );
-    drop(data);
     let state = t.state().await;
     assert_eq!((state.sent, state.waiting, state.problem), (2, 0, None));
     assert!(state.worked_at.is_some());
