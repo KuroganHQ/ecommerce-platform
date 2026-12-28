@@ -64,6 +64,7 @@ pub struct Extra {
     /// Ad-platform forwarding (WP20); `None` without `SECRETS_KEY`.
     pub ads: Option<commerce::adtracking::AdTracking>,
     pub ecomail: Option<Ecomail>,
+    pub heureka: Option<commerce::heureka::Heureka>,
     /// WP11: the Fio API poller (token key, API base URL).
     pub fio: Option<Fio>,
     /// WP23: the theme builder (`THEME_BUILDER_URL` + `THEME_BUILDER_TOKEN`).
@@ -108,6 +109,7 @@ impl Extra {
             fulfillment: None,
             ads: None,
             ecomail: None,
+            heureka: None,
             billing: None,
             admin_origin: "http://admin.localhost".into(),
             domains: None,
@@ -156,6 +158,7 @@ pub fn all(
         .and_then(|f| f.payments.stripe.clone());
     let ads = extra.ads.clone();
     let ecomail = extra.ecomail.clone();
+    let heureka = extra.heureka.clone();
     let (admin1, admin2) = (extra.admin_origin.clone(), extra.admin_origin.clone());
     let (ai1, ai2, ai3, ai4, ai5, ai6, ai7, ai8, ai9) = (
         extra.ai.clone(),
@@ -318,6 +321,9 @@ pub fn all(
         .register(exchange::TICK_JOB, ecomail_tick)
         .register(exchange::SYNC_JOB, move |ctx, job| {
             ecomail_sync(ctx, job, ecomail.clone())
+        })
+        .register(commerce::heureka::REPORT_JOB, move |ctx, job| {
+            heureka_report(ctx, job, heureka.clone())
         })
         .register(SWEEP_JOB, move |ctx, job| {
             ops_sweep(ctx, job, sweep_storage.clone(), m5.clone())
@@ -1494,6 +1500,18 @@ async fn ad_deliver(
         Outcome::Dead => Err(JobError::Permanent("ad delivery failed permanently".into())),
         _ => Ok(()),
     }
+}
+
+async fn heureka_report(
+    ctx: Ctx,
+    job: Job,
+    heureka: Option<commerce::heureka::Heureka>,
+) -> Result<(), JobError> {
+    let (tenant, order) = tenant_and(&job, "order_id")?;
+    let heureka = heureka.ok_or_else(|| JobError::Retry("SECRETS_KEY is not configured".into()))?;
+    commerce::heureka::report(&ctx.db, &heureka, tenant, order)
+        .await
+        .map_err(|e| JobError::Retry(e.to_string()))
 }
 
 /// `order.refunded` → refund deliveries for the platforms that take refunds (WP20).

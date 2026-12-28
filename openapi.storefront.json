@@ -10111,6 +10111,17 @@
               "null"
             ]
           },
+          "heureka": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/HeurekaCountry",
+                "description": "The Heureka that asks the buyer for a review after the order, unless they refuse here;\n`null` while the service is off for the market."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "legal": {
             "$ref": "#/components/schemas/Legal"
           },
@@ -11193,6 +11204,13 @@
             "type": "string"
           }
         }
+      },
+      "HeurekaCountry": {
+        "type": "string",
+        "enum": [
+          "cz",
+          "sk"
+        ]
       },
       "HomePage": {
         "type": "object",
@@ -13038,6 +13056,13 @@
           "email_marketing": {
             "type": "boolean",
             "description": "Optional, unchecked by default (A20)."
+          },
+          "heureka_refused": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "The answer to `heureka` in the checkout: true = the buyer wants no questionnaire. Left out\nwhen the checkout did not offer the choice; the order is then not sent to Heureka."
           },
           "notes": {
             "type": [

@@ -131,7 +131,9 @@ pub async fn access(tx: &mut TenantTx, actor: &str, raw_email: &str) -> Result<V
                    'addresses', (SELECT coalesce(jsonb_agg(to_jsonb(a)), '[]')
                                  FROM order_addresses a WHERE a.order_id = o.id),
                    'events', (SELECT coalesce(jsonb_agg(to_jsonb(e) ORDER BY e.at), '[]')
-                              FROM order_events e WHERE e.order_id = o.id))
+                              FROM order_events e WHERE e.order_id = o.id),
+                   'heureka', (SELECT to_jsonb(h) - 'tenant_id' - 'order_id'
+                               FROM heureka_orders h WHERE h.order_id = o.id))
                    ORDER BY o.placed_at), '[]') AS "v!"
            FROM orders o WHERE o.id = ANY($1)"#,
         &ids
@@ -376,7 +378,8 @@ pub async fn access(tx: &mut TenantTx, actor: &str, raw_email: &str) -> Result<V
 /// prepared (either could bring the data back).
 ///
 /// Deleted: the customer account (addresses, sessions, affinity cascade), the newsletter
-/// subscriber (its campaign sends cascade), analytics and ad-forwarding rows, suppressions,
+/// subscriber (its campaign sends cascade), analytics and ad-forwarding rows, what was sent to
+/// Heureka with the buyer's choice, suppressions,
 /// sign-in links and rate-limit rows, delivered webhook payloads naming the subject, and (by
 /// queued jobs, retried until done) the contact at Ecomail of a connected shop, label PDFs,
 /// packing-slip/label sheets, previous data exports and the files of imports not yet applied. Anonymized: orders and their addresses,
@@ -519,6 +522,9 @@ pub async fn erase(
     )
     .fetch_one(&mut **tx)
     .await?;
+    sqlx::query!("DELETE FROM heureka_orders WHERE order_id = ANY($1)", &ids)
+        .execute(&mut **tx)
+        .await?;
     sqlx::query!("DELETE FROM order_tokens WHERE order_id = ANY($1)", &ids)
         .execute(&mut **tx)
         .await?;

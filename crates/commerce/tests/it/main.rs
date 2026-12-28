@@ -27,6 +27,7 @@ mod experiments;
 mod feeds;
 mod flows;
 mod fulfillment;
+mod heureka;
 mod insights;
 mod invoicing;
 mod look;

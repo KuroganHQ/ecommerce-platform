@@ -192,6 +192,7 @@ pub fn state(db: PgPool, jwks: &Jwks, forced_interval: Duration) -> AppState {
             http: platform::http::SafeClient::new(vec!["localhost".to_owned()]).unwrap(),
             require_https: false,
         }),
+        secrets: Some(platform::crypto::SecretBox::new(&[9; 32])),
         ads: Some(commerce::adtracking::AdTracking::new(
             platform::crypto::SecretBox::new(&[9; 32]),
             platform::http::SafeClient::new(vec!["localhost".to_owned()]).unwrap(),

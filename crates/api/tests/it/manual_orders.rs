@@ -13,7 +13,7 @@ use crate::common::*;
 pub(crate) struct Ctx {
     pub(crate) s: api::AppState,
     pub(crate) shop: Shop,
-    runtime: PgPool,
+    pub(crate) runtime: PgPool,
     pub(crate) pickup: Uuid,
     employee: String,
     _jwks: Jwks,

@@ -102,6 +102,13 @@ async fn main() -> anyhow::Result<()> {
             )
         })
         .transpose()?;
+    let heureka = ops.secrets_key.map(|key| {
+        commerce::heureka::Heureka::new(
+            platform::crypto::SecretBox::new(&key),
+            fetch.clone(),
+            commerce::heureka::Heureka::base_from_env(),
+        )
+    });
     let admin_origin = std::env::var("ADMIN_ORIGIN").unwrap_or_else(|_| {
         let origin = urls.base("admin.localhost");
         tracing::warn!(%origin, "ADMIN_ORIGIN not set: links in emails to staff use the default");
@@ -125,6 +132,7 @@ async fn main() -> anyhow::Result<()> {
         fulfillment: Some(fulfillment),
         ads,
         ecomail,
+        heureka,
         admin_origin: admin_origin.trim_end_matches('/').to_owned(),
     };
     tracing::info!(provider = extra.ai.provider(), "AI helpers");

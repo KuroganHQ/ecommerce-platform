@@ -1,0 +1,32 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO heureka_accounts (tenant_id, country, market_id, key_ciphertext, enabled)\n         SELECT $1, $2, $3, k.key, $5\n         FROM (SELECT coalesce($4, (SELECT key_ciphertext FROM heureka_accounts\n                                    WHERE country = $2)) AS key) k\n         WHERE k.key IS NOT NULL\n         ON CONFLICT (tenant_id, country) DO UPDATE\n         SET market_id = EXCLUDED.market_id, key_ciphertext = EXCLUDED.key_ciphertext,\n             enabled = EXCLUDED.enabled, updated_at = now()\n         RETURNING updated_at",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "updated_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "heureka_accounts",
+            "name": "updated_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Uuid",
+        "Bytea",
+        "Bool"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "063f60eaab3c9c35a80b0d3a74985552541394797eaa46fa775d6be81004500e"
+}

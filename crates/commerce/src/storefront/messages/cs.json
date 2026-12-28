@@ -110,6 +110,8 @@
   "checkout.placement_failed": "Objednávka nebyla odeslána. Zkontrolujte ji prosím a odešlete znovu.",
   "checkout.placed_as_guest": "Objednáno jako host: objednávka se neuloží k žádnému účtu.",
   "checkout.continue_to_order": "Pokračovat k objednávce",
+  "checkout.heureka_hint": "Po nákupu předáme váš e-mail, číslo objednávky a seznam zboží portálu {site}, který vám pošle dotazník spokojenosti.",
+  "checkout.heureka_refuse": "Nechci dotazník spokojenosti",
   "checkout.incomplete": "Vyplňte prosím všechny povinné údaje a vyberte dopravu a platbu.",
   "checkout.marketing": "Chci dostávat novinky a akce e-mailem",
   "checkout.note": "Poznámka k objednávce (nepovinné)",
