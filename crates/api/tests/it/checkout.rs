@@ -925,6 +925,7 @@ async fn staff_list_and_search_their_own_customers(db: PgPool) {
         .await
         .unwrap();
         tx.commit().await.unwrap();
+        tokio::time::sleep(std::time::Duration::from_millis(2)).await;
         id
     };
     let anna = insert(c.shop.tenant, "anna@example.test", "Anna Nováková").await;
