@@ -22,6 +22,7 @@ import { ContentAsset } from "../components/ContentAsset.tsx";
 import { DateTimeField } from "../components/DateTimeField.tsx";
 import { Jumps } from "../components/Jumps.tsx";
 import { PageHeader, QueryState } from "../components/Page.tsx";
+import { PhoneView } from "../components/PhoneView.tsx";
 import { contentLocales, formatDateTime, t } from "../i18n/index.ts";
 import { ApiError, api, type Schemas, submission, tenantHeader, unwrap } from "../lib/api.ts";
 import { useOpenRecord } from "../lib/assistant.ts";
@@ -67,12 +68,18 @@ export default function ContentEditor() {
   const blog = () => location.pathname.startsWith("/content/blog");
   const markets = useMarkets();
   const page = createQuery(() => pageQuery(params.id));
+  const [language, setLanguage] = createSignal("cs");
   const saved = () => (page.data?.id === params.id ? page.data : undefined);
   const texts = (field: "title" | "slug") =>
     Object.fromEntries((saved()?.translations ?? []).map((tr) => [tr.locale, tr[field]]));
   const shopUrl = () => {
     const p = saved();
     return p && pageShopUrl({ ...p, slug: texts("slug") }, markets.data);
+  };
+  const shown = () => {
+    const p = saved();
+    if (p?.kind !== "page" || pageState(p) !== "published") return undefined;
+    return p.translations.find((tr) => tr.locale === language()) ?? p.translations[0];
   };
   return (
     <>
@@ -94,14 +101,21 @@ export default function ContentEditor() {
           </Show>
         }
         actions={
-          <Show when={shopUrl()}>
-            {(href) => (
-              <a href={href()} target="_blank" rel="noreferrer" class={buttonClass()}>
-                <Icon name="external-link" />
-                {t(blog() ? "content.viewPublishedPost" : "content.viewPublishedPage")}
-              </a>
-            )}
-          </Show>
+          <>
+            <Show when={shown()}>
+              {(tr) => (
+                <PhoneView path={`/pages/${tr().slug}`} locale={tr().locale} title={tr().title} />
+              )}
+            </Show>
+            <Show when={shopUrl()}>
+              {(href) => (
+                <a href={href()} target="_blank" rel="noreferrer" class={buttonClass()}>
+                  <Icon name="external-link" />
+                  {t(blog() ? "content.viewPublishedPost" : "content.viewPublishedPage")}
+                </a>
+              )}
+            </Show>
+          </>
         }
       />
       <Jumps
@@ -113,7 +127,7 @@ export default function ContentEditor() {
           },
         ]}
       />
-      <PageEditor id={params.id} blog={blog()} />
+      <PageEditor id={params.id} blog={blog()} onLanguage={setLanguage} />
     </>
   );
 }
@@ -125,7 +139,12 @@ interface PageBeside extends Omit<Beside<PagePlace>, "onSaved"> {
   onTitle: (title: PageTitle | undefined) => void;
 }
 
-export function PageEditor(props: { id: string | undefined; blog: boolean; beside?: PageBeside }) {
+export function PageEditor(props: {
+  id: string | undefined;
+  blog: boolean;
+  onLanguage?: (locale: string) => void;
+  beside?: PageBeside;
+}) {
   const navigate = useNavigate();
   const qc = useQueryClient();
   const blog = () => props.blog;
@@ -141,6 +160,7 @@ export function PageEditor(props: { id: string | undefined; blog: boolean; besid
     [loaded, setLoaded] = createSignal(""),
     [error, setError] = createSignal<string>(),
     [locale, setLocale] = createSignal("cs");
+  createEffect(() => props.onLanguage?.(locale()));
   const [editedSlugs, setEditedSlugs] = createSignal<Set<string>>(new Set());
   const [seoOpen, setSeoOpen] = createSignal(false);
   const page = createQuery(() => pageQuery(props.id));

@@ -968,6 +968,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/v1/categories/size-guide": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The size guide that a product in these categories takes over when it has none of its own. */
+        get: operations["category_size_guide"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/admin/v1/categories/{id}": {
         parameters: {
             query?: never;
@@ -3485,6 +3502,26 @@ export interface paths {
          *     audited. More than 50 000 rows are refused with `422 too_many_rows`.
          */
         post: operations["export_listed_products"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/products/size-guide": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Gives up to 100 products one size guide of their own, each like a save of its whole document.
+         *     A refused product does not stop the others.
+         */
+        post: operations["set_product_size_guide"];
         delete?: never;
         options?: never;
         head?: never;
@@ -7538,6 +7575,9 @@ export interface components {
         AnalyzeInput: {
             mapping?: components["schemas"]["BTreeMap"] | null;
         };
+        AppliedSizeGuide: {
+            size_guide?: components["schemas"]["CategorySizeGuide"] | null;
+        };
         /** @description Which parts of a store import's brand suggestion to apply; the values come from the run. */
         ApplyBrand: {
             /** @description The suggested logo becomes the shop's logo. */
@@ -8081,6 +8121,14 @@ export interface components {
             items: components["schemas"]["FaqItem"][];
             /** @enum {string} */
             type: "faq";
+        } | {
+            caption: string;
+            /** @description The header row, 1-12 cells. */
+            columns: string[];
+            /** @description 1-100 rows with as many cells as `columns`. */
+            rows: string[][];
+            /** @enum {string} */
+            type: "table";
         };
         /** @description A block ready to render (images and products resolved, links localized). */
         BlockView: {
@@ -8409,6 +8457,11 @@ export interface components {
             parent_id?: string | null;
             /** Format: int32 */
             position: number;
+            /**
+             * Format: uuid
+             * @description The page with the size guide of the products here and in the subcategories.
+             */
+            size_guide_id?: string | null;
             translations: components["schemas"]["CategoryTranslation"][];
             /** Format: date-time */
             updated_at: string;
@@ -8435,6 +8488,13 @@ export interface components {
              * @description Products in the category itself, without its subcategories.
              */
             product_count: number;
+        };
+        /** @description The size guide a product takes from its categories, and the category that has it. */
+        CategorySizeGuide: {
+            /** Format: uuid */
+            category_id: string;
+            /** Format: uuid */
+            page_id: string;
         };
         CategorySuggestion: {
             /** Format: uuid */
@@ -8466,6 +8526,11 @@ export interface components {
         CategoryUpdate: {
             /** Format: uuid */
             image_asset_id?: string | null;
+            /**
+             * Format: uuid
+             * @description The page with the size guide of the products here and in the subcategories.
+             */
+            size_guide_id?: string | null;
             translations: components["schemas"]["CategoryTranslation"][];
         };
         CategoryView: {
@@ -11504,6 +11569,11 @@ export interface components {
              * @description `null` for a root category. The new category is appended to its siblings.
              */
             parent_id?: string | null;
+            /**
+             * Format: uuid
+             * @description The page with the size guide of the products here and in the subcategories.
+             */
+            size_guide_id?: string | null;
             translations: components["schemas"]["CategoryTranslation"][];
         };
         /** @description What the variant arm changes; the control arm is the shop as it is. */
@@ -12752,6 +12822,11 @@ export interface components {
             media: components["schemas"]["ProductMedia"][];
             options: components["schemas"]["ProductOption"][];
             parameters: components["schemas"]["ParameterValue"][];
+            /**
+             * Format: uuid
+             * @description The page with the product's own size guide; `null` leaves it to its categories.
+             */
+            size_guide_id?: string | null;
             status: components["schemas"]["ProductStatus"];
             tax_categories: {
                 [key: string]: string;
@@ -12869,6 +12944,11 @@ export interface components {
             media?: components["schemas"]["ProductMedia"][];
             options?: components["schemas"]["ProductOption"][];
             parameters?: components["schemas"]["ParameterValue"][];
+            /**
+             * Format: uuid
+             * @description The page with the product's own size guide; `null` leaves it to its categories.
+             */
+            size_guide_id?: string | null;
             status?: components["schemas"]["ProductStatus"];
             /** @description Country -> tax category code (`reduced`, ...); countries not listed use `standard` (A3). */
             tax_categories?: {
@@ -12921,6 +13001,15 @@ export interface components {
             summary?: components["schemas"]["RatingSummary"] | null;
             /** @description The shop's published "how we verify reviews" page (Omnibus disclosure). */
             verification_url?: string | null;
+        };
+        ProductSizeGuideChange: {
+            /** @description 1-100 different products. */
+            ids: string[];
+            /**
+             * Format: uuid
+             * @description The page with the guide; `null` leaves the products to their categories.
+             */
+            size_guide_id?: string | null;
         };
         ProductSource: {
             /** @enum {string} */
@@ -14370,6 +14459,16 @@ export interface components {
             product_urls: number;
             /** @description The crawl stopped at its time limit. */
             timed_out: boolean;
+        };
+        /** @description The size guide of a product: a page of the shop, to be read without leaving the product. */
+        SizeGuide: {
+            /** @description The blocks of the page without its product grids. */
+            blocks: components["schemas"]["BlockView"][];
+            /** @description The guide as a page of its own, in `locale`. */
+            href: string;
+            /** @description The language of the text: the request locale, else the market's default one. */
+            locale: string;
+            title: string;
         };
         /** @enum {string} */
         SkipReason: "current" | "in_cart" | "excluded" | "duplicate" | "not_sold" | "out_of_stock";
@@ -17962,6 +18061,31 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    category_size_guide: {
+        parameters: {
+            query?: {
+                /** @description In the query, repeat the key for each category. */
+                category_id?: string[];
+            };
+            header: {
+                /** @description The tenant to act in; the caller must be a member. */
+                "X-Tenant-Id": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AppliedSizeGuide"];
                 };
             };
         };
@@ -24892,6 +25016,57 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    set_product_size_guide: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The tenant to act in; the caller must be a member. */
+                "X-Tenant-Id": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProductSizeGuideChange"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProductStatusResult"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `invalid_products` */
             422: {
                 headers: {
                     [name: string]: unknown;

@@ -862,3 +862,108 @@ async fn the_preview_shows_a_change_far_back_in_a_description(db: PgPool) {
     assert!(change.new.ends_with("Praní 60 °C</p>"), "{}", change.new);
     assert!(change.old.starts_with('…') && change.old.chars().count() < 100);
 }
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_size_guide_goes_out_and_comes_back_by_its_address(db: PgPool) {
+    let c = setup(db).await;
+    let mut tx = tenant_tx(&c.runtime, c.shop.tenant).await.unwrap();
+    for (title, slug) in [("Trička", "velikosti-tricek"), ("Boty", "velikosti-bot")] {
+        let page = serde_json::from_value(serde_json::json!({
+            "kind": "page",
+            "translations": [{ "locale": "cs", "title": title, "slug": slug }],
+        }))
+        .unwrap();
+        commerce::content::create(&mut tx, "boss", &page)
+            .await
+            .unwrap();
+    }
+    tx.commit().await.unwrap();
+    let guide_of = async |sku: &str| {
+        let guide = c.product_with(sku).await.size_guide_id?;
+        let mut tx = tenant_tx(&c.runtime, c.shop.tenant).await.unwrap();
+        let page = commerce::content::get(&mut tx, guide).await.unwrap();
+        Some(page.translations[0].slug.clone())
+    };
+
+    let mut sheet = c.sheet().await;
+    assert_eq!(sheet.cell("TEE-1", "size_guide"), "");
+    sheet.set("TEE-1", "size_guide", "velikosti-tricek");
+    c.import(&sheet.csv()).await;
+    assert_eq!(guide_of("TEE-1").await.as_deref(), Some("velikosti-tricek"));
+
+    let mut sheet = c.sheet().await;
+    assert_eq!(sheet.cell("TEE-1", "size_guide"), "velikosti-tricek");
+    sheet.set("TEE-1", "title", "Tričko nové");
+    c.import(&sheet.csv()).await;
+    sheet.drop_column("size_guide");
+    sheet.set("TEE-1", "title", "Tričko novější");
+    c.import(&sheet.csv()).await;
+    assert_eq!(guide_of("TEE-1").await.as_deref(), Some("velikosti-tricek"));
+
+    let run = c
+        .import(
+            "title,sku,size_guide\n\
+             Boty,B-1,velikosti-bot\n\
+             Čepice,C-1,velikosti-cepic\n",
+        )
+        .await;
+    assert_eq!(codes(&run), [(3, "unknown_size_guide")]);
+    assert_eq!(guide_of("B-1").await.as_deref(), Some("velikosti-bot"));
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn guides_at_one_address_in_two_languages_stay_apart_in_the_file(db: PgPool) {
+    let c = setup(db).await;
+    let mut tx = tenant_tx(&c.runtime, c.shop.tenant).await.unwrap();
+    let mut guides = Vec::new();
+    for texts in [
+        serde_json::json!([{ "locale": "sk", "title": "Topánky", "slug": "sizes" }]),
+        serde_json::json!([
+            { "locale": "cs", "title": "Trička", "slug": "sizes" },
+            { "locale": "sk", "title": "Tričká", "slug": "tricka" },
+        ]),
+    ] {
+        let page = serde_json::from_value(serde_json::json!({
+            "kind": "page", "translations": texts,
+        }))
+        .unwrap();
+        let page = commerce::content::create(&mut tx, "boss", &page)
+            .await
+            .unwrap();
+        guides.push(page.id);
+    }
+    tx.commit().await.unwrap();
+    let (slovak, czech) = (guides[0], guides[1]);
+
+    for (written, guide, exported) in [
+        ("sk/sizes", slovak, "sk/sizes"),
+        ("sizes", czech, "sizes"),
+        ("sk/sizes", slovak, "sk/sizes"),
+        ("cs/sizes", czech, "sizes"),
+        ("sk/sizes", slovak, "sk/sizes"),
+        ("sk/tricka", czech, "sizes"),
+    ] {
+        let mut sheet = c.sheet().await;
+        sheet.set("TEE-1", "size_guide", written);
+        c.import(&sheet.csv()).await;
+        assert_eq!(c.product_with("TEE-1").await.size_guide_id, Some(guide));
+        assert_eq!(c.sheet().await.cell("TEE-1", "size_guide"), exported);
+    }
+
+    let run = c
+        .import(
+            "title,sku,size_guide\n\
+             Boty,B-1,cs/tricka\n\
+             Čepice,C-1,en/sizes\n\
+             Šály,D-1,tricka\n",
+        )
+        .await;
+    assert_eq!(
+        codes(&run),
+        [
+            (2, "unknown_size_guide"),
+            (3, "unknown_size_guide"),
+            (4, "unknown_size_guide")
+        ]
+    );
+}

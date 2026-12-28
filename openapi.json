@@ -4251,6 +4251,57 @@
         ]
       }
     },
+    "/admin/v1/categories/size-guide": {
+      "get": {
+        "tags": [
+          "catalog"
+        ],
+        "summary": "The size guide that a product in these categories takes over when it has none of its own.",
+        "operationId": "category_size_guide",
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "The tenant to act in; the caller must be a member.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "category_id",
+            "in": "query",
+            "description": "In the query, repeat the key for each category.",
+            "required": false,
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "maxItems": 50
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AppliedSizeGuide"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "staff_jwt": []
+          }
+        ]
+      }
+    },
     "/admin/v1/categories/{id}": {
       "get": {
         "tags": [
@@ -15594,6 +15645,81 @@
             }
           },
           "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "staff_jwt": []
+          }
+        ]
+      }
+    },
+    "/admin/v1/products/size-guide": {
+      "post": {
+        "tags": [
+          "catalog"
+        ],
+        "summary": "Gives up to 100 products one size guide of their own, each like a save of its whole document.\nA refused product does not stop the others.",
+        "operationId": "set_product_size_guide",
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "The tenant to act in; the caller must be a member.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProductSizeGuideChange"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductStatusResult"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`invalid_products`",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -34372,6 +34498,22 @@
         },
         "additionalProperties": false
       },
+      "AppliedSizeGuide": {
+        "type": "object",
+        "properties": {
+          "size_guide": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/CategorySizeGuide",
+                "description": "Absent when neither the categories nor their parents have one."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
       "ApplyBrand": {
         "type": "object",
         "description": "Which parts of a store import's brand suggestion to apply; the values come from the run.",
@@ -36081,6 +36223,44 @@
                 ]
               }
             }
+          },
+          {
+            "type": "object",
+            "description": "A table of plain texts. The first cell of a row names the row.",
+            "required": [
+              "caption",
+              "columns",
+              "rows",
+              "type"
+            ],
+            "properties": {
+              "caption": {
+                "type": "string"
+              },
+              "columns": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "The header row, 1-12 cells."
+              },
+              "rows": {
+                "type": "array",
+                "items": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "description": "1-100 rows with as many cells as `columns`."
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "table"
+                ]
+              }
+            }
           }
         ],
         "description": "One block of a page. `type` selects the variant."
@@ -37110,6 +37290,14 @@
             "type": "integer",
             "format": "int32"
           },
+          "size_guide_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The page with the size guide of the products here and in the subcategories."
+          },
           "translations": {
             "type": "array",
             "items": {
@@ -37178,6 +37366,24 @@
           }
         ],
         "description": "A category with its subtree."
+      },
+      "CategorySizeGuide": {
+        "type": "object",
+        "description": "The size guide a product takes from its categories, and the category that has it.",
+        "required": [
+          "page_id",
+          "category_id"
+        ],
+        "properties": {
+          "category_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "page_id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
       },
       "CategorySuggestion": {
         "type": "object",
@@ -37290,6 +37496,14 @@
               "null"
             ],
             "format": "uuid"
+          },
+          "size_guide_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The page with the size guide of the products here and in the subcategories."
           },
           "translations": {
             "type": "array",
@@ -46927,6 +47141,14 @@
             "format": "uuid",
             "description": "`null` for a root category. The new category is appended to its siblings."
           },
+          "size_guide_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The page with the size guide of the products here and in the subcategories."
+          },
           "translations": {
             "type": "array",
             "items": {
@@ -50596,6 +50818,14 @@
               "$ref": "#/components/schemas/ParameterValue"
             }
           },
+          "size_guide_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The page with the product's own size guide; `null` leaves it to its categories."
+          },
           "status": {
             "$ref": "#/components/schemas/ProductStatus"
           },
@@ -50944,6 +51174,14 @@
               "$ref": "#/components/schemas/ParameterValue"
             }
           },
+          "size_guide_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The page with the product's own size guide; `null` leaves it to its categories."
+          },
           "status": {
             "$ref": "#/components/schemas/ProductStatus"
           },
@@ -51119,6 +51357,31 @@
           }
         }
       },
+      "ProductSizeGuideChange": {
+        "type": "object",
+        "required": [
+          "ids"
+        ],
+        "properties": {
+          "ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "1-100 different products."
+          },
+          "size_guide_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The page with the guide; `null` leaves the products to their categories."
+          }
+        },
+        "additionalProperties": false
+      },
       "ProductSource": {
         "oneOf": [
           {
@@ -51253,7 +51516,7 @@
             "oneOf": [
               {
                 "$ref": "#/components/schemas/Problem",
-                "description": "Why this product stayed as it was; absent when it has the status now."
+                "description": "Why this product stayed as it was; absent when it has the asked value now."
               },
               {
                 "type": "null"
@@ -55390,6 +55653,36 @@
           "timed_out": {
             "type": "boolean",
             "description": "The crawl stopped at its time limit."
+          }
+        }
+      },
+      "SizeGuide": {
+        "type": "object",
+        "description": "The size guide of a product: a page of the shop, to be read without leaving the product.",
+        "required": [
+          "title",
+          "locale",
+          "href",
+          "blocks"
+        ],
+        "properties": {
+          "blocks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BlockView"
+            },
+            "description": "The blocks of the page without its product grids."
+          },
+          "href": {
+            "type": "string",
+            "description": "The guide as a page of its own, in `locale`."
+          },
+          "locale": {
+            "type": "string",
+            "description": "The language of the text: the request locale, else the market's default one."
+          },
+          "title": {
+            "type": "string"
           }
         }
       },
