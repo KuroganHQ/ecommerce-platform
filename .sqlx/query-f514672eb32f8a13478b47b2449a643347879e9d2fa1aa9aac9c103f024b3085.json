@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT id FROM customers\n         WHERE id = $1 OR (email = $2 AND email_verified_at IS NOT NULL)",
+  "query": "SELECT id FROM customers WHERE email = $1 AND email_verified_at IS NOT NULL",
   "describe": {
     "columns": [
       {
@@ -17,7 +17,6 @@
     ],
     "parameters": {
       "Left": [
-        "Uuid",
         "Text"
       ]
     },
@@ -25,5 +24,5 @@
       false
     ]
   },
-  "hash": "8d949e86bbc72f5984e743a7acbf4628bf061244c0ca5d7496272d6c4c6e034b"
+  "hash": "f514672eb32f8a13478b47b2449a643347879e9d2fa1aa9aac9c103f024b3085"
 }

@@ -307,7 +307,14 @@ pub async fn capture(
     order: Uuid,
     refused: bool,
 ) -> Result<(), Error> {
-    let Some(country) = offered(tx, market).await? else {
+    let country = sqlx::query_scalar!(
+        "SELECT country FROM heureka_accounts WHERE market_id = $1 AND (enabled OR $2)",
+        market,
+        refused
+    )
+    .fetch_optional(&mut **tx)
+    .await?;
+    let Some(country) = country else {
         return Ok(());
     };
     let status = if refused {
@@ -320,7 +327,7 @@ pub async fn capture(
          VALUES ($1, $2, $3, $4)",
         tx.tenant_id(),
         order,
-        country.as_str(),
+        country,
         status.as_str()
     )
     .execute(&mut **tx)
@@ -365,22 +372,26 @@ async fn objected(tx: &mut TenantTx, email: &str, customer: Option<Uuid>) -> Res
     if notifications::is_suppressed(tx, email, Stream::Marketing).await? {
         return Ok(true);
     }
-    let accounts = sqlx::query_scalar!(
-        "SELECT id FROM customers
-         WHERE id = $1 OR (email = $2 AND email_verified_at IS NOT NULL)",
-        customer,
+    let owner = sqlx::query_scalar!(
+        "SELECT id FROM customers WHERE email = $1 AND email_verified_at IS NOT NULL",
         email
     )
-    .fetch_all(&mut **tx)
+    .fetch_optional(&mut **tx)
     .await?;
-    let mut subjects = vec![Subject::Email(email.to_owned())];
-    subjects.extend(accounts.into_iter().map(Subject::Customer));
-    for purpose in [
-        ConsentPurpose::EmailMarketing,
-        ConsentPurpose::ReviewInvites,
-    ] {
-        if consent::latest_any(tx, &subjects, purpose).await? == Some(false) {
-            return Ok(true);
+    let mut of_the_address = vec![Subject::Email(email.to_owned())];
+    of_the_address.extend(owner.map(Subject::Customer));
+    let mut people = vec![of_the_address];
+    if let Some(who_ordered) = customer.filter(|c| Some(*c) != owner) {
+        people.push(vec![Subject::Customer(who_ordered)]);
+    }
+    for subjects in &people {
+        for purpose in [
+            ConsentPurpose::EmailMarketing,
+            ConsentPurpose::ReviewInvites,
+        ] {
+            if consent::latest_any(tx, subjects, purpose).await? == Some(false) {
+                return Ok(true);
+            }
         }
     }
     Ok(false)

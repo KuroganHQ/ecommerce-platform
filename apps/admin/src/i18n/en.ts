@@ -4585,7 +4585,7 @@ export const en = {
     beforeReviews:
       "The shop itself no longer asks for a review of an order Heureka got, so a customer never gets two requests.",
     beforeObjections:
-      "Heureka keeps a list of people who refused the questionnaires and sends them none. When a customer refuses the questionnaires or your commercial messages in another way than the link in a questionnaire, such as by email or by unsubscribing from the newsletter, its terms (8.4.3 and 8.8.17) require you to tell Heureka too. We do not do this for you.",
+      "Heureka keeps a list of people who refused the questionnaires and sends them none. When a customer refuses the questionnaires or your commercial messages in another way than the link in a questionnaire, such as by email or by unsubscribing from the newsletter, its terms (8.4.3 and 8.8.17) require you to tell Heureka too without undue delay. The same goes when they change their mind and want the questionnaires again. We do not do this for you.",
     key: "Secret key",
     keyHelp:
       "32 characters from the administration of {{site}}. We store it encrypted and never show it again.",

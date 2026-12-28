@@ -4551,7 +4551,7 @@ export const cs: Dictionary = {
     beforeReviews:
       "O recenzi objednávky, kterou dostala Heureka, už obchod sám nežádá. Zákazníka tak neosloví dva dotazníky.",
     beforeObjections:
-      "Heureka si vede seznam lidí, kteří dotazníky odmítli, a těm je neposílá. Když vám zákazník odmítne dotazníky nebo obchodní sdělení jinak než odkazem v dotazníku, třeba e-mailem nebo odhlášením newsletteru, musíte to podle jejích podmínek (body 8.4.3 a 8.8.17) oznámit i Heurece. My to za vás neděláme.",
+      "Heureka si vede seznam lidí, kteří dotazníky odmítli, a těm je neposílá. Když vám zákazník odmítne dotazníky nebo obchodní sdělení jinak než odkazem v dotazníku, třeba e-mailem nebo odhlášením newsletteru, musíte to podle jejích podmínek (body 8.4.3 a 8.8.17) bez zbytečného odkladu oznámit i Heurece. Totéž platí, když si to rozmyslí a dotazníky znovu chce. My to za vás neděláme.",
     key: "Tajný klíč",
     keyHelp: "32 znaků z administrace {{site}}. Uložíme ho zašifrovaný a znovu ho neukážeme.",
     keyStored: "Klíč je uložený. Vyplňte jen tehdy, když ho chcete změnit.",

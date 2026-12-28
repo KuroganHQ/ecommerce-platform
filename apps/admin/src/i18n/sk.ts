@@ -4570,7 +4570,7 @@ export const sk: Dictionary = {
     beforeReviews:
       "O recenziu objednávky, ktorú dostala Heureka, už obchod sám nežiada. Zákazníka tak neoslovia dva dotazníky.",
     beforeObjections:
-      "Heureka si vedie zoznam ľudí, ktorí dotazníky odmietli, a tým ich neposiela. Keď vám zákazník odmietne dotazníky alebo obchodné oznámenia inak než odkazom v dotazníku, napríklad e-mailom alebo odhlásením newslettera, musíte to podľa jej podmienok (body 8.4.3 a 8.8.17) oznámiť aj Heureke. My to za vás nerobíme.",
+      "Heureka si vedie zoznam ľudí, ktorí dotazníky odmietli, a tým ich neposiela. Keď vám zákazník odmietne dotazníky alebo obchodné oznámenia inak než odkazom v dotazníku, napríklad e-mailom alebo odhlásením newslettera, musíte to podľa jej podmienok (body 8.4.3 a 8.8.17) bez zbytočného odkladu oznámiť aj Heureke. To isté platí, keď si to rozmyslí a dotazníky znova chce. My to za vás nerobíme.",
     key: "Tajný kľúč",
     keyHelp: "32 znakov z administrácie {{site}}. Uložíme ho zašifrovaný a znova ho neukážeme.",
     keyStored: "Kľúč je uložený. Vyplňte len vtedy, keď ho chcete zmeniť.",

@@ -251,6 +251,12 @@ async fn the_checkout_offers_the_choice_only_while_the_service_is_on(db: PgPool)
         None,
         "off when the order was placed"
     );
+    let order = raw_order(&rt, &s, s.cz, "CZK", 12_900, 1, "confirmed").await;
+    let mut tx = tenant_tx(&rt, s.tenant).await.unwrap();
+    heureka::capture(&mut tx, s.cz, order, true).await.unwrap();
+    tx.commit().await.unwrap();
+    assert_eq!(status(&rt, &s, order).await, Some(Status::Refused));
+    assert!(jobs(&db).await.is_empty());
 }
 
 #[sqlx::test(migrations = "../../migrations")]
@@ -449,6 +455,38 @@ async fn only_a_verified_account_objects_for_the_orders_of_its_address(db: PgPoo
     assert_eq!(sent().await, Status::Objected);
     choose(Subject::Email(BUYER.into()), true).await;
     assert_eq!(sent().await, Status::Sent, "the later choice counts");
+
+    let mut tx = tenant_tx(&rt, s.tenant).await.unwrap();
+    let friend: Uuid = sqlx::query_scalar(
+        "INSERT INTO customers (tenant_id, email, locale, email_verified_at)
+         VALUES ($1, 'friend@example.com', 'cs', now()) RETURNING id",
+    )
+    .bind(s.tenant)
+    .fetch_one(&mut *tx)
+    .await
+    .unwrap();
+    tx.commit().await.unwrap();
+    let sent_for_a_friend = async || {
+        let order = captured(&rt, &s, s.cz, "CZK").await;
+        let mut tx = tenant_tx(&rt, s.tenant).await.unwrap();
+        sqlx::query("UPDATE orders SET customer_id = $2 WHERE id = $1")
+            .bind(order)
+            .bind(friend)
+            .execute(&mut *tx)
+            .await
+            .unwrap();
+        tx.commit().await.unwrap();
+        heureka::report(&rt, &heureka, s.tenant, order)
+            .await
+            .unwrap();
+        status(&rt, &s, order).await.unwrap()
+    };
+    choose(Subject::Customer(friend), false).await;
+    choose(Subject::Customer(account), true).await;
+    assert_eq!(sent_for_a_friend().await, Status::Objected, "who ordered");
+    choose(Subject::Customer(account), false).await;
+    choose(Subject::Customer(friend), true).await;
+    assert_eq!(sent_for_a_friend().await, Status::Objected, "whose address");
 }
 
 #[sqlx::test(migrations = "../../migrations")]
