@@ -1,0 +1,12 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM dispatch_calendars",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": []
+  },
+  "hash": "b9f331f4554765004af5e5c5607f950f61ebaad547ca0f06de88790f3e32d588"
+}
