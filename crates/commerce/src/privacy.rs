@@ -172,6 +172,12 @@ pub async fn access(tx: &mut TenantTx, actor: &str, raw_email: &str) -> Result<V
     )
     .fetch_optional(&mut **tx)
     .await?;
+    let ecomail = sqlx::query_scalar!(
+        r#"SELECT to_jsonb(k) AS "v!" FROM ecomail_contacts k WHERE k.email = $1"#,
+        s.email
+    )
+    .fetch_optional(&mut **tx)
+    .await?;
     let consents = sqlx::query_scalar!(
         r#"SELECT coalesce(jsonb_agg(jsonb_build_object(
                    'purpose', c.purpose, 'granted', c.granted, 'text_version', c.text_version,
@@ -341,6 +347,7 @@ pub async fn access(tx: &mut TenantTx, actor: &str, raw_email: &str) -> Result<V
         "invoices": invoices,
         "withdrawals": withdrawals,
         "newsletter": newsletter,
+        "ecomail_contact": ecomail,
         "consents": consents,
         "emails": emails,
         "analytics_events": events,
@@ -369,7 +376,7 @@ pub async fn access(tx: &mut TenantTx, actor: &str, raw_email: &str) -> Result<V
 /// Deleted: the customer account (addresses, sessions, affinity cascade), the newsletter
 /// subscriber (its campaign sends cascade), analytics and ad-forwarding rows, suppressions,
 /// sign-in links and rate-limit rows, delivered webhook payloads naming the subject, and (by
-/// a queued job, retried until done) label PDFs, packing-slip/label sheets, previous data
+/// queued jobs, retried until done) the contact at Ecomail of a connected shop, label PDFs, packing-slip/label sheets, previous data
 /// exports and the files of imports not yet applied. Anonymized: orders and their addresses,
 /// notes and address-change events, archived orders, carts, withdrawals, the mail log, import
 /// reports, reviews (author, IP hash and order link removed; review invites deleted). Consent records get a random subject id (anonymous evidence). Kept as issued:
@@ -622,16 +629,16 @@ pub async fn erase(
     )
     .execute(&mut **tx)
     .await?;
-    report.subscribers_deleted = count(
-        sqlx::query!(
-            "DELETE FROM subscribers WHERE email = $1 OR customer_id = $2",
-            s.email,
-            s.customer_id
-        )
-        .execute(&mut **tx)
-        .await?
-        .rows_affected(),
-    );
+    let mut subscribed = sqlx::query_scalar!(
+        "DELETE FROM subscribers WHERE email = $1 OR customer_id = $2 RETURNING email",
+        s.email,
+        s.customer_id
+    )
+    .fetch_all(&mut **tx)
+    .await?;
+    report.subscribers_deleted = count(subscribed.len() as u64);
+    subscribed.push(s.email.clone());
+    crate::marketing::ecomail::forget(tx, &subscribed).await?;
     report.emails_anonymized = count(
         sqlx::query!(
             "UPDATE email_messages SET to_email = $2, subject = $3, html = NULL,

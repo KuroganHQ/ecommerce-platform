@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE ecomail_accounts SET read_status = $1, read_page = $2,\n                     read_at = CASE WHEN $1::text IS NULL THEN now() ELSE read_at END",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Int4"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "150367a3870e58a66e29ba7d26fb3b8d3dabc5e8e8e48d068653de61c7c07646"
+}

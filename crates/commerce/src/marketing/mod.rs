@@ -5,6 +5,7 @@
 //! - [`campaigns`]: block content, rendering (with per-recipient personalized products),
 //!   preview/test sends, scheduling, throttled idempotent batch sending, click tracking and the
 //!   recipient's token actions (unsubscribe, preferences).
+//! - [`ecomail`]: confirmed subscribers and unsubscriptions in step with one Ecomail list.
 //! - [`deliverability`]: bounce/complaint notifications (SES via SNS) → suppression.
 //! - [`sns`]: SNS signature, topic, freshness and replay checks for those notifications.
 //!
@@ -14,6 +15,7 @@
 
 pub mod campaigns;
 pub mod deliverability;
+pub mod ecomail;
 pub mod segments;
 pub mod sns;
 pub mod subscribers;

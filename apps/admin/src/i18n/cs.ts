@@ -2128,6 +2128,7 @@ export const cs: Dictionary = {
     security: "Zabezpečení účtu",
     webhooks: "Webhooky",
     adTracking: "Reklamní měření",
+    ecomail: "Ecomail",
     checkoutOrigins: "Domény pokladny",
     domains: "Domény",
     platform: "Platforma",
@@ -2639,6 +2640,12 @@ export const cs: Dictionary = {
     carrier_rejected: "Dopravce odmítl zásilku. Zkontrolujte adresu a hmotnost.",
     carrier_unavailable: "Dopravce není dostupný. Zkuste to později.",
     carrier_not_checked: "Nejprve ověřte spojení s dopravcem.",
+    ecomail_not_connected: "Nejprve zadejte API klíč Ecomailu.",
+    ecomail_list_not_chosen: "Nejprve vyberte seznam kontaktů.",
+    ecomail_changed: "Propojení mezitím někdo změnil. Nic se neuložilo, zkuste to znovu.",
+    invalid_ecomail_key: "Klíč má 8 až 200 znaků bez mezer.",
+    ecomail_key_refused: "Ecomail tento klíč nepřijímá. Zkopírujte ho z Ecomailu znovu.",
+    unknown_ecomail_list: "Seznam už v Ecomailu není. Ověřte propojení a vyberte jiný.",
     carrier_account_changed: "Účet mezitím někdo změnil. Otevřete ho znovu.",
     payu_open_payments:
       "Platba nebo vrácení peněz přes tento účet PayU může být ještě na cestě. Účet nebo měnu půjde změnit, až PayU oznámí výsledek, nejpozději {{until}}.",
@@ -3857,6 +3864,10 @@ export const cs: Dictionary = {
       ad_platform: {
         updated: "Upraveno reklamní měření pro",
       },
+      ecomail: {
+        updated: "Změněno propojení s Ecomailem",
+        removed: "Odpojen Ecomail",
+      },
       webhook: {
         created: "Vytvořen webhook",
         updated: "Upraven webhook",
@@ -4430,6 +4441,76 @@ export const cs: Dictionary = {
       "Potvrzením se pokladna nepřesune. Zůstane na {{host}}, dokud ji majitel obchodu nepřesune.",
     staysLater:
       "Potvrzením se pokladna nepřesune. Zůstane na {{host}}, dokud provozovatel platformy novou adresu nezapne a majitel obchodu pokladnu nepřesune.",
+  },
+  ecomail: {
+    title: "Ecomail",
+    lead: "Udržujte odběratele newsletteru v souladu s jedním seznamem kontaktů v Ecomailu.",
+    adminOnly: "Toto propojení může měnit jen vlastník nebo administrátor.",
+    connection: "Propojení",
+    notConnected: "Nepropojeno",
+    on: "Zapnuto",
+    off: "Vypnuto",
+    failing: "Nefunguje",
+    key: "API klíč",
+    keyEnds: "končí na {{hint}}",
+    list: "Seznam",
+    noList: "Nevybráno",
+    apiKey: "API klíč Ecomailu",
+    apiKeyHint:
+      "V Ecomailu: Správa účtu, Pro vývojáře. Uloží se šifrovaně a už se nikdy nezobrazí.",
+    saveKey: "Uložit a ověřit",
+    check_passed: "Ecomail klíč přijímá.",
+    check_refused:
+      "Ecomail klíč nepřijímá. Zkopírujte ho z Ecomailu znovu a uložte přes Změnit klíč.",
+    check_unreachable: "Ecomail neodpovídá. Klíč může být v pořádku, ověřte ho znovu za pár minut.",
+    chooseList: "Seznam kontaktů",
+    chooseListHint:
+      "S jiným seznamem začne výměna od začátku. Kontakty ve starém seznamu zůstanou.",
+    saveList: "Uložit seznam",
+    listSaved: "Seznam uložen",
+    switchOnHint:
+      "Zatím se nic nevyměňuje. Po zapnutí se do seznamu pošlou všichni s potvrzeným odběrem.",
+    switchOn: "Zapnout",
+    switchOff: "Vypnout",
+    checkConnection: "Ověřit propojení",
+    changeKey: "Změnit klíč",
+    disconnect: "Odpojit",
+    offTitle: "Vypnout výměnu s Ecomailem?",
+    offDesc:
+      "Nikomu se odběr nezmění, tady ani v Ecomailu. Dokud výměnu znovu nezapnete, kdo se odhlásí na jednom místě, zůstane na druhém přihlášený.",
+    disconnectTitle: "Odpojit Ecomail?",
+    disconnectDesc:
+      "Klíč se tady smaže. Nikomu se odběr nezmění, ale kdo se odhlásí na jednom místě, zůstane na druhém přihlášený.",
+    erasuresLost: "Vymazaní lidé ještě čekají na smazání v Ecomailu, smažte je tam ručně.",
+    exchange: "Výměna",
+    never: "Zatím ne",
+    workedAt: "Naposledy fungovala",
+    sent: "Odběratelé poslaní do seznamu",
+    waiting: "Změny, které čekají na odeslání",
+    erasuresWaiting: "Vymazaní lidé, kteří čekají na smazání v Ecomailu",
+    problemAt: "Poslední pokus {{at}}.",
+    problem_key_refused: "Ecomail klíč nepřijímá",
+    advice_key_refused: "Zkopírujte klíč z Ecomailu znovu a uložte ho přes Změnit klíč.",
+    problem_list_gone: "Seznam už v Ecomailu není",
+    advice_list_gone: "Ověřte propojení a vyberte jiný seznam.",
+    problem_unreachable: "Ecomail neodpovídá",
+    advice_unreachable: "Zkoušíme to každou minutu znovu. Nic se neztratí.",
+    problem_asked_to_wait: "Ecomail nás požádal, ať zpomalíme",
+    advice_asked_to_wait: "Budeme pokračovat sami. Nic se neztratí.",
+    refused: "Adresy, které Ecomail odmítl: {{count}}",
+    refusedAdvice:
+      "Zkontrolujte je a ověřte, jestli máte v tarifu Ecomailu místo pro další kontakty. Jednou denně je zkusíme znovu.",
+    ruleConfirmed:
+      "Posílají se jen lidé, kteří odběr potvrdili, s jazykem ve vlastním poli LANGUAGE. Samotná objednávka nikoho nepošle.",
+    ruleLeaving:
+      "Kdo se odhlásí tady, odhlásí se i v Ecomailu. Kdo se odhlásí v Ecomailu, komu e-maily nejdou doručit nebo je nahlásí jako spam, tomu přestanou chodit newslettery i odsud.",
+    ruleNoConsent: "Kdo je přidaný jen v Ecomailu, nestane se odběratelem tady.",
+    ruleErase: "Koho tady vymažete, toho smažeme ze všech vašich seznamů v Ecomailu.",
+    webhook: "Adresa webhooku",
+    webhookDesc:
+      "Vložte ji v Ecomailu do nastavení seznamu, úplně dole. Odhlášení pak dorazí do minuty, jinak do hodiny. Adresu nikomu nedávejte.",
+    copyAddress: "Kopírovat adresu",
+    copied: "Adresa zkopírována",
   },
   adTracking: {
     title: "Reklamní měření",

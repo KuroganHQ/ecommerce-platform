@@ -1,0 +1,20 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO ecomail_accounts (tenant_id, credentials, key_hint, callback_hash, list_id,\n             list_name, enabled)\n         VALUES ($1, $2, $3, $4, $5, left($6, 200), $7)\n         ON CONFLICT (tenant_id) DO UPDATE SET credentials = EXCLUDED.credentials,\n             key_hint = EXCLUDED.key_hint, list_id = EXCLUDED.list_id,\n             list_name = EXCLUDED.list_name, enabled = EXCLUDED.enabled, updated_at = now()",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Bytea",
+        "Text",
+        "Bytea",
+        "Int8",
+        "Text",
+        "Bool"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "3523e0935c7273cc307a8c2a99f2fb61bd2e276346a749d157e56238ef3591f5"
+}

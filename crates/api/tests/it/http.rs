@@ -80,6 +80,7 @@ fn state(db: PgPool) -> AppState {
         ai: commerce::ai::Ai::fake(),
         webhooks: None,
         ads: None,
+        ecomail: None,
         rate_limit: std::sync::Arc::new(api::rate_limit::StorefrontLimiter::new(1, 1)),
         coupon_codes: std::sync::Arc::new(api::rate_limit::StorefrontLimiter::coupon_codes()),
         mail_events: None,

@@ -1,0 +1,122 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT credentials, key_hint, list_id, list_name, enabled, wait_until, worked_at, problem,\n                problem_at\n         FROM ecomail_accounts",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "credentials",
+        "type_info": "Bytea",
+        "origin": {
+          "Table": {
+            "table": "ecomail_accounts",
+            "name": "credentials"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "key_hint",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "ecomail_accounts",
+            "name": "key_hint"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "list_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "ecomail_accounts",
+            "name": "list_id"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "list_name",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "ecomail_accounts",
+            "name": "list_name"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "enabled",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "ecomail_accounts",
+            "name": "enabled"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "wait_until",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "ecomail_accounts",
+            "name": "wait_until"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "worked_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "ecomail_accounts",
+            "name": "worked_at"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "problem",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "ecomail_accounts",
+            "name": "problem"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "problem_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "ecomail_accounts",
+            "name": "problem_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      false,
+      false,
+      true,
+      true,
+      false,
+      true,
+      true,
+      true,
+      true
+    ]
+  },
+  "hash": "e8c6fdf209ad020297ed130af3e0971109c0ae0c427ee0b50c95e6b42509eb67"
+}

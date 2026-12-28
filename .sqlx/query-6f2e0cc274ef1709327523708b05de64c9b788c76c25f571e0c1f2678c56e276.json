@@ -1,0 +1,12 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE ecomail_accounts SET wait_until = NULL\n             WHERE problem IS DISTINCT FROM 'asked_to_wait'",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": []
+  },
+  "hash": "6f2e0cc274ef1709327523708b05de64c9b788c76c25f571e0c1f2678c56e276"
+}

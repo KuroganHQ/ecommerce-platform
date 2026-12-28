@@ -347,6 +347,14 @@ M1 is verified locally against mocks (spec §17). Before a real shop launches:
       before a shop launches: whether the merchant's keys work with v4, one payment by card, one by
       bank and one by QR code, an untouched payment that has to end after an hour, a part of a card
       payment returned on the same day and some days later.
+- [ ] **Ecomail**: set `ECOMAIL_NOTIFY_URL` to the public https address of the API plus
+      `/webhooks/ecomail`. With `docker-compose.yml` an empty value leaves the webhook out (changes at
+      Ecomail then arrive with the hourly read); left out, `ECOMAIL_API_URL` and it fall back to local
+      addresses and the API does not start in production, so set `ECOMAIL_API_URL` to
+      `https://api2.ecomailapp.cz/`. Built from Ecomail's public documents (API v2) and only tried
+      against `apps/mocks`. Verify with a real account before a shop launches: a confirmed subscriber
+      on a list with double opt-in, an unsubscription in both directions, coming back after one, the
+      language in the custom field `LANGUAGE`, a deleted contact, and the answer to a wrong key.
 - [ ] **Packeta + PPL**: sandbox labels and tracking; the real Packeta widget (`library.js` +
       callback) in the checkout CSP; the chosen pickup point verified against the API. Verify:
       test order end to end, label PDF, tracking status. WP12 specifics: the request shapes of

@@ -91,6 +91,17 @@ async fn main() -> anyhow::Result<()> {
             urls.clone(),
         )
     });
+    let ecomail_cfg = platform::config::EcomailConfig::from_env(env)?;
+    let ecomail = ops
+        .secrets_key
+        .map(|key| {
+            commerce::marketing::ecomail::Ecomail::new(
+                &ecomail_cfg.api_url,
+                ecomail_cfg.notify_url.as_ref(),
+                platform::crypto::SecretBox::new(&key),
+            )
+        })
+        .transpose()?;
     let admin_origin = std::env::var("ADMIN_ORIGIN").unwrap_or_else(|_| {
         let origin = urls.base("admin.localhost");
         tracing::warn!(%origin, "ADMIN_ORIGIN not set: links in emails to staff use the default");
@@ -111,6 +122,7 @@ async fn main() -> anyhow::Result<()> {
         theme_builder: theme_builder()?,
         fulfillment: Some(fulfillment(env, &ops)?),
         ads,
+        ecomail,
         admin_origin: admin_origin.trim_end_matches('/').to_owned(),
     };
     tracing::info!(provider = extra.ai.provider(), "AI helpers");

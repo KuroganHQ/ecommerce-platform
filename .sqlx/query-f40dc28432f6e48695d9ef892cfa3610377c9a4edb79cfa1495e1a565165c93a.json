@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE ecomail_contacts SET settled = NULL WHERE email = $1 AND settled = 'in'",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "f40dc28432f6e48695d9ef892cfa3610377c9a4edb79cfa1495e1a565165c93a"
+}

@@ -6307,6 +6307,254 @@
         ]
       }
     },
+    "/admin/v1/ecomail": {
+      "get": {
+        "tags": [
+          "marketing"
+        ],
+        "summary": "The connection, when it last worked and what failed (never the key).",
+        "operationId": "get_ecomail",
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "The tenant to act in; the caller must be a member.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EcomailState"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "staff_jwt": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "marketing"
+        ],
+        "summary": "Forgets the key and what was settled. Nobody's subscription changes, here or at Ecomail.",
+        "operationId": "disconnect_ecomail",
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "The tenant to act in; the caller must be a member.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {},
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "staff_jwt": []
+          }
+        ]
+      },
+      "patch": {
+        "tags": [
+          "marketing"
+        ],
+        "summary": "Stores the API key, the list or the switch (absent fields are kept). Ecomail is asked about a\nkey and a list before they are stored; another key or list starts the exchange anew.",
+        "operationId": "update_ecomail",
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "The tenant to act in; the caller must be a member.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EcomailUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EcomailState"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "ecomail_not_connected, ecomail_list_not_chosen, ecomail_changed",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "invalid_ecomail_key, ecomail_key_refused, unknown_ecomail_list",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "staff_jwt": []
+          }
+        ]
+      }
+    },
+    "/admin/v1/ecomail/check": {
+      "post": {
+        "tags": [
+          "marketing"
+        ],
+        "summary": "Asks Ecomail whether it accepts the stored key and which lists the account has.",
+        "operationId": "check_ecomail",
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "The tenant to act in; the caller must be a member.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EcomailCheck"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "ecomail_not_connected",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "staff_jwt": []
+          }
+        ]
+      }
+    },
     "/admin/v1/email-suppressions": {
       "get": {
         "tags": [
@@ -33578,6 +33826,8 @@
               "email_suppression.add",
               "email_suppression.remove",
               "ad_platform.updated",
+              "ecomail.updated",
+              "ecomail.removed",
               "webhook.created",
               "webhook.updated",
               "webhook.deleted",
@@ -38701,6 +38951,205 @@
             "description": "What the document lacks for the file; empty when it can be downloaded."
           }
         }
+      },
+      "EcomailCheck": {
+        "type": "object",
+        "required": [
+          "result",
+          "lists"
+        ],
+        "properties": {
+          "lists": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EcomailList"
+            },
+            "description": "The lists of the account, to choose from."
+          },
+          "result": {
+            "$ref": "#/components/schemas/EcomailCheckResult"
+          }
+        }
+      },
+      "EcomailCheckResult": {
+        "type": "string",
+        "enum": [
+          "passed",
+          "refused",
+          "unreachable"
+        ]
+      },
+      "EcomailList": {
+        "type": "object",
+        "required": [
+          "id",
+          "name"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
+      "EcomailProblem": {
+        "type": "string",
+        "enum": [
+          "key_refused",
+          "list_gone",
+          "unreachable",
+          "asked_to_wait"
+        ]
+      },
+      "EcomailRefusal": {
+        "type": "object",
+        "description": "An address Ecomail does not take. It is tried again once a day.",
+        "required": [
+          "email",
+          "at"
+        ],
+        "properties": {
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "email": {
+            "type": "string"
+          }
+        }
+      },
+      "EcomailState": {
+        "type": "object",
+        "required": [
+          "connected",
+          "enabled",
+          "sent",
+          "waiting",
+          "erasures_waiting",
+          "refused",
+          "refused_total"
+        ],
+        "properties": {
+          "callback_url": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The address for the list's webhook at Ecomail. It holds a secret: only for administrators."
+          },
+          "connected": {
+            "type": "boolean"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "erasures_waiting": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Erased people Ecomail has not deleted yet."
+          },
+          "key_hint": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The last characters of the stored key, to tell keys apart."
+          },
+          "list": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/EcomailList"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "problem": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/EcomailProblem",
+                "description": "Why the last exchange stopped; absent once one went through."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "problem_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "refused": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EcomailRefusal"
+            },
+            "description": "Up to 20 addresses Ecomail refused, the newest first."
+          },
+          "refused_total": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "sent": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Subscribers the list has from the shop."
+          },
+          "wait_until": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "waiting": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Changes in the shop that Ecomail does not have yet."
+          },
+          "worked_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When Ecomail last answered an exchange."
+          }
+        }
+      },
+      "EcomailUpdate": {
+        "type": "object",
+        "description": "Absent fields keep their value.",
+        "properties": {
+          "enabled": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "key": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Stored encrypted, never returned."
+          },
+          "list_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          }
+        },
+        "additionalProperties": false
       },
       "EditDocument": {
         "type": "object",

@@ -1,0 +1,12 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE ecomail_accounts SET busy_until = NULL",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": []
+  },
+  "hash": "0d31cca4cd54339b5a8d10e0bd1aeddac913cc9f8f73d918768f6646ef5066b6"
+}

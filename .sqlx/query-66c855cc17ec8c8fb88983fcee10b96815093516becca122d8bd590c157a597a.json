@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE ecomail_accounts SET busy_until = NULL,\n             worked_at = CASE WHEN $2 AND $3::text IS NULL THEN now() ELSE worked_at END,\n             problem = CASE WHEN $2 OR $3 IS NOT NULL THEN $3 ELSE problem END,\n             problem_at = CASE WHEN $3 IS NOT NULL THEN now()\n                               WHEN $2 THEN NULL ELSE problem_at END,\n             wait_until = now() + make_interval(secs => $4)\n         WHERE epoch = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Bool",
+        "Text",
+        "Float8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "66c855cc17ec8c8fb88983fcee10b96815093516becca122d8bd590c157a597a"
+}

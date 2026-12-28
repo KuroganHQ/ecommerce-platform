@@ -2143,6 +2143,7 @@ export const en = {
     security: "Account security",
     webhooks: "Webhooks",
     adTracking: "Ad tracking",
+    ecomail: "Ecomail",
     checkoutOrigins: "Checkout domains",
     domains: "Domains",
     platform: "Platform",
@@ -2657,6 +2658,13 @@ export const en = {
     carrier_rejected: "The carrier rejected the shipment. Check its address and weight.",
     carrier_unavailable: "The carrier is unavailable. Try again later.",
     carrier_not_checked: "Check the connection to the carrier first.",
+    ecomail_not_connected: "Enter the Ecomail API key first.",
+    ecomail_list_not_chosen: "Choose a contact list first.",
+    ecomail_changed: "Somebody changed the connection meanwhile. Nothing was saved, try again.",
+    invalid_ecomail_key: "The key has 8 to 200 characters without spaces.",
+    ecomail_key_refused: "Ecomail does not accept this key. Copy it again from Ecomail.",
+    unknown_ecomail_list:
+      "The list is not at Ecomail any more. Check the connection and choose another one.",
     carrier_account_changed: "Somebody changed this account meanwhile. Open it again.",
     payu_open_payments:
       "A payment or refund through this PayU account may still be on its way. You can change or remove the account or currency when PayU has the result, {{until}} at the latest.",
@@ -3896,6 +3904,10 @@ export const en = {
       ad_platform: {
         updated: "Changed ad tracking for",
       },
+      ecomail: {
+        updated: "Changed the connection to Ecomail",
+        removed: "Disconnected Ecomail",
+      },
       webhook: {
         created: "Created webhook",
         updated: "Changed webhook",
@@ -4460,6 +4472,78 @@ export const en = {
       "Confirming does not move the checkout. It stays at {{host}} until the shop owner moves it.",
     staysLater:
       "Confirming does not move the checkout. It stays at {{host}} until the platform operator switches the new address on and the shop owner moves the checkout.",
+  },
+  ecomail: {
+    title: "Ecomail",
+    lead: "Keep the people who take your newsletter in step with one contact list at Ecomail.",
+    adminOnly: "Only an owner or administrator can change this connection.",
+    connection: "Connection",
+    notConnected: "Not connected",
+    on: "On",
+    off: "Off",
+    failing: "Not working",
+    key: "API key",
+    keyEnds: "ends in {{hint}}",
+    list: "List",
+    noList: "Not chosen",
+    apiKey: "Ecomail API key",
+    apiKeyHint:
+      "In Ecomail: Manage your account, For developers. Stored encrypted and never shown again.",
+    saveKey: "Save and check",
+    check_passed: "Ecomail accepts the key.",
+    check_refused:
+      "Ecomail does not accept the key. Copy it again from Ecomail and save it with Change key.",
+    check_unreachable:
+      "Ecomail does not answer. The key can be fine; check it again in a few minutes.",
+    chooseList: "Contact list",
+    chooseListHint:
+      "Another list starts the exchange from the beginning. Contacts in the old list stay there.",
+    saveList: "Save the list",
+    listSaved: "List saved",
+    switchOnHint:
+      "Nothing is exchanged yet. After you switch it on, everybody with a confirmed subscription is sent to the list.",
+    switchOn: "Switch on",
+    switchOff: "Switch off",
+    checkConnection: "Check the connection",
+    changeKey: "Change key",
+    disconnect: "Disconnect",
+    offTitle: "Switch the exchange with Ecomail off?",
+    offDesc:
+      "Nobody's subscription changes, here or at Ecomail. Until you switch it on again, people who unsubscribe in one place stay subscribed in the other.",
+    disconnectTitle: "Disconnect Ecomail?",
+    disconnectDesc:
+      "The key is deleted here. Nobody's subscription changes, but people who unsubscribe in one place will stay subscribed in the other.",
+    erasuresLost:
+      "Erased people are still waiting to be deleted at Ecomail; delete them there by hand.",
+    exchange: "Exchange",
+    never: "Not yet",
+    workedAt: "Last worked",
+    sent: "Subscribers sent to the list",
+    waiting: "Changes waiting to be sent",
+    erasuresWaiting: "Erased people waiting to be deleted at Ecomail",
+    problemAt: "Last tried {{at}}.",
+    problem_key_refused: "Ecomail does not accept the key",
+    advice_key_refused: "Copy the key from Ecomail again and save it with Change key.",
+    problem_list_gone: "The list is not at Ecomail any more",
+    advice_list_gone: "Check the connection and choose another list.",
+    problem_unreachable: "Ecomail does not answer",
+    advice_unreachable: "We try again every minute. Nothing gets lost.",
+    problem_asked_to_wait: "Ecomail asked us to slow down",
+    advice_asked_to_wait: "We continue by ourselves. Nothing gets lost.",
+    refused: "Addresses Ecomail refused: {{count}}",
+    refusedAdvice:
+      "Check them, and whether your Ecomail plan has room for more contacts. We try them again once a day.",
+    ruleConfirmed:
+      "Only people who confirmed their subscription are sent, with their language in the custom field LANGUAGE. An order alone sends nobody.",
+    ruleLeaving:
+      "Whoever unsubscribes here is unsubscribed at Ecomail. Whoever unsubscribes at Ecomail, cannot be delivered to or reports spam gets no more newsletters from here either.",
+    ruleNoConsent: "Somebody added only at Ecomail does not become a subscriber here.",
+    ruleErase: "A person you erase here is deleted from all your lists at Ecomail.",
+    webhook: "Webhook address",
+    webhookDesc:
+      "Paste it at Ecomail into the settings of the list, at the bottom. Unsubscriptions then arrive within a minute, otherwise within an hour. Keep the address to yourself.",
+    copyAddress: "Copy address",
+    copied: "Address copied",
   },
   adTracking: {
     title: "Ad tracking",

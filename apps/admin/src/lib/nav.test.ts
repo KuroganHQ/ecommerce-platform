@@ -102,7 +102,10 @@ describe("the menu a role sees", () => {
       ["shipping", ["/settings/shipping", "/settings/modules"]],
       ["emails", ["/settings/emails", "/settings/email-branding", "/settings/staff-emails"]],
       ["team", ["/staff", "/audit-log", "/data/privacy"]],
-      ["integrations", ["/feeds", "/settings/ad-tracking", "/settings/webhooks"]],
+      [
+        "integrations",
+        ["/feeds", "/settings/ad-tracking", "/settings/ecomail", "/settings/webhooks"],
+      ],
       ["import", ["/imports", "/data/imports"]],
       ["assistant", ["/settings/ai"]],
     ]);
@@ -114,7 +117,7 @@ describe("the menu a role sees", () => {
       payments: ["/settings/payments", "/settings/tax"],
       shipping: ["/settings/shipping", "/settings/modules"],
       emails: ["/settings/email-branding", "/settings/staff-emails"],
-      integrations: ["/feeds"],
+      integrations: ["/feeds", "/settings/ecomail"],
       assistant: ["/settings/ai"],
     });
     expect(outline("shop", staff).analytics).toEqual(["/analytics", "/insights"]);
@@ -143,7 +146,7 @@ it("keeps every page of the old menu but AI bulk edit, with its role", () => {
       /marketing/flows /content/pages /content/blog /content/menus /content/legal
       /content/redirects /themes /themes/look /home-page /feeds /data/archived-orders /settings/search
       /settings/recommendations /settings/ai /settings/brand /markets /settings/shipping /settings/modules /settings/payments
-      /settings/tax /settings/domains /settings/email-branding /settings/staff-emails /platform/jobs`,
+      /settings/tax /settings/domains /settings/email-branding /settings/staff-emails /settings/ecomail /platform/jobs`,
     admin: `/experiments /imports /data/imports /data/privacy /settings/emails
       /staff /audit-log /settings/webhooks /settings/ad-tracking /settings/checkout-origins`,
   };

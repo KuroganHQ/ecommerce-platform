@@ -1,0 +1,19 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO ecomail_contacts AS k (tenant_id, email, settled, remote_status, left_at)\n         VALUES ($1, $2, $3, $4, $5)\n         ON CONFLICT (tenant_id, email) DO UPDATE SET settled = EXCLUDED.settled,\n             remote_status = EXCLUDED.remote_status, left_at = EXCLUDED.left_at,\n             tried_at = NULL, refused = NULL, refused_at = NULL,\n             look_at = CASE WHEN k.look_at IS DISTINCT FROM $6 THEN k.look_at END\n         WHERE NOT k.erase",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Text",
+        "Int2",
+        "Timestamptz",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "c1afe90b39ef01f1edaceb3b0d0c04b0105d96da4ad86800a44db09509685c54"
+}

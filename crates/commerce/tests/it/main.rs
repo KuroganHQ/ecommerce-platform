@@ -16,6 +16,7 @@ mod domains;
 mod dpd_points;
 mod e_invoice;
 mod ecb;
+mod ecomail;
 mod experiment_estimate;
 mod experiment_guardrails;
 mod experiment_lifecycle;
