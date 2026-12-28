@@ -6672,8 +6672,8 @@
         "tags": [
           "marketing"
         ],
-        "summary": "Forgets the key and what was settled. Nobody's subscription changes, here or at Ecomail.\nDeletions that still wait are left to the merchant (`by_hand`).",
-        "operationId": "disconnect_ecomail",
+        "summary": "Ends the connection. Nobody new is sent from here on. One last exchange reads who left at\nEcomail, takes off who left the shop and does the waiting deletions; then the key is deleted.\nWhat Ecomail refuses, or does not answer for 15 minutes, is left to the merchant (`by_hand`).",
+        "operationId": "end_ecomail",
         "parameters": [
           {
             "name": "X-Tenant-Id",
@@ -6683,6 +6683,15 @@
             "schema": {
               "type": "string",
               "format": "uuid"
+            }
+          },
+          {
+            "name": "now",
+            "in": "query",
+            "description": "Without the last exchange: what it would have done is left to the merchant (`by_hand`).",
+            "required": false,
+            "schema": {
+              "type": "boolean"
             }
           }
         ],
@@ -6717,7 +6726,7 @@
         "tags": [
           "marketing"
         ],
-        "summary": "Stores the API key, the list or the switch (absent fields are kept). Ecomail is asked about a\nkey and a list before they are stored; another key or list starts the exchange anew.",
+        "summary": "Starts a connection with an API key, chooses its list, or switches it (absent fields are kept).\nEcomail is asked about a key and a list before they are stored. Neither changes afterwards: for\nanother one, end the connection and start a new one.",
         "operationId": "update_ecomail",
         "parameters": [
           {
@@ -6770,7 +6779,7 @@
             }
           },
           "409": {
-            "description": "ecomail_not_connected, ecomail_list_not_chosen, ecomail_changed",
+            "description": "ecomail_not_connected, ecomail_connected, ecomail_ending, ecomail_list_chosen, ecomail_list_not_chosen, ecomail_changed",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -6811,8 +6820,8 @@
         "tags": [
           "marketing"
         ],
-        "summary": "Takes an erased person off `by_hand`: somebody deleted the contact at Ecomail.",
-        "operationId": "ecomail_deleted_by_hand",
+        "summary": "Takes an entry off `by_hand`: somebody removed the person at Ecomail.",
+        "operationId": "ecomail_done_by_hand",
         "parameters": [
           {
             "name": "X-Tenant-Id",
@@ -6919,7 +6928,7 @@
             }
           },
           "409": {
-            "description": "ecomail_not_connected",
+            "description": "ecomail_not_connected, ecomail_ending",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -34544,7 +34553,7 @@
               "ad_platform.updated",
               "ecomail.updated",
               "ecomail.removed",
-              "ecomail.deleted_by_hand",
+              "ecomail.done_by_hand",
               "webhook.created",
               "webhook.updated",
               "webhook.deleted",
@@ -39811,13 +39820,27 @@
       },
       "EcomailByHand": {
         "type": "object",
-        "description": "An erased person the shop can no longer delete at Ecomail: somebody has to do it there.",
+        "description": "A person the shop cannot remove at Ecomail: somebody has to do it there.",
         "required": [
           "id",
           "email",
+          "what",
+          "connected_from",
           "key_hint"
         ],
         "properties": {
+          "connected_from": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "connected_to": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "Absent while the shop is still connected."
+          },
           "email": {
             "type": "string"
           },
@@ -39827,7 +39850,17 @@
           },
           "key_hint": {
             "type": "string",
-            "description": "The last characters of the key of the account that has the contact."
+            "description": "The last characters of the key of that connection."
+          },
+          "list": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The list of the connection the person belongs to."
+          },
+          "what": {
+            "$ref": "#/components/schemas/EcomailRemoval"
           }
         }
       },
@@ -39900,6 +39933,13 @@
           }
         }
       },
+      "EcomailRemoval": {
+        "type": "string",
+        "enum": [
+          "delete",
+          "unsubscribe"
+        ]
+      },
       "EcomailState": {
         "type": "object",
         "required": [
@@ -39919,7 +39959,7 @@
             "items": {
               "$ref": "#/components/schemas/EcomailByHand"
             },
-            "description": "Up to 20 erased people to delete at Ecomail by hand, the oldest first."
+            "description": "Up to 20 people to remove at Ecomail by hand, the oldest first."
           },
           "by_hand_total": {
             "type": "integer",
@@ -39937,6 +39977,14 @@
           },
           "enabled": {
             "type": "boolean"
+          },
+          "ends_by": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "The merchant ended the connection and its last exchange runs. It is given up at this time\nwhen Ecomail does not answer."
           },
           "erasures_waiting": {
             "type": "integer",
@@ -40018,7 +40066,7 @@
       },
       "EcomailUpdate": {
         "type": "object",
-        "description": "Absent fields keep their value.",
+        "description": "Absent fields keep their value. A key starts a connection; its list is chosen once.",
         "properties": {
           "enabled": {
             "type": [

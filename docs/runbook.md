@@ -356,9 +356,11 @@ M1 is verified locally against mocks (spec §17). Before a real shop launches:
       on a list with double opt-in, an unsubscription in both directions, coming back after one (the
       date of leaving comes from `POST /search`), the language in the custom field `LANGUAGE`, a second
       page of `/lists/{id}/subscribers`, a deleted contact, and the answer to a wrong key.
-      An erased person is deleted only in the account they were in: `ecomail_erasures` keeps that
-      account's key. When the key no longer works, or the merchant disconnects, the page Ecomail lists
-      the person under "Delete at Ecomail by hand" until somebody confirms it.
+      A connection is one key and one list. When the merchant ends it, the worker does a last exchange
+      and then deletes the key. When Ecomail refuses the key, or gives no good answer for 15 minutes, the
+      rest goes to "Do at Ecomail by hand" on the page Ecomail (`ecomail_removals.by_hand`) until an
+      administrator confirms it. Ended connections stay in `ecomail_connections` without a key: an erased
+      person from their time has to be deleted there by hand too.
 - [ ] **Packeta + PPL**: sandbox labels and tracking; the real Packeta widget (`library.js` +
       callback) in the checkout CSP; the chosen pickup point verified against the API. Verify:
       test order end to end, label PDF, tracking status. WP12 specifics: the request shapes of

@@ -2759,6 +2759,9 @@ export const en = {
     carrier_unavailable: "The carrier is unavailable. Try again later.",
     carrier_not_checked: "Check the connection to the carrier first.",
     ecomail_not_connected: "Enter the Ecomail API key first.",
+    ecomail_connected: "The shop is already connected. End this connection first.",
+    ecomail_ending: "The connection is ending. Wait until it has ended, or end it now.",
+    ecomail_list_chosen: "A connection keeps its list. End it and start a new one.",
     ecomail_list_not_chosen: "Choose a contact list first.",
     ecomail_changed: "Somebody changed the connection meanwhile. Nothing was saved, try again.",
     invalid_ecomail_key: "The key has 8 to 200 characters without spaces.",
@@ -4009,8 +4012,8 @@ export const en = {
       },
       ecomail: {
         updated: "Changed the connection to Ecomail",
-        removed: "Disconnected Ecomail",
-        deleted_by_hand: "Confirmed a deletion by hand at Ecomail",
+        removed: "Ended the connection to Ecomail",
+        done_by_hand: "Confirmed a removal by hand at Ecomail",
       },
       webhook: {
         created: "Created webhook",
@@ -4587,6 +4590,7 @@ export const en = {
     on: "On",
     off: "Off",
     failing: "Not working",
+    ending: "Ending",
     key: "API key",
     keyEnds: "ends in {{hint}}",
     list: "List",
@@ -4597,12 +4601,12 @@ export const en = {
     saveKey: "Save and check",
     check_passed: "Ecomail accepts the key.",
     check_refused:
-      "Ecomail does not accept the key. Copy it again from Ecomail and save it with Change key.",
+      "Ecomail does not accept the key. End the connection and start a new one with a valid key.",
     check_unreachable:
       "Ecomail does not answer. The key can be fine; check it again in a few minutes.",
     chooseList: "Contact list",
     chooseListHint:
-      "Another list starts the exchange from the beginning. Contacts in the old list stay there.",
+      "The connection keeps this list. For another one, end it and start a new connection.",
     saveList: "Save the list",
     listSaved: "List saved",
     switchOnHint:
@@ -4610,22 +4614,30 @@ export const en = {
     switchOn: "Switch on",
     switchOff: "Switch off",
     checkConnection: "Check the connection",
-    changeKey: "Change key",
-    disconnect: "Disconnect",
-    offTitle: "Switch the exchange with Ecomail off?",
-    offDesc:
+    switchOffTitle: "Switch the exchange with Ecomail off?",
+    switchOffDesc:
       "Nobody's subscription changes, here or at Ecomail. Until you switch it on again, people who unsubscribe in one place stay subscribed in the other.",
-    disconnectTitle: "Disconnect Ecomail?",
-    disconnectDesc:
-      "The key is deleted here. Nobody's subscription changes, but people who unsubscribe in one place will stay subscribed in the other.",
-    erasuresLost:
-      "Erased people are still waiting to be deleted at Ecomail. After you disconnect you will have to delete them there by hand; the list stays on this page.",
-    byHand: "Delete at Ecomail by hand: {{count}}",
+    end: "End the connection",
+    endTitle: "End the connection to Ecomail?",
+    endDesc:
+      "Nobody new is sent from now on. One last exchange reads who left at Ecomail, unsubscribes there who left here, and deletes the people you erased. Then the key is deleted and people who unsubscribe in one place stay subscribed in the other. What cannot be done stays on this page for you to do by hand.",
+    endingTitle: "The connection is ending",
+    endingDesc:
+      "The last exchange with Ecomail runs, usually within a few minutes. If Ecomail does not answer, the connection ends at about {{at}} and what is left waits here for you. After that you can start a new connection.",
+    endNow: "End it now",
+    endNowTitle: "End the connection without the last exchange?",
+    endNowDesc:
+      "The key is deleted at once. What the last exchange would have done stays on this page for you to do by hand at Ecomail. People who left at Ecomail since the last exchange stay subscribed here.",
+    byHand: "Do at Ecomail by hand: {{count}}",
     byHandDesc:
-      "You erased these people here, but the shop can no longer delete them at Ecomail: the old key does not work, Ecomail refused it, or you disconnected. Delete them in the account the key belonged to, then confirm it here.",
-    byHandKey: "account with the key that ends in {{hint}}",
-    byHandDone: "Deleted",
-    byHandDoneFor: "Deleted at Ecomail: {{email}}",
+      "The shop cannot do this any more, or Ecomail refused it. Do it in the account the entry names, then confirm it here.",
+    byHandHelp: "How to unsubscribe or delete a contact at Ecomail (in Czech)",
+    byHand_delete: "Delete {{email}} from the account",
+    byHand_unsubscribe: "Unsubscribe {{email}} from the list",
+    byHandWhere: "List {{list}}, connected {{from}} – {{to}}, key ends in {{hint}}",
+    byHandNow: "now",
+    byHandDone: "Done",
+    byHandDoneFor: "Done at Ecomail: {{email}}",
     exchange: "Exchange",
     never: "Not yet",
     workedAt: "Last worked",
@@ -4634,9 +4646,10 @@ export const en = {
     erasuresWaiting: "Erased people waiting to be deleted at Ecomail",
     problemAt: "Last tried {{at}}.",
     problem_key_refused: "Ecomail does not accept the key",
-    advice_key_refused: "Copy the key from Ecomail again and save it with Change key.",
+    advice_key_refused:
+      "End the connection and start a new one with a valid key. What waits then stays on this page for you to do by hand.",
     problem_list_gone: "The list is not at Ecomail any more",
-    advice_list_gone: "Check the connection and choose another list.",
+    advice_list_gone: "End the connection and start a new one with another list.",
     problem_unreachable: "Ecomail does not answer",
     advice_unreachable: "We try again every minute. Nothing gets lost.",
     problem_asked_to_wait: "Ecomail asked us to slow down",

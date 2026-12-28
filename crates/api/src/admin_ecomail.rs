@@ -3,11 +3,13 @@
 
 use axum::Json;
 use axum::body::Bytes;
-use axum::extract::{Path, State};
+use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
 use commerce::marketing::ecomail::{self, Ecomail, EcomailCheck, EcomailState, EcomailUpdate};
 use commerce::tenancy::Role;
 use platform::Error;
+use serde::Deserialize;
+use utoipa::IntoParams;
 use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
 use uuid::Uuid;
@@ -18,9 +20,9 @@ use crate::auth::TenantStaff;
 
 pub fn routes() -> OpenApiRouter<AppState> {
     OpenApiRouter::new()
-        .routes(routes!(get_ecomail, update_ecomail, disconnect_ecomail))
+        .routes(routes!(get_ecomail, update_ecomail, end_ecomail))
         .routes(routes!(check_ecomail))
-        .routes(routes!(ecomail_deleted_by_hand))
+        .routes(routes!(ecomail_done_by_hand))
 }
 
 fn may_change(staff: &TenantStaff) -> Result<(), Error> {
@@ -59,8 +61,9 @@ async fn get_ecomail(
     state_of(&s, &staff).await
 }
 
-/// Stores the API key, the list or the switch (absent fields are kept). Ecomail is asked about a
-/// key and a list before they are stored; another key or list starts the exchange anew.
+/// Starts a connection with an API key, chooses its list, or switches it (absent fields are kept).
+/// Ecomail is asked about a key and a list before they are stored. Neither changes afterwards: for
+/// another one, end the connection and start a new one.
 #[utoipa::path(
     patch,
     path = "/admin/v1/ecomail",
@@ -72,7 +75,7 @@ async fn get_ecomail(
         (status = 200, body = EcomailState),
         (status = 401, body = platform::Problem, content_type = "application/problem+json"),
         (status = 403, body = platform::Problem, content_type = "application/problem+json"),
-        (status = 409, description = "ecomail_not_connected, ecomail_list_not_chosen, ecomail_changed", body = platform::Problem, content_type = "application/problem+json"),
+        (status = 409, description = "ecomail_not_connected, ecomail_connected, ecomail_ending, ecomail_list_chosen, ecomail_list_not_chosen, ecomail_changed", body = platform::Problem, content_type = "application/problem+json"),
         (status = 422, description = "invalid_ecomail_key, ecomail_key_refused, unknown_ecomail_list", body = platform::Problem, content_type = "application/problem+json"),
         (status = 503, body = platform::Problem, content_type = "application/problem+json"),
     )
@@ -89,27 +92,37 @@ async fn update_ecomail(
     state_of(&s, &staff).await
 }
 
-/// Forgets the key and what was settled. Nobody's subscription changes, here or at Ecomail.
-/// Deletions that still wait are left to the merchant (`by_hand`).
+#[derive(Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
+struct EndEcomail {
+    /// Without the last exchange: what it would have done is left to the merchant (`by_hand`).
+    #[serde(default)]
+    now: bool,
+}
+
+/// Ends the connection. Nobody new is sent from here on. One last exchange reads who left at
+/// Ecomail, takes off who left the shop and does the waiting deletions; then the key is deleted.
+/// What Ecomail refuses, or does not answer for 15 minutes, is left to the merchant (`by_hand`).
 #[utoipa::path(
     delete,
     path = "/admin/v1/ecomail",
     tag = "marketing",
     security(("staff_jwt" = [])),
-    params(TenantHeader),
+    params(TenantHeader, EndEcomail),
     responses(
         (status = 204),
         (status = 401, body = platform::Problem, content_type = "application/problem+json"),
         (status = 403, body = platform::Problem, content_type = "application/problem+json"),
     )
 )]
-async fn disconnect_ecomail(
+async fn end_ecomail(
     staff: TenantStaff,
     State(s): State<AppState>,
+    Query(asked): Query<EndEcomail>,
 ) -> Result<StatusCode, Error> {
     may_change(&staff)?;
     in_tx(&s, staff.tenant_id, async |tx| {
-        ecomail::remove(tx, &staff.user.user_id).await
+        ecomail::end(tx, &staff.user.user_id, asked.now).await
     })
     .await?;
     Ok(StatusCode::NO_CONTENT)
@@ -126,7 +139,7 @@ async fn disconnect_ecomail(
         (status = 200, body = EcomailCheck),
         (status = 401, body = platform::Problem, content_type = "application/problem+json"),
         (status = 403, body = platform::Problem, content_type = "application/problem+json"),
-        (status = 409, description = "ecomail_not_connected", body = platform::Problem, content_type = "application/problem+json"),
+        (status = 409, description = "ecomail_not_connected, ecomail_ending", body = platform::Problem, content_type = "application/problem+json"),
         (status = 503, body = platform::Problem, content_type = "application/problem+json"),
     )
 )]
@@ -139,7 +152,7 @@ async fn check_ecomail(
     Ok(Json(checked))
 }
 
-/// Takes an erased person off `by_hand`: somebody deleted the contact at Ecomail.
+/// Takes an entry off `by_hand`: somebody removed the person at Ecomail.
 #[utoipa::path(
     delete,
     path = "/admin/v1/ecomail/by-hand/{id}",
@@ -153,14 +166,14 @@ async fn check_ecomail(
         (status = 404, body = platform::Problem, content_type = "application/problem+json"),
     )
 )]
-async fn ecomail_deleted_by_hand(
+async fn ecomail_done_by_hand(
     staff: TenantStaff,
     State(s): State<AppState>,
     Path(id): Path<Uuid>,
 ) -> Result<StatusCode, Error> {
     may_change(&staff)?;
     in_tx(&s, staff.tenant_id, async |tx| {
-        ecomail::deleted_by_hand(tx, &staff.user.user_id, id).await
+        ecomail::done_by_hand(tx, &staff.user.user_id, id).await
     })
     .await?;
     Ok(StatusCode::NO_CONTENT)

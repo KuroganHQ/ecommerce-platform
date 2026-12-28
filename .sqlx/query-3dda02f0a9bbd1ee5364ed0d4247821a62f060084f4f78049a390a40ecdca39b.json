@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO ecomail_contacts (tenant_id, subscriber_id, tried_at)\n             SELECT tenant_id, id, now() FROM subscribers WHERE id = $1 FOR KEY SHARE\n             ON CONFLICT (tenant_id, subscriber_id)\n                 DO UPDATE SET settled = NULL, tried_at = now()",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "3dda02f0a9bbd1ee5364ed0d4247821a62f060084f4f78049a390a40ecdca39b"
+}

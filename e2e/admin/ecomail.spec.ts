@@ -38,8 +38,7 @@ async function atEcomail(page: Page, email: string, key = KEY, list = 1) {
 }
 
 const forgetEcomail = () => {
-  sql("DELETE FROM ecomail_accounts");
-  sql("DELETE FROM ecomail_erasures");
+  for (const table of ["contacts", "removals", "connections"]) sql(`DELETE FROM ecomail_${table}`);
 };
 
 const inShop = (email: string) => sql(`SELECT status FROM subscribers WHERE email = '${email}'`);
@@ -107,77 +106,95 @@ test("newsletter contacts stay in step with a list at Ecomail", async ({ browser
   await expect(page.getByText("Last worked")).toBeVisible();
   await look(page, "ecomail");
   await switchOff(page);
-  const dialog = page.getByRole("alertdialog").or(page.getByRole("dialog"));
-  await page.getByRole("button", { name: "Disconnect" }).click();
-  await dialog.getByRole("button", { name: "Disconnect" }).click();
-  await expect(page.getByText("Not connected")).toBeVisible();
+  await end(page);
   expect(inShop(stays)).toBe("subscribed");
   expect((await atEcomail(page, stays))?.status).toBe(1);
 });
 
-test("a departure and a deletion stay with the list and account they belong to", async ({
-  browser,
-}) => {
-  test.setTimeout(600_000);
-  const [stay, left, first, second] = ["stay", "left", "first", "second"].map((n) =>
-    at(`moves-${n}`),
-  ) as [string, string, string, string];
-  const [one, two, three] = ["one", "two", "three"].map((n) => `ecomail-${n}-${run}`) as [
-    string,
-    string,
-    string,
-  ];
+test("a connection ends with a last exchange, the rest is done by hand", async ({ browser }) => {
+  test.setTimeout(900_000);
+  const [stays, leftThere, leftHere, first, second] = [
+    "stays",
+    "left-there",
+    "left-here",
+    "first",
+    "second",
+  ].map((n) => at(`ends-${n}`)) as [string, string, string, string, string];
+  const [one, two] = [`ecomail-one-${run}`, `ecomail-two-${run}`];
   forgetEcomail();
-  for (const email of [stay, left, first, second]) signUp(email);
+  for (const email of [stays, leftThere, leftHere, first, second]) signUp(email);
   const page = await signInOwner(browser);
   await page.goto("/settings/ecomail");
   await saveKey(page, one);
   await chooseList(page, "Newsletter");
   await switchOn(page);
-  const everybody = async () => (await atEcomail(page, stay, one)) && atEcomail(page, left, one);
-  await eventually(everybody, 150_000);
-
-  await tell(page, "contacts", { key: one, email: left, does: "leaves" });
-  await page.getByRole("button", { name: "Check the connection" }).click();
-  await chooseList(page, "VIP");
-  await eventually(() => atEcomail(page, stay, one, 2), 150_000);
-  await eventually(() => atEcomail(page, second, one, 2), 60_000);
-  expect(inShop(left)).toBe("unsubscribed");
-  expect(await atEcomail(page, left, one, 2)).toBeUndefined();
+  for (const email of [stays, leftThere, leftHere, first, second])
+    await eventually(() => atEcomail(page, email, one), 150_000);
 
   await switchOff(page);
-  await tell(page, "contacts", { key: two, list: 2, email: first, does: "subscribes" });
+  await tell(page, "contacts", { key: one, email: leftThere, does: "leaves" });
+  await unsubscribe(page, leftHere);
   await page.goto("/data/privacy");
   await erase(page, first);
   await page.goto("/settings/ecomail");
   await expect(page.getByText("Erased people waiting to be deleted at Ecomail")).toBeVisible();
-  await page.getByRole("button", { name: "Change key" }).click();
-  await saveKey(page, two);
-  await switchOn(page);
-  await eventually(async () => (await atEcomail(page, first, one, 2)) === undefined, 150_000);
-  await eventually(() => atEcomail(page, second, two, 2), 60_000);
-  expect((await atEcomail(page, first, two, 2))?.status).toBe(1);
+  await end(page, () => look(page, "ecomail-ending"));
+  expect(inShop(leftThere)).toBe("unsubscribed");
+  expect((await atEcomail(page, leftHere, one))?.status).toBe(2);
+  expect(await atEcomail(page, first, one)).toBeUndefined();
+  expect((await atEcomail(page, stays, one))?.status).toBe(1);
 
-  await switchOff(page);
-  await tell(page, "contacts", { key: three, list: 2, email: second, does: "subscribes" });
+  await saveKey(page, two);
+  await expect(page.getByText("Not chosen").first()).toBeVisible();
+  await expect(page.getByRole("button", { name: "Switch on", exact: true })).toHaveCount(0);
+  await chooseList(page, "VIP");
+  await switchOn(page);
+  for (const email of [stays, second])
+    await eventually(() => atEcomail(page, email, two, 2), 150_000);
+
   await page.goto("/data/privacy");
   await erase(page, second);
+  await page.goto("/settings/ecomail");
+  await expect(page.getByText("Do at Ecomail by hand: 1")).toBeVisible();
+  await expect(page.getByText(`Delete ${second} from the account`)).toBeVisible();
+  await expect(page.getByText(/^List Newsletter, connected .*, key ends in /)).toBeVisible();
+  await eventually(async () => !(await atEcomail(page, second, two, 2)), 150_000);
+  expect((await atEcomail(page, second, one))?.status).toBe(1);
+  await look(page, "ecomail-by-hand");
+  await doneByHand(page, second);
+
+  await switchOff(page);
+  await unsubscribe(page, stays);
   await tell(page, "revoked", { key: two });
   await page.goto("/settings/ecomail");
-  await page.getByRole("button", { name: "Change key" }).click();
-  await saveKey(page, three);
-  await switchOn(page);
-  const byHand = page.getByText("Delete at Ecomail by hand: 1");
-  await eventually(async () => {
-    await page.reload();
-    await expect(page.getByRole("heading", { name: "Connection" })).toBeVisible();
-    return byHand.isVisible();
-  }, 150_000);
-  expect((await atEcomail(page, second, three, 2))?.status).toBe(1);
-  await look(page, "ecomail-by-hand");
-  await page.getByRole("button", { name: `Deleted at Ecomail: ${second}` }).click();
-  await expect(byHand).toBeHidden();
+  await end(page);
+  await expect(page.getByText(`Unsubscribe ${stays} from the list`)).toBeVisible();
+  await expect(page.getByText(/^List VIP, connected /)).toBeVisible();
+  await doneByHand(page, stays);
 });
+
+async function end(page: Page, meanwhile = async () => {}) {
+  await page.getByRole("button", { name: "End the connection" }).click();
+  const dialog = page.getByRole("alertdialog").or(page.getByRole("dialog"));
+  await dialog.getByRole("button", { name: "End the connection" }).click();
+  await expect(page.getByText("The connection is ending")).toBeVisible();
+  await meanwhile();
+  await expect(page.getByText("Not connected")).toBeVisible({ timeout: 150_000 });
+}
+
+async function doneByHand(page: Page, email: string) {
+  await page.getByRole("button", { name: `Done at Ecomail: ${email}` }).click();
+  await expect(page.getByText(/^Do at Ecomail by hand/)).toBeHidden();
+}
+
+async function unsubscribe(page: Page, email: string) {
+  await openPage(page, "Customers", "Subscribers");
+  await page.getByLabel("Search by email").fill(email);
+  await expect(page.getByRole("row")).toHaveCount(2);
+  await rowAction(page, email, "Unsubscribe");
+  await page.getByRole("dialog").getByRole("button", { name: "Unsubscribe" }).click();
+  await expect(page.getByText("Unsubscribed").first()).toBeVisible();
+}
 
 async function saveKey(page: Page, key: string) {
   await page.getByLabel("Ecomail API key").fill(key);

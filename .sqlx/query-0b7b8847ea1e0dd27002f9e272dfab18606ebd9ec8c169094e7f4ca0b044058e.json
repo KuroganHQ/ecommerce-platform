@@ -1,0 +1,12 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE ecomail_connections SET read_status = NULL, read_page = 1, read_at = NULL,\n             wait_until = NULL, problem = NULL, problem_at = NULL\n         WHERE ended_at IS NULL",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": []
+  },
+  "hash": "0b7b8847ea1e0dd27002f9e272dfab18606ebd9ec8c169094e7f4ca0b044058e"
+}

@@ -6,7 +6,7 @@ use std::time::Duration;
 use axum::Json;
 use axum::extract::Path;
 use axum::http::{HeaderMap, StatusCode};
-use axum::routing::get;
+use axum::routing::{get, post};
 use commerce::marketing::ecomail::Ecomail;
 use platform::crypto::SecretBox;
 use platform::db::tenant_tx;
@@ -40,12 +40,19 @@ async fn setup(owner: PgPool) -> Ctx {
         false => (StatusCode::UNAUTHORIZED, Json(Value::Null)),
     };
     let contact = async |Path(email): Path<String>| {
-        let left = "2026-12-28T10:00:00.000000Z";
-        Json(json!({"subscriber": {"email": email, "status": 2, "unsubscribed_at": left}}))
+        Json(json!({"subscriber": {"list_id": 7, "email": email, "status": 2}}))
     };
+    let search = async |Json(asked): Json<Value>| {
+        let left = "2026-12-28T10:00:00.000000Z";
+        let email = &asked["query"];
+        Json(json!([{"list_id": 7, "email": email, "status": 2, "unsubscribed_at": left}]))
+    };
+    let nobody = async || Json(json!({"current_page": 1, "data": [], "per_page": 20, "total": 0}));
     let router = axum::Router::new()
         .route("/lists", get(lists))
-        .route("/lists/7/subscriber/{email}", get(contact));
+        .route("/lists/7/subscribers", get(nobody))
+        .route("/lists/7/subscriber/{email}", get(contact))
+        .route("/search", post(search));
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let url = format!("http://{}", listener.local_addr().unwrap());
     tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
@@ -117,14 +124,30 @@ async fn staff_see_the_state_and_only_admins_change_it(db: PgPool) {
     assert_eq!(checked["result"], "passed");
     let (status, _) = c.call("employee", Call::delete(settings)).await;
     assert_eq!(status, StatusCode::FORBIDDEN);
+    let another = json!({"key": "another-key-0000"});
+    let (status, body) = c.call("admin", Call::patch(settings, another)).await;
+    assert_eq!(
+        (status, body["code"].as_str()),
+        (StatusCode::CONFLICT, Some("ecomail_connected"))
+    );
     let (status, _) = c.call("admin", Call::delete(settings)).await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    let (_, seen) = c.call("employee", Call::get(settings)).await;
+    assert_eq!(
+        (&seen["connected"], &seen["enabled"]),
+        (&json!(true), &json!(false))
+    );
+    assert!(seen["ends_by"].is_string(), "{seen}");
+    let (status, _) = c
+        .call("admin", Call::delete("/admin/v1/ecomail?now=true"))
+        .await;
     assert_eq!(status, StatusCode::NO_CONTENT);
     let (_, seen) = c.call("admin", Call::get(settings)).await;
     assert_eq!(seen["connected"], false);
 }
 
 #[sqlx::test(migrations = "../../migrations")]
-async fn an_admin_confirms_a_deletion_by_hand(db: PgPool) {
+async fn an_admin_confirms_what_was_done_by_hand(db: PgPool) {
     let c = setup(db).await;
     let settings = "/admin/v1/ecomail";
     let all = json!({"key": KEY, "list_id": 7, "enabled": true});
@@ -139,14 +162,20 @@ async fn an_admin_confirms_a_deletion_by_hand(db: PgPool) {
         (&seen["erasures_waiting"], &seen["by_hand_total"]),
         (&json!(1), &json!(0))
     );
-    c.call("admin", Call::delete(settings)).await;
+    c.call("admin", Call::delete("/admin/v1/ecomail?now=true"))
+        .await;
     let (_, seen) = c.call("employee", Call::get(settings)).await;
     assert_eq!(seen["by_hand_total"], 1);
     let left = &seen["by_hand"][0];
-    assert_eq!(
-        (&left["email"], &left["key_hint"]),
-        (&json!("jana@example.com"), &json!("7f3a"))
-    );
+    for (field, value) in [
+        ("email", "jana@example.com"),
+        ("what", "delete"),
+        ("list", "Newsletter"),
+        ("key_hint", "7f3a"),
+    ] {
+        assert_eq!(left[field], value, "{left}");
+    }
+    assert!(left["connected_from"].is_string() && left["connected_to"].is_string());
     let done = format!("{settings}/by-hand/{}", left["id"].as_str().unwrap());
     let (status, _) = c.call("employee", Call::delete(&done)).await;
     assert_eq!(status, StatusCode::FORBIDDEN);
@@ -205,12 +234,6 @@ async fn a_message_ends_the_subscription_and_its_secret_stays_out_of_the_log(db:
         assert_eq!((status, answer), (StatusCode::OK, Value::Null));
         let ecomail = c.s.ecomail.as_ref().unwrap();
         let sync = commerce::marketing::ecomail::exchange::sync;
-        let mut tx = tenant_tx(&c.db, c.shop.tenant).await.unwrap();
-        sqlx::query("UPDATE ecomail_accounts SET read_at = now()")
-            .execute(&mut *tx)
-            .await
-            .unwrap();
-        tx.commit().await.unwrap();
         sync(&c.db, ecomail, c.shop.tenant).await.unwrap();
     }
     .with_subscriber(subscriber)

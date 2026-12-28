@@ -2750,6 +2750,9 @@ export const sk: Dictionary = {
     carrier_unavailable: "Dopravca nie je dostupný. Skúste to neskôr.",
     carrier_not_checked: "Najprv overte spojenie s dopravcom.",
     ecomail_not_connected: "Najprv zadajte API kľúč Ecomailu.",
+    ecomail_connected: "Obchod už je prepojený. Najprv toto prepojenie ukončite.",
+    ecomail_ending: "Prepojenie sa ukončuje. Počkajte, kým skončí, alebo ho ukončite hneď.",
+    ecomail_list_chosen: "Prepojenie má svoj zoznam natrvalo. Ukončite ho a založte nové.",
     ecomail_list_not_chosen: "Najprv vyberte zoznam kontaktov.",
     ecomail_changed: "Prepojenie medzitým niekto zmenil. Nič sa neuložilo, skúste to znova.",
     invalid_ecomail_key: "Kľúč má 8 až 200 znakov bez medzier.",
@@ -3990,8 +3993,8 @@ export const sk: Dictionary = {
       },
       ecomail: {
         updated: "Zmenené prepojenie s Ecomailom",
-        removed: "Odpojený Ecomail",
-        deleted_by_hand: "Potvrdené ručné zmazanie v Ecomaile",
+        removed: "Ukončené prepojenie s Ecomailom",
+        done_by_hand: "Potvrdené ručné odobratie v Ecomaile",
       },
       webhook: {
         created: "Vytvorený webhook",
@@ -4571,6 +4574,7 @@ export const sk: Dictionary = {
     on: "Zapnuté",
     off: "Vypnuté",
     failing: "Nefunguje",
+    ending: "Ukončuje sa",
     key: "API kľúč",
     keyEnds: "končí na {{hint}}",
     list: "Zoznam",
@@ -4580,12 +4584,11 @@ export const sk: Dictionary = {
       "V Ecomaile: Správa účtu, Pre vývojárov. Uloží sa šifrovane a už sa nikdy nezobrazí.",
     saveKey: "Uložiť a overiť",
     check_passed: "Ecomail kľúč prijíma.",
-    check_refused:
-      "Ecomail kľúč neprijíma. Skopírujte ho z Ecomailu znova a uložte cez Zmeniť kľúč.",
+    check_refused: "Ecomail kľúč neprijíma. Ukončite prepojenie a založte nové s platným kľúčom.",
     check_unreachable: "Ecomail neodpovedá. Kľúč môže byť v poriadku, overte ho znova o pár minút.",
     chooseList: "Zoznam kontaktov",
     chooseListHint:
-      "S iným zoznamom sa výmena začne od začiatku. Kontakty v starom zozname zostanú.",
+      "Zoznam sa pri tomto prepojení už nebude dať zmeniť. Pre iný ho ukončite a založte nové.",
     saveList: "Uložiť zoznam",
     listSaved: "Zoznam uložený",
     switchOnHint:
@@ -4593,22 +4596,30 @@ export const sk: Dictionary = {
     switchOn: "Zapnúť",
     switchOff: "Vypnúť",
     checkConnection: "Overiť prepojenie",
-    changeKey: "Zmeniť kľúč",
-    disconnect: "Odpojiť",
-    offTitle: "Vypnúť výmenu s Ecomailom?",
-    offDesc:
+    switchOffTitle: "Vypnúť výmenu s Ecomailom?",
+    switchOffDesc:
       "Nikomu sa odber nezmení, tu ani v Ecomaile. Kým výmenu znova nezapnete, kto sa odhlási na jednom mieste, zostane na druhom prihlásený.",
-    disconnectTitle: "Odpojiť Ecomail?",
-    disconnectDesc:
-      "Kľúč sa tu zmaže. Nikomu sa odber nezmení, ale kto sa odhlási na jednom mieste, zostane na druhom prihlásený.",
-    erasuresLost:
-      "Vymazaní ľudia ešte čakajú na zmazanie v Ecomaile. Po odpojení ich tam budete musieť zmazať ručne, zoznam zostane na tejto stránke.",
-    byHand: "Zmažte v Ecomaile ručne: {{count}}",
+    end: "Ukončiť prepojenie",
+    endTitle: "Ukončiť prepojenie s Ecomailom?",
+    endDesc:
+      "Odteraz sa nikto nový neposiela. Pri poslednej výmene zistíme, kto sa odhlásil v Ecomaile, odhlásime tam tých, čo sa odhlásili tu, a zmažeme ľudí, ktorých ste vymazali. Potom sa kľúč zmaže a kto sa odhlási na jednom mieste, zostane na druhom prihlásený. Čo sa nepodarí, zostane na tejto stránke, aby ste to urobili ručne.",
+    endingTitle: "Prepojenie sa ukončuje",
+    endingDesc:
+      "Prebieha posledná výmena s Ecomailom, väčšinou trvá pár minút. Ak Ecomail neodpovie, prepojenie skončí približne {{at}} a zvyšok tu bude čakať na vás. Potom môžete založiť nové prepojenie.",
+    endNow: "Ukončiť hneď",
+    endNowTitle: "Ukončiť prepojenie bez poslednej výmeny?",
+    endNowDesc:
+      "Kľúč sa hneď zmaže. Čo by urobila posledná výmena, zostane na tejto stránke, aby ste to urobili v Ecomaile ručne. Kto sa v Ecomaile odhlásil od poslednej výmeny, zostane tu prihlásený.",
+    byHand: "Urobte v Ecomaile ručne: {{count}}",
     byHandDesc:
-      "Týchto ľudí ste tu vymazali, ale obchod ich už v Ecomaile zmazať nemôže: starý kľúč neplatí, Ecomail to odmietol, alebo ste prepojenie zrušili. Zmažte ich v účte, ku ktorému patril uvedený kľúč, a potom to tu potvrďte.",
-    byHandKey: "účet s kľúčom, ktorý končí na {{hint}}",
-    byHandDone: "Zmazané",
-    byHandDoneFor: "Zmazané v Ecomaile: {{email}}",
+      "Obchod to už urobiť nemôže, alebo to Ecomail odmietol. Urobte to v účte, ktorý je pri zázname uvedený, a potom to tu potvrďte.",
+    byHandHelp: "Ako v Ecomaile odhlásiť alebo zmazať kontakt (v češtine)",
+    byHand_delete: "Zmažte {{email}} z účtu",
+    byHand_unsubscribe: "Odhláste {{email}} zo zoznamu",
+    byHandWhere: "Zoznam {{list}}, prepojené {{from}} – {{to}}, kľúč končí na {{hint}}",
+    byHandNow: "teraz",
+    byHandDone: "Hotovo",
+    byHandDoneFor: "Hotovo v Ecomaile: {{email}}",
     exchange: "Výmena",
     never: "Zatiaľ nie",
     workedAt: "Naposledy fungovala",
@@ -4617,9 +4628,10 @@ export const sk: Dictionary = {
     erasuresWaiting: "Vymazaní ľudia, ktorí čakajú na zmazanie v Ecomaile",
     problemAt: "Posledný pokus {{at}}.",
     problem_key_refused: "Ecomail kľúč neprijíma",
-    advice_key_refused: "Skopírujte kľúč z Ecomailu znova a uložte ho cez Zmeniť kľúč.",
+    advice_key_refused:
+      "Ukončite prepojenie a založte nové s platným kľúčom. Čo čaká, zostane na tejto stránke, aby ste to urobili ručne.",
     problem_list_gone: "Zoznam už v Ecomaile nie je",
-    advice_list_gone: "Overte prepojenie a vyberte iný zoznam.",
+    advice_list_gone: "Ukončite prepojenie a založte nové s iným zoznamom.",
     problem_unreachable: "Ecomail neodpovedá",
     advice_unreachable: "Skúšame to každú minútu znova. Nič sa nestratí.",
     problem_asked_to_wait: "Ecomail nás požiadal, aby sme spomalili",

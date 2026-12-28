@@ -920,17 +920,17 @@ pub(super) const DEEDS: &[(&str, Words)] = &[
     (
         "ecomail.removed",
         words(
-            "Odpojen Ecomail",
-            "Odpojený Ecomail",
-            "Disconnected Ecomail",
+            "Ukončeno propojení s Ecomailem",
+            "Ukončené prepojenie s Ecomailom",
+            "Ended the connection to Ecomail",
         ),
     ),
     (
-        "ecomail.deleted_by_hand",
+        "ecomail.done_by_hand",
         words(
-            "Potvrzeno ruční smazání v Ecomailu",
-            "Potvrdené ručné zmazanie v Ecomaile",
-            "Confirmed a deletion by hand at Ecomail",
+            "Potvrzeno ruční odebrání v Ecomailu",
+            "Potvrdené ručné odobratie v Ecomaile",
+            "Confirmed a removal by hand at Ecomail",
         ),
     ),
     (

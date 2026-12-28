@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM ecomail_removals WHERE id = $1 AND by_hand",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "c838051b0c7666ee32ff167699bd9442c0fe8e23eddc43b89de16dee60e64622"
+}

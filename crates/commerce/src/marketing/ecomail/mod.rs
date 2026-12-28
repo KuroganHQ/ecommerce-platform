@@ -1,18 +1,21 @@
 //! Newsletter contacts in step with one list at Ecomail.
 //!
-//! - **Settings** ([`state`], [`update`], [`check`], [`remove`]): the merchant's API key (sealed,
-//!   never returned), the list and a switch.
+//! - **Connection** ([`update`], [`check`], [`end`]): one API key (sealed, never returned) and one
+//!   list; neither changes. For another key or list the merchant ends it and starts a new one,
+//!   which takes nothing over.
 //! - **Exchange** ([`exchange::sync`], every minute): an address whose state in the shop is not the
 //!   one settled with Ecomail is read there, then written to one side. The settled state is unknown
 //!   from before the read until the answer to the write, so a run can stop anywhere and be repeated.
+//!   No lock is held during a call: what changed meanwhile is settled by the next run.
 //!   Only confirmed, consented subscribers are sent. "Subscribed" at Ecomail changes nothing here.
 //! - **Leaving**: the later of the confirmation in the shop and the unsubscription at Ecomail
 //!   decides; without a date, leaving does. A hard bounce or complaint there blocks our newsletters.
 //! - **Hints** ([`hint`]): Ecomail's status message is unsigned, so it only marks an address to be
 //!   read. What was missed is found by the hourly read of everybody who left ([`exchange`]).
-//! - **Another key or list** ([`update`]): starts over, after a last read of who left the old list.
-//! - **Erasure** ([`forget`]): a deletion keeps the key of its account and runs only there. One that
-//!   can no longer run waits for the merchant ([`deleted_by_hand`]).
+//! - **Ending**: one last exchange that sends nobody new, then the key and the contacts are gone.
+//! - **Erasure** ([`forget`]): the live connection deletes the contact in its account.
+//! - **By hand** ([`EcomailState::by_hand`]): what the shop cannot do, because Ecomail refused it or
+//!   the connection has ended, waits for the merchant ([`done_by_hand`]).
 
 mod client;
 pub mod exchange;
@@ -56,36 +59,15 @@ impl Credentials {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, sqlx::Type, ToSchema)]
 #[serde(rename_all = "snake_case")]
+#[sqlx(type_name = "text", rename_all = "snake_case")]
 pub enum EcomailProblem {
     KeyRefused,
     ListGone,
     Unreachable,
     /// Too many calls: Ecomail said how long to wait (`wait_until`).
     AskedToWait,
-}
-
-impl EcomailProblem {
-    fn as_str(self) -> &'static str {
-        match self {
-            Self::KeyRefused => "key_refused",
-            Self::ListGone => "list_gone",
-            Self::Unreachable => "unreachable",
-            Self::AskedToWait => "asked_to_wait",
-        }
-    }
-
-    fn parse(s: &str) -> Option<Self> {
-        [
-            Self::KeyRefused,
-            Self::ListGone,
-            Self::Unreachable,
-            Self::AskedToWait,
-        ]
-        .into_iter()
-        .find(|p| p.as_str() == s)
-    }
 }
 
 /// An address Ecomail does not take. It is tried again once a day.
@@ -95,12 +77,28 @@ pub struct EcomailRefusal {
     pub at: DateTime<Utc>,
 }
 
-/// An erased person the shop can no longer delete at Ecomail: somebody has to do it there.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, sqlx::Type, ToSchema)]
+#[serde(rename_all = "snake_case")]
+#[sqlx(type_name = "text", rename_all = "snake_case")]
+pub enum EcomailRemoval {
+    /// An erased person: from the whole account.
+    Delete,
+    /// Somebody who left the shop: from the list.
+    Unsubscribe,
+}
+
+/// A person the shop cannot remove at Ecomail: somebody has to do it there.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
 pub struct EcomailByHand {
     pub id: Uuid,
     pub email: String,
-    /// The last characters of the key of the account that has the contact.
+    pub what: EcomailRemoval,
+    /// The list of the connection the person belongs to.
+    pub list: Option<String>,
+    pub connected_from: DateTime<Utc>,
+    /// Absent while the shop is still connected.
+    pub connected_to: Option<DateTime<Utc>>,
+    /// The last characters of the key of that connection.
     pub key_hint: String,
 }
 
@@ -111,6 +109,9 @@ pub struct EcomailState {
     pub key_hint: Option<String>,
     pub list: Option<EcomailList>,
     pub enabled: bool,
+    /// The merchant ended the connection and its last exchange runs. It is given up at this time
+    /// when Ecomail does not answer.
+    pub ends_by: Option<DateTime<Utc>>,
     /// The address for the list's webhook at Ecomail. It holds a secret: only for administrators.
     pub callback_url: Option<String>,
     /// When Ecomail last answered an exchange.
@@ -125,7 +126,7 @@ pub struct EcomailState {
     pub waiting: i64,
     /// Erased people Ecomail has not deleted yet.
     pub erasures_waiting: i64,
-    /// Up to 20 erased people to delete at Ecomail by hand, the oldest first.
+    /// Up to 20 people to remove at Ecomail by hand, the oldest first.
     pub by_hand: Vec<EcomailByHand>,
     pub by_hand_total: i64,
     /// Up to 20 addresses Ecomail refused, the newest first.
@@ -133,7 +134,7 @@ pub struct EcomailState {
     pub refused_total: i64,
 }
 
-/// Absent fields keep their value.
+/// Absent fields keep their value. A key starts a connection; its list is chosen once.
 #[derive(Debug, Default, Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct EcomailUpdate {
@@ -158,20 +159,38 @@ pub struct EcomailCheck {
     pub lists: Vec<EcomailList>,
 }
 
-fn not_connected() -> Error {
-    Error::Conflict {
-        code: "ecomail_not_connected",
-        detail: "enter the Ecomail API key first".into(),
-    }
+fn conflict(code: &'static str, detail: &str) -> Error {
+    let detail = detail.into();
+    Error::Conflict { code, detail }
 }
 
-async fn stored_key(tx: &mut TenantTx, ecomail: &Ecomail) -> Result<Option<String>, Error> {
-    let sealed = sqlx::query_scalar!("SELECT credentials FROM ecomail_accounts")
-        .fetch_optional(&mut **tx)
-        .await?;
-    let tenant = tx.tenant_id();
-    let opened = sealed.map(|s| Credentials::open(ecomail, tenant, &s));
-    Ok(opened.transpose()?.map(|c| c.key))
+fn not_connected() -> Error {
+    conflict("ecomail_not_connected", "enter the Ecomail API key first")
+}
+
+fn already_connected() -> Error {
+    conflict(
+        "ecomail_connected",
+        "end this connection before you start another one",
+    )
+}
+
+async fn stored_key(tx: &mut TenantTx, ecomail: &Ecomail) -> Result<Option<(Uuid, String)>, Error> {
+    let live = sqlx::query!(
+        r#"SELECT id, credentials AS "credentials!", end_by FROM ecomail_connections
+           WHERE ended_at IS NULL"#
+    )
+    .fetch_optional(&mut **tx)
+    .await?;
+    let Some(live) = live else {
+        return Ok(None);
+    };
+    if live.end_by.is_some() {
+        let detail = "the connection is ending; wait for it or end it now";
+        return Err(conflict("ecomail_ending", detail));
+    }
+    let opened = Credentials::open(ecomail, tx.tenant_id(), &live.credentials)?;
+    Ok(Some((live.id, opened.key)))
 }
 
 pub async fn state(
@@ -179,77 +198,75 @@ pub async fn state(
     ecomail: Option<&Ecomail>,
     for_admin: bool,
 ) -> Result<EcomailState, Error> {
-    let erasures = sqlx::query!(
-        r#"SELECT count(credentials) AS "waiting!",
-                  count(*) FILTER (WHERE credentials IS NULL) AS "by_hand!"
-           FROM ecomail_erasures"#
+    let removals = sqlx::query!(
+        r#"SELECT count(*) FILTER (WHERE by_hand) AS "by_hand!",
+                  count(*) FILTER (WHERE NOT by_hand) AS "waiting!"
+           FROM ecomail_removals"#
     )
     .fetch_one(&mut **tx)
     .await?;
     let by_hand = sqlx::query_as!(
         EcomailByHand,
-        "SELECT id, email, key_hint FROM ecomail_erasures
-         WHERE credentials IS NULL ORDER BY id LIMIT $1",
+        r#"SELECT r.id, r.email, r.what AS "what: _", c.list_name AS list, c.key_hint,
+                  coalesce(c.started_at, c.created_at) AS "connected_from!",
+                  c.ended_at AS connected_to
+           FROM ecomail_removals r JOIN ecomail_connections c ON c.id = r.connection_id
+           WHERE r.by_hand ORDER BY r.id LIMIT $1"#,
         SHOWN
     )
     .fetch_all(&mut **tx)
     .await?;
-    let Some(a) = sqlx::query!(
-        "SELECT credentials, key_hint, list_id, list_name, enabled, wait_until, worked_at, problem,
-                problem_at
-         FROM ecomail_accounts"
+    let Some(c) = sqlx::query!(
+        r#"SELECT credentials AS "credentials!", key_hint, list_id, list_name, enabled, end_by,
+                  wait_until, worked_at, problem AS "problem: EcomailProblem", problem_at,
+                  (SELECT count(*) FROM ecomail_contacts WHERE settled = 'in') AS "sent!",
+                  (SELECT count(refused) FROM ecomail_contacts) AS "refused!"
+           FROM ecomail_connections WHERE ended_at IS NULL"#
     )
     .fetch_optional(&mut **tx)
     .await?
     else {
         return Ok(EcomailState {
             by_hand,
-            by_hand_total: erasures.by_hand,
+            by_hand_total: removals.by_hand,
             ..EcomailState::default()
         });
     };
     let tenant = tx.tenant_id();
     let callback_url = ecomail.filter(|_| for_admin).and_then(|e| {
-        let opened = Credentials::open(e, tenant, &a.credentials);
+        let opened = Credentials::open(e, tenant, &c.credentials);
         let opened = opened.inspect_err(|e| tracing::warn!(error = %e, "Ecomail not opened"));
         e.callback_url(tenant, &opened.ok()?.callback)
     });
-    let counts = sqlx::query!(
-        r#"SELECT count(*) FILTER (WHERE settled = 'in') AS "sent!",
-                  count(*) FILTER (WHERE refused IS NOT NULL) AS "refused!"
-           FROM ecomail_contacts"#
-    )
-    .fetch_one(&mut **tx)
-    .await?;
     let refused = sqlx::query_as!(
         EcomailRefusal,
-        r#"SELECT email, refused_at AS "at!" FROM ecomail_contacts
-           WHERE refused IS NOT NULL AND refused_at IS NOT NULL
-           ORDER BY refused_at DESC, email LIMIT $1"#,
+        r#"SELECT s.email, k.refused_at AS "at!"
+           FROM ecomail_contacts k JOIN subscribers s ON s.id = k.subscriber_id
+           WHERE k.refused IS NOT NULL AND k.refused_at IS NOT NULL
+           ORDER BY k.refused_at DESC, s.email LIMIT $1"#,
         SHOWN
     )
     .fetch_all(&mut **tx)
     .await?;
+    let list = c.list_id.zip(c.list_name);
     Ok(EcomailState {
         connected: true,
-        key_hint: Some(a.key_hint),
-        list: a
-            .list_id
-            .zip(a.list_name)
-            .map(|(id, name)| EcomailList { id, name }),
-        enabled: a.enabled,
+        key_hint: Some(c.key_hint),
+        list: list.map(|(id, name)| EcomailList { id, name }),
+        enabled: c.enabled,
+        ends_by: c.end_by,
         callback_url,
-        worked_at: a.worked_at,
-        problem: a.problem.as_deref().and_then(EcomailProblem::parse),
-        problem_at: a.problem_at,
-        wait_until: a.wait_until.filter(|at| *at > Utc::now()),
-        sent: counts.sent,
+        worked_at: c.worked_at,
+        problem: c.problem,
+        problem_at: c.problem_at,
+        wait_until: c.wait_until.filter(|at| *at > Utc::now()),
+        sent: c.sent,
         waiting: exchange::waiting(tx).await?,
-        erasures_waiting: erasures.waiting,
+        erasures_waiting: removals.waiting,
         by_hand,
-        by_hand_total: erasures.by_hand,
+        by_hand_total: removals.by_hand,
         refused,
-        refused_total: counts.refused,
+        refused_total: c.refused,
     })
 }
 
@@ -263,6 +280,32 @@ fn checked_key(raw: &str) -> Result<&str, Error> {
     Err(Error::Validation { code, detail }.in_field("key"))
 }
 
+async fn asked_list(
+    ecomail: &Ecomail,
+    key: &str,
+    id: Option<i64>,
+) -> Result<Option<EcomailList>, Error> {
+    let lists = ecomail.lists(key).await.map_err(|no| match no {
+        No::KeyRefused => Error::Validation {
+            code: "ecomail_key_refused",
+            detail: "Ecomail does not accept this API key".into(),
+        }
+        .in_field("key"),
+        _ => Error::Unavailable("Ecomail does not answer".into()),
+    })?;
+    let Some(id) = id else {
+        return Ok(None);
+    };
+    let found = lists.into_iter().find(|l| l.id == id);
+    found.map(Some).ok_or_else(|| {
+        Error::Validation {
+            code: "unknown_ecomail_list",
+            detail: "the Ecomail account has no such list".into(),
+        }
+        .in_field("list_id")
+    })
+}
+
 pub async fn update(
     db: &PgPool,
     ecomail: &Ecomail,
@@ -271,125 +314,76 @@ pub async fn update(
     input: &EcomailUpdate,
 ) -> Result<(), Error> {
     let mut tx = tenant_tx(db, tenant).await?;
-    let used = stored_key(&mut tx, ecomail).await?;
+    let live = stored_key(&mut tx, ecomail).await?;
     tx.commit().await?;
-    let key = match &input.key {
-        Some(raw) => checked_key(raw)?.to_owned(),
-        None => used.clone().ok_or_else(not_connected)?,
+    let (asked_of, key) = match (&input.key, live) {
+        (Some(_), Some(_)) => return Err(already_connected()),
+        (Some(raw), None) => (None, checked_key(raw)?.to_owned()),
+        (None, live) => live
+            .map(|(id, key)| (Some(id), key))
+            .ok_or_else(not_connected)?,
     };
-    let new_key = used.as_ref() != Some(&key);
-    let lists = if new_key || input.key.is_some() || input.list_id.is_some() {
-        let lists = ecomail.lists(&key).await.map_err(|no| match no {
-            No::KeyRefused => Error::Validation {
-                code: "ecomail_key_refused",
-                detail: "Ecomail does not accept this API key".into(),
-            }
-            .in_field("key"),
-            _ => Error::Unavailable("Ecomail does not answer".into()),
-        })?;
-        Some(lists)
-    } else {
-        None
-    };
-    let chosen = match input.list_id {
-        Some(id) => {
-            let found = lists.iter().flatten().find(|l| l.id == id);
-            Some(found.cloned().ok_or_else(|| {
-                Error::Validation {
-                    code: "unknown_ecomail_list",
-                    detail: "the Ecomail account has no such list".into(),
-                }
-                .in_field("list_id")
-            })?)
-        }
-        None => None,
+    let list = match (&input.key, input.list_id) {
+        (None, None) => None,
+        (_, id) => asked_list(ecomail, &key, id).await?,
     };
 
     let mut tx = tenant_tx(db, tenant).await?;
-    let before = sqlx::query!(
-        "SELECT credentials, list_id, list_name, enabled FROM ecomail_accounts FOR UPDATE"
-    )
-    .fetch_optional(&mut *tx)
-    .await?;
-    let opened = before
-        .as_ref()
-        .map(|b| Credentials::open(ecomail, tenant, &b.credentials))
-        .transpose()?;
-    if opened.as_ref().map(|c| &c.key) != used.as_ref() {
-        return Err(Error::Conflict {
-            code: "ecomail_changed",
-            detail: "the connection was changed meanwhile; nothing was saved".into(),
-        });
-    }
-    let old = before
-        .as_ref()
-        .and_then(|b| b.list_id.zip(b.list_name.clone()))
-        .map(|(id, name)| EcomailList { id, name });
-    let kept = old
-        .clone()
-        .filter(|l| !new_key || lists.iter().flatten().any(|other| other == l));
-    let list = chosen.or(kept);
-    let was_on = before.as_ref().is_some_and(|b| b.enabled);
-    let enabled = match input.enabled {
-        Some(true) if list.is_none() => {
-            return Err(Error::Conflict {
-                code: "ecomail_list_not_chosen",
-                detail: "choose a list first".into(),
-            });
-        }
-        Some(on) => on,
-        None => was_on && list.is_some(),
-    };
-    let credentials = Credentials {
-        callback: opened.map_or_else(|| capability::mint().token, |c| c.callback),
-        key,
-    };
-    let hint = credentials.key[credentials.key.len() - 4..].to_owned();
-    let restart = new_key || old.as_ref().map(|l| l.id) != list.as_ref().map(|l| l.id);
-    if restart {
-        sqlx::query!(
-            "INSERT INTO ecomail_old_lists (tenant_id, credentials, list_id)
-             SELECT tenant_id, credentials, list_id FROM ecomail_accounts
-             WHERE list_id IS NOT NULL AND EXISTS (SELECT 1 FROM ecomail_contacts)"
+    if input.key.is_some() {
+        let hint = key[key.len() - 4..].to_owned();
+        let callback = capability::mint().token;
+        let hash = capability::hash(&callback);
+        let created = sqlx::query!(
+            "INSERT INTO ecomail_connections (tenant_id, credentials, key_hint, callback_hash)
+             VALUES ($1, $2, $3, $4)
+             ON CONFLICT (tenant_id) WHERE ended_at IS NULL DO NOTHING",
+            tenant,
+            Credentials { key, callback }.seal(ecomail, tenant)?,
+            hint,
+            hash
         )
         .execute(&mut *tx)
         .await?;
-        sqlx::query!("DELETE FROM ecomail_contacts")
-            .execute(&mut *tx)
-            .await?;
+        if created.rows_affected() == 0 {
+            return Err(already_connected());
+        }
+    }
+    let before = sqlx::query!(
+        "SELECT id, list_id, list_name, enabled FROM ecomail_connections
+         WHERE ended_at IS NULL AND end_by IS NULL FOR UPDATE"
+    )
+    .fetch_optional(&mut *tx)
+    .await?
+    .filter(|before| asked_of.is_none_or(|id| id == before.id))
+    .ok_or_else(|| {
+        let detail = "the connection was changed meanwhile; nothing was saved";
+        conflict("ecomail_changed", detail)
+    })?;
+    if let (Some(old), Some(new)) = (before.list_id, &list)
+        && old != new.id
+    {
+        let detail = "end this connection to use another list";
+        return Err(conflict("ecomail_list_chosen", detail));
+    }
+    let list_name = before.list_name.or(list.as_ref().map(|l| l.name.clone()));
+    let enabled = input.enabled.unwrap_or(before.enabled);
+    if enabled && list_name.is_none() {
+        return Err(conflict("ecomail_list_not_chosen", "choose a list first"));
     }
     sqlx::query!(
-        "INSERT INTO ecomail_accounts (tenant_id, credentials, key_hint, callback_hash, list_id,
-             list_name, enabled)
-         VALUES ($1, $2, $3, $4, $5, left($6, 200), $7)
-         ON CONFLICT (tenant_id) DO UPDATE SET credentials = EXCLUDED.credentials,
-             key_hint = EXCLUDED.key_hint, list_id = EXCLUDED.list_id,
-             list_name = EXCLUDED.list_name, enabled = EXCLUDED.enabled, updated_at = now()",
-        tenant,
-        credentials.seal(ecomail, tenant)?,
-        hint,
-        capability::hash(&credentials.callback),
-        list.as_ref().map(|l| l.id),
-        list.as_ref().map(|l| l.name.as_str()),
+        "UPDATE ecomail_connections SET list_id = coalesce(list_id, $2),
+             list_name = left($3, 200), enabled = $4,
+             started_at = CASE WHEN $4 THEN coalesce(started_at, now()) ELSE started_at END
+         WHERE id = $1",
+        before.id,
+        list.map(|l| l.id),
+        list_name,
         enabled
     )
     .execute(&mut *tx)
     .await?;
-    if restart {
-        sqlx::query!(
-            "UPDATE ecomail_accounts SET epoch = platform.uuid_v7(), busy_until = NULL,
-                 worked_at = NULL"
-        )
-        .execute(&mut *tx)
-        .await?;
-    }
-    if restart || (enabled && !was_on) {
-        sqlx::query!(
-            "UPDATE ecomail_accounts SET read_status = NULL, read_page = 1, read_at = NULL,
-                 wait_until = NULL, problem = NULL, problem_at = NULL"
-        )
-        .execute(&mut *tx)
-        .await?;
+    if enabled && !before.enabled {
+        exchange::from_the_start(&mut tx).await?;
     }
     audit::record(
         &mut tx,
@@ -397,11 +391,7 @@ pub async fn update(
         "ecomail.updated",
         "ecomail",
         None,
-        &json!({
-            "new_key": new_key,
-            "list": list.as_ref().map(|l| l.name.as_str()),
-            "enabled": enabled,
-        }),
+        &json!({ "new_key": input.key.is_some(), "list": list_name, "enabled": enabled }),
     )
     .await?;
     tx.commit().await?;
@@ -412,7 +402,7 @@ pub async fn check(db: &PgPool, ecomail: &Ecomail, tenant: Uuid) -> Result<Ecoma
     let mut tx = tenant_tx(db, tenant).await?;
     let key = stored_key(&mut tx, ecomail).await?;
     tx.commit().await?;
-    let key = key.ok_or_else(not_connected)?;
+    let (id, key) = key.ok_or_else(not_connected)?;
     let (result, lists) = match ecomail.lists(&key).await {
         Ok(lists) => (EcomailCheckResult::Passed, lists),
         Err(No::KeyRefused) => (EcomailCheckResult::Refused, Vec::new()),
@@ -421,8 +411,9 @@ pub async fn check(db: &PgPool, ecomail: &Ecomail, tenant: Uuid) -> Result<Ecoma
     if result == EcomailCheckResult::Passed {
         let mut tx = tenant_tx(db, tenant).await?;
         sqlx::query!(
-            "UPDATE ecomail_accounts SET wait_until = NULL
-             WHERE problem IS DISTINCT FROM 'asked_to_wait'"
+            "UPDATE ecomail_connections SET wait_until = NULL
+             WHERE id = $1 AND problem IS DISTINCT FROM 'asked_to_wait'",
+            id
         )
         .execute(&mut *tx)
         .await?;
@@ -431,17 +422,41 @@ pub async fn check(db: &PgPool, ecomail: &Ecomail, tenant: Uuid) -> Result<Ecoma
     Ok(EcomailCheck { result, lists })
 }
 
-pub async fn remove(tx: &mut TenantTx, actor: &str) -> Result<(), Error> {
-    let removed = sqlx::query!("DELETE FROM ecomail_accounts")
-        .execute(&mut **tx)
-        .await?;
-    if removed.rows_affected() == 0 {
+/// Nobody new is sent from here on. One last exchange follows, unless it has to end `now`.
+pub async fn end(tx: &mut TenantTx, actor: &str, now: bool) -> Result<(), Error> {
+    let live = sqlx::query!(
+        "SELECT id, started_at, end_by FROM ecomail_connections WHERE ended_at IS NULL FOR UPDATE"
+    )
+    .fetch_optional(&mut **tx)
+    .await?;
+    let Some(live) = live.filter(|live| now || live.end_by.is_none()) else {
         return Ok(());
-    }
-    sqlx::query!("UPDATE ecomail_erasures SET credentials = NULL")
+    };
+    let used = sqlx::query_scalar!(
+        r#"SELECT EXISTS (SELECT 1 FROM ecomail_removals WHERE connection_id = $1) AS "used!""#,
+        live.id
+    )
+    .fetch_one(&mut **tx)
+    .await?;
+    if live.started_at.is_none() && !used {
+        sqlx::query!("DELETE FROM ecomail_connections WHERE id = $1", live.id)
+            .execute(&mut **tx)
+            .await?;
+    } else if now {
+        exchange::finish(tx, live.id).await?;
+    } else {
+        sqlx::query!(
+            "UPDATE ecomail_connections SET enabled = false, end_by = now() + make_interval(secs => $2)
+             WHERE id = $1",
+            live.id,
+            exchange::PATIENCE_SECONDS
+        )
         .execute(&mut **tx)
         .await?;
-    audit::record(tx, actor, "ecomail.removed", "ecomail", None, &json!({})).await?;
+        exchange::from_the_start(tx).await?;
+    }
+    let detail = json!({ "now": now });
+    audit::record(tx, actor, "ecomail.removed", "ecomail", None, &detail).await?;
     Ok(())
 }
 
@@ -455,11 +470,12 @@ pub async fn hint(db: &PgPool, tenant: Uuid, secret: &str, message: &[u8]) -> Re
     };
     let mut tx = tenant_tx(db, tenant).await?;
     sqlx::query!(
-        "INSERT INTO ecomail_contacts (tenant_id, email, look_at)
-         SELECT s.tenant_id, s.email, now() FROM subscribers s
-         WHERE s.email = $1 AND s.status = 'subscribed'
-           AND EXISTS (SELECT 1 FROM ecomail_accounts a WHERE a.callback_hash = $2 AND a.enabled)
-         ON CONFLICT (tenant_id, email) DO UPDATE SET look_at = now()",
+        "INSERT INTO ecomail_contacts (tenant_id, subscriber_id, look_at)
+         SELECT s.tenant_id, s.id, now()
+         FROM ecomail_connections c JOIN subscribers s ON s.tenant_id = c.tenant_id
+         WHERE c.callback_hash = $2 AND c.enabled AND s.email = $1 AND s.status = 'subscribed'
+         FOR SHARE OF c FOR KEY SHARE OF s
+         ON CONFLICT (tenant_id, subscriber_id) DO UPDATE SET look_at = now()",
         email,
         capability::hash(secret)
     )
@@ -469,41 +485,44 @@ pub async fn hint(db: &PgPool, tenant: Uuid, secret: &str, message: &[u8]) -> Re
     Ok(())
 }
 
-pub(crate) async fn forget(tx: &mut TenantTx, emails: &[String]) -> Result<(), Error> {
-    sqlx::query!("DELETE FROM ecomail_contacts WHERE email = ANY($1)", emails)
-        .execute(&mut **tx)
+/// Before the subscribers of an erased person are deleted. The live connection deletes the contact;
+/// for each earlier one that still ran after the person subscribed, the merchant has to.
+pub(crate) async fn forget(
+    tx: &mut TenantTx,
+    email: &str,
+    customer: Option<Uuid>,
+) -> Result<(), Error> {
+    sqlx::query!("SELECT id FROM ecomail_connections WHERE ended_at IS NULL FOR SHARE")
+        .fetch_optional(&mut **tx)
         .await?;
     sqlx::query!(
-        "INSERT INTO ecomail_erasures (tenant_id, email, credentials, key_hint)
-         SELECT a.tenant_id, e.email, a.credentials, a.key_hint
-         FROM ecomail_accounts a, (SELECT DISTINCT unnest($1::text[]) AS email) e
-         ON CONFLICT (tenant_id, email, credentials) DO NOTHING",
-        emails
+        "INSERT INTO ecomail_removals (tenant_id, connection_id, email, by_hand)
+         SELECT DISTINCT c.tenant_id, c.id, p.email, c.ended_at IS NOT NULL
+         FROM ecomail_connections c,
+              (SELECT $1 AS email, NULL::timestamptz AS since
+               UNION ALL
+               SELECT email, CASE WHEN confirmed_at IS NOT NULL THEN created_at END
+               FROM subscribers WHERE email = $1 OR customer_id = $2) p
+         WHERE c.ended_at IS NULL OR (c.started_at IS NOT NULL AND c.ended_at > p.since)
+         ON CONFLICT (tenant_id, connection_id, email)
+             DO UPDATE SET what = 'delete', by_hand = EXCLUDED.by_hand",
+        email,
+        customer
     )
     .execute(&mut **tx)
     .await?;
     Ok(())
 }
 
-/// The merchant says that a person of [`EcomailState::by_hand`] is deleted at Ecomail.
-pub async fn deleted_by_hand(tx: &mut TenantTx, actor: &str, id: Uuid) -> Result<(), Error> {
-    let done = sqlx::query!(
-        "DELETE FROM ecomail_erasures WHERE id = $1 AND credentials IS NULL",
-        id
-    )
-    .execute(&mut **tx)
-    .await?;
+/// The merchant says that an entry of [`EcomailState::by_hand`] is done at Ecomail.
+pub async fn done_by_hand(tx: &mut TenantTx, actor: &str, id: Uuid) -> Result<(), Error> {
+    let done = sqlx::query!("DELETE FROM ecomail_removals WHERE id = $1 AND by_hand", id)
+        .execute(&mut **tx)
+        .await?;
     if done.rows_affected() == 0 {
         return Err(Error::NotFound);
     }
-    audit::record(
-        tx,
-        actor,
-        "ecomail.deleted_by_hand",
-        "ecomail",
-        None,
-        &json!({}),
-    )
-    .await?;
+    let action = "ecomail.done_by_hand";
+    audit::record(tx, actor, action, "ecomail", None, &json!({})).await?;
     Ok(())
 }

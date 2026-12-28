@@ -173,7 +173,9 @@ pub async fn access(tx: &mut TenantTx, actor: &str, raw_email: &str) -> Result<V
     .fetch_optional(&mut **tx)
     .await?;
     let ecomail = sqlx::query_scalar!(
-        r#"SELECT to_jsonb(k) AS "v!" FROM ecomail_contacts k WHERE k.email = $1"#,
+        r#"SELECT to_jsonb(k) AS "v!"
+           FROM ecomail_contacts k JOIN subscribers s ON s.id = k.subscriber_id
+           WHERE s.email = $1"#,
         s.email
     )
     .fetch_optional(&mut **tx)
@@ -629,16 +631,17 @@ pub async fn erase(
     )
     .execute(&mut **tx)
     .await?;
-    let mut subscribed = sqlx::query_scalar!(
-        "DELETE FROM subscribers WHERE email = $1 OR customer_id = $2 RETURNING email",
-        s.email,
-        s.customer_id
-    )
-    .fetch_all(&mut **tx)
-    .await?;
-    report.subscribers_deleted = count(subscribed.len() as u64);
-    subscribed.push(s.email.clone());
-    crate::marketing::ecomail::forget(tx, &subscribed).await?;
+    crate::marketing::ecomail::forget(tx, &s.email, s.customer_id).await?;
+    report.subscribers_deleted = count(
+        sqlx::query!(
+            "DELETE FROM subscribers WHERE email = $1 OR customer_id = $2",
+            s.email,
+            s.customer_id
+        )
+        .execute(&mut **tx)
+        .await?
+        .rows_affected(),
+    );
     report.emails_anonymized = count(
         sqlx::query!(
             "UPDATE email_messages SET to_email = $2, subject = $3, html = NULL,

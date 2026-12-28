@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE ecomail_connections SET ended_at = now(), enabled = false, credentials = NULL,\n             callback_hash = NULL\n         WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "a838afb0c4cc228cf87fc257ee9e22d0ea5897102d35744f33e6727eab12d8b3"
+}

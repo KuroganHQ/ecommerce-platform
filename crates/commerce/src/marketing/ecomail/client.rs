@@ -84,6 +84,11 @@ fn retry_after(value: Option<&HeaderValue>) -> Duration {
         .clamp(Duration::from_secs(1), LONGEST_WAIT)
 }
 
+fn gone(status: StatusCode) -> Result<(), No> {
+    let gone = status.is_success() || status == StatusCode::NOT_FOUND;
+    gone.then_some(()).ok_or(No::ContactRefused)
+}
+
 fn parsed<T: for<'a> Deserialize<'a>>(value: Value) -> Result<T, No> {
     serde_json::from_value(value).map_err(|_| No::Unreachable)
 }
@@ -174,35 +179,22 @@ impl Ecomail {
             _ if status.is_success() => parsed(answer["subscriber"].take())?,
             _ => return Err(No::ContactRefused),
         };
-        if contact.status == UNSUBSCRIBED && contact.unsubscribed_at.is_none() {
-            contact.unsubscribed_at = self.left_at(key, list, email).await?;
+        if contact.status == UNSUBSCRIBED {
+            // The contact's own page has no date of leaving; the search has.
+            let body = json!({ "query": email });
+            let search = self.call(key, Method::POST, &["search"], &[], Some(&body));
+            let (status, found) = search.await?;
+            if !status.is_success() {
+                return Err(No::ContactRefused);
+            }
+            let same = |c: &Contact| {
+                let email = c.email.as_ref().map(|e| e.eq_ignore_ascii_case(email));
+                email == Some(true) && c.list_id == Some(list) && c.status == UNSUBSCRIBED
+            };
+            let found = parsed::<Vec<Contact>>(found)?.into_iter().find(same);
+            contact.unsubscribed_at = found.and_then(|c| c.unsubscribed_at);
         }
         Ok(Some(contact))
-    }
-
-    /// The contact's own page has no date of leaving; the search has.
-    async fn left_at(
-        &self,
-        key: &str,
-        list: i64,
-        email: &str,
-    ) -> Result<Option<DateTime<Utc>>, No> {
-        let body = json!({ "query": email });
-        let (status, found) = self
-            .call(key, Method::POST, &["search"], &[], Some(&body))
-            .await?;
-        if !status.is_success() {
-            return Err(No::ContactRefused);
-        }
-        let found: Vec<Contact> = parsed(found)?;
-        let here = found.iter().find(|c| {
-            let same = c
-                .email
-                .as_ref()
-                .is_some_and(|e| e.eq_ignore_ascii_case(email));
-            same && c.list_id == Some(list) && c.status == UNSUBSCRIBED
-        });
-        Ok(here.and_then(|c| c.unsubscribed_at))
     }
 
     pub(super) async fn subscribe(
@@ -241,20 +233,14 @@ impl Ecomail {
         let (status, _) = self
             .call(key, Method::DELETE, &path, &[], Some(&body))
             .await?;
-        if status.is_success() || status == StatusCode::NOT_FOUND {
-            return Ok(());
-        }
-        Err(No::ContactRefused)
+        gone(status)
     }
 
     /// Ecomail can only delete a contact from the whole account, with all its lists.
     pub(super) async fn delete(&self, key: &str, email: &str) -> Result<(), No> {
         let path = ["subscribers", email, "delete"];
         let (status, _) = self.call(key, Method::DELETE, &path, &[], None).await?;
-        if status.is_success() || status == StatusCode::NOT_FOUND {
-            return Ok(());
-        }
-        Err(No::ContactRefused)
+        gone(status)
     }
 
     pub(super) async fn page(

@@ -14,19 +14,22 @@ import { A } from "@solidjs/router";
 import { createMutation, createQuery, useQueryClient } from "@tanstack/solid-query";
 import { createSignal, For, Show } from "solid-js";
 import { PageHeader, QueryState } from "../components/Page.tsx";
-import { errorMessage, formatDateTime, locale, t } from "../i18n/index.ts";
+import { errorMessage, formatDate, formatDateTime, locale, t } from "../i18n/index.ts";
 import { formatNumber } from "../lib/analytics.ts";
 import { ApiError, api, type Schemas, tenantHeader, tenantId, unwrap } from "../lib/api.ts";
 import { tenantKey, useMembership } from "../lib/me.ts";
 
 type State = Schemas["EcomailState"];
 type Check = Schemas["EcomailCheck"];
-type Work = "key" | "check" | "list" | "switch" | "disconnect";
+type Work = "key" | "check" | "list" | "switch" | "end" | "endNow";
+
+const INSTRUCTIONS = "https://support.ecomail.cz/cs/articles/2409134-odhlaseni-a-smazani-kontaktu";
 
 const refusedField = (error: unknown) => (error instanceof ApiError ? error.field : undefined);
 
 function badge(state: State): { tone: Tone; label: string } {
   if (!state.connected) return { tone: "neutral", label: t("ecomail.notConnected") };
+  if (state.ends_by) return { tone: "info", label: t("ecomail.ending") };
   if (!state.enabled) return { tone: "neutral", label: t("ecomail.off") };
   if (state.problem && state.problem !== "asked_to_wait")
     return { tone: "error", label: t("ecomail.failing") };
@@ -60,7 +63,7 @@ export default function Ecomail() {
                 <Show when={state().list}>
                   <Exchange state={state()} />
                 </Show>
-                <Show when={state().list && state().callback_url}>
+                <Show when={state().list && !state().ends_by && state().callback_url}>
                   {(address) => <Webhook address={address()} />}
                 </Show>
               </div>
@@ -77,10 +80,9 @@ function Connection(props: { state: State; editable: boolean }) {
   const queryKey = tenantKey("ecomail");
   const params = { header: tenantHeader() };
   const [key, setKey] = createSignal("");
-  const [changing, setChanging] = createSignal(false);
   const [checked, setChecked] = createSignal<Check>();
   const [list, setList] = createSignal("");
-  const [asking, setAsking] = createSignal<"switchOff" | "disconnect">();
+  const [asking, setAsking] = createSignal<"switchOff" | "end" | "endNow">();
 
   const save = async (body: Schemas["EcomailUpdate"]) => {
     const saved = await unwrap(api.PATCH("/admin/v1/ecomail", { params, body }));
@@ -88,15 +90,19 @@ function Connection(props: { state: State; editable: boolean }) {
     qc.setQueryData(queryKey, saved);
   };
   const check = async () => {
-    const found = await unwrap(api.POST("/admin/v1/ecomail/check", { params }));
-    setChecked(found);
-    setList(String(props.state.list?.id ?? ""));
+    setChecked(await unwrap(api.POST("/admin/v1/ecomail/check", { params })));
+  };
+  const end = async (now: boolean) => {
+    const query = { now };
+    await unwrap(api.DELETE("/admin/v1/ecomail", { params: { ...params, query } }));
+    setChecked(undefined);
+    setList("");
+    await qc.invalidateQueries({ queryKey });
   };
   const steps: Record<Work, () => Promise<void>> = {
     key: async () => {
       await save({ key: key() });
       setKey("");
-      setChanging(false);
       await check();
     },
     check,
@@ -105,18 +111,14 @@ function Connection(props: { state: State; editable: boolean }) {
       showToast({ title: t("ecomail.listSaved"), closeLabel: t("common.close") });
     },
     switch: () => save({ enabled: !props.state.enabled }),
-    disconnect: async () => {
-      await unwrap(api.DELETE("/admin/v1/ecomail", { params }));
-      setChecked(undefined);
-      await qc.invalidateQueries({ queryKey });
-    },
+    end: () => end(false),
+    endNow: () => end(true),
   };
   const work = createMutation(() => ({
     mutationFn: (step: Work) => steps[step](),
     onSettled: () => void qc.invalidateQueries({ queryKey }),
   }));
   const busy = (step: Work) => work.isPending && work.variables === step;
-  const keyForm = () => props.editable && (!props.state.connected || changing());
   const lists = () => checked()?.lists ?? [];
 
   return (
@@ -134,7 +136,7 @@ function Connection(props: { state: State; editable: boolean }) {
             <dd class="wrap-anywhere">{props.state.list?.name ?? t("ecomail.noList")}</dd>
           </dl>
         </Show>
-        <Show when={keyForm()}>
+        <Show when={props.editable && !props.state.connected}>
           <form
             class="flex w-full max-w-md flex-col items-start gap-4"
             onSubmit={(e) => {
@@ -154,22 +156,9 @@ function Connection(props: { state: State; editable: boolean }) {
               onChange={setKey}
               error={refusedField(work.error) === "key" ? errorMessage(work.error) : undefined}
             />
-            <div class="flex flex-wrap gap-2">
-              <Button type="submit" variant="confirm" loading={busy("key")}>
-                {t("ecomail.saveKey")}
-              </Button>
-              <Show when={changing()}>
-                <Button
-                  onClick={() => {
-                    setChanging(false);
-                    setKey("");
-                    work.reset();
-                  }}
-                >
-                  {t("common.cancel")}
-                </Button>
-              </Show>
-            </div>
+            <Button type="submit" variant="confirm" loading={busy("key")}>
+              {t("ecomail.saveKey")}
+            </Button>
           </form>
         </Show>
         <Show when={work.error && refusedField(work.error) !== "key"}>
@@ -185,7 +174,7 @@ function Connection(props: { state: State; editable: boolean }) {
             </Alert>
           )}
         </Show>
-        <Show when={props.editable && lists().length}>
+        <Show when={props.editable && !props.state.list && lists().length}>
           <form
             class="flex w-full max-w-md flex-col items-start gap-4"
             onSubmit={(e) => {
@@ -206,17 +195,24 @@ function Connection(props: { state: State; editable: boolean }) {
               ]}
               onChange={setList}
             />
-            <Button
-              type="submit"
-              variant={props.state.list ? "default" : "confirm"}
-              loading={busy("list")}
-              disabled={!list() || list() === String(props.state.list?.id)}
-            >
+            <Button type="submit" variant="confirm" loading={busy("list")} disabled={!list()}>
               {t("ecomail.saveList")}
             </Button>
           </form>
         </Show>
-        <Show when={props.editable && props.state.connected && !changing()}>
+        <Show when={props.state.ends_by}>
+          {(at) => (
+            <Alert tone="info" title={t("ecomail.endingTitle")}>
+              <p>{t("ecomail.endingDesc", { at: formatDateTime(at()) })}</p>
+              <Show when={props.editable}>
+                <Button class="mt-3" loading={busy("endNow")} onClick={() => setAsking("endNow")}>
+                  {t("ecomail.endNow")}
+                </Button>
+              </Show>
+            </Alert>
+          )}
+        </Show>
+        <Show when={props.editable && props.state.connected && !props.state.ends_by}>
           <Show when={props.state.list && !props.state.enabled}>
             <p class="text-sm">{t("ecomail.switchOnHint")}</p>
           </Show>
@@ -240,16 +236,13 @@ function Connection(props: { state: State; editable: boolean }) {
             >
               {t("ecomail.checkConnection")}
             </Button>
-            <Button category="tertiary" icon="pencil" onClick={() => setChanging(true)}>
-              {t("ecomail.changeKey")}
-            </Button>
             <Button
               category="tertiary"
               icon="disconnect"
-              loading={busy("disconnect")}
-              onClick={() => setAsking("disconnect")}
+              loading={busy("end")}
+              onClick={() => setAsking("end")}
             >
-              {t("ecomail.disconnect")}
+              {t("ecomail.end")}
             </Button>
           </div>
         </Show>
@@ -257,23 +250,26 @@ function Connection(props: { state: State; editable: boolean }) {
       <ConfirmDialog
         open={asking() !== undefined}
         onOpenChange={(on) => !on && setAsking(undefined)}
-        title={t(asking() === "disconnect" ? "ecomail.disconnectTitle" : "ecomail.offTitle")}
-        description={
-          asking() === "disconnect" && props.state.erasures_waiting
-            ? `${t("ecomail.disconnectDesc")} ${t("ecomail.erasuresLost")}`
-            : t(asking() === "disconnect" ? "ecomail.disconnectDesc" : "ecomail.offDesc")
-        }
-        confirmLabel={t(asking() === "disconnect" ? "ecomail.disconnect" : "ecomail.switchOff")}
+        title={t(`ecomail.${asking() ?? "end"}Title`)}
+        description={t(`ecomail.${asking() ?? "end"}Desc`)}
+        confirmLabel={t(`ecomail.${asking() ?? "end"}`)}
         cancelLabel={t("common.cancel")}
         danger
         onConfirm={() => {
-          const step = asking() === "disconnect" ? "disconnect" : "switch";
+          const step = asking();
           setAsking(undefined);
-          work.mutate(step);
+          if (step) work.mutate(step === "switchOff" ? "switch" : step);
         }}
       />
     </Card>
   );
+}
+
+function whereByHand(person: State["by_hand"][number]): string {
+  const from = formatDate(person.connected_from);
+  const to = person.connected_to ? formatDate(person.connected_to) : t("ecomail.byHandNow");
+  const list = person.list ?? t("ecomail.noList");
+  return t("ecomail.byHandWhere", { list, from, to, hint: person.key_hint });
 }
 
 function ByHand(props: { state: State; editable: boolean }) {
@@ -288,18 +284,24 @@ function ByHand(props: { state: State; editable: boolean }) {
   }));
   return (
     <Alert
-      tone="warning"
+      tone="turn"
       title={t("ecomail.byHand", { count: formatNumber(props.state.by_hand_total, locale()) })}
     >
-      <p>{t("ecomail.byHandDesc")}</p>
+      <p>
+        {t("ecomail.byHandDesc")}{" "}
+        <a class={linkClass} href={INSTRUCTIONS} target="_blank" rel="noreferrer">
+          {t("ecomail.byHandHelp")}
+        </a>
+      </p>
       <Show when={done.error}>{(error) => <p class="mt-2">{errorMessage(error())}</p>}</Show>
       <ul class="mt-2 divide-y divide-border">
         <For each={props.state.by_hand}>
           {(person) => (
             <li class="flex flex-wrap items-center justify-between gap-2 py-2">
-              <span class="min-w-0 wrap-anywhere">
-                {person.email} ({t("ecomail.byHandKey", { hint: person.key_hint })})
-              </span>
+              <div class="min-w-0 flex-1 basis-64 wrap-anywhere">
+                <p class="font-medium">{t(`ecomail.byHand_${person.what}`, { email: person.email })}</p>
+                <p>{whereByHand(person)}</p>
+              </div>
               <Show when={props.editable}>
                 <Button
                   size="small"
@@ -323,7 +325,7 @@ function Exchange(props: { state: State }) {
   return (
     <Card labelledBy="ecomail-exchange" title={t("ecomail.exchange")}>
       <div class="flex flex-col gap-4 text-sm">
-        <Show when={props.state.enabled && props.state.problem} keyed>
+        <Show when={(props.state.enabled || props.state.ends_by) && props.state.problem} keyed>
           {(problem) => (
             <Alert
               tone={problem === "asked_to_wait" ? "warning" : "error"}

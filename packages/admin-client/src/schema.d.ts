@@ -1467,15 +1467,17 @@ export interface paths {
         put?: never;
         post?: never;
         /**
-         * Forgets the key and what was settled. Nobody's subscription changes, here or at Ecomail.
-         *     Deletions that still wait are left to the merchant (`by_hand`).
+         * Ends the connection. Nobody new is sent from here on. One last exchange reads who left at
+         *     Ecomail, takes off who left the shop and does the waiting deletions; then the key is deleted.
+         *     What Ecomail refuses, or does not answer for 15 minutes, is left to the merchant (`by_hand`).
          */
-        delete: operations["disconnect_ecomail"];
+        delete: operations["end_ecomail"];
         options?: never;
         head?: never;
         /**
-         * Stores the API key, the list or the switch (absent fields are kept). Ecomail is asked about a
-         *     key and a list before they are stored; another key or list starts the exchange anew.
+         * Starts a connection with an API key, chooses its list, or switches it (absent fields are kept).
+         *     Ecomail is asked about a key and a list before they are stored. Neither changes afterwards: for
+         *     another one, end the connection and start a new one.
          */
         patch: operations["update_ecomail"];
         trace?: never;
@@ -1490,8 +1492,8 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        /** Takes an erased person off `by_hand`: somebody deleted the contact at Ecomail. */
-        delete: operations["ecomail_deleted_by_hand"];
+        /** Takes an entry off `by_hand`: somebody removed the person at Ecomail. */
+        delete: operations["ecomail_done_by_hand"];
         options?: never;
         head?: never;
         patch?: never;
@@ -7669,7 +7671,7 @@ export interface components {
         AuditArea: "orders" | "products" | "customers" | "marketing" | "discounts" | "store" | "analytics" | "settings" | "team" | "data" | "assistant";
         AuditEntry: {
             /** @enum {string} */
-            action: "order.address_changed" | "order.cancelled" | "order.change_dropped" | "order.change_expired" | "order.change_waiting" | "order.cod_collected" | "order.cod_delivered" | "order.cod_remitted" | "order.created" | "order.exception_resolved" | "order.exported" | "order.items_changed" | "refund.created" | "withdrawal.goods_received" | "withdrawal.exported" | "cod_report.imported" | "bank_statement.imported" | "bank_transaction.assigned" | "bank_transaction.resolved" | "bank_transaction.exported" | "payment_exception.exported" | "archived_order.exported" | "invoice.exported" | "product.created" | "product.updated" | "product.deleted" | "product.exported" | "category.created" | "category.updated" | "category.moved" | "category.deleted" | "collection.created" | "collection.updated" | "collection.deleted" | "parameter.created" | "parameter.updated" | "parameter.deleted" | "inventory.adjusted" | "inventory.settings_updated" | "inventory.exported" | "asset.created" | "asset.completed" | "asset.imported" | "asset.retried" | "asset.deleted" | "customer.exported" | "segment.create" | "segment.update" | "segment.delete" | "subscriber.unsubscribe" | "subscriber.export" | "privacy.accessed" | "privacy.erased" | "campaign.create" | "campaign.update" | "campaign.delete" | "campaign.schedule" | "campaign.cancel" | "campaign.test_send" | "flows.configured" | "flows.run_cancelled" | "review.moderated" | "review.exported" | "review.replied" | "review.reply_removed" | "coupon.created" | "coupon.exported" | "coupon.updated" | "coupon.deleted" | "sale.created" | "sale.exported" | "sale.updated" | "sale.deleted" | "price_list.created" | "price_list.updated" | "variant_prices.upserted" | "variant_price.deleted" | "theme.published" | "theme.rolled_back" | "theme.revision_created" | "look.published" | "look.restored" | "theme.ai_run_started" | "theme.ai_run_accepted" | "theme.ai_run_cancelled" | "theme.ai_run_discarded" | "page.created" | "page.updated" | "page.deleted" | "menu.saved" | "menu.deleted" | "home.published" | "home.restored" | "redirect.created" | "redirect.updated" | "redirect.deleted" | "search.synonyms_updated" | "search.rebuild_requested" | "recommendations.settings_updated" | "experiment.created" | "experiment.started" | "experiment.stopped" | "experiment.promoted" | "insight.dismissed" | "insight.reopened" | "tenant.created" | "market.created" | "market.updated" | "domain.added" | "domain.verified" | "domain.made_main" | "domain.removed" | "checkout_origin.history_recorded" | "checkout_origin.mode_switched" | "storefront_token.rotated" | "legal_entity.updated" | "tax_profile.updated" | "payment_method.configured" | "bank_account.configured" | "stripe_account.created" | "stripe_account.updated" | "shipping_method.created" | "shipping_method.updated" | "shipping_method.deleted" | "shipping_method.counter_recording_confirmed" | "dispatch_calendar.updated" | "carrier_account.updated" | "carrier_account.removed" | "carrier_account.switched_on" | "carrier_account.switched_off" | "brand.name_updated" | "email_branding.update" | "email_text.update" | "email_suppression.add" | "email_suppression.remove" | "ad_platform.updated" | "ecomail.updated" | "ecomail.removed" | "ecomail.deleted_by_hand" | "webhook.created" | "webhook.updated" | "webhook.deleted" | "webhook.secret_rotated" | "webhook.redelivered" | "staff.invited" | "staff.role_changed" | "staff.removed" | "staff.emails_changed" | "staff.low_stock_limit_changed" | "import.created" | "import.analyze" | "import.apply" | "import.brand_applied" | "data_import.created" | "data_import.analyze" | "data_import.apply" | "data_export.created" | "activity.exported" | "email.exported" | "data_export.downloaded" | "ai.proposal.accepted" | "ai.bulk_plan.confirmed" | "ai.bulk_plan.applied" | "ai.settings_updated" | "ai.glossary.updated" | "ai.quota.set";
+            action: "order.address_changed" | "order.cancelled" | "order.change_dropped" | "order.change_expired" | "order.change_waiting" | "order.cod_collected" | "order.cod_delivered" | "order.cod_remitted" | "order.created" | "order.exception_resolved" | "order.exported" | "order.items_changed" | "refund.created" | "withdrawal.goods_received" | "withdrawal.exported" | "cod_report.imported" | "bank_statement.imported" | "bank_transaction.assigned" | "bank_transaction.resolved" | "bank_transaction.exported" | "payment_exception.exported" | "archived_order.exported" | "invoice.exported" | "product.created" | "product.updated" | "product.deleted" | "product.exported" | "category.created" | "category.updated" | "category.moved" | "category.deleted" | "collection.created" | "collection.updated" | "collection.deleted" | "parameter.created" | "parameter.updated" | "parameter.deleted" | "inventory.adjusted" | "inventory.settings_updated" | "inventory.exported" | "asset.created" | "asset.completed" | "asset.imported" | "asset.retried" | "asset.deleted" | "customer.exported" | "segment.create" | "segment.update" | "segment.delete" | "subscriber.unsubscribe" | "subscriber.export" | "privacy.accessed" | "privacy.erased" | "campaign.create" | "campaign.update" | "campaign.delete" | "campaign.schedule" | "campaign.cancel" | "campaign.test_send" | "flows.configured" | "flows.run_cancelled" | "review.moderated" | "review.exported" | "review.replied" | "review.reply_removed" | "coupon.created" | "coupon.exported" | "coupon.updated" | "coupon.deleted" | "sale.created" | "sale.exported" | "sale.updated" | "sale.deleted" | "price_list.created" | "price_list.updated" | "variant_prices.upserted" | "variant_price.deleted" | "theme.published" | "theme.rolled_back" | "theme.revision_created" | "look.published" | "look.restored" | "theme.ai_run_started" | "theme.ai_run_accepted" | "theme.ai_run_cancelled" | "theme.ai_run_discarded" | "page.created" | "page.updated" | "page.deleted" | "menu.saved" | "menu.deleted" | "home.published" | "home.restored" | "redirect.created" | "redirect.updated" | "redirect.deleted" | "search.synonyms_updated" | "search.rebuild_requested" | "recommendations.settings_updated" | "experiment.created" | "experiment.started" | "experiment.stopped" | "experiment.promoted" | "insight.dismissed" | "insight.reopened" | "tenant.created" | "market.created" | "market.updated" | "domain.added" | "domain.verified" | "domain.made_main" | "domain.removed" | "checkout_origin.history_recorded" | "checkout_origin.mode_switched" | "storefront_token.rotated" | "legal_entity.updated" | "tax_profile.updated" | "payment_method.configured" | "bank_account.configured" | "stripe_account.created" | "stripe_account.updated" | "shipping_method.created" | "shipping_method.updated" | "shipping_method.deleted" | "shipping_method.counter_recording_confirmed" | "dispatch_calendar.updated" | "carrier_account.updated" | "carrier_account.removed" | "carrier_account.switched_on" | "carrier_account.switched_off" | "brand.name_updated" | "email_branding.update" | "email_text.update" | "email_suppression.add" | "email_suppression.remove" | "ad_platform.updated" | "ecomail.updated" | "ecomail.removed" | "ecomail.done_by_hand" | "webhook.created" | "webhook.updated" | "webhook.deleted" | "webhook.secret_rotated" | "webhook.redelivered" | "staff.invited" | "staff.role_changed" | "staff.removed" | "staff.emails_changed" | "staff.low_stock_limit_changed" | "import.created" | "import.analyze" | "import.apply" | "import.brand_applied" | "data_import.created" | "data_import.analyze" | "data_import.apply" | "data_export.created" | "activity.exported" | "email.exported" | "data_export.downloaded" | "ai.proposal.accepted" | "ai.bulk_plan.confirmed" | "ai.bulk_plan.applied" | "ai.settings_updated" | "ai.glossary.updated" | "ai.quota.set";
             /** @description Better Auth user id, or `platform` for superadmin operations. */
             actor: string;
             /** @description Absent for the platform, automatic changes and people who left the team. */
@@ -9366,13 +9368,23 @@ export interface components {
             /** @description What the document lacks for the file; empty when it can be downloaded. */
             missing: components["schemas"]["Missing"][];
         };
-        /** @description An erased person the shop can no longer delete at Ecomail: somebody has to do it there. */
+        /** @description A person the shop cannot remove at Ecomail: somebody has to do it there. */
         EcomailByHand: {
+            /** Format: date-time */
+            connected_from: string;
+            /**
+             * Format: date-time
+             * @description Absent while the shop is still connected.
+             */
+            connected_to?: string | null;
             email: string;
             /** Format: uuid */
             id: string;
-            /** @description The last characters of the key of the account that has the contact. */
+            /** @description The last characters of the key of that connection. */
             key_hint: string;
+            /** @description The list of the connection the person belongs to. */
+            list?: string | null;
+            what: components["schemas"]["EcomailRemoval"];
         };
         EcomailCheck: {
             /** @description The lists of the account, to choose from. */
@@ -9394,8 +9406,10 @@ export interface components {
             at: string;
             email: string;
         };
+        /** @enum {string} */
+        EcomailRemoval: "delete" | "unsubscribe";
         EcomailState: {
-            /** @description Up to 20 erased people to delete at Ecomail by hand, the oldest first. */
+            /** @description Up to 20 people to remove at Ecomail by hand, the oldest first. */
             by_hand: components["schemas"]["EcomailByHand"][];
             /** Format: int64 */
             by_hand_total: number;
@@ -9403,6 +9417,12 @@ export interface components {
             callback_url?: string | null;
             connected: boolean;
             enabled: boolean;
+            /**
+             * Format: date-time
+             * @description The merchant ended the connection and its last exchange runs. It is given up at this time
+             *     when Ecomail does not answer.
+             */
+            ends_by?: string | null;
             /**
              * Format: int64
              * @description Erased people Ecomail has not deleted yet.
@@ -9436,7 +9456,7 @@ export interface components {
              */
             worked_at?: string | null;
         };
-        /** @description Absent fields keep their value. */
+        /** @description Absent fields keep their value. A key starts a connection; its list is chosen once. */
         EcomailUpdate: {
             enabled?: boolean | null;
             /** @description Stored encrypted, never returned. */
@@ -19115,9 +19135,12 @@ export interface operations {
             };
         };
     };
-    disconnect_ecomail: {
+    end_ecomail: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Without the last exchange: what it would have done is left to the merchant (`by_hand`). */
+                now?: boolean;
+            };
             header: {
                 /** @description The tenant to act in; the caller must be a member. */
                 "X-Tenant-Id": string;
@@ -19191,7 +19214,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description ecomail_not_connected, ecomail_list_not_chosen, ecomail_changed */
+            /** @description ecomail_not_connected, ecomail_connected, ecomail_ending, ecomail_list_chosen, ecomail_list_not_chosen, ecomail_changed */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -19219,7 +19242,7 @@ export interface operations {
             };
         };
     };
-    ecomail_deleted_by_hand: {
+    ecomail_done_by_hand: {
         parameters: {
             query?: never;
             header: {
@@ -19301,7 +19324,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description ecomail_not_connected */
+            /** @description ecomail_not_connected, ecomail_ending */
             409: {
                 headers: {
                     [name: string]: unknown;

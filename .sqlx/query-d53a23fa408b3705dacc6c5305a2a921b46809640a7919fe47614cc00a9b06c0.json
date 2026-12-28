@@ -1,0 +1,81 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE ecomail_connections SET busy_until = now() + interval '2 minutes'\n           WHERE ended_at IS NULL AND (enabled OR end_by IS NOT NULL)\n             AND (busy_until IS NULL OR busy_until < now())\n             AND (wait_until IS NULL OR wait_until <= now() OR end_by <= now())\n           RETURNING id, credentials AS \"credentials!\", list_id, started_at, end_by,\n                     coalesce(end_by <= now() AND problem IS NOT NULL, false) AS \"given_up!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "ecomail_connections",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "credentials!",
+        "type_info": "Bytea",
+        "origin": {
+          "Table": {
+            "table": "ecomail_connections",
+            "name": "credentials"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "list_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "ecomail_connections",
+            "name": "list_id"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "started_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "ecomail_connections",
+            "name": "started_at"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "end_by",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "ecomail_connections",
+            "name": "end_by"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "given_up!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      false,
+      true,
+      true,
+      true,
+      true,
+      null
+    ]
+  },
+  "hash": "d53a23fa408b3705dacc6c5305a2a921b46809640a7919fe47614cc00a9b06c0"
+}
