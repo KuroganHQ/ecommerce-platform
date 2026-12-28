@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT count(*) FILTER (WHERE settled = 'in') AS \"sent!\",\n                  count(*) FILTER (WHERE refused IS NOT NULL) AS \"refused!\"\n           FROM ecomail_contacts",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "sent!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "refused!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      null,
+      null
+    ]
+  },
+  "hash": "90d31dfac5b699ebadf60560f3db39ffef54df0abb7d4747c1471fa111a33ac6"
+}

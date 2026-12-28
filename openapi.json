@@ -6672,7 +6672,7 @@
         "tags": [
           "marketing"
         ],
-        "summary": "Forgets the key and what was settled. Nobody's subscription changes, here or at Ecomail.",
+        "summary": "Forgets the key and what was settled. Nobody's subscription changes, here or at Ecomail.\nDeletions that still wait are left to the merchant (`by_hand`).",
         "operationId": "disconnect_ecomail",
         "parameters": [
           {
@@ -6790,6 +6790,71 @@
             }
           },
           "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "staff_jwt": []
+          }
+        ]
+      }
+    },
+    "/admin/v1/ecomail/by-hand/{id}": {
+      "delete": {
+        "tags": [
+          "marketing"
+        ],
+        "summary": "Takes an erased person off `by_hand`: somebody deleted the contact at Ecomail.",
+        "operationId": "ecomail_deleted_by_hand",
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "The tenant to act in; the caller must be a member.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {},
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -34402,6 +34467,7 @@
               "ad_platform.updated",
               "ecomail.updated",
               "ecomail.removed",
+              "ecomail.deleted_by_hand",
               "webhook.created",
               "webhook.updated",
               "webhook.deleted",
@@ -39664,6 +39730,28 @@
           }
         }
       },
+      "EcomailByHand": {
+        "type": "object",
+        "description": "An erased person the shop can no longer delete at Ecomail: somebody has to do it there.",
+        "required": [
+          "id",
+          "email",
+          "key_hint"
+        ],
+        "properties": {
+          "email": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "key_hint": {
+            "type": "string",
+            "description": "The last characters of the key of the account that has the contact."
+          }
+        }
+      },
       "EcomailCheck": {
         "type": "object",
         "required": [
@@ -39741,10 +39829,23 @@
           "sent",
           "waiting",
           "erasures_waiting",
+          "by_hand",
+          "by_hand_total",
           "refused",
           "refused_total"
         ],
         "properties": {
+          "by_hand": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EcomailByHand"
+            },
+            "description": "Up to 20 erased people to delete at Ecomail by hand, the oldest first."
+          },
+          "by_hand_total": {
+            "type": "integer",
+            "format": "int64"
+          },
           "callback_url": {
             "type": [
               "string",
@@ -54894,7 +54995,7 @@
           },
           "reason": {
             "type": "string",
-            "description": "`bounce`, `complaint` or `manual`."
+            "description": "`bounce`, `complaint`, `ecomail_bounce` or `manual`."
           }
         }
       },

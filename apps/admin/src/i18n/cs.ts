@@ -3929,6 +3929,7 @@ export const cs: Dictionary = {
       ecomail: {
         updated: "Změněno propojení s Ecomailem",
         removed: "Odpojen Ecomail",
+        deleted_by_hand: "Potvrzeno ruční smazání v Ecomailu",
       },
       webhook: {
         created: "Vytvořen webhook",
@@ -4543,7 +4544,12 @@ export const cs: Dictionary = {
     disconnectTitle: "Odpojit Ecomail?",
     disconnectDesc:
       "Klíč se tady smaže. Nikomu se odběr nezmění, ale kdo se odhlásí na jednom místě, zůstane na druhém přihlášený.",
-    erasuresLost: "Vymazaní lidé ještě čekají na smazání v Ecomailu, smažte je tam ručně.",
+    erasuresLost: "Vymazaní lidé ještě čekají na smazání v Ecomailu. Po odpojení je tam budete muset smazat ručně, seznam zůstane na této stránce.",
+    byHand: "Smažte v Ecomailu ručně: {{count}}",
+    byHandDesc: "Tyto lidi jste tady vymazali, ale obchod už je v Ecomailu smazat nemůže: starý klíč neplatí, Ecomail to odmítl, nebo jste propojení zrušili. Smažte je v účtu, ke kterému patřil uvedený klíč, a pak to tady potvrďte.",
+    byHandKey: "účet s klíčem, který končí na {{hint}}",
+    byHandDone: "Smazáno",
+    byHandDoneFor: "Smazáno v Ecomailu: {{email}}",
     exchange: "Výměna",
     never: "Zatím ne",
     workedAt: "Naposledy fungovala",
@@ -5081,6 +5087,7 @@ export const cs: Dictionary = {
     reason: "Důvod",
     reason_bounce: "Nelze doručit",
     reason_complaint: "Nahlášeno jako spam",
+    reason_ecomail_bounce: "Nelze doručit z Ecomailu, blokuje jen newslettery",
     reason_manual: "Zablokováno ručně",
     note: "Poznámka",
     noSuppressions: "Žádné blokované adresy",

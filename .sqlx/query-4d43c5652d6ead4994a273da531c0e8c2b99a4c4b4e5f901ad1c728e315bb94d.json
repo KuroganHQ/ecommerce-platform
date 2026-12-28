@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO ecomail_erasures (tenant_id, email, credentials, key_hint)\n         SELECT a.tenant_id, e.email, a.credentials, a.key_hint\n         FROM ecomail_accounts a, (SELECT DISTINCT unnest($1::text[]) AS email) e\n         ON CONFLICT (tenant_id, email, credentials) DO NOTHING",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "TextArray"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "4d43c5652d6ead4994a273da531c0e8c2b99a4c4b4e5f901ad1c728e315bb94d"
+}

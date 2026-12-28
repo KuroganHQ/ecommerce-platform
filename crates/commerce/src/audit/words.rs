@@ -918,6 +918,14 @@ pub(super) const DEEDS: &[(&str, Words)] = &[
         ),
     ),
     (
+        "ecomail.deleted_by_hand",
+        words(
+            "Potvrzeno ruční smazání v Ecomailu",
+            "Potvrdené ručné zmazanie v Ecomaile",
+            "Confirmed a deletion by hand at Ecomail",
+        ),
+    ),
+    (
         "webhook.created",
         words("Vytvořen webhook", "Vytvorený webhook", "Created webhook"),
     ),

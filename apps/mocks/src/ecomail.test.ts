@@ -37,6 +37,13 @@ test("Ecomail shows the lists of an account and refuses a wrong key", async () =
   ]);
   expect((await call("GET", "/lists", undefined, "refused-key-0001")).status).toBe(401);
   expect((await call("GET", "/lists/99/subscribers")).status).toBe(404);
+  expect((await call("GET", "/lists", undefined, "old-key-0001")).status).toBe(200);
+  await app.request("/ecomail/test/revoked", {
+    method: "PUT",
+    headers: json,
+    body: JSON.stringify({ key: "old-key-0001" }),
+  });
+  expect((await call("GET", "/lists", undefined, "old-key-0001")).status).toBe(401);
 });
 
 test("a contact who left comes back only when that is asked for", async () => {
@@ -45,6 +52,11 @@ test("a contact who left comes back only when that is asked for", async () => {
   expect((await subscribe("jana@example.test")).body).toMatchObject({ already_subscribed: true });
   const left = await call("DELETE", "/lists/1/unsubscribe", { email: "jana@example.test" });
   expect(left.body).toMatchObject({ status: 2, unsubscribed_at: expect.any(String) });
+  const { body } = await call("GET", "/lists/1/subscriber/jana@example.test");
+  expect((body as { subscriber: object }).subscriber).not.toHaveProperty("unsubscribed_at");
+  expect((await call("POST", "/search", { query: "jana@example.test" })).body).toMatchObject([
+    { list_id: 1, status: 2, unsubscribed_at: expect.any(String) },
+  ]);
   await subscribe("jana@example.test");
   expect(await status("jana@example.test")).toBe(2);
   await subscribe("jana@example.test", { resubscribe: true });
@@ -69,13 +81,12 @@ test("who left is read by pages", async () => {
   const page = async (n: number) =>
     (await call("GET", `/lists/1/subscribers?status=bounced&per_page=2&page=${n}`)).body as {
       data: { email: string; status: number }[];
-      next_page_url: string | null;
     };
   const [first, second] = [await page(1), await page(2)];
+  expect(Object.keys(first).sort()).toEqual(["current_page", "data", "per_page", "total"]);
+  expect(first).toMatchObject({ current_page: 1, per_page: 2, total: 3 });
   expect(first.data).toHaveLength(2);
-  expect(first.next_page_url).toContain("page=2");
   expect(second.data).toMatchObject([{ email: "p3@example.test", status: 4 }]);
-  expect(second.next_page_url).toBeNull();
 });
 
 test("a person who leaves is told to the list's address, an API call is not", async () => {

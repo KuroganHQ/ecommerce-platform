@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO ecomail_contacts (tenant_id, email) VALUES ($1, $2)\n             ON CONFLICT (tenant_id, email) DO UPDATE SET settled = NULL",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "b4585a193b58ad6755c2ba31e864c8c7fc3e3195dfae41a559fe4ba7d9e07148"
+}

@@ -1,4 +1,4 @@
-//! Ecomail API v2 (<https://ecomailczv2.docs.apiary.io>), the calls about one list.
+//! Ecomail API v2 (<https://docs.ecomail.cz>), the calls about one list.
 
 use std::time::Duration;
 
@@ -51,6 +51,8 @@ pub(super) struct Contact {
     /// A contact at Ecomail can have a phone number only.
     pub email: Option<String>,
     pub status: i16,
+    #[serde(default)]
+    list_id: Option<i64>,
     #[serde(default, deserialize_with = "time")]
     pub unsubscribed_at: Option<DateTime<Utc>>,
 }
@@ -58,6 +60,13 @@ pub(super) struct Contact {
 fn time<'de, D: Deserializer<'de>>(value: D) -> Result<Option<DateTime<Utc>>, D::Error> {
     let value = Value::deserialize(value)?;
     Ok(value.as_str().and_then(|at| at.parse().ok()))
+}
+
+#[derive(Deserialize)]
+struct PageAnswer {
+    data: Vec<Contact>,
+    per_page: i64,
+    total: i64,
 }
 
 pub(super) struct Page {
@@ -160,11 +169,40 @@ impl Ecomail {
     ) -> Result<Option<Contact>, No> {
         let path = ["lists", &list.to_string(), "subscriber", email];
         let (status, mut answer) = self.call(key, Method::GET, &path, &[], None).await?;
-        match status {
-            StatusCode::NOT_FOUND => Ok(None),
-            _ if status.is_success() => parsed(answer["subscriber"].take()).map(Some),
-            _ => Err(No::ContactRefused),
+        let mut contact: Contact = match status {
+            StatusCode::NOT_FOUND => return Ok(None),
+            _ if status.is_success() => parsed(answer["subscriber"].take())?,
+            _ => return Err(No::ContactRefused),
+        };
+        if contact.status == UNSUBSCRIBED && contact.unsubscribed_at.is_none() {
+            contact.unsubscribed_at = self.left_at(key, list, email).await?;
         }
+        Ok(Some(contact))
+    }
+
+    /// The contact's own page has no date of leaving; the search has.
+    async fn left_at(
+        &self,
+        key: &str,
+        list: i64,
+        email: &str,
+    ) -> Result<Option<DateTime<Utc>>, No> {
+        let body = json!({ "query": email });
+        let (status, found) = self
+            .call(key, Method::POST, &["search"], &[], Some(&body))
+            .await?;
+        if !status.is_success() {
+            return Err(No::ContactRefused);
+        }
+        let found: Vec<Contact> = parsed(found)?;
+        let here = found.iter().find(|c| {
+            let same = c
+                .email
+                .as_ref()
+                .is_some_and(|e| e.eq_ignore_ascii_case(email));
+            same && c.list_id == Some(list) && c.status == UNSUBSCRIBED
+        });
+        Ok(here.and_then(|c| c.unsubscribed_at))
     }
 
     pub(super) async fn subscribe(
@@ -197,22 +235,16 @@ impl Ecomail {
         }
     }
 
-    pub(super) async fn unsubscribe(
-        &self,
-        key: &str,
-        list: i64,
-        email: &str,
-    ) -> Result<Option<DateTime<Utc>>, No> {
+    pub(super) async fn unsubscribe(&self, key: &str, list: i64, email: &str) -> Result<(), No> {
         let path = ["lists", &list.to_string(), "unsubscribe"];
         let body = json!({ "email": email });
-        let (status, answer) = self
+        let (status, _) = self
             .call(key, Method::DELETE, &path, &[], Some(&body))
             .await?;
-        match status {
-            StatusCode::NOT_FOUND => Ok(None),
-            _ if status.is_success() => Ok(time(&answer["unsubscribed_at"]).unwrap_or(None)),
-            _ => Err(No::ContactRefused),
+        if status.is_success() || status == StatusCode::NOT_FOUND {
+            return Ok(());
         }
+        Err(No::ContactRefused)
     }
 
     /// Ecomail can only delete a contact from the whole account, with all its lists.
@@ -233,17 +265,22 @@ impl Ecomail {
         page: i32,
     ) -> Result<Page, No> {
         let path = ["lists", &list.to_string(), "subscribers"];
-        let page = page.to_string();
-        let query = [("status", status), ("page", &page), ("per_page", PER_PAGE)];
-        let (status, mut answer) = self.call(key, Method::GET, &path, &query, None).await?;
+        let number = page.to_string();
+        let query = [
+            ("status", status),
+            ("page", &number),
+            ("per_page", PER_PAGE),
+        ];
+        let (status, answer) = self.call(key, Method::GET, &path, &query, None).await?;
         match status {
             StatusCode::NOT_FOUND => return Err(No::ListGone),
             _ if !status.is_success() => return Err(No::Unreachable),
             _ => {}
         }
+        let answer: PageAnswer = parsed(answer)?;
         Ok(Page {
-            last: answer["next_page_url"].is_null(),
-            contacts: parsed(answer["data"].take())?,
+            last: answer.data.is_empty() || i64::from(page) * answer.per_page >= answer.total,
+            contacts: answer.data,
         })
     }
 }

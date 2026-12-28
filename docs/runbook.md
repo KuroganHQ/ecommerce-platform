@@ -353,8 +353,12 @@ M1 is verified locally against mocks (spec §17). Before a real shop launches:
       addresses and the API does not start in production, so set `ECOMAIL_API_URL` to
       `https://api2.ecomailapp.cz/`. Built from Ecomail's public documents (API v2) and only tried
       against `apps/mocks`. Verify with a real account before a shop launches: a confirmed subscriber
-      on a list with double opt-in, an unsubscription in both directions, coming back after one, the
-      language in the custom field `LANGUAGE`, a deleted contact, and the answer to a wrong key.
+      on a list with double opt-in, an unsubscription in both directions, coming back after one (the
+      date of leaving comes from `POST /search`), the language in the custom field `LANGUAGE`, a second
+      page of `/lists/{id}/subscribers`, a deleted contact, and the answer to a wrong key.
+      An erased person is deleted only in the account they were in: `ecomail_erasures` keeps that
+      account's key. When the key no longer works, or the merchant disconnects, the page Ecomail lists
+      the person under "Delete at Ecomail by hand" until somebody confirms it.
 - [ ] **Packeta + PPL**: sandbox labels and tracking; the real Packeta widget (`library.js` +
       callback) in the checkout CSP; the chosen pickup point verified against the API. Verify:
       test order end to end, label PDF, tracking status. WP12 specifics: the request shapes of

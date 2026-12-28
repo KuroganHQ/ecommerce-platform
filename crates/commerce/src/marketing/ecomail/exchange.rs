@@ -3,6 +3,7 @@ use std::time::Duration;
 use chrono::{DateTime, Utc};
 use platform::Error;
 use platform::db::{TenantTx, tenant_tx};
+use platform::mail::Stream;
 use sqlx::PgPool;
 use tokio::time::Instant;
 use uuid::Uuid;
@@ -10,6 +11,7 @@ use uuid::Uuid;
 use super::client::{COMPLAINT, Contact, Ecomail, HARD_BOUNCE, No, UNSUBSCRIBED};
 use super::{Credentials, EcomailProblem};
 use crate::marketing::subscribers::{self, Status, consented};
+use crate::notifications::{self, SuppressionReason};
 
 pub const TICK_JOB: &str = "ecomail.tick";
 pub const SYNC_JOB: &str = "ecomail.sync";
@@ -23,15 +25,16 @@ macro_rules! wishes {
     () => {
         concat!(
             "SELECT s.id, s.email, s.status = 'subscribed' AS subscribed, s.confirmed_at, s.locale,
-                    k.settled, k.remote_status, k.left_at, k.look_at, k.tried_at, k.refused,
-                    k.refused_at, coalesce(k.erase, false) AS erase,
+                    k.settled, k.look_at, k.tried_at, k.refused, k.refused_at,
                     CASE WHEN s.status = 'subscribed' AND ",
             consented!(),
             " THEN 'in'
                          WHEN s.status = 'pending' AND s.unsubscribed_at IS NULL AND k.email IS NULL
                          THEN NULL
                          ELSE 'out' END AS wish
-             FROM subscribers s LEFT JOIN ecomail_contacts k ON k.email = s.email"
+             FROM subscribers s LEFT JOIN ecomail_contacts k ON k.email = s.email
+             WHERE NOT EXISTS (SELECT 1 FROM ecomail_erasures e
+                               WHERE e.email = s.email AND e.credentials IS NOT NULL)"
         )
     };
 }
@@ -44,10 +47,10 @@ macro_rules! due {
              FROM (",
             wishes!(),
             ") w
-             WHERE NOT erase AND (look_at IS NOT NULL
+             WHERE look_at IS NOT NULL
                  OR (wish IS NOT NULL AND wish IS DISTINCT FROM settled
                      AND (refused IS DISTINCT FROM wish
-                          OR refused_at < now() - interval '1 day')))"
+                          OR refused_at < now() - interval '1 day'))"
         )
     };
 }
@@ -65,36 +68,8 @@ struct Local {
     confirmed_at: Option<DateTime<Utc>>,
     locale: String,
     settled: Option<String>,
-    remote_status: Option<i16>,
-    left_at: Option<DateTime<Utc>>,
     look_at: Option<DateTime<Utc>>,
     wish: Option<String>,
-}
-
-enum News {
-    Left,
-    Bounced,
-    Complained,
-}
-
-impl Local {
-    fn news(&self, there: &Contact) -> Option<News> {
-        let new = self.remote_status != Some(there.status);
-        match there.status {
-            _ if !self.subscribed => None,
-            HARD_BOUNCE => new.then_some(News::Bounced),
-            COMPLAINT => new.then_some(News::Complained),
-            UNSUBSCRIBED => {
-                let second = |at: Option<DateTime<Utc>>| at.map(|at| at.timestamp());
-                let (left, confirmed) = (second(there.unsubscribed_at), second(self.confirmed_at));
-                let known = !new && left == second(self.left_at);
-                let outdated = left.is_some() && left < confirmed;
-                let sent = self.settled.as_deref() == Some("in");
-                (!known && (sent || !outdated)).then_some(News::Left)
-            }
-            _ => None,
-        }
-    }
 }
 
 enum Stop {
@@ -183,9 +158,6 @@ pub async fn sync(db: &PgPool, ecomail: &Ecomail, tenant: Uuid) -> Result<(), Er
     )
     .execute(&mut *tx)
     .await?;
-    sqlx::query!("UPDATE ecomail_accounts SET busy_until = NULL")
-        .execute(&mut *tx)
-        .await?;
     tx.commit().await?;
     match stop {
         Some(Stop::Failed(e)) => Err(e),
@@ -195,48 +167,18 @@ pub async fn sync(db: &PgPool, ecomail: &Ecomail, tenant: Uuid) -> Result<(), Er
 
 impl Run<'_> {
     async fn exchange(&mut self) -> Result<(), Stop> {
-        self.read_who_left().await?;
-        loop {
-            let mut tx = self.tx_while_connected().await?;
-            let due: Vec<(String, bool)> = sqlx::query_as(concat!(
-                "SELECT email, turn = 0 FROM (
-                     SELECT email, tried_at, 0 AS turn FROM ecomail_contacts
-                     WHERE erase AND (refused IS NULL OR refused_at < now() - interval '1 day')
-                     UNION ALL ",
-                due!(),
-                ") d ORDER BY tried_at NULLS FIRST, turn, email LIMIT $1"
-            ))
-            .bind(BATCH)
-            .fetch_all(&mut *tx)
-            .await?;
-            tx.commit().await?;
-            if due.is_empty() {
-                return Ok(());
-            }
-            for (email, erase) in due {
-                if Instant::now() >= self.until {
-                    return Ok(());
-                }
-                let done = match erase {
-                    true => self.erase(&email).await,
-                    false => self.settle(&email).await,
-                };
-                match done {
-                    Err(Stop::No(No::ContactRefused)) => {
-                        self.answered = true;
-                        self.refused(&email, erase).await?;
-                    }
-                    Err(Stop::No(No::Unreachable)) => {
-                        self.behind_the_others(&email).await?;
-                        return Err(No::Unreachable.into());
-                    }
-                    Err(stop) => return Err(stop),
-                    Ok(()) => self.answered = true,
-                }
-            }
+        let erased = match self.erase_waiting().await {
+            Err(Stop::No(No::Unreachable)) => Err(No::Unreachable.into()),
+            done => Ok(done?),
+        };
+        if self.read_old_lists().await? {
+            self.read_who_left().await?;
+            self.settle_waiting().await?;
         }
+        erased
     }
 
+    /// Holds the connection as it is until the transaction ends.
     async fn tx_while_connected(&self) -> Result<TenantTx, Stop> {
         let mut tx = tenant_tx(self.db, self.tenant).await?;
         let same = sqlx::query_scalar!(
@@ -247,6 +189,97 @@ impl Run<'_> {
         .await?;
         same.filter(|enabled| *enabled).ok_or(Stop::Changed)?;
         Ok(tx)
+    }
+
+    async fn erase_waiting(&mut self) -> Result<(), Stop> {
+        let mut tx = self.tx_while_connected().await?;
+        let waiting = sqlx::query!(
+            r#"SELECT id, email, credentials AS "credentials!" FROM ecomail_erasures
+               WHERE credentials IS NOT NULL
+               ORDER BY tried_at NULLS FIRST, id LIMIT $1"#,
+            BATCH
+        )
+        .fetch_all(&mut *tx)
+        .await?;
+        tx.commit().await?;
+        for person in waiting {
+            if Instant::now() >= self.until {
+                break;
+            }
+            self.tx_while_connected().await?.commit().await?;
+            let key = Credentials::open(self.ecomail, self.tenant, &person.credentials)?.key;
+            let done = self.ecomail.delete(&key, &person.email).await;
+            let mut tx = tenant_tx(self.db, self.tenant).await?;
+            match done {
+                Ok(()) => {
+                    sqlx::query!("DELETE FROM ecomail_erasures WHERE id = $1", person.id)
+                        .execute(&mut *tx)
+                        .await?;
+                }
+                Err(No::KeyRefused) if key == self.key => return Err(No::KeyRefused.into()),
+                Err(No::KeyRefused | No::ContactRefused) => {
+                    sqlx::query!(
+                        "UPDATE ecomail_erasures SET credentials = NULL WHERE id = $1",
+                        person.id
+                    )
+                    .execute(&mut *tx)
+                    .await?;
+                }
+                Err(no) => {
+                    sqlx::query!(
+                        "UPDATE ecomail_erasures SET tried_at = now() WHERE id = $1",
+                        person.id
+                    )
+                    .execute(&mut *tx)
+                    .await?;
+                    tx.commit().await?;
+                    return Err(no.into());
+                }
+            }
+            tx.commit().await?;
+            self.answered = true;
+        }
+        Ok(())
+    }
+
+    /// Whether everybody who left the lists used before is known.
+    async fn read_old_lists(&mut self) -> Result<bool, Stop> {
+        for _ in 0..PAGES_PER_RUN {
+            let mut tx = self.tx_while_connected().await?;
+            let old = sqlx::query!(
+                "SELECT id, credentials, list_id, read_status, read_page
+                 FROM ecomail_old_lists ORDER BY id LIMIT 1"
+            )
+            .fetch_optional(&mut *tx)
+            .await?;
+            tx.commit().await?;
+            let Some(old) = old else {
+                return Ok(true);
+            };
+            let key = Credentials::open(self.ecomail, self.tenant, &old.credentials)?.key;
+            let (status, page) = (old.read_status.as_str(), old.read_page);
+            let heard = self.hear_page(&key, old.list_id, status, page).await;
+            let (mut tx, next) = match heard {
+                Ok(heard) => (heard.tx, heard.next),
+                Err(Stop::No(No::KeyRefused | No::ListGone)) => {
+                    (self.tx_while_connected().await?, None)
+                }
+                Err(stop) => return Err(stop),
+            };
+            match next {
+                Some((status, page)) => sqlx::query!(
+                    "UPDATE ecomail_old_lists SET read_status = $2, read_page = $3 WHERE id = $1",
+                    old.id,
+                    status,
+                    page
+                ),
+                None => sqlx::query!("DELETE FROM ecomail_old_lists WHERE id = $1", old.id),
+            }
+            .execute(&mut *tx)
+            .await?;
+            tx.commit().await?;
+        }
+        Ok(false)
     }
 
     async fn read_who_left(&mut self) -> Result<(), Stop> {
@@ -264,42 +297,21 @@ impl Run<'_> {
             let Some(at) = at else {
                 return Ok(());
             };
-            let page = self
-                .ecomail
-                .page(&self.key, self.list, &at.status, at.read_page)
-                .await?;
-            self.answered = true;
-            let mut tx = self.tx_while_connected().await?;
-            let lowercase = |c: &Contact| c.email.as_ref().map(|email| email.to_lowercase());
-            let emails = page.contacts.iter().filter_map(lowercase);
-            let locals: Vec<Local> = sqlx::query_as(concat!(
-                "SELECT * FROM (",
-                wishes!(),
-                ") w WHERE email = ANY($1) AND subscribed AND NOT erase"
-            ))
-            .bind(emails.collect::<Vec<_>>())
-            .fetch_all(&mut *tx)
-            .await?;
-            for local in locals {
-                let mut rows = page.contacts.iter();
-                let there = rows.find(|c| lowercase(c).as_ref() == Some(&local.email));
-                if let Some(there) = there
-                    && let Some(news) = local.news(there)
-                {
-                    hear(&mut tx, &local, there, news).await?;
-                }
-            }
-            let (status, next) = match (page.last, at.status.as_str()) {
-                (false, status) => (Some(status), at.read_page + 1),
-                (true, "unsubscribed") => (Some("bounced"), 1),
-                (true, "bounced") => (Some("complained"), 1),
-                (true, _) => (None, 1),
-            };
+            let key = self.key.clone();
+            let heard = self.hear_page(&key, self.list, &at.status, at.read_page);
+            let Heard { mut tx, gone, next } = heard.await?;
             sqlx::query!(
-                "UPDATE ecomail_accounts SET read_status = $1, read_page = $2,
+                "UPDATE ecomail_contacts SET settled = 'out' WHERE email = ANY($1)",
+                &gone
+            )
+            .execute(&mut *tx)
+            .await?;
+            let (status, page) = next.unzip();
+            sqlx::query!(
+                "UPDATE ecomail_accounts SET read_status = $1, read_page = coalesce($2, 1),
                      read_at = CASE WHEN $1::text IS NULL THEN now() ELSE read_at END",
                 status,
-                next
+                page
             )
             .execute(&mut *tx)
             .await?;
@@ -308,65 +320,133 @@ impl Run<'_> {
         Ok(())
     }
 
-    async fn settle(&self, email: &str) -> Result<(), Stop> {
+    async fn hear_page(
+        &mut self,
+        key: &str,
+        list: i64,
+        status: &str,
+        page: i32,
+    ) -> Result<Heard, Stop> {
+        let read = self.ecomail.page(key, list, status, page).await?;
+        self.answered = true;
         let mut tx = self.tx_while_connected().await?;
-        let local: Option<Local> = sqlx::query_as(concat!(
+        let lowercase = |c: &Contact| c.email.as_ref().map(|email| email.to_lowercase());
+        let emails = read.contacts.iter().filter_map(lowercase);
+        let locals: Vec<Local> = sqlx::query_as(concat!(
             "SELECT * FROM (",
             wishes!(),
-            ") w WHERE email = $1 AND NOT erase"
+            ") w WHERE email = ANY($1) AND subscribed"
         ))
-        .bind(email)
-        .fetch_optional(&mut *tx)
+        .bind(emails.collect::<Vec<_>>())
+        .fetch_all(&mut *tx)
         .await?;
-        tx.commit().await?;
-        let Some(local) = local else {
-            return Ok(());
-        };
-        let there = self.ecomail.contact(&self.key, self.list, email).await?;
-        if let Some(there) = &there
-            && let Some(news) = local.news(there)
-        {
-            let mut tx = self.tx_while_connected().await?;
-            hear(&mut tx, &local, there, news).await?;
-            tx.commit().await?;
-            return Ok(());
-        }
-        let status = there.as_ref().map(|c| c.status);
-        let gone = matches!(status, Some(UNSUBSCRIBED | HARD_BOUNCE | COMPLAINT));
-        let mut left_at = there.as_ref().and_then(|c| c.unsubscribed_at);
-        let mut now = status;
-        if local.wish != local.settled {
-            match local.wish.as_deref() {
-                Some("in") if !matches!(status, Some(HARD_BOUNCE | COMPLAINT)) => {
-                    let language = local.locale.split('-').next().unwrap_or_default();
-                    let again = status == Some(UNSUBSCRIBED);
-                    self.ecomail
-                        .subscribe(&self.key, self.list, email, language, again)
-                        .await?;
-                    now = Some(1);
-                }
-                Some("out") if status.is_some() && !gone => {
-                    self.may_have_left(email).await?;
-                    left_at = self
-                        .ecomail
-                        .unsubscribe(&self.key, self.list, email)
-                        .await?;
-                    now = Some(UNSUBSCRIBED);
-                }
-                _ => {}
+        let mut gone = Vec::new();
+        for local in locals {
+            let mut rows = read.contacts.iter();
+            let there = rows.find(|c| lowercase(c).as_ref() == Some(&local.email));
+            if let Some(there) = there
+                && (hear(&mut tx, &local, there).await? || there.status == UNSUBSCRIBED)
+            {
+                gone.push(local.email);
             }
         }
-        let mut tx = self.tx_while_connected().await?;
-        settled(&mut tx, &local, local.wish.as_deref(), now, left_at).await?;
-        tx.commit().await?;
-        Ok(())
+        let next = match (read.last, status) {
+            (false, status) => Some((status.to_owned(), page + 1)),
+            (true, "unsubscribed") => Some(("bounced".to_owned(), 1)),
+            (true, "bounced") => Some(("complained".to_owned(), 1)),
+            (true, _) => None,
+        };
+        Ok(Heard { tx, gone, next })
     }
 
-    async fn may_have_left(&self, email: &str) -> Result<(), Stop> {
+    async fn settle_waiting(&mut self) -> Result<(), Stop> {
+        loop {
+            let mut tx = self.tx_while_connected().await?;
+            let due: Vec<String> = sqlx::query_scalar(concat!(
+                "SELECT email FROM (",
+                due!(),
+                ") d ORDER BY tried_at NULLS FIRST, turn, email LIMIT $1"
+            ))
+            .bind(BATCH)
+            .fetch_all(&mut *tx)
+            .await?;
+            tx.commit().await?;
+            if due.is_empty() {
+                return Ok(());
+            }
+            for email in due {
+                if Instant::now() >= self.until {
+                    return Ok(());
+                }
+                match self.settle(&email).await {
+                    Ok(()) => {}
+                    Err(Stop::No(No::ContactRefused)) => self.refused(&email).await?,
+                    Err(Stop::No(No::Unreachable)) => {
+                        self.behind_the_others(&email).await?;
+                        return Err(No::Unreachable.into());
+                    }
+                    Err(stop) => return Err(stop),
+                }
+                self.answered = true;
+            }
+        }
+    }
+
+    async fn settle(&self, email: &str) -> Result<(), Stop> {
+        let mut tx = self.tx_while_connected().await?;
+        let Some(before) = local(&mut tx, email).await? else {
+            return Ok(());
+        };
+        sqlx::query!(
+            "INSERT INTO ecomail_contacts (tenant_id, email) VALUES ($1, $2)
+             ON CONFLICT (tenant_id, email) DO UPDATE SET settled = NULL",
+            self.tenant,
+            email
+        )
+        .execute(&mut *tx)
+        .await?;
+        tx.commit().await?;
+
+        let there = self.ecomail.contact(&self.key, self.list, email).await?;
         let mut tx = self.tx_while_connected().await?;
         sqlx::query!(
-            "UPDATE ecomail_contacts SET settled = NULL WHERE email = $1 AND settled = 'in'",
+            "SELECT id FROM subscribers WHERE email = $1 FOR SHARE",
             email
+        )
+        .fetch_optional(&mut *tx)
+        .await?;
+        let Some(local) = local(&mut tx, email).await? else {
+            return Ok(());
+        };
+        let status = there.as_ref().map(|there| there.status);
+        let mut state = local.wish.as_deref();
+        let behind = state != before.settled.as_deref();
+        if let Some(there) = &there
+            && hear(&mut tx, &local, there).await?
+        {
+            state = Some("out");
+        } else if state == Some("in") && (behind || status == Some(UNSUBSCRIBED)) {
+            let language = local.locale.split('-').next().unwrap_or_default();
+            let again = status == Some(UNSUBSCRIBED);
+            self.ecomail
+                .subscribe(&self.key, self.list, email, language, again)
+                .await?;
+        } else if state == Some("out")
+            && behind
+            && !matches!(status, None | Some(UNSUBSCRIBED | HARD_BOUNCE | COMPLAINT))
+        {
+            self.ecomail
+                .unsubscribe(&self.key, self.list, email)
+                .await?;
+        }
+        sqlx::query!(
+            "UPDATE ecomail_contacts SET settled = $2, tried_at = NULL, refused = NULL,
+                 refused_at = NULL,
+                 look_at = CASE WHEN look_at IS DISTINCT FROM $3 THEN look_at END
+             WHERE email = $1",
+            email,
+            state,
+            before.look_at
         )
         .execute(&mut *tx)
         .await?;
@@ -374,33 +454,15 @@ impl Run<'_> {
         Ok(())
     }
 
-    async fn erase(&self, email: &str) -> Result<(), Stop> {
-        self.ecomail.delete(&self.key, email).await?;
-        let mut tx = tenant_tx(self.db, self.tenant).await?;
-        sqlx::query!(
-            "DELETE FROM ecomail_contacts WHERE email = $1 AND erase",
-            email
-        )
-        .execute(&mut *tx)
-        .await?;
-        tx.commit().await?;
-        Ok(())
-    }
-
-    async fn refused(&self, email: &str, erase: bool) -> Result<(), Stop> {
+    async fn refused(&self, email: &str) -> Result<(), Stop> {
         let mut tx = self.tx_while_connected().await?;
         sqlx::query(concat!(
-            "INSERT INTO ecomail_contacts AS k (tenant_id, email, refused, refused_at)
-             SELECT $1, $2, CASE WHEN $3 THEN 'out'
-                                 ELSE (SELECT wish FROM (",
+            "UPDATE ecomail_contacts SET refused = (SELECT wish FROM (",
             wishes!(),
-            ") w WHERE email = $2) END, now()
-             ON CONFLICT (tenant_id, email) DO UPDATE SET refused = EXCLUDED.refused,
-                 refused_at = now(), look_at = NULL, tried_at = NULL"
+            ") w WHERE email = $1), refused_at = now(), look_at = NULL, tried_at = NULL
+             WHERE email = $1"
         ))
-        .bind(self.tenant)
         .bind(email)
-        .bind(erase)
         .execute(&mut *tx)
         .await?;
         tx.commit().await?;
@@ -410,9 +472,7 @@ impl Run<'_> {
     async fn behind_the_others(&self, email: &str) -> Result<(), Stop> {
         let mut tx = self.tx_while_connected().await?;
         sqlx::query!(
-            "INSERT INTO ecomail_contacts (tenant_id, email, tried_at) VALUES ($1, $2, now())
-             ON CONFLICT (tenant_id, email) DO UPDATE SET tried_at = now()",
-            self.tenant,
+            "UPDATE ecomail_contacts SET tried_at = now() WHERE email = $1",
             email
         )
         .execute(&mut *tx)
@@ -422,45 +482,38 @@ impl Run<'_> {
     }
 }
 
-async fn hear(tx: &mut TenantTx, local: &Local, there: &Contact, news: News) -> Result<(), Error> {
-    match news {
-        News::Left => {
-            subscribers::unsubscribe(tx, local.id, "ecomail", None).await?;
-        }
-        News::Bounced => {
-            subscribers::mark_undeliverable(tx, &local.email, Status::Bounced).await?;
-        }
-        News::Complained => {
-            subscribers::mark_undeliverable(tx, &local.email, Status::Complained).await?;
-        }
-    }
-    let left_at = there.unsubscribed_at;
-    settled(tx, local, Some("out"), Some(there.status), left_at).await
+struct Heard {
+    tx: TenantTx,
+    gone: Vec<String>,
+    next: Option<(String, i32)>,
 }
 
-async fn settled(
-    tx: &mut TenantTx,
-    local: &Local,
-    state: Option<&str>,
-    remote_status: Option<i16>,
-    left_at: Option<DateTime<Utc>>,
-) -> Result<(), Error> {
-    sqlx::query!(
-        "INSERT INTO ecomail_contacts AS k (tenant_id, email, settled, remote_status, left_at)
-         VALUES ($1, $2, $3, $4, $5)
-         ON CONFLICT (tenant_id, email) DO UPDATE SET settled = EXCLUDED.settled,
-             remote_status = EXCLUDED.remote_status, left_at = EXCLUDED.left_at,
-             tried_at = NULL, refused = NULL, refused_at = NULL,
-             look_at = CASE WHEN k.look_at IS DISTINCT FROM $6 THEN k.look_at END
-         WHERE NOT k.erase",
-        tx.tenant_id(),
-        local.email,
-        state,
-        remote_status,
-        left_at,
-        local.look_at
-    )
-    .execute(&mut **tx)
-    .await?;
-    Ok(())
+async fn local(tx: &mut TenantTx, email: &str) -> Result<Option<Local>, Error> {
+    let found = sqlx::query_as(concat!(
+        "SELECT * FROM (",
+        wishes!(),
+        ") w WHERE email = $1"
+    ));
+    Ok(found.bind(email).fetch_optional(&mut **tx).await?)
+}
+
+/// Whether what Ecomail says ended the subscription here.
+async fn hear(tx: &mut TenantTx, local: &Local, there: &Contact) -> Result<bool, Error> {
+    let second = |at: DateTime<Utc>| at.timestamp();
+    let left = there.unsubscribed_at.map(second);
+    let (reason, status) = match there.status {
+        _ if !local.subscribed => return Ok(false),
+        UNSUBSCRIBED if left.is_none() || left >= local.confirmed_at.map(second) => {
+            subscribers::unsubscribe(tx, local.id, "ecomail", None).await?;
+            return Ok(true);
+        }
+        HARD_BOUNCE => (SuppressionReason::EcomailBounce, Status::Bounced),
+        COMPLAINT => (SuppressionReason::Complaint, Status::Complained),
+        _ => return Ok(false),
+    };
+    if !notifications::is_suppressed(tx, &local.email, Stream::Transactional).await? {
+        notifications::suppress(tx, &local.email, reason, Some("Ecomail")).await?;
+    }
+    subscribers::mark_undeliverable(tx, &local.email, status).await?;
+    Ok(true)
 }

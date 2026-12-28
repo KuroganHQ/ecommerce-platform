@@ -1,0 +1,12 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE ecomail_erasures SET credentials = NULL",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": []
+  },
+  "hash": "ef71f1762ed021bb49cbf3969dc51a0e2466e582663758588320d7f11d635d97"
+}

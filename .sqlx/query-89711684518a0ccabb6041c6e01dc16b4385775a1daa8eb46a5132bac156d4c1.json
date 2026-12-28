@@ -1,0 +1,52 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT id, email, credentials AS \"credentials!\" FROM ecomail_erasures\n               WHERE credentials IS NOT NULL\n               ORDER BY tried_at NULLS FIRST, id LIMIT $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "ecomail_erasures",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "email",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "ecomail_erasures",
+            "name": "email"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "credentials!",
+        "type_info": "Bytea",
+        "origin": {
+          "Table": {
+            "table": "ecomail_erasures",
+            "name": "credentials"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      true
+    ]
+  },
+  "hash": "89711684518a0ccabb6041c6e01dc16b4385775a1daa8eb46a5132bac156d4c1"
+}

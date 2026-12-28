@@ -22,15 +22,18 @@ use commerce::storefront;
 use platform::Error;
 use platform::crypto::SecretBox;
 use platform::db::tenant_tx;
+use platform::mail::Stream;
 use serde_json::{Value, json};
 use sqlx::PgPool;
 use testkit::catalog::ACTOR;
 use testkit::storefront::{Shop, shop};
+use tokio::sync::Notify;
 use uuid::Uuid;
 
 use crate::marketing::{confirm_token, subscribed, urls};
 
 const KEY: &str = "ecomail-key-never-shown-7f3a";
+const OTHER_ACCOUNT: &str = "the-key-of-another-account-9b1c";
 const LIST: i64 = 7;
 const OTHER_LIST: i64 = 8;
 
@@ -55,9 +58,30 @@ struct Contact {
     language: Option<String>,
 }
 
+type Contacts = BTreeMap<(i64, String), Contact>;
+
+/// Holds the answer to one call until the test lets it go.
+#[derive(Clone)]
+struct Gate {
+    call: &'static str,
+    reached: Arc<Notify>,
+    go: Arc<Notify>,
+}
+
+impl Gate {
+    async fn reached(&self) {
+        let limit = std::time::Duration::from_secs(10);
+        let reached = tokio::time::timeout(limit, self.reached.notified()).await;
+        reached.unwrap_or_else(|_| panic!("{} was never called", self.call));
+    }
+}
+
 #[derive(Default)]
 struct Data {
-    contacts: BTreeMap<(i64, String), Contact>,
+    contacts: Contacts,
+    other_account: Contacts,
+    gates: VecDeque<Gate>,
+    revoked: Vec<&'static str>,
     calls: Vec<String>,
     /// Trouble of the next writes, or of the next calls of any kind.
     writes: VecDeque<Trouble>,
@@ -84,7 +108,7 @@ fn trouble(t: Trouble) -> Response {
     }
 }
 
-fn row(list: i64, email: &str, c: &Contact) -> Value {
+fn dated(list: i64, email: &str, c: &Contact) -> Value {
     let left = c
         .left_at
         .map(|at| at.to_rfc3339_opts(SecondsFormat::Micros, true));
@@ -92,9 +116,17 @@ fn row(list: i64, email: &str, c: &Contact) -> Value {
 }
 
 impl StandIn {
+    fn gate(&self, call: &'static str) -> Gate {
+        let (reached, go) = (Arc::default(), Arc::default());
+        let gate = Gate { call, reached, go };
+        self.data().gates.push_back(gate.clone());
+        gate
+    }
+
     async fn start(&self) -> Ecomail {
         let router = axum::Router::new()
             .route("/lists", get(lists))
+            .route("/search", post(search))
             .route("/lists/{list}/subscriber/{email}", get(read))
             .route("/lists/{list}/subscribers", get(page))
             .route("/lists/{list}/subscribe", post(subscribe))
@@ -146,7 +178,7 @@ impl StandIn {
 
     fn writes(&self) -> Vec<String> {
         let mut calls = self.calls();
-        calls.retain(|c| !c.starts_with("GET"));
+        calls.retain(|c| !c.contains("GET "));
         calls
     }
 
@@ -159,12 +191,41 @@ impl StandIn {
         if self.data().slow {
             tokio::time::sleep(std::time::Duration::from_millis(300)).await;
         }
+        let gate = {
+            let mut data = self.data();
+            let reached = data.gates.front().is_some_and(|g| g.call == call);
+            reached.then(|| data.gates.pop_front()).flatten()
+        };
+        if let Some(gate) = gate {
+            gate.reached.notify_one();
+            gate.go.notified().await;
+        }
         let mut data = self.data();
-        let write = !call.starts_with("GET");
-        data.calls.push(call);
-        if data.wrong_key || headers["key"] != KEY {
+        let write = !call.starts_with("GET ");
+        let key = headers["key"].to_str().unwrap();
+        let other = key == OTHER_ACCOUNT;
+        data.calls.push(format!(
+            "{}{call}",
+            if other { "other account: " } else { "" }
+        ));
+        if data.wrong_key || data.revoked.contains(&key) || !(other || key == KEY) {
             return error(StatusCode::UNAUTHORIZED);
         }
+        let act = |data: &mut Data| {
+            let Data {
+                contacts,
+                other_account,
+                ..
+            } = data;
+            if other {
+                std::mem::swap(contacts, other_account);
+            }
+            let answer = act(data);
+            if other {
+                std::mem::swap(&mut data.contacts, &mut data.other_account);
+            }
+            answer
+        };
         let next = data.any.pop_front();
         let next = next.or_else(|| write.then(|| data.writes.pop_front()).flatten());
         match next {
@@ -194,8 +255,25 @@ async fn read(
         let found = data.contacts.get(&(list, email.clone()));
         found.map_or_else(
             || error(StatusCode::NOT_FOUND),
-            |c| Json(json!({ "subscriber": row(list, &email, c) })).into_response(),
+            |c| {
+                let found = json!({"list_id": list, "email": email, "status": c.status});
+                Json(json!({ "subscriber": found })).into_response()
+            },
         )
+    })
+    .await
+}
+
+async fn search(
+    State(s): State<StandIn>,
+    headers: HeaderMap,
+    Json(asked): Json<Value>,
+) -> Response {
+    let email = asked["query"].as_str().unwrap().to_owned();
+    s.answer(&headers, format!("GET date of {email}"), |data| {
+        let found = data.contacts.iter().filter(|((_, e), _)| *e == email);
+        let rows: Vec<_> = found.map(|((l, e), c)| dated(*l, e, c)).collect();
+        Json(rows).into_response()
     })
     .await
 }
@@ -218,13 +296,11 @@ async fn page(
         };
         let found = data.contacts.iter();
         let found = found.filter(|((l, _), c)| *l == list && wanted.contains(&c.status));
-        let rows: Vec<_> = found.map(|((_, email), c)| row(list, email, c)).collect();
-        let last = rows.len().div_ceil(2).max(1);
+        let rows: Vec<_> = found.map(|((_, email), c)| dated(list, email, c)).collect();
+        let total = rows.len();
         let mut shown: Vec<_> = rows.into_iter().skip((page - 1) * 2).take(2).collect();
         shown.push(json!({"email": null, "status": wanted[0], "unsubscribed_at": "yesterday"}));
-        let next = (page < last).then_some("https://next.example/");
-        let body = json!({"current_page": page, "data": shown, "last_page": last,
-                          "next_page_url": next});
+        let body = json!({"current_page": page, "data": shown, "per_page": 2, "total": total});
         Json(body).into_response()
     })
     .await
@@ -276,7 +352,7 @@ async fn unsubscribe(
         };
         contact.status = UNSUBSCRIBED;
         contact.left_at = Some(Utc::now());
-        Json(row(list, &email, contact)).into_response()
+        Json(dated(list, &email, contact)).into_response()
     })
     .await
 }
@@ -572,7 +648,7 @@ async fn leaving_at_ecomail_ends_the_subscription_here(db: PgPool) {
     assert!(!t.granted("c@example.com").await);
     assert!(!t.granted("complained@example.com").await);
     let mut tx = tenant_tx(&t.db, t.shop.tenant).await.unwrap();
-    let mail = platform::mail::Stream::Transactional;
+    let mail = Stream::Transactional;
     let orders = notifications::is_suppressed(&mut tx, "bounced@example.com", mail).await;
     assert!(!orders.unwrap(), "only the newsletter stops");
     drop(tx);
@@ -833,4 +909,252 @@ async fn another_list_starts_over_and_two_exchanges_never_overlap(db: PgPool) {
     let data = t.at.data();
     let moved = data.contacts.keys().filter(|(l, _)| *l == OTHER_LIST);
     assert_eq!(moved.count(), 5);
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_deletion_runs_only_in_the_account_it_was_asked_for(db: PgPool) {
+    let t = T::connected(&db, "eco-erase-account").await;
+    let email = "jana@example.com";
+    subscribed(&t.db, &t.shop, email).await;
+    t.sync().await;
+    let elsewhere = Contact {
+        status: SUBSCRIBED,
+        left_at: None,
+        language: None,
+    };
+    let mut others = Contacts::new();
+    others.insert((LIST, email.into()), elsewhere);
+    t.at.data().other_account = others;
+    t.erase(email).await;
+    t.save(Some(OTHER_ACCOUNT), Some(LIST), Some(true))
+        .await
+        .unwrap();
+    t.at.calls();
+    t.sync().await;
+    assert_eq!(t.at.status(email), None, "deleted where it was asked for");
+    assert_eq!(t.at.data().other_account.len(), 1);
+    assert_eq!(t.at.writes(), ["ERASE jana@example.com"]);
+    let state = t.state().await;
+    assert_eq!((state.erasures_waiting, state.by_hand_total), (0, 0));
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_deletion_the_shop_can_no_longer_do_is_left_to_the_merchant(db: PgPool) {
+    let t = T::connected(&db, "eco-erase-hand").await;
+    for email in ["jana@example.com", "petr@example.com"] {
+        subscribed(&t.db, &t.shop, email).await;
+    }
+    t.sync().await;
+    t.erase("jana@example.com").await;
+    t.at.data().revoked.push(KEY);
+    t.sync().await;
+    let state = t.state().await;
+    assert_eq!(state.problem, Some(EcomailProblem::KeyRefused));
+    assert_eq!((state.erasures_waiting, state.by_hand_total), (1, 0));
+
+    t.save(Some(OTHER_ACCOUNT), Some(LIST), Some(true))
+        .await
+        .unwrap();
+    t.at.calls();
+    t.sync().await;
+    assert_eq!(
+        t.at.writes(),
+        [
+            "ERASE jana@example.com",
+            "other account: POST petr@example.com"
+        ]
+    );
+    let state = t.state().await;
+    assert_eq!((state.erasures_waiting, state.by_hand_total), (0, 1));
+    assert_eq!(state.problem, None);
+    let left = &state.by_hand[0];
+    assert_eq!(
+        (left.email.as_str(), left.key_hint.as_str()),
+        ("jana@example.com", "7f3a")
+    );
+
+    t.erase("petr@example.com").await;
+    let mut tx = tenant_tx(&t.db, t.shop.tenant).await.unwrap();
+    ecomail::remove(&mut tx, ACTOR).await.unwrap();
+    tx.commit().await.unwrap();
+    let state = t.state().await;
+    assert!(!state.connected);
+    assert_eq!((state.erasures_waiting, state.by_hand_total), (0, 2));
+    for left in state.by_hand {
+        let mut tx = tenant_tx(&t.db, t.shop.tenant).await.unwrap();
+        ecomail::deleted_by_hand(&mut tx, ACTOR, left.id)
+            .await
+            .unwrap();
+        tx.commit().await.unwrap();
+    }
+    assert_eq!(t.state().await, EcomailState::default());
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn no_subscription_starts_after_switching_off_or_leaving(db: PgPool) {
+    let t = T::connected(&db, "eco-meanwhile").await;
+    let jana = subscribed(&t.db, &t.shop, "jana@example.com").await;
+    let lookup = t.at.gate("GET jana@example.com");
+    let switch_off = async {
+        lookup.reached().await;
+        t.save(None, None, Some(false)).await.unwrap();
+        lookup.go.notify_one();
+    };
+    tokio::join!(t.sync(), switch_off);
+    assert_eq!(t.at.writes(), [""; 0], "switched off");
+
+    t.save(None, None, Some(true)).await.unwrap();
+    let lookup = t.at.gate("GET jana@example.com");
+    let leave = async {
+        lookup.reached().await;
+        t.leaves(jana).await;
+        lookup.go.notify_one();
+    };
+    tokio::join!(t.sync(), leave);
+    assert_eq!(t.at.writes(), [""; 0], "left the shop");
+    assert_eq!(t.at.status("jana@example.com"), None);
+
+    let petr = subscribed(&t.db, &t.shop, "petr@example.com").await;
+    let send = t.at.gate("POST petr@example.com");
+    let leave = async {
+        send.reached().await;
+        let left = t.leaves(petr);
+        tokio::pin!(left);
+        let short = std::time::Duration::from_millis(300);
+        let early = tokio::time::timeout(short, &mut left).await;
+        assert!(early.is_err(), "leaving waits for the answer");
+        send.go.notify_one();
+        left.await;
+    };
+    tokio::join!(t.sync(), leave);
+    t.sync().await;
+    assert_eq!(t.at.status("petr@example.com"), Some(UNSUBSCRIBED));
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn leaving_after_a_lost_answer_still_reaches_ecomail(db: PgPool) {
+    let t = T::connected(&db, "eco-lost-return").await;
+    let email = "jana@example.com";
+    let jana = subscribed(&t.db, &t.shop, email).await;
+    t.sync().await;
+    t.leaves(jana).await;
+    t.sync().await;
+    tokio::time::sleep(std::time::Duration::from_millis(1100)).await;
+    subscribed(&t.db, &t.shop, email).await;
+    t.at.data().writes.push_back(Trouble::LosesAnswer);
+    t.sync().await;
+    assert_eq!(t.at.status(email), Some(SUBSCRIBED));
+    t.leaves(jana).await;
+    t.sync().await;
+    assert_eq!(t.at.status(email), Some(UNSUBSCRIBED));
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn who_left_the_old_list_is_not_added_to_the_new_one(db: PgPool) {
+    let t = T::connected(&db, "eco-old-list").await;
+    let mut ids = Vec::new();
+    for email in ["a@example.com", "b@example.com", "stays@example.com"] {
+        ids.push(subscribed(&t.db, &t.shop, email).await);
+    }
+    t.sync().await;
+    t.at.leaves("a@example.com");
+    t.hint("a@example.com", "UNSUBSCRIBED").await;
+    t.at.leaves("b@example.com");
+    t.save(None, Some(OTHER_LIST), None).await.unwrap();
+    t.sync().await;
+    assert_eq!(
+        t.local(ids[0]).await,
+        Status::Unsubscribed,
+        "a message came"
+    );
+    assert_eq!(t.local(ids[1]).await, Status::Unsubscribed, "none came");
+    assert_eq!(t.local(ids[2]).await, Status::Subscribed);
+    let data = t.at.data();
+    let moved = data.contacts.keys().filter(|(l, _)| *l == OTHER_LIST);
+    let moved: Vec<_> = moved.map(|(_, email)| email.as_str()).collect();
+    assert_eq!(moved, ["stays@example.com"]);
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_confirmation_later_than_the_departure_decides(db: PgPool) {
+    let t = T::connected(&db, "eco-later").await;
+    let email = "jana@example.com";
+    let jana = subscribed(&t.db, &t.shop, email).await;
+    t.sync().await;
+    t.save(None, None, Some(false)).await.unwrap();
+    t.leaves(jana).await;
+    t.at.leaves(email);
+    tokio::time::sleep(std::time::Duration::from_millis(1100)).await;
+    subscribed(&t.db, &t.shop, email).await;
+    t.save(None, None, Some(true)).await.unwrap();
+    t.sync().await;
+    assert_eq!(t.local(jana).await, Status::Subscribed);
+    assert_eq!(t.at.status(email), Some(SUBSCRIBED));
+
+    t.at.leaves(email);
+    t.hint(email, "UNSUBSCRIBED").await;
+    t.sync().await;
+    assert_eq!(t.local(jana).await, Status::Unsubscribed, "and left again");
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_bounce_or_complaint_there_blocks_our_newsletters_only(db: PgPool) {
+    let t = T::connected(&db, "eco-block").await;
+    for (email, status) in [
+        ("bounced@example.com", HARD_BOUNCE),
+        ("complained@example.com", COMPLAINT),
+    ] {
+        let id = subscribed(&t.db, &t.shop, email).await;
+        t.sync().await;
+        t.at.has(email, status, None);
+        t.an_hour_later().await;
+
+        let blocked = async |stream| {
+            let mut tx = tenant_tx(&t.db, t.shop.tenant).await.unwrap();
+            notifications::is_suppressed(&mut tx, email, stream)
+                .await
+                .unwrap()
+        };
+        assert!(blocked(Stream::Marketing).await, "{email}");
+        assert!(!blocked(Stream::Transactional).await, "{email}");
+
+        let mut tx = tenant_tx(&t.db, t.shop.tenant).await.unwrap();
+        notifications::admin::remove_suppression(&mut tx, ACTOR, email)
+            .await
+            .unwrap();
+        tx.commit().await.unwrap();
+        subscribed(&t.db, &t.shop, email).await;
+        t.at.calls();
+        t.sync().await;
+        assert_eq!(t.at.writes(), [""; 0]);
+        let mut tx = tenant_tx(&t.db, t.shop.tenant).await.unwrap();
+        let reason = subscribers::may_receive(&mut tx, id).await.unwrap();
+        drop(tx);
+        assert!(reason.is_some(), "Ecomail still reports {email}");
+        assert!(blocked(Stream::Marketing).await, "{email}");
+    }
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn an_old_run_does_not_free_the_lock_of_a_new_connection(db: PgPool) {
+    let t = T::connected(&db, "eco-late").await;
+    subscribed(&t.db, &t.shop, "jana@example.com").await;
+    let old = t.at.gate("GET jana@example.com");
+    let new = t.at.gate("GET jana@example.com");
+    let meanwhile = async {
+        old.reached().await;
+        t.save(None, Some(OTHER_LIST), None).await.unwrap();
+        let second = async {
+            new.reached().await;
+            old.go.notify_one();
+            tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+            t.at.calls();
+            t.sync().await;
+            assert_eq!(t.at.calls(), [""; 0], "the new exchange still runs");
+            new.go.notify_one();
+        };
+        tokio::join!(t.sync(), second);
+    };
+    tokio::join!(t.sync(), meanwhile);
+    assert_eq!(t.at.writes(), ["POST jana@example.com"]);
 }

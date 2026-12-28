@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE ecomail_contacts SET settled = $2, tried_at = NULL, refused = NULL,\n                 refused_at = NULL,\n                 look_at = CASE WHEN look_at IS DISTINCT FROM $3 THEN look_at END\n             WHERE email = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "5ef990a9f023af91d03e8cb9602f6af5318a0757f4f67eefa5b5ae4b91125a45"
+}

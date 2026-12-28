@@ -631,6 +631,8 @@ pub async fn store(tx: &mut TenantTx, m: Stored<'_>) -> Result<Uuid, Error> {
 pub enum SuppressionReason {
     Bounce,
     Complaint,
+    /// Ecomail cannot deliver to the address; blocks marketing only.
+    EcomailBounce,
     Manual,
 }
 
@@ -639,6 +641,7 @@ impl SuppressionReason {
         match self {
             Self::Bounce => "bounce",
             Self::Complaint => "complaint",
+            Self::EcomailBounce => "ecomail_bounce",
             Self::Manual => "manual",
         }
     }
@@ -665,7 +668,7 @@ pub async fn suppress(
     Ok(())
 }
 
-/// Whether `email` must not receive mail of `stream` (complaints block marketing only).
+/// Whether `email` must not receive mail of `stream` (`complaint` and `ecomail_bounce` block marketing only).
 pub async fn is_suppressed(tx: &mut TenantTx, email: &str, stream: Stream) -> Result<bool, Error> {
     let reason = sqlx::query_scalar!(
         "SELECT reason FROM email_suppressions WHERE email = lower(btrim($1))",
@@ -675,7 +678,7 @@ pub async fn is_suppressed(tx: &mut TenantTx, email: &str, stream: Stream) -> Re
     .await?;
     Ok(match reason.as_deref() {
         None => false,
-        Some("complaint") => stream == Stream::Marketing,
+        Some("complaint" | "ecomail_bounce") => stream == Stream::Marketing,
         Some(_) => true,
     })
 }

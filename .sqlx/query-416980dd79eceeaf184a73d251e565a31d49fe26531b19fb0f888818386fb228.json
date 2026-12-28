@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM ecomail_erasures WHERE id = $1 AND credentials IS NULL",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "416980dd79eceeaf184a73d251e565a31d49fe26531b19fb0f888818386fb228"
+}

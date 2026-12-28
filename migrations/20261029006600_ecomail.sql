@@ -30,33 +30,55 @@ COMMENT ON COLUMN ecomail_accounts.wait_until IS
 COMMENT ON COLUMN ecomail_accounts.read_status IS
     'Where the read of those who left stopped; null when it is complete, last at read_at.';
 
--- What was settled with Ecomail about one address. A row with `erase` outlives its subscriber
--- until the contact is deleted there.
+-- What was settled with the list about one address; starts empty with another key or list.
 CREATE TABLE ecomail_contacts (
     tenant_id     uuid NOT NULL REFERENCES ecomail_accounts (tenant_id) ON DELETE CASCADE,
     email         text NOT NULL CHECK (length(email) <= 320),
     settled       text CHECK (settled IN ('in', 'out')),
-    remote_status smallint,
-    left_at       timestamptz,
     look_at       timestamptz,
     tried_at      timestamptz,
     refused       text CHECK (refused IN ('in', 'out')),
     refused_at    timestamptz,
-    erase         boolean NOT NULL DEFAULT false,
     PRIMARY KEY (tenant_id, email)
 );
 COMMENT ON COLUMN ecomail_contacts.settled IS
-    'The last state of the subscription in the shop that Ecomail has.';
-COMMENT ON COLUMN ecomail_contacts.left_at IS
-    'The last unsubscription at Ecomail the shop knows about, its own included.';
+    'The state of the subscription that Ecomail has; null when unknown, as during every write.';
 COMMENT ON COLUMN ecomail_contacts.look_at IS
     'A message said that this contact changed; it is read before anything happens.';
+
+-- A list the exchange used before: who left it is read once more, then the row goes.
+CREATE TABLE ecomail_old_lists (
+    tenant_id   uuid NOT NULL REFERENCES ecomail_accounts (tenant_id) ON DELETE CASCADE,
+    id          uuid NOT NULL DEFAULT platform.uuid_v7(),
+    credentials bytea NOT NULL,
+    list_id     bigint NOT NULL,
+    read_status text NOT NULL DEFAULT 'unsubscribed'
+                CHECK (read_status IN ('unsubscribed', 'bounced', 'complained')),
+    read_page   integer NOT NULL DEFAULT 1 CHECK (read_page >= 1),
+    PRIMARY KEY (tenant_id, id)
+);
+
+-- Erased people to delete at Ecomail, each with the credentials of the account that has the
+-- contact, whatever the shop is connected to now.
+CREATE TABLE ecomail_erasures (
+    tenant_id   uuid NOT NULL REFERENCES platform.tenants (id),
+    id          uuid NOT NULL DEFAULT platform.uuid_v7(),
+    email       text NOT NULL CHECK (length(email) <= 320),
+    credentials bytea,
+    key_hint    text NOT NULL,
+    tried_at    timestamptz,
+    PRIMARY KEY (tenant_id, id),
+    UNIQUE (tenant_id, email, credentials)
+);
+COMMENT ON COLUMN ecomail_erasures.credentials IS
+    'Null when the shop can no longer delete the contact and the merchant has to.';
 
 DO $$
 DECLARE
     t text;
 BEGIN
-    FOREACH t IN ARRAY ARRAY['ecomail_accounts', 'ecomail_contacts']
+    FOREACH t IN ARRAY ARRAY['ecomail_accounts', 'ecomail_contacts', 'ecomail_old_lists',
+        'ecomail_erasures']
     LOOP
         EXECUTE format('ALTER TABLE %I ENABLE ROW LEVEL SECURITY', t);
         EXECUTE format('ALTER TABLE %I FORCE ROW LEVEL SECURITY', t);
@@ -80,3 +102,8 @@ AS $$
 $$;
 REVOKE ALL ON FUNCTION platform.ecomail_shops() FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION platform.ecomail_shops() TO app_runtime;
+
+-- `ecomail_bounce` suppresses marketing only, like `complaint`.
+ALTER TABLE email_suppressions DROP CONSTRAINT email_suppressions_reason_check,
+    ADD CONSTRAINT email_suppressions_reason_check
+        CHECK (reason IN ('bounce', 'complaint', 'manual', 'ecomail_bounce'));

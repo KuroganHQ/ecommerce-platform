@@ -123,6 +123,39 @@ async fn staff_see_the_state_and_only_admins_change_it(db: PgPool) {
     assert_eq!(seen["connected"], false);
 }
 
+#[sqlx::test(migrations = "../../migrations")]
+async fn an_admin_confirms_a_deletion_by_hand(db: PgPool) {
+    let c = setup(db).await;
+    let settings = "/admin/v1/ecomail";
+    let all = json!({"key": KEY, "list_id": 7, "enabled": true});
+    c.call("admin", Call::patch(settings, all)).await;
+    let person = json!({"email": "jana@example.com", "confirm_email": "jana@example.com"});
+    let (status, erased) = c
+        .call("admin", Call::post("/admin/v1/privacy/erasure", person))
+        .await;
+    assert!(status.is_success(), "{erased}");
+    let (_, seen) = c.call("employee", Call::get(settings)).await;
+    assert_eq!(
+        (&seen["erasures_waiting"], &seen["by_hand_total"]),
+        (&json!(1), &json!(0))
+    );
+    c.call("admin", Call::delete(settings)).await;
+    let (_, seen) = c.call("employee", Call::get(settings)).await;
+    assert_eq!(seen["by_hand_total"], 1);
+    let left = &seen["by_hand"][0];
+    assert_eq!(
+        (&left["email"], &left["key_hint"]),
+        (&json!("jana@example.com"), &json!("7f3a"))
+    );
+    let done = format!("{settings}/by-hand/{}", left["id"].as_str().unwrap());
+    let (status, _) = c.call("employee", Call::delete(&done)).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    let (status, _) = c.call("admin", Call::delete(&done)).await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    let (_, seen) = c.call("employee", Call::get(settings)).await;
+    assert_eq!(seen["by_hand_total"], 0);
+}
+
 #[derive(Clone, Default)]
 struct Log(Arc<Mutex<Vec<u8>>>);
 

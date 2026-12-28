@@ -3,13 +3,14 @@
 
 use axum::Json;
 use axum::body::Bytes;
-use axum::extract::State;
+use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use commerce::marketing::ecomail::{self, Ecomail, EcomailCheck, EcomailState, EcomailUpdate};
 use commerce::tenancy::Role;
 use platform::Error;
 use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
+use uuid::Uuid;
 
 use crate::AppState;
 use crate::admin::{TenantHeader, in_tx, parse_json};
@@ -19,6 +20,7 @@ pub fn routes() -> OpenApiRouter<AppState> {
     OpenApiRouter::new()
         .routes(routes!(get_ecomail, update_ecomail, disconnect_ecomail))
         .routes(routes!(check_ecomail))
+        .routes(routes!(ecomail_deleted_by_hand))
 }
 
 fn may_change(staff: &TenantStaff) -> Result<(), Error> {
@@ -88,6 +90,7 @@ async fn update_ecomail(
 }
 
 /// Forgets the key and what was settled. Nobody's subscription changes, here or at Ecomail.
+/// Deletions that still wait are left to the merchant (`by_hand`).
 #[utoipa::path(
     delete,
     path = "/admin/v1/ecomail",
@@ -134,4 +137,31 @@ async fn check_ecomail(
     may_change(&staff)?;
     let checked = ecomail::check(&s.db, configured(&s)?, staff.tenant_id).await?;
     Ok(Json(checked))
+}
+
+/// Takes an erased person off `by_hand`: somebody deleted the contact at Ecomail.
+#[utoipa::path(
+    delete,
+    path = "/admin/v1/ecomail/by-hand/{id}",
+    tag = "marketing",
+    security(("staff_jwt" = [])),
+    params(TenantHeader, ("id" = Uuid, Path)),
+    responses(
+        (status = 204),
+        (status = 401, body = platform::Problem, content_type = "application/problem+json"),
+        (status = 403, body = platform::Problem, content_type = "application/problem+json"),
+        (status = 404, body = platform::Problem, content_type = "application/problem+json"),
+    )
+)]
+async fn ecomail_deleted_by_hand(
+    staff: TenantStaff,
+    State(s): State<AppState>,
+    Path(id): Path<Uuid>,
+) -> Result<StatusCode, Error> {
+    may_change(&staff)?;
+    in_tx(&s, staff.tenant_id, async |tx| {
+        ecomail::deleted_by_hand(tx, &staff.user.user_id, id).await
+    })
+    .await?;
+    Ok(StatusCode::NO_CONTENT)
 }

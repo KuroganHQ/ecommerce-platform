@@ -2,14 +2,17 @@
 //!
 //! - **Settings** ([`state`], [`update`], [`check`], [`remove`]): the merchant's API key (sealed,
 //!   never returned), the list and a switch.
-//! - **Exchange** ([`exchange::sync`], every minute): compares what the shop wants for an address
-//!   with what was last settled with Ecomail, so it can stop anywhere and be repeated. An address
-//!   is read at Ecomail before anything is written to either side. Only confirmed, consented
-//!   subscribers are sent. An unsubscription, hard bounce or complaint at Ecomail ends the
-//!   subscription here; "subscribed" there changes nothing here.
+//! - **Exchange** ([`exchange::sync`], every minute): an address whose state in the shop is not the
+//!   one settled with Ecomail is read there, then written to one side. The settled state is unknown
+//!   from before the read until the answer to the write, so a run can stop anywhere and be repeated.
+//!   Only confirmed, consented subscribers are sent. "Subscribed" at Ecomail changes nothing here.
+//! - **Leaving**: the later of the confirmation in the shop and the unsubscription at Ecomail
+//!   decides; without a date, leaving does. A hard bounce or complaint there blocks our newsletters.
 //! - **Hints** ([`hint`]): Ecomail's status message is unsigned, so it only marks an address to be
 //!   read. What was missed is found by the hourly read of everybody who left ([`exchange`]).
-//! - **Erasure** ([`forget`]): the address stays marked until Ecomail has deleted the contact.
+//! - **Another key or list** ([`update`]): starts over, after a last read of who left the old list.
+//! - **Erasure** ([`forget`]): a deletion keeps the key of its account and runs only there. One that
+//!   can no longer run waits for the merchant ([`deleted_by_hand`]).
 
 mod client;
 pub mod exchange;
@@ -27,7 +30,7 @@ use crate::{audit, capability};
 use client::No;
 pub use client::{Ecomail, EcomailList};
 
-const FAILED_SHOWN: i64 = 20;
+const SHOWN: i64 = 20;
 
 #[derive(Serialize, Deserialize)]
 struct Credentials {
@@ -92,6 +95,15 @@ pub struct EcomailRefusal {
     pub at: DateTime<Utc>,
 }
 
+/// An erased person the shop can no longer delete at Ecomail: somebody has to do it there.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
+pub struct EcomailByHand {
+    pub id: Uuid,
+    pub email: String,
+    /// The last characters of the key of the account that has the contact.
+    pub key_hint: String,
+}
+
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, ToSchema)]
 pub struct EcomailState {
     pub connected: bool,
@@ -113,6 +125,9 @@ pub struct EcomailState {
     pub waiting: i64,
     /// Erased people Ecomail has not deleted yet.
     pub erasures_waiting: i64,
+    /// Up to 20 erased people to delete at Ecomail by hand, the oldest first.
+    pub by_hand: Vec<EcomailByHand>,
+    pub by_hand_total: i64,
     /// Up to 20 addresses Ecomail refused, the newest first.
     pub refused: Vec<EcomailRefusal>,
     pub refused_total: i64,
@@ -164,6 +179,21 @@ pub async fn state(
     ecomail: Option<&Ecomail>,
     for_admin: bool,
 ) -> Result<EcomailState, Error> {
+    let erasures = sqlx::query!(
+        r#"SELECT count(credentials) AS "waiting!",
+                  count(*) FILTER (WHERE credentials IS NULL) AS "by_hand!"
+           FROM ecomail_erasures"#
+    )
+    .fetch_one(&mut **tx)
+    .await?;
+    let by_hand = sqlx::query_as!(
+        EcomailByHand,
+        "SELECT id, email, key_hint FROM ecomail_erasures
+         WHERE credentials IS NULL ORDER BY id LIMIT $1",
+        SHOWN
+    )
+    .fetch_all(&mut **tx)
+    .await?;
     let Some(a) = sqlx::query!(
         "SELECT credentials, key_hint, list_id, list_name, enabled, wait_until, worked_at, problem,
                 problem_at
@@ -172,7 +202,11 @@ pub async fn state(
     .fetch_optional(&mut **tx)
     .await?
     else {
-        return Ok(EcomailState::default());
+        return Ok(EcomailState {
+            by_hand,
+            by_hand_total: erasures.by_hand,
+            ..EcomailState::default()
+        });
     };
     let tenant = tx.tenant_id();
     let callback_url = ecomail.filter(|_| for_admin).and_then(|e| {
@@ -181,8 +215,7 @@ pub async fn state(
         e.callback_url(tenant, &opened.ok()?.callback)
     });
     let counts = sqlx::query!(
-        r#"SELECT count(*) FILTER (WHERE settled = 'in' AND NOT erase) AS "sent!",
-                  count(*) FILTER (WHERE erase) AS "erasures!",
+        r#"SELECT count(*) FILTER (WHERE settled = 'in') AS "sent!",
                   count(*) FILTER (WHERE refused IS NOT NULL) AS "refused!"
            FROM ecomail_contacts"#
     )
@@ -193,7 +226,7 @@ pub async fn state(
         r#"SELECT email, refused_at AS "at!" FROM ecomail_contacts
            WHERE refused IS NOT NULL AND refused_at IS NOT NULL
            ORDER BY refused_at DESC, email LIMIT $1"#,
-        FAILED_SHOWN
+        SHOWN
     )
     .fetch_all(&mut **tx)
     .await?;
@@ -212,7 +245,9 @@ pub async fn state(
         wait_until: a.wait_until.filter(|at| *at > Utc::now()),
         sent: counts.sent,
         waiting: exchange::waiting(tx).await?,
-        erasures_waiting: counts.erasures,
+        erasures_waiting: erasures.waiting,
+        by_hand,
+        by_hand_total: erasures.by_hand,
         refused,
         refused_total: counts.refused,
     })
@@ -311,6 +346,18 @@ pub async fn update(
     };
     let hint = credentials.key[credentials.key.len() - 4..].to_owned();
     let restart = new_key || old.as_ref().map(|l| l.id) != list.as_ref().map(|l| l.id);
+    if restart {
+        sqlx::query!(
+            "INSERT INTO ecomail_old_lists (tenant_id, credentials, list_id)
+             SELECT tenant_id, credentials, list_id FROM ecomail_accounts
+             WHERE list_id IS NOT NULL AND EXISTS (SELECT 1 FROM ecomail_contacts)"
+        )
+        .execute(&mut *tx)
+        .await?;
+        sqlx::query!("DELETE FROM ecomail_contacts")
+            .execute(&mut *tx)
+            .await?;
+    }
     sqlx::query!(
         "INSERT INTO ecomail_accounts (tenant_id, credentials, key_hint, callback_hash, list_id,
              list_name, enabled)
@@ -329,12 +376,12 @@ pub async fn update(
     .execute(&mut *tx)
     .await?;
     if restart {
-        sqlx::query!("DELETE FROM ecomail_contacts WHERE NOT erase")
-            .execute(&mut *tx)
-            .await?;
-        sqlx::query!("UPDATE ecomail_accounts SET epoch = platform.uuid_v7(), worked_at = NULL")
-            .execute(&mut *tx)
-            .await?;
+        sqlx::query!(
+            "UPDATE ecomail_accounts SET epoch = platform.uuid_v7(), busy_until = NULL,
+                 worked_at = NULL"
+        )
+        .execute(&mut *tx)
+        .await?;
     }
     if restart || (enabled && !was_on) {
         sqlx::query!(
@@ -391,6 +438,9 @@ pub async fn remove(tx: &mut TenantTx, actor: &str) -> Result<(), Error> {
     if removed.rows_affected() == 0 {
         return Ok(());
     }
+    sqlx::query!("UPDATE ecomail_erasures SET credentials = NULL")
+        .execute(&mut **tx)
+        .await?;
     audit::record(tx, actor, "ecomail.removed", "ecomail", None, &json!({})).await?;
     Ok(())
 }
@@ -420,16 +470,33 @@ pub async fn hint(db: &PgPool, tenant: Uuid, secret: &str, message: &[u8]) -> Re
 }
 
 pub(crate) async fn forget(tx: &mut TenantTx, emails: &[String]) -> Result<(), Error> {
+    sqlx::query!("DELETE FROM ecomail_contacts WHERE email = ANY($1)", emails)
+        .execute(&mut **tx)
+        .await?;
     sqlx::query!(
-        "INSERT INTO ecomail_contacts (tenant_id, email, erase)
-         SELECT a.tenant_id, e.email, true
+        "INSERT INTO ecomail_erasures (tenant_id, email, credentials, key_hint)
+         SELECT a.tenant_id, e.email, a.credentials, a.key_hint
          FROM ecomail_accounts a, (SELECT DISTINCT unnest($1::text[]) AS email) e
-         ON CONFLICT (tenant_id, email) DO UPDATE SET erase = true, settled = NULL,
-             remote_status = NULL, left_at = NULL, look_at = NULL, tried_at = NULL,
-             refused = NULL, refused_at = NULL",
+         ON CONFLICT (tenant_id, email, credentials) DO NOTHING",
         emails
     )
     .execute(&mut **tx)
     .await?;
+    Ok(())
+}
+
+/// The merchant says that a person of [`EcomailState::by_hand`] is deleted at Ecomail.
+pub async fn deleted_by_hand(tx: &mut TenantTx, actor: &str, id: Uuid) -> Result<(), Error> {
+    let done = sqlx::query!(
+        "DELETE FROM ecomail_erasures WHERE id = $1 AND credentials IS NULL",
+        id
+    )
+    .execute(&mut **tx)
+    .await?;
+    if done.rows_affected() == 0 {
+        return Err(Error::NotFound);
+    }
+    let what = "ecomail.deleted_by_hand";
+    audit::record(tx, actor, what, "ecomail", None, &json!({})).await?;
     Ok(())
 }

@@ -3969,6 +3969,7 @@ export const en = {
       ecomail: {
         updated: "Changed the connection to Ecomail",
         removed: "Disconnected Ecomail",
+        deleted_by_hand: "Confirmed a deletion by hand at Ecomail",
       },
       webhook: {
         created: "Created webhook",
@@ -4575,8 +4576,12 @@ export const en = {
     disconnectTitle: "Disconnect Ecomail?",
     disconnectDesc:
       "The key is deleted here. Nobody's subscription changes, but people who unsubscribe in one place will stay subscribed in the other.",
-    erasuresLost:
-      "Erased people are still waiting to be deleted at Ecomail; delete them there by hand.",
+    erasuresLost: "Erased people are still waiting to be deleted at Ecomail. After you disconnect you will have to delete them there by hand; the list stays on this page.",
+    byHand: "Delete at Ecomail by hand: {{count}}",
+    byHandDesc: "You erased these people here, but the shop can no longer delete them at Ecomail: the old key does not work, Ecomail refused it, or you disconnected. Delete them in the account the key belonged to, then confirm it here.",
+    byHandKey: "account with the key that ends in {{hint}}",
+    byHandDone: "Deleted",
+    byHandDoneFor: "Deleted at Ecomail: {{email}}",
     exchange: "Exchange",
     never: "Not yet",
     workedAt: "Last worked",
@@ -5118,6 +5123,7 @@ export const en = {
     reason: "Reason",
     reason_bounce: "Cannot be delivered",
     reason_complaint: "Reported as spam",
+    reason_ecomail_bounce: "Not deliverable from Ecomail, blocks newsletters only",
     reason_manual: "Blocked by hand",
     note: "Note",
     noSuppressions: "No blocked addresses",

@@ -1,10 +1,10 @@
 import type { Context, Hono } from "hono";
 
 /**
- * Ecomail API v2 stand-in, shapes from https://ecomailczv2.docs.apiary.io (2026-12-28) and the
+ * Ecomail API v2 stand-in, shapes from https://docs.ecomail.cz/openapi.json (2026-12-28) and the
  * status webhook from https://support.ecomail.cz/cs/articles/2241902. Nothing was compared with
- * Ecomail itself. Every key is an account of its own; one that starts with "refused" is not
- * accepted. `/ecomail/test/*` plays the people and the troubles of the real service.
+ * Ecomail itself. Every key is an account of its own; one that starts with "refused" or was revoked
+ * is not accepted. `/ecomail/test/*` plays the people and the troubles of the real service.
  */
 const LISTS = [
   { id: 1, name: "Newsletter" },
@@ -28,6 +28,7 @@ interface Account {
   trouble: string | null;
 }
 const accounts = new Map<string, Account>();
+const revoked = new Set<unknown>();
 
 const now = () => new Date().toISOString().replace("Z", "000Z");
 const at = (list: number, email: string) => `${list} ${email.toLowerCase()}`;
@@ -47,7 +48,8 @@ function accountOf(key: unknown): Account | null {
 type Act = (account: Account, list: number) => Response | Promise<Response>;
 
 async function answer(c: Context, act: Act): Promise<Response> {
-  const account = accountOf(c.req.header("key"));
+  const key = c.req.header("key");
+  const account = revoked.has(key) ? null : accountOf(key);
   if (!account) return wrong(c, 401, "Wrong api key");
   const { trouble } = account;
   account.trouble = null;
@@ -62,6 +64,11 @@ async function answer(c: Context, act: Act): Promise<Response> {
 
 const row = (list: number, contact: Contact) => ({ list_id: list, ...contact, source: "api" });
 
+const withoutDate = (list: number, contact: Contact) => {
+  const { unsubscribed_at: _, ...shown } = row(list, contact);
+  return shown;
+};
+
 export function ecomailRoutes(app: Hono) {
   app.get("/ecomail/lists", (c) => answer(c, () => c.json(LISTS)));
 
@@ -73,12 +80,9 @@ export function ecomailRoutes(app: Hono) {
       const found = [...account.contacts]
         .filter(([key, contact]) => key.startsWith(`${list} `) && contact.status === status)
         .map(([, contact]) => row(list, contact));
-      const last = Math.max(1, Math.ceil(found.length / size));
       return c.json({
         current_page: page,
         data: found.slice((page - 1) * size, page * size),
-        last_page: last,
-        next_page_url: page < last ? `${new URL(c.req.url).pathname}?page=${page + 1}` : null,
         per_page: size,
         total: found.length,
       });
@@ -89,8 +93,20 @@ export function ecomailRoutes(app: Hono) {
     answer(c, (account, list) => {
       const contact = account.contacts.get(at(list, c.req.param("email")));
       return contact
-        ? c.json({ subscriber: row(list, contact) })
+        ? c.json({ subscriber: withoutDate(list, contact) })
         : wrong(c, 404, "Subscriber was not found in the list");
+    }),
+  );
+
+  app.post("/ecomail/search", (c) =>
+    answer(c, async (account) => {
+      const asked = await c.req.json().catch(() => null);
+      const email = String(asked?.query);
+      const found = LISTS.flatMap(({ id }) => {
+        const contact = account.contacts.get(at(id, email));
+        return contact ? [row(id, contact)] : [];
+      });
+      return c.json(found);
     }),
   );
 
@@ -177,6 +193,11 @@ export function ecomailRoutes(app: Hono) {
     const { key, list, url } = await c.req.json();
     accountOf(key)?.webhooks.set(Number(list), String(url));
     return c.json({ url });
+  });
+  app.put("/ecomail/test/revoked", async (c) => {
+    const { key } = await c.req.json();
+    if (accountOf(key)) revoked.add(key);
+    return c.json({ key });
   });
   app.put("/ecomail/test/trouble", async (c) => {
     const { key, trouble } = await c.req.json();

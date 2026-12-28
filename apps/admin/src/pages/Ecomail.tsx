@@ -54,6 +54,9 @@ export default function Ecomail() {
             {(_shop) => (
               <div class="grid gap-4">
                 <Connection state={state()} editable={can("admin")} />
+                <Show when={state().by_hand_total}>
+                  <ByHand state={state()} editable={can("admin")} />
+                </Show>
                 <Show when={state().list}>
                   <Exchange state={state()} />
                 </Show>
@@ -270,6 +273,48 @@ function Connection(props: { state: State; editable: boolean }) {
         }}
       />
     </Card>
+  );
+}
+
+function ByHand(props: { state: State; editable: boolean }) {
+  const qc = useQueryClient();
+  const queryKey = tenantKey("ecomail");
+  const done = createMutation(() => ({
+    mutationFn: async (id: string) => {
+      const params = { path: { id }, header: tenantHeader() };
+      await unwrap(api.DELETE("/admin/v1/ecomail/by-hand/{id}", { params }));
+    },
+    onSettled: () => qc.invalidateQueries({ queryKey }),
+  }));
+  return (
+    <Alert
+      tone="warning"
+      title={t("ecomail.byHand", { count: formatNumber(props.state.by_hand_total, locale()) })}
+    >
+      <p>{t("ecomail.byHandDesc")}</p>
+      <Show when={done.error}>{(error) => <p class="mt-2">{errorMessage(error())}</p>}</Show>
+      <ul class="mt-2 divide-y divide-border">
+        <For each={props.state.by_hand}>
+          {(person) => (
+            <li class="flex flex-wrap items-center justify-between gap-2 py-2">
+              <span class="min-w-0 wrap-anywhere">
+                {person.email} ({t("ecomail.byHandKey", { hint: person.key_hint })})
+              </span>
+              <Show when={props.editable}>
+                <Button
+                  size="small"
+                  aria-label={t("ecomail.byHandDoneFor", { email: person.email })}
+                  loading={done.isPending && done.variables === person.id}
+                  onClick={() => done.mutate(person.id)}
+                >
+                  {t("ecomail.byHandDone")}
+                </Button>
+              </Show>
+            </li>
+          )}
+        </For>
+      </ul>
+    </Alert>
   );
 }
 
