@@ -26,22 +26,28 @@ catalog:
   "@types/node": 24.13.6
   hono: 4.13.8
   lighthouse: 13.5.0
-  # Pinned to the exact miniflare/workerd that wrangler 4.137.0 and @cloudflare/vite-plugin 1.58.0 (used by the Astro adapter) ship, so dev (wrangler) and
-  # the edge run the same runtime. Miniflare 5 is published under the "latest" tag with an
-  # -alpha suffix; it is the version wrangler itself depends on.
-  miniflare: 5.20260921.0-alpha
+  # Pinned to the exact miniflare/workerd that wrangler 4.171.0 and @cloudflare/vite-plugin 1.72.1 (used by the Astro adapter) ship, so dev (wrangler) and
+  # the edge run the same runtime. Miniflare 5 is published under the "latest" tag with a
+  # -beta suffix; it is the version wrangler itself depends on.
+  miniflare: 5.20261201.0-beta
   openapi-fetch: 0.17.0
   # openapi-typescript 7 needs the TypeScript 5 compiler API (TS 7 is the native port without it).
   openapi-typescript: 7.13.0
-  solid-js: 1.9.15
+  solid-js: 1.9.16
   tailwindcss: 4.3.3
   typescript: 5.9.3
-  vite: 8.3.0
+  vite: 8.3.7
   vitest: 5.0.1
-  wrangler: 4.137.0
+  wrangler: 4.171.0
   xmllint-wasm: 5.3.0
   xslt3: 2.7.0
   zod: 4.6.7
+
+overrides:
+  # Security fixes that only exist in the next major: svgo still takes css-select 6, and no
+  # release of babel-plugin-jsx-dom-expressions takes parse5 8.
+  css-select@6>domutils: 4.1.0
+  babel-plugin-jsx-dom-expressions>parse5: 8.1.1
 
 minimumReleaseAgeExclude:
   - astro@7.3.5

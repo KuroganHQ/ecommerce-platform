@@ -13,7 +13,7 @@ commerce = { path = "crates/commerce" }
 platform = { path = "crates/platform" }
 testkit = { path = "crates/testkit" }
 
-ammonia = "4.2.0"
+ammonia = "4.2.7"
 anyhow = "1.0.104"
 chrono = { version = "0.4.45", default-features = false, features = ["clock", "serde", "std"] }
 clap = { version = "4.6.7", features = ["derive", "env"] }
@@ -31,7 +31,7 @@ infer = "0.22.0"
 object_store = { version = "0.14.2", default-features = false, features = ["aws"] }
 reqwest = { version = "0.13.5", default-features = false, features = ["rustls", "json", "form"] }
 serde = { version = "1.0.229", features = ["derive"] }
-serde_json = "1.0.151"
+serde_json = "1.0.157"
 serde_html_form = { version = "0.4.2", default-features = false, features = ["de", "std"] }
 sqlx = { version = "0.9.0", default-features = false, features = ["runtime-tokio", "tls-rustls-aws-lc-rs", "postgres", "macros", "migrate", "uuid", "json", "chrono"] }
 thiserror = "2.0.21"
@@ -42,7 +42,7 @@ tracing = "0.1.44"
 tracing-subscriber = { version = "0.3.23", features = ["env-filter", "json"] }
 utoipa = { version = "6.0.0", features = ["chrono", "uuid"] }
 utoipa-axum = "0.3.0"
-utoipa-swagger-ui = { version = "10.0.1", default-features = false, features = ["axum", "vendored"] }
+utoipa-swagger-ui = { version = "10.0.2", default-features = false, features = ["axum", "vendored"] }
 uuid = { version = "1.26.1", features = ["v7", "serde"] }
 # AVIF encoder (pure Rust, rav1e); `image` only wraps it.
 ravif = { version = "0.13.0", default-features = false }
@@ -55,7 +55,7 @@ html5ever = "0.40.1"
 # WP9: customer passwords (argon2id, OWASP parameters).
 argon2 = "0.6.0"
 # WP9 mail core: SMTP (Mailpit locally), MJML templates, template variables.
-lettre = { version = "0.11.23", default-features = false, features = ["builder", "hostname", "smtp-transport", "tokio1", "tokio1-rustls", "aws-lc-rs", "webpki-roots"] }
+lettre = { version = "0.11.26", default-features = false, features = ["builder", "hostname", "smtp-transport", "tokio1", "tokio1-rustls", "aws-lc-rs", "webpki-roots"] }
 minijinja = "2.24.0"
 # WP14: webhook/ad-platform secrets at rest (AES-256-GCM), Storefront API rate limits (GCRA),
 # Prometheus metrics (facade + text exporter, no built-in HTTP listener).
@@ -78,8 +78,8 @@ similar = "3.2.0"
 csv = "1.4.0"
 encoding_rs = "0.8.44"
 tempfile = "3.27.0"
-zip = { version = "8.6.0", default-features = false, features = ["deflate-flate2"] }
-rustls-webpki = { version = "0.103.15", default-features = false, features = ["alloc", "aws-lc-rs"] }
+zip = { version = "9.0.5", default-features = false, features = ["deflate-flate2"] }
+rustls-webpki = { version = "0.103.16", default-features = false, features = ["alloc", "aws-lc-rs"] }
 rustls-pki-types = { version = "1.15.1", features = ["alloc"] }
 aws-lc-rs = "1.18.1"
 
