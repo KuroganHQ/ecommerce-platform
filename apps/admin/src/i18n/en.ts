@@ -6290,6 +6290,8 @@ export const en = {
     between: "Number of characters allowed: {{min}} to {{max}}. Now there are {{count}}.",
     refusedValue:
       "This value contains characters that do not belong there. Copy it again from the place described here.",
+    refusedAccount:
+      "This is not a valid Czech account number. Enter it like 19-2000145399/0800. The service Dobírka – účet needs it.",
     methodOff: "{{carrier}} is switched off, so customers are not offered this method.",
     methodCurrency:
       "{{carrier}} takes orders in {{currency}} only, so customers in this market are not offered this method.",
@@ -6469,6 +6471,12 @@ export const en = {
     pay_disconnectTitle: "Disconnect {{carrier}}?",
     pay_disconnectDesc:
       "This deletes the saved account with its keys and also switches {{carrier}} off. To use it again, you have to enter the keys again.",
+    chooseCodService: "Choose the service from your contract",
+    codServices: {
+      "41": "Bezdokladová dobírka (41)",
+      DU: "Dobírka – účet (DU)",
+      none: "My contract has no cash on delivery",
+    },
     chooseParcelSize: "Choose a size",
     parcelSizes: {
       A: "A – up to 8 × 38 × 64 cm",
@@ -6500,7 +6508,7 @@ export const en = {
       "The number of the address where DPD collects your parcels. You get it from DPD support. DPD uses this address as the sender.",
     balikovna_name: "Balíkovna",
     balikovna_about:
-      "Delivery to a Balíkovna pickup point, post office or box in Czechia. You need a contract with Česká pošta for Balíkovna and access to its B2B interface. We have not tried it with a real account of Česká pošta yet. A parcel can weigh at most 15\u00a0kg and be worth at most CZK\u00a050,000. Cash on delivery goes up to CZK\u00a050,000, only in Czech crowns, and has to be in your contract. Česká pošta sends it to the bank account of your posting place in Podání Online. We cannot cancel a parcel from here, you cancel it in Podání Online.",
+      "Delivery to a Balíkovna pickup point, post office or box in Czechia. You need a contract with Česká pošta for Balíkovna and access to its B2B interface. We have not tried it with a real account of Česká pošta yet. A parcel can weigh at most 15\u00a0kg and be worth at most CZK\u00a050,000. Cash on delivery goes up to CZK\u00a050,000, only in Czech crowns, and has to be in your contract. We cannot cancel a parcel from here, you cancel it in Podání Online.",
     balikovna_api_token_label: "Api-Token",
     balikovna_api_token_help:
       "You generate it in the user application of Česká pošta (Pošta Online), in the part for the B2B interface.",
@@ -6517,7 +6525,13 @@ export const en = {
       "The post office where you hand over parcels under your contract. The connection check does not prove it, a mistake shows with the first label.",
     balikovna_location_number_label: "Number of the posting place (podací místo)",
     balikovna_location_number_help:
-      "You find it in the settings of posting places in Podání Online, often it is 1. Česká pošta takes the address of the sender and the bank account for cash on delivery from it.",
+      "You find it in the settings of posting places in Podání Online, often it is 1. Česká pošta takes the address of the sender from it.",
+    balikovna_cod_service_label: "Cash on delivery in your contract",
+    balikovna_cod_service_help:
+      "Your contract (Dohoda) with Česká pošta names it among the additional services. For Bezdokladová dobírka you also signed an Evidenční list with Česká pošta. If you choose that you have none, we do not offer customers cash on delivery with Balíkovna.",
+    balikovna_cod_account_label: "Account for the cash collected",
+    balikovna_cod_account_help:
+      "Only for Dobírka – účet: the Czech account Česká pošta sends the collected money to, for example 19-2000145399/0800. With Bezdokladová dobírka the account in the Evidenční list applies, leave this empty.",
   },
   signup: {
     title: "Create your shop",

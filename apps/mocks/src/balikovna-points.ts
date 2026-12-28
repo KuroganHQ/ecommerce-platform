@@ -1,13 +1,13 @@
+import { crc32, deflateRawSync } from "node:zlib";
 import type { Hono } from "hono";
 
-const DAYS = ["Pondělí", "Úterý", "Středa", "Čtvrtek", "Pátek", "Sobota", "Neděle"];
+const DAYS = ["PO", "UT", "ST", "CT", "PA", "SO", "NE"];
 type Span = [string, string];
 interface Point {
   id: string;
   name: string;
   address: string;
   kind: "pošta" | "balíkovna partner" | "balíkovna-BOX";
-  town: string;
   week: Span[][];
 }
 
@@ -21,22 +21,20 @@ const office = DAYS.map((_, i): Span[] =>
 );
 const nonstop = DAYS.map((): Span[] => [["00:00", "23:59"]]);
 
-/** Invented points in the format of http://napostu.ceskaposta.cz/vystupy/balikovny.xml. */
+/** Invented points in the format of "Seznam Balíkoven – uložení balíků" on https://www.balikovna.cz/cs/ke-stazeni. */
 const POINTS: Point[] = [
   {
     id: "10002",
     name: "Praha 10 Květinářství & dárky",
-    address: "Vzorová 485/63, Vršovice, 10100, Praha 10",
+    address: "Vzorová 485/63, Vršovice, 10100, Praha",
     kind: "balíkovna partner",
-    town: "Praha",
     week: office,
   },
   {
     id: "10008",
     name: "Praha 10 BOX Zkušební",
-    address: "Zkušební 12, Vinohrady, 10000, Praha 10",
+    address: "Zkušební 12, Vinohrady, 10000, Praha",
     kind: "balíkovna-BOX",
-    town: "Praha",
     week: nonstop,
   },
   {
@@ -44,7 +42,6 @@ const POINTS: Point[] = [
     name: "Brno 2",
     address: "Vzorová 5, 60200, Brno",
     kind: "pošta",
-    town: "Brno",
     week: office,
   },
   ...Array.from(
@@ -54,45 +51,63 @@ const POINTS: Point[] = [
       name: `Ostrava BOX ${i + 1}`,
       address: `Zkušební ${i + 1}, 70200, Ostrava`,
       kind: "balíkovna-BOX",
-      town: "Ostrava",
       week: nonstop,
     }),
   ),
 ];
 const closed = new Set<string>();
 let down = false;
+let holdMs = 0;
 
 export const isListed = (id: unknown) => POINTS.some((p) => p.id === id && !closed.has(p.id));
 
-const text = (value: string) => value.replace(/&/g, "&amp;").replace(/</g, "&lt;");
-const span = ([from, to]: Span) => `<od_do><od>${from}</od><do>${to}</do></od_do>`;
-const day = (name: string, i: number, week: Span[][]) =>
-  `<den name="${name}">${(week[i] ?? []).map(span).join("")}</den>`;
-const row = (p: Point) => `    <row>
-        <PSC>${p.id}</PSC>
-        <NAZEV>${text(p.name)}</NAZEV>
-        <ADRESA>${text(p.address)}</ADRESA>
-        <TYP>${p.kind}</TYP>
-        <OTEV_DOBY>${DAYS.map((name, i) => day(name, i, p.week)).join("")}</OTEV_DOBY>
-        <OBEC>${text(p.town)}</OBEC>
-        <STAV/>
-    </row>
-`;
+const HOURS = DAYS.flatMap((day) => [1, 2, 3].flatMap((n) => [`${day}_OD${n}`, `${day}_DO${n}`]));
+const HEADER = ["PSC", "NAZEV", "ADRESA", "TYP", ...HOURS, "SOUR_X", "SOUR_Y"];
+const hours = (spans: Span[]) => [0, 1, 2].flatMap((i) => spans[i] ?? ["", ""]);
+const row = (p: Point) => [p.id, p.name, p.address, p.kind, ...p.week.flatMap(hours), "", ""];
+
+const decoder = new TextDecoder("windows-1250");
+const CODES = new Map(Array.from({ length: 256 }, (_, i) => [decoder.decode(Buffer.of(i)), i]));
+const encoded = (text: string) => Buffer.from([...text].map((c) => CODES.get(c) ?? 63));
+
+function zipped(name: string, content: Buffer) {
+  const packed = deflateRawSync(content);
+  const entry = Buffer.alloc(26);
+  entry.writeUInt16LE(20, 0);
+  entry.writeUInt16LE(8, 4);
+  entry.writeUInt16LE(0x21, 8);
+  entry.writeUInt32LE(crc32(content), 10);
+  entry.writeUInt32LE(packed.length, 14);
+  entry.writeUInt32LE(content.length, 18);
+  entry.writeUInt16LE(name.length, 22);
+  const file = Buffer.concat([Buffer.from("PK\x03\x04"), entry, Buffer.from(name), packed]);
+  const more = Buffer.alloc(14);
+  const directory = [Buffer.from("PK\x01\x02\x14\0"), entry, more, Buffer.from(name)];
+  const end = Buffer.alloc(18);
+  end.writeUInt16LE(1, 4);
+  end.writeUInt16LE(1, 6);
+  end.writeUInt32LE(Buffer.concat(directory).length, 8);
+  end.writeUInt32LE(file.length, 12);
+  return Buffer.concat([file, ...directory, Buffer.from("PK\x05\x06"), end]);
+}
 
 export function balikovnaPointRoutes(app: Hono) {
-  app.get("/balikovna-points/balikovny.xml", (c) => {
+  app.get("/balikovna-points/ZV_BALIKOVNY.zip", async (c) => {
+    if (holdMs) await new Promise((resolve) => setTimeout(resolve, holdMs));
     if (down) return c.text("Bad gateway", 502);
     const rows = POINTS.filter((p) => !closed.has(p.id)).map(row);
-    const list = `<?xml version="1.0" encoding="UTF-8"?><zv xmlns="http://www.cpost.cz/schema/aict/zv_2">\n${rows.join("")}</zv>\n`;
-    return c.body(list, 200, { "content-type": "application/xml" });
+    const csv = [HEADER, ...rows].map((cells) => `${cells.join(";")}\r\n`).join("");
+    const list = new Uint8Array(zipped("ZV_BALIKOVNY.csv", encoded(csv)));
+    return c.body(list, 200, { "content-type": "application/zip" });
   });
   app.post("/balikovna-points/_state", async (c) => {
     const body: unknown = await c.req.json().catch(() => null);
     const state = typeof body === "object" && body !== null ? body : {};
     down = "down" in state && state.down === true;
+    holdMs = "holdMs" in state ? Math.min(Math.max(Number(state.holdMs) || 0, 0), 60_000) : 0;
     closed.clear();
     if ("closed" in state && Array.isArray(state.closed))
       for (const id of state.closed) closed.add(String(id));
-    return c.json({ down, closed: [...closed] });
+    return c.json({ down, holdMs, closed: [...closed] });
   });
 }

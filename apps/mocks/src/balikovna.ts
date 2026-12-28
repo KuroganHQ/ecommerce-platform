@@ -21,6 +21,8 @@ interface Parcel {
   record: string;
   lines: string;
   cash: number | null;
+  services: unknown;
+  bank: unknown;
   point: string;
   statuses: { id: string; date: string; text: string }[];
 }
@@ -91,6 +93,7 @@ function wrongParcel(
   params: Record<string, unknown>,
   services: unknown[],
   to: Record<string, unknown>,
+  bank: Record<string, unknown>,
 ) {
   const address = record(to.address);
   const weight = Number(params.weight);
@@ -103,7 +106,10 @@ function wrongParcel(
   if (services.includes("7") !== (params.insuredValue !== undefined))
     return said(130, "MISSING_PRICE");
   if (Number(params.insuredValue ?? 0) > 50_000) return said(262, "INVALID_PRICE");
-  if (services.includes("41") !== (params.amount !== undefined)) return said(124, "MISSING_AMOUNT");
+  const cash = services.filter((service) => service === "41" || service === "DU");
+  if ((cash.length === 1) !== (params.amount !== undefined)) return said(124, "MISSING_AMOUNT");
+  if (cash[0] === "DU" && !(filled(bank.account) && filled(bank.bank)))
+    return said(131, "MISSING_AMOUNT_TYPE");
   if (address.street !== "Balíkovna" || !filled(address.city) || !isListed(address.zipCode))
     return said(247, "INVALID_ADRESS");
   return params.amount === undefined ? undefined : wrongCash(params);
@@ -118,7 +124,11 @@ function send(c: Context, body: unknown, polls: number) {
   const params = record(data.parcelParams);
   const to = record(data.parcelAddress);
   const services = Array.isArray(data.parcelServices) ? data.parcelServices : [];
-  const wrong = wrongHeader(record(parcelHeader)) ?? wrongParcel(params, services, to);
+  if (data.parcelServices !== undefined && !services.length)
+    return problem(c, 400, "parcelServices needs at least one item");
+  const { codBank } = record(parcelHeader);
+  const wrong =
+    wrongHeader(record(parcelHeader)) ?? wrongParcel(params, services, to, record(codBank));
   const id = `28x97-B2B-${String(transactions.size + 1).padStart(6, "0")}`;
   const take = (parcelCode: string, header: object, parcel: object) => {
     const list = [{ recordNumber: params.recordID, parcelCode, parcelStateResponse: [parcel] }];
@@ -134,6 +144,8 @@ function send(c: Context, body: unknown, polls: number) {
     record: String(params.recordID),
     lines: [`${to.firstName ?? ""} ${to.surname}`.trim(), street, `${zipCode} ${city}`].join("\n"),
     cash: params.amount === undefined ? null : Number(params.amount),
+    services: data.parcelServices,
+    bank: codBank,
     point: String(zipCode),
     statuses: [],
   });

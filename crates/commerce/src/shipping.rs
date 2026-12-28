@@ -265,6 +265,12 @@ impl ShippingMethod {
                 .is_none_or(|c| c.sells_in(currency) && country.is_none_or(|to| c.delivers_to(to)))
     }
 
+    pub(crate) fn with_cash_of_contracts(mut self, without: &[ModuleKind]) -> Self {
+        self.cod_allowed &=
+            CarrierKind::of(self.carrier).is_none_or(|c| !without.contains(&c.into()));
+        self
+    }
+
     pub(crate) fn with_cash_in(mut self, currency: Currency, country: Option<&str>) -> Self {
         self.cod_allowed &= country.is_none_or(|to| {
             CarrierKind::of(self.carrier)
@@ -482,10 +488,12 @@ pub async fn offered(
     country: Option<&str>,
 ) -> Result<Vec<ShippingMethod>, Error> {
     let on = accounts::enabled(tx).await?;
+    let without_cash = accounts::without_cash(tx).await?;
     Ok(list(tx, Some(market.id))
         .await?
         .into_iter()
         .filter(|m| m.is_offered(&on, market.currency, country))
+        .map(|m| m.with_cash_of_contracts(&without_cash))
         .collect())
 }
 

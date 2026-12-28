@@ -23,19 +23,21 @@ use super::{
 };
 use crate::invoicing::prague;
 use crate::money::Currency;
-use crate::shipping::{Carrier, PointList};
+use crate::shipping::Carrier;
 
 /// The authority of the API's certificate is Česká pošta itself, and no common list of authorities
 /// has it. From <https://www.postsignum.cz/certifikaty_autorit.html>.
 pub(super) const ROOTS: &[u8] = include_bytes!("postsignum_roots.pem");
 
-const NAME: &str = "Balíkovna";
+pub(super) const NAME: &str = "Balíkovna";
 const TOKEN: &str = "api_token";
 const SECRET: &str = "secret_key";
 const CONTRACT: &str = "contract_id";
 const CUSTOMER: &str = "customer_id";
 const OFFICE: &str = "post_code";
 const LOCATION: &str = "location_number";
+const COD_SERVICE: &str = "cod_service";
+const COD_ACCOUNT: &str = "cod_account";
 const MAX_ANSWER_BYTES: usize = 1024 * 1024;
 const MAX_WEIGHT_G: i64 = 15_000;
 const MAX_WEIGHT: &str = "15 kg";
@@ -44,7 +46,12 @@ const MAX_CROWNS: &str = "50\u{a0}000 CZK";
 /// The Post limits the town to 40 characters, and the name of the point stands there.
 const MAX_TOWN: usize = 40;
 const DECLARED_VALUE: &str = "7";
-const CASH_ON_DELIVERY: &str = "41";
+/// Bezdokladová dobírka: the Post knows the account from the contract. The codes are in
+/// <https://www.balikovna.cz/documents/20124/15302848/Balikovna-pokyny-tisk-AS-Balikovna.pdf>.
+const CASH_TO_AGREED_ACCOUNT: &str = "41";
+/// Dobírka – účet: every sending names the account.
+const CASH_TO_NAMED_ACCOUNT: &str = "DU";
+const NO_CASH: &str = "none";
 const PATIENCE: Duration = Duration::from_secs(10);
 
 const fn field(key: &'static str, min_length: usize, max_length: usize) -> Field {
@@ -79,6 +86,14 @@ pub(crate) const MODULE: Module = Module {
         field(CUSTOMER, 1, 6),
         field(OFFICE, 5, 6),
         field(LOCATION, 1, 9),
+        Field {
+            kind: FieldKind::CodService,
+            ..field(COD_SERVICE, 2, 4)
+        },
+        Field {
+            required: false,
+            ..field(COD_ACCOUNT, 7, 25)
+        },
     ],
     test_mode: false,
     normalize: |s| {
@@ -100,10 +115,52 @@ pub(crate) const MODULE: Module = Module {
                 return Err(super::refused(key, "digits only"));
             }
         }
+        let account: String = s.get(COD_ACCOUNT).split_whitespace().collect();
+        let service = s.get(COD_SERVICE);
+        if ![CASH_TO_AGREED_ACCOUNT, CASH_TO_NAMED_ACCOUNT, NO_CASH].contains(&service) {
+            return Err(super::refused(COD_SERVICE, "41, DU or none"));
+        }
+        let named = service == CASH_TO_NAMED_ACCOUNT || !account.is_empty();
+        if named && bank(&account).is_none() {
+            return Err(super::refused(COD_ACCOUNT, "like 19-2000145399/0800"));
+        }
+        if !account.is_empty() {
+            s.set(COD_ACCOUNT, account);
+        }
         Ok(())
     },
     public_key: |_| None,
 };
+
+/// A Czech account number. Both its parts have a weighted sum divisible by 11 (decree
+/// 169/2011 Sb.).
+fn bank(account: &str) -> Option<Value> {
+    let (number, bank) = account.split_once('/')?;
+    let (prefix, number) = number.split_once('-').unwrap_or(("", number));
+    let digits = |s: &str| s.bytes().all(|b| b.is_ascii_digit());
+    let holds = |s: &str| {
+        let weights = [1, 2, 4, 8, 5, 10, 9, 7, 3, 6];
+        let weighted = s.bytes().rev().zip(weights);
+        let sum: u32 = weighted.map(|(b, w)| u32::from(b - b'0') * w).sum();
+        sum.is_multiple_of(11)
+    };
+    let right = [prefix, number, bank].into_iter().all(digits)
+        && prefix.len() <= 6
+        && (2..=10).contains(&number.len())
+        && bank.len() == 4
+        && number.bytes().any(|b| b != b'0')
+        && holds(prefix)
+        && holds(number);
+    let mut parts = json!({ "account": number, "bank": bank });
+    if !prefix.is_empty() {
+        parts["prefixAccount"] = json!(prefix);
+    }
+    right.then_some(parts)
+}
+
+pub(crate) fn takes_cash(s: &Settings) -> bool {
+    s.get(COD_SERVICE) != NO_CASH
+}
 
 fn told(code: &'static str, detail: &str) -> Error {
     Error::Validation {
@@ -120,15 +177,28 @@ fn about(code: &'static str, detail: &str, field: impl Into<String>) -> Error {
     }
 }
 
+fn no_cash_in_contract() -> Error {
+    told("cod_not_in_contract", "no cash on delivery in the contract")
+}
+
 fn carrier_refused(why: String) -> Error {
     about("carrier_refused", "the parcel was refused", why)
+}
+
+const REFERENCE_END: char = '.';
+
+/// The note on the parcel, by which staff find it in Podání Online.
+pub(crate) fn note(parcel: &str) -> &str {
+    parcel
+        .split_once(REFERENCE_END)
+        .map_or(parcel, |(note, _)| note)
 }
 
 fn maybe_sent(parcel: &str) -> Error {
     Error::ConflictOn {
         code: MAYBE_SENT,
         detail: format!("{NAME}: Česká pošta may have the parcel, look in Podání Online"),
-        field: parcel.to_owned(),
+        field: note(parcel).to_owned(),
     }
 }
 
@@ -278,6 +348,12 @@ fn sending(s: &Settings, req: &ShipmentRequest) -> Result<Value, Error> {
         "note": reference,
         "notePrint": req.reference,
     });
+    let mut header = json!({
+        "transmissionDate": prague::local(Utc::now()).date(),
+        "customerID": s.get(CUSTOMER),
+        "postCode": s.get(OFFICE),
+        "locationNumber": location(s)?,
+    });
     let mut services = Vec::new();
     let in_crowns = req.currency == Currency::Czk.code();
     if in_crowns {
@@ -290,6 +366,9 @@ fn sending(s: &Settings, req: &ShipmentRequest) -> Result<Value, Error> {
         services.push(DECLARED_VALUE);
     }
     if let Some(minor) = req.cod_minor {
+        if !takes_cash(s) {
+            return Err(no_cash_in_contract());
+        }
         if !in_crowns {
             let detail = "cash on delivery is in CZK";
             return Err(told("cod_currency_refused", detail));
@@ -297,7 +376,10 @@ fn sending(s: &Settings, req: &ShipmentRequest) -> Result<Value, Error> {
         params["amount"] = json!((minor + 50) / 100);
         params["vsVoucher"] = json!(req.reference);
         params["vsParcel"] = json!(req.reference);
-        services.push(CASH_ON_DELIVERY);
+        if s.get(COD_SERVICE) == CASH_TO_NAMED_ACCOUNT {
+            header["codBank"] = json!(bank(s.get(COD_ACCOUNT)));
+        }
+        services.push(s.get(COD_SERVICE));
     }
     let name = req.recipient_name.trim();
     let (first, last) = name.split_once(char::is_whitespace).unwrap_or(("", name));
@@ -319,19 +401,11 @@ fn sending(s: &Settings, req: &ShipmentRequest) -> Result<Value, Error> {
     if let Some(phone) = req.phone.as_deref().and_then(phone) {
         to["mobilNumber"] = json!(phone);
     }
-    Ok(json!({
-        "parcelHeader": {
-            "transmissionDate": prague::local(Utc::now()).date(),
-            "customerID": s.get(CUSTOMER),
-            "postCode": s.get(OFFICE),
-            "locationNumber": location(s)?,
-        },
-        "parcelDataList": [{
-            "parcelParams": params,
-            "parcelServices": services,
-            "parcelAddress": to,
-        }],
-    }))
+    let mut parcel = json!({ "parcelParams": params, "parcelAddress": to });
+    if !services.is_empty() {
+        parcel["parcelServices"] = json!(services);
+    }
+    Ok(json!({ "parcelHeader": header, "parcelDataList": [parcel] }))
 }
 
 /// The Post needs an e-mail only, so a phone it could refuse stays out.
@@ -357,9 +431,6 @@ pub(crate) async fn announce(
     req: &ShipmentRequest,
 ) -> Result<Announced, Error> {
     let body = sending(s, req)?;
-    if let Some(point) = &req.pickup_point {
-        c.refuse_closed(NAME, PointList::Balikovna, point).await?;
-    }
     let reference = super::gls::reference(req);
     let path = for_contract(s, "sendParcels");
     let answer = match send(c, s, &path, Some(&body), MAX_ANSWER_BYTES).await {
@@ -384,8 +455,6 @@ pub(crate) async fn announce(
         tracking_url: None,
     })
 }
-
-const REFERENCE_END: char = '.';
 
 fn is_number(parcel: &str) -> bool {
     parcel.len() == 13
@@ -442,7 +511,7 @@ fn refusal(code: i64, req: &ShipmentRequest) -> Error {
         104 | 121 | 223 => about("parcel_too_heavy", "too heavy", MAX_WEIGHT),
         105 | 178 | 179 | 262 => about("parcel_too_valuable", "worth too much", MAX_CROWNS),
         106 | 177 => about("cod_over_limit", "more than it collects", MAX_CROWNS),
-        403 => told("cod_not_in_contract", "no cash on delivery in the contract"),
+        403 => no_cash_in_contract(),
         114 | 115 | 118 | 136 | 138 | 165 | 184 | 185 | 189 | 196 | 250 | 300 | 327 | 365 => {
             told("post_recipient_refused", "the recipient was refused")
         }

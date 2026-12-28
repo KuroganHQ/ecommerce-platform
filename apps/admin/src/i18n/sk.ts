@@ -6273,6 +6273,8 @@ export const sk: Dictionary = {
     between: "Povolený počet znakov: {{min}} až {{max}}. Teraz ich je {{count}}.",
     refusedValue:
       "Hodnota obsahuje znaky, ktoré do nej nepatria. Skopírujte ju znova z opísaného miesta.",
+    refusedAccount:
+      "Toto nie je platné číslo českého účtu. Zadajte ho ako 19-2000145399/0800. Pri službe Dobírka – účet ho vyplniť musíte.",
     methodOff: "{{carrier}}: dopravca je vypnutý, takže sa tento spôsob zákazníkom neponúka.",
     methodCurrency:
       "{{carrier}} berie len objednávky v {{currency}}, takže sa tento spôsob zákazníkom na tomto trhu neponúka.",
@@ -6450,6 +6452,12 @@ export const sk: Dictionary = {
     pay_disconnectTitle: "Odpojiť {{carrier}}?",
     pay_disconnectDesc:
       "Uložený účet sa vymaže aj s kľúčmi a {{carrier}} sa zároveň vypne. Ak ho budete chcieť znova používať, zadáte kľúče znova.",
+    chooseCodService: "Vyberte dobierku zo zmluvy",
+    codServices: {
+      "41": "Bezdokladová dobírka (41)",
+      DU: "Dobírka – účet (DU)",
+      none: "Dobierku v zmluve nemám",
+    },
     chooseParcelSize: "Vyberte veľkosť",
     parcelSizes: {
       A: "A – do 8 × 38 × 64 cm",
@@ -6480,7 +6488,7 @@ export const sk: Dictionary = {
       "Číslo adresy, kde DPD vaše balíky vyzdvihuje. Dostanete ho od podpory DPD. Túto adresu má DPD ako odosielateľa.",
     balikovna_name: "Balíkovna",
     balikovna_about:
-      "Doručenie na výdajné miesto, na poštu a do boxu Balíkovny v Česku. Potrebujete zmluvu s Českou poštou na Balíkovnu a prístup k jej rozhraniu B2B. So skutočným účtom Českej pošty sme to zatiaľ neskúšali. Balík smie vážiť najviac 15\u00a0kg a mať hodnotu najviac 50\u00a0000\u00a0Kč. Dobierka ide do 50\u00a0000\u00a0Kč, len v korunách, a musíte ju mať v zmluve. Pošta ju posiela na účet, ktorý máte pri podacom mieste v Podání Online. Zásielku odtiaľto zrušiť nevieme, stornujete ju v Podání Online.",
+      "Doručenie na výdajné miesto, na poštu a do boxu Balíkovny v Česku. Potrebujete zmluvu s Českou poštou na Balíkovnu a prístup k jej rozhraniu B2B. So skutočným účtom Českej pošty sme to zatiaľ neskúšali. Balík smie vážiť najviac 15\u00a0kg a mať hodnotu najviac 50\u00a0000\u00a0Kč. Dobierka ide do 50\u00a0000\u00a0Kč, len v korunách, a musíte ju mať v zmluve. Zásielku odtiaľto zrušiť nevieme, stornujete ju v Podání Online.",
     balikovna_api_token_label: "Api-Token",
     balikovna_api_token_help:
       "Vygenerujete ho v používateľskej aplikácii Českej pošty (Pošta Online), v časti pre rozhranie B2B.",
@@ -6497,7 +6505,13 @@ export const sk: Dictionary = {
       "Pošta, na ktorej podľa zmluvy balíky podávate. Overenie spojenia ho neskontroluje, chyba sa ukáže až pri prvom štítku.",
     balikovna_location_number_label: "Číslo podacieho miesta",
     balikovna_location_number_help:
-      "Nájdete ho v nastavení podacích miest v Podání Online, často je to 1. Pošta z neho vezme adresu odosielateľa a účet pre dobierku.",
+      "Nájdete ho v nastavení podacích miest v Podání Online, často je to 1. Pošta z neho vezme adresu odosielateľa.",
+    balikovna_cod_service_label: "Dobierka v zmluve",
+    balikovna_cod_service_help:
+      "Ktorú dobierku máte dohodnutú, nájdete v Dohode s Českou poštou medzi doplnkovými službami. Pri Bezdokladovej dobírke ste s Poštou podpísali Evidenční list. Keď vyberiete, že dobierku nemáte, zákazníkom ju s Balíkovnou neponúkneme.",
+    balikovna_cod_account_label: "Účet na výplatu dobierky",
+    balikovna_cod_account_help:
+      "Len pre službu Dobírka – účet: český účet, na ktorý vám Pošta pošle vybraté peniaze, napríklad 19-2000145399/0800. Pri Bezdokladovej dobírke platí účet z Evidenčního listu a toto pole nechajte prázdne.",
   },
   signup: {
     title: "Založte si obchod",

@@ -96,13 +96,12 @@ impl Timing {
         }
     }
 
-    /// Česká pošta renews its list once a day, and it has 27 MB.
+    /// Česká pošta renews its list about once a month.
     pub fn balikovna() -> Self {
         let renew_after = Duration::from_secs(6 * 60 * 60);
         Self {
             renew_after,
             refuse_within: renew_after,
-            timeout: Duration::from_secs(60),
             ..Self::default()
         }
     }
@@ -128,7 +127,7 @@ impl Format {
         match self {
             Self::Gls => 16 * 1024 * 1024,
             Self::DpdCz => 32 * 1024 * 1024,
-            Self::Balikovna => 64 * 1024 * 1024,
+            Self::Balikovna => 8 * 1024 * 1024,
         }
     }
 

@@ -24,7 +24,7 @@ const MAYBE_SENT: &str = "parcel_maybe_sent";
 const FIRST: &str = "NB0000000001F";
 const SECOND: &str = "NB0000000002F";
 const SHOP: &str = "10002";
-const LIST: &str = include_str!("../../../commerce/tests/it/pickup_points/balikovny.xml");
+const LIST: &str = include_str!("../../../commerce/tests/it/pickup_points/balikovny.csv");
 
 enum Next {
     AnswerLost,
@@ -40,6 +40,7 @@ struct Post {
     calls: Vec<(&'static str, Value)>,
     nonces: Vec<String>,
     points: Option<String>,
+    gate: gls_points::Gate,
 }
 
 type Shared = Arc<Mutex<Post>>;
@@ -139,8 +140,11 @@ async fn answer(
 ) -> Response {
     let parts: Vec<_> = uri.path().trim_start_matches('/').split('/').collect();
     let (operation, at) = match (method.as_str(), parts.as_slice()) {
-        ("GET", ["balikovny.xml"]) => {
+        ("GET", ["list.zip"]) => {
+            let gate = post.lock().unwrap().gate.clone();
+            gate.pass().await;
             let list = post.lock().unwrap().points.clone();
+            let list = list.map(|csv| testkit::balikovna_list(&csv));
             return list.ok_or(StatusCode::BAD_GATEWAY).into_response();
         }
         ("GET", ["location", "idContract", "1112223334"]) => ("locations", ""),
@@ -217,7 +221,7 @@ fn carriers_at(url: &str) -> commerce::carriers::Carriers {
     )
     .unwrap()
     .with_balikovna(url)
-    .with_balikovna_points(&format!("{url}/balikovny.xml"), always_ask)
+    .with_balikovna_points(&format!("{url}/list.zip"), always_ask)
 }
 
 struct Ctx {
@@ -229,7 +233,15 @@ struct Ctx {
 
 fn account() -> Value {
     json!({"api_token": TOKEN, "secret_key": SECRET, "contract_id": "1112223334",
-           "customer_id": "U219", "post_code": "280 02", "location_number": "7"})
+           "customer_id": "U219", "post_code": "280 02", "location_number": "7",
+           "cod_service": "41"})
+}
+
+fn paid_to(account_number: &str) -> Value {
+    let mut account = account();
+    account["cod_service"] = json!("DU");
+    account["cod_account"] = json!(account_number);
+    account
 }
 
 impl Ctx {
@@ -433,7 +445,7 @@ async fn the_check_proves_the_login_the_contract_and_the_posting_place(db: PgPoo
     assert_eq!(
         shown["settings"],
         json!({"contract_id": "1112223334", "customer_id": "U219", "post_code": "28002",
-               "location_number": "7"}),
+               "location_number": "7", "cod_service": "41"}),
         "neither half of the key is ever shown again"
     );
     for (field, wrong) in [
@@ -442,6 +454,10 @@ async fn the_check_proves_the_login_the_contract_and_the_posting_place(db: PgPoo
         ("customer_id", "U-219"),
         ("post_code", "2800"),
         ("location_number", "x"),
+        ("cod_service", "42"),
+        ("cod_account", "19-2000145398/0800"),
+        ("cod_account", "19-2000145399/08"),
+        ("cod_account", "2000145399"),
     ] {
         let mut changed = account();
         changed[field] = json!(wrong);
@@ -450,7 +466,13 @@ async fn the_check_proves_the_login_the_contract_and_the_posting_place(db: PgPoo
             .admin(Call::put("/admin/v1/modules/balikovna/account", body))
             .await;
         assert_eq!(answer.0, StatusCode::UNPROCESSABLE_ENTITY, "{field}");
+        assert_eq!(answer.1["field"], field);
     }
+    let body = json!({ "settings": paid_to("") });
+    let answer = c
+        .admin(Call::put("/admin/v1/modules/balikovna/account", body))
+        .await;
+    assert_eq!(answer.1["field"], "cod_account", "{}", answer.1);
 }
 
 #[sqlx::test(migrations = "../../migrations")]
@@ -598,8 +620,8 @@ async fn a_sent_parcel_is_asked_for_again_and_printed_under_its_first_number(db:
         c.next("result", unsettled);
         assert_eq!(code(&c.label(&path).await), (409, "label_not_loaded"));
         let kept = &c.shipments(&id).await[0];
-        let transaction = kept["carrier_ref"].as_str().unwrap();
-        assert!(transaction.ends_with("28x97-B2B-1"), "{transaction}");
+        let sent = &c.sent("send")[0]["parcelDataList"][0]["parcelParams"];
+        assert_eq!(kept["carrier_ref"], sent["note"]);
     }
     c.next(
         "result",
@@ -620,13 +642,47 @@ async fn a_sent_parcel_is_asked_for_again_and_printed_under_its_first_number(db:
 }
 
 #[sqlx::test(migrations = "../../migrations")]
-async fn a_transaction_the_post_no_longer_knows_is_for_staff_to_look_up(db: PgPool) {
-    let (c, _, path) = Ctx::ready(db, "bank_transfer").await;
-    c.next(
-        "result",
-        Next::Answers(StatusCode::NOT_FOUND, json!([{"message": "Not found"}])),
+async fn a_parcel_whose_transaction_is_lost_is_named_by_the_note_it_carries(db: PgPool) {
+    let (c, id, path) = Ctx::ready(db, "bank_transfer").await;
+    let unknown = || Next::Answers(StatusCode::NOT_FOUND, json!([{"message": "Not found"}]));
+    c.next("result", unknown());
+    let lost = c.label(&path).await;
+    let note = c.sent("send")[0]["parcelDataList"][0]["parcelParams"]["note"].clone();
+    let note = note.as_str().unwrap();
+    assert_eq!(lost.0, StatusCode::CONFLICT);
+    assert_eq!(about_parcel(&lost), (MAYBE_SENT, note));
+    let shown = c.shipments(&id).await.pop().unwrap();
+    assert_eq!(shown["carrier_ref"], note, "after a reload");
+    c.next("result", unknown());
+    let many = c.many(&id).await;
+    assert_eq!([&many["code"], &many["field"]], [MAYBE_SENT, note]);
+
+    let cancelled = c.admin(Call::delete(&path)).await;
+    assert_eq!(about_parcel(&cancelled), (AT_POST, note));
+    assert_eq!(about_parcel(&c.label(&path).await), (AT_POST, note));
+    let shown = c.shipments(&id).await.pop().unwrap();
+    assert_eq!(
+        [&shown["carrier_ref"], &shown["blocks_new_label"]],
+        [&json!(note), &json!(true)],
+        "what the dialog for a new label asks about"
     );
-    assert_eq!(code(&c.label(&path).await), (409, MAYBE_SENT));
+    assert_eq!(c.parcels(), 1);
+    let made = c.label_after_looking(&path, note).await;
+    assert_eq!(made.0, StatusCode::CREATED, "{}", made.1);
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_label_cancelled_while_its_point_is_checked_sends_nothing(db: PgPool) {
+    let (c, id, path) = Ctx::ready(db, "bank_transfer").await;
+    let gate = c.post.lock().unwrap().gate.clone();
+    let cancel = c.admin(Call::delete(&path));
+    let (made, cancelled) = gate.while_asked(c.label(&path), cancel).await;
+    assert_eq!(cancelled.0, StatusCode::NO_CONTENT, "{}", cancelled.1);
+    assert_eq!(code(&made), (409, "label_cancelled"));
+    assert_eq!(c.parcels(), 0);
+    let left = c.shipments(&id).await.pop().unwrap();
+    assert_eq!(left["blocks_new_label"], false, "nothing to look for");
+    assert_eq!(c.label(&path).await.0, StatusCode::CREATED);
     assert_eq!(c.parcels(), 1);
 }
 
@@ -690,13 +746,13 @@ async fn a_label_cancelled_on_its_way_names_the_number_the_post_gave(db: PgPool)
     };
     let (made, cancelled) = tokio::join!(c.label_after_looking(&path, SECOND), cancel);
     assert_eq!(code(&cancelled), (409, AT_POST));
-    let (told, transaction) = about_parcel(&made);
-    assert_eq!(told, AT_POST);
-    assert!(transaction.ends_with("28x97-B2B-3"), "{transaction}");
+    let (told, note) = about_parcel(&made);
+    let sent = &c.sent("send")[0]["parcelDataList"][0]["parcelParams"];
+    assert_eq!((told, &json!(note)), (AT_POST, &sent["note"]));
     let left = c.shipments(&id).await.pop().unwrap();
     assert_eq!(
         [&left["carrier_ref"], &left["blocks_new_label"]],
-        [&json!(transaction), &json!(true)],
+        [&json!(note), &json!(true)],
         "what is confirmed is what was told"
     );
 }
@@ -810,21 +866,88 @@ async fn cash_is_what_is_still_owed_in_whole_crowns(db: PgPool) {
     assert_eq!(params["currency"], "CZK");
     assert_eq!([&params["vsVoucher"], &params["vsParcel"]], [&order; 2]);
     assert_eq!(parcel["parcelServices"], json!(["7", "41"]));
+    assert_eq!(sent["parcelHeader"]["codBank"], Value::Null, "agreed on");
 
     let paid = json!({"tender": "card", "collector": "merchant"});
     let collect = format!("/admin/v1/orders/{id}/cod/collect");
     c.ok(Call::post(&collect, paid)).await;
     let refused = c.label(&path).await;
-    let (told, transaction) = about_parcel(&refused);
+    let (told, note) = about_parcel(&refused);
     assert_eq!(told, "parcel_keeps_cash");
+    assert_eq!(params["note"], note);
     let cancelled = c.admin(Call::delete(&path)).await;
-    assert_eq!(about_parcel(&cancelled), (AT_POST, transaction));
-    let made = c.label_after_looking(&path, transaction).await;
+    assert_eq!(about_parcel(&cancelled), (AT_POST, note));
+    let made = c.label_after_looking(&path, note).await;
     assert_eq!(made.0, StatusCode::CREATED, "{}", made.1);
     let sent = c.sent("send").pop().unwrap();
     let parcel = &sent["parcelDataList"][0];
     assert_eq!(parcel["parcelServices"], json!(["7"]), "paid once");
     assert_eq!(parcel["parcelParams"]["amount"], Value::Null);
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn cash_goes_to_the_account_of_the_shop_when_the_contract_says_so(db: PgPool) {
+    let (c, _, path) = Ctx::ready(db, "cod").await;
+    for (typed, bank) in [
+        (
+            "19-2000145399 / 0800",
+            json!({"prefixAccount": "19", "account": "2000145399", "bank": "0800"}),
+        ),
+        (
+            "2000145399/0800",
+            json!({"account": "2000145399", "bank": "0800"}),
+        ),
+    ] {
+        let kept = c.save(paid_to(typed)).await;
+        assert_eq!(kept["settings"]["cod_account"], typed.replace(' ', ""));
+        let made = c.label(&path).await;
+        assert_eq!(made.0, StatusCode::CREATED, "{}", made.1);
+        let sent = c.sent("send").pop().unwrap();
+        let parcel = &sent["parcelDataList"][0];
+        assert_eq!(parcel["parcelServices"], json!(["7", "DU"]));
+        assert!(parcel["parcelParams"]["amount"].as_i64() > Some(0));
+        assert_eq!(sent["parcelHeader"]["codBank"], bank);
+        let shown = c.admin(Call::delete(&path)).await;
+        let (_, parcel) = about_parcel(&shown);
+        c.run("UPDATE shipments SET carrier_status = 'parcel_confirmed_by_staff'")
+            .await;
+        assert!(!parcel.is_empty());
+    }
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_contract_without_cash_offers_none_at_checkout(db: PgPool) {
+    let (c, _, path) = Ctx::ready(db, "cod").await;
+    let order = c.order("cod", SHOP).await;
+    assert_eq!(c.phone.preview(&order).await.0, StatusCode::OK);
+    let mut without = account();
+    without["cod_service"] = json!("none");
+    c.save(without).await;
+    let refused = c.phone.preview(&order).await;
+    assert_eq!(code(&refused), (422, "cod_not_allowed"), "{}", refused.1);
+    let methods = c.ok(Call::get("/admin/v1/shipping-methods")).await;
+    let methods = methods["items"].as_array().unwrap();
+    let ours = methods.iter().find(|m| m["carrier"] == "balikovna_point");
+    assert_eq!(ours.unwrap()["cod_allowed"], true, "the merchant's own");
+    let prepaid = c.phone.preview(&c.order("bank_transfer", SHOP).await).await;
+    assert_eq!(prepaid.0, StatusCode::OK, "{}", prepaid.1);
+
+    let label = c.label(&path).await;
+    assert_eq!(code(&label), (422, "cod_not_in_contract"), "an older order");
+    assert!(c.sent("send").is_empty());
+    c.save(account()).await;
+    assert_eq!(c.phone.preview(&order).await.0, StatusCode::OK);
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_parcel_without_services_leaves_them_out(db: PgPool) {
+    let (c, _, path) = Ctx::ready(db, "bank_transfer").await;
+    c.run("UPDATE orders SET currency = 'EUR'").await;
+    let made = c.label(&path).await;
+    assert_eq!(made.0, StatusCode::CREATED, "{}", made.1);
+    let sent = c.sent("send").pop().unwrap();
+    let parcel = sent["parcelDataList"][0].as_object().unwrap();
+    assert!(!parcel.contains_key("parcelServices"), "{parcel:?}");
 }
 
 #[sqlx::test(migrations = "../../migrations")]
@@ -886,7 +1009,7 @@ async fn a_parcel_moves_by_itself_until_it_is_picked_up_or_comes_back(db: PgPool
 #[sqlx::test(migrations = "../../migrations")]
 async fn a_point_closed_after_the_order_is_named_before_the_label(db: PgPool) {
     let (c, _, path) = Ctx::ready(db, "bank_transfer").await;
-    let without = LIST.replace("<PSC>10002</PSC>", "<PSC>10009</PSC>");
+    let without = LIST.replace("\n10002;", "\n10009;");
     c.post.lock().unwrap().points = Some(without);
     let named = "Praha 10 Květinářství & dárky, Vzorová 485/63, Praha";
     assert_eq!(

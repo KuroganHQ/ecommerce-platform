@@ -31,7 +31,6 @@ test("a shopper finds a Balíkovna box by the postcode of its street and pays ca
   await page.getByRole("radio", { name: NAME }).check();
   await page.getByLabel("Město, ulice nebo PSČ výdejního místa").fill("100 00");
   const box = page.getByTestId("pickup-points").getByRole("button", { name: /Zkušební 12/ });
-  await expect(box).toContainText("Nonstop");
   await box.click();
   await expect(page.getByTestId("pickup-point")).toContainText("Praha 10 BOX Zkušební");
   const cash = page.getByRole("radio", { name: /Dobírka/ });

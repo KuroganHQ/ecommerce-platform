@@ -9659,7 +9659,7 @@ export interface components {
             old: string;
         };
         /** @enum {string} */
-        FieldKind: "text" | "password" | "country" | "parcel_size" | "payment_methods";
+        FieldKind: "text" | "password" | "country" | "parcel_size" | "payment_methods" | "cod_service";
         FieldRef: {
             field: string;
             locale: string;
@@ -13647,6 +13647,7 @@ export interface components {
              */
             blocks_new_label: boolean;
             carrier: components["schemas"]["Carrier"];
+            /** @description What staff find the parcel by at the carrier. */
             carrier_ref?: string | null;
             /** @description The carrier's last reported state. */
             carrier_status?: string | null;

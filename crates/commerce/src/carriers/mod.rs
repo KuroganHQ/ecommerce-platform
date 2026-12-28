@@ -64,6 +64,8 @@ pub enum FieldKind {
     Country,
     ParcelSize,
     PaymentMethods,
+    /// The cash on delivery a contract with Česká pošta has: `41`, `DU` or `none`.
+    CodService,
 }
 
 pub(crate) enum TakenBack {
@@ -206,6 +208,13 @@ impl CarrierKind {
         match self {
             Self::Packeta | Self::Ppl | Self::Gls | Self::Inpost | Self::DpdCz => None,
             Self::Balikovna => Some(gls::reference(req)),
+        }
+    }
+
+    pub(crate) fn shown_to_staff(self, carrier_ref: &str) -> &str {
+        match self {
+            Self::Packeta | Self::Ppl | Self::Gls | Self::Inpost | Self::DpdCz => carrier_ref,
+            Self::Balikovna => balikovna::note(carrier_ref),
         }
     }
 
@@ -379,10 +388,21 @@ impl Carriers {
 
     pub(crate) async fn refuse_closed(
         &self,
-        name: &str,
-        list: PointList,
-        point: &PickupPoint,
+        account: &Account,
+        req: &ShipmentRequest,
     ) -> Result<(), Error> {
+        let Some(point) = &req.pickup_point else {
+            return Ok(());
+        };
+        let (name, list) = match account.carrier {
+            CarrierKind::Packeta | CarrierKind::Ppl => return Ok(()),
+            CarrierKind::Inpost => {
+                return inpost::refuse_closed(self, &account.settings, req, point).await;
+            }
+            CarrierKind::Gls => (gls::NAME, PointList::Gls),
+            CarrierKind::DpdCz => (dpd_cz::NAME, PointList::DpdCz),
+            CarrierKind::Balikovna => (balikovna::NAME, PointList::Balikovna),
+        };
         let Some(points) = self.held_points(list) else {
             return Ok(());
         };

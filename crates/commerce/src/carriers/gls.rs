@@ -13,9 +13,9 @@ use super::{
     ShipmentRequest, TIMEOUT, Tracked,
 };
 use crate::money::Currency;
-use crate::shipping::{Carrier, PointList};
+use crate::shipping::Carrier;
 
-const NAME: &str = "GLS";
+pub(super) const NAME: &str = "GLS";
 const COUNTRY: &str = "country";
 const CLIENT_NUMBER: &str = "client_number";
 const USERNAME: &str = "username";
@@ -267,9 +267,6 @@ pub(crate) async fn announce(
         return Err(super::rejected(NAME, detail));
     }
     let point = req.pickup_point.as_ref();
-    if let Some(point) = point {
-        c.refuse_closed(NAME, PointList::Gls, point).await?;
-    }
     let to = match point {
         Some(p) => [&p.street, &p.city, &p.zip, &p.country],
         None => [&req.street, &req.city, &req.postal_code, &req.country],

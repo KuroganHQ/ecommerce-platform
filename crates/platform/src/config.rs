@@ -641,8 +641,9 @@ impl FulfillmentConfig {
             balikovna_api_url: get(lookup, "BALIKOVNA_API_URL").unwrap_or_else(|| {
                 "https://b2b.postaonline.cz:444/restservices/ZSKService/v1".into()
             }),
-            balikovna_points_url: get(lookup, "BALIKOVNA_POINTS_URL")
-                .unwrap_or_else(|| "http://napostu.ceskaposta.cz/vystupy/balikovny.xml".into()),
+            balikovna_points_url: get(lookup, "BALIKOVNA_POINTS_URL").unwrap_or_else(|| {
+                "https://www.balikovna.cz/documents/20124/15302876/ZV_BALIKOVNY.zip".into()
+            }),
             inpost_points_url: get(lookup, "INPOST_POINTS_URL")
                 .unwrap_or_else(|| "https://api.inpost.pl".into()),
             dpd_cz_points_url: get(lookup, "DPD_CZ_POINTS_URL")
@@ -971,6 +972,19 @@ mod tests {
             .collect();
         let lookup = move |name: &str| vars.iter().find(|(k, _)| k == name).map(|(_, v)| v.clone());
         PaymentsConfig::from_lookup(&lookup, env)
+    }
+
+    #[test]
+    fn the_points_a_parcel_goes_to_are_read_over_https() {
+        let config = FulfillmentConfig::from_lookup(&|_| None).unwrap();
+        for url in [
+            config.balikovna_points_url,
+            config.gls_points_url,
+            config.dpd_cz_points_url,
+            config.inpost_points_url,
+        ] {
+            assert!(url.starts_with("https://"), "{url}");
+        }
     }
 
     #[test]

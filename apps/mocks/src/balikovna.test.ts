@@ -127,6 +127,19 @@ test("cash needs its service, whole crowns and a variable symbol", async () => {
   expect((await parcels()).at(-1).cash).toBe(1300);
 });
 
+test("cash to an account needs the account, and services are never an empty list", async () => {
+  const cash = { ...params, amount: 1300, vsVoucher: "1001" };
+  const parcel = { parcelServices: ["7", "DU"], parcelParams: cash };
+  expect(await refusal({}, parcel)).toBe(131);
+  const codBank = { prefixAccount: "19", account: "2000145399", bank: "0800" };
+  await outcome({ codBank }, parcel);
+  expect((await parcels()).at(-1).bank).toEqual(codBank);
+  const abroad = { ...params, insuredValue: undefined, currency: undefined };
+  const empty = sending({}, { parcelServices: [], parcelParams: abroad });
+  expect((await call("POST", "sendParcels", empty)).status).toBe(400);
+  await outcome({}, { parcelServices: undefined, parcelParams: abroad });
+});
+
 test("the answer to a sending can be lost after the work", async () => {
   const before = (await parcels()).length;
   await call("POST", "_next/send", { lose: true });

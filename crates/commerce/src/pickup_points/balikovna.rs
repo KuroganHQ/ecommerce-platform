@@ -1,105 +1,64 @@
-//! The public list of Balíkovna points of Česká pošta, <http://napostu.ceskaposta.cz/vystupy/balikovny.xml>.
-//! The server has no HTTPS.
+//! The public list of Balíkovna points of Česká pošta, "Seznam Balíkoven – uložení balíků" on
+//! <https://www.balikovna.cz/cs/ke-stazeni>.
 
-use quick_xml::Reader;
-use quick_xml::escape::resolve_predefined_entity;
-use quick_xml::events::Event;
-use serde_json::Value;
+use std::io::{Cursor, Read};
+
+use csv::ByteRecord;
+use encoding_rs::WINDOWS_1250;
 
 use super::{PointKind, Record};
 use crate::orders::PickupPoint;
 
+const MAX_UNPACKED: u64 = 32 * 1024 * 1024;
+const COLUMNS: [&[u8]; 4] = [b"PSC", b"NAZEV", b"ADRESA", b"TYP"];
+const HOURS: usize = 7 * 3 * 2;
+
 pub(super) fn records(body: &[u8]) -> Option<Vec<Option<Record>>> {
-    let mut reader = Reader::from_reader(body);
-    let (mut buf, mut text) = (Vec::new(), String::new());
-    let mut depth = 0_usize;
-    let mut row = Row::default();
-    let mut records = Vec::new();
-    let mut is_list = false;
-    loop {
-        match reader.read_event_into(&mut buf).ok()? {
-            Event::Start(tag) => {
-                match tag.local_name().as_ref() {
-                    b"zv" if depth == 0 => is_list = true,
-                    b"row" => row = Row::default(),
-                    b"den" => row.week.push(Vec::new()),
-                    _ => {}
-                }
-                depth += 1;
-                text.clear();
-            }
-            Event::Empty(tag) if tag.local_name().as_ref() == b"den" => row.week.push(Vec::new()),
-            Event::Text(part) => text.push_str(&part.decode().ok()?),
-            Event::GeneralRef(part) => match part.resolve_char_ref().ok()? {
-                Some(c) => text.push(c),
-                None => text.push_str(resolve_predefined_entity(&part.decode().ok()?)?),
-            },
-            Event::End(tag) => {
-                depth = depth.checked_sub(1)?;
-                let value = text.trim();
-                match tag.local_name().as_ref() {
-                    b"PSC" => value.clone_into(&mut row.id),
-                    b"NAZEV" => value.clone_into(&mut row.name),
-                    b"ADRESA" => value.clone_into(&mut row.address),
-                    b"OBEC" => value.clone_into(&mut row.town),
-                    b"TYP" => value.clone_into(&mut row.kind),
-                    b"od" | b"do" => row.week.last_mut()?.push(value.to_owned()),
-                    b"row" => records.push(std::mem::take(&mut row).record()),
-                    _ => {}
-                }
-                text.clear();
-            }
-            Event::Eof => break,
-            _ => {}
-        }
-        buf.clear();
+    let mut zip = zip::ZipArchive::new(Cursor::new(body)).ok()?;
+    let mut list = Vec::new();
+    let file = zip.by_index(0).ok()?;
+    file.take(MAX_UNPACKED + 1).read_to_end(&mut list).ok()?;
+    if list.len() as u64 > MAX_UNPACKED {
+        return None;
     }
-    (is_list && depth == 0).then_some(records)
-}
-
-#[derive(Default)]
-struct Row {
-    /// A postcode of its own, by which a parcel finds the point.
-    id: String,
-    name: String,
-    /// Street, part of the town (not always), postcode and town.
-    address: String,
-    town: String,
-    kind: String,
-    week: Vec<Vec<String>>,
-}
-
-impl Row {
-    fn record(self) -> Option<Record> {
-        let is_postcode = |s: &str| s.len() == 5 && s.bytes().all(|b| b.is_ascii_digit());
-        let mut address = self.address.split(',').map(str::trim);
-        let street = address.next()?.to_owned();
-        let zip = address.find(|part| is_postcode(part))?.to_owned();
-        is_postcode(&self.id).then(|| Record {
-            place: PickupPoint {
-                id: self.id,
-                name: self.name,
-                street,
-                city: self.town,
-                zip,
-                country: "CZ".into(),
-                takes_cash: Some(true),
-            },
-            kind: match self.kind.as_str() {
-                "balíkovna-BOX" => PointKind::Box,
-                _ => PointKind::Shop,
-            },
-            hours: self.week.into_iter().zip(1_u8..).map(day).collect(),
-            takes_parcels: true,
-        })
+    let mut reader = csv::ReaderBuilder::new()
+        .delimiter(b';')
+        .from_reader(list.as_slice());
+    if !reader.byte_headers().ok()?.iter().take(4).eq(COLUMNS) {
+        return None;
     }
+    let rows = reader.byte_records();
+    Some(rows.map(|row| record(&row.ok()?)).collect())
 }
 
-/// The Post writes "all day" as 00:00 to 23:59.
-fn day((times, day): (Vec<String>, u8)) -> Value {
-    let times = times.into_iter().map(|t| match t.as_str() {
-        "23:59" => Value::from("24:00"),
-        _ => Value::from(t),
-    });
-    std::iter::once(Value::from(day)).chain(times).collect()
+fn record(row: &ByteRecord) -> Option<Record> {
+    let text = |at: usize| {
+        let (text, _, _) = WINDOWS_1250.decode(row.get(at)?);
+        Some(text.trim().to_owned())
+    };
+    let is_postcode = |s: &str| s.len() == 5 && s.bytes().all(|b| b.is_ascii_digit());
+    let (id, address, kind) = (text(0)?, text(2)?, text(3)?);
+    let parts: Vec<&str> = address.split(',').map(str::trim).collect();
+    let at = parts.iter().position(|part| is_postcode(part))?;
+    let (zip, city) = (parts[at], *parts.get(at + 1)?);
+    let street = if at == 0 { city } else { parts[0] };
+    let opens = row.iter().skip(COLUMNS.len()).take(HOURS);
+    let opens = opens.into_iter().any(|time| !time.is_empty());
+    is_postcode(&id).then(|| Record {
+        place: PickupPoint {
+            id,
+            name: text(1).unwrap_or_default(),
+            street: street.to_owned(),
+            city: city.to_owned(),
+            zip: zip.to_owned(),
+            country: "CZ".into(),
+            takes_cash: Some(true),
+        },
+        kind: match kind.as_str() {
+            "balíkovna-BOX" => PointKind::Box,
+            _ => PointKind::Shop,
+        },
+        hours: Vec::new(),
+        takes_parcels: opens && !kind.is_empty(),
+    })
 }

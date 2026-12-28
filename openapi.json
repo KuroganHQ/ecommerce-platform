@@ -40622,7 +40622,8 @@
           "password",
           "country",
           "parcel_size",
-          "payment_methods"
+          "payment_methods",
+          "cod_service"
         ]
       },
       "FieldRef": {
@@ -52810,7 +52811,8 @@
             "type": [
               "string",
               "null"
-            ]
+            ],
+            "description": "What staff find the parcel by at the carrier."
           },
           "carrier_status": {
             "type": [
