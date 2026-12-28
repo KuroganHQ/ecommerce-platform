@@ -60,8 +60,7 @@ test.beforeAll(async ({ browser }) => {
 });
 
 test.afterAll(async () => {
-  if (guide)
-    await page.evaluate(() => undefined).then(() => adminApi(page, "DELETE", `/pages/${guide}`));
+  if (guide) await adminApi(page, "DELETE", `/pages/${guide}`);
   await page?.context().close();
 });
 
@@ -105,7 +104,7 @@ test("the guide goes to two products at once and to a category", async () => {
   await expect(page.getByText("Shoppers find a link to it beside the choice")).toBeVisible();
 
   await openPage(page, "Products", "Categories");
-  await page.getByRole("button", { name: "Čepice", exact: true }).click();
+  await page.getByRole("button", { name: "Čepice a kšiltovky", exact: true }).click();
   const category = page.getByRole("dialog");
   await category.getByRole("combobox", { name: "Size guide" }).selectOption({ label: title });
   await expectAccessible(page, "size guide of a category");
@@ -114,7 +113,9 @@ test("the guide goes to two products at once and to a category", async () => {
   await page.goto("/products?q=Fisherman");
   await page.getByRole("link", { name: "Čepice Fisherman", exact: true }).click();
   await expect(picker()).toHaveValue("");
-  await expect(page.getByText(`Shoppers see “${title}” from the category “Čepice”.`)).toBeVisible();
+  await expect(
+    page.getByText(`Shoppers see “${title}” from the category “Čepice a kšiltovky”.`),
+  ).toBeVisible();
 });
 
 for (const [device, viewport] of Object.entries({
@@ -138,6 +139,10 @@ for (const [device, viewport] of Object.entries({
 
     const box = dialog(shopper).getByRole("region", { name: "Rozměry v cm" });
     await tabTo(shopper, box);
+    const lines = await sizesTable
+      .getByRole("row", { name: /^M / })
+      .evaluate((row) => row.clientHeight / Number.parseFloat(getComputedStyle(row).lineHeight));
+    expect(lines, "a range stays on one line").toBeLessThan(2.5);
     const wide = await box.evaluate((el) => el.scrollWidth > el.clientWidth);
     expect(wide).toBe(device === "phone");
     if (wide) {

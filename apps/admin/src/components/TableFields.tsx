@@ -32,7 +32,7 @@ export function TableFields(props: { table: Table; onChange: (table: Table) => v
             <tr>
               <Index each={props.table.columns}>
                 {(text, column) => (
-                  <th scope="col" class="min-w-28 align-bottom font-normal">
+                  <th scope="col" class="min-w-36 align-bottom font-normal">
                     <div class="flex items-end gap-1">
                       <TextField
                         class="flex-1"
