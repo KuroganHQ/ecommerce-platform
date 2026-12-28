@@ -387,9 +387,8 @@ pub async fn product_page(
     let canonical = ctx.url(&path);
     let heaviest = variants
         .iter()
-        .zip(&variant_views)
-        .filter(|(_, view)| matches!(view.stock, StockState::InStock | StockState::LowStock))
-        .map(|(v, _)| v.weight_g)
+        .filter(|v| matches!(v.stock, StockState::InStock | StockState::LowStock))
+        .map(|v| v.weight_g)
         .max();
     let mut methods = shipping::offered(tx, &ctx.market, None).await?;
     let delivery_estimate = heaviest
