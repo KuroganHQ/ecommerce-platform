@@ -520,6 +520,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/v1/assistant-access": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Whether AI shopping assistants may use the shop, and the addresses they connect to. */
+        get: operations["get_access"];
+        /** Lets AI shopping assistants in or keeps them out. Owner or admin. */
+        put: operations["put_access"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/admin/v1/audit-log": {
         parameters: {
             query?: never;
@@ -5016,6 +5034,26 @@ export interface paths {
         patch: operations["update_line"];
         trace?: never;
     };
+    "/storefront/v1/cart/link": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * A single-use link that opens a copy of this cart in the shop's checkout. The cart and its
+         *     capability stay as they are, and learn nothing about what the shopper does with the copy.
+         */
+        post: operations["cart_link"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/storefront/v1/checkout": {
         parameters: {
             query?: never;
@@ -6900,7 +6938,7 @@ export interface components {
             score: number;
         };
         /** @enum {string} */
-        AiAdminPage: "Home" | "Dashboard" | "Insights" | "Orders" | "Withdrawals" | "PaymentExceptions" | "BankTransactions" | "ArchivedOrders" | "Products" | "Categories" | "Collections" | "Inventory" | "Parameters" | "Customers" | "Segments" | "Subscribers" | "Campaigns" | "Flows" | "Reviews" | "Sales" | "Coupons" | "PriceLists" | "Theme" | "Look" | "HomePage" | "ContentPages" | "Blog" | "Menus" | "Redirects" | "SearchSynonyms" | "Recommendations" | "Experiments" | "Brand" | "Markets" | "Domains" | "CheckoutOrigins" | "Legal" | "PaymentMethods" | "Tax" | "ShippingMethods" | "Carriers" | "Emails" | "EmailBranding" | "StaffEmails" | "Staff" | "AuditLog" | "Privacy" | "Feeds" | "AdTracking" | "Webhooks" | "ShopImport" | "DataImport" | "AiSettings";
+        AiAdminPage: "Home" | "Dashboard" | "Insights" | "Orders" | "Withdrawals" | "PaymentExceptions" | "BankTransactions" | "ArchivedOrders" | "Products" | "Categories" | "Collections" | "Inventory" | "Parameters" | "Customers" | "Segments" | "Subscribers" | "Campaigns" | "Flows" | "Reviews" | "Sales" | "Coupons" | "PriceLists" | "Theme" | "Look" | "HomePage" | "ContentPages" | "Blog" | "Menus" | "Redirects" | "SearchSynonyms" | "Recommendations" | "ShoppingAssistants" | "Experiments" | "Brand" | "Markets" | "Domains" | "CheckoutOrigins" | "Legal" | "PaymentMethods" | "Tax" | "ShippingMethods" | "Carriers" | "Emails" | "EmailBranding" | "StaffEmails" | "Staff" | "AuditLog" | "Privacy" | "Feeds" | "AdTracking" | "Webhooks" | "ShopImport" | "DataImport" | "AiSettings";
         AiChatContext: {
             page: components["schemas"]["AiAdminPage"];
             record?: components["schemas"]["AiChatRecord"] | null;
@@ -7357,6 +7395,21 @@ export interface components {
             /** Format: int32 */
             version: number;
         };
+        AssistantAccess: {
+            /** @description One address per market with a working domain and per language of that market. */
+            addresses: components["schemas"]["AssistantAddress"][];
+            enabled: boolean;
+            /** @description Whether the shop has a live theme; until then the addresses answer 404. */
+            published: boolean;
+        };
+        AssistantAccessInput: {
+            enabled: boolean;
+        };
+        AssistantAddress: {
+            locale: string;
+            market: string;
+            url: string;
+        };
         AtBank: {
             /** @description The payment was accepted and the money is on its way. */
             accepted: boolean;
@@ -7451,7 +7504,7 @@ export interface components {
         AuditArea: "orders" | "products" | "customers" | "marketing" | "discounts" | "store" | "analytics" | "settings" | "team" | "data" | "assistant";
         AuditEntry: {
             /** @enum {string} */
-            action: "order.address_changed" | "order.cancelled" | "order.change_dropped" | "order.change_expired" | "order.change_waiting" | "order.cod_collected" | "order.cod_delivered" | "order.cod_remitted" | "order.created" | "order.exception_resolved" | "order.exported" | "order.items_changed" | "refund.created" | "withdrawal.goods_received" | "withdrawal.exported" | "cod_report.imported" | "bank_statement.imported" | "bank_transaction.assigned" | "bank_transaction.resolved" | "bank_transaction.exported" | "payment_exception.exported" | "archived_order.exported" | "product.created" | "product.updated" | "product.deleted" | "product.exported" | "category.created" | "category.updated" | "category.moved" | "category.deleted" | "collection.created" | "collection.updated" | "collection.deleted" | "parameter.created" | "parameter.updated" | "parameter.deleted" | "inventory.adjusted" | "inventory.settings_updated" | "inventory.exported" | "asset.created" | "asset.completed" | "asset.imported" | "asset.retried" | "asset.deleted" | "customer.exported" | "segment.create" | "segment.update" | "segment.delete" | "subscriber.unsubscribe" | "subscriber.export" | "privacy.accessed" | "privacy.erased" | "campaign.create" | "campaign.update" | "campaign.delete" | "campaign.schedule" | "campaign.cancel" | "campaign.test_send" | "flows.configured" | "flows.run_cancelled" | "review.moderated" | "review.exported" | "review.replied" | "review.reply_removed" | "coupon.created" | "coupon.exported" | "coupon.updated" | "coupon.deleted" | "sale.created" | "sale.exported" | "sale.updated" | "sale.deleted" | "price_list.created" | "price_list.updated" | "variant_prices.upserted" | "variant_price.deleted" | "theme.published" | "theme.rolled_back" | "theme.revision_created" | "look.published" | "look.restored" | "theme.ai_run_started" | "theme.ai_run_accepted" | "theme.ai_run_cancelled" | "theme.ai_run_discarded" | "page.created" | "page.updated" | "page.deleted" | "menu.saved" | "menu.deleted" | "home.published" | "home.restored" | "redirect.created" | "redirect.updated" | "redirect.deleted" | "search.synonyms_updated" | "search.rebuild_requested" | "recommendations.settings_updated" | "experiment.created" | "experiment.started" | "experiment.stopped" | "experiment.promoted" | "insight.dismissed" | "insight.reopened" | "tenant.created" | "market.created" | "market.updated" | "domain.added" | "domain.verified" | "domain.made_main" | "domain.removed" | "checkout_origin.history_recorded" | "checkout_origin.mode_switched" | "storefront_token.rotated" | "legal_entity.updated" | "tax_profile.updated" | "payment_method.configured" | "bank_account.configured" | "stripe_account.created" | "stripe_account.updated" | "shipping_method.created" | "shipping_method.updated" | "shipping_method.deleted" | "shipping_method.counter_recording_confirmed" | "carrier_account.updated" | "carrier_account.removed" | "carrier_account.switched_on" | "carrier_account.switched_off" | "brand.name_updated" | "email_branding.update" | "email_text.update" | "email_suppression.add" | "email_suppression.remove" | "ad_platform.updated" | "webhook.created" | "webhook.updated" | "webhook.deleted" | "webhook.secret_rotated" | "webhook.redelivered" | "staff.invited" | "staff.role_changed" | "staff.removed" | "staff.emails_changed" | "staff.low_stock_limit_changed" | "import.created" | "import.analyze" | "import.apply" | "import.brand_applied" | "data_import.created" | "data_import.analyze" | "data_import.apply" | "data_export.created" | "activity.exported" | "email.exported" | "data_export.downloaded" | "ai.proposal.accepted" | "ai.bulk_plan.confirmed" | "ai.bulk_plan.applied" | "ai.settings_updated" | "ai.glossary.updated" | "ai.quota.set";
+            action: "order.address_changed" | "order.cancelled" | "order.change_dropped" | "order.change_expired" | "order.change_waiting" | "order.cod_collected" | "order.cod_delivered" | "order.cod_remitted" | "order.created" | "order.exception_resolved" | "order.exported" | "order.items_changed" | "refund.created" | "withdrawal.goods_received" | "withdrawal.exported" | "cod_report.imported" | "bank_statement.imported" | "bank_transaction.assigned" | "bank_transaction.resolved" | "bank_transaction.exported" | "payment_exception.exported" | "archived_order.exported" | "product.created" | "product.updated" | "product.deleted" | "product.exported" | "category.created" | "category.updated" | "category.moved" | "category.deleted" | "collection.created" | "collection.updated" | "collection.deleted" | "parameter.created" | "parameter.updated" | "parameter.deleted" | "inventory.adjusted" | "inventory.settings_updated" | "inventory.exported" | "asset.created" | "asset.completed" | "asset.imported" | "asset.retried" | "asset.deleted" | "customer.exported" | "segment.create" | "segment.update" | "segment.delete" | "subscriber.unsubscribe" | "subscriber.export" | "privacy.accessed" | "privacy.erased" | "campaign.create" | "campaign.update" | "campaign.delete" | "campaign.schedule" | "campaign.cancel" | "campaign.test_send" | "flows.configured" | "flows.run_cancelled" | "review.moderated" | "review.exported" | "review.replied" | "review.reply_removed" | "coupon.created" | "coupon.exported" | "coupon.updated" | "coupon.deleted" | "sale.created" | "sale.exported" | "sale.updated" | "sale.deleted" | "price_list.created" | "price_list.updated" | "variant_prices.upserted" | "variant_price.deleted" | "theme.published" | "theme.rolled_back" | "theme.revision_created" | "look.published" | "look.restored" | "theme.ai_run_started" | "theme.ai_run_accepted" | "theme.ai_run_cancelled" | "theme.ai_run_discarded" | "page.created" | "page.updated" | "page.deleted" | "menu.saved" | "menu.deleted" | "home.published" | "home.restored" | "redirect.created" | "redirect.updated" | "redirect.deleted" | "search.synonyms_updated" | "search.rebuild_requested" | "recommendations.settings_updated" | "experiment.created" | "experiment.started" | "experiment.stopped" | "experiment.promoted" | "insight.dismissed" | "insight.reopened" | "tenant.created" | "market.created" | "market.updated" | "domain.added" | "domain.verified" | "domain.made_main" | "domain.removed" | "checkout_origin.history_recorded" | "checkout_origin.mode_switched" | "storefront_token.rotated" | "legal_entity.updated" | "tax_profile.updated" | "payment_method.configured" | "bank_account.configured" | "stripe_account.created" | "stripe_account.updated" | "shipping_method.created" | "shipping_method.updated" | "shipping_method.deleted" | "shipping_method.counter_recording_confirmed" | "carrier_account.updated" | "carrier_account.removed" | "carrier_account.switched_on" | "carrier_account.switched_off" | "brand.name_updated" | "assistant_access.updated" | "email_branding.update" | "email_text.update" | "email_suppression.add" | "email_suppression.remove" | "ad_platform.updated" | "webhook.created" | "webhook.updated" | "webhook.deleted" | "webhook.secret_rotated" | "webhook.redelivered" | "staff.invited" | "staff.role_changed" | "staff.removed" | "staff.emails_changed" | "staff.low_stock_limit_changed" | "import.created" | "import.analyze" | "import.apply" | "import.brand_applied" | "data_import.created" | "data_import.analyze" | "data_import.apply" | "data_export.created" | "activity.exported" | "email.exported" | "data_export.downloaded" | "ai.proposal.accepted" | "ai.bulk_plan.confirmed" | "ai.bulk_plan.applied" | "ai.settings_updated" | "ai.glossary.updated" | "ai.quota.set";
             /** @description Better Auth user id, or `platform` for superadmin operations. */
             actor: string;
             /** @description Absent for the platform, automatic changes and people who left the team. */
@@ -7963,6 +8016,12 @@ export interface components {
             variant_id: string;
             /** @description Option values, e.g. `Zelená / M`. */
             variant_label: string;
+        };
+        CartLink: {
+            /** Format: date-time */
+            expires_at: string;
+            /** @description Opens the cart in the shop's checkout, once. */
+            url: string;
         };
         CartView: {
             coupon?: components["schemas"]["CartCoupon"] | null;
@@ -12861,6 +12920,8 @@ export interface components {
         Resolved: {
             /** @description The market's account origin label ([`account_host_label`]). */
             account_label: string;
+            /** @description Whether AI assistants may use the shop over MCP. */
+            assistant_access: boolean;
             /** @description The platform checkout artifact (same for every tenant, §9.4). */
             checkout_artifact?: string | null;
             /** @description Checkout policy of each exact origin of this hostname. An origin without one is isolated. */
@@ -15955,6 +16016,62 @@ export interface operations {
             };
             /** @description `unsupported_type`, `file_too_large`, `image_too_large`, `corrupt_image`, `size_mismatch` */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_access: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The tenant to act in; the caller must be a member. */
+                "X-Tenant-Id": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssistantAccess"];
+                };
+            };
+        };
+    };
+    put_access: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The tenant to act in; the caller must be a member. */
+                "X-Tenant-Id": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AssistantAccessInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssistantAccess"];
+                };
+            };
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -28372,6 +28489,51 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CartView"];
+                };
+            };
+        };
+    };
+    cart_link: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The tenant's public storefront token. */
+                "X-Storefront-Token": string;
+                /** @description Market id resolved from the shop host by the edge. */
+                "X-Market": string;
+                /** @description Locale hint (one of the market's locales). */
+                "X-Locale"?: string | null;
+                /** @description Cart capability from the `cart` cookie (shop) or `__Host-cart` (checkout origin). */
+                "X-Cart-Token": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CartLink"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description cart_empty */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
                 };
             };
         };

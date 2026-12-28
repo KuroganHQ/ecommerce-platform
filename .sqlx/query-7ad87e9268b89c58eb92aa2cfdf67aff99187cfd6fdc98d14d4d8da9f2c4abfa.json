@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT settings -> 'assistant_access' IS DISTINCT FROM 'false'::jsonb AS \"enabled!\"\n           FROM platform.tenants WHERE id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "enabled!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "7ad87e9268b89c58eb92aa2cfdf67aff99187cfd6fdc98d14d4d8da9f2c4abfa"
+}

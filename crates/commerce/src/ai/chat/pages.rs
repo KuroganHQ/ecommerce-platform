@@ -63,6 +63,7 @@ admin_pages! {
     Redirects "redirects" "/content/redirects" Staff "redirects from old addresses",
     SearchSynonyms "search_synonyms" "/settings/search" Staff "search synonyms",
     Recommendations "recommendations" "/settings/recommendations" Staff "product recommendations",
+    ShoppingAssistants "shopping_assistants" "/settings/shopping-assistants" Staff "customers' AI assistants (MCP): switch them on or off, copy the address",
     Experiments "experiments" "/experiments" Admin "A/B tests",
     Brand "brand" "/settings/brand" Staff "the shop's name and logo, in the storefront, checkout and emails",
     Markets "markets" "/markets" Staff "countries, currencies and languages",

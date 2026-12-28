@@ -8,6 +8,7 @@ pub mod account_codes;
 pub mod adtracking;
 pub mod ai;
 pub mod analytics;
+pub mod assistant;
 pub mod audit;
 pub mod brand;
 pub mod capability;

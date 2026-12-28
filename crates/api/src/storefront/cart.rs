@@ -7,6 +7,7 @@ use axum::extract::rejection::PathRejection;
 use axum::extract::{Path, State};
 use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
+use commerce::assistant::{self, CartLink};
 use commerce::cart::{self, CartRef, CartView, CouponCode, LineUpdate, NewLine};
 use commerce::checkout_access;
 use commerce::idempotency;
@@ -34,6 +35,7 @@ pub fn routes() -> OpenApiRouter<AppState> {
         .routes(routes!(apply_coupon))
         .routes(routes!(remove_coupon))
         .routes(routes!(start_handoff))
+        .routes(routes!(cart_link))
         .routes(routes!(redeem_handoff))
         .routes(routes!(start_checkout))
         .routes(routes!(events))
@@ -389,6 +391,32 @@ async fn start_handoff(
     Ok(no_store(
         Json(HandoffToken { token: handoff }).into_response(),
     ))
+}
+
+/// A single-use link that opens a copy of this cart in the shop's checkout. The cart and its
+/// capability stay as they are, and learn nothing about what the shopper does with the copy.
+#[utoipa::path(
+    post,
+    path = "/storefront/v1/cart/link",
+    tag = "storefront",
+    params(StorefrontHeaders, CartHeader),
+    responses(
+        (status = 200, body = CartLink),
+        (status = 404, body = platform::Problem, content_type = "application/problem+json"),
+        (status = 409, description = "cart_empty", body = platform::Problem, content_type = "application/problem+json"),
+    )
+)]
+async fn cart_link(
+    shopper: Shopper,
+    State(s): State<AppState>,
+    headers: HeaderMap,
+) -> Result<Response, Error> {
+    let token = token(&headers)?;
+    let link = with_ctx(&s, &shopper, async |tx, ctx| {
+        assistant::cart_link(tx, ctx, &token).await
+    })
+    .await?;
+    Ok(no_store(Json(link).into_response()))
 }
 
 #[derive(Debug, Serialize, Deserialize, ToSchema)]

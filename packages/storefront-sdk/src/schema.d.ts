@@ -136,6 +136,26 @@ export interface paths {
         patch: operations["update_line"];
         trace?: never;
     };
+    "/storefront/v1/cart/link": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * A single-use link that opens a copy of this cart in the shop's checkout. The cart and its
+         *     capability stay as they are, and learn nothing about what the shopper does with the copy.
+         */
+        post: operations["cart_link"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/storefront/v1/checkout": {
         parameters: {
             query?: never;
@@ -1826,6 +1846,12 @@ export interface components {
             variant_id: string;
             /** @description Option values, e.g. `Zelená / M`. */
             variant_label: string;
+        };
+        CartLink: {
+            /** Format: date-time */
+            expires_at: string;
+            /** @description Opens the cart in the shop's checkout, once. */
+            url: string;
         };
         CartView: {
             coupon?: components["schemas"]["CartCoupon"] | null;
@@ -3671,6 +3697,51 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CartView"];
+                };
+            };
+        };
+    };
+    cart_link: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The tenant's public storefront token. */
+                "X-Storefront-Token": string;
+                /** @description Market id resolved from the shop host by the edge. */
+                "X-Market": string;
+                /** @description Locale hint (one of the market's locales). */
+                "X-Locale"?: string | null;
+                /** @description Cart capability from the `cart` cookie (shop) or `__Host-cart` (checkout origin). */
+                "X-Cart-Token": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CartLink"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description cart_empty */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
                 };
             };
         };

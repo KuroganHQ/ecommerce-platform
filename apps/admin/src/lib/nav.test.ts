@@ -84,6 +84,7 @@ describe("the menu a role sees", () => {
         "/content/redirects",
         "/settings/search",
         "/settings/recommendations",
+        "/settings/shopping-assistants",
       ],
       analytics: ["/analytics", "/insights", "/experiments"],
     });
@@ -142,7 +143,7 @@ it("keeps every page of the old menu but AI bulk edit, with its role", () => {
       /marketing/campaigns /marketing/segments /marketing/subscribers /marketing/reviews
       /marketing/flows /content/pages /content/blog /content/menus /content/legal
       /content/redirects /themes /themes/look /home-page /feeds /data/archived-orders /settings/search
-      /settings/recommendations /settings/ai /settings/brand /markets /settings/shipping /settings/modules /settings/payments
+      /settings/recommendations /settings/shopping-assistants /settings/ai /settings/brand /markets /settings/shipping /settings/modules /settings/payments
       /settings/tax /settings/domains /settings/email-branding /settings/staff-emails /platform/jobs`,
     admin: `/experiments /imports /data/imports /data/privacy /settings/emails
       /staff /audit-log /settings/webhooks /settings/ad-tracking /settings/checkout-origins`,
