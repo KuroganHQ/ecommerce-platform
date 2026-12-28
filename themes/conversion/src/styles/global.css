@@ -156,7 +156,6 @@
   border-radius: var(--button-radius, 9999px);
 }
 
-/* A table of a page (the platform writes its markup): it scrolls inside its own box. */
 .table-scroll {
   overflow-x: auto;
   border: 1px solid var(--color-border);
