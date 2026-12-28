@@ -78,6 +78,8 @@ pub enum LinkInput {
     FlowUnsubscribe { token: String },
     /// An abandoned-cart reminder's or an assistant's link (`/restore-cart?token=`); single use.
     RestoreCart { token: String },
+    /// The account's order-again link (`/_p/order-again?token=`); single use.
+    OrderAgain { token: String },
 }
 
 #[derive(Deserialize, ToSchema)]
@@ -101,6 +103,7 @@ pub enum GrantedResource {
     WatchUnsubscribe,
     FlowUnsubscribe,
     RestoreCart,
+    OrderAgain,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -153,6 +156,7 @@ async fn exchange(
             Source::MarketingLink(Scope::FlowUnsubscribe, token)
         }
         LinkInput::RestoreCart { token } => Source::MarketingLink(Scope::RestoreCart, token),
+        LinkInput::OrderAgain { token } => Source::MarketingLink(Scope::OrderAgain, token),
     };
     let granted = with_ctx(&s, &shopper, async |tx, ctx| {
         link_access::exchange(tx, ctx, source, input.previous.as_deref()).await
@@ -169,6 +173,7 @@ async fn exchange(
         Scope::WatchUnsubscribe => GrantedResource::WatchUnsubscribe,
         Scope::FlowUnsubscribe => GrantedResource::FlowUnsubscribe,
         Scope::RestoreCart => GrantedResource::RestoreCart,
+        Scope::OrderAgain => GrantedResource::OrderAgain,
     };
     let mut res = (StatusCode::CREATED, Json(Exchanged { resource })).into_response();
     res.headers_mut().insert(

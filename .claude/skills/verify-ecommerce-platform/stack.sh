@@ -2,17 +2,17 @@
 set -euo pipefail
 
 die() { echo "stack: $*" >&2; exit 1; }
-usage() { die "usage: stack.sh up [slot] | sync <slot> [service...] | env|e2e <slot> [playwright args] | doctor|down <slot>  (slots 3 4)"; }
+usage() { die "usage: stack.sh up [slot] | sync <slot> [service...] | env|e2e <slot> [playwright args] | doctor|down <slot>  (slots 1-4)"; }
 
 cmd=${1:-}
 [[ $cmd =~ ^(up|sync|env|e2e|doctor|down)$ ]] || usage
 shift
 slot=''
-if [[ ${1:-} =~ ^[34]$ ]]; then slot=$1; shift; elif [[ $cmd != up || $# -gt 0 ]]; then usage; fi
+if [[ ${1:-} =~ ^[1-4]$ ]]; then slot=$1; shift; elif [[ $cmd != up || $# -gt 0 ]]; then usage; fi
 src=$(git rev-parse --show-toplevel 2>/dev/null) || die "run it from the worktree under test"
 root=${XDG_CACHE_HOME:-$HOME/.cache}/ecommerce-stack
 
-# Host ports are 6<slot><suffix>: 63025-64901 stays above the Linux ephemeral range (32768-60999),
+# Host ports are 6<slot><suffix>: 61025-64901 stays above the Linux ephemeral range (32768-60999),
 # so an outgoing local connection never holds a slot port as its source port.
 declare -A suffix=([HTTP_PORT]=080 [HTTPS_PORT]=443 [PG_PORT]=432 [MEILI_PORT]=700 [MINIO_PORT]=900
   [MINIO_CONSOLE_PORT]=901 [MAILPIT_SMTP_PORT]=025 [MAILPIT_UI_PORT]=825 [STRIPE_MOCK_PORT]=121)
@@ -44,12 +44,12 @@ owner_check() {
 pick_slot() {
   local want s
   for want in mine free stale; do
-    for s in 3 4; do
+    for s in 1 2 3 4; do
       use_slot "$s"
       [[ $(state) != "$want" ]] || return 0
     done
   done
-  die "slots 3 and 4 are held by $(use_slot 3; owner) and $(use_slot 4; owner)"
+  die "every slot is held: $(for s in 1 2 3 4; do use_slot "$s"; echo "$s by $(owner);"; done)"
 }
 
 merge_env() {

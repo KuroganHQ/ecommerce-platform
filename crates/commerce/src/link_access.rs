@@ -32,6 +32,7 @@ pub enum Scope {
     WatchUnsubscribe,
     FlowUnsubscribe,
     RestoreCart,
+    OrderAgain,
 }
 
 impl Scope {
@@ -47,6 +48,7 @@ impl Scope {
             Scope::WatchUnsubscribe => ("watch_unsubscribe", None),
             Scope::FlowUnsubscribe => ("flow_unsubscribe", None),
             Scope::RestoreCart => ("restore_cart", None),
+            Scope::OrderAgain => ("order_again", None),
         }
     }
 }
@@ -57,7 +59,7 @@ pub enum Source<'a> {
     WithdrawalForm,
     WithdrawalLink(&'a str),
     ReviewLink(&'a str),
-    /// A newsletter, watch, flow or restore-cart link for one of those scopes.
+    /// A newsletter, watch, flow, restore-cart or order-again link for one of those scopes.
     MarketingLink(Scope, &'a str),
 }
 
@@ -327,12 +329,23 @@ async fn marketing_link_expiry(
             .fetch_optional(&mut **tx)
             .await?
         }
+        Scope::OrderAgain => {
+            sqlx::query_scalar!(
+                "SELECT expires_at FROM flow_restore_tokens
+                 WHERE token_hash = $1 AND order_id IS NOT NULL AND market_id = $2
+                   AND used_at IS NULL AND expires_at > now()",
+                hash,
+                ctx.market.id
+            )
+            .fetch_optional(&mut **tx)
+            .await?
+        }
         Scope::OrderRead(_) | Scope::WithdrawalRequest | Scope::Withdrawal | Scope::Review => None,
     };
     Ok(found)
 }
 
-fn link(token: &str) -> Result<Vec<u8>, Error> {
+pub(crate) fn link(token: &str) -> Result<Vec<u8>, Error> {
     if capability::well_formed(token) {
         Ok(capability::hash(token))
     } else {

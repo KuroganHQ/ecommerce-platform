@@ -22,6 +22,7 @@ use super::{CacheHints, Context, Link, Seo, alternates, locale_path, messages, p
 use crate::content::blocks::{FaqItem, plain_text, table_html};
 use crate::content::menus::{MenuEntry, MenuLink};
 use crate::content::{Block, LegalType, PageKind};
+use crate::markets::ReturnsOffer;
 use crate::media::AssetVariant;
 
 /// A block ready to render (images and products resolved, links localized).
@@ -102,6 +103,7 @@ pub(crate) struct Found {
     pub id: Uuid,
     pub locale: String,
     kind: String,
+    legal_type: Option<String>,
     published_at: DateTime<Utc>,
     image: Option<Value>,
     pub title: String,
@@ -138,8 +140,8 @@ pub(crate) async fn find(
     };
     Ok(sqlx::query_as!(
         Found,
-        r#"SELECT p.id, t.locale, p.kind, p.published_at AS "published_at!", a.variants AS "image?",
-                  t.title, t.slug, t.excerpt, t.blocks, t.seo_title, t.seo_description
+        r#"SELECT p.id, t.locale, p.kind, p.legal_type, p.published_at AS "published_at!",
+                  a.variants AS "image?", t.title, t.slug, t.excerpt, t.blocks, t.seo_title, t.seo_description
            FROM pages p
            CROSS JOIN LATERAL (
                SELECT * FROM page_translations pt WHERE pt.page_id = p.id
@@ -292,6 +294,17 @@ fn tags(id: Uuid, blocks: &[BlockView], blog: bool) -> Vec<String> {
     out
 }
 
+fn voluntary_returns(offer: ReturnsOffer, locale: &str) -> Option<String> {
+    let days = offer.days?;
+    let key = match (days, offer.free) {
+        (_, true) => "legal.returns_offer_free",
+        (15.., false) => "legal.returns_offer",
+        _ => return None,
+    };
+    let text = messages::format(locale, key, &[("days", &days.to_string())]);
+    Some(format!("<p>{text}</p>"))
+}
+
 /// `/pages/<slug>`: a CMS or legal page.
 pub async fn cms_page(
     tx: &mut TenantTx,
@@ -301,7 +314,7 @@ pub async fn cms_page(
     let Some(found) = find(tx, ctx, slug, CMS).await? else {
         return Ok(None);
     };
-    let blocks = views(tx, ctx, parsed(&found.blocks)).await?;
+    let mut blocks = views(tx, ctx, parsed(&found.blocks)).await?;
     let cache = CacheHints::public(300, tags(found.id, &blocks, false));
     let kind = PageKind::parse(&found.kind);
     let path = kind.path(&found.slug);
@@ -331,6 +344,11 @@ pub async fn cms_page(
         ],
         robots: None,
     };
+    if found.legal_type.as_deref() == Some(LegalType::Withdrawal.as_str())
+        && let Some(html) = voluntary_returns(ctx.market.returns, &found.locale)
+    {
+        blocks.insert(0, BlockView::RichText { html });
+    }
     Ok(Some(CmsPage {
         title: found.title,
         blocks,

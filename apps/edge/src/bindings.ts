@@ -154,6 +154,7 @@ export const CHECKOUT_OPERATIONS: Operation[] = [
     method: "GET",
     path: /^\/link-grants\/(withdrawal|review|newsletter-confirmation|newsletter-preferences|assistant-cart)$/,
   },
+  { method: "GET", path: /^\/order-again$/ },
 ];
 
 /**
@@ -211,7 +212,7 @@ export function restrictedBinding(opts: {
     });
     if (ctx.cartToken) headers.set("x-cart-token", ctx.cartToken);
     if (ctx.linkGrant) headers.set("x-link-grant", ctx.linkGrant);
-    if ((ctx.cartToken || ctx.linkGrant) && ctx.site.shopOrigin)
+    if ((ctx.cartToken || ctx.linkGrant || url.pathname === "/order-again") && ctx.site.shopOrigin)
       headers.set("x-shop-origin", ctx.site.shopOrigin);
     if (ctx.sessionToken) headers.set("x-customer-session", ctx.sessionToken);
     if (ctx.consentSubject) headers.set("x-consent-subject", ctx.consentSubject);

@@ -777,6 +777,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/storefront/v1/customer/orders/{id}/order-again": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** A link that fills the shop's cart from one of the signed-in customer's orders. */
+        post: operations["order_again_link"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/storefront/v1/customer/orders/{id}/withdrawal": {
         parameters: {
             query?: never;
@@ -1262,6 +1279,27 @@ export interface paths {
          *     Idempotent.
          */
         post: operations["unsubscribe"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/storefront/v1/order-again": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** What the order would add to the cart now, and what is left out and why. Adds nothing. */
+        get: operations["read_order_again"];
+        put?: never;
+        /**
+         * Adds the goods to the open cart, or to a new one, and consumes the link. `cart_token` is a
+         *     shop cart on a same-origin shop and a checkout on an isolated one.
+         */
+        post: operations["fill_from_order"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2304,6 +2342,12 @@ export interface components {
             answer_html: string;
             question: string;
         };
+        FillInput: {
+            /** @description `seen` of the outcome the shopper has read. */
+            seen: string;
+            /** @description Isolated shop: the link's token. */
+            token?: string | null;
+        };
         FoundPoints: {
             /** @description No point has the postcode asked for; these are the nearest ones. */
             nearby: boolean;
@@ -2380,6 +2424,9 @@ export interface components {
         } | {
             /** @enum {string} */
             kind: "restore_cart";
+        } | {
+            /** @enum {string} */
+            kind: "order_again";
         };
         HandoffToken: {
             /** @description Single use, valid for 60 seconds, for `checkout.<shop>/start?h=`. */
@@ -2492,6 +2539,11 @@ export interface components {
         };
         /** @enum {string} */
         ImageSide: "left" | "right";
+        /**
+         * @description Why fewer pieces than ordered go into the cart.
+         * @enum {string}
+         */
+        LeftOut: "not_sold" | "out_of_stock" | "limited_stock" | "cart_full";
         Legal: {
             privacy_url: string;
             terms_url: string;
@@ -2548,6 +2600,10 @@ export interface components {
         } | {
             /** @enum {string} */
             kind: "restore_cart";
+            token: string;
+        } | {
+            /** @enum {string} */
+            kind: "order_again";
             token: string;
         };
         LinkRequest: {
@@ -2688,6 +2744,39 @@ export interface components {
             phone?: string | null;
             postal_code: string;
             street: string;
+        };
+        OrderAgainLine: {
+            /**
+             * Format: int32
+             * @description How many pieces go into the cart now.
+             */
+            added: number;
+            /**
+             * Format: int32
+             * @description Pieces in stock, with `limited_stock` only.
+             */
+            available?: number | null;
+            /**
+             * Format: int32
+             * @description Pieces the cart already holds.
+             */
+            in_cart: number;
+            /** @description Name and options as they were ordered. */
+            name: string;
+            options_label: string;
+            /** Format: int32 */
+            ordered: number;
+            reason?: components["schemas"]["LeftOut"] | null;
+        };
+        OrderAgainLink: {
+            /** @description The page on the shop: single use, valid 30 minutes. */
+            url: string;
+        };
+        OrderAgainView: {
+            lines: components["schemas"]["OrderAgainLine"][];
+            number: string;
+            /** @description Sent back when filling the cart: the outcome the shopper has read. */
+            seen: string;
         };
         OrderChargeView: {
             kind: components["schemas"]["ChargeKind"];
@@ -3451,6 +3540,12 @@ export interface components {
             lines: components["schemas"]["WithdrawableLine"][];
             /** @description Bank transfer and cash on delivery are refunded to a bank account: the form asks for it. */
             needs_iban: boolean;
+            /**
+             * Format: int32
+             * @description The 14-day period is over, but the market still takes goods back: within this many days of
+             *     the delivery. Null otherwise.
+             */
+            offered_days?: number | null;
             order_number: string;
             /** @description The 14-day period is over. The declaration can still be sent for the shop to review. */
             past_deadline: boolean;
@@ -5732,6 +5827,52 @@ export interface operations {
             };
         };
     };
+    order_again_link: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The tenant's public storefront token. */
+                "X-Storefront-Token": string;
+                /** @description Market id resolved from the shop host by the edge. */
+                "X-Market": string;
+                /** @description Locale hint (one of the market's locales). */
+                "X-Locale"?: string | null;
+                /** @description Session token from the checkout origin's `__Host-sid` cookie (set by the edge). */
+                "X-Customer-Session": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrderAgainLink"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     my_form: {
         parameters: {
             query?: never;
@@ -7052,6 +7193,100 @@ export interface operations {
                 };
             };
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    read_order_again: {
+        parameters: {
+            query?: {
+                /** @description Isolated shop: the link's token. */
+                token?: string;
+            };
+            header: {
+                /** @description The tenant's public storefront token. */
+                "X-Storefront-Token": string;
+                /** @description Market id resolved from the shop host by the edge. */
+                "X-Market": string;
+                /** @description Locale hint (one of the market's locales). */
+                "X-Locale"?: string | null;
+                /** @description Same-origin shop: the link grant from the `__Host-Http-cap` cookie. */
+                "X-Link-Grant"?: string | null;
+                /** @description The browser's open cart: the shop cart, or the checkout of an isolated shop. */
+                "X-Cart-Token"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrderAgainView"];
+                };
+            };
+            /** @description no order-again grant, or its link was used or expired */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    fill_from_order: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The tenant's public storefront token. */
+                "X-Storefront-Token": string;
+                /** @description Market id resolved from the shop host by the edge. */
+                "X-Market": string;
+                /** @description Locale hint (one of the market's locales). */
+                "X-Locale"?: string | null;
+                /** @description Same-origin shop: the link grant from the `__Host-Http-cap` cookie. */
+                "X-Link-Grant"?: string | null;
+                /** @description The browser's open cart: the shop cart, or the checkout of an isolated shop. */
+                "X-Cart-Token"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FillInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RestoreResult"];
+                };
+            };
+            /** @description no order-again grant, or its link was used or expired */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description goods_changed | out_of_stock | insufficient_stock */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

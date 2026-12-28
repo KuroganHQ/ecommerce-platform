@@ -19,6 +19,7 @@ interface Props {
   wide?: boolean;
   pageToken?: string;
   platformLinks?: boolean;
+  publicPath?: string | undefined;
 }
 const {
   title,
@@ -33,6 +34,7 @@ const {
   wide = false,
   pageToken,
   platformLinks = true,
+  publicPath,
 } = Astro.props;
 const mark =
   logo &&
@@ -41,8 +43,8 @@ const mark =
     eager: true,
   });
 const width = wide ? "max-w-5xl" : "max-w-3xl";
-const fresh =
-  Astro.request.method === "POST" ? Astro.url.pathname : `${Astro.url.pathname}${Astro.url.search}`;
+const path = publicPath ?? Astro.url.pathname;
+const fresh = Astro.request.method === "POST" ? path : `${path}${Astro.url.search}`;
 ---
 
 <!doctype html>

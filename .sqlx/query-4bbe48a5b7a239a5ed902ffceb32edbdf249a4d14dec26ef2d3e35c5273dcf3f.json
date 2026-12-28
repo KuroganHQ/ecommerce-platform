@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM flow_restore_tokens WHERE order_id = $1 AND expires_at < now()",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "4bbe48a5b7a239a5ed902ffceb32edbdf249a4d14dec26ef2d3e35c5273dcf3f"
+}

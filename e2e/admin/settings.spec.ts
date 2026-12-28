@@ -407,6 +407,44 @@ test("a market is corrected by keyboard until its first order fixes the currency
   await fitsPhone();
 });
 
+test("a market says how long goods can be returned and who pays for it", async () => {
+  await openPage(page, "Settings", "Shop", "Markets");
+  const open = () => page.getByRole("button", { name: "Slovensko" }).click();
+  const details = page.getByRole("dialog", { name: "Slovensko", exact: true });
+  const dialog = page.getByRole("dialog", { name: "Edit market Slovensko" });
+  const days = dialog.getByLabel("Days customers have to return goods");
+  const free = dialog.getByRole("checkbox", { name: "The shop pays the postage for returns" });
+  const save = async () => {
+    await dialog.getByRole("button", { name: "Save" }).click();
+    await expect(dialog).toBeHidden();
+  };
+  const stored = () =>
+    sql(`SELECT returns_days, returns_free FROM markets
+      WHERE tenant_id = '${tenant}' AND name = 'Slovensko'`);
+  expect(stored()).toBe("|f");
+  await open();
+  await expect(details).toContainText("Only the 14 days to withdraw that the law gives");
+  await details.getByRole("button", { name: "Edit" }).click();
+  await expect(free).toBeDisabled();
+  await days.fill("13");
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await expect(dialog).toContainText("Enter a whole number from 14 to 365");
+  await expect(days).toBeFocused();
+  await expectAccessible(page, "returns of a market");
+  await days.fill("30");
+  await dialog.getByText("The shop pays the postage for returns").click();
+  await save();
+  expect(stored()).toBe("30|t");
+  await open();
+  await expect(details).toContainText("Within 30 days, free");
+  await details.getByRole("button", { name: "Edit" }).click();
+  await days.fill("");
+  await expect(free).not.toBeChecked();
+  await save();
+  expect(stored()).toBe("|f");
+  await fitsPhone();
+});
+
 test("the activity log tells all of it in sentences", async () => {
   await openPage(page, "Settings", "Team and security", "Activity log");
   const log = page.getByRole("table", { name: "Activity log" });

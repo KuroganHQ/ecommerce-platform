@@ -27,8 +27,8 @@ Preconditions:
   have stock and the same-origin origins exist.
 - A fresh context with the consent cookie for `demo.localhost:63080` and `demo-sk.localhost:63080`.
 
-- **Spec run.** Run `stack.sh e2e 3 --project chromium --no-deps checkout/orders.spec.ts -g "guest checkout in CZ"`.
-  For the handoff in Firefox: `stack.sh e2e 3 --project firefox --no-deps checkout/handoff.spec.ts`.
+- **Spec run.** Run `stack.sh e2e $N --project chromium --no-deps checkout/orders.spec.ts -g "guest checkout in CZ"`.
+  For the handoff in Firefox: `stack.sh e2e $N --project firefox --no-deps checkout/handoff.spec.ts`.
 - **Handoff.** Add `tricko-henley` from its product page and click `button "K pokladně"`.
   `heading "Pokladna" [level=1]` appears on `checkout.demo.localhost:63080`, and
   `getByTestId("checkout-total")` shows the cart total.
@@ -51,7 +51,7 @@ Preconditions:
 - Placing with nothing chosen shows `alert` with `Vyplňte prosím`; that is the validation path,
   not a failure.
 - Carts do not reserve stock; a parallel run can take the last unit. Rerun the fixture setup
-  (`stack.sh e2e 3 --project chromium-setup --no-deps`), which tops stock up, rather than editing
+  (`stack.sh e2e $N --project chromium-setup --no-deps`), which tops stock up, rather than editing
   stock by hand.
 - The handoff link is single use: reopening it shows `Odkaz na pokladnu vypršel nebo už byl použit.`
 - Unpaid fake orders expire after 60 minutes and release stock.

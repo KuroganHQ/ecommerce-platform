@@ -29,6 +29,7 @@ use serde_json::Value;
 use utoipa::ToSchema;
 use uuid::Uuid;
 
+use crate::markets::ReturnsOffer;
 use crate::money::{Currency, Locale, Money, MoneyView};
 use crate::tenancy::CheckoutMode;
 
@@ -95,6 +96,7 @@ pub struct MarketCtx {
     pub country_codes: Vec<String>,
     pub price_list_id: Option<Uuid>,
     pub is_default: bool,
+    pub returns: ReturnsOffer,
     /// `https://shop.example` of the market's primary verified domain, if it has one.
     pub base_url: Option<String>,
 }
@@ -181,6 +183,7 @@ pub enum PlatformLink<'a> {
     FlowOneClick(&'a str),
     FlowUnsubscribe(&'a str),
     RestoreCart(&'a str),
+    OrderAgain(&'a str),
     WatchConfirm(&'a str),
     WatchUnsubscribe(&'a str),
 }
@@ -224,6 +227,8 @@ impl PlatformLinks {
             PlatformLink::FlowOneClick(t) => format!("/_p/flows/unsubscribe?token={t}"),
             PlatformLink::FlowUnsubscribe(t) => format!("/flows/unsubscribe?token={t}"),
             PlatformLink::RestoreCart(t) => format!("/restore-cart?token={t}"),
+            PlatformLink::OrderAgain(t) if same => format!("/_p/order-again?token={t}"),
+            PlatformLink::OrderAgain(t) => format!("/order-again?token={t}"),
             PlatformLink::WatchConfirm(t) => format!("/watch/confirm?token={t}"),
             PlatformLink::WatchUnsubscribe(t) => format!("/watch/unsubscribe?token={t}"),
         };
@@ -323,7 +328,7 @@ impl Context {
 pub(crate) async fn markets(tx: &mut TenantTx, urls: &PublicUrls) -> Result<Vec<MarketCtx>, Error> {
     let rows = sqlx::query!(
         r#"SELECT m.id, m.code, m.name, m.currency, m.default_locale, m.locales, m.country_codes,
-                  m.price_list_id, m.is_default,
+                  m.price_list_id, m.is_default, m.returns_days, m.returns_free,
                   (SELECT d.hostname FROM platform.domains d
                    WHERE d.market_id = m.id AND d.verified_at IS NOT NULL
                    ORDER BY d.is_primary DESC, d.hostname LIMIT 1) AS host
@@ -344,6 +349,10 @@ pub(crate) async fn markets(tx: &mut TenantTx, urls: &PublicUrls) -> Result<Vec<
                 country_codes: r.country_codes,
                 price_list_id: r.price_list_id,
                 is_default: r.is_default,
+                returns: ReturnsOffer {
+                    days: r.returns_days,
+                    free: r.returns_free,
+                },
                 base_url: r.host.map(|h| urls.base(&h)),
             })
         })
@@ -552,6 +561,7 @@ mod tests {
             country_codes: vec![country.into()],
             price_list_id: None,
             is_default: default,
+            returns: ReturnsOffer::default(),
             base_url: Some(format!("https://{code}.example")),
         }
     }
