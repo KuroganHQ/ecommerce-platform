@@ -13057,7 +13057,7 @@
             "oneOf": [
               {
                 "$ref": "#/components/schemas/DeliveryEstimate",
-                "description": "Absent when nothing is in stock."
+                "description": "From the fastest to the slowest delivery of the product in this market. Absent when nothing\nis in stock, or when a method that can carry it has no time set."
               },
               {
                 "type": "null"
@@ -14090,7 +14090,8 @@
             "description": "The delivery methods checkout offers in this market, in checkout order."
           },
           "delivery": {
-            "type": "string"
+            "type": "string",
+            "description": "The slowest delivery of goods in stock in this market; empty when a method has no time set."
           },
           "payment_methods": {
             "type": "array",

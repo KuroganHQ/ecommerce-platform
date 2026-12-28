@@ -778,7 +778,7 @@ export const sk: Dictionary = {
     deliveryFrom: "Doručenie od (pracovné dni)",
     deliveryTo: "Doručenie do (pracovné dni)",
     deliveryHint:
-      "Od objednávky po odovzdanie zákazníkovi, aj s vaším balením. Zákazník uvidí dátumy v pokladni. Víkendy sa preskočia, sviatky nie, preto pred nimi dni pridajte. Prázdne polia nesľubujú nič.",
+      "Od objednávky po odovzdanie zákazníkovi, aj s vaším balením. Zákazník uvidí dátumy pri tovare na sklade na stránke produktu a v pokladni. Produkt a texty obchodu sľúbia čas, len keď ho majú všetky zapnuté spôsoby. Víkendy sa preskočia, sviatky nie, preto pred nimi dni pridajte. Prázdne polia nesľubujú nič.",
     tierHint: "Ťažšie zásielky než posledný limit tento spôsob nemôžu použiť.",
     addTier: "Pridať hmotnosť",
     upTo: "Do {{weight}}",

@@ -15,6 +15,7 @@ use crate::carriers::{Carriers, Field, Module, SENDER_LABEL, Settings};
 use crate::markets::invalid;
 use crate::payments::Payments;
 use crate::payments::{besteron, gopay, paypal, payu, tatrapay};
+use crate::shipping;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
@@ -308,6 +309,9 @@ pub async fn remove(
         &json!({ "carrier": kind.as_str() }),
     )
     .await?;
+    if matches!(kind, ModuleKind::Carrier(_)) {
+        shipping::changed(tx).await?;
+    }
     Ok(())
 }
 
@@ -547,6 +551,9 @@ pub async fn set_enabled(
         &json!({ "carrier": kind.as_str() }),
     )
     .await?;
+    if matches!(kind, ModuleKind::Carrier(_)) {
+        shipping::changed(tx).await?;
+    }
     Ok(())
 }
 

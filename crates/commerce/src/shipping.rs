@@ -6,6 +6,7 @@
 use chrono::{DateTime, Duration, Utc};
 use platform::Error;
 use platform::db::TenantTx;
+use platform::queue;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use utoipa::ToSchema;
@@ -26,6 +27,9 @@ use crate::tax;
 const MAX_FEE: i64 = 100_000_000;
 const MAX_TIERS: usize = 20;
 const MAX_DELIVERY_DAYS: i16 = 60;
+
+/// Outbox event after every change of what the market's checkout offers (purges the shop's pages).
+pub const CHANGED_EVENT: &str = "shipping_method.changed";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
@@ -191,6 +195,18 @@ impl DeliveryDays {
         0 <= self.from && self.from <= self.to && self.to <= MAX_DELIVERY_DAYS
     }
 
+    /// From the fastest to the slowest of `methods`; `None` when any of them has no time set.
+    pub(crate) fn across(methods: &[ShippingMethod]) -> Option<Self> {
+        let days: Vec<Self> = methods
+            .iter()
+            .map(|m| m.delivery_days)
+            .collect::<Option<_>>()?;
+        Some(Self {
+            from: days.iter().map(|d| d.from).min()?,
+            to: days.iter().map(|d| d.to).max()?,
+        })
+    }
+
     /// The expected dates of an order placed at `at`. Weekends do not count, public holidays do:
     /// the platform has no holiday calendar.
     pub fn ordered_at(self, at: DateTime<Utc>) -> DeliveryEstimate {
@@ -223,7 +239,7 @@ pub struct ShippingMethod {
     pub cod_fee_minor: i64,
     pub active: bool,
     pub position: i32,
-    /// `null` promises no delivery date in checkout.
+    /// `null` promises no delivery date, in checkout nor on the shop's pages.
     pub delivery_days: Option<DeliveryDays>,
     /// When staff confirmed that the shop records its counter payments itself.
     pub counter_recording_confirmed_at: Option<DateTime<Utc>>,
@@ -296,7 +312,7 @@ pub struct ShippingMethodInput {
     pub active: bool,
     #[serde(default)]
     pub position: i32,
-    /// 0-60 days; `null` promises no delivery date in checkout.
+    /// 0-60 days; `null` promises no delivery date, in checkout nor on the shop's pages.
     #[serde(default)]
     pub delivery_days: Option<DeliveryDays>,
     /// Staff confirm that the shop records its counter payments itself. Required to turn on cash
@@ -535,6 +551,11 @@ async fn record_confirmation(
     Ok(())
 }
 
+pub(crate) async fn changed(tx: &mut TenantTx) -> Result<(), Error> {
+    queue::publish(&mut **tx, CHANGED_EVENT, &json!({})).await?;
+    Ok(())
+}
+
 async fn market_exists(tx: &mut TenantTx, market_id: Uuid) -> Result<(), Error> {
     sqlx::query_scalar!("SELECT id FROM markets WHERE id = $1", market_id)
         .fetch_optional(&mut **tx)
@@ -590,6 +611,7 @@ pub async fn create(
     if confirms {
         record_confirmation(tx, actor, id, input).await?;
     }
+    changed(tx).await?;
     get(tx, id).await
 }
 
@@ -656,6 +678,7 @@ pub async fn update(
     if confirms {
         record_confirmation(tx, actor, id, input).await?;
     }
+    changed(tx).await?;
     get(tx, id).await
 }
 
@@ -674,7 +697,7 @@ pub async fn delete(tx: &mut TenantTx, actor: &str, id: Uuid) -> Result<(), Erro
         &to_json(&before)?,
     )
     .await?;
-    Ok(())
+    changed(tx).await
 }
 
 #[cfg(test)]

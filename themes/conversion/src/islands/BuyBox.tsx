@@ -154,7 +154,7 @@ export default function BuyBox(props: Props) {
   );
 
   return (
-    <div class="flex flex-col gap-5" data-sold-out={stock() === "out_of_stock" ? "" : undefined}>
+    <div class="flex flex-col gap-5" data-stock={stock()}>
       <div>
         <Price />
         <Show when={reduced()}>
