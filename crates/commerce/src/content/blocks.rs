@@ -9,12 +9,16 @@ use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 use uuid::Uuid;
 
+use super::legal::escape;
 use crate::catalog::{MAX_HTML, check_text, sanitize_html};
 use crate::markets::invalid;
 
 pub const MAX_BLOCKS: usize = 100;
 pub const MAX_GRID_PRODUCTS: usize = 24;
 pub const MAX_FAQ_ITEMS: usize = 50;
+pub const MAX_TABLE_COLUMNS: usize = 12;
+pub const MAX_TABLE_ROWS: usize = 100;
+const MAX_CELL: usize = 200;
 const MAX_URL: usize = 2000;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
@@ -55,6 +59,14 @@ pub enum Block {
     },
     /// Questions and answers.
     Faq { items: Vec<FaqItem> },
+    /// A table of plain texts. The first cell of a row names the row.
+    Table {
+        caption: String,
+        /// The header row, 1-12 cells.
+        columns: Vec<String>,
+        /// 1-100 rows with as many cells as `columns`.
+        rows: Vec<Vec<String>>,
+    },
 }
 
 fn h2() -> u8 {
@@ -168,8 +180,65 @@ impl Block {
                 }
                 Self::Faq { items: out }
             }
+            Self::Table {
+                caption,
+                columns,
+                rows,
+            } => {
+                check_text("table caption", CODE, caption, 1, MAX_CELL)?;
+                if columns.is_empty()
+                    || columns.len() > MAX_TABLE_COLUMNS
+                    || rows.is_empty()
+                    || rows.len() > MAX_TABLE_ROWS
+                    || rows.iter().any(|r| r.len() != columns.len())
+                {
+                    return Err(invalid(
+                        CODE,
+                        format!(
+                            "a table has 1-{MAX_TABLE_COLUMNS} columns and 1-{MAX_TABLE_ROWS} equally long rows"
+                        ),
+                    ));
+                }
+                let cells = |row: &Vec<String>| {
+                    row.iter()
+                        .map(|cell| {
+                            check_text("table cell", CODE, cell, 0, MAX_CELL)?;
+                            Ok(cell.trim().to_owned())
+                        })
+                        .collect::<Result<Vec<_>, Error>>()
+                };
+                Self::Table {
+                    caption: caption.trim().to_owned(),
+                    columns: cells(columns)?,
+                    rows: rows.iter().map(cells).collect::<Result<_, _>>()?,
+                }
+            }
         })
     }
+}
+
+/// A [`Block::Table`] as HTML, every text escaped. The box around it scrolls by keyboard too.
+pub(crate) fn table_html(caption: &str, columns: &[String], rows: &[Vec<String>]) -> String {
+    let cell = |scope: &str, text: &str| match (scope, escape(text)) {
+        ("", text) => format!("<td>{text}</td>"),
+        (_, text) if text.is_empty() => "<td></td>".to_owned(),
+        (scope, text) => format!(r#"<th scope="{scope}">{text}</th>"#),
+    };
+    let header: String = columns.iter().map(|c| cell("col", c)).collect();
+    let body: String = rows
+        .iter()
+        .map(|row| {
+            let cells = row.iter().enumerate();
+            let cells: String = cells
+                .map(|(i, c)| cell(if i == 0 { "row" } else { "" }, c))
+                .collect();
+            format!("<tr>{cells}</tr>")
+        })
+        .collect();
+    let caption = escape(caption);
+    format!(
+        r#"<div class="table-scroll" role="region" aria-label="{caption}" tabindex="0"><table><caption>{caption}</caption><thead><tr>{header}</tr></thead><tbody>{body}</tbody></table></div>"#
+    )
 }
 
 /// Validates and normalizes a block list.
@@ -194,7 +263,7 @@ pub fn references(blocks: &[Block]) -> (Vec<Uuid>, Vec<Uuid>) {
     (assets, products)
 }
 
-/// Plain text of the blocks (excerpts, search): headings, rich text and FAQ answers.
+/// Plain text of the blocks (excerpts, search): headings, rich text, FAQ answers and tables.
 pub fn plain_text(blocks: &[Block]) -> String {
     let mut out = String::new();
     for b in blocks {
@@ -210,6 +279,17 @@ pub fn plain_text(blocks: &[Block]) -> String {
                         crate::storefront::plain_excerpt(&i.answer_html, usize::MAX)
                     )
                 })
+                .collect::<Vec<_>>()
+                .join(" "),
+            Block::Table {
+                caption,
+                columns,
+                rows,
+            } => std::iter::once(caption)
+                .chain(columns)
+                .chain(rows.iter().flatten())
+                .filter(|text| !text.is_empty())
+                .cloned()
                 .collect::<Vec<_>>()
                 .join(" "),
             _ => continue,

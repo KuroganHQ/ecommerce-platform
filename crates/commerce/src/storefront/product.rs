@@ -13,9 +13,11 @@ use utoipa::ToSchema;
 use uuid::Uuid;
 
 use super::cards::{self, PriceView, StockState, VariantData};
+use super::content::{self, SizeGuide};
 use super::images::Image;
 use super::listing::param_value;
 use super::{CacheHints, Context, Link, Seo, alternates, messages, plain_excerpt};
+use crate::catalog::categories;
 use crate::catalog::products::{Gpsr, GpsrParty};
 use crate::dispatch;
 use crate::shipping::{self, DeliveryDays};
@@ -104,6 +106,9 @@ pub struct ProductPage {
     /// From the fastest to the slowest delivery of the product in this market. Absent when nothing
     /// is in stock, or when a method that can carry it has no time set.
     pub delivery_estimate: Option<DeliveryEstimate>,
+    /// The product's own size guide, else the one of its nearest category; absent while that page
+    /// cannot be read.
+    pub size_guide: Option<SizeGuide>,
     /// Published reviews, their summary and the verification disclosure link (WP16).
     pub reviews: crate::reviews::ProductReviews,
     pub seo: Seo,
@@ -231,7 +236,7 @@ pub async fn product_page(
     }
     let Some(p) = sqlx::query!(
         r#"SELECT p.brand, p.gpsr, p.unit_measure, p.unit_quantity::float8 AS unit_quantity,
-                  p.created_at, t.name AS "name!", t.slug AS "slug!",
+                  p.created_at, p.size_guide_id, t.name AS "name!", t.slug AS "slug!",
                   t.description_html AS "description_html!",
                   t.short_description AS "short_description!", t.seo_title, t.seo_description
            FROM products p CROSS JOIN LATERAL (
@@ -331,18 +336,28 @@ pub async fn product_page(
         })
         .collect();
 
-    // Breadcrumbs: the product's first category (by listing position).
-    let category = sqlx::query_scalar!(
+    let in_categories = sqlx::query_scalar!(
         "SELECT category_id FROM product_categories WHERE product_id = $1
-         ORDER BY position, category_id LIMIT 1",
+         ORDER BY position, category_id",
         product_id
     )
-    .fetch_optional(&mut **tx)
+    .fetch_all(&mut **tx)
     .await?;
+    // Breadcrumbs: the product's first category (by listing position).
     let mut breadcrumbs = vec![home_link(ctx)];
-    if let Some(c) = category {
-        breadcrumbs.extend(category_trail(tx, ctx, c).await?);
+    if let Some(c) = in_categories.first() {
+        breadcrumbs.extend(category_trail(tx, ctx, *c).await?);
     }
+    let guide_page = match p.size_guide_id {
+        Some(own) => Some(own),
+        None => categories::size_guide(tx, &in_categories)
+            .await?
+            .map(|g| g.page_id),
+    };
+    let size_guide = match guide_page {
+        Some(page) => content::size_guide(tx, ctx, page).await?,
+        None => None,
+    };
     breadcrumbs.push(Link {
         label: p.name.clone(),
         href: ctx.path(&format!("/p/{}", p.slug)),
@@ -462,6 +477,7 @@ pub async fn product_page(
         },
         breadcrumbs,
         delivery_estimate,
+        size_guide,
         reviews,
         seo,
         cache: CacheHints::public(60, vec![format!("product:{product_id}")]).until(valid_until),

@@ -50,9 +50,17 @@ struct Shop {
     media_base: String,
     price_lists: Vec<(Uuid, Vec<String>)>,
     categories: HashMap<Uuid, String>,
+    guides: Vec<(Uuid, String)>,
 }
 
 impl Shop {
+    fn guide_at(&self, address: &str) -> Option<Uuid> {
+        self.guides
+            .iter()
+            .find(|(_, slug)| slug == address)
+            .map(|(id, _)| *id)
+    }
+
     fn price_lists_of<'a>(&'a self, markets: &'a [String]) -> impl Iterator<Item = Uuid> + 'a {
         self.price_lists
             .iter()
@@ -92,6 +100,7 @@ struct Item {
     title: String,
     description: String,
     categories: Vec<String>,
+    size_guide: String,
     options: Vec<String>,
     pictures: Vec<(Uuid, Option<String>)>,
     variants: Vec<Variant>,
@@ -146,6 +155,20 @@ async fn shop(tx: &mut TenantTx, storage: &Storage) -> Result<Shop, Error> {
         .into_iter()
         .map(|(id, path)| (id, path.join(" > ")))
         .collect();
+    // A page without a text in the shop's language goes by another one, after those that have it.
+    let guides = sqlx::query!(
+        "SELECT p.id, t.slug FROM pages p CROSS JOIN LATERAL (
+             SELECT slug, locale FROM page_translations WHERE page_id = p.id
+             ORDER BY (locale = $1) DESC, locale LIMIT 1
+         ) t
+         ORDER BY (t.locale = $1) DESC, p.id",
+        locale
+    )
+    .fetch_all(&mut **tx)
+    .await?
+    .into_iter()
+    .map(|r| (r.id, r.slug))
+    .collect();
     Ok(Shop {
         locale,
         main_code: main.code,
@@ -156,6 +179,7 @@ async fn shop(tx: &mut TenantTx, storage: &Storage) -> Result<Shop, Error> {
         media_base: storage.media_url(&format!("media/{}/", tx.tenant_id())),
         price_lists,
         categories,
+        guides,
     })
 }
 
@@ -166,7 +190,7 @@ async fn load(
     stamp: Option<&str>,
 ) -> Result<HashMap<Uuid, Item>, Error> {
     let mut items: HashMap<Uuid, Item> = sqlx::query!(
-        r#"SELECT p.id, p.status, p.brand, t.name AS "name?",
+        r#"SELECT p.id, p.status, p.brand, p.size_guide_id, t.name AS "name?",
                   t.description_html AS "description?",
                   ARRAY(SELECT c.category_id FROM product_categories c WHERE c.product_id = p.id
                         ORDER BY c.category_id) AS "categories!"
@@ -192,6 +216,12 @@ async fn load(
                     .iter()
                     .filter_map(|id| shop.categories.get(id).cloned())
                     .collect(),
+                size_guide: shop
+                    .guides
+                    .iter()
+                    .find(|(id, _)| Some(*id) == r.size_guide_id)
+                    .map(|(_, slug)| slug.clone())
+                    .unwrap_or_default(),
                 options: Vec::new(),
                 pictures: Vec::new(),
                 variants: Vec::new(),
@@ -333,6 +363,7 @@ pub async fn export(
         Col::Brand,
         Col::Description,
         Col::Categories,
+        Col::SizeGuide,
     ];
     cols.extend((0..options).flat_map(|n| [Col::OptionName(n), Col::OptionValue(n)]));
     cols.extend([Col::Sku, Col::Gtin, Col::Weight]);
@@ -415,6 +446,7 @@ fn current(item: Option<&Item>, variant: Option<&Variant>, col: Col) -> String {
         Col::Brand => of_item(|i| &i.brand),
         Col::Description => of_item(|i| &i.description),
         Col::Categories => item.map_or_else(String::new, |i| i.categories.join(" | ")),
+        Col::SizeGuide => of_item(|i| &i.size_guide),
         Col::OptionName(n) => item
             .and_then(|i| i.options.get(n).cloned())
             .unwrap_or_default(),
@@ -756,7 +788,7 @@ fn row_diff(
         if cell == old.replace("\r\n", "\n").trim() {
             continue;
         }
-        let new = parse(col, cell, item).map_err(|(code, detail)| (col, code, detail))?;
+        let new = parse(shop, col, cell, item).map_err(|(code, detail)| (col, code, detail))?;
         if new != old && !taken.contains(&col) {
             changes.push(Change { col, old, new });
         }
@@ -785,7 +817,7 @@ fn row_diff(
     })
 }
 
-fn parse(col: Col, v: &str, item: Option<&Item>) -> table::CellResult<String> {
+fn parse(shop: &Shop, col: Col, v: &str, item: Option<&Item>) -> table::CellResult<String> {
     match col {
         Col::Title => table::text(v, 300),
         Col::Brand => table::text(v, 200),
@@ -798,6 +830,10 @@ fn parse(col: Col, v: &str, item: Option<&Item>) -> table::CellResult<String> {
                 ("invalid_status", detail)
             }),
         Col::Categories => with_categories(item.map_or(&[], |i| &i.categories), v),
+        Col::SizeGuide if shop.guide_at(v).is_none() => {
+            let detail = format!("the shop has no page at {v:?}");
+            Err(("unknown_size_guide", detail))
+        }
         Col::Sku if !sku_ok(v) => {
             let detail = "a SKU is 1-64 letters, digits or signs without spaces and accents";
             Err(("invalid_sku", detail.into()))
@@ -995,6 +1031,7 @@ fn document(
             }
             Col::Status => p.status = ProductStatus::parse(&c.new),
             Col::Brand => p.brand = Some(c.new.clone()),
+            Col::SizeGuide => p.size_guide_id = shop.guide_at(&c.new),
             Col::OptionName(n) if n < p.options.len() => {
                 p.options[n]
                     .name_i18n

@@ -674,7 +674,8 @@ async fn pages_and_menus_translate_as_whole_units(db: PgPool) {
             "blocks": [
                 {"type": "heading", "text": "Doručení", "level": 2},
                 {"type": "rich_text", "html": "<p>Viz <a href=\"https://shop.example/x\">tabulka</a>.</p>"},
-                {"type": "faq", "items": [{"question": "Kdy?", "answer_html": "<p>Zítra.</p>"}]}
+                {"type": "faq", "items": [{"question": "Kdy?", "answer_html": "<p>Zítra.</p>"}]},
+                {"type": "table", "caption": "Rozměry", "columns": ["", "Hrudník"], "rows": [["Malá", "88-92"]]}
             ]
         }]
     }))
@@ -705,6 +706,12 @@ async fn pages_and_menus_translate_as_whole_units(db: PgPool) {
     assert!(html.contains("href=\"https://shop.example/x\""), "{html}");
     assert!(html.ends_with(". [en]</p>"), "{html}");
     assert_eq!(blocks[2]["items"][0]["question"], "Kdy? [en]");
+    assert_eq!(
+        blocks[3],
+        json!({ "type": "table", "caption": "Rozměry [en]", "columns": ["", "Hrudník [en]"],
+                "rows": [["Malá [en]", "88-92"]] }),
+        "words are translated, numbers stay"
+    );
     accept(&runtime, shop.tenant, id, &[("en", "blocks")])
         .await
         .unwrap();
@@ -733,7 +740,7 @@ async fn pages_and_menus_translate_as_whole_units(db: PgPool) {
         (en.title.as_str(), en.slug.as_str()),
         ("Doprava [en]", "doprava-en")
     );
-    assert_eq!(en.blocks.len(), 3);
+    assert_eq!(en.blocks.len(), 4);
     let entries = menus::entries(&mut tx, "main").await.unwrap().unwrap();
     assert_eq!(entries[0].label_i18n["sk"], "Akce [sk]");
     let labelled = marks::list(&mut tx, EntityType::Menu, "main")

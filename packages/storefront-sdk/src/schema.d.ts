@@ -2853,6 +2853,7 @@ export interface components {
             /** @description Published reviews, their summary and the verification disclosure link (WP16). */
             reviews: components["schemas"]["ProductReviews"];
             seo: components["schemas"]["Seo"];
+            size_guide?: components["schemas"]["SizeGuide"] | null;
         };
         ProductReviews: {
             ai_summary?: components["schemas"]["ReviewSummary"] | null;
@@ -3113,6 +3114,14 @@ export interface components {
         };
         SimulateInput: {
             outcome: components["schemas"]["Outcome"];
+        };
+        /** @description The size guide of a product: a page of the shop, to be read without leaving the product. */
+        SizeGuide: {
+            /** @description The blocks of the page without its product grids. */
+            blocks: components["schemas"]["BlockView"][];
+            /** @description The guide as a page of its own. */
+            href: string;
+            title: string;
         };
         /** @enum {string} */
         Sort: "recommended" | "popular" | "best_selling" | "top_rated" | "newest" | "price_asc" | "price_desc";

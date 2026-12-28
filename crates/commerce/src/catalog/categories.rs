@@ -41,6 +41,8 @@ pub struct NewCategory {
     /// `null` for a root category. The new category is appended to its siblings.
     pub parent_id: Option<Uuid>,
     pub image_asset_id: Option<Uuid>,
+    /// The page with the size guide of the products here and in the subcategories.
+    pub size_guide_id: Option<Uuid>,
     pub translations: Vec<CategoryTranslation>,
 }
 
@@ -48,6 +50,8 @@ pub struct NewCategory {
 #[serde(deny_unknown_fields)]
 pub struct CategoryUpdate {
     pub image_asset_id: Option<Uuid>,
+    /// The page with the size guide of the products here and in the subcategories.
+    pub size_guide_id: Option<Uuid>,
     pub translations: Vec<CategoryTranslation>,
 }
 
@@ -66,6 +70,8 @@ pub struct Category {
     pub parent_id: Option<Uuid>,
     pub position: i32,
     pub image_asset_id: Option<Uuid>,
+    /// The page with the size guide of the products here and in the subcategories.
+    pub size_guide_id: Option<Uuid>,
     pub translations: Vec<CategoryTranslation>,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
@@ -256,13 +262,14 @@ pub async fn create(
     }
     let id = crate::id::new_id();
     sqlx::query!(
-        "INSERT INTO categories (id, tenant_id, parent_id, position, image_asset_id)
-         SELECT $1, $2, $3, coalesce(max(position) + 1, 0), $4
+        "INSERT INTO categories (id, tenant_id, parent_id, position, image_asset_id, size_guide_id)
+         SELECT $1, $2, $3, coalesce(max(position) + 1, 0), $4, $5
          FROM categories WHERE parent_id IS NOT DISTINCT FROM $3",
         id,
         tx.tenant_id(),
         input.parent_id,
-        input.image_asset_id
+        input.image_asset_id,
+        input.size_guide_id
     )
     .execute(&mut **tx)
     .await
@@ -282,9 +289,11 @@ pub async fn update(
     validate_translations(&input.translations)?;
     let before = get(tx, id).await?;
     sqlx::query!(
-        "UPDATE categories SET image_asset_id = $2, updated_at = now() WHERE id = $1",
+        "UPDATE categories SET image_asset_id = $2, size_guide_id = $3, updated_at = now()
+         WHERE id = $1",
         id,
-        input.image_asset_id
+        input.image_asset_id,
+        input.size_guide_id
     )
     .execute(&mut **tx)
     .await
@@ -410,8 +419,8 @@ async fn record(
 
 async fn load(tx: &mut TenantTx, id: Option<Uuid>) -> Result<Vec<Category>, Error> {
     let rows = sqlx::query!(
-        "SELECT id, parent_id, position, image_asset_id, created_at, updated_at FROM categories
-         WHERE $1::uuid IS NULL OR id = $1 ORDER BY parent_id NULLS FIRST, position, id",
+        "SELECT id, parent_id, position, image_asset_id, size_guide_id, created_at, updated_at
+         FROM categories WHERE $1::uuid IS NULL OR id = $1 ORDER BY parent_id NULLS FIRST, position, id",
         id
     )
     .fetch_all(&mut **tx)
@@ -448,11 +457,46 @@ async fn load(tx: &mut TenantTx, id: Option<Uuid>) -> Result<Vec<Category>, Erro
             parent_id: r.parent_id,
             position: r.position,
             image_asset_id: r.image_asset_id,
+            size_guide_id: r.size_guide_id,
             translations: translations.remove(&r.id).unwrap_or_default(),
             created_at: r.created_at,
             updated_at: r.updated_at,
         })
         .collect())
+}
+
+/// The size guide a product takes from its categories, and the category that has it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
+pub struct CategorySizeGuide {
+    pub page_id: Uuid,
+    pub category_id: Uuid,
+}
+
+/// The guide of a product in `category_ids`: a category's own before that of its parents, the
+/// nearest first. Of two equally near, the one that stands higher in the tree.
+pub async fn size_guide(
+    tx: &mut TenantTx,
+    category_ids: &[Uuid],
+) -> Result<Option<CategorySizeGuide>, Error> {
+    Ok(sqlx::query_as!(
+        CategorySizeGuide,
+        r#"WITH RECURSIVE up AS (
+               SELECT id AS leaf, id, parent_id, position, size_guide_id, 0 AS steps
+               FROM categories WHERE id = ANY($1)
+               UNION ALL
+               SELECT up.leaf, c.id, c.parent_id, c.position, c.size_guide_id, up.steps + 1
+               FROM categories c JOIN up ON c.id = up.parent_id WHERE up.steps < 32
+           ), places AS (
+               SELECT leaf, array_agg(position ORDER BY steps DESC) AS place FROM up GROUP BY leaf
+           )
+           SELECT up.id AS "category_id!", up.size_guide_id AS "page_id!"
+           FROM up JOIN places USING (leaf)
+           WHERE up.size_guide_id IS NOT NULL
+           ORDER BY up.steps, places.place LIMIT 1"#,
+        category_ids
+    )
+    .fetch_optional(&mut **tx)
+    .await?)
 }
 
 pub async fn get(tx: &mut TenantTx, id: Uuid) -> Result<Category, Error> {
@@ -510,6 +554,7 @@ mod tests {
             parent_id: parent.map(Uuid::from_u128),
             position,
             image_asset_id: None,
+            size_guide_id: None,
             translations: vec![],
             created_at: DateTime::UNIX_EPOCH,
             updated_at: DateTime::UNIX_EPOCH,

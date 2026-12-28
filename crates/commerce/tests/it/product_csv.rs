@@ -862,3 +862,51 @@ async fn the_preview_shows_a_change_far_back_in_a_description(db: PgPool) {
     assert!(change.new.ends_with("Praní 60 °C</p>"), "{}", change.new);
     assert!(change.old.starts_with('…') && change.old.chars().count() < 100);
 }
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_size_guide_goes_out_and_comes_back_by_its_address(db: PgPool) {
+    let c = setup(db).await;
+    let mut tx = tenant_tx(&c.runtime, c.shop.tenant).await.unwrap();
+    for (title, slug) in [("Trička", "velikosti-tricek"), ("Boty", "velikosti-bot")] {
+        let page = serde_json::from_value(serde_json::json!({
+            "kind": "page",
+            "translations": [{ "locale": "cs", "title": title, "slug": slug }],
+        }))
+        .unwrap();
+        commerce::content::create(&mut tx, "boss", &page)
+            .await
+            .unwrap();
+    }
+    tx.commit().await.unwrap();
+    let guide_of = async |sku: &str| {
+        let guide = c.product_with(sku).await.size_guide_id?;
+        let mut tx = tenant_tx(&c.runtime, c.shop.tenant).await.unwrap();
+        let page = commerce::content::get(&mut tx, guide).await.unwrap();
+        Some(page.translations[0].slug.clone())
+    };
+
+    let mut sheet = c.sheet().await;
+    assert_eq!(sheet.cell("TEE-1", "size_guide"), "");
+    sheet.set("TEE-1", "size_guide", "velikosti-tricek");
+    c.import(&sheet.csv()).await;
+    assert_eq!(guide_of("TEE-1").await.as_deref(), Some("velikosti-tricek"));
+
+    let mut sheet = c.sheet().await;
+    assert_eq!(sheet.cell("TEE-1", "size_guide"), "velikosti-tricek");
+    sheet.set("TEE-1", "title", "Tričko nové");
+    c.import(&sheet.csv()).await;
+    sheet.drop_column("size_guide");
+    sheet.set("TEE-1", "title", "Tričko novější");
+    c.import(&sheet.csv()).await;
+    assert_eq!(guide_of("TEE-1").await.as_deref(), Some("velikosti-tricek"));
+
+    let run = c
+        .import(
+            "title,sku,size_guide\n\
+             Boty,B-1,velikosti-bot\n\
+             Čepice,C-1,velikosti-cepic\n",
+        )
+        .await;
+    assert_eq!(codes(&run), [(3, "unknown_size_guide")]);
+    assert_eq!(guide_of("B-1").await.as_deref(), Some("velikosti-bot"));
+}

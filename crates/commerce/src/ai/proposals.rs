@@ -668,7 +668,7 @@ pub(crate) fn i18n_get(m: &I18n, locale: &str) -> Option<String> {
 fn max_len(field: &str) -> usize {
     match field {
         "name" => 300,
-        "title" | "seo_title" => 200,
+        "title" | "seo_title" | "cell" => 200,
         "seo_description" | "excerpt" => 500,
         "short_description" => 1000,
         "label" => 100,
@@ -1063,6 +1063,8 @@ impl Gen<'_> {
             let raw = out.get(&u.key).map(String::as_str).unwrap_or_default();
             let leaf = if u.key.starts_with("labels.") {
                 "label"
+            } else if u.key.contains(".columns.") || u.key.contains(".rows.") {
+                "cell"
             } else {
                 u.key.rsplit('.').next().unwrap_or(&u.key)
             };
@@ -1201,6 +1203,22 @@ fn units(doc: &Doc, locale: &str) -> Vec<Unit> {
                             item.get("answer_html"),
                             true,
                         );
+                    }
+                    let mut cells = |row: String, cells: &Value| {
+                        for (j, cell) in cells.as_array().into_iter().flatten().enumerate() {
+                            let words = cell
+                                .as_str()
+                                .is_some_and(|s| s.contains(char::is_alphabetic));
+                            push(
+                                format!("blocks.{i}.{row}.{j}"),
+                                Some(cell).filter(|_| words),
+                                false,
+                            );
+                        }
+                    };
+                    cells("columns".into(), &b["columns"]);
+                    for (r, row) in b["rows"].as_array().into_iter().flatten().enumerate() {
+                        cells(format!("rows.{r}"), row);
                     }
                 }
             }
