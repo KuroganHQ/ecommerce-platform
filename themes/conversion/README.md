@@ -39,7 +39,7 @@ src/
     ProductCard, ProductGrid, StockLine
     Listing, Facets        category + search pages: one GET form with the filter sidebar (sheet on
                            phones), sort, progress + pagination
-    SizeGuide              the page with sizes as a <dialog>; BuyBox has the link that opens it
+    SizeGuide              the page with sizes as a <dialog>; Sheets opens it from the link in BuyBox
     ProductDetails, TrustRow, Breadcrumbs, RecommendationSlot, Prose, Icon
   islands/               Solid islands (the only JavaScript on the page)
     SearchBox              typeahead (ARIA combobox) over a plain GET form
@@ -49,7 +49,7 @@ src/
     Gallery                scroll-snap gallery, thumbnails, arrows/keys
     FacetForm              behaviour only: submit on change (desktop), close dropdowns
     RecentlyViewed         gate: loads RecentlyViewedList only with `personalization` consent
-    Sheets                 behaviour only: a popover sheet closes when focus leaves it
+    Sheets                 behaviour only: a popover sheet closes when focus leaves it, the size guide opens
     Rum                    Web Vitals for consented, sampled visits (loads web-vitals lazily)
   lib/
     storefront.ts          page-model access (SDK) + JSON-LD serializer

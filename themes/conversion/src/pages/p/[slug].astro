@@ -79,7 +79,9 @@ const BUY_KEYS = [
       </Fragment>
       <Fragment slot="buy">
         <!-- Delivery, returns and payments stay next to the button (SHOP-84). -->
-        <BuyBox client:idle options={p.options} variants={p.variants} labels={pick(BUY_KEYS)} selected={Astro.url.searchParams.get("variant")} guide={guide && { href: guide.href, label: t("product.size_guide") }} />
+        <BuyBox client:idle options={p.options} variants={p.variants} labels={pick(BUY_KEYS)} selected={Astro.url.searchParams.get("variant")}>
+          {guide && <a href={guide.href} data-size-guide class="-my-2 inline-flex min-h-11 items-center self-start text-[15px] font-semibold text-identity-ink underline underline-offset-4">{t("product.size_guide")}</a>}
+        </BuyBox>
         <TrustRow shop={shop} delivery={page.delivery_estimate} />
       </Fragment>
       <Fragment slot="more">
