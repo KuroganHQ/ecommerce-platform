@@ -58,7 +58,7 @@ export default function Home() {
 }
 
 function Today() {
-  const { access } = useMembership();
+  const { access, can } = useMembership();
   const todo = useTodo({
     refetchOnMount: "always",
     refetchOnWindowFocus: (q) => (q.state.data?.first_steps.length ? "always" : false),
@@ -95,7 +95,9 @@ function Today() {
         <p class="text-sm text-muted-foreground">{dateToday()}</p>
       </header>
       <div class="flex flex-col gap-5">
-        <Show when={firstSteps()}>{(steps) => <FirstSteps plan={steps()} />}</Show>
+        <Show when={firstSteps()}>
+          {(steps) => <FirstSteps plan={steps()} offersStart={can("admin")} />}
+        </Show>
         <Show when={!firstSteps() || rows().length > 0}>
           <TurnBlock id="todo" title={t("home.todo")} waits={!todo.isError && rows().length > 0}>
             <Loaded query={todo} skeleton={<TodoSkeleton />}>

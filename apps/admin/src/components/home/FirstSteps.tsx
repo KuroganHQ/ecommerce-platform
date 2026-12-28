@@ -7,7 +7,7 @@ import { TurnBlock } from "./TurnBlock.tsx";
 
 type Plan = ReturnType<typeof plan>;
 
-export function FirstSteps(props: { plan: Plan }) {
+export function FirstSteps(props: { plan: Plan; offersStart: boolean }) {
   const required = () => props.plan.required;
   const progress = () => ({
     done: required().filter((s) => s.done).length,
@@ -15,6 +15,9 @@ export function FirstSteps(props: { plan: Plan }) {
   });
   return (
     <>
+      <Show when={props.offersStart && !props.plan.canSell}>
+        <StartOffer />
+      </Show>
       <Show when={!props.plan.canSell} fallback={<CanSell shopUrl={props.plan.shopUrl} />}>
         <TurnBlock
           id="first-steps"
@@ -39,6 +42,20 @@ export function FirstSteps(props: { plan: Plan }) {
         </Card>
       </Show>
     </>
+  );
+}
+
+function StartOffer() {
+  return (
+    <Card labelledBy="start-offer" title={t("shopStart.title")}>
+      <div class="flex flex-wrap items-center gap-x-4 gap-y-3">
+        <p class="min-w-0 flex-1 basis-60 text-sm text-pretty">{t("shopStart.offer")}</p>
+        <A href="/start" class={buttonClass({}, "max-sm:w-full")}>
+          <Icon name="flow-ai" />
+          {t("shopStart.open")}
+        </A>
+      </div>
+    </Card>
   );
 }
 

@@ -3,7 +3,7 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use commerce::ai::{Ai, Outcome, alt_text, chat, plan, proposals, review_summary};
+use commerce::ai::{Ai, Outcome, alt_text, chat, plan, proposals, review_summary, shop_start};
 use commerce::domain_checks;
 use commerce::experiments;
 use commerce::feeds::{export, import};
@@ -157,7 +157,8 @@ pub fn all(
     let ads = extra.ads.clone();
     let ecomail = extra.ecomail.clone();
     let (admin1, admin2) = (extra.admin_origin.clone(), extra.admin_origin.clone());
-    let (ai1, ai2, ai3, ai4, ai5, ai6, ai7, ai8) = (
+    let (ai1, ai2, ai3, ai4, ai5, ai6, ai7, ai8, ai9) = (
+        extra.ai.clone(),
         extra.ai.clone(),
         extra.ai.clone(),
         extra.ai.clone(),
@@ -169,8 +170,12 @@ pub fn all(
     );
     let theme_builder = extra.theme_builder.clone();
     let ai_builder = extra.theme_builder.clone();
-    let (theme_storage, ai_storage, alt_storage) =
-        (storage.clone(), storage.clone(), storage.clone());
+    let (theme_storage, ai_storage, alt_storage, start_storage) = (
+        storage.clone(),
+        storage.clone(),
+        storage.clone(),
+        storage.clone(),
+    );
     let (e1, e2, e3, e4) = (extra.clone(), extra.clone(), extra.clone(), extra);
     let data_import_fetch = e2.fetch.clone();
     let urls = e4.urls.clone();
@@ -334,6 +339,9 @@ pub fn all(
             ai_alt_text(ctx, job, ai5.clone(), alt_storage.clone())
         })
         .register(chat::JOB, move |ctx, job| ai_chat(ctx, job, ai8.clone()))
+        .register(shop_start::JOB, move |ctx, job| {
+            ai_shop_start(ctx, job, ai9.clone(), start_storage.clone())
+        })
         .register(insights::JOB, move |ctx, job| {
             insights_run(ctx, job, ai6.clone())
         })
@@ -540,6 +548,12 @@ async fn ai_alt_text(ctx: Ctx, job: Job, ai: Ai, storage: Storage) -> Result<(),
         .map_err(|e| JobError::Permanent(format!("bad payload: {e}")))?;
     let last = job.attempts >= job.max_attempts;
     ai_outcome(alt_text::run(&ctx.db, &ai, &storage, tenant, payload, last).await)
+}
+
+async fn ai_shop_start(ctx: Ctx, job: Job, ai: Ai, storage: Storage) -> Result<(), JobError> {
+    let (tenant, id) = tenant_and(&job, "proposal_id")?;
+    let last = job.attempts >= job.max_attempts;
+    ai_outcome(shop_start::run(&ctx.db, &storage, &ai, tenant, id, last).await)
 }
 
 async fn ai_chat(ctx: Ctx, job: Job, ai: Ai) -> Result<(), JobError> {

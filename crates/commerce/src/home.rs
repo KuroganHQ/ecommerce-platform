@@ -704,6 +704,26 @@ pub async fn publish(tx: &mut TenantTx, actor: &str, draft: Uuid) -> Result<(), 
     Ok(())
 }
 
+pub(crate) async fn has_own_page(tx: &mut TenantTx) -> Result<bool, Error> {
+    Ok(revision(tx).await?
+        != HomeRevision {
+            live: None,
+            draft: None,
+        })
+}
+
+pub(crate) async fn publish_first(
+    tx: &mut TenantTx,
+    actor: &str,
+    hero: HomeHero,
+    own: Vec<HomeSection>,
+) -> Result<(), Error> {
+    let winner = experiments::hero_promoted_at(tx).await?;
+    let sections = Some(sections::standard_with(own));
+    let draft = save_draft(tx, actor, hero, sections, winner, None).await?;
+    publish(tx, actor, draft).await
+}
+
 pub(crate) async fn page_to_test(tx: &mut TenantTx, draft: Uuid) -> Result<TestedPage, Error> {
     lock(tx).await?;
     let revision = revision(tx).await?;

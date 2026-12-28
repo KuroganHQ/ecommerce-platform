@@ -365,6 +365,50 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/v1/ai/shop-start": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The proposed first version of the shop. Owner or admin, like the other calls for it. */
+        get: operations["get_shop_start"];
+        put?: never;
+        /**
+         * Has a theme with colours and fonts, a home page and drafts of the named products proposed (a
+         *     job): poll `GET /ai/shop-start` until it is `ready` or `failed`. A repeated request returns the
+         *     proposal that is there and costs nothing; another description replaces it. Honors
+         *     `Idempotency-Key`: without it, the same request after a failed proposal is a new one.
+         */
+        post: operations["create_shop_start"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/ai/shop-start/{id}/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Takes one part of the proposal into the shop; the others can wait. Repeating it changes
+         *     nothing. `409 shop_has_content` asks for `replace` where the shop has something of its own;
+         *     `422 texts_not_checked` asks the owner to confirm having checked the texts of the part.
+         */
+        post: operations["approve_shop_start"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/admin/v1/ai/usage": {
         parameters: {
             query?: never;
@@ -7516,6 +7560,14 @@ export interface components {
             /** Format: int64 */
             total?: number;
         };
+        ApprovedTheme: {
+            /**
+             * Format: uuid
+             * @description The theme version that is built and then waits to be published; null when the shop had the
+             *     theme already, and the colours and fonts are live.
+             */
+            revision_id?: string | null;
+        };
         ArchivedOrder: {
             /** @description `{name, company, street, city, postal_code, country}` */
             address?: Record<string, never> | null;
@@ -8472,6 +8524,8 @@ export interface components {
              *     shop's own.
              */
             home_token: string;
+            /** @description Without an active product with a price there is no purchase to try. */
+            nothing_for_sale: boolean;
             /** @description Pages the budgets are measured on: home, a category, a product. */
             pages: string[];
             /** @description `preview-<n>--<shop>`: the checks reach it over TLS through the public proxy. */
@@ -8990,6 +9044,9 @@ export interface components {
          * @enum {string}
          */
         Currency: "BGN" | "CZK" | "DKK" | "EUR" | "HUF" | "PLN" | "RON" | "SEK";
+        CurrentShopStart: {
+            proposal?: components["schemas"]["ShopStart"] | null;
+        };
         CustomerDetail: components["schemas"]["CustomerSummary"] & {
             /** @description The addresses saved in the account, the default one first. */
             addresses: components["schemas"]["Address"][];
@@ -11697,6 +11754,12 @@ export interface components {
              */
             query: string;
         };
+        NewShopStart: {
+            /** @description What the shop sells and to whom, 10-1500 characters. */
+            description: string;
+            /** @description Names of real products, at most 3 different ones of 1-200 characters. */
+            products?: string[];
+        };
         NewStore: {
             name: string;
             /** @description The store's subdomain: 1-63 lowercase letters, digits or single inner hyphens. */
@@ -13936,6 +13999,11 @@ export interface components {
             price?: components["schemas"]["PriceFilter"] | null;
             statuses?: components["schemas"]["ProductStatus"][];
         };
+        /** @description A sentence of a kind customers rely on. Nobody has decided whether it is true. */
+        SentenceToCheck: {
+            language: string;
+            text: string;
+        };
         Seo: {
             alternates: components["schemas"]["Alternate"][];
             canonical: string;
@@ -14138,6 +14206,44 @@ export interface components {
             /** @description The public withdrawal form (`/withdraw`, A19) of the shop's checkout mode. */
             withdrawal_url: string;
         };
+        ShopStart: {
+            /** Format: date-time */
+            created_at: string;
+            /** @description `ai_quota_exceeded`, `ai_unavailable`, `ai_refused` or `ai_invalid_output`. */
+            error?: string | null;
+            home?: components["schemas"]["StartHome"] | null;
+            /** Format: uuid */
+            id: string;
+            input: components["schemas"]["NewShopStart"];
+            /** @description Sentences with a number the owner did not write were taken out. */
+            numbers_removed: boolean;
+            /** @description In the order of the names. */
+            products: components["schemas"]["StartProduct"][];
+            /** @description `pending`, `ready` or `failed`. */
+            status: components["schemas"]["ProposalStatus"];
+            theme?: components["schemas"]["StartTheme"] | null;
+        };
+        ShopStartPart: {
+            /** @enum {string} */
+            part: "theme";
+            /** @description Take over the colours and fonts the shop has. */
+            replace?: boolean;
+            /** @description Take the colours and fonts too. */
+            with_look: boolean;
+        } | {
+            /** @enum {string} */
+            part: "home";
+            /** @description Take over the home page the shop has, with its draft. */
+            replace?: boolean;
+            /** @description The owner has checked the texts and answers for them. */
+            texts_checked?: boolean;
+        } | {
+            number: number;
+            /** @enum {string} */
+            part: "product";
+            /** @description The owner has checked the texts and answers for them; not needed without a text. */
+            texts_checked?: boolean;
+        };
         /** @description What the shop shows at one moment. */
         ShopVersion: {
             /**
@@ -14282,6 +14388,42 @@ export interface components {
             id: string;
             role: components["schemas"]["Role"];
             user_id: string;
+        };
+        StartHome: {
+            approved: boolean;
+            /** @description A text that is left out is the built-in one. */
+            hero: components["schemas"]["HomeHero"];
+            /** @description The sections the page gets besides the standard ones. */
+            sections: components["schemas"]["HomeSection"][];
+            /** @description Sentences about something customers rely on, to be read with extra care. */
+            to_check: components["schemas"]["SentenceToCheck"][];
+        };
+        StartProduct: {
+            description_html: string;
+            /** @description Of the texts. */
+            language: string;
+            /** @description As the owner wrote it. */
+            name: string;
+            /**
+             * Format: uuid
+             * @description The draft made from it.
+             */
+            product_id?: string | null;
+            short_description: string;
+            /** @description Sentences about something customers rely on, to be read with extra care. */
+            to_check: components["schemas"]["SentenceToCheck"][];
+        };
+        /** @description A theme of the gallery with colours and fonts. */
+        StartTheme: {
+            approved?: components["schemas"]["ApprovedTheme"] | null;
+            /** @description Colours and fonts that differ from the theme's own, in the groups `colors` and `fonts`. */
+            look: {
+                [key: string]: {
+                    [key: string]: string;
+                };
+            };
+            /** @description `key` of the theme in `GET /admin/v1/themes/presets`. */
+            preset: string;
         };
         StatementImport: {
             /**
@@ -16107,6 +16249,167 @@ export interface operations {
                 };
             };
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_shop_start: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The tenant to act in; the caller must be a member. */
+                "X-Tenant-Id": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CurrentShopStart"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    create_shop_start: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The tenant to act in; the caller must be a member. */
+                "X-Tenant-Id": string;
+                /** @description 1-255 visible ASCII characters; kept for 24 hours. */
+                "Idempotency-Key"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewShopStart"];
+            };
+        };
+        responses: {
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShopStart"];
+                };
+            };
+            402: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description idempotency_conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description invalid_body, invalid_shop_start */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    approve_shop_start: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The tenant to act in; the caller must be a member. */
+                "X-Tenant-Id": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ShopStartPart"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShopStart"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description proposal_not_ready, shop_has_content, builds_in_progress, no_presets, theme_test_running, hero_test_running, home_test_running */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
