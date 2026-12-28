@@ -11,6 +11,7 @@ import {
   checkoutReady,
   chooseCashOnDelivery,
   FRESH,
+  historyTraces,
   mail,
   saveAddresses,
   saveContact,
@@ -164,9 +165,7 @@ test("a refusal, a wrong token and a foreign browser end on the sign-in page", a
   await answer(page, `refused-${run}`, email);
   await expect(note(page)).toContainText("Ještě jeden krok");
   expect(code).toMatch(/^[0-9a-f]{64}$/);
-  expect(await page.evaluate(() => navigation.entries().map((e) => e.url))).not.toContainEqual(
-    expect.stringContaining("code="),
-  );
+  expect((await historyTraces(page)).entries.filter((url) => url.includes("code="))).toEqual([]);
   const victim = await fresh(browser);
   await victim.goto(`${ACCOUNT}/google/return?code=${code}`);
   await expect(victim).toHaveURL(`${ACCOUNT}/account?google=failed`);
