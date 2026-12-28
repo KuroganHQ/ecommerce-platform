@@ -1082,6 +1082,8 @@ pub struct CheckSpec {
     pub home_texts: Vec<SectionText>,
     /// Pages the budgets are measured on: home, a category, a product.
     pub pages: Vec<String>,
+    /// Without an active product there is no purchase to try.
+    pub nothing_for_sale: bool,
 }
 
 async fn check_spec(
@@ -1108,6 +1110,11 @@ async fn check_spec(
         home_token: keys.home_token(tx.tenant_id(), r.id, expires, Shown::Limits),
         home_texts: home_limits::required_texts(&supported.unwrap_or_default()),
         pages: check_pages(tx).await?,
+        nothing_for_sale: sqlx::query_scalar!(
+            r#"SELECT NOT EXISTS (SELECT FROM products WHERE status = 'active') AS "nothing!""#
+        )
+        .fetch_one(&mut **tx)
+        .await?,
     })
 }
 

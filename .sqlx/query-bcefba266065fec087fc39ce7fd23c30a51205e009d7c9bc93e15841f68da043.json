@@ -1,0 +1,21 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT NOT EXISTS (SELECT FROM products WHERE status = 'active') AS \"nothing!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "nothing!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "bcefba266065fec087fc39ce7fd23c30a51205e009d7c9bc93e15841f68da043"
+}

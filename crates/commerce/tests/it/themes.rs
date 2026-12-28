@@ -276,6 +276,34 @@ async fn a_version_is_checked_for_the_texts_of_the_sections_it_renders(db: PgPoo
 }
 
 #[sqlx::test(migrations = "../../migrations")]
+async fn only_a_shop_with_nothing_for_sale_is_checked_without_a_purchase(db: PgPool) {
+    let runtime = testkit::runtime_pool(&db, 3).await;
+    let storage = testkit::memory_storage();
+    let shop = testkit::storefront::shop(&runtime, "alpha").await;
+    publish_default(&runtime, &storage).await;
+    for (sql, id, nothing_for_sale) in [
+        (
+            "DELETE FROM category_translations WHERE locale = 'cs'",
+            "a0000000000000000000000000000001",
+            false,
+        ),
+        (
+            "UPDATE products SET status = 'draft'",
+            "a0000000000000000000000000000002",
+            true,
+        ),
+    ] {
+        let mut tx = tenant_tx(&runtime, shop.tenant).await.unwrap();
+        sqlx::query(sql).execute(&mut *tx).await.unwrap();
+        let fork = themes::fork(&mut tx, &storage, "owner").await.unwrap();
+        tx.commit().await.unwrap();
+        let check = build(&runtime, &storage, &shop, fork.id, id, "#ff8800").await;
+        assert_eq!(check.pages, ["/"], "{sql}");
+        assert_eq!(check.nothing_for_sale, nothing_for_sale, "{sql}");
+    }
+}
+
+#[sqlx::test(migrations = "../../migrations")]
 async fn fork_build_preview_publish_rollback(db: PgPool) {
     let runtime = testkit::runtime_pool(&db, 3).await;
     let storage = testkit::memory_storage();
@@ -306,6 +334,7 @@ async fn fork_build_preview_publish_rollback(db: PgPool) {
         check.pages,
         vec!["/".to_owned(), "/c/trika".into(), format!("/p/{}", a.slug)]
     );
+    assert!(!check.nothing_for_sale);
 
     // Preview: token-bound to tenant + revision (+ number in the host).
     let now = Utc::now();

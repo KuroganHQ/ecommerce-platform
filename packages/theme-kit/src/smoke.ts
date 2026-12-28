@@ -10,7 +10,7 @@
  * WP23 (theme builder, preview hosts): `--preview` expects the edge's "checkout is disabled in
  * preview" page instead of the checkout origin; `--cookie name=value` carries the preview token;
  * `--pages /,/c/x,/p/y` adds merchant screenshots `<home|category|product>-<mobile|desktop>.png`.
- * With `--preview`, `--pages /` means a shop with nothing to buy: only its home page is checked.
+ * `--nothing-for-sale` checks only the home page: there is no purchase to try.
  */
 import { mkdir } from "node:fs/promises";
 import { parseArgs } from "node:util";
@@ -25,6 +25,7 @@ const { values } = parseArgs({
     preview: { type: "boolean", default: false },
     cookie: { type: "string" },
     pages: { type: "string" },
+    "nothing-for-sale": { type: "boolean", default: false },
   },
 });
 await mkdir(values.shots, { recursive: true });
@@ -59,14 +60,12 @@ async function budget(p: Page) {
     throw new Error(`${p.url()}: ${n} storefront calls per render > ${BUDGET.maxSubrequests}`);
 }
 
-const nothingToBuy = values.preview && values.pages === "/";
-
 let failed: unknown;
 try {
   await page.goto(new URL("/", base).href);
   await budget(page);
   await page.getByRole("button", { name: /Odmítnout|Odmietnuť|Reject/ }).click();
-  if (!nothingToBuy) await purchase();
+  if (!values["nothing-for-sale"]) await purchase();
   if (errors.length) throw new Error(`console errors:\n${errors.join("\n")}`);
 } catch (err) {
   failed = err;
