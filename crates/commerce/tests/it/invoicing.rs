@@ -348,7 +348,7 @@ fn partial_credit_notes_add_up_to_the_original_euro_recap() {
             original.clone(),
             None,
         );
-        document::settle_eur_residual(&inv, &notes, &mut note);
+        document::settle_eur(&notes, &mut note);
         notes.push(note);
     }
     let of = |doc: &Document, rate: TaxRate| {
@@ -364,6 +364,76 @@ fn partial_credit_notes_add_up_to_the_original_euro_recap() {
             .fold((0, 0), |(n, v), r| (n - r.0, v - r.1));
         assert_eq!(credited, of(&inv, rate));
     }
+}
+
+fn koruna_order(pieces: &[(i32, i64, i64)]) -> OrderSource {
+    let mut src = cz_order();
+    let line = src.lines[0].clone();
+    src.charges.clear();
+    src.lines = (1..)
+        .zip(pieces)
+        .map(
+            |(n, &(quantity, unit_gross_minor, unit_tax_minor))| SourceLine {
+                id: id(n),
+                quantity,
+                unit_gross_minor,
+                total_minor: unit_gross_minor * i64::from(quantity),
+                tax_rate: rate("23"),
+                tax_minor: unit_tax_minor * i64::from(quantity),
+                ..line.clone()
+            },
+        )
+        .collect();
+    src
+}
+
+fn slovak_issue_at(rate_micro: i64) -> Issue {
+    let mut issue = slovak_issue("FV202600011");
+    issue.eur_rate.as_mut().unwrap().rate_micro = rate_micro;
+    issue
+}
+
+#[test]
+fn only_the_computed_euro_vat_is_rounded_not_its_base() {
+    let src = koruna_order(&[(1, 24_900, 4_656)]);
+    let doc = document::invoice(&src, slovak_issue_at(25_230_000));
+    let eur = doc.eur_recap.unwrap();
+    assert_eq!((eur.rows[0].net_minor, eur.vat_minor), (802, 185));
+}
+
+#[test]
+fn a_small_last_credit_note_does_not_add_euro_vat_back() {
+    let inv = document::invoice(
+        &koruna_order(&[(3, 24_900, 4_656), (1, 100, 19)]),
+        slovak_issue_at(24_308_000),
+    );
+    let mut notes: Vec<Document> = Vec::new();
+    for kept in [
+        koruna_order(&[(2, 24_900, 4_656), (1, 100, 19)]),
+        koruna_order(&[(1, 24_900, 4_656), (1, 100, 19)]),
+        koruna_order(&[(0, 24_900, 4_656), (1, 100, 19)]),
+        cz_order().emptied(),
+    ] {
+        let mut note = document::credit_note(
+            &kept,
+            slovak_issue_at(24_308_000),
+            to_credit(&inv, &notes, &kept),
+            OriginalRef {
+                id: id(9),
+                number: "FV202600011".into(),
+                issued_on: d(2026, 9, 25),
+            },
+            None,
+        );
+        document::settle_eur(&notes, &mut note);
+        notes.push(note);
+    }
+    let vat = |doc: &Document| doc.eur_recap.as_ref().unwrap().vat_minor;
+    assert_eq!(
+        notes.iter().map(vat).collect::<Vec<_>>(),
+        [-192, -191, -192, 0]
+    );
+    assert_eq!(vat(&inv), 575);
 }
 
 #[test]

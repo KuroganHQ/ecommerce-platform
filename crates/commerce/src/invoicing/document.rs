@@ -176,13 +176,20 @@ pub struct EurRate {
 }
 
 impl EurRate {
-    /// Converts minor units of the document currency to euro cents (half up).
-    pub fn to_eur(self, minor: i64) -> i64 {
-        let cents = div_round_half_up(
-            i128::from(minor) * 1_000_000,
-            i128::from(self.rate_micro.max(1)),
-        );
-        i64::try_from(cents).unwrap_or(i64::MAX)
+    /// A recap row for a tax base in the document currency. The VAT comes from the unrounded base
+    /// in euros: § 26(3) rounds only the computed tax (Finančná správa, FAQ 9/DPH/2025/IM, 64).
+    fn row(self, rate: TaxRate, base_minor: i64) -> RecapRow {
+        let euros = i128::from(base_minor) * 1_000_000;
+        let per_euro = i128::from(self.rate_micro.max(1));
+        let cents = |n: i128, d: i128| i64::try_from(div_round_half_up(n, d)).unwrap_or(i64::MAX);
+        let net = cents(euros, per_euro);
+        let vat = cents(euros * i128::from(rate.hundredths()), per_euro * 100 * 100);
+        RecapRow {
+            rate,
+            net_minor: net,
+            vat_minor: vat,
+            gross_minor: net + vat,
+        }
     }
 }
 
@@ -431,24 +438,8 @@ fn czk_recap(rows: &[RecapRow], rate: Rate) -> CzkRecap {
     }
 }
 
-/// Finančná správa, e-invoice FAQ 9/DPH/2025/IM, example 64: the VAT is computed from the tax base
-/// in euros, not converted from the VAT in the document currency.
 fn eur_recap(rows: &[RecapRow], rate: EurRate) -> EurRecap {
-    let rows: Vec<RecapRow> = rows
-        .iter()
-        .map(|r| {
-            let net = rate.to_eur(r.net_minor);
-            let vat =
-                div_round_half_up(i128::from(net) * i128::from(r.rate.hundredths()), 100 * 100);
-            let vat = i64::try_from(vat).unwrap_or(i64::MAX);
-            RecapRow {
-                rate: r.rate,
-                net_minor: net,
-                vat_minor: vat,
-                gross_minor: net + vat,
-            }
-        })
-        .collect();
+    let rows: Vec<RecapRow> = rows.iter().map(|r| rate.row(r.rate, r.net_minor)).collect();
     EurRecap {
         vat_minor: rows.iter().map(|r| r.vat_minor).sum(),
         rows,
@@ -615,41 +606,53 @@ pub fn settle_czk_residual(
     this_recap: &[RecapRow],
     this_czk: &mut CzkRecap,
 ) {
-    settle_residual(
-        original,
-        &original_czk.rows,
-        prior,
-        |d| d.czk_recap.as_ref().map_or(&[], |c| &c.rows),
-        this_recap,
-        &mut this_czk.rows,
-    );
+    let sum = |docs: &[Document], rate: TaxRate, czk: bool| -> (i64, i64) {
+        docs.iter()
+            .flat_map(|d| {
+                if czk {
+                    d.czk_recap
+                        .as_ref()
+                        .map(|c| c.rows.clone())
+                        .unwrap_or_default()
+                } else {
+                    d.vat_recap.clone()
+                }
+            })
+            .filter(|r| r.rate == rate)
+            .fold((0, 0), |(n, v), r| (n + r.net_minor, v + r.vat_minor))
+    };
+    for row in &mut this_czk.rows {
+        let rate = row.rate;
+        let Some(orig) = original.vat_recap.iter().find(|r| r.rate == rate) else {
+            continue;
+        };
+        let Some(orig_czk) = original_czk.rows.iter().find(|r| r.rate == rate) else {
+            continue;
+        };
+        let Some(this) = this_recap.iter().find(|r| r.rate == rate) else {
+            continue;
+        };
+        let (prior_net, prior_vat) = sum(prior, rate, false);
+        let (prior_czk_net, prior_czk_vat) = sum(prior, rate, true);
+        // Credit notes are negative: a component is fully reversed when −(prior + this) = orig.
+        if -(prior_net + this.net_minor) == orig.net_minor {
+            row.net_minor = -orig_czk.net_minor - prior_czk_net;
+        }
+        if -(prior_vat + this.vat_minor) == orig.vat_minor {
+            row.vat_minor = -orig_czk.vat_minor - prior_czk_vat;
+        }
+        row.gross_minor = row.net_minor + row.vat_minor;
+    }
     this_czk.vat_minor = this_czk.rows.iter().map(|r| r.vat_minor).sum();
 }
 
-/// [`settle_czk_residual`] for the EUR recap of a Slovak VAT payer.
-pub fn settle_eur_residual(original: &Document, prior: &[Document], this: &mut Document) {
-    let (Some(original_eur), Some(this_eur)) = (&original.eur_recap, &mut this.eur_recap) else {
+/// Restates the euro recap of a credit note as what is reversed so far, less what the `prior`
+/// credit notes of the same invoice stated. All of them then sum exactly to the invoice, and none
+/// turns the sign of the VAT, which Peppol refuses (PEPPOL-EN16931-R055).
+pub fn settle_eur(prior: &[Document], this: &mut Document) {
+    let Some(eur) = &mut this.eur_recap else {
         return;
     };
-    settle_residual(
-        original,
-        &original_eur.rows,
-        prior,
-        |d| d.eur_recap.as_ref().map_or(&[], |e| &e.rows),
-        &this.vat_recap,
-        &mut this_eur.rows,
-    );
-    this_eur.vat_minor = this_eur.rows.iter().map(|r| r.vat_minor).sum();
-}
-
-fn settle_residual(
-    original: &Document,
-    original_converted: &[RecapRow],
-    prior: &[Document],
-    converted: fn(&Document) -> &[RecapRow],
-    this_recap: &[RecapRow],
-    this_converted: &mut [RecapRow],
-) {
     let sum = |rows: fn(&Document) -> &[RecapRow], rate: TaxRate| -> (i64, i64) {
         prior
             .iter()
@@ -657,28 +660,15 @@ fn settle_residual(
             .filter(|r| r.rate == rate)
             .fold((0, 0), |(n, v), r| (n + r.net_minor, v + r.vat_minor))
     };
-    for row in this_converted {
-        let rate = row.rate;
-        let Some(orig) = original.vat_recap.iter().find(|r| r.rate == rate) else {
-            continue;
-        };
-        let Some(orig_converted) = original_converted.iter().find(|r| r.rate == rate) else {
-            continue;
-        };
-        let Some(this) = this_recap.iter().find(|r| r.rate == rate) else {
-            continue;
-        };
-        let (prior_net, prior_vat) = sum(|d| &d.vat_recap, rate);
-        let (converted_net, converted_vat) = sum(converted, rate);
-        // Credit notes are negative: a component is fully reversed when −(prior + this) = orig.
-        if -(prior_net + this.net_minor) == orig.net_minor {
-            row.net_minor = -orig_converted.net_minor - converted_net;
-        }
-        if -(prior_vat + this.vat_minor) == orig.vat_minor {
-            row.vat_minor = -orig_converted.vat_minor - converted_vat;
-        }
+    for (row, own) in eur.rows.iter_mut().zip(&this.vat_recap) {
+        let (reversed, _) = sum(|d| &d.vat_recap, own.rate);
+        let (net, vat) = sum(|d| d.eur_recap.as_ref().map_or(&[], |e| &e.rows), own.rate);
+        let so_far = eur.rate.row(own.rate, reversed + own.net_minor);
+        row.net_minor = so_far.net_minor - net;
+        row.vat_minor = so_far.vat_minor - vat;
         row.gross_minor = row.net_minor + row.vat_minor;
     }
+    eur.vat_minor = eur.rows.iter().map(|r| r.vat_minor).sum();
 }
 
 pub fn to_credit(invoice: &Document, credited: &[Document], kept: &OrderSource) -> Vec<DocLine> {

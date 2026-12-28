@@ -8,6 +8,7 @@
 
 use chrono::{Days, NaiveDate};
 use platform::Error;
+use serde::Deserialize;
 use sqlx::PgPool;
 
 use super::document::EurRate;
@@ -33,28 +34,25 @@ fn micro(value: &str) -> Option<i64> {
         .filter(|rate| *rate > 0)
 }
 
+#[derive(Deserialize)]
+struct Observation {
+    #[serde(rename = "TIME_PERIOD")]
+    day: NaiveDate,
+    #[serde(rename = "OBS_VALUE")]
+    value: String,
+}
+
 /// The last rate up to `until` in the API's CSV. Days without a rate can be listed as `NaN`.
 fn last_rate(csv: &str, until: NaiveDate) -> Result<Option<(NaiveDate, i64)>, String> {
-    let mut lines = csv.lines();
-    let header: Vec<&str> = lines.next().unwrap_or_default().split(',').collect();
-    let column = |name: &str| {
-        let found = header.iter().position(|h| *h == name);
-        found.ok_or_else(|| format!("no column {name}"))
-    };
-    let (day, value) = (column("TIME_PERIOD")?, column("OBS_VALUE")?);
     let mut last = None;
-    for line in lines.filter(|l| !l.is_empty()) {
-        let cells: Vec<&str> = line.split(',').collect();
-        let (Some(date), Some(rate)) = (cells.get(day), cells.get(value)) else {
-            return Err(format!("row {line}"));
-        };
-        if matches!(*rate, "" | "NaN") {
+    for row in csv::Reader::from_reader(csv.as_bytes()).deserialize() {
+        let Observation { day, value } = row.map_err(|e| e.to_string())?;
+        if matches!(value.as_str(), "" | "NaN") {
             continue;
         }
-        let date: NaiveDate = date.parse().map_err(|_| format!("row {line}"))?;
-        let rate = micro(rate).ok_or_else(|| format!("row {line}"))?;
-        if date <= until && last.is_none_or(|(d, _)| d < date) {
-            last = Some((date, rate));
+        let rate = micro(&value).ok_or_else(|| format!("rate {value} of {day}"))?;
+        if day <= until && last.is_none_or(|(d, _)| d < day) {
+            last = Some((day, rate));
         }
     }
     Ok(last)

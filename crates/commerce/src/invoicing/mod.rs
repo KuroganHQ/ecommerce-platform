@@ -709,7 +709,7 @@ pub async fn issue_credit_notes(
         if let (Some(orig), Some(this)) = (&c.invoice.czk_recap, doc.czk_recap.as_mut()) {
             document::settle_czk_residual(&c.invoice, orig, &c.prior, &doc.vat_recap, this);
         }
-        document::settle_eur_residual(&c.invoice, &c.prior, &mut doc);
+        document::settle_eur(&c.prior, &mut doc);
         issued.push(insert(tx, series, order_id, edit_id, &doc, actor).await?);
     }
     Ok(issued)
