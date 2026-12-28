@@ -37,6 +37,7 @@ mod gopay_module;
 mod gopay_payments;
 mod gopay_refunds;
 mod gopay_stand_in;
+mod heureka;
 mod home;
 mod http;
 mod inpost;

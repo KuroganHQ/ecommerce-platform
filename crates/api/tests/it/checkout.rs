@@ -18,16 +18,16 @@ use uuid::Uuid;
 
 use crate::common::*;
 
-struct Ctx {
-    s: api::AppState,
-    shop: Shop,
+pub struct Ctx {
+    pub s: api::AppState,
+    pub shop: Shop,
     other: Shop,
-    runtime: PgPool,
+    pub runtime: PgPool,
     pickup: Uuid,
     _jwks: Jwks,
 }
 
-async fn setup(db: PgPool) -> Ctx {
+pub async fn setup(db: PgPool) -> Ctx {
     let jwks = jwks_server(json!([jwk("a", X_A)])).await;
     let runtime = testkit::runtime_pool(&db, 4).await;
     let shop = testkit::storefront::shop(&runtime, "shop").await;
@@ -93,12 +93,12 @@ fn sf<'a>(call: Call<'a>, shop: &Shop) -> Call<'a> {
 }
 
 impl Ctx {
-    async fn call(&self, call: Call<'_>) -> (StatusCode, Value, axum::response::Response) {
+    pub async fn call(&self, call: Call<'_>) -> (StatusCode, Value, axum::response::Response) {
         sf(call, &self.shop).send(&self.s).await
     }
 
     /// A cart with one unit, handed off to the checkout origin; returns the checkout capability.
-    async fn checkout_cart(&self) -> String {
+    pub async fn checkout_cart(&self) -> String {
         let (status, _, res) = self
             .call(Call::post("/storefront/v1/cart", json!({})))
             .await;
@@ -129,7 +129,7 @@ impl Ctx {
         body["cart_token"].as_str().unwrap().to_owned()
     }
 
-    async fn checkout(
+    pub async fn checkout(
         &self,
         cart: &str,
         call: Call<'_>,
@@ -139,7 +139,7 @@ impl Ctx {
     }
 
     /// Fills every checkout step; returns the view.
-    async fn fill(&self, cart: &str) -> Value {
+    pub async fn fill(&self, cart: &str) -> Value {
         let steps = [
             Call::put(
                 "/storefront/v1/checkout/contact",
@@ -166,7 +166,7 @@ impl Ctx {
         view
     }
 
-    fn place_body(view: &Value) -> Value {
+    pub fn place_body(view: &Value) -> Value {
         json!({
             "version": view["cart"]["version"],
             "total_minor": view["totals"]["total"]["amount_minor"],

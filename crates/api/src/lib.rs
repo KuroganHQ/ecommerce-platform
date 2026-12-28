@@ -18,6 +18,7 @@ pub mod admin_experiments;
 pub mod admin_feeds;
 pub mod admin_flows;
 pub mod admin_fulfillment;
+pub mod admin_heureka;
 pub mod admin_home;
 pub mod admin_insights;
 pub mod admin_inventory;
@@ -110,6 +111,7 @@ pub struct AppState {
     pub ai: commerce::ai::Ai,
     /// Webhook secrets + SSRF-safe client; `None` without `SECRETS_KEY` (webhooks answer 503).
     pub webhooks: Option<commerce::webhooks::Webhooks>,
+    pub secrets: Option<platform::crypto::SecretBox>,
     /// Ad-platform forwarding (WP20); `None` without `SECRETS_KEY` (its admin routes answer 503).
     pub ads: Option<commerce::adtracking::AdTracking>,
     /// Storefront API rate limits (§8.1).
@@ -256,6 +258,7 @@ fn documented_routes() -> (Router<AppState>, OpenApiSpec) {
         .merge(admin_saved_views::routes())
         .merge(admin_webhooks::routes())
         .merge(admin_ad_tracking::routes())
+        .merge(admin_heureka::routes())
         .merge(admin_platform::routes())
         .merge(admin_marketing::routes())
         .merge(admin_email::routes())

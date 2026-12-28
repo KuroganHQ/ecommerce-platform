@@ -124,6 +124,7 @@ fn name_in_change(entry: &AuditEntry, locale: Locale) -> Option<String> {
             return Some(payment_method(kind).text(locale).to_owned());
         }
         "ad_platform" => return word(AD_PLATFORMS, id),
+        "heureka_account" => return Some(format!("Heureka.{}", id?)),
         "flow" => return word(FLOWS, id),
         "carrier_account" => return word(CONNECTIONS, id),
         "data_import" => return word(IMPORTS, filled(diff, "kind")),
@@ -383,6 +384,13 @@ mod tests {
                 Some("sklik"),
                 json!({}),
                 "Sklik (Seznam)",
+            ),
+            (
+                "heureka_account.updated",
+                "heureka_account",
+                Some("sk"),
+                json!({}),
+                "Heureka.sk",
             ),
             (
                 "flows.configured",

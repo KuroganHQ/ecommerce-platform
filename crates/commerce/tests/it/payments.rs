@@ -310,6 +310,7 @@ async fn place(runtime: &PgPool, s: &Setup, m: M, kind: MethodKind) -> Placement
         accept_withdrawal: true,
         email_marketing: false,
         review_invites: false,
+        heureka_refused: None,
         notes: None,
     };
     let placed = checkout::place_order(

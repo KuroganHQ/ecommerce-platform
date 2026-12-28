@@ -79,6 +79,7 @@ fn state(db: PgPool) -> AppState {
         checkout: Default::default(),
         ai: commerce::ai::Ai::fake(),
         webhooks: None,
+        secrets: None,
         ads: None,
         rate_limit: std::sync::Arc::new(api::rate_limit::StorefrontLimiter::new(1, 1)),
         coupon_codes: std::sync::Arc::new(api::rate_limit::StorefrontLimiter::coupon_codes()),

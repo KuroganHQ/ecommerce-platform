@@ -120,6 +120,8 @@
   "checkout.placement_failed": "The order was not placed. Please check it and place it again.",
   "checkout.placed_as_guest": "Placed as guest: this order is not saved to any account.",
   "checkout.continue_to_order": "Continue to your order",
+  "checkout.heureka_hint": "After your purchase we give your email, the order number and the list of goods to {site}, which sends you a satisfaction questionnaire.",
+  "checkout.heureka_refuse": "I do not want the satisfaction questionnaire",
   "checkout.incomplete": "Please fill in every required field and choose delivery and payment.",
   "checkout.marketing": "Send me news and offers by email",
   "checkout.note": "Order note (optional)",
