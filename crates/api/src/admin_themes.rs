@@ -212,7 +212,7 @@ async fn switch_preset(
     let input: SwitchPreset = parse_json(&body)?;
     let (storage, actor) = (s.storage.clone(), staff.user.user_id.clone());
     let rev = in_tx(&s, staff.tenant_id, async |tx| {
-        themes::switch_preset(tx, &storage, &actor, &input.preset).await
+        themes::switch_preset(tx, &storage, &actor, &input.preset, &serde_json::json!({})).await
     })
     .await?;
     Ok((StatusCode::CREATED, Json(rev)).into_response())

@@ -276,6 +276,54 @@ The admin's only place for AI-assisted store work; theme editing and A/B tests k
   about the open page. A request made while a reply is pending waits in the message box.
 - **Theme.** A link to Theme carries the person's message into the AI theme editor.
 
+## A new shop from a description (SHOP-285)
+
+An owner or admin of a new shop describes it in a few sentences and may name up to three products. One
+call proposes a theme with colours and fonts, the home page and a draft of each named product; the owner
+approves the parts one by one. Code: `commerce::ai::shop_start`, routes `/admin/v1/ai/shop-start*`, job
+`ai.shop_start`, page `/start`, offered by the first steps on Home.
+
+- **One call, one row.** The proposal is a row of `ai_proposals` with `kind = shop_start`: `params` holds
+  the request, `changes` one object with the parts and what became of each. The endpoints of the other
+  proposals do not see it.
+- **Asking twice.** Creating locks per shop and returns the proposal that is being written, or the ready one
+  for the same words, without a call. Other words replace it. The admin sends one `Idempotency-Key` per
+  submission, so the same form sent again after a lost answer gets that answer even when the proposal failed
+  meanwhile; a new try after a shown failure has a new key and is a new call. A proposal still pending after 15
+  minutes lost its job and counts as failed.
+- **What the model may choose.** A theme of the live theme's gallery, five colours (`identity*`, `buy*`) and
+  the fonts the look editor offers. A value the theme lacks, a colour outside sRGB or one that is hard to read
+  in the chosen theme is left out (`themes::look::fitting`). Texts go through `safe_text` and the limits of
+  the home page editor; the HTML of a product text is built here from plain paragraphs and points.
+- **Nothing a customer could rely on.** The prompt forbids made-up facts, but no program can tell whether a
+  sentence is true, so the owner decides. `ai/claims.rs` takes out only a sentence with a number the owner did
+  not write. A sentence with a word about price, stock, delivery, returns, guarantee, origin, certificates,
+  health or reviews stays and is listed on the proposal to be checked with extra care, whether the owner said it
+  or not; the word list can miss one. The home page and a product with a text are therefore approved only with
+  `texts_checked` (else `422 texts_not_checked`), a checkbox per part, and the page says that AI wrote the texts
+  and the owner answers for them.
+- **Approving.** Each part locks the row and runs once. The home page is published as a new version with the
+  standard sections around the texts, so categories and products appear once the shop has them. A product is
+  a draft without a price and with AI labels on its texts. The theme with its colours is one version that is
+  built, checked and published like any other preset; when the shop has the theme already, the colours are
+  published at once. Theme and colours are one part, because a look published during the build would make
+  that build outdated. A failed or outdated build can be asked for again.
+- **A shop with content.** `409 shop_has_content` unless the request says `replace`, which the admin sends only
+  after a question, also when it prepares an outdated theme again. The check runs under the lock that saving and
+  publishing take, so it sees what an editor saves at that moment. Own colours and fonts are those a change of
+  theme would carry over, also from an earlier change. The page and the look
+  that were live stay in their histories; a home page draft does not.
+- **No AI.** Without a provider or allowance the page names the three places where the owner does it by hand.
+
+| Threat | Mitigation |
+|---|---|
+| Instructions in the description or a product name | They travel in the escaped `<data>` block; the model has no tools and its answer is validated values and plain text that a person approves. |
+| Code in a theme through a colour or a font | Only listed names, sRGB colours and listed fonts pass; no file is written by the model. |
+| Paying or creating twice | One open proposal per shop, a job key per proposal, parts that remember what they made. |
+| Staff without the right, another shop | Owner or admin for every call; RLS and a lookup in the caller's tenant (404). |
+
+Not tried with the real model.
+
 ## Fake provider
 
 With no key (dev, tests, e2e) the fake renders minijinja fixtures per feature

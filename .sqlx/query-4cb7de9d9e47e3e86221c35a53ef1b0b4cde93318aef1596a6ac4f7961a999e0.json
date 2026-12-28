@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT NOT EXISTS (\n               SELECT FROM products p\n               JOIN variants v ON v.product_id = p.id\n               JOIN price_intervals i ON i.variant_id = v.id\n               WHERE p.status = 'active' AND i.valid_from <= $1\n                 AND (i.valid_to IS NULL OR i.valid_to > $1)) AS \"nothing!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "nothing!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Timestamptz"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "4cb7de9d9e47e3e86221c35a53ef1b0b4cde93318aef1596a6ac4f7961a999e0"
+}

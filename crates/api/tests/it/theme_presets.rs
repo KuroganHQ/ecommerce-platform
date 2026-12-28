@@ -58,7 +58,7 @@ fn preset(key: &str, header: &str, tokens: Value) -> Value {
     })
 }
 
-fn source() -> Source {
+pub(crate) fn source() -> Source {
     let registry = json!([
         preset("plain", "bar", plain()),
         preset("quiet", "centered", quiet()),
@@ -111,7 +111,7 @@ async fn put_source(c: &Ctx, key: &str, source: &Source) {
         .unwrap();
 }
 
-async fn setup(db: &PgPool, slug: &str, source: &Source) -> Ctx {
+pub(crate) async fn setup(db: &PgPool, slug: &str, source: &Source) -> Ctx {
     let c = home::setup(db, slug).await;
     testkit::staff(&c.runtime, c.shop.tenant, "boss", "admin").await;
     let tokens = archive::parse_tokens(&source.files["theme.tokens.json"]).unwrap();
@@ -138,7 +138,7 @@ async fn setup(db: &PgPool, slug: &str, source: &Source) -> Ctx {
     c
 }
 
-async fn as_user(c: &Ctx, user: &str, call: Call<'_>) -> (StatusCode, Value) {
+pub(crate) async fn as_user(c: &Ctx, user: &str, call: Call<'_>) -> (StatusCode, Value) {
     let (status, body, _) = call
         .token(&sign(&claims(user)))
         .tenant(c.shop.tenant)
@@ -147,14 +147,14 @@ async fn as_user(c: &Ctx, user: &str, call: Call<'_>) -> (StatusCode, Value) {
     (status, body)
 }
 
-async fn ok(c: &Ctx, call: Call<'_>) -> Value {
+pub(crate) async fn ok(c: &Ctx, call: Call<'_>) -> Value {
     let (status, body) = as_user(c, "boss", call).await;
     assert!(status.is_success(), "{status} {body}");
     body
 }
 
 /// What a shopper gets: the shop with its menus and the home page with its sections.
-async fn storefront(c: &Ctx) -> Value {
+pub(crate) async fn storefront(c: &Ctx) -> Value {
     let mut seen = json!({});
     for page in ["shop", "pages/home"] {
         let uri = format!("/storefront/v1/{page}");
@@ -170,18 +170,18 @@ async fn storefront(c: &Ctx) -> Value {
     seen
 }
 
-async fn stored(c: &Ctx, revision: &str) -> BTreeMap<String, Vec<u8>> {
+pub(crate) async fn stored(c: &Ctx, revision: &str) -> BTreeMap<String, Vec<u8>> {
     let key = format!("theme-sources/{}/{revision}.tar.gz", c.shop.tenant);
     let object = c.s.storage.private.get(&Path::from(key)).await.unwrap();
     archive::read(&object.bytes().await.unwrap()).unwrap().files
 }
 
-fn json_file(files: &BTreeMap<String, Vec<u8>>, path: &str) -> Value {
+pub(crate) fn json_file(files: &BTreeMap<String, Vec<u8>>, path: &str) -> Value {
     serde_json::from_slice(&files[path]).unwrap()
 }
 
 /// The builder's part: the version is built from its own source and passes every gate.
-async fn build(c: &Ctx, revision: &str, artifact_id: &str) {
+pub(crate) async fn build(c: &Ctx, revision: &str, artifact_id: &str) {
     let tokens = json_file(&stored(c, revision).await, "theme.tokens.json");
     let uri = |tail: &str| format!("/internal/v1/themes/revisions/{revision}/{tail}");
     let builder = async |call: Call<'_>| {
@@ -207,13 +207,13 @@ async fn build(c: &Ctx, revision: &str, artifact_id: &str) {
     builder(Call::post(&uri("status"), status("ready"))).await;
 }
 
-async fn publish(c: &Ctx, revision: &str) {
+pub(crate) async fn publish(c: &Ctx, revision: &str) {
     let uri = format!("/admin/v1/themes/revisions/{revision}/publish");
     ok(c, Call::post(&uri, json!({}))).await;
 }
 
 /// Asks for `key`, builds the version and makes it live; the answer is the version.
-async fn switch(c: &Ctx, key: &str, artifact_id: &str) -> String {
+pub(crate) async fn switch(c: &Ctx, key: &str, artifact_id: &str) -> String {
     let version = ok(c, Call::post(SWITCH, json!({ "preset": key }))).await;
     assert_eq!(version["change"], "preset");
     let id = version["id"].as_str().unwrap().to_owned();
@@ -227,7 +227,7 @@ async fn left_out(c: &Ctx, revision: &str) -> Value {
     ok(c, Call::get(&uri)).await["left_out"].clone()
 }
 
-async fn change_look(c: &Ctx, group: &str, key: &str, value: &str) {
+pub(crate) async fn change_look(c: &Ctx, group: &str, key: &str, value: &str) {
     let mut editor = ok(c, Call::get(LOOK)).await;
     editor["tokens"][group][key] = json!(value);
     let look = json!({ "revision_id": editor["revision_id"], "version": editor["version"], "tokens": editor["tokens"] });
