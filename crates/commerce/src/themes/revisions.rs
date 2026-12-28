@@ -1103,24 +1103,29 @@ async fn check_spec(
     .fetch_optional(&mut **tx)
     .await?
     .flatten();
+    let nothing_for_sale = sqlx::query_scalar!(
+        r#"SELECT NOT EXISTS (
+               SELECT FROM products p
+               JOIN variants v ON v.product_id = p.id
+               JOIN price_intervals i ON i.variant_id = v.id
+               WHERE p.status = 'active' AND i.valid_from <= $1
+                 AND (i.valid_to IS NULL OR i.valid_to > $1)) AS "nothing!""#,
+        now
+    )
+    .fetch_one(&mut **tx)
+    .await?;
     Ok(CheckSpec {
         artifact_id: artifact_id.to_owned(),
         preview_host: preview_host(r.number, &primary_host(tx).await?),
         preview_token: keys.preview_token(tx.tenant_id(), r.id, expires),
         home_token: keys.home_token(tx.tenant_id(), r.id, expires, Shown::Limits),
         home_texts: home_limits::required_texts(&supported.unwrap_or_default()),
-        pages: check_pages(tx).await?,
-        nothing_for_sale: sqlx::query_scalar!(
-            r#"SELECT NOT EXISTS (
-                   SELECT FROM products p
-                   JOIN variants v ON v.product_id = p.id
-                   JOIN price_intervals i ON i.variant_id = v.id
-                   WHERE p.status = 'active' AND i.valid_from <= $1
-                     AND (i.valid_to IS NULL OR i.valid_to > $1)) AS "nothing!""#,
-            now
-        )
-        .fetch_one(&mut **tx)
-        .await?,
+        pages: if nothing_for_sale {
+            vec!["/".to_owned()]
+        } else {
+            check_pages(tx).await?
+        },
+        nothing_for_sale,
     })
 }
 

@@ -281,16 +281,24 @@ async fn only_a_shop_with_nothing_for_sale_is_checked_without_a_purchase(db: PgP
     let storage = testkit::memory_storage();
     let shop = testkit::storefront::shop(&runtime, "alpha").await;
     publish_default(&runtime, &storage).await;
-    for (sql, id, nothing_for_sale) in [
-        (
-            "DELETE FROM category_translations WHERE locale = 'cs'",
-            "a0000000000000000000000000000001",
-            false,
-        ),
+    for (sql, id, nothing_for_sale, pages) in [
         (
             "UPDATE price_intervals SET valid_to = now() WHERE valid_to IS NULL",
-            "a0000000000000000000000000000002",
+            "a0000000000000000000000000000001",
             true,
+            1,
+        ),
+        (
+            "UPDATE price_intervals SET valid_to = NULL",
+            "a0000000000000000000000000000002",
+            false,
+            3,
+        ),
+        (
+            "DELETE FROM category_translations WHERE locale = 'cs'",
+            "a0000000000000000000000000000003",
+            false,
+            1,
         ),
     ] {
         let mut tx = tenant_tx(&runtime, shop.tenant).await.unwrap();
@@ -298,8 +306,8 @@ async fn only_a_shop_with_nothing_for_sale_is_checked_without_a_purchase(db: PgP
         let fork = themes::fork(&mut tx, &storage, "owner").await.unwrap();
         tx.commit().await.unwrap();
         let check = build(&runtime, &storage, &shop, fork.id, id, "#ff8800").await;
-        assert_eq!(check.pages, ["/"], "{sql}");
         assert_eq!(check.nothing_for_sale, nothing_for_sale, "{sql}");
+        assert_eq!(check.pages.len(), pages, "{sql}");
     }
 }
 
