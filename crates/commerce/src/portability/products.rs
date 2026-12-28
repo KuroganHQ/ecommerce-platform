@@ -155,7 +155,6 @@ async fn shop(tx: &mut TenantTx, storage: &Storage) -> Result<Shop, Error> {
         .into_iter()
         .map(|(id, path)| (id, path.join(" > ")))
         .collect();
-    // A page without a text in the shop's language goes by another one, after those that have it.
     let guides = sqlx::query!(
         "SELECT p.id, t.slug FROM pages p CROSS JOIN LATERAL (
              SELECT slug, locale FROM page_translations WHERE page_id = p.id

@@ -35,9 +35,8 @@ export type Table = Extract<Block, { type: "table" }>;
 export const MAX_COLUMNS = 12;
 export const MAX_ROWS = 100;
 
-/** Row -1 is the header. */
 type TableChange =
-  | { row: number; column: number; text: string }
+  | { row: number | "header"; column: number; text: string }
   | { addRow: true }
   | { addColumn: true }
   | { removeRow: number }
@@ -46,9 +45,9 @@ type TableChange =
 export function changeTable(table: Table, change: TableChange): Table {
   if ("addRow" in change) return { ...table, rows: [...table.rows, table.columns.map(() => "")] };
   if ("removeRow" in change) return { ...table, rows: removeItem(table.rows, change.removeRow) };
-  const each = (edit: (cells: string[], row: number) => string[]): Table => ({
+  const each = (edit: (cells: string[], row: number | "header") => string[]): Table => ({
     ...table,
-    columns: edit(table.columns, -1),
+    columns: edit(table.columns, "header"),
     rows: table.rows.map(edit),
   });
   if ("addColumn" in change) return each((cells) => [...cells, ""]);

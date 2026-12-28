@@ -7,7 +7,6 @@ import { refusal } from "../lib/content-api.ts";
 import { tenantKey } from "../lib/me.ts";
 import { PreviewFrame } from "./theme/Preview.tsx";
 
-/** A published page (`/pages/…`) as a phone shows it, in the language of its address. */
 export function PhoneView(props: { path: string; locale: string; title: string }) {
   const [open, setOpen] = createSignal(false);
   const link = createQuery(() => ({

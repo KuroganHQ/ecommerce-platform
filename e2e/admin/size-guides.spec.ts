@@ -25,7 +25,6 @@ async function openAt(shopper: Page, path: string) {
   await hydrated(shopper);
 }
 
-/** The purge of the edge's cache runs in the worker, a moment after the change. */
 const linked = (shopper: Page, path: string, links: number) =>
   eventually(async () => {
     await shopper.goto(CZ + path);

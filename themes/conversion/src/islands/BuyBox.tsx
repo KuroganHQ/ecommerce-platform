@@ -237,7 +237,6 @@ export default function BuyBox(props: Props) {
         )}
       </For>
 
-      {/* After every option: which of them is the size, or whether there is one, is not known. */}
       <Show when={props.guide}>
         {(guide) => (
           <a

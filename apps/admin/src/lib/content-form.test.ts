@@ -121,7 +121,7 @@ describe("content forms", () => {
     ]);
     const typed = changeTable(longer, { row: 1, column: 0, text: "M" });
     expect(typed.rows[1]).toEqual(["M", "", ""]);
-    expect(changeTable(typed, { row: -1, column: 2, text: "Boky" }).columns[2]).toBe("Boky");
+    expect(changeTable(typed, { row: "header", column: 2, text: "Boky" }).columns[2]).toBe("Boky");
     expect(changeTable(typed, { removeColumn: 1 })).toMatchObject({
       columns: ["Velikost", ""],
       rows: [

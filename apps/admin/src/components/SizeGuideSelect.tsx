@@ -5,7 +5,6 @@ import { firstContent, useContentPages } from "../lib/content-api.ts";
 import { pageState } from "../lib/content-form.ts";
 import { QueryState } from "./Page.tsx";
 
-/** Picks a page of the shop as the size guide; `""` is none of its own. */
 export function SizeGuideSelect(props: {
   value: string;
   onChange: (id: string) => void;

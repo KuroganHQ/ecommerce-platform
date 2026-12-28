@@ -42,7 +42,7 @@ export function TableFields(props: { table: Table; onChange: (table: Table) => v
                         inputClass="font-semibold"
                         maxLength={200}
                         value={text()}
-                        onChange={(text) => change({ row: -1, column, text })}
+                        onChange={(text) => change({ row: "header", column, text })}
                       />
                       <Show when={props.table.columns.length > 1}>
                         {remove(t("content.tableRemoveColumn", { column: column + 1 }), () =>

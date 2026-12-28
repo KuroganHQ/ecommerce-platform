@@ -217,7 +217,6 @@ impl Block {
     }
 }
 
-/// A [`Block::Table`] as HTML, every text escaped. The box around it scrolls by keyboard too.
 pub(crate) fn table_html(caption: &str, columns: &[String], rows: &[Vec<String>]) -> String {
     let cell = |scope: &str, text: &str| match (scope, escape(text)) {
         ("", text) => format!("<td>{text}</td>"),
