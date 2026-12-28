@@ -8463,7 +8463,7 @@ export interface components {
              *     shop's own.
              */
             home_token: string;
-            /** @description Without an active product there is no purchase to try. */
+            /** @description Without an active product with a price there is no purchase to try. */
             nothing_for_sale: boolean;
             /** @description Pages the budgets are measured on: home, a category, a product. */
             pages: string[];

@@ -37100,7 +37100,7 @@
           },
           "nothing_for_sale": {
             "type": "boolean",
-            "description": "Without an active product there is no purchase to try."
+            "description": "Without an active product with a price there is no purchase to try."
           },
           "pages": {
             "type": "array",
