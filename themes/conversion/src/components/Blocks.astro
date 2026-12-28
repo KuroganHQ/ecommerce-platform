@@ -18,7 +18,7 @@ const { blocks, shop } = Astro.props;
 const IMAGE_SIZES = "(min-width: 48rem) 42rem, 100vw";
 ---
 
-<div class="grid gap-6 [&>*:not(section)]:max-w-3xl">
+<div class="grid grid-cols-1 gap-6 [&>*:not(section)]:max-w-3xl">
   {
     blocks.map((b) => {
       switch (b.type) {

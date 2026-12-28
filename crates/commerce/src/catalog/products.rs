@@ -268,6 +268,8 @@ pub struct ProductInput {
     /// Country -> tax category code (`reduced`, ...); countries not listed use `standard` (A3).
     #[serde(default)]
     pub tax_categories: BTreeMap<String, String>,
+    /// The page with the product's own size guide; `null` leaves it to its categories.
+    pub size_guide_id: Option<Uuid>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
@@ -287,6 +289,8 @@ pub struct Product {
     pub media: Vec<ProductMedia>,
     pub parameters: Vec<ParameterValue>,
     pub tax_categories: BTreeMap<String, String>,
+    /// The page with the product's own size guide; `null` leaves it to its categories.
+    pub size_guide_id: Option<Uuid>,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
 }
@@ -636,6 +640,7 @@ pub fn product_input(p: &Product) -> ProductInput {
         media: p.media.clone(),
         parameters: p.parameters.clone(),
         tax_categories: p.tax_categories.clone(),
+        size_guide_id: p.size_guide_id,
     }
 }
 
@@ -649,6 +654,23 @@ pub async fn set_status(
     if product.status != status {
         let input = ProductInput {
             status,
+            ..product_input(&product)
+        };
+        replace(tx, actor, id, &input).await?;
+    }
+    Ok(())
+}
+
+pub async fn set_size_guide(
+    tx: &mut TenantTx,
+    actor: &str,
+    id: Uuid,
+    size_guide_id: Option<Uuid>,
+) -> Result<(), Error> {
+    let product = get_locked(tx, id).await?;
+    if product.size_guide_id != size_guide_id {
+        let input = ProductInput {
+            size_guide_id,
             ..product_input(&product)
         };
         replace(tx, actor, id, &input).await?;
@@ -672,7 +694,7 @@ async fn save(tx: &mut TenantTx, id: Uuid, p: &ProductInput) -> Result<(), Error
     sqlx::query!(
         "UPDATE products SET status = $2, brand = $3, gpsr = $4, unit_measure = $5,
                 unit_quantity = $6::float8, heureka_category = $7, google_category = $8,
-                updated_at = now()
+                size_guide_id = $9, updated_at = now()
          WHERE id = $1",
         id,
         p.status.as_str(),
@@ -682,9 +704,11 @@ async fn save(tx: &mut TenantTx, id: Uuid, p: &ProductInput) -> Result<(), Error
         p.unit_quantity,
         p.heureka_category.as_deref(),
         p.google_category.as_deref(),
+        p.size_guide_id,
     )
     .execute(&mut **tx)
-    .await?;
+    .await
+    .map_err(db_error)?;
 
     sqlx::query!("DELETE FROM product_translations WHERE product_id = $1", id)
         .execute(&mut **tx)
@@ -942,7 +966,7 @@ fn position(i: usize) -> i32 {
 pub async fn get(tx: &mut TenantTx, id: Uuid) -> Result<Product, Error> {
     let row = sqlx::query!(
         r#"SELECT id, status, brand, gpsr, unit_measure, unit_quantity::float8 AS unit_quantity,
-                  heureka_category, google_category, created_at, updated_at
+                  heureka_category, google_category, size_guide_id, created_at, updated_at
            FROM products WHERE id = $1 FOR SHARE"#,
         id
     )
@@ -1063,6 +1087,7 @@ pub async fn get(tx: &mut TenantTx, id: Uuid) -> Result<Product, Error> {
         media,
         parameters,
         tax_categories,
+        size_guide_id: row.size_guide_id,
         created_at: row.created_at,
         updated_at: row.updated_at,
     })
@@ -1462,6 +1487,7 @@ mod tests {
             media: vec![],
             parameters: vec![],
             tax_categories: BTreeMap::new(),
+            size_guide_id: None,
         }
     }
 

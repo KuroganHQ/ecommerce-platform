@@ -24,6 +24,7 @@ pub enum Col {
     Brand,
     Description,
     Categories,
+    SizeGuide,
     OptionName(usize),
     OptionValue(usize),
     Sku,
@@ -46,6 +47,7 @@ impl Col {
             Self::Brand => "brand".into(),
             Self::Description => "description".into(),
             Self::Categories => "categories".into(),
+            Self::SizeGuide => "size_guide".into(),
             Self::OptionName(n) => format!("option{}_name", n + 1),
             Self::OptionValue(n) => format!("option{}_value", n + 1),
             Self::Sku => "sku".into(),
@@ -68,6 +70,7 @@ impl Col {
             Self::Brand,
             Self::Description,
             Self::Categories,
+            Self::SizeGuide,
             Self::Sku,
             Self::Gtin,
             Self::Weight,
@@ -91,6 +94,7 @@ impl Col {
                 | Self::Brand
                 | Self::Description
                 | Self::Categories
+                | Self::SizeGuide
                 | Self::OptionName(_)
                 | Self::Images
                 | Self::Handle

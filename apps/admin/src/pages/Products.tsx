@@ -5,6 +5,7 @@ import {
   buttonClass,
   Card,
   Checkbox,
+  Dialog,
   EmptyState,
   Icon,
   listTableClass,
@@ -22,6 +23,7 @@ import { ProductExportMenu } from "../components/product/ProductExportMenu.tsx";
 import { ProductFilters } from "../components/product/ProductFilters.tsx";
 import { ProductStock } from "../components/product/ProductStock.tsx";
 import { SelectAll } from "../components/Row.tsx";
+import { SizeGuideSelect } from "../components/SizeGuideSelect.tsx";
 import { errorMessage, locale, plural, productName, t } from "../i18n/index.ts";
 import { ApiError, api, type Schemas, tenantHeader, unwrap } from "../lib/api.ts";
 import { keepRowsOfSameShop, tenantKey, useMembership } from "../lib/me.ts";
@@ -38,6 +40,7 @@ import { useSearchText } from "../lib/search-text.ts";
 
 type Status = Schemas["ProductStatus"];
 type Product = Schemas["ProductSummary"];
+type BulkChange = { status: Status } | { size_guide_id: string | null };
 
 export const statusTone: Record<Status, Tone> = {
   draft: "neutral",
@@ -68,6 +71,8 @@ export default function Products() {
   const { text, setText } = useSearchText();
   const { can } = useMembership();
   const [selected, setSelected] = createSignal<ReadonlySet<string>>(new Set());
+  const [choosingGuide, setChoosingGuide] = createSignal(false);
+  const [guide, setGuide] = createSignal("");
   const [refused, setRefused] = createSignal<{ name: string; reason: string }[]>([]);
   const markets = useMarkets();
   const todo = useTodo();
@@ -118,22 +123,22 @@ export default function Products() {
     setSelected(next);
   };
 
-  const setStatus = createMutation(() => ({
-    mutationFn: async ({ status, items }: { status: Status; items: Product[] }) => {
+  const bulk = createMutation(() => ({
+    mutationFn: async ({ items, ...to }: BulkChange & { items: Product[] }) => {
       const results: Schemas["ProductStatusItem"][] = [];
       for (let i = 0; i < items.length; i += API_MAX_IDS) {
         const ids = items.slice(i, i + API_MAX_IDS).map((p) => p.id);
+        const params = { header: tenantHeader() };
         const answer = await unwrap(
-          api.POST("/admin/v1/products/status", {
-            params: { header: tenantHeader() },
-            body: { ids, status },
-          }),
+          "status" in to
+            ? api.POST("/admin/v1/products/status", { params, body: { ids, ...to } })
+            : api.POST("/admin/v1/products/size-guide", { params, body: { ids, ...to } }),
         );
         results.push(...answer.items);
       }
       return results;
     },
-    onSuccess: (results, { status, items }) => {
+    onSuccess: (results, { items, ...to }) => {
       const failed = results.flatMap((r) => (r.error ? [{ id: r.id, error: r.error }] : []));
       setRefused(
         failed.map(({ id, error }) => {
@@ -141,7 +146,7 @@ export default function Products() {
           return {
             name: p ? productName(p.name) : id,
             reason:
-              status === "active" && p?.variant_count === 0
+              "status" in to && to.status === "active" && p?.variant_count === 0
                 ? t("products.needsVariant")
                 : errorMessage(new ApiError(error.status, error.code)),
           };
@@ -159,15 +164,15 @@ export default function Products() {
       await qc.invalidateQueries({ queryKey: tenantKey("products") });
     },
   }));
-  const change = (status: Status) => {
+  const change = (to: BulkChange) => {
     setRefused([]);
-    setStatus.mutate({ status, items: selectedRows() });
+    bulk.mutate({ ...to, items: selectedRows() });
   };
   const statusButton = (status: Status, label: string) => (
     <Button
-      loading={setStatus.isPending && setStatus.variables?.status === status}
-      disabled={setStatus.isPending}
-      onClick={() => change(status)}
+      loading={bulk.isPending && "status" in bulk.variables && bulk.variables.status === status}
+      disabled={bulk.isPending}
+      onClick={() => change({ status })}
     >
       {label}
     </Button>
@@ -390,6 +395,15 @@ export default function Products() {
                 {statusButton("active", t("products.activate"))}
                 {statusButton("draft", t("products.toDraft"))}
                 {statusButton("archived", t("products.archive"))}
+                <Button
+                  disabled={bulk.isPending}
+                  onClick={() => {
+                    setGuide("");
+                    setChoosingGuide(true);
+                  }}
+                >
+                  {t("sizeGuide.label")}
+                </Button>
                 <Button category="tertiary" onClick={() => setSelected(new Set())}>
                   {t("products.clearSelection")}
                 </Button>
@@ -422,6 +436,34 @@ export default function Products() {
           </A>
         }
       />
+      <Dialog
+        open={choosingGuide()}
+        onOpenChange={setChoosingGuide}
+        size="sm"
+        title={t("sizeGuide.label")}
+        description={t("products.selected", { n: String(selectedRows().length) })}
+        footer={
+          <>
+            <Button onClick={() => setChoosingGuide(false)}>{t("common.cancel")}</Button>
+            <Button
+              variant="confirm"
+              onClick={() => {
+                setChoosingGuide(false);
+                change({ size_guide_id: guide() || null });
+              }}
+            >
+              {t("common.save")}
+            </Button>
+          </>
+        }
+      >
+        <SizeGuideSelect
+          value={guide()}
+          onChange={setGuide}
+          none={t("sizeGuide.byCategory")}
+          noneHint={t("sizeGuide.bulkHint")}
+        />
+      </Dialog>
       <Tabs
         label={t("products.views.label")}
         value={view()}

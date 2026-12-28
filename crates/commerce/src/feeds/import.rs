@@ -1384,6 +1384,7 @@ impl ApplyCtx<'_> {
                         &NewCategory {
                             parent_id: parent,
                             image_asset_id: None,
+                            size_guide_id: None,
                             translations: vec![CategoryTranslation {
                                 locale: self.target.locale.clone(),
                                 name,
@@ -1599,6 +1600,7 @@ impl ApplyCtx<'_> {
                     media,
                     parameters: param_values,
                     tax_categories: BTreeMap::new(),
+                    size_guide_id: None,
                 }
             }
             Some(p) => {
@@ -1705,6 +1707,7 @@ impl ApplyCtx<'_> {
                     media: all_media,
                     parameters,
                     tax_categories: p.tax_categories.clone(),
+                    size_guide_id: p.size_guide_id,
                 }
             }
         };

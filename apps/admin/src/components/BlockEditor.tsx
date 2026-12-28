@@ -12,6 +12,7 @@ import {
 import { ContentAsset } from "./ContentAsset.tsx";
 import { ProductPicker } from "./ProductPicker.tsx";
 import { RichText } from "./RichText.tsx";
+import { TableFields } from "./TableFields.tsx";
 
 function BlockFields(props: { block: Block; onChange: (block: Block) => void }) {
   return (
@@ -178,6 +179,9 @@ function BlockFields(props: { block: Block; onChange: (block: Block) => void }) 
             </>
           );
         })()}
+      </Match>
+      <Match when={props.block.type === "table" && props.block}>
+        {(table) => <TableFields table={table()} onChange={props.onChange} />}
       </Match>
     </Switch>
   );
