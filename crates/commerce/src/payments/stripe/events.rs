@@ -11,8 +11,8 @@ use super::connection::refund_status;
 use crate::audit;
 use crate::orders::{self, status::PaymentCommand};
 use crate::payments::events::{
-    Amount, Message, PaymentReport, Processed, RefundReport, payment_reported, refund_reported,
-    store,
+    Amount, EVENT_JOB, Message, PaymentReport, Processed, RefundReport, payment_reported,
+    refund_reported, store_for,
 };
 use crate::payments::provider::ProviderKind;
 use crate::payments::{self, Outcome};
@@ -34,6 +34,16 @@ pub async fn receive(
     stripe: &Stripe,
     signature: &str,
     raw: &[u8],
+) -> Result<bool, Error> {
+    receive_for(db, stripe, signature, raw, EVENT_JOB).await
+}
+
+pub(crate) async fn receive_for(
+    db: &sqlx::PgPool,
+    stripe: &Stripe,
+    signature: &str,
+    raw: &[u8],
+    job: &'static str,
 ) -> Result<bool, Error> {
     stripe.verify(signature, raw, Utc::now())?;
     let payload: Value = serde_json::from_slice(raw).map_err(|_| Error::Validation {
@@ -57,7 +67,7 @@ pub async fn receive(
         livemode: env.livemode,
         payload,
     };
-    store(db, ProviderKind::Stripe, message).await
+    store_for(db, ProviderKind::Stripe, message, job).await
 }
 
 pub(super) fn succeeded(account: &str, intent: Value) -> Message {

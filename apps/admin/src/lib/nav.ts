@@ -202,6 +202,7 @@ export const sections: readonly NavSection[] = [
         min: "admin",
       },
       { href: "/content/legal", chatPage: "legal", label: "content.legal", min: "staff" },
+      { href: "/billing", chatPage: "billing", label: "billing.title", min: "owner" },
     ],
   },
   {

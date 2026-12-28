@@ -100,6 +100,7 @@ async fn main() -> anyhow::Result<()> {
         platform::config::DomainConfig::from_env(env)?,
         fetch.clone(),
     )?;
+    let fulfillment = fulfillment(env, &ops)?;
     let extra = handlers::Extra {
         domains: Some(domains),
         edge: platform::edge::EdgePurge::new(sf.edge_purge_url, sf.edge_purge_token),
@@ -109,7 +110,8 @@ async fn main() -> anyhow::Result<()> {
         webhooks,
         fio: fio_poller(env, &ops)?,
         theme_builder: theme_builder()?,
-        fulfillment: Some(fulfillment(env, &ops)?),
+        billing: billing(&fulfillment.payments)?,
+        fulfillment: Some(fulfillment),
         ads,
         admin_origin: admin_origin.trim_end_matches('/').to_owned(),
     };
@@ -222,6 +224,15 @@ fn fulfillment(
             bin: c.typst_bin.into(),
         },
     })
+}
+
+fn billing(
+    payments: &commerce::payments::Payments,
+) -> anyhow::Result<Option<commerce::billing::Billing>> {
+    Ok(commerce::billing::Billing::new(
+        payments.stripe.as_ref(),
+        &platform::config::BillingConfig::from_env()?,
+    ))
 }
 
 /// The Fio API poller when `SECRETS_KEY` is set (stored tokens are encrypted with it).

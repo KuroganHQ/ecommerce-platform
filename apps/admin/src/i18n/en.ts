@@ -2556,6 +2556,14 @@ export const en = {
     },
   },
   errors: {
+    store_limit_reached: "You have already created a shop with this account.",
+    subscription_exists:
+      "This shop already has a subscription. Change it with the Manage subscription button.",
+    no_billing_account: "Choose a plan first.",
+    billing_not_configured: "Subscriptions are not set up on this platform yet.",
+    unknown_plan: "This plan is no longer offered.",
+    reserved_slug: "This address is reserved. Choose another one.",
+    rate_limited: "Too many requests. Wait a while and try again.",
     view_name_taken: "You already have a view with this name.",
     too_many_views: "You already have 20 saved views. Delete one first.",
     too_many_orders:
@@ -6467,6 +6475,48 @@ export const en = {
     dpd_cz_address_id_label: "ID of the pickup address (it4em)",
     dpd_cz_address_id_help:
       "The number of the address where DPD collects your parcels. You get it from DPD support. DPD uses this address as the sender.",
+  },
+  signup: {
+    title: "Create your shop",
+    lead: "Enter your email. We will send you a link to sign in and set up your shop.",
+    submit: "Email me a sign-in link",
+    sentTitle: "Check your email",
+    sentDesc:
+      "We sent a sign-in link to {{email}}. It is valid for 15 minutes. Open it to create your shop.",
+    haveAccount: "Already have an account? Sign in",
+    link: "New here? Create a shop",
+    storeTitle: "Create your shop",
+    storeLead: "Name your shop and choose its address. You can connect your own domain later.",
+    storeName: "Shop name",
+    storeSlug: "Shop address",
+    storeSlugHint: "Lowercase letters, digits and hyphens, for example my-shop.",
+    createStore: "Create shop",
+  },
+  billing: {
+    title: "Subscription",
+    lead: "What your shop pays for this platform. Stripe handles payments, invoices and cancellation.",
+    current: "Current state",
+    plan: "Plan",
+    status: "Status",
+    noSubscription: "No subscription",
+    renewsOn: "Renews on",
+    endsOn: "Ends on",
+    plans: "Plans",
+    choose: "Choose plan",
+    manage: "Manage subscription",
+    checkoutDone: "Thank you. Your subscription will appear here once Stripe confirms it.",
+    notConfiguredTitle: "Subscriptions are not set up",
+    notConfiguredDesc: "The platform offers no plans yet. Your shop keeps working as it is.",
+    statuses: {
+      trialing: "Trial",
+      active: "Active",
+      past_due: "Payment overdue",
+      unpaid: "Unpaid",
+      paused: "Paused",
+      incomplete: "Awaiting payment",
+      incomplete_expired: "Expired",
+      canceled: "Canceled",
+    },
   },
 };
 

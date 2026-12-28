@@ -26,6 +26,15 @@ pub(crate) async fn store(
     provider: ProviderKind,
     message: Message,
 ) -> Result<bool, Error> {
+    store_for(db, provider, message, EVENT_JOB).await
+}
+
+pub(crate) async fn store_for(
+    db: &sqlx::PgPool,
+    provider: ProviderKind,
+    message: Message,
+    job: &'static str,
+) -> Result<bool, Error> {
     let mut tx = db.begin().await?;
     let stored = sqlx::query_scalar!(
         "INSERT INTO platform.provider_events (provider, event_id, type, account, livemode, payload)
@@ -45,7 +54,7 @@ pub(crate) async fn store(
         tx.commit().await?;
         return Ok(false);
     };
-    let mut job = platform::queue::NewJob::new(EVENT_JOB, json!({ "id": id }));
+    let mut job = platform::queue::NewJob::new(job, json!({ "id": id }));
     job.idempotency_key = Some(format!("provider_event:{id}"));
     platform::queue::enqueue(&mut *tx, &job).await?;
     tx.commit().await?;
@@ -135,7 +144,7 @@ pub async fn process_event(
     Ok(outcome)
 }
 
-async fn finish(
+pub(crate) async fn finish(
     conn: &mut sqlx::PgConnection,
     id: Uuid,
     tenant_id: Option<Uuid>,

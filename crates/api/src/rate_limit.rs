@@ -35,6 +35,12 @@ impl StorefrontLimiter {
         )
     }
 
+    pub fn per_hour(n: u32) -> Self {
+        Self::with(Quota::per_hour(
+            NonZeroU32::new(n).unwrap_or(NonZeroU32::MIN),
+        ))
+    }
+
     /// The limit on entered discount codes: a person tries a few, a guessing script thousands.
     pub fn coupon_codes() -> Self {
         const PER_MINUTE: NonZeroU32 = NonZeroU32::new(10).expect("not zero");

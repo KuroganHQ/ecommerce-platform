@@ -7,6 +7,7 @@ pub mod admin_ad_tracking;
 pub mod admin_ai;
 pub mod admin_analytics;
 pub mod admin_assistant;
+pub mod admin_billing;
 pub mod admin_brand;
 pub mod admin_catalog;
 pub mod admin_content;
@@ -46,6 +47,7 @@ pub use platform::edge;
 pub mod internal;
 pub mod rate_limit;
 pub mod seed;
+pub mod signup;
 pub mod storefront;
 pub mod storefront_search;
 pub mod webhooks;
@@ -125,6 +127,8 @@ pub struct AppState {
     pub experiments: Option<commerce::experiments::ExperimentKey>,
     pub fetch: platform::http::SafeClient,
     pub same_origin_ready: bool,
+    pub self_signup: Option<Arc<rate_limit::StorefrontLimiter>>,
+    pub billing: Option<commerce::billing::Billing>,
     pub domains: platform::config::DomainConfig,
 }
 
@@ -166,6 +170,8 @@ pub struct MailEvents {
         (name = "todo", description = "Admin API: what waits for staff, counted for the admin's Home"),
         (name = "webhooks-admin", description = "Admin API: outbound webhook subscriptions and deliveries"),
         (name = "ad-tracking", description = "Admin API: ad-platform forwarders (Meta, GA4, Google Ads, Sklik) and their delivery log"),
+        (name = "signup", description = "Merchant self-signup (SELF_SIGNUP): sign-in link, then the first store"),
+        (name = "billing", description = "Admin API: the store's subscription (Stripe Checkout and customer portal)"),
         (name = "platform", description = "Admin API for platform superadmins: the job queue"),
         (name = "marketing", description = "Admin API: newsletter subscribers, segments, campaigns"),
         (name = "portability", description = "Admin API: CSV imports, archived orders, data exports, GDPR access and erasure"),
@@ -256,6 +262,8 @@ fn documented_routes() -> (Router<AppState>, OpenApiSpec) {
         .merge(admin_brand::routes())
         .merge(admin_assistant::routes())
         .merge(admin_flows::routes())
+        .merge(admin_billing::routes())
+        .merge(signup::routes())
         .merge(storefront::routes())
         .merge(storefront_search::routes())
         .merge(internal::routes())
