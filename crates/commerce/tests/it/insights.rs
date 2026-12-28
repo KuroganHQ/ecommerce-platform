@@ -6,6 +6,7 @@ use commerce::ai::settings::{self, AiSettingsChange};
 use commerce::ai::{Ai, Outcome};
 use commerce::insights::detect::{Detection, Pair, Transition, Vital};
 use commerce::insights::{self, Insight, Measure, Reopened, Status, ThemeChange, Window};
+use commerce::invoicing::prague;
 use commerce::themes::{self, RevisionSummary};
 use platform::ai::{Client, Fake};
 use platform::db::tenant_tx;
@@ -18,7 +19,7 @@ const SESSION: &str = "0197a8a0-0000-7000-8000-00000000beef";
 const ANON: &str = "0123456789abcdef0123456789abcdef";
 
 fn yesterday() -> NaiveDate {
-    Utc::now().date_naive() - Days::new(1)
+    prague::date(Utc::now()) - Days::new(1)
 }
 
 async fn setup(db: &PgPool, slug: &str) -> (PgPool, Shop) {
@@ -194,7 +195,7 @@ async fn run(runtime: &PgPool, ai: &Ai, shop: &Shop, day: NaiveDate) {
 
 async fn list(runtime: &PgPool, tenant: Uuid) -> Vec<Insight> {
     let mut tx = tenant_tx(runtime, tenant).await.unwrap();
-    insights::list(&mut tx, Utc::now().date_naive())
+    insights::list(&mut tx, prague::date(Utc::now()))
         .await
         .unwrap()
 }
@@ -486,7 +487,7 @@ async fn reopens(runtime: &PgPool, shop: &Shop, id: Uuid) -> Vec<String> {
 
 async fn dismiss(runtime: &PgPool, shop: &Shop, id: Uuid) -> Insight {
     let mut tx = tenant_tx(runtime, shop.tenant).await.unwrap();
-    let dismissed = insights::dismiss(&mut tx, "clerk", id, Utc::now().date_naive())
+    let dismissed = insights::dismiss(&mut tx, "clerk", id, prague::date(Utc::now()))
         .await
         .unwrap();
     tx.commit().await.unwrap();
@@ -891,11 +892,12 @@ async fn stub_anthropic() -> (reqwest::Url, Arc<Mutex<Vec<Value>>>) {
         post(move |axum::Json(body): axum::Json<Value>| {
             let log = log.clone();
             async move {
+                let model = body["model"].clone();
                 log.lock().unwrap().push(body);
                 let text = json!({ "hypothesis": "Nákupní tlačítko může být málo vidět.",
                                    "theme_prompt": "Zvětši tlačítko Do košíku na stránce produktu." });
                 axum::Json(json!({
-                    "model": "claude-sonnet-5", "stop_reason": "end_turn",
+                    "model": model, "stop_reason": "end_turn",
                     "content": [{ "type": "text", "text": text.to_string() }],
                     "usage": { "input_tokens": 100, "output_tokens": 20 }
                 }))
@@ -970,7 +972,7 @@ async fn the_model_sees_only_aggregates_in_the_shop_language(db: PgPool) {
         (
             "Nákupní tlačítko může být málo vidět.",
             "Zvětši tlačítko Do košíku na stránce produktu.",
-            "claude-sonnet-5"
+            "claude-sonnet-5-6"
         )
     );
 }
@@ -1095,7 +1097,7 @@ fn readout(
     after: Option<Measure>,
 ) -> Option<ThemeChange> {
     let published_at = rev.published_at.unwrap();
-    let d = published_at.date_naive();
+    let d = prague::date(published_at);
     Some(ThemeChange {
         revision_id: rev.id,
         revision_number: rev.number,
@@ -1133,7 +1135,7 @@ async fn a_theme_change_reads_out_the_full_weeks_around_its_publish_day(db: PgPo
     )
     .await;
     let rev = publish_from(&runtime, &shop, Some(insight)).await;
-    let d = rev.published_at.unwrap().date_naive();
+    let d = prague::date(rev.published_at.unwrap());
     for (day, market, v) in [
         (-15, shop.cz, [9000.0, 1000.0, 1000.0, 9000.0, 9000.0]),
         (-14, shop.cz, [5000.0, 100.0, 10.0, 3000.0, 1.0]),
@@ -1160,6 +1162,29 @@ async fn a_theme_change_reads_out_the_full_weeks_around_its_publish_day(db: PgPo
 }
 
 #[sqlx::test(migrations = "../../migrations")]
+async fn a_theme_published_after_midnight_changed_the_shop_on_the_new_day(db: PgPool) {
+    let (runtime, shop) = setup(&db, "night").await;
+    let drop = funnel_drop(Transition::ViewItemToAddToCart);
+    let insight = signal(&runtime, &shop, &drop, "open").await;
+    let rev = publish_from(&runtime, &shop, Some(insight)).await;
+    let mut tx = tenant_tx(&runtime, shop.tenant).await.unwrap();
+    sqlx::query("UPDATE theme_revisions SET published_at = '2026-03-29T00:30+01:00' WHERE id = $1")
+        .bind(rev.id)
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+
+    let day = |m, d| NaiveDate::from_ymd_opt(2026, m, d).unwrap();
+    let shown = change(&runtime, &shop, insight, day(3, 30)).await.unwrap();
+    assert_eq!(
+        (shown.before.from, shown.before.to),
+        (day(3, 15), day(3, 28))
+    );
+    assert_eq!((shown.after.from, shown.after.to), (day(3, 30), day(4, 12)));
+}
+
+#[sqlx::test(migrations = "../../migrations")]
 async fn product_and_slow_page_insights_read_out_their_own_metric(db: PgPool) {
     let (runtime, shop) = setup(&db, "own").await;
     let product = signal(
@@ -1176,7 +1201,7 @@ async fn product_and_slow_page_insights_read_out_their_own_metric(db: PgPool) {
     )
     .await;
     let rev = publish_from(&runtime, &shop, Some(product)).await;
-    let d = rev.published_at.unwrap().date_naive();
+    let d = prague::date(rev.published_at.unwrap());
     let unrelated = Uuid::now_v7();
     for (day, p, views, adds) in [
         (-15, shop.product, 1000.0, 0.0),
@@ -1206,7 +1231,7 @@ async fn product_and_slow_page_insights_read_out_their_own_metric(db: PgPool) {
     )
     .await;
     let rev = publish_from(&runtime, &shop, Some(slow)).await;
-    let d = rev.published_at.unwrap().date_naive();
+    let d = prague::date(rev.published_at.unwrap());
     for (day, sample) in [
         (-15, ("product", "LCP", 100.0, 100)),
         (-3, ("product", "LCP", 5000.0, 10)),
@@ -1283,7 +1308,7 @@ async fn zero_result_searches_become_a_signal_with_a_before_after_readout(db: Pg
     );
 
     let rev = publish_from(&runtime, &shop, Some(found[0].id)).await;
-    let d = rev.published_at.unwrap().date_naive();
+    let d = prague::date(rev.published_at.unwrap());
     zero_results(
         &runtime,
         &shop,
@@ -1313,7 +1338,7 @@ async fn a_zero_result_window_past_the_logs_retention_has_no_data(db: PgPool) {
     };
     let insight = signal(&runtime, &shop, &query, "open").await;
     let rev = publish_from(&runtime, &shop, Some(insight)).await;
-    let d = rev.published_at.unwrap().date_naive();
+    let d = prague::date(rev.published_at.unwrap());
     zero_results(
         &runtime,
         &shop,
@@ -1350,7 +1375,7 @@ async fn the_latest_publish_from_an_insight_wins(db: PgPool) {
     let first = publish_from(&runtime, &shop, Some(insight)).await;
     let second = publish_from(&runtime, &shop, Some(insight)).await;
     let shown = |c: Option<ThemeChange>| c.map(|c| (c.revision_id, c.published_at));
-    let today = Utc::now().date_naive();
+    let today = prague::date(Utc::now());
     assert_eq!(
         shown(change(&runtime, &shop, insight, today).await),
         Some((second.id, second.published_at.unwrap()))
@@ -1397,7 +1422,7 @@ async fn a_resolved_insight_stays_listed_while_a_change_from_it_is_published(db:
     publish_from(&runtime, &shop, Some(linked)).await;
     let rev = publish_from(&runtime, &shop, Some(dismissed)).await;
     let mut tx = tenant_tx(&runtime, shop.tenant).await.unwrap();
-    let gone = insights::dismiss(&mut tx, "clerk", dismissed, Utc::now().date_naive())
+    let gone = insights::dismiss(&mut tx, "clerk", dismissed, prague::date(Utc::now()))
         .await
         .unwrap();
     tx.commit().await.unwrap();
@@ -1457,7 +1482,7 @@ async fn a_publish_from_a_run_without_an_insight_links_nothing(db: PgPool) {
     .await;
     publish_from(&runtime, &shop, None).await;
     assert_eq!(
-        change(&runtime, &shop, insight, Utc::now().date_naive()).await,
+        change(&runtime, &shop, insight, prague::date(Utc::now())).await,
         None
     );
 }

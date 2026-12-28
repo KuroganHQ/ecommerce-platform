@@ -14,7 +14,7 @@ import { join } from "node:path";
 import { gzipSync } from "node:zlib";
 import { type BrowserContext, expect, type Page, test } from "@playwright/test";
 import { testContext } from "../rate-client";
-import { magicLink, sql as querySql, root, useEnglish } from "./support.ts";
+import { expectAccessible, magicLink, sql as querySql, root, useEnglish } from "./support.ts";
 
 test.describe.configure({ mode: "serial" });
 const owner = "owner@lnen.example";
@@ -23,6 +23,7 @@ const shop = `http://demo.localhost:${port}`;
 const DEMO = "(SELECT id FROM platform.tenants WHERE slug = 'demo')";
 // A light green: the buy button keeps dark text, so contrast (axe) still passes.
 const GREEN = "#86d7a8";
+const OWN_OR_STANDARD = /^(Make my own copy of the theme|Go back to the standard theme)$/;
 let context: BrowserContext;
 let page: Page;
 
@@ -116,9 +117,24 @@ function defaultTheme(): Map<string, Buffer> {
 const archive = (files: Map<string, Buffer>) =>
   tarGz([...files].map(([name, body]) => ({ name, body })));
 
+async function openHistory(): Promise<void> {
+  await page.goto("/themes");
+  await page
+    .locator("summary")
+    .filter({ hasText: /^Show all versions/ })
+    .click();
+}
+
+async function versionAction(number: number | string, action: string): Promise<void> {
+  await page.getByRole("button", { name: `Actions: Version ${number}`, exact: true }).click();
+  await page.getByRole("menuitem", { name: action, exact: true }).click();
+}
+
+const newVersion = () => page.getByRole("region", { name: "New version" });
+
 async function upload(name: string, bytes: Buffer): Promise<void> {
   await page.goto("/themes");
-  await page.getByLabel("Theme archive (.tar.gz)").setInputFiles({
+  await page.getByLabel("Theme file (.tar.gz)").setInputFiles({
     name,
     mimeType: "application/gzip",
     buffer: bytes,
@@ -135,7 +151,7 @@ test.beforeAll(async ({ browser }) => {
   await page.getByRole("button", { name: "Email me a sign-in link" }).click();
   await expect(page.getByRole("status")).toContainText(owner);
   await page.goto(await magicLink(owner, since));
-  await expect(page.getByRole("heading", { name: "Overview", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Home", exact: true })).toBeVisible();
 });
 
 test.afterAll(async () => {
@@ -143,7 +159,7 @@ test.afterAll(async () => {
 });
 
 let forked = 0;
-let tokens = 0;
+let green = 0;
 
 test("theme actions wait for the revision list", async () => {
   let markRequested!: () => void;
@@ -160,20 +176,39 @@ test("theme actions wait for the revision list", async () => {
     await responseGate;
     await route.continue();
   });
-  const action = page.getByRole("button", {
-    name: /^(Create my own theme|Reset to default theme)$/,
-  });
+  const more = page.getByRole("button", { name: "More actions", exact: true });
   try {
     await page.goto("/themes");
     await requested;
     await expect(page.getByRole("heading", { name: "Theme", exact: true })).toBeVisible();
-    await expect(action).toHaveCount(0);
-    await expect(page.getByRole("button", { name: "Upload archive" })).toHaveCount(0);
+    await expect(more).toHaveCount(0);
   } finally {
     release();
   }
-  await expect(action).toBeVisible();
+  await more.click();
+  await expect(page.getByRole("menuitem", { name: OWN_OR_STANDARD })).toBeVisible();
+  await expect(page.getByRole("menuitem", { name: "Upload a theme file" })).toBeVisible();
+  await page.keyboard.press("Escape");
   await page.unroute(url);
+});
+
+test("the page starts with the live shop", async () => {
+  await page.goto("/themes");
+  const now = page.getByRole("region", { name: "Your shop now" });
+  await expect(now.getByRole("link", { name: `demo.localhost:${port}` })).toHaveAttribute(
+    "href",
+    shop,
+  );
+  const picture = now.locator('iframe[title="Home page of your shop"]');
+  await expect(picture).toHaveAttribute("sandbox", "allow-scripts allow-same-origin allow-forms");
+  await expect(picture.contentFrame().locator("main")).toBeVisible();
+  await expect(now.getByRole("link", { name: "Change the shop" })).toHaveAttribute(
+    "href",
+    "/themes/edit",
+  );
+  await expect(page.getByRole("link", { name: "View shop" })).toHaveAttribute("href", shop);
+  await expect(page.getByRole("table", { name: "Version history" })).toBeHidden();
+  await expectAccessible(page, "theme");
 });
 
 test("forking the default theme builds and passes every gate", async () => {
@@ -181,56 +216,61 @@ test("forking the default theme builds and passes every gate", async () => {
   await page.goto("/themes");
   await expect(page.getByRole("heading", { name: "Theme", exact: true })).toBeVisible();
   const start = latest();
-  await page
-    .getByRole("button", { name: /^(Create my own theme|Reset to default theme)$/ })
-    .click({ timeout: 10_000 });
+  await page.getByRole("button", { name: "More actions", exact: true }).click();
+  await page.getByRole("menuitem", { name: OWN_OR_STANDARD }).click({ timeout: 10_000 });
   await expect(page.getByText(/is being built and checked/)).toBeVisible();
   forked = start + 1;
+  await expect(newVersion()).toContainText(`Version ${forked} is being checked`);
   const result = await settled(forked);
   expect(result.failures).toEqual([]);
   expect(result.status).toBe("ready");
+  await expect(newVersion()).toContainText(`Version ${forked} is ready to publish`);
 
   // The report: every step, budget numbers for home/category/product, screenshots.
-  await page.goto("/themes");
-  await page.getByRole("button", { name: `#${forked}`, exact: true }).click();
-  const report = page.getByRole("region", { name: `Checks of revision #${forked}` });
-  for (const step of ["lint", "typecheck", "build", "budget", "smoke"])
+  await openHistory();
+  await versionAction(forked, "Show the checks");
+  const report = page.getByRole("dialog", { name: `Checks of version ${forked}` });
+  for (const step of [
+    "Rules for theme files",
+    "Errors in the code",
+    "Building the shop",
+    "Speed and accessibility",
+    "Test purchase",
+  ])
     await expect(report.getByRole("row", { name: new RegExp(`^${step} Passed`) })).toBeVisible();
-  await expect(report.getByRole("table").last().getByRole("row")).toHaveCount(4);
-  await expect(report.getByRole("img", { name: /Screenshot home-mobile/ })).toBeVisible();
+  await report.locator("summary").filter({ hasText: "Show measured values" }).click();
+  await expect(
+    report.getByRole("table", { name: "Show measured values" }).getByRole("row"),
+  ).toHaveCount(4);
+  await expect(report.getByRole("link", { name: "Home page on a phone" })).toBeVisible();
+  await expectAccessible(page, "theme checks");
   const [sandbox] = sql(
     `SELECT checks->'sandbox'->>'build_network' FROM theme_revisions WHERE tenant_id = ${DEMO} AND number = ${forked}`,
   );
   expect(sandbox).toBe("none");
 });
 
-test("a token change builds on the fast path and previews behind its token", async () => {
+test("a version with other colours previews behind its token", async () => {
   test.setTimeout(6 * 60_000);
-  await page.goto("/themes");
-  const editor = page.getByRole("region", { name: "Colours, fonts and corners" });
-  await editor.getByRole("textbox", { name: "buy", exact: true }).fill(GREEN);
-  tokens = latest() + 1;
-  await editor.getByRole("button", { name: "Create revision" }).click();
-  await expect(page.getByText(`Revision #${tokens} is being built and checked.`)).toBeVisible();
-  const result = await settled(tokens);
+  const files = defaultTheme();
+  const own = JSON.parse(files.get("theme.tokens.json")?.toString() ?? "");
+  own.colors.buy = GREEN;
+  files.set("theme.tokens.json", Buffer.from(JSON.stringify(own)));
+  green = latest() + 1;
+  await upload("green.tar.gz", archive(files));
+  await expect(page.getByText(`Version ${green} is being built and checked.`)).toBeVisible();
+  const result = await settled(green);
   expect(result.failures).toEqual([]);
   expect(result.status).toBe("ready");
-  const [pipeline] = sql(
-    `SELECT checks->>'pipeline' FROM theme_revisions WHERE tenant_id = ${DEMO} AND number = ${tokens}`,
-  );
-  expect(pipeline).toBe("tokens");
 
   // Preview in the admin: a sandboxed iframe on the preview origin.
   await page.goto("/themes");
-  const row = page
-    .getByRole("row")
-    .filter({ has: page.getByRole("button", { name: `#${tokens}`, exact: true }) });
-  await row.getByRole("button", { name: "Preview" }).click();
-  const frame = page.locator(`iframe[title="Preview of revision #${tokens}"]`);
+  await newVersion().getByRole("button", { name: "Preview" }).click();
+  const frame = page.locator(`iframe[title="Preview of version ${green}"]`);
   await expect(frame).toHaveAttribute("sandbox", "allow-scripts allow-same-origin allow-forms");
   const src = (await frame.getAttribute("src")) ?? "";
   expect(src).toMatch(
-    new RegExp(`^http://preview-${tokens}--demo\\.localhost:${port}/\\?preview_token=`),
+    new RegExp(`^http://preview-${green}--demo\\.localhost:${port}/\\?preview_token=`),
   );
   await expect(frame.contentFrame().locator("main")).toBeVisible();
   expect(
@@ -245,11 +285,11 @@ test("a token change builds on the fast path and previews behind its token", asy
   // Token-bound: no token, or this token on another revision's host, gets nothing.
   const stranger = await context.browser()?.newContext();
   const p = await stranger?.newPage();
-  const bare = await p?.goto(`http://preview-${tokens}--demo.localhost:${port}/`);
+  const bare = await p?.goto(`http://preview-${green}--demo.localhost:${port}/`);
   expect(bare?.status()).toBe(401);
   const token = new URL(src).searchParams.get("preview_token") ?? "";
   const other = await p?.goto(
-    `http://preview-${tokens - 1}--demo.localhost:${port}/?preview_token=${token}`,
+    `http://preview-${green - 1}--demo.localhost:${port}/?preview_token=${token}`,
   );
   expect(other?.status()).toBe(401);
   const good = await p?.goto(src);
@@ -267,19 +307,20 @@ test("publishing changes the storefront; rolling back restores it", async () => 
   await shopPage.goto(shop);
   const before = await buyColor(shopPage);
   expect(before).not.toBe(GREEN);
-  await page.goto("/themes");
-  const editor = page.getByRole("region", { name: "Colours, fonts and corners" });
-  await editor.getByRole("textbox", { name: "buy", exact: true }).fill("#123456");
-  const row = (n: number | string) =>
-    page.getByRole("row").filter({ has: page.getByRole("button", { name: `#${n}`, exact: true }) });
-  await row(tokens).getByRole("button", { name: "Publish" }).click();
+  await openHistory();
+  await newVersion().getByRole("button", { name: "Publish" }).click();
+  await expect(page.getByRole("dialog")).toContainText(
+    "This version has other colours, fonts or corners than your shop has now.",
+  );
   await page.getByRole("dialog").getByRole("button", { name: "Publish" }).click();
-  await expect(page.getByText(`Revision #${tokens} is live.`)).toBeVisible();
-  await expect(editor.getByRole("alert")).toContainText("The active theme changed");
-  await expect(editor.getByRole("button", { name: "Create revision" })).toBeDisabled();
-  await editor.getByRole("button", { name: "Load latest tokens" }).click();
-  await expect(editor.getByRole("alert")).toHaveCount(0);
-  await expect(editor.getByRole("textbox", { name: "buy", exact: true })).toHaveValue(GREEN);
+  await expect(page.getByText(`Version ${green} is live.`)).toBeVisible();
+  await expect(newVersion()).toHaveCount(0);
+  await expect(page.getByRole("region", { name: "Your shop now" })).toContainText(
+    `Version ${green}`,
+  );
+  await expect(page.getByRole("region", { name: "Your shop now" })).toContainText(
+    /Newest version that is not live.*Version \d+/,
+  );
   await shopPage.reload();
   expect(await buyColor(shopPage)).toBe(GREEN);
   const audit = sql(
@@ -287,13 +328,64 @@ test("publishing changes the storefront; rolling back restores it", async () => 
   );
   expect(Number(audit[0])).toBeGreaterThan(0);
 
-  await row(live ?? "")
-    .getByRole("button", { name: "Roll back" })
-    .click();
-  await page.getByRole("dialog").getByRole("button", { name: "Roll back" }).click();
-  await expect(page.getByText(`Revision #${live} is live.`)).toBeVisible();
+  await versionAction(live ?? "", "Go back to this version");
+  await page.getByRole("dialog").getByRole("button", { name: "Go back to this version" }).click();
+  await expect(page.getByText(`Version ${live} is live.`)).toBeVisible();
   await shopPage.reload();
   expect(await buyColor(shopPage)).toBe(before);
+  await shopPage.close();
+});
+
+test("another theme is tried with own products, published and taken back in one step", async () => {
+  test.setTimeout(6 * 60_000);
+  const shopPage = await context.newPage();
+  const seen = async () => {
+    await shopPage.goto(shop);
+    const main = shopPage.getByRole("main");
+    return {
+      title: await main.getByRole("heading", { level: 1 }).textContent(),
+      sections: await main.getByRole("heading", { level: 2 }).allTextContents(),
+      menu: await shopPage.locator("#nav-drawer > ul a").allTextContents(),
+    };
+  };
+  const promise = shopPage.locator("header").locator("xpath=preceding-sibling::p");
+  const before = await seen();
+  await expect(promise).toHaveCount(0);
+
+  await page.goto("/themes");
+  const gallery = page.getByRole("region", { name: "Choose another theme" });
+  const themes: { name: { en: string } }[] = JSON.parse(
+    readFileSync(join(root, "themes/conversion/src/theme/presets.json"), "utf8"),
+  );
+  await expect(gallery.getByRole("heading", { level: 3 })).toContainText(
+    themes.map(({ name }) => name.en),
+  );
+  await expect(gallery.getByRole("listitem").filter({ hasText: "Your theme" })).toHaveCount(1);
+  for (const picture of await gallery.locator("img").all()) {
+    await picture.scrollIntoViewIfNeeded();
+    await expect(picture).toHaveJSProperty("naturalWidth", 640);
+  }
+  await expectAccessible(page, "theme gallery");
+  const tried = latest() + 1;
+  await gallery.getByRole("button", { name: "Atelier: try with my products" }).click();
+  await expect(newVersion()).toContainText(`Version ${tried} is being checked`);
+  const result = await settled(tried);
+  expect(result.failures).toEqual([]);
+  expect(result.status).toBe("ready");
+
+  const frame = page.locator(`iframe[title="Preview of version ${tried}"]`).contentFrame();
+  await expect(frame.getByRole("heading", { level: 1 })).toHaveText(before.title ?? "");
+  await page.getByRole("button", { name: `Publish version ${tried}` }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Publish" }).click();
+  await expect(page.getByText(`Version ${tried} is live.`)).toBeVisible();
+  expect(await seen()).toEqual(before);
+  await expect(promise).toBeVisible();
+
+  await gallery.getByRole("button", { name: "Go back to the previous theme" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Go back to this version" }).click();
+  await expect(page.getByText(/^Version \d+ is live\.$/).last()).toBeVisible();
+  expect(await seen()).toEqual(before);
+  await expect(promise).toHaveCount(0);
   await shopPage.close();
 });
 
@@ -360,7 +452,7 @@ test("functional checks cannot reach Mailpit by spoofing Caddy's Host header", a
   );
   const number = latest() + 1;
   await upload("functional-network.tar.gz", archive(files));
-  await expect(page.getByText(`Revision #${number} is being built and checked.`)).toBeVisible();
+  await expect(page.getByText(`Version ${number} is being built and checked.`)).toBeVisible();
   const result = await settled(number);
   expect(result.failures).toEqual([]);
   expect(result.status).toBe("ready");
@@ -423,7 +515,7 @@ test("contract violations and a network attempt fail the build with reasons", as
     mutate(files);
     const n = latest() + 1;
     await upload(`${name}.tar.gz`, archive(files));
-    await expect(page.getByText(`Revision #${n} is being built and checked.`)).toBeVisible();
+    await expect(page.getByText(`Version ${n} is being built and checked.`)).toBeVisible();
     const result = await settled(n);
     expect(result.status, name).toBe("failed");
     expect(result.failures.join("\n"), name).toMatch(reason);
@@ -431,7 +523,8 @@ test("contract violations and a network attempt fail the build with reasons", as
   }
   // The failure reasons are shown in the admin.
   await page.goto("/themes");
-  await page.getByRole("button", { name: `#${latest()}`, exact: true }).click();
+  await expect(newVersion()).toContainText(`Version ${latest()} did not pass the checks`);
+  await newVersion().getByRole("button", { name: "Show why" }).click();
   await expect(
     page.getByRole("alert").filter({ hasText: /NETWORK-PROBE: blocked|EAI_AGAIN/ }),
   ).toBeVisible();

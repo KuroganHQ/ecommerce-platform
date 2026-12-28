@@ -38,7 +38,7 @@ test.beforeAll(async ({ browser }) => {
   await page.getByRole("button", { name: "Email me a sign-in link" }).click();
   await expect(page.getByRole("status")).toContainText(owner);
   await page.goto(await magicLink(owner, since));
-  await expect(page.getByRole("heading", { name: "Overview", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Home", exact: true })).toBeVisible();
 });
 
 test.afterAll(async () => {
@@ -53,58 +53,98 @@ test("a prompt becomes a checked AI revision that is accepted, published and rol
   const prompt = `Doprava zdarma od 1 500 Kč <b>{${randomBytes(3).toString("hex")}}</b>`;
   const note = `AI edit: ${prompt}`;
 
-  await page.goto("/themes");
-  const ai = page.getByRole("region", { name: /Edit with AI/ });
-  await expect(ai.getByText("Demo AI")).toBeVisible();
-  await ai.getByRole("textbox", { name: "What should change?" }).fill(prompt);
-  await ai.getByRole("button", { name: "Start AI edit" }).click();
+  await page.goto("/themes/edit");
+  const chat = page.getByRole("region", { name: "Conversation", exact: true });
+  const stage = page.getByRole("region", { name: "Preview", exact: true });
+  await expect(chat.getByText("Demo AI")).toBeVisible();
+  await chat.getByRole("textbox", { name: "Your wish" }).fill(prompt);
+  await chat.getByRole("button", { name: "Send" }).click();
 
   // The run: tool steps, a real build + gates (the agent's functional check included).
-  const run = ai.getByRole("article").filter({ hasText: prompt });
-  await expect(run.getByText("Ready for review")).toBeVisible({ timeout: 12 * 60_000 });
-  await expect(run.getByText("Ran the checks")).toBeVisible();
-  await expect(run.getByText(/All checks passed on revision #\d+/)).toBeVisible();
-  const diff = run.getByLabel("Changes");
+  const run = chat.getByRole("article").filter({ hasText: prompt });
+  const put = chat.getByRole("button", { name: "Put it in the shop" });
+  await expect(run.getByText("Makes the change")).toBeVisible();
+  await expect(stage.getByText("Checks still running")).toBeVisible({ timeout: 5 * 60_000 });
+  await expect(stage.locator("iframe").contentFrame().locator("[data-ai-edit]")).toHaveText(note);
+  await expect(put).toHaveCount(0);
+  await expect(put).toBeVisible({ timeout: 12 * 60_000 });
+  await expect(run.getByText(/^Checked on a phone and a computer/)).toBeVisible();
+  await run.locator("summary").filter({ hasText: "Show the steps and the code" }).click();
+  for (const step of ["Checked the code", "Ran the checks", "We checked the speed"])
+    await expect(run.getByText(step)).toBeVisible();
+  const diff = run.getByRole("region", { name: "Changes in the code" });
   await expect(diff).toContainText("+++ b/src/pages/index.astro");
   await expect(diff).toContainText("data-ai-edit");
   await expect(diff).toContainText("+++ b/checks/ai-edit.spec.ts");
-  const [number, functional] =
+  const [number, functional, versionId = ""] =
     sql(
       `SELECT r.number || '|' || (SELECT s->>'status' FROM jsonb_array_elements(r.checks->'steps') s
-                                WHERE s->>'name' = 'functional')
+                                WHERE s->>'name' = 'functional') || '|' || r.id
      FROM ai_theme_runs a JOIN theme_revisions r ON r.id = a.revision_id
      WHERE a.tenant_id = ${DEMO} ORDER BY a.id DESC LIMIT 1`,
     )[0]?.split("|") ?? [];
   expect(functional).toBe("passed");
 
   // Not publishable before the run is accepted.
-  const row = (n: number | string) =>
-    page.getByRole("row").filter({ has: page.getByRole("button", { name: `#${n}`, exact: true }) });
-  await row(number ?? "")
-    .getByRole("button", { name: "Publish" })
+  await page.goto("/themes");
+  const newVersion = page.getByRole("region", { name: "New version" });
+  await expect(page.getByText(`Version ${number} is ready to publish`)).toHaveCount(0);
+  const versionAction = async (n: string | undefined, action: string) => {
+    await page.getByRole("button", { name: `Actions: Version ${n}`, exact: true }).click();
+    await page.getByRole("menuitem", { name: action, exact: true }).click();
+  };
+  await page
+    .locator("summary")
+    .filter({ hasText: /^Show all versions/ })
     .click();
-  await page.getByRole("dialog").getByRole("button", { name: "Publish" }).click();
-  await expect(page.getByText(/AI edit that was not accepted/)).toBeVisible();
+  const history = page.getByRole("table", { name: "Version history" });
+  await expect(
+    history
+      .getByRole("row")
+      .filter({ hasText: `Version ${number}` })
+      .getByText("Ready for review"),
+  ).toBeVisible();
+  await page.getByRole("button", { name: `Actions: Version ${number}`, exact: true }).click();
+  await expect(page.getByRole("menuitem", { name: "Preview" })).toBeVisible();
+  await expect(page.getByRole("menuitem", { name: "Publish" })).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  const refused = await page.evaluate(async (id) => {
+    const answer = await (await fetch("/api/auth/token", { credentials: "same-origin" })).json();
+    const res = await fetch(
+      `http://api.localhost:${location.port}/admin/v1/themes/revisions/${id}/publish`,
+      {
+        method: "POST",
+        headers: {
+          authorization: `Bearer ${(answer as { token: string }).token}`,
+          "x-tenant-id": localStorage.getItem("admin.tenant") ?? "",
+        },
+      },
+    );
+    return { status: res.status, code: ((await res.json()) as { code: string }).code };
+  }, versionId);
+  expect(refused).toEqual({ status: 409, code: "ai_run_not_accepted" });
 
-  await run.getByRole("button", { name: "Accept" }).click();
-  await expect(run.getByText(`Accepted. Revision #${number}`)).toBeVisible();
   const shopPage = await context.newPage();
   await shopPage.goto(shop);
   await expect(shopPage.locator("[data-ai-edit]")).toHaveCount(0);
-  await row(number ?? "")
-    .getByRole("button", { name: "Publish" })
-    .click();
-  await page.getByRole("dialog").getByRole("button", { name: "Publish" }).click();
-  await expect(page.getByText(`Revision #${number} is live.`)).toBeVisible();
+  await expect(newVersion).toHaveCount(0);
+  await page.goto("/themes/edit");
+  await put.click();
+  await page.getByRole("dialog").getByRole("button", { name: "Put it in the shop" }).click();
+  await expect(page.getByText(`Version ${number} is live.`)).toBeVisible();
   await shopPage.reload();
   await expect(shopPage.locator("[data-ai-edit]")).toHaveText(note);
 
   // Roll back to what was live before.
-  await row(live ?? "")
-    .getByRole("button", { name: "Roll back" })
+  await expect(chat.getByRole("button", { name: "Take it back" })).toBeVisible();
+  await page.goto("/themes");
+  await page
+    .locator("summary")
+    .filter({ hasText: /^Show all versions/ })
     .click();
-  await page.getByRole("dialog").getByRole("button", { name: "Roll back" }).click();
-  await expect(page.getByText(`Revision #${live} is live.`)).toBeVisible();
+  await versionAction(live, "Go back to this version");
+  await page.getByRole("dialog").getByRole("button", { name: "Go back to this version" }).click();
+  await expect(page.getByText(`Version ${live} is live.`)).toBeVisible();
   await shopPage.reload();
   await expect(shopPage.locator("[data-ai-edit]")).toHaveCount(0);
   const audit = sql(

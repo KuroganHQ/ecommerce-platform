@@ -1,0 +1,1 @@
+        <mj-text font-size="12px" color="{{ brand.colors.muted }}" padding="4px 0 0"><a href="{{ settings_url }}" style="color: {{ brand.colors.muted }};">{{ t("staff.footer") }}</a></mj-text>

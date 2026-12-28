@@ -3,23 +3,30 @@
 //! machines in [`status`] and writes an `order_events` row), the order capability tokens and
 //! the read models (the customer's order page, the account list, the admin list and detail).
 
+pub mod export;
 pub mod mail;
 pub mod status;
 
+use std::collections::HashMap;
 use std::str::FromStr;
 
-use chrono::{DateTime, Duration, Utc};
+use chrono::{DateTime, Duration, NaiveDate, Utc};
 use platform::Error;
 use platform::db::TenantTx;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use utoipa::ToSchema;
+use utoipa::{IntoParams, ToSchema};
 use uuid::Uuid;
 
 use crate::capability;
 use crate::cart::VatRow;
+use crate::company::{Company, VatDecision};
 use crate::inventory::{self, MovementRef};
+use crate::list_filter::{check_amounts, check_text, check_values, days, names};
+use crate::markets::invalid;
 use crate::money::{Currency, Locale, Money, MoneyView};
+use crate::order_edits::{self, WaitingChange};
+use crate::payments::deadline;
 use crate::payments::{self, Attempt, AttemptStatus, MethodKind};
 use crate::pricing::cart::{ChargeKind, VatRecapRow};
 use crate::promotions::coupons;
@@ -84,18 +91,46 @@ pub async fn origin(
 
 /// Mints a read-only capability for `/o/<token>` (A4).
 pub async fn issue_token(tx: &mut TenantTx, order_id: Uuid) -> Result<String, Error> {
+    mint_token(tx, order_id, false).await
+}
+
+pub async fn issue_payment_token(tx: &mut TenantTx, order_id: Uuid) -> Result<String, Error> {
+    mint_token(tx, order_id, true).await
+}
+
+async fn mint_token(tx: &mut TenantTx, order_id: Uuid, can_pay: bool) -> Result<String, Error> {
     let minted = capability::mint();
     sqlx::query!(
-        "INSERT INTO order_tokens (token_hash, tenant_id, order_id, expires_at)
-         VALUES ($1, $2, $3, $4)",
+        "INSERT INTO order_tokens (token_hash, tenant_id, order_id, expires_at, can_pay)
+         VALUES ($1, $2, $3, $4, $5)",
         minted.hash,
         tx.tenant_id(),
         order_id,
-        Utc::now() + Duration::days(TOKEN_DAYS)
+        Utc::now() + Duration::days(TOKEN_DAYS),
+        can_pay
     )
     .execute(&mut **tx)
     .await?;
     Ok(minted.token)
+}
+
+pub(crate) async fn link_pays(
+    tx: &mut TenantTx,
+    order_id: Uuid,
+    link_hash: &[u8],
+) -> Result<bool, Error> {
+    Ok(sqlx::query_scalar!(
+        r#"SELECT EXISTS (
+               SELECT 1 FROM order_tokens t JOIN orders o ON o.id = t.order_id
+               WHERE t.token_hash = $1 AND t.order_id = $2 AND t.can_pay AND t.expires_at > now()
+                 AND (o.status = 'pending' AND o.payment_expires_at > now()
+                      OR EXISTS (SELECT FROM order_edits e WHERE e.order_id = o.id
+                                 AND e.status = 'waiting' AND e.expires_at > now()))) AS "pays!""#,
+        link_hash,
+        order_id
+    )
+    .fetch_one(&mut **tx)
+    .await?)
 }
 
 /// The order behind a capability token, `404` for unknown or expired tokens.
@@ -143,7 +178,7 @@ pub(crate) async fn lock(tx: &mut TenantTx, id: Uuid) -> Result<OrderRow, Error>
     .ok_or(Error::NotFound)
 }
 
-fn stored<T: FromStr>(v: &str) -> Result<T, Error> {
+pub(crate) fn stored<T: FromStr>(v: &str) -> Result<T, Error> {
     v.parse()
         .map_err(|_| Error::Internal(format!("unknown stored state {v}")))
 }
@@ -281,7 +316,7 @@ pub async fn resolve_exception(
 ) -> Result<(), Error> {
     let note = note.trim();
     if note.is_empty() || note.chars().count() > 500 {
-        return Err(crate::markets::invalid(
+        return Err(invalid(
             "invalid_resolution",
             "a note of 1-500 characters is required",
         ));
@@ -328,6 +363,8 @@ pub(crate) async fn expire_unpaid(
     o: &mut OrderRow,
     actor: &str,
 ) -> Result<(), Error> {
+    let closed = json!({ "expired_at": o.payment_expires_at });
+    event(tx, o.id, "payment_window_closed", &closed, actor).await?;
     sqlx::query!(
         "UPDATE payment_attempts SET status = 'expired', completed_at = now(), updated_at = now()
          WHERE order_id = $1 AND status = 'pending'",
@@ -396,7 +433,7 @@ pub async fn customer_of(tx: &mut TenantTx, id: Uuid) -> Result<Option<Uuid>, Er
 // ---------------------------------------------------------------------------------------
 // Read models
 
-/// A pickup point as chosen in the carrier's widget (snapshot).
+/// The chosen pickup point (snapshot).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct PickupPoint {
@@ -408,6 +445,9 @@ pub struct PickupPoint {
     pub zip: String,
     /// ISO 3166-1 alpha-2, upper case.
     pub country: String,
+    /// Whether the point takes cash on delivery; missing where the carrier does not say.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub takes_cash: Option<bool>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
@@ -461,18 +501,54 @@ pub struct AttemptView {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
+pub struct AtBank {
+    /// The payment was accepted and the money is on its way.
+    pub accepted: bool,
+    /// From when a customer who left without paying may start a new payment; absent once accepted.
+    pub again_from: Option<DateTime<Utc>>,
+    /// Until when the order waits for accepted money; absent before that.
+    pub expected_until: Option<DateTime<Utc>>,
+}
+
+impl AtBank {
+    fn undecided(a: &Attempt) -> Option<Self> {
+        let again = payments::tatrapay::questions::again_from(a.chosen_at?);
+        Some(Self {
+            accepted: false,
+            again_from: Some(again),
+            expected_until: None,
+        })
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
 pub struct PaymentView {
     pub method: MethodKind,
+    /// What the customer paid with, as the provider calls it (`blik`, `p24`, `card`,
+    /// `apple_pay`, ...); absent until it says so.
+    pub paid_with: Option<String>,
     pub status: PaymentStatus,
     /// The latest attempt.
     pub attempt: Option<AttemptView>,
     /// Whether a new attempt can be started now (A10); only for a viewer who may pay.
     pub can_retry: bool,
     /// Whether this viewer may start or continue payments: the order token alone is read-only
-    /// (A4); the browser that placed the order or its signed-in customer may pay.
+    /// (A4); the browser that placed the order, its signed-in customer or the holder of a link
+    /// that asked for the payment may pay.
     pub can_pay: bool,
+    /// Whether the right to pay comes from the emailed link alone.
+    pub pays_by_link: bool,
     /// Unpaid orders are cancelled after this.
     pub expires_at: Option<DateTime<Utc>>,
+    /// Set after `expires_at` while the provider is asked about a started payment: no new payment
+    /// can start, and the order or change expires at this time at the latest.
+    pub checking_until: Option<DateTime<Utc>>,
+    /// Set while the latest payment is at the customer's bank: its link no longer works.
+    pub at_bank: Option<AtBank>,
+    /// A change of a paid order's items that takes effect once the customer pays the difference.
+    /// While it waits, `attempt`, `can_retry`, `expires_at`, `checking_until` and
+    /// `bank_transfer` are about it.
+    pub change: Option<WaitingChange>,
     /// Bank transfer: account, variable symbol, amount and the QR code (A25).
     pub bank_transfer: Option<payments::bank::BankTransferView>,
 }
@@ -505,6 +581,10 @@ pub struct OrderView {
     pub shipping: ShippingSummary,
     pub billing_address: Option<OrderAddress>,
     pub shipping_address: Option<OrderAddress>,
+    /// The company that bought; `null` for a private buyer.
+    pub company: Option<Company>,
+    /// How the order was taxed and why; `null` on orders placed before this was recorded.
+    pub vat_decision: Option<VatDecision>,
     pub payment: PaymentView,
     pub notes: Option<String>,
 }
@@ -524,11 +604,20 @@ fn money(minor: i64, currency: Currency, locale: Locale) -> MoneyView {
 
 /// The customer-facing view of an order.
 pub async fn view(tx: &mut TenantTx, id: Uuid) -> Result<OrderView, Error> {
+    view_in(tx, id, None).await
+}
+
+pub(crate) async fn view_in(
+    tx: &mut TenantTx,
+    id: Uuid,
+    locale: Option<&str>,
+) -> Result<OrderView, Error> {
     let o = sqlx::query!(
         "SELECT id, number, placed_at, status, payment_status, fulfillment_status, exception, email,
                 phone, locale, currency, subtotal_minor, discount_minor, shipping_minor,
                 payment_fee_minor, tax_minor, rounding_minor, total_minor, vat_recap, coupon_code,
-                shipping_method_snapshot, payment_method, pickup_point, notes, payment_expires_at
+                shipping_method_snapshot, payment_method, pickup_point, notes, payment_expires_at,
+                company, vat_decision
          FROM orders WHERE id = $1",
         id
     )
@@ -537,7 +626,8 @@ pub async fn view(tx: &mut TenantTx, id: Uuid) -> Result<OrderView, Error> {
     .ok_or(Error::NotFound)?;
     let currency = Currency::parse(&o.currency)
         .ok_or_else(|| Error::Internal(format!("stored currency {}", o.currency)))?;
-    let locale = Locale::from_tag(&o.locale);
+    let tag = locale.map_or(o.locale, str::to_owned);
+    let locale = Locale::from_tag(&tag);
     let m = |minor: i64| money(minor, currency, locale);
     let bad = |e: serde_json::Error| Error::Internal(format!("stored order: {e}"));
 
@@ -616,7 +706,9 @@ pub async fn view(tx: &mut TenantTx, id: Uuid) -> Result<OrderView, Error> {
     let method = MethodKind::parse(&o.payment_method)?;
     let status: OrderStatus = stored(&o.status)?;
     let payment_status: PaymentStatus = stored(&o.payment_status)?;
-    let latest = payments::attempts(tx, id).await?.pop();
+    let mut attempts = payments::attempts(tx, id).await?;
+    let paid_with = attempts.iter().rev().find_map(|a| a.paid_with.clone());
+    let latest = attempts.pop();
     let bank_transfer = match latest
         .as_ref()
         .filter(|a| a.method == MethodKind::BankTransfer)
@@ -631,16 +723,53 @@ pub async fn view(tx: &mut TenantTx, id: Uuid) -> Result<OrderView, Error> {
         .transpose()?,
         None => None,
     };
-    let can_retry = status == OrderStatus::Pending
-        && !method.is_cod()
+    let change = order_edits::waiting(tx, id).await?;
+    let expires_at = change
+        .as_ref()
+        .map_or(o.payment_expires_at, |c| Some(c.expires_at));
+    let edit_id = change.as_ref().map(|c| c.id);
+    let owed = edit_id.is_some() || status == OrderStatus::Pending;
+    let mut checking_until = None;
+    if let Some(e) = expires_at.filter(|e| owed && *e <= Utc::now()) {
+        let started = payments::open_payments(tx, id, edit_id).await?;
+        if !started.is_empty() {
+            checking_until = Some(deadline::last_call(tx, id, edit_id, e).await?);
+        }
+    }
+    let change = change.map(|w| w.view(currency, locale));
+    let owes = status == OrderStatus::Pending
         && matches!(
             payment_status,
             PaymentStatus::Failed | PaymentStatus::Unpaid
-        )
-        && !latest
-            .as_ref()
-            .is_some_and(|a: &Attempt| a.status == AttemptStatus::Pending)
-        && o.payment_expires_at.is_none_or(|e| e > Utc::now());
+        );
+    let pending = latest
+        .as_ref()
+        .filter(|a: &&Attempt| a.status == AttemptStatus::Pending);
+    let on_its_way = owed
+        && payments::money_on_its_way(tx, id, edit_id, None)
+            .await?
+            .is_some();
+    let at_bank = if on_its_way {
+        let expected_until = match expires_at {
+            Some(e) => Some(deadline::last_call(tx, id, edit_id, e).await?),
+            None => None,
+        };
+        Some(AtBank {
+            accepted: true,
+            again_from: None,
+            expected_until,
+        })
+    } else {
+        pending.and_then(AtBank::undecided)
+    };
+    let left = at_bank
+        .as_ref()
+        .is_some_and(|b| b.again_from.is_some_and(|from| from <= Utc::now()));
+    let can_retry = (owes || change.is_some())
+        && !method.is_cod()
+        && (pending.is_none() || left)
+        && !on_its_way
+        && expires_at.is_none_or(|e| e > Utc::now());
     Ok(OrderView {
         id: o.id,
         number: o.number.to_string(),
@@ -650,7 +779,7 @@ pub async fn view(tx: &mut TenantTx, id: Uuid) -> Result<OrderView, Error> {
         exception: o.exception,
         email: o.email,
         phone: o.phone,
-        locale: o.locale,
+        locale: tag,
         currency,
         lines,
         charges,
@@ -678,8 +807,19 @@ pub async fn view(tx: &mut TenantTx, id: Uuid) -> Result<OrderView, Error> {
         },
         billing_address: billing,
         shipping_address: shipping,
+        company: o
+            .company
+            .map(serde_json::from_value)
+            .transpose()
+            .map_err(bad)?,
+        vat_decision: o
+            .vat_decision
+            .map(serde_json::from_value)
+            .transpose()
+            .map_err(bad)?,
         payment: PaymentView {
             method,
+            paid_with,
             status: payment_status,
             attempt: latest.map(|a| AttemptView {
                 id: a.id,
@@ -688,7 +828,11 @@ pub async fn view(tx: &mut TenantTx, id: Uuid) -> Result<OrderView, Error> {
             }),
             can_retry,
             can_pay: true,
-            expires_at: o.payment_expires_at,
+            pays_by_link: false,
+            expires_at,
+            checking_until,
+            at_bank,
+            change,
             bank_transfer,
         },
         notes: o.notes,
@@ -708,6 +852,7 @@ pub struct OrderSummary {
     pub exception: Option<String>,
     pub payment_method: MethodKind,
     pub total: MoneyView,
+    pub carrier: Carrier,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
@@ -717,14 +862,190 @@ pub struct OrderPage {
     pub next_cursor: Option<Uuid>,
 }
 
-/// Which orders to list.
-#[derive(Debug, Clone, Default)]
+/// Money an order cannot keep.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum OrderException {
+    LatePayment,
+    DuplicatePayment,
+}
+
+impl OrderException {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::LatePayment => "late_payment",
+            Self::DuplicatePayment => "duplicate_payment",
+        }
+    }
+}
+
+/// Which orders to list or export. Different fields combine with AND, the values of one field
+/// with OR.
+#[derive(Debug, Clone, Default, Deserialize, IntoParams, ToSchema)]
+#[into_params(parameter_in = Query)]
 pub struct OrderFilter {
     pub customer_id: Option<Uuid>,
-    pub status: Option<OrderStatus>,
-    /// Only orders with an unresolved exception (`late_payment`, `duplicate_payment`): the
-    /// refund work list.
+    /// Any of these. In the query, repeat the key for each value.
+    #[serde(default)]
+    #[param(max_items = 50)]
+    #[schema(max_items = 50)]
+    pub status: Vec<OrderStatus>,
+    /// Only orders with an unresolved exception (`late_payment`, `duplicate_payment`): money to
+    /// refund (A10).
+    #[serde(default)]
     pub exception: bool,
+    #[serde(skip)]
+    #[param(ignore)]
+    pub exception_kind: Vec<OrderException>,
+    /// Only orders staff still have to send or hand over: status `confirmed` (paid, or cash on delivery) or
+    /// `processing`, and not fully refunded.
+    #[serde(default)]
+    pub to_ship: bool,
+    /// Only orders whose payment needs follow-up: `unpaid` or `failed`, and neither cancelled nor
+    /// returned. Cash on delivery counts from the delivery on.
+    #[serde(default)]
+    pub unpaid: bool,
+    /// The start of an order number, or part of the customer's email or name
+    /// (case-insensitive), at most 100 characters.
+    pub q: Option<String>,
+    /// The first day the order was placed on, in Czech/Slovak time.
+    pub placed_from: Option<NaiveDate>,
+    /// The last day the order was placed on (included), in Czech/Slovak time.
+    pub placed_to: Option<NaiveDate>,
+    /// Any of these. In the query, repeat the key for each value.
+    #[serde(default)]
+    #[param(max_items = 50)]
+    #[schema(max_items = 50)]
+    pub market_id: Vec<Uuid>,
+    /// Any of these. In the query, repeat the key for each value.
+    #[serde(default)]
+    #[param(max_items = 50)]
+    #[schema(max_items = 50)]
+    pub payment_status: Vec<PaymentStatus>,
+    /// Any of these. In the query, repeat the key for each value.
+    #[serde(default)]
+    #[param(max_items = 50)]
+    #[schema(max_items = 50)]
+    pub payment_method: Vec<MethodKind>,
+    pub currency: Option<Currency>,
+    /// The smallest total in minor units of `currency`, which it requires.
+    pub total_min: Option<i64>,
+    /// The largest total (included) in minor units of `currency`, which it requires.
+    pub total_max: Option<i64>,
+}
+
+impl OrderFilter {
+    fn check(&self) -> Result<(), Error> {
+        check_text(self.q.as_deref())?;
+        check_values(&[
+            self.status.len(),
+            self.market_id.len(),
+            self.payment_status.len(),
+            self.payment_method.len(),
+        ])?;
+        check_amounts(self.currency, self.total_min, self.total_max)
+    }
+}
+
+macro_rules! matching_orders {
+    ($select:literal, $filter:expr, $tail:literal $(, $arg:expr)*) => {{
+        let filter: &OrderFilter = $filter;
+        let contains = crate::marketing::subscribers::like_pattern(filter.q.as_deref());
+        let starts_with = contains.as_deref().and_then(|p| p.strip_prefix('%'));
+        let (placed_from, placed_before) = days(filter.placed_from, filter.placed_to);
+        sqlx::query!(
+            $select
+                + " FROM orders
+         WHERE ($1::uuid IS NULL OR customer_id = $1)
+           AND (cardinality($2::text[]) = 0 OR status = ANY($2))
+           AND (NOT $3 OR (exception IS NOT NULL AND exception_resolved_at IS NULL))
+           AND (NOT $4 OR (status IN ('confirmed', 'processing') AND payment_status <> 'refunded'
+                           AND NOT EXISTS (SELECT FROM order_edits e
+                               WHERE e.order_id = orders.id AND e.status = 'waiting')))
+           AND ($5::text IS NULL OR email LIKE $5 OR number::text LIKE $6
+                OR EXISTS (SELECT FROM order_addresses a
+                           WHERE a.order_id = orders.id AND lower(a.name) LIKE $5))
+           AND (NOT $7 OR (payment_status IN ('unpaid', 'failed')
+                           AND status NOT IN ('cancelled', 'returned')
+                           AND (payment_method <> 'cod' OR status = 'delivered')))
+           AND ($8::timestamptz IS NULL OR placed_at >= $8)
+           AND ($9::timestamptz IS NULL OR placed_at < $9)
+           AND (cardinality($10::uuid[]) = 0 OR market_id = ANY($10))
+           AND (cardinality($11::text[]) = 0 OR payment_status = ANY($11))
+           AND (cardinality($12::text[]) = 0 OR payment_method = ANY($12))
+           AND ($13::text IS NULL OR currency = $13)
+           AND ($14::bigint IS NULL OR total_minor >= $14)
+           AND ($15::bigint IS NULL OR total_minor <= $15)
+           AND (cardinality($16::text[]) = 0 OR exception = ANY($16)) "
+                + $tail,
+            filter.customer_id,
+            names(&filter.status, OrderStatus::as_str) as Vec<&str>,
+            filter.exception,
+            filter.to_ship,
+            contains,
+            starts_with,
+            filter.unpaid,
+            placed_from,
+            placed_before,
+            &filter.market_id,
+            names(&filter.payment_status, PaymentStatus::as_str) as Vec<&str>,
+            names(&filter.payment_method, MethodKind::as_str) as Vec<&str>,
+            filter.currency.map(Currency::code),
+            filter.total_min,
+            filter.total_max,
+            names(&filter.exception_kind, OrderException::as_str) as Vec<&str>
+            $(, $arg)*
+        )
+    }};
+}
+
+pub async fn count(
+    tx: &mut TenantTx,
+    filter: &OrderFilter,
+) -> Result<(i64, Option<DateTime<Utc>>), Error> {
+    let r = matching_orders!(
+        "SELECT count(*) AS \"count!\", min(placed_at) AS oldest",
+        filter,
+        ""
+    )
+    .fetch_one(&mut **tx)
+    .await?;
+    Ok((r.count, r.oldest))
+}
+
+macro_rules! page_of {
+    ($rows:expr, $limit:expr) => {{
+        let more = $rows.len() > usize::try_from($limit).unwrap_or(100);
+        let items = $rows
+            .into_iter()
+            .take(usize::try_from($limit).unwrap_or(100))
+            .map(|r| {
+                let currency = Currency::parse(&r.currency)
+                    .ok_or_else(|| Error::Internal(format!("stored currency {}", r.currency)))?;
+                Ok(OrderSummary {
+                    id: r.id,
+                    number: r.number.to_string(),
+                    placed_at: r.placed_at,
+                    email: r.email,
+                    status: stored(&r.status)?,
+                    payment_status: stored(&r.payment_status)?,
+                    fulfillment_status: stored(&r.fulfillment_status)?,
+                    exception: r.exception,
+                    payment_method: MethodKind::parse(&r.payment_method)?,
+                    total: money(r.total_minor, currency, Locale::from_tag(&r.locale)),
+                    carrier: Carrier::parse(&r.carrier)?,
+                })
+            })
+            .collect::<Result<Vec<_>, Error>>()?;
+        Ok(OrderPage {
+            next_cursor: if more {
+                items.last().map(|o| o.id)
+            } else {
+                None
+            },
+            items,
+        })
+    }};
 }
 
 /// Orders newest first; keyset-paginated by id (UUIDv7, so id order is placement order).
@@ -735,53 +1056,220 @@ pub async fn list(
     limit: i64,
 ) -> Result<OrderPage, Error> {
     let limit = limit.clamp(1, 100);
-    let rows = sqlx::query!(
+    filter.check()?;
+    let rows = matching_orders!(
         "SELECT id, number, placed_at, email, status, payment_status, fulfillment_status,
-                exception, payment_method, total_minor, currency, locale
-         FROM orders
-         WHERE ($1::uuid IS NULL OR customer_id = $1)
-           AND ($2::text IS NULL OR status = $2)
-           AND ($3::uuid IS NULL OR id < $3)
-           AND (NOT $5 OR (exception IS NOT NULL AND exception_resolved_at IS NULL))
-         ORDER BY id DESC
-         LIMIT $4",
-        filter.customer_id,
-        filter.status.map(OrderStatus::as_str),
+                exception, payment_method, total_minor, currency, locale,
+                shipping_method_snapshot->>'carrier' AS \"carrier!\"",
+        filter,
+        "AND ($17::uuid IS NULL OR id < $17) ORDER BY id DESC LIMIT $18",
         cursor,
-        limit + 1,
-        filter.exception
+        limit + 1
     )
     .fetch_all(&mut **tx)
     .await?;
-    let more = rows.len() > usize::try_from(limit).unwrap_or(100);
-    let items = rows
+    page_of!(rows, limit)
+}
+
+pub async fn of_customer(tx: &mut TenantTx, customer_id: Uuid) -> Result<OrderPage, Error> {
+    const LIMIT: i64 = 50;
+    let rows = sqlx::query!(
+        "SELECT id, number, placed_at, email, status, payment_status, fulfillment_status,
+                exception, payment_method, total_minor, currency, locale,
+                shipping_method_snapshot->>'carrier' AS \"carrier!\"
+         FROM orders WHERE customer_id = $1 ORDER BY id DESC LIMIT $2",
+        customer_id,
+        LIMIT + 1
+    )
+    .fetch_all(&mut **tx)
+    .await?;
+    page_of!(rows, LIMIT)
+}
+
+async fn matching_ids(
+    tx: &mut TenantTx,
+    filter: &OrderFilter,
+    only: Option<&[Uuid]>,
+    limit: usize,
+) -> Result<Vec<Uuid>, Error> {
+    filter.check()?;
+    let rows = matching_orders!(
+        "SELECT id",
+        filter,
+        "AND ($17::uuid[] IS NULL OR id = ANY($17)) ORDER BY id DESC LIMIT $18",
+        only,
+        i64::try_from(limit).unwrap_or(i64::MAX)
+    )
+    .fetch_all(&mut **tx)
+    .await?;
+    Ok(rows.into_iter().map(|r| r.id).collect())
+}
+
+/// Money of an open exception (A10) in the order's currency.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
+pub struct ExceptionMoney {
+    /// What really came in late or once too often.
+    pub amount: MoneyView,
+    /// The part no refund covers yet.
+    pub to_return: MoneyView,
+    /// The part in refunds the card processor has not confirmed yet.
+    pub on_its_way: MoneyView,
+    /// A bank transfer brought another amount than the order asked for: send it back at the bank.
+    pub by_hand: bool,
+}
+
+/// One row of the admin's order lists.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
+pub struct AdminOrderSummary {
+    #[serde(flatten)]
+    pub order: OrderSummary,
+    /// The name on the billing address.
+    pub customer_name: Option<String>,
+    /// Pieces, not lines.
+    pub item_count: i64,
+    pub line_count: i64,
+    /// Public-bucket keys of small pictures, one for each of its first three lines; `null` for a
+    /// line without one.
+    pub pictures: Vec<Option<String>>,
+    /// Added goods wait for the customer's payment; nothing can be sent until then.
+    pub change_waits: bool,
+    /// A refund the card processor has not confirmed yet.
+    pub refund_on_its_way: bool,
+    /// A withdrawal of it is not settled yet.
+    pub open_return: bool,
+    /// The goods of such a withdrawal, or a proof of dispatch, are here: the merchant refunds now.
+    pub return_to_refund: bool,
+    /// Goods of a withdrawal, refunded or not, have not arrived yet.
+    pub return_awaited: bool,
+    /// The soonest refund deadline of its open withdrawals money is still owed for.
+    pub return_due_at: Option<DateTime<Utc>>,
+    /// Only while nobody settled the exception.
+    pub exception_money: Option<ExceptionMoney>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
+pub struct AdminOrderPage {
+    pub items: Vec<AdminOrderSummary>,
+    /// Pass as `cursor` for the next page; `null` on the last page.
+    pub next_cursor: Option<Uuid>,
+    /// All matching orders; only on the first page.
+    pub total: Option<i64>,
+}
+
+pub async fn admin_list(
+    tx: &mut TenantTx,
+    filter: &OrderFilter,
+    cursor: Option<Uuid>,
+    limit: i64,
+) -> Result<(Vec<AdminOrderSummary>, Option<Uuid>), Error> {
+    let page = list(tx, filter, cursor, limit).await?;
+    let ids: Vec<Uuid> = page.items.iter().map(|o| o.id).collect();
+    let mut money = crate::refunds::exception_money(tx, &ids).await?;
+    let returns = crate::withdrawals::open_returns(tx, Some(&ids)).await?;
+    let mut facts: HashMap<Uuid, _> = sqlx::query!(
+        "SELECT o.id,
+                (SELECT a.name FROM order_addresses a WHERE a.order_id = o.id
+                 ORDER BY a.kind LIMIT 1) AS customer_name,
+                (SELECT coalesce(sum(l.quantity), 0) FROM order_lines l
+                 WHERE l.order_id = o.id) AS \"item_count!\",
+                (SELECT count(*) FROM order_lines l WHERE l.order_id = o.id) AS \"line_count!\",
+                ARRAY(SELECT l.id FROM order_lines l WHERE l.order_id = o.id
+                      ORDER BY l.position LIMIT 3) AS \"first_lines!\",
+                EXISTS (SELECT FROM order_edits e
+                        WHERE e.order_id = o.id AND e.status = 'waiting') AS \"change_waits!\",
+                EXISTS (SELECT FROM refunds r
+                        WHERE r.order_id = o.id AND r.status = 'pending')
+                    AS \"refund_on_its_way!\",
+                EXISTS (SELECT FROM withdrawals w
+                        WHERE w.order_id = o.id AND w.goods_received_at IS NULL)
+                    AS \"return_awaited!\"
+         FROM orders o WHERE o.id = ANY($1)",
+        &ids
+    )
+    .fetch_all(&mut **tx)
+    .await?
+    .into_iter()
+    .map(|r| (r.id, r))
+    .collect();
+    let shown: Vec<Uuid> = facts.values().flat_map(|f| f.first_lines.clone()).collect();
+    let mut pictures: HashMap<Uuid, Option<String>> = line_products(tx, &shown)
+        .await?
         .into_iter()
-        .take(usize::try_from(limit).unwrap_or(100))
-        .map(|r| {
-            let currency = Currency::parse(&r.currency)
-                .ok_or_else(|| Error::Internal(format!("stored currency {}", r.currency)))?;
-            Ok(OrderSummary {
-                id: r.id,
-                number: r.number.to_string(),
-                placed_at: r.placed_at,
-                email: r.email,
-                status: stored(&r.status)?,
-                payment_status: stored(&r.payment_status)?,
-                fulfillment_status: stored(&r.fulfillment_status)?,
-                exception: r.exception,
-                payment_method: MethodKind::parse(&r.payment_method)?,
-                total: money(r.total_minor, currency, Locale::from_tag(&r.locale)),
+        .map(|line| (line.order_line_id, line.image))
+        .collect();
+    let items = page
+        .items
+        .into_iter()
+        .map(|order| {
+            let f = facts.remove(&order.id).ok_or(Error::NotFound)?;
+            let of_order = || returns.iter().filter(|r| r.order_id == order.id);
+            Ok(AdminOrderSummary {
+                customer_name: f.customer_name,
+                item_count: f.item_count,
+                line_count: f.line_count,
+                pictures: f
+                    .first_lines
+                    .iter()
+                    .map(|line| pictures.remove(line).flatten())
+                    .collect(),
+                change_waits: f.change_waits,
+                refund_on_its_way: f.refund_on_its_way,
+                open_return: of_order().next().is_some(),
+                return_to_refund: of_order().any(|r| r.to_refund),
+                return_awaited: f.return_awaited,
+                return_due_at: of_order().filter_map(|r| r.refund_due_at).min(),
+                exception_money: money.remove(&order.id),
+                order,
             })
         })
-        .collect::<Result<Vec<_>, Error>>()?;
-    Ok(OrderPage {
-        next_cursor: if more {
-            items.last().map(|o| o.id)
-        } else {
-            None
-        },
-        items,
+        .collect::<Result<_, Error>>()?;
+    Ok((items, page.next_cursor))
+}
+
+/// Orders with an exception whose money somebody still has to send back.
+pub(crate) async fn undecided_exceptions(tx: &mut TenantTx) -> Result<i64, Error> {
+    let ids = sqlx::query_scalar!(
+        "SELECT id FROM orders WHERE exception IS NOT NULL AND exception_resolved_at IS NULL"
+    )
+    .fetch_all(&mut **tx)
+    .await?;
+    let money = crate::refunds::exception_money(tx, &ids).await?;
+    let open = money.values().filter(|m| m.to_return.amount_minor > 0);
+    Ok(open.count() as i64)
+}
+
+/// The product behind an order line, for the admin.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
+pub struct LineProduct {
+    pub order_line_id: Uuid,
+    /// `null` once the product is deleted.
+    pub product_id: Option<Uuid>,
+    /// Public-bucket key of a small picture.
+    pub image: Option<String>,
+}
+
+pub(crate) async fn line_products(
+    tx: &mut TenantTx,
+    lines: &[Uuid],
+) -> Result<Vec<LineProduct>, Error> {
+    Ok(sqlx::query!(
+        "SELECT l.id, l.product_id,
+                (SELECT a.variants FROM product_media pm JOIN assets a ON a.id = pm.asset_id
+                 WHERE pm.product_id = l.product_id AND a.status = 'ready'
+                   AND (pm.variant_id IS NULL OR pm.variant_id = l.variant_id)
+                 ORDER BY (pm.variant_id IS NULL), pm.position LIMIT 1) AS variants
+         FROM order_lines l WHERE l.id = ANY($1)",
+        lines
+    )
+    .fetch_all(&mut **tx)
+    .await?
+    .into_iter()
+    .map(|r| LineProduct {
+        order_line_id: r.id,
+        product_id: r.product_id,
+        image: r.variants.and_then(crate::media::thumbnail),
     })
+    .collect())
 }
 
 /// One `order_events` row.
@@ -797,6 +1285,9 @@ pub struct OrderEventView {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
 pub struct AdminOrder {
     pub order: OrderView,
+    pub line_products: Vec<LineProduct>,
+    /// Only while nobody settled the exception.
+    pub exception_money: Option<ExceptionMoney>,
     /// When a person settled the exception (it then leaves the work list), and how.
     pub exception_resolved_at: Option<DateTime<Utc>>,
     pub exception_note: Option<String>,
@@ -804,10 +1295,12 @@ pub struct AdminOrder {
     pub market_id: Uuid,
     pub ship_to_country: String,
     pub attempts: Vec<Attempt>,
+    pub transfers: Vec<payments::bank::AttemptTransfers>,
     pub events: Vec<OrderEventView>,
     /// WP12: shipments (labels, tracking), invoices and credit notes, refunds, withdrawals and
     /// what an admin can do now.
     pub shipments: Vec<crate::fulfillment::ShipmentView>,
+    pub label_cash: Option<crate::fulfillment::LabelCash>,
     pub invoices: Vec<crate::invoicing::InvoiceSummary>,
     pub refunds: Vec<crate::refunds::RefundView>,
     pub withdrawals: Vec<crate::withdrawals::Withdrawal>,
@@ -830,16 +1323,25 @@ pub async fn admin_detail(tx: &mut TenantTx, id: Uuid) -> Result<AdminOrder, Err
     )
     .fetch_all(&mut **tx)
     .await?;
+    let line_ids: Vec<Uuid> = order.lines.iter().map(|l| l.id).collect();
+    let attempts = payments::attempts(tx, id).await?;
+    let attempt_ids: Vec<Uuid> = attempts.iter().map(|a| a.id).collect();
     Ok(AdminOrder {
+        line_products: line_products(tx, &line_ids).await?,
+        exception_money: crate::refunds::exception_money(tx, &[id])
+            .await?
+            .remove(&id),
         order,
         exception_resolved_at: o.exception_resolved_at,
         exception_note: o.exception_note,
         customer_id: o.customer_id,
         market_id: o.market_id,
         ship_to_country: o.ship_to_country,
-        attempts: payments::attempts(tx, id).await?,
+        attempts,
+        transfers: payments::bank::received(tx, &attempt_ids).await?,
         events,
         shipments: crate::fulfillment::shipments(tx, id).await?,
+        label_cash: crate::fulfillment::label_cash(tx, id).await?,
         invoices: crate::invoicing::list_for_order(tx, id).await?,
         refunds: crate::refunds::list(tx, id).await?,
         withdrawals: crate::withdrawals::for_order(tx, id).await?,

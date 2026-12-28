@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { feedImporterHref, feedPrefill, logoAction, nameAction, shopUrl } from "./store-import.ts";
+import {
+  feedImporterHref,
+  feedPrefill,
+  logoAction,
+  nameAction,
+  productCounts,
+  shopUrl,
+  waitingImport,
+} from "./store-import.ts";
 
 describe("shop address", () => {
   it("adds https:// to a bare domain", () => {
@@ -10,6 +18,32 @@ describe("shop address", () => {
   it("keeps an explicit scheme so the API decides about http", () => {
     expect(shopUrl("https://stara-kocka.cz/")).toBe("https://stara-kocka.cz/");
     expect(shopUrl("http://mocks:4010/")).toBe("http://mocks:4010/");
+  });
+});
+
+describe("numbers in the import history", () => {
+  const report = { products: 46, new_products: 44, updated_products: 2 };
+  const run = (status: string, progress: object, checked: object | null = report) =>
+    ({ status, report: checked, progress }) as unknown as Parameters<typeof productCounts>[0];
+
+  it("counts products, not the items they are made of, and accounts for all of them", () => {
+    expect(productCounts(run("analyzed", { total: 0, done: 0 }))).toEqual({
+      found: 46,
+      created: 44,
+      updated: 2,
+      rest: 0,
+    });
+    const done = { total: 46, done: 46, created: 43, updated: 2, failed: 1 };
+    expect(productCounts(run("applied", done))).toEqual({
+      found: 46,
+      created: 43,
+      updated: 2,
+      rest: 1,
+    });
+    const stopped = { total: 46, done: 10, created: 10, updated: 0, failed: 0 };
+    expect(productCounts(run("failed", stopped))?.rest).toBe(36);
+    expect(productCounts(run("applying", stopped))?.rest).toBe(0);
+    expect(productCounts(run("analyzing", { total: 0, done: 0 }, null))).toBeNull();
   });
 });
 
@@ -43,12 +77,29 @@ describe("brand suggestion actions", () => {
     expect(nameAction("", "Moje Kočka")).toBeUndefined();
   });
 
-  it("offers the logo once it is processed and not yet the email logo", () => {
-    expect(logoAction({ id: "a", status: "ready" }, null)).toBe("apply");
-    expect(logoAction({ id: "a", status: "ready" }, "b")).toBe("apply");
-    expect(logoAction({ id: "a", status: "ready" }, "a")).toBe("in_use");
-    expect(logoAction({ id: "a", status: "pending" }, null)).toBe("processing");
-    expect(logoAction({ id: "a", status: "processing" }, null)).toBe("processing");
-    expect(logoAction({ id: "a", status: "failed" }, null)).toBe("failed");
+  it("offers the logo once it is processed and until the shop shows it", () => {
+    const ready = { id: "a", status: "ready" } as const;
+    expect(logoAction(ready, { logo_asset_id: null, logo_in_shop: false })).toBe("apply");
+    expect(logoAction(ready, { logo_asset_id: "b", logo_in_shop: true })).toBe("apply");
+    expect(logoAction(ready, { logo_asset_id: "a", logo_in_shop: true })).toBe("in_use");
+    expect(logoAction(ready, { logo_asset_id: "a", logo_in_shop: false })).toBe("apply");
+    expect(logoAction({ id: "a", status: "pending" }, undefined)).toBe("processing");
+    expect(logoAction({ id: "a", status: "processing" }, undefined)).toBe("processing");
+    expect(logoAction({ id: "a", status: "failed" }, undefined)).toBe("failed");
+  });
+});
+
+describe("an import that waits for its confirmation", () => {
+  const run = (id: string, status: "analyzed" | "applied" | "failed") => ({ id, status });
+
+  it("is the newest checked one", () => {
+    expect(
+      waitingImport([run("3", "failed"), run("2", "analyzed"), run("1", "analyzed")])?.id,
+    ).toBe("2");
+  });
+
+  it("still waits when a later import finished", () => {
+    expect(waitingImport([run("2", "applied"), run("1", "analyzed")])?.id).toBe("1");
+    expect(waitingImport([run("1", "applied")])).toBeUndefined();
   });
 });

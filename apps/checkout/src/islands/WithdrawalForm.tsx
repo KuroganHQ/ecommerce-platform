@@ -6,6 +6,7 @@ import type {
 } from "@platform/storefront-sdk/types";
 import { createSignal, For, Show } from "solid-js";
 import { call } from "../lib/client";
+import { dayAndTime } from "../lib/day";
 import { Button, TextField } from "../ui.tsx";
 import HydratedControls from "./HydratedControls";
 
@@ -26,10 +27,7 @@ export default function WithdrawalForm(props: {
   const [expired, setExpired] = createSignal(false);
   const [receipt, setReceipt] = createSignal<WithdrawalReceipt | null>(null);
   let stage: HTMLHeadingElement | undefined;
-  const date = (value: string) =>
-    new Intl.DateTimeFormat(props.locale, { dateStyle: "medium", timeStyle: "short" }).format(
-      new Date(value),
-    );
+  const date = (value: string) => dayAndTime(props.locale, value);
   const selected = () => props.form.lines.filter((l) => chosen()[l.order_line_id]);
   function continueToReview(e: SubmitEvent) {
     e.preventDefault();
@@ -131,7 +129,7 @@ export default function WithdrawalForm(props: {
                 )}
               </Show>
             </dl>
-            <Show when={props.form.deadline && Date.parse(props.form.deadline) < Date.now()}>
+            <Show when={props.form.past_deadline}>
               <p class="text-sm text-muted-foreground">{t(m, "withdraw.past_deadline")}</p>
             </Show>
             <Show when={props.form.eligible} fallback={<p>{t(m, "withdraw.not_eligible")}</p>}>

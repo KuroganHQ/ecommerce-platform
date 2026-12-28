@@ -5,6 +5,7 @@
 //! goes through the existing catalog/content/pricing services (audit log, outbox events).
 
 pub mod alt_text;
+pub mod chat;
 pub mod fields;
 pub mod glossary;
 pub mod marks;
@@ -19,7 +20,7 @@ use std::sync::{Arc, LazyLock};
 
 use chrono::{DateTime, Datelike, TimeZone, Utc};
 use platform::Error;
-use platform::ai::{AiError, Client, Failure, PriceTable, Request};
+use platform::ai::{AiError, Client, Failure, ModelTable, PriceTable, Request};
 use platform::config::{AiConfig, AiProvider};
 use platform::db::{TenantTx, tenant_tx};
 use regex::Regex;
@@ -59,16 +60,19 @@ const FIXTURES: &[(&str, &str)] = &[
         INSIGHT_HYPOTHESIS,
         include_str!("fixtures/insight_hypothesis.j2"),
     ),
+    (
+        crate::themes::wish::FEATURE,
+        include_str!("fixtures/theme_wish.j2"),
+    ),
 ];
 
-/// The fake provider: helper fixtures and the scripted theme-editing agent.
 fn fake_provider() -> Result<platform::ai::Fake, AiError> {
-    Ok(
-        platform::ai::Fake::new(FIXTURES.iter().copied())?.with_agent(
+    Ok(platform::ai::Fake::new(FIXTURES.iter().copied())?
+        .with_agent(
             crate::themes::ai_edit::FEATURE,
             Arc::new(crate::themes::ai_edit::fake_agent),
-        ),
-    )
+        )
+        .with_agent(chat::FEATURE, Arc::new(chat::fake::agent)))
 }
 
 /// The AI services of a process (API or worker).
@@ -76,7 +80,7 @@ fn fake_provider() -> Result<platform::ai::Fake, AiError> {
 pub struct Ai {
     /// `None`: disabled (production without a key).
     pub(crate) client: Option<Client>,
-    pub helper_model: String,
+    pub models: Arc<ModelTable>,
     /// AI theme editing (WP24).
     pub theme_model: String,
     prices: Arc<PriceTable>,
@@ -100,7 +104,7 @@ impl Ai {
         };
         Ok(Self {
             client,
-            helper_model: cfg.helper_model.clone(),
+            models: Arc::new(cfg.models.clone()),
             theme_model: cfg.theme_model.clone(),
             prices: Arc::new(cfg.prices.clone()),
             plan_quotas: Arc::new(cfg.plan_quotas.clone()),
@@ -116,8 +120,8 @@ impl Ai {
     pub fn fake_with_client(client: Option<Client>) -> Self {
         Self {
             client,
-            helper_model: "claude-sonnet-5".into(),
-            theme_model: "claude-opus-5-5".into(),
+            models: Arc::default(),
+            theme_model: "claude-opus-5-6".into(),
             prices: Arc::new(PriceTable::default()),
             plan_quotas: Arc::new(BTreeMap::from([("standard".to_owned(), 2_000_000)])),
         }
@@ -243,7 +247,7 @@ pub async fn usage(tx: &mut TenantTx, ai: &Ai) -> Result<UsageSummary, Error> {
     .await?;
     Ok(UsageSummary {
         provider: ai.provider().into(),
-        model: ai.helper_model.clone(),
+        model: ai.models.default.clone(),
         month_start: start,
         tokens_used,
         tokens_quota,
@@ -330,10 +334,11 @@ pub(crate) async fn call(
             return Err(CallError::Quota);
         }
     }
+    let model = ai.models.get(c.feature);
     let result = client
         .complete(&Request {
             feature: c.feature,
-            model: &ai.helper_model,
+            model,
             system: c.system,
             task: c.task,
             data: c.data,
@@ -342,16 +347,12 @@ pub(crate) async fn call(
             image: c.image,
         })
         .await;
-    let (usage, model) = match &result {
-        Ok(done) => (done.usage, done.model.clone()),
-        Err(Failure { usage, model, .. }) => (*usage, model.clone()),
+    let (usage, used) = match &result {
+        Ok(done) => (done.usage, done.model.as_str()),
+        Err(Failure { usage, model, .. }) => (*usage, model.as_str()),
     };
-    let model = if model.is_empty() {
-        ai.helper_model.clone()
-    } else {
-        model
-    };
-    record_usage(db, ai, tenant, actor, c.feature, &model, &usage).await?;
+    let used = if used.is_empty() { model } else { used };
+    record_usage(db, ai, tenant, actor, c.feature, used, &usage).await?;
     match result {
         Ok(done) => Ok((done.output, done.model)),
         Err(f) => Err(match f.error {
@@ -383,17 +384,30 @@ pub(crate) async fn record_usage(
     model: &str,
     usage: &platform::ai::Usage,
 ) -> Result<i64, Error> {
+    let mut tx = tenant_tx(db, tenant).await?;
+    let cost = record_usage_in(&mut tx, ai, actor, feature, model, usage).await?;
+    tx.commit().await?;
+    Ok(cost)
+}
+
+pub(crate) async fn record_usage_in(
+    tx: &mut TenantTx,
+    ai: &Ai,
+    actor: &str,
+    feature: &str,
+    model: &str,
+    usage: &platform::ai::Usage,
+) -> Result<i64, Error> {
     if usage.total() == 0 {
         return Ok(0);
     }
     let n = |v: u64| i64::try_from(v).unwrap_or(i64::MAX);
     let cost = n(ai.prices.cost_micros(model, usage));
-    let mut tx = tenant_tx(db, tenant).await?;
     sqlx::query!(
         "INSERT INTO ai_usage (tenant_id, feature, model, input_tokens, output_tokens,
                                cache_read_tokens, cache_write_tokens, cost_micros, actor)
          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)",
-        tenant,
+        tx.tenant_id(),
         feature,
         model,
         n(usage.input_tokens),
@@ -403,9 +417,8 @@ pub(crate) async fn record_usage(
         cost,
         actor
     )
-    .execute(&mut *tx)
+    .execute(&mut **tx)
     .await?;
-    tx.commit().await?;
     Ok(cost)
 }
 

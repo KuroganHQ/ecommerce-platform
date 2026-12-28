@@ -125,7 +125,7 @@ async fn beacon_events_follow_server_side_consent(db: PgPool) {
 #[sqlx::test(migrations = "../../migrations")]
 async fn counters_need_the_service_token_and_feed_the_dashboard(db: PgPool) {
     let c = setup(db).await;
-    let today = Utc::now().date_naive();
+    let today = commerce::invoicing::prague::date(Utc::now());
     let batch = json!({
         "batch_id": uuid::Uuid::now_v7(),
         "counters": [{ "tenant_id": c.shop.tenant, "market_id": c.shop.cz, "day": today,
@@ -254,6 +254,15 @@ async fn webhook_admin_roles_fresh_auth_and_secret_once(db: PgPool) {
         .await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(page["items"], json!([]));
+    let (status, body, _) = Call::get("/admin/v1/webhooks/deliveries?status=broken")
+        .token(&c.owner)
+        .tenant(c.shop.tenant)
+        .send(&c.s)
+        .await;
+    assert_eq!(
+        (status, body["code"].as_str()),
+        (StatusCode::UNPROCESSABLE_ENTITY, Some("invalid_status"))
+    );
 
     let uri = format!("/admin/v1/webhooks/{id}");
     let (status, _, _) = Call::delete(&uri)

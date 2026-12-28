@@ -30,9 +30,8 @@ async function setSwitch(admin: Page, on: boolean): Promise<void> {
   await admin.goto("/settings/ai");
   await expect(admin.getByRole("heading", { name: "AI", exact: true })).toBeVisible();
   const card = admin.getByRole("region", { name: "AI on the shop" });
-  const box = card.getByRole("checkbox", { name: "Review summaries" });
+  const box = card.getByRole("switch", { name: "Review summaries" });
   await expect(box).toBeChecked({ checked: !on });
-  // Kobalte checkboxes: the visually hidden input is toggled through its label.
   await card.locator("label").filter({ hasText: "Review summaries" }).click();
   await expect(admin.getByText("Changes saved").last()).toBeVisible();
   await expect(box).toBeChecked({ checked: on });

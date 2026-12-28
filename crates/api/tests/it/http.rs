@@ -81,17 +81,20 @@ fn state(db: PgPool) -> AppState {
         webhooks: None,
         ads: None,
         rate_limit: std::sync::Arc::new(api::rate_limit::StorefrontLimiter::new(1, 1)),
+        coupon_codes: std::sync::Arc::new(api::rate_limit::StorefrontLimiter::coupon_codes()),
         mail_events: None,
         themes: None,
         builder_token: Some(api::auth::ServiceToken::new(
             "builder-token-for-http-tests-0123456789",
         )),
         carriers: None,
+        vies: commerce::vies::Vies::new(&"http://127.0.0.1:1".parse().unwrap()).unwrap(),
         experiments: None,
         fetch: platform::http::SafeClient::new(Vec::<String>::new()).unwrap(),
         same_origin_ready: false,
         self_signup: None,
         billing: None,
+        domains: crate::common::domains(),
     }
 }
 
@@ -186,7 +189,7 @@ async fn openapi_names_experiment_status_and_change_apart_from_their_namesakes()
         .iter()
         .map(|variant| &variant["properties"]["kind"]["enum"][0])
         .collect();
-    assert_eq!(kinds, ["hero", "theme", "component"]);
+    assert_eq!(kinds, ["hero", "theme", "look", "home", "component"]);
 
     let mut proposal_fields: Vec<&String> = schemas["Change"]["properties"]
         .as_object()

@@ -8,9 +8,10 @@ use axum::extract::{Path, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::Response;
 use chrono::Utc;
+use commerce::brand::Brand;
 use commerce::feeds::export::{self, FeedFileList};
 use commerce::feeds::import::{
-    self, ApplyBrand, CreatedImport, ImportRun, ImportRunList, NewImport, ShopBrand,
+    self, ApplyBrand, CreatedImport, ImportRun, ImportRunList, NewImport,
 };
 use commerce::search::synonyms::{self, Synonyms, SynonymsView};
 use commerce::tenancy::Role;
@@ -172,7 +173,7 @@ async fn apply_import(
     Ok((StatusCode::ACCEPTED, Json(run)))
 }
 
-/// Applies a store import's brand suggestion (owner/admin): the shop name and/or the email
+/// Applies a store import's brand suggestion (owner/admin): the shop name and/or the
 /// logo, exactly as the analysis found them. Nothing else changes.
 #[utoipa::path(
     post,
@@ -182,7 +183,7 @@ async fn apply_import(
     params(TenantHeader, IdParam),
     request_body = ApplyBrand,
     responses(
-        (status = 200, body = ShopBrand),
+        (status = 200, body = Brand),
         (status = 403, body = platform::Problem, content_type = "application/problem+json"),
         (status = 409, body = platform::Problem, content_type = "application/problem+json"),
         (status = 422, body = platform::Problem, content_type = "application/problem+json"),
@@ -193,7 +194,7 @@ async fn apply_brand(
     State(s): State<AppState>,
     id: Result<Path<Uuid>, PathRejection>,
     body: Bytes,
-) -> Result<Json<ShopBrand>, Error> {
+) -> Result<Json<Brand>, Error> {
     staff.require(Role::Admin)?;
     let id = path_id(id)?;
     let input: ApplyBrand = parse_json(&body)?;

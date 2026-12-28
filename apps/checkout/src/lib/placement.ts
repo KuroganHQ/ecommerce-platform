@@ -1,5 +1,6 @@
 import type { PlacedOrder, PlaceOrderInput } from "@platform/storefront-sdk/types";
 import { call, type Result } from "./client";
+import { leaveToPay } from "./payment-return";
 
 /**
  * A placement whose outcome is unknown (lost response, gateway error, still running) is kept in
@@ -53,8 +54,8 @@ export function unknownOutcome(r: Result<unknown>): boolean {
   return !r.ok && (r.code === "network" || r.status >= 500 || r.code === "idempotency_in_progress");
 }
 
-/** Where to go after a placement: the provider's page, or the order page. */
-export function nextUrl(placed: PlacedOrder): string {
+export function openPaymentOrOrder(placed: PlacedOrder) {
   const action = placed.payment.action;
-  return action?.type === "redirect" ? action.url : placed.confirmation_url;
+  if (action?.type === "redirect") leaveToPay(action.url, placed.confirmation_url);
+  else location.assign(placed.confirmation_url);
 }

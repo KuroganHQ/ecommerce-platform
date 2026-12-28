@@ -5,7 +5,7 @@ use axum::extract::{Path, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::Response;
 use chrono::Utc;
-use commerce::experiments::{self, Experiment, ExperimentDetail, NewExperiment};
+use commerce::experiments::{self, Estimate, Experiment, ExperimentDetail, NewExperiment};
 use commerce::tenancy::Role;
 use platform::Error;
 use serde::Serialize;
@@ -23,6 +23,7 @@ use crate::auth::TenantStaff;
 pub fn routes() -> OpenApiRouter<AppState> {
     OpenApiRouter::new()
         .routes(routes!(list_experiments, create_experiment))
+        .routes(routes!(estimate_experiment))
         .routes(routes!(get_experiment))
         .routes(routes!(start_experiment))
         .routes(routes!(stop_experiment))
@@ -56,8 +57,9 @@ async fn list_experiments(
 }
 
 /// Creates a draft that splits visitors 50/50 between the shop as it is (`control`) and the
-/// change (`variant`), as the next version of its name (owner/admin). Honors
-/// `Idempotency-Key`.
+/// change (`variant`), as the next version of its name (owner/admin). A change of kind `ai_run`
+/// accepts the AI edit too, and answers with the experiment that tests its version if there is one.
+/// Honors `Idempotency-Key`.
 #[utoipa::path(
     post,
     path = "/admin/v1/experiments",
@@ -68,8 +70,9 @@ async fn list_experiments(
     responses(
         (status = 201, body = Experiment),
         (status = 403, body = platform::Problem, content_type = "application/problem+json"),
-        (status = 409, description = "experiment_exists, idempotency_conflict, idempotency_in_progress", body = platform::Problem, content_type = "application/problem+json"),
-        (status = 422, description = "invalid_body, invalid_experiment_name, invalid_experiment_config, unknown_theme_revision, theme_revision_not_ready", body = platform::Problem, content_type = "application/problem+json"),
+        (status = 404, description = "unknown AI edit", body = platform::Problem, content_type = "application/problem+json"),
+        (status = 409, description = "experiment_exists, ai_run_not_accepted, invalid_transition, revision_not_ready, look_changed, nothing_to_test, no_look, home_draft_changed, idempotency_conflict, idempotency_in_progress", body = platform::Problem, content_type = "application/problem+json"),
+        (status = 422, description = "invalid_body, invalid_experiment_name, invalid_experiment_config, unknown_theme_revision, theme_revision_not_ready, invalid_look, unreadable_look, invalid_home, home_picture_undescribed", body = platform::Problem, content_type = "application/problem+json"),
     )
 )]
 async fn create_experiment(
@@ -90,6 +93,31 @@ async fn create_experiment(
         async |tx| experiments::create(tx, &actor, &input).await,
     )
     .await
+}
+
+/// How long a new experiment would take in this shop (owner/admin).
+#[utoipa::path(
+    get,
+    path = "/admin/v1/experiments/estimate",
+    tag = "experiments",
+    security(("staff_jwt" = [])),
+    params(TenantHeader),
+    responses(
+        (status = 200, body = Estimate),
+        (status = 403, body = platform::Problem, content_type = "application/problem+json"),
+    )
+)]
+async fn estimate_experiment(
+    staff: TenantStaff,
+    State(s): State<AppState>,
+) -> Result<Json<Estimate>, Error> {
+    staff.require(Role::Admin)?;
+    Ok(Json(
+        in_tx(&s, staff.tenant_id, async |tx| {
+            experiments::estimate(tx, Utc::now()).await
+        })
+        .await?,
+    ))
 }
 
 /// An experiment and, once it started, its readout as of the last UTC midnight
@@ -134,8 +162,8 @@ async fn get_experiment(
         (status = 204, description = "Running"),
         (status = 403, body = platform::Problem, content_type = "application/problem+json"),
         (status = 404, body = platform::Problem, content_type = "application/problem+json"),
-        (status = 409, description = "experiment_not_draft, experiment_running, theme_revision_not_ready", body = platform::Problem, content_type = "application/problem+json"),
-        (status = 422, description = "cookie_policy_outdated", body = platform::Problem, content_type = "application/problem+json"),
+        (status = 409, description = "experiment_not_draft, experiment_running, theme_revision_not_ready, ai_run_not_accepted, preset_outdated, no_look, home_changed", body = platform::Problem, content_type = "application/problem+json"),
+        (status = 422, description = "cookie_policy_outdated, invalid_look, unreadable_look, invalid_home, home_picture_undescribed", body = platform::Problem, content_type = "application/problem+json"),
     )
 )]
 async fn start_experiment(
@@ -184,8 +212,8 @@ async fn stop_experiment(
 }
 
 /// Makes the variant the shop's own (owner/admin, login at most 15 minutes old): publishes
-/// its theme revision or stores its hero copy, and stops the experiment if it still runs. An
-/// experiment promoted before is returned as it is.
+/// its theme revision, look or home page, or stores its hero copy, and stops the experiment if
+/// it still runs. An experiment promoted before is returned as it is.
 #[utoipa::path(
     post,
     path = "/admin/v1/experiments/{id}/promote",
@@ -197,7 +225,8 @@ async fn stop_experiment(
         (status = 401, description = "reauth_required", body = platform::Problem, content_type = "application/problem+json"),
         (status = 403, body = platform::Problem, content_type = "application/problem+json"),
         (status = 404, body = platform::Problem, content_type = "application/problem+json"),
-        (status = 409, description = "experiment_not_started, experiment_not_promotable, not_publishable, ai_run_not_accepted", body = platform::Problem, content_type = "application/problem+json"),
+        (status = 409, description = "experiment_not_started, experiment_not_promotable, not_publishable, ai_run_not_accepted, preset_outdated, theme_test_running, no_look, home_test_running, hero_test_running", body = platform::Problem, content_type = "application/problem+json"),
+        (status = 422, description = "invalid_look, unreadable_look", body = platform::Problem, content_type = "application/problem+json"),
     )
 )]
 async fn promote_experiment(

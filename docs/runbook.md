@@ -54,10 +54,14 @@ keeps the peer-IP rate limit.
 
 ### Verify (local test run, optional for now)
 
-CI (`.github/workflows/ci.yml`) runs only static checks: rustfmt, Clippy, the OpenAPI drift check,
-Biome and the TS typecheck. **A PR shows no test checks.** The full suites run on the developer
-machine through `pnpm verify`. It is kept ready but is not required or enforced at the moment:
-a PR merges once CI and its review are clean. Run it when a change needs the full suites:
+CI (`.github/workflows/ci.yml`) runs on every PR: rustfmt, Clippy, the OpenAPI drift check, Biome,
+the TS typecheck, and **the whole Rust suite** against Postgres, stripe-mock and Meilisearch
+(`make test-rust`, `make test-search`). Two ignored Rust tests stay out, named in
+`.config/nextest.toml`: one asks public hosts on the internet, one is a calibration for release
+builds. CI does **not** run vitest, the browser specs with their axe checks, theme builds, the
+image smoke test or `make perf`; those run on the developer machine through `pnpm verify`. It is
+not required or enforced at the moment: a PR merges once CI and its review are clean. Run it when
+a change touches the storefront, admin, themes, images or performance:
 
 ```bash
 pnpm verify <PR#>          # tests for the areas the PR touches
@@ -213,7 +217,7 @@ answers `503` and `/readyz` reports `degraded`; everything else works.
 
 | What | How |
 |---|---|
-| Runs | Admin → Theme → "Edit with AI": status, turns/check runs, tool steps, diff, last check report. DB: `ai_theme_runs` (per tenant, RLS). |
+| Runs | Admin → Theme → "Change the shop": the conversation, with the state and the reason of every run; "Show the steps and the code" has the tool steps and the diff. DB: `ai_theme_runs` (per tenant, RLS). |
 | Stuck run | A run silent for 60 min is failed by the hourly `themes.maintenance` (`interrupted`); a worker restart mid-run does the same on the job retry. The merchant starts a new run. |
 | Cost | `ai_usage` rows with `feature = 'theme_edit'` (Admin → Settings → AI). Per-run caps: 25 turns, 4 check runs, 3 M tokens, USD 8, 45 min. |
 | Logs | worker `ai turn` (model, stop reason, tokens, cache reads, ms) and `ai theme run finished` (status, turns, checks, tokens, cost); never prompt or file content. |
@@ -320,6 +324,29 @@ M1 is verified locally against mocks (spec §17). Before a real shop launches:
       with the application fee on the connected account; webhooks signature-verified; an
       `account.updated` capability loss disables the payment method. Verify: Stripe dashboard
       test payments + webhook delivery log.
+- [ ] **TatraPay**: set `TATRAPAY_RETURN_URL` to the public https address of the API plus
+      `/webhooks/tatrapay/return`. With `docker-compose.yml` an empty value keeps TatraPay off; left
+      out, it falls back to a local address and the API does not start in production. Each merchant
+      adds that exact address to their application at Tatra banka, which can need about an hour to
+      accept it. Refunds are sent from the merchant's own bank.
+- [ ] **PayPal**: set `PAYPAL_NOTIFY_URL` to the public https address of the API plus
+      `/webhooks/paypal`. With `docker-compose.yml` an empty value keeps PayPal off; left out, it
+      falls back to a local address and the API does not start in production. Our server registers
+      it at PayPal, with an ending of its own for each merchant.
+- [ ] **Besteron**: set `BESTERON_NOTIFY_URL` to the public https address of the API plus
+      `/webhooks/besteron` and `BESTERON_API_URL` to `https://SERVICE.besteron.com/api/v1`; the word
+      `SERVICE` stays in it. With `docker-compose.yml` an empty notify address keeps Besteron off;
+      left out, both fall back to local addresses and the API does not start in production. Built
+      from Besteron's public documents and only tried against `apps/mocks`. Verify with a real
+      account before a shop launches: both keys, one payment by bank and one by card, a payment left
+      to run out, and the message that arrives without the shopper's return. Refunds are sent by hand.
+- [ ] **GoPay**: set `GOPAY_NOTIFY_URL` to the public https address of the API plus
+      `/webhooks/gopay`. With `docker-compose.yml` an empty value keeps GoPay off; left out, it
+      falls back to a local address and the API does not start in production. Built from GoPay's
+      public documents (API v4) and only tried against `apps/mocks`. Verify with a real account
+      before a shop launches: whether the merchant's keys work with v4, one payment by card, one by
+      bank and one by QR code, an untouched payment that has to end after an hour, a part of a card
+      payment returned on the same day and some days later.
 - [ ] **Packeta + PPL**: sandbox labels and tracking; the real Packeta widget (`library.js` +
       callback) in the checkout CSP; the chosen pickup point verified against the API. Verify:
       test order end to end, label PDF, tracking status. WP12 specifics: the request shapes of
@@ -345,6 +372,10 @@ M1 is verified locally against mocks (spec §17). Before a real shop launches:
 - [ ] **ČNB rates**: the daily fixing URL (`CNB_RATES_URL`), weekends/holidays (last fixing
       used), a supply dated today before ~14:30 waits for that day's fixing (the order shows
       `invoice_delayed`). Verify: a holiday date against the ČNB site.
+- [ ] **VIES** (company purchases): the VAT number check (`VIES_API_URL`, default the European
+      Commission's REST API) is reachable from the API host. Verify: a checkout with a real VAT
+      number of another EU country shows the price without VAT; without access to VIES the same
+      order goes through with VAT.
 - [ ] **Legal review** of the templates: terms, privacy, cookies, withdrawal form, complaints.
 - [ ] **Accountant review**: VAT setup (OSS / distance-sales mode, tax categories) and the
       invoice templates (A17): **the Typst templates require accountant approval before real
@@ -355,6 +386,13 @@ M1 is verified locally against mocks (spec §17). Before a real shop launches:
 - [ ] **Regulatory status**: EET 2.0 (CZ) and SK e-invoicing (from Jan 2027) checked for the
       launch date.
 - [ ] **Domain + TLS**: real domain on Cloudflare for SaaS, certificates issued, HSTS.
+      Merchants connect their own domains in the admin; set for the API and the worker:
+      `DOMAIN_CNAME_TARGET`, the host they point `<host>` and `checkout.<host>` at (without it the
+      admin answers 503 and nobody can add a domain); `DOMAIN_APEX_ADDRESSES`, the addresses for a
+      domain without `www` (without them such a domain is refused with the advice to connect
+      `www`); `DNS_QUERY_URL`, a DNS over HTTPS resolver with JSON answers (without it
+      `https://cloudflare-dns.com/dns-query`). Both hosts need a certificate: a domain works, and
+      can become the main one, only after the worker saw a valid one on each.
 - [ ] **Secrets**: `SECRETS_KEY`, `BETTER_AUTH_SECRET`, service tokens freshly generated, none
       from `.env.example`; stored in the secret manager.
 - [ ] **Prod mode**: `APP_ENV=prod` refuses the fake payment gateway (boot fails) and ignores

@@ -165,6 +165,13 @@ pub async fn shop(runtime: &PgPool, slug: &str) -> Shop {
         .await
         .unwrap();
     }
+    sqlx::query(
+        "INSERT INTO enabled_carriers (tenant_id, carrier) VALUES ($1, 'packeta'), ($1, 'ppl'), ($1, 'gls'), ($1, 'inpost'), ($1, 'dpd_cz')",
+    )
+    .bind(tenant)
+    .execute(&mut *tx)
+    .await
+    .unwrap();
     tx.commit().await.unwrap();
     Shop {
         tenant,
@@ -180,6 +187,16 @@ pub async fn shop(runtime: &PgPool, slug: &str) -> Shop {
         origin: ShopOrigin::parse(&format!("https://{slug}.localhost")).unwrap(),
         sk_origin: ShopOrigin::parse(&format!("https://{slug}-sk.localhost")).unwrap(),
     }
+}
+
+/// Dates the shop's prices back to 2025, so that a test can look at the shop on a fixed past day.
+pub async fn sold_since_2025(runtime: &PgPool, shop: &Shop) {
+    let mut tx = platform::db::tenant_tx(runtime, shop.tenant).await.unwrap();
+    sqlx::query("UPDATE price_intervals SET valid_from = '2025-01-01T00:00:00Z'")
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
 }
 
 /// Inserts a placed order with one line of the shop's product straight into the tables (for
@@ -215,7 +232,7 @@ pub async fn raw_order(
                              tax_minor, rounding_minor, total_minor, vat_recap,
                              shipping_method_snapshot, payment_method)
          VALUES ($1, $2, $3, $4, 'buyer@example.com', 'cs', $5, $6, 'unpaid', 'unfulfilled', 'CZ',
-                 true, $7, 0, 0, 0, 0, 0, $7, '[]', '{}', 'cod')
+                 true, $7, 0, 0, 0, 0, 0, $7, '[]', jsonb_build_object('carrier', 'ppl'), 'cod')
          RETURNING id",
     )
     .bind(shop.tenant)

@@ -1,0 +1,25 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT max(authorized_at) FROM payment_attempts\n         WHERE order_id = $1 AND edit_id IS NOT DISTINCT FROM $2 AND final_at IS NULL\n           AND id IS DISTINCT FROM $3",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "max",
+        "type_info": "Timestamptz",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "f8cfa37edaee6fd2e4b9bce659acb23222b1893a9fb53b4035d899597f745e79"
+}

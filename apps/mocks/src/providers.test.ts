@@ -100,7 +100,12 @@ test("Packeta faults, home delivery and all-country pickup validation", async ()
         point: { id: "5101" },
       })
     ).json(),
-  ).toEqual({ isValid: true, errors: [] });
+  ).toMatchObject({ isValid: true, point: { address: { country: "sk" } }, errors: [] });
+  const down = await jsonPost("/packeta/pps/api/widget/v1/validate", {
+    apiKey: "a".repeat(16),
+    point: { id: "5999" },
+  });
+  expect(down.status).toBe(503);
   const missing = await jsonPost("/packeta/pps/api/widget/v1/validate", {
     apiKey: "a".repeat(16),
     point: { id: "106" },
@@ -383,4 +388,21 @@ test("PPL rejects malformed JSON and invalid label settings without partial impo
       await (await app.request(`/ppl/shipment?ShipmentNumbers=${number}`, { headers })).json(),
     ).toMatchObject([{ trackAndTrace: { phase } }]);
   }
+});
+
+test("each carrier has one well-formed account it refuses", async () => {
+  expect(await xml("packetStatus", "<packetId>0</packetId>", "f".repeat(32))).toContain(
+    "IncorrectApiPasswordFault",
+  );
+  expect(await xml("packetStatus", "<packetId>0</packetId>")).toContain("PacketIdFault");
+  const response = await app.request("/ppl/login/getAccessToken", {
+    method: "POST",
+    body: new URLSearchParams({
+      grant_type: "client_credentials",
+      client_id: "demo-ppl",
+      client_secret: "refused-secret",
+      scope: "myapi2",
+    }),
+  });
+  expect(response.status).toBe(401);
 });

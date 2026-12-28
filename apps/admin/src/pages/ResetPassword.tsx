@@ -2,6 +2,7 @@ import { Alert, Button, linkClass, TextField } from "@platform/ui";
 import { A, useSearchParams } from "@solidjs/router";
 import { createSignal, Show } from "solid-js";
 import { t } from "../i18n/index.ts";
+import { accountSecurity } from "../lib/nav.ts";
 import { resetPassword } from "../lib/session.ts";
 import { AuthLayout, signInError } from "./Login.tsx";
 
@@ -9,6 +10,7 @@ import { AuthLayout, signInError } from "./Login.tsx";
 export function ResetPassword() {
   const [params] = useSearchParams();
   const token = () => (typeof params.token === "string" ? params.token : "");
+  const toTwoFactor = () => params.next === accountSecurity.href;
   const [password, setPassword] = createSignal("");
   const [error, setError] = createSignal<string>();
   const [done, setDone] = createSignal(false);
@@ -40,7 +42,7 @@ export function ResetPassword() {
           when={!done()}
           fallback={
             <Alert live tone="success">
-              {t("auth.resetDone")}
+              {t(toTwoFactor() ? "auth.resetDoneTwoFactor" : "auth.resetDone")}
             </Alert>
           }
         >
@@ -67,8 +69,11 @@ export function ResetPassword() {
           </form>
         </Show>
       </Show>
-      <A href="/login" class={`self-center text-sm ${linkClass}`}>
-        {t("auth.backToSignIn")}
+      <A
+        href={toTwoFactor() ? `/login?next=${accountSecurity.href}` : "/login"}
+        class={`self-center text-sm ${linkClass}`}
+      >
+        {t(done() && toTwoFactor() ? "auth.signInAndContinue" : "auth.backToSignIn")}
       </A>
     </AuthLayout>
   );

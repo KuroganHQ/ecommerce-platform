@@ -8,21 +8,50 @@ import type {
   ShippingOption,
 } from "@platform/storefront-sdk/types";
 import { createSignal, For, type JSX, onMount, Show } from "solid-js";
-import { type ReviewChoices, regionName, reviewFacts } from "../lib/checkout-steps";
+import {
+  type CompanyValues,
+  companyInput,
+  companyValues,
+  missingFields,
+  numberKeypad,
+  phoneProblem,
+  type RequiredField,
+  type ReviewChoices,
+  regionName,
+  reviewFacts,
+  vatNote,
+} from "../lib/checkout-steps";
 import { call } from "../lib/client";
+import { couponProblem, type Refusal, refusalOf, waitsForApply } from "../lib/coupon";
+import { deliveryText } from "../lib/delivery";
 import { loadPacketa, toPickupPoint } from "../lib/packeta";
 import {
   forgetPlacement,
-  nextUrl,
+  openPaymentOrOrder,
   type Placement,
   sendPlacement,
   unknownOutcome,
 } from "../lib/placement";
 import { Button, Checkbox, headingClass, SelectField, sectionClass, TextField } from "../ui.tsx";
+import { BillLines, BillRows } from "./Bill";
 import DetailsSummary from "./DetailsSummary";
+import DiscountCode from "./DiscountCode";
 import HydratedControls from "./HydratedControls";
+import PointList from "./PointList";
+import SummaryBar from "./SummaryBar";
 
 type M = Record<string, string>;
+
+const PAID_ONLINE: M = {
+  dpd_cz_point: "checkout.cod_dpd_box",
+  inpost_point: "checkout.cod_inpost_point",
+};
+
+const STALE_CHOICES: ReadonlySet<string | null> = new Set([
+  "unknown_shipping_method",
+  "cod_not_allowed",
+  "cod_not_at_this_point",
+]);
 
 const blank = (country: string): CheckoutAddress => ({
   name: "",
@@ -34,8 +63,7 @@ const blank = (country: string): CheckoutAddress => ({
   phone: null,
 });
 
-const complete = (a: CheckoutAddress) =>
-  [a.name, a.street, a.city, a.postal_code].every((v) => v.trim() !== "");
+const complete = (a: CheckoutAddress) => missingFields(a).length === 0;
 
 /** The user-facing text for a problem+json code of the checkout API. */
 export function checkoutProblem(m: M, code: string | null): string {
@@ -50,12 +78,26 @@ export function checkoutProblem(m: M, code: string | null): string {
       return t(m, "checkout.stock");
     case "order_already_placed":
       return t(m, "checkout.already_placed");
-    case "ship_to_not_allowed":
+    case "pickup_point_gone":
+      return t(m, "checkout.points_gone");
+    case "cod_not_at_this_point":
+      return t(m, "checkout.points_no_cash_here");
     case "pickup_point_country":
+      return t(m, "checkout.points_other_country");
+    case "ship_to_not_allowed":
       return t(m, "checkout.ship_to_not_allowed");
+    case "company_name_required":
+      return t(m, "checkout.company_name_required");
+    case "invalid_registration_number":
+      return t(m, "checkout.company_registration_invalid");
+    case "invalid_tax_number":
+      return t(m, "checkout.company_tax_invalid");
+    case "invalid_vat_number":
+      return t(m, "checkout.company_vat_invalid");
     case "legal_consent_required":
       return t(m, "checkout.required_legal");
     case "checkout_incomplete":
+    case "unknown_shipping_method":
     case "pickup_point_required":
     case "cod_not_allowed":
     case "shipping_unavailable":
@@ -63,11 +105,14 @@ export function checkoutProblem(m: M, code: string | null): string {
       return t(m, "checkout.incomplete");
     case "invalid_email":
       return t(m, "account.invalid_email");
+    case "phone_required":
+    case "phone_not_polish":
+      return t(m, `checkout.${code}`);
     case "invalid_address":
     case "invalid_phone":
       return t(m, "address.invalid");
     default:
-      return code?.startsWith("coupon_") ? t(m, "checkout.coupon_invalid") : t(m, "checkout.error");
+      return t(m, couponProblem(code) ?? "checkout.error");
   }
 }
 
@@ -106,19 +151,25 @@ export default function CheckoutForm(
   const [delivery, setDelivery] = createSignal<CheckoutAddress>(
     props.initial.shipping_address ?? blank(firstCountry()),
   );
+  const [company, setCompany] = createSignal(companyValues(props.initial.company));
+  const updCompany = (change: Partial<CompanyValues>) => setCompany({ ...company(), ...change });
   const [terms, setTerms] = createSignal(choices?.acceptTerms ?? false);
   const [withdrawal, setWithdrawal] = createSignal(choices?.acceptWithdrawal ?? false);
   const [marketing, setMarketing] = createSignal(choices?.emailMarketing ?? false);
   const [reviews, setReviews] = createSignal(choices?.reviewInvites ?? false);
   const [note, setNote] = createSignal(choices?.notes ?? "");
+  const [code, setCode] = createSignal("");
+  const [codeRefusal, setCodeRefusal] = createSignal<Refusal | null>(null);
   /** A pickup-point method the customer chose but has no point for yet. */
   const [pendingPickup, setPendingPickup] = createSignal<string | null>(null);
+  const [changingPoint, setChangingPoint] = createSignal(refusal === "pickup_point_gone");
   const [saving, setSaving] = createSignal(false);
   const [placing, setPlacing] = createSignal(false);
   const [error, setError] = createSignal(refusal ? checkoutProblem(m, refusal) : "");
   const [notice, setNotice] = createSignal("");
   const [touched, setTouched] = createSignal(false);
   let errorAlert: HTMLParagraphElement | undefined;
+  let phoneField: HTMLInputElement | undefined;
   if (refusal) onMount(() => errorAlert?.focus());
   let sent = false;
   /** A placement whose outcome is unknown, replayed as is on the next click. */
@@ -129,26 +180,54 @@ export default function CheckoutForm(
 
   const region = regionName(props.locale);
   const countries = () => view().ship_to_countries.map((c) => ({ value: c, label: region(c) }));
-  const shipCountry = () => (elsewhere() ? delivery() : billing()).country;
+  const shipTo = () => (elsewhere() ? delivery() : billing());
+  const pointAbroad = () => {
+    const point = selectedMethod()?.has_point_list ? view().pickup_point : null;
+    return point != null && point.country !== shipTo().country;
+  };
+  const listOpen = () =>
+    changingPoint() || Boolean(pendingPickup()) || !view().pickup_point || pointAbroad();
+  const noCashAtPoint = () =>
+    Boolean(selectedMethod()?.has_point_list && selectedMethod()?.cod_allowed);
   const facts = () => reviewFacts(view(), region);
   const selectedMethod = () =>
     view().shipping_methods.find((s) => s.id === view().shipping_method_id) ?? null;
 
+  const paidOnline = () => PAID_ONLINE[selectedMethod()?.carrier ?? ""];
+
   /** Saves one step; the answer is the recomputed checkout. */
-  async function put(path: string, body: unknown): Promise<boolean> {
+  async function put(
+    path: string,
+    body: unknown,
+    report: (problem: string) => void = setError,
+  ): Promise<boolean> {
     setSaving(true);
     setError("");
-    const r = await call<CheckoutView>("PUT", `/_p/checkout/${path}`, body);
-    setSaving(false);
-    if (r.ok && r.data) {
-      setView(r.data);
-      return true;
+    try {
+      const r = await call<CheckoutView>("PUT", `/_p/checkout/${path}`, body);
+      if (r.ok && r.data) {
+        setView(r.data);
+        return true;
+      }
+      if (r.code !== "stale_page") report(checkoutProblem(m, r.code));
+      if (STALE_CHOICES.has(r.code)) await refresh();
+      return false;
+    } finally {
+      setSaving(false);
     }
-    if (r.code !== "stale_page") setError(checkoutProblem(m, r.code));
-    return false;
+  }
+
+  async function refresh() {
+    const fresh = await call<CheckoutView>("GET", "/_p/checkout");
+    if (!fresh.ok || !fresh.data) return;
+    const offered = fresh.data.shipping_methods;
+    if (!offered.some((s) => s.id === pendingPickup())) setPendingPickup(null);
+    setView(fresh.data);
   }
 
   async function chooseShipping(s: ShippingOption) {
+    setNotice("");
+    setChangingPoint(false);
     if (!s.needs_pickup_point) {
       setPendingPickup(null);
       await put("shipping", { method_id: s.id });
@@ -156,7 +235,7 @@ export default function CheckoutForm(
     }
     // Pickup points: the widget first; the method is saved together with the point.
     setPendingPickup(s.id);
-    await openWidget(s.id);
+    if (!s.has_point_list) await openWidget(s.id);
   }
 
   async function openWidget(methodId: string) {
@@ -175,12 +254,41 @@ export default function CheckoutForm(
           setPendingPickup(null);
         }
       },
-      { country: shipCountry().toLowerCase(), language: props.locale.slice(0, 2) },
+      { country: shipTo().country.toLowerCase(), language: props.locale.slice(0, 2) },
     );
   }
 
+  async function choosePoint(method: ShippingOption, point: PickupPoint) {
+    const cash = view().payment_method === "cod";
+    setNotice("");
+    if (!(await put("shipping", { method_id: method.id, pickup_point: point }))) return false;
+    setPendingPickup(null);
+    setChangingPoint(false);
+    if (cash && !view().payment_method) setNotice(t(m, "checkout.points_no_cash_here"));
+    document.getElementById("co-change-point")?.focus();
+    return true;
+  }
+
   async function choosePayment(kind: PaymentMethodKind) {
+    setNotice("");
     await put("payment", { method: kind });
+  }
+
+  async function changeCode(next: string | null) {
+    const removed = view().cart.coupon?.code ?? "";
+    setNotice("");
+    setCodeRefusal(null);
+    const refuse = (problem: string) =>
+      next === null ? setError(problem) : setCodeRefusal({ code: next, problem });
+    if (!(await put("coupon", { code: next }, refuse))) return false;
+    setCode("");
+    const applied = view().cart.coupon?.code;
+    setNotice(
+      applied
+        ? t(m, "checkout.coupon_applied", { code: applied })
+        : t(m, "checkout.coupon_removed", { code: removed }),
+    );
+    return true;
   }
 
   /** Saving disables the fieldset and replaces its options. Return keyboard focus to the choice. */
@@ -201,23 +309,32 @@ export default function CheckoutForm(
   }
 
   const emailValid = () => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email().trim());
+  const phoneError = () => {
+    const code = phoneProblem(view());
+    const unchanged = phone().trim() === (view().phone ?? "");
+    return code && touched() && unchanged ? checkoutProblem(m, code) : undefined;
+  };
   const addressesValid = () => complete(billing()) && (!elsewhere() || complete(delivery()));
 
   /** Sends a placement; an unknown outcome keeps it for an exact replay (A12). */
   async function submit(p: Placement) {
     const r = await sendPlacement(p);
     if (r.ok && r.data) {
-      location.assign(nextUrl(r.data));
+      openPaymentOrOrder(r.data);
       return;
     }
     if (r.code === "stale_page") return;
     setPlacing(false);
     pending = unknownOutcome(r) ? p : null;
     setError(checkoutProblem(m, r.code));
-    if (r.code === "cart_changed" || r.code === "price_changed") {
-      const fresh = await call<CheckoutView>("GET", "/_p/checkout");
-      if (fresh.ok && fresh.data) setView(fresh.data);
-    }
+    if (r.code === "pickup_point_gone") setChangingPoint(true);
+    if (
+      couponProblem(r.code) ||
+      ["cart_changed", "price_changed", "checkout_incomplete", "cod_not_at_this_point"].includes(
+        r.code ?? "",
+      )
+    )
+      await refresh();
   }
 
   function unplaceable(v: CheckoutView): string | null {
@@ -225,19 +342,23 @@ export default function CheckoutForm(
     if (!v.shipping_method_id || !v.payment_method) return t(m, "checkout.incomplete");
     if (pendingPickup() || (selectedMethod()?.needs_pickup_point && !v.pickup_point))
       return t(m, "checkout.pickup_missing");
+    if (pointAbroad()) return t(m, "checkout.points_other_country");
+    if (waitsForApply(code(), codeRefusal(), v.cart.coupon))
+      return t(m, "checkout.coupon_unapplied");
     if (!terms() || !withdrawal()) return t(m, "checkout.required_legal");
     return null;
   }
 
-  function place(e: SubmitEvent) {
+  function place(e: SubmitEvent & { currentTarget: HTMLFormElement }) {
     if (isolated) {
       e.preventDefault();
-      void placeIsolated();
+      void placeIsolated(e.currentTarget);
       return;
     }
     if (sent || saving()) return e.preventDefault();
     setError("");
-    const problem = unplaceable(view());
+    const phoneCode = phoneProblem(view());
+    const problem = phoneCode ? checkoutProblem(m, phoneCode) : unplaceable(view());
     if (problem) {
       e.preventDefault();
       return setError(problem);
@@ -246,7 +367,7 @@ export default function CheckoutForm(
     setPlacing(true);
   }
 
-  async function placeIsolated() {
+  async function placeIsolated(form: HTMLFormElement) {
     setTouched(true);
     setError("");
     setNotice("");
@@ -255,19 +376,36 @@ export default function CheckoutForm(
       return submit(pending);
     }
     const problem = unplaceable(view());
-    if (problem) return setError(problem);
+    if (problem) {
+      setError(problem);
+      form.querySelector<HTMLElement>('[aria-invalid="true"]:not(details *)')?.focus();
+      return;
+    }
     setPlacing(true);
-    const shown = view().totals.total.amount_minor;
+    const shown = view().totals.total.formatted;
     const ok =
       (await put("contact", { email: email().trim(), phone: phone().trim() || null })) &&
       (await put("addresses", {
         billing: billing(),
         shipping: elsewhere() ? delivery() : null,
+        company: companyInput(company(), billing().country),
       }));
     if (!ok) return setPlacing(false);
     const now = view();
+    const phoneCode = phoneProblem(now);
+    if (phoneCode) {
+      setPlacing(false);
+      setError(checkoutProblem(m, phoneCode));
+      phoneField?.focus();
+      return;
+    }
+    const gone = unplaceable(now);
+    if (gone) {
+      setPlacing(false);
+      return setError(gone);
+    }
     // The delivery country sets the VAT (A3): a different total must be seen before ordering.
-    if (now.totals.total.amount_minor !== shown) {
+    if (now.totals.total.formatted !== shown) {
       setPlacing(false);
       return setNotice(t(m, "checkout.price_updated"));
     }
@@ -296,7 +434,10 @@ export default function CheckoutForm(
   ): JSX.Element => {
     const upd = <K extends keyof CheckoutAddress>(k: K, v: CheckoutAddress[K]) =>
       set({ ...a(), [k]: v });
-    const err = (v: string) => (touched() && !v.trim() ? t(m, "address.invalid") : undefined);
+    const err = (field: RequiredField) =>
+      touched() && missingFields(a()).includes(field)
+        ? t(m, `address.${field}_missing`)
+        : undefined;
     // Plain names and standard tokens: keyword-matching managers (Bitwarden) read name, id,
     // label and autocomplete as one string, so `billing`/`section-*` there turns every field
     // into an address match (city got the street). The separate delivery address carries the
@@ -312,7 +453,7 @@ export default function CheckoutForm(
           required
           value={a().name}
           onChange={(v) => upd("name", v)}
-          error={err(a().name)}
+          error={err("name")}
         />
         <TextField
           class="sm:col-span-2"
@@ -330,16 +471,17 @@ export default function CheckoutForm(
           required
           value={a().street}
           onChange={(v) => upd("street", v)}
-          error={err(a().street)}
+          error={err("street")}
         />
         <TextField
           label={t(m, "address.postal_code")}
           name="postal-code"
           autocomplete={ac("postal-code")}
+          inputMode={numberKeypad(view().ship_to_countries)}
           required
           value={a().postal_code}
           onChange={(v) => upd("postal_code", v)}
-          error={err(a().postal_code)}
+          error={err("postal_code")}
         />
         <TextField
           label={t(m, "address.city")}
@@ -348,7 +490,7 @@ export default function CheckoutForm(
           required
           value={a().city}
           onChange={(v) => upd("city", v)}
-          error={err(a().city)}
+          error={err("city")}
         />
         <SelectField
           class="sm:col-span-2"
@@ -375,6 +517,7 @@ export default function CheckoutForm(
         <input type="hidden" name="version" value={view().cart.version} />
         <input type="hidden" name="total_minor" value={view().totals.total.amount_minor} />
       </Show>
+      <SummaryBar m={m} locale={props.locale} bill={view()} shopUrl={props.shopUrl} />
       <HydratedControls class="grid gap-6 md:grid-cols-[1fr_20rem] md:items-start">
         <div class="grid min-w-0 gap-5">
           <Show
@@ -415,12 +558,17 @@ export default function CheckoutForm(
                   error={touched() && !emailValid() ? t(m, "account.invalid_email") : undefined}
                 />
                 <TextField
-                  label={t(m, "address.phone")}
+                  ref={(field) => {
+                    phoneField = field;
+                  }}
+                  label={t(m, phoneProblem(view()) ? "address.phone_required" : "address.phone")}
                   type="tel"
                   name="tel"
                   autocomplete="tel"
+                  required={phoneProblem(view()) !== null}
                   value={phone()}
                   onChange={setPhone}
+                  error={phoneError()}
                 />
               </div>
             </section>
@@ -430,6 +578,44 @@ export default function CheckoutForm(
                 2. {t(m, "checkout.address")}
               </h2>
               {addressFields(billing, setBilling, "billing")}
+              <Checkbox
+                class="mt-4"
+                label={t(m, "checkout.company_buying")}
+                checked={company().buying}
+                onChange={(buying) => updCompany({ buying })}
+              />
+              <Show when={company().buying}>
+                <fieldset class="mt-4 grid gap-3 border-t border-border pt-4 sm:grid-cols-2">
+                  <legend class="sr-only">{t(m, "checkout.company_buying")}</legend>
+                  <TextField
+                    label={t(m, "checkout.company_registration")}
+                    name="company_registration"
+                    inputMode={numberKeypad([billing().country])}
+                    required={["CZ", "SK"].includes(billing().country)}
+                    value={company().registration}
+                    onChange={(registration) => updCompany({ registration })}
+                  />
+                  <Show when={billing().country === "SK"}>
+                    <TextField
+                      label={t(m, "checkout.company_tax")}
+                      description={t(m, "checkout.company_tax_hint")}
+                      name="company_tax"
+                      inputMode="numeric"
+                      required
+                      value={company().tax}
+                      onChange={(tax) => updCompany({ tax })}
+                    />
+                  </Show>
+                  <TextField
+                    class="sm:col-span-2"
+                    label={t(m, "checkout.company_vat")}
+                    description={t(m, "checkout.company_vat_hint")}
+                    name="company_vat"
+                    value={company().vat}
+                    onChange={(vat) => updCompany({ vat })}
+                  />
+                </fieldset>
+              </Show>
               <Checkbox
                 class="mt-4"
                 label={t(m, "checkout.ship_elsewhere")}
@@ -477,6 +663,9 @@ export default function CheckoutForm(
                               : s.price.formatted}
                         </span>
                       </span>
+                      <Show when={deliveryText(m, props.locale, s)}>
+                        {(dates) => <span class="text-sm">{dates()}</span>}
+                      </Show>
                       <Show when={s.description}>
                         <span class="text-sm text-muted-foreground">{s.description}</span>
                       </Show>
@@ -499,13 +688,63 @@ export default function CheckoutForm(
                       </p>
                     )}
                   </Show>
-                  <div>
-                    <Button variant="secondary" onClick={() => void openWidget(method().id)}>
-                      {view().pickup_point && !pendingPickup()
-                        ? t(m, "checkout.pickup_change")
-                        : t(m, "checkout.pickup_choose")}
-                    </Button>
-                  </div>
+                  <Show
+                    when={method().has_point_list}
+                    fallback={
+                      <div>
+                        <Button variant="secondary" onClick={() => void openWidget(method().id)}>
+                          {view().pickup_point && !pendingPickup()
+                            ? t(m, "checkout.pickup_change")
+                            : t(m, "checkout.pickup_choose")}
+                        </Button>
+                      </div>
+                    }
+                  >
+                    <Show when={!pendingPickup() && pointAbroad()}>
+                      <p role="status">{t(m, "checkout.points_other_country")}</p>
+                    </Show>
+                    <Show when={!pendingPickup() && view().pickup_point}>
+                      <div>
+                        <Button
+                          id="co-change-point"
+                          aria-expanded={listOpen()}
+                          onClick={() => setChangingPoint(!changingPoint())}
+                        >
+                          {t(m, "checkout.pickup_change")}
+                        </Button>
+                      </div>
+                    </Show>
+                    <Show when={listOpen()}>
+                      <PointList
+                        m={m}
+                        locale={props.locale}
+                        methodId={method().id}
+                        country={shipTo().country}
+                        postcode={shipTo().postal_code}
+                        streets={method().carrier !== "inpost_point"}
+                        offersCash={
+                          method().cod_allowed &&
+                          view().payment_methods.some((p) => p.kind === "cod")
+                        }
+                        disabled={saving()}
+                        problem={error()}
+                        onChoose={(point) => choosePoint(method(), point)}
+                      />
+                    </Show>
+                  </Show>
+                </div>
+              )}
+            </Show>
+            <Show when={!isolated && phoneProblem(view())}>
+              {(code) => (
+                <div class="mt-3 grid gap-2 rounded-md bg-muted p-3 text-sm">
+                  <p>{checkoutProblem(m, code())}</p>
+                  <a
+                    href={`/checkout?edit=contact&error=${code()}`}
+                    class="inline-flex h-control items-center justify-self-start text-identity-ink underline"
+                  >
+                    {t(m, "address.edit")}: {t(m, "checkout.contact")}
+                  </a>
                 </div>
               )}
             </Show>
@@ -537,9 +776,22 @@ export default function CheckoutForm(
                           <span class="tabular-nums">+{p.fee.formatted}</span>
                         </Show>
                       </span>
+                      <Show when={p.ways}>
+                        <span class="text-sm text-muted-foreground">{p.ways}</span>
+                      </Show>
+                      <Show when={p.kind === "cod" && p.selectable && paidOnline()}>
+                        {(words) => (
+                          <span class="text-sm text-muted-foreground">{t(m, words())}</span>
+                        )}
+                      </Show>
                       <Show when={!p.selectable}>
                         <span class="text-sm text-muted-foreground">
-                          {t(m, "checkout.cod_needs_shipping")}
+                          {t(
+                            m,
+                            noCashAtPoint()
+                              ? "checkout.points_no_cash_here"
+                              : "checkout.cod_needs_shipping",
+                          )}
                         </span>
                       </Show>
                     </span>
@@ -625,49 +877,21 @@ export default function CheckoutForm(
           <h2 id="co-summary" class={h2}>
             {t(m, "checkout.summary")}
           </h2>
-          <ul class="grid gap-2 text-sm">
-            <For each={view().cart.lines}>
-              {(l) => (
-                <li class="flex justify-between gap-2">
-                  <span>
-                    {l.quantity}× {l.product_name}
-                    <Show when={l.variant_label}>
-                      <span class="text-muted-foreground"> ({l.variant_label})</span>
-                    </Show>
-                  </span>
-                  <span class="tabular-nums">{l.total.formatted}</span>
-                </li>
-              )}
-            </For>
-          </ul>
+          <BillLines bill={view()} />
           <a href={props.shopUrl} class="mt-2 inline-block text-sm text-identity-ink underline">
             {t(m, "checkout.edit_cart")}
           </a>
+          <DiscountCode
+            m={m}
+            coupon={view().cart.coupon}
+            typed={code()}
+            problem={refusalOf(code(), codeRefusal())}
+            busy={saving() || placing()}
+            onType={setCode}
+            onChange={changeCode}
+          />
           <dl class="mt-3 grid gap-1 border-t border-border pt-3 text-sm">
-            <Row label={t(m, "checkout.subtotal")} value={view().totals.subtotal.formatted} />
-            <Show when={view().totals.discount.amount_minor > 0}>
-              <Row
-                class="text-sale"
-                label={`${t(m, "cart.discount")}${view().cart.coupon ? ` (${view().cart.coupon?.code})` : ""}`}
-                value={`−${view().totals.discount.formatted}`}
-              />
-            </Show>
-            <Row label={t(m, "checkout.shipping")} value={view().totals.shipping.formatted} />
-            <Show when={view().totals.payment_fee.amount_minor !== 0}>
-              <Row
-                label={t(m, "checkout.payment_fee")}
-                value={view().totals.payment_fee.formatted}
-              />
-            </Show>
-            <For each={view().totals.vat}>
-              {(r) => (
-                <Row
-                  class="text-muted-foreground"
-                  label={t(m, "checkout.vat", { rate: r.rate })}
-                  value={r.vat.formatted}
-                />
-              )}
-            </For>
+            <BillRows m={m} bill={view()} />
             <div class="mt-1 flex justify-between border-t border-border pt-2 text-base font-bold">
               <dt>{t(m, "cart.total")}</dt>
               <dd class="tabular-nums" data-testid="checkout-total">
@@ -675,7 +899,10 @@ export default function CheckoutForm(
               </dd>
             </div>
           </dl>
-          <div aria-live="polite" class="mt-3 text-sm">
+          <div aria-live="polite" class="mt-3 grid gap-2 text-sm">
+            <Show when={vatNote(view())}>
+              {(note) => <p data-testid="vat-note">{t(m, note())}</p>}
+            </Show>
             <Show when={notice()}>
               <p role="status" class="rounded-md bg-identity-wash p-2">
                 {notice()}
@@ -735,13 +962,4 @@ function Fact(props: { label: string; value: string | null }) {
 function pickupMethod(v: CheckoutView, pending: string | null): ShippingOption | undefined {
   const id = pending ?? v.shipping_method_id;
   return v.shipping_methods.find((s) => s.id === id && s.needs_pickup_point);
-}
-
-function Row(props: { label: string; value: string; class?: string }) {
-  return (
-    <div class={`flex justify-between gap-2 ${props.class ?? ""}`}>
-      <dt>{props.label}</dt>
-      <dd class="tabular-nums">{props.value}</dd>
-    </div>
-  );
 }

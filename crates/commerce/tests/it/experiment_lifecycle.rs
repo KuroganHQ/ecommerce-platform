@@ -4,6 +4,7 @@ use chrono::{DateTime, Utc};
 use commerce::experiments::{
     self, Assignment, Change, Experiment, NewChange, NewExperiment, Status, StopReason,
 };
+use commerce::home::{self, HomeHero, Shown};
 use commerce::storefront::pages::{self, Hero, HeroCopy};
 use commerce::storefront::{self, PublicUrls};
 use commerce::themes;
@@ -21,6 +22,7 @@ use crate::tenancy::db_code;
 use crate::theme_arms::{artifact, revision};
 
 const MIGRATION: i64 = 20261029000500;
+const HOME_VERSIONS: i64 = 20261029002500;
 
 async fn refused(runtime: &PgPool, tenant: Uuid, sql: &'static str, id: Uuid) -> Option<String> {
     update(runtime, tenant, sql, id)
@@ -186,6 +188,7 @@ async fn an_experiment_has_exactly_two_arms(db: PgPool) {
 
 #[sqlx::test(migrations = false)]
 async fn experiments_stopped_before_the_migration_count_as_stopped_manually(db: PgPool) {
+    testkit::unmigrated(&db).await;
     let migrator = sqlx::migrate!("../../migrations");
     migrator.run_to(MIGRATION - 1, &db).await.unwrap();
     let (runtime, tenant) = setup(&db, "life-backfill").await;
@@ -221,7 +224,10 @@ async fn home_hero(runtime: &PgPool, shop: &Shop, market: Uuid) -> Hero {
     let ctx = storefront::context(&mut tx, &PublicUrls::default(), market, None, Utc::now())
         .await
         .unwrap();
-    pages::home(&mut tx, &ctx).await.unwrap().hero
+    pages::home(&mut tx, &ctx, None, Shown::Live)
+        .await
+        .unwrap()
+        .hero
 }
 
 #[sqlx::test(migrations = "../../migrations")]
@@ -231,15 +237,20 @@ async fn the_home_page_shows_the_stored_hero_copy(db: PgPool) {
     let default = home_hero(&runtime, &shop, shop.cz).await;
 
     let mut tx = tenant_tx(&runtime, shop.tenant).await.unwrap();
-    sqlx::query("INSERT INTO home_settings (tenant_id, hero) VALUES ($1, $2)")
-        .bind(shop.tenant)
-        .bind(json!({
-            "title": {"cs": "Podzimní výprodej", "sk": "Jesenný výpredaj"},
-            "cta": {"cs": "Vybrat si"},
-        }))
-        .execute(&mut *tx)
-        .await
-        .unwrap();
+    sqlx::query(
+        "INSERT INTO home_versions (tenant_id, number, sections, created_by)
+         VALUES ($1, 1, jsonb_build_array($2::jsonb), 'boss')",
+    )
+    .bind(shop.tenant)
+    .bind(json!({
+        "id": "hero",
+        "type": "hero",
+        "title": {"cs": "Podzimní výprodej", "sk": "Jesenný výpredaj"},
+        "cta": {"cs": "Vybrat si"},
+    }))
+    .execute(&mut *tx)
+    .await
+    .unwrap();
     tx.commit().await.unwrap();
 
     let cz = home_hero(&runtime, &shop, shop.cz).await;
@@ -253,6 +264,34 @@ async fn the_home_page_shows_the_stored_hero_copy(db: PgPool) {
     assert_eq!(
         sk.cta.label, "Vybrat si",
         "a text without the locale falls back like other i18n texts"
+    );
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_hero_from_before_the_versions_becomes_the_first_one(db: PgPool) {
+    testkit::unmigrated(&db).await;
+    let migrator = sqlx::migrate!("../../migrations");
+    migrator.run_to(HOME_VERSIONS - 1, &db).await.unwrap();
+    let (runtime, tenant) = setup(&db, "life-home-move").await;
+    let mut tx = tenant_tx(&runtime, tenant).await.unwrap();
+    sqlx::query("INSERT INTO home_settings (tenant_id, hero) VALUES ($1, $2)")
+        .bind(tenant)
+        .bind(json!({"title": {"cs": "Podzim", "sk": "Jeseň"}}))
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+
+    migrator.run(&db).await.unwrap();
+    let versions = in_tx(&runtime, tenant, home::versions).await.unwrap();
+    assert_eq!(versions.len(), 1);
+    assert_eq!(versions[0].number, 1);
+    assert_eq!(
+        versions[0].hero,
+        HomeHero {
+            title: texts(&[("cs", "Podzim"), ("sk", "Jeseň")]),
+            ..HomeHero::default()
+        }
     );
 }
 
@@ -427,7 +466,7 @@ async fn create_refuses_a_bad_name_or_hero_copy(db: PgPool) {
         subtitle: None,
         cta: None,
     };
-    let long = "x".repeat(201);
+    let long = "x".repeat(81);
     for (input, expected, why) in [
         (
             hero_change("Homepage", title("Ahoj")),
@@ -469,7 +508,7 @@ async fn create_refuses_a_bad_name_or_hero_copy(db: PgPool) {
         (
             hero_change("homepage", title(&long)),
             "invalid_experiment_config",
-            "a text over 200 characters",
+            "a title over the 80 characters of the home page",
         ),
     ] {
         assert_eq!(
@@ -603,6 +642,180 @@ async fn a_theme_change_needs_a_ready_revision_of_the_shop(db: PgPool) {
     assert_eq!(arm.as_deref(), Some("variant"));
 }
 
+async fn ai_version(runtime: &PgPool, tenant: Uuid, artifact: &str, status: &str) -> (Uuid, Uuid) {
+    let base = revision(runtime, tenant, 1, "ready", Some(artifact)).await;
+    let mut tx = tenant_tx(runtime, tenant).await.unwrap();
+    let run: Uuid = sqlx::query_scalar(
+        "INSERT INTO ai_theme_runs (tenant_id, base_revision_id, prompt, status, created_by)
+         VALUES ($1, $2, 'Tmavší hlavička', $3, 'o') RETURNING id",
+    )
+    .bind(tenant)
+    .bind(base)
+    .bind(status)
+    .fetch_one(&mut *tx)
+    .await
+    .unwrap();
+    let version: Uuid = sqlx::query_scalar(
+        "INSERT INTO theme_revisions (tenant_id, number, artifact_id, origin, change, source_key,
+                                      status, created_by, ai_run_id)
+         VALUES ($1, 2, $2, 'custom', 'ai', 'theme-sources/ai.tar.gz', 'ready', 'o', $3)
+         RETURNING id",
+    )
+    .bind(tenant)
+    .bind(artifact)
+    .bind(run)
+    .fetch_one(&mut *tx)
+    .await
+    .unwrap();
+    sqlx::query("UPDATE ai_theme_runs SET revision_id = $2 WHERE id = $1")
+        .bind(run)
+        .bind(version)
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+    (run, version)
+}
+
+async fn theme_draft(runtime: &PgPool, tenant: Uuid, version: Uuid) -> Uuid {
+    let mut tx = tenant_tx(runtime, tenant).await.unwrap();
+    let id = sqlx::query_scalar(
+        "INSERT INTO experiments (tenant_id, name, version, arms, theme_arm, theme_revision_id)
+         VALUES ($1, 'older-draft', 1, $2, 'variant', $3) RETURNING id",
+    )
+    .bind(tenant)
+    .bind(json!([
+        { "key": "control", "weight": 50, "config": {} },
+        { "key": "variant", "weight": 50, "config": {} },
+    ]))
+    .bind(version)
+    .fetch_one(&mut *tx)
+    .await
+    .unwrap();
+    tx.commit().await.unwrap();
+    id
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn an_ai_version_nobody_accepted_is_neither_prepared_nor_started(db: PgPool) {
+    let (runtime, tenant) = setup(&db, "life-ai").await;
+    let built = "f5000000000000000000000000000001";
+    artifact(&db, built).await;
+    let (run, version) = ai_version(&runtime, tenant, built, "succeeded").await;
+    published_cookie_page(&runtime, tenant).await;
+    let older = theme_draft(&runtime, tenant, version).await;
+
+    assert_eq!(
+        code(create(&runtime, tenant, theme_change(version)).await),
+        "ai_run_not_accepted"
+    );
+    assert_eq!(
+        code(start(&runtime, tenant, older).await),
+        "ai_run_not_accepted"
+    );
+    assert_eq!(
+        status_of(&runtime, tenant, older).await.status,
+        Status::Draft
+    );
+
+    in_tx(&runtime, tenant, async |tx| {
+        themes::ai_edit::accept(tx, ACTOR, run).await
+    })
+    .await
+    .unwrap();
+    start(&runtime, tenant, older).await.unwrap();
+    assert_eq!(
+        status_of(&runtime, tenant, older).await.status,
+        Status::Running
+    );
+}
+
+fn ai_change(run_id: Uuid) -> NewExperiment {
+    NewExperiment {
+        name: "add-to-cart-r2".into(),
+        change: NewChange::AiRun { run_id },
+    }
+}
+
+async fn run_status(runtime: &PgPool, tenant: Uuid, run: Uuid) -> String {
+    in_tx(runtime, tenant, async |tx| {
+        themes::ai_edit::detail(tx, run).await
+    })
+    .await
+    .unwrap()
+    .run
+    .status
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn taking_an_ai_edit_into_a_test_accepts_it_and_prepares_one_draft(db: PgPool) {
+    let (runtime, tenant) = setup(&db, "life-take").await;
+    let built = "f6000000000000000000000000000001";
+    artifact(&db, built).await;
+    let (run, version) = ai_version(&runtime, tenant, built, "succeeded").await;
+
+    let refused = NewExperiment {
+        name: "Not a name".into(),
+        change: NewChange::AiRun { run_id: run },
+    };
+    assert_eq!(
+        code(create(&runtime, tenant, refused).await),
+        "invalid_experiment_name"
+    );
+    assert_eq!(run_status(&runtime, tenant, run).await, "succeeded");
+
+    let e = create(&runtime, tenant, ai_change(run)).await.unwrap();
+    assert_eq!(e.status, Status::Draft);
+    assert_eq!(
+        e.change,
+        Change::Theme {
+            revision_id: version,
+            revision_number: 2
+        }
+    );
+    assert_eq!(run_status(&runtime, tenant, run).await, "accepted");
+    assert_eq!(audits(&runtime, tenant, "theme.ai_run_accepted").await, 1);
+
+    assert_eq!(create(&runtime, tenant, ai_change(run)).await.unwrap(), e);
+    assert_eq!(list(&runtime, tenant).await.len(), 1);
+    assert!(matches!(
+        create(&runtime, tenant, ai_change(Uuid::now_v7())).await,
+        Err(Error::NotFound)
+    ));
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn an_ai_edit_somebody_decides_on_meanwhile_ends_in_one_answer(db: PgPool) {
+    use themes::ai_edit;
+    let runtime = testkit::runtime_pool(&db, 4).await;
+    let built = "f7000000000000000000000000000001";
+    artifact(&db, built).await;
+    for (slug, discard) in [("life-discarded", true), ("life-accepted", false)] {
+        let (tenant, _) = testkit::tenant(&runtime, slug).await;
+        let (run, _) = ai_version(&runtime, tenant, built, "succeeded").await;
+        let mut other = tenant_tx(&runtime, tenant).await.unwrap();
+        if discard {
+            ai_edit::discard(&mut other, "other", run).await.unwrap();
+        } else {
+            ai_edit::accept(&mut other, "other", run).await.unwrap();
+        }
+        let taking = tokio::spawn({
+            let runtime = runtime.clone();
+            async move { create(&runtime, tenant, ai_change(run)).await }
+        });
+        tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+        assert!(!taking.is_finished(), "{slug} waits for the other decision");
+        other.commit().await.unwrap();
+        let taken = taking.await.unwrap();
+        let drafts = list(&runtime, tenant).await.len();
+        if discard {
+            assert_eq!((code(taken), drafts), ("invalid_transition", 0));
+        } else {
+            assert_eq!((taken.unwrap().status, drafts), (Status::Draft, 1));
+        }
+    }
+}
+
 #[sqlx::test(migrations = "../../migrations")]
 async fn a_theme_draft_whose_revision_lost_its_artifact_does_not_start(db: PgPool) {
     let (runtime, tenant) = setup(&db, "life-gc").await;
@@ -729,7 +942,6 @@ async fn a_failed_publish_leaves_the_theme_experiment_running(db: PgPool) {
     for id in [
         "f4000000000000000000000000000001",
         "f4000000000000000000000000000002",
-        "f4000000000000000000000000000003",
     ] {
         artifact(&db, id).await;
     }
@@ -752,42 +964,14 @@ async fn a_failed_publish_leaves_the_theme_experiment_running(db: PgPool) {
         .unwrap();
     tx.commit().await.unwrap();
 
-    let base = revision(
-        &runtime,
-        unaccepted,
-        1,
-        "ready",
-        Some("f4000000000000000000000000000002"),
-    )
-    .await;
-    let mut tx = tenant_tx(&runtime, unaccepted).await.unwrap();
-    let run: Uuid = sqlx::query_scalar(
-        "INSERT INTO ai_theme_runs (tenant_id, base_revision_id, prompt, status, created_by)
-         VALUES ($1, $2, 'Tmavší hlavička', 'succeeded', 'o') RETURNING id",
-    )
-    .bind(unaccepted)
-    .bind(base)
-    .fetch_one(&mut *tx)
-    .await
-    .unwrap();
-    let ai: Uuid = sqlx::query_scalar(
-        "INSERT INTO theme_revisions (tenant_id, number, artifact_id, origin, change, source_key,
-                                      status, created_by, ai_run_id)
-         VALUES ($1, 2, 'f4000000000000000000000000000003', 'custom', 'ai',
-                 'theme-sources/ai.tar.gz', 'ready', 'o', $2) RETURNING id",
-    )
-    .bind(unaccepted)
-    .bind(run)
-    .fetch_one(&mut *tx)
-    .await
-    .unwrap();
-    tx.commit().await.unwrap();
-    published_cookie_page(&runtime, unaccepted).await;
-    let second = started(&runtime, unaccepted, theme_change(ai)).await;
+    let built = "f4000000000000000000000000000002";
+    let (_, ai) = ai_version(&runtime, unaccepted, built, "succeeded").await;
+    let second = theme_draft(&runtime, unaccepted, ai).await;
+    set_status(&runtime, unaccepted, second, "running").await;
 
     for (tenant, id, expected) in [
         (unpublishable, first.id, "not_publishable"),
-        (unaccepted, second.id, "ai_run_not_accepted"),
+        (unaccepted, second, "ai_run_not_accepted"),
     ] {
         assert_eq!(code(promote(&runtime, tenant, id).await), expected);
         let e = status_of(&runtime, tenant, id).await;

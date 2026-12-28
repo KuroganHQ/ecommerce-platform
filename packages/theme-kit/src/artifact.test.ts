@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, readFile, symlink, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -30,6 +30,34 @@ test("content-addressed, idempotent, control files excluded, exact bytes publish
   expect(await readFile(path.join(out, a.id, "client/_astro/a.js"), "utf8")).toBe("1");
   expect((await readManifest(out, a.id)).runtime.modules).toEqual(["entry.mjs"]);
   await expect(readManifest(out, "../etc")).rejects.toThrow();
+});
+
+test("a theme names the home page sections it has a file for, inside its content address", async () => {
+  const out = await mkdtemp(path.join(tmpdir(), "shop198-out-"));
+  const d = await dist({ "server/entry.mjs": "export default {}", "client/a.js": "1" });
+  const project = await dist({
+    "package.json": "{}",
+    "src/sections/hero.astro": "",
+    "src/sections/blog.astro": "",
+    "src/sections/card.ts": "",
+  });
+  await symlink(path.join(PROJECT, "node_modules"), path.join(project, "node_modules"));
+  const pack = (kind: "theme" | "checkout") =>
+    packArtifact({ dist: d, outRoot: out, kind, projectDir: project });
+
+  const m = await pack("theme");
+  expect(m.sections).toEqual(["blog", "hero"]);
+  expect((await verifyArtifact(out, m.id)).sections).toEqual(["blog", "hero"]);
+  const file = path.join(out, m.id, "manifest.json");
+  await writeFile(file, JSON.stringify({ ...m, sections: ["blog", "hero", "products"] }));
+  await expect(verifyArtifact(out, m.id)).rejects.toThrow(/content address/);
+
+  await rm(path.join(project, "src/sections"), { recursive: true });
+  const older = await pack("theme");
+  expect(older.id).not.toBe(m.id);
+  expect(
+    JSON.parse(await readFile(path.join(out, older.id, "manifest.json"), "utf8")),
+  ).not.toHaveProperty("sections");
 });
 
 test("refuses symlinked roots and entries", async () => {

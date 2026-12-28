@@ -10,6 +10,7 @@ pub mod ai;
 pub mod analytics;
 pub mod audit;
 pub mod billing;
+pub mod brand;
 pub mod capability;
 pub mod carriers;
 pub mod cart;
@@ -17,29 +18,39 @@ pub mod catalog;
 pub mod checkout;
 pub mod checkout_access;
 pub mod checkout_identity;
+pub mod company;
 pub mod consent;
 pub mod content;
 pub mod customers;
 pub mod documents;
+pub mod domain_checks;
 pub mod experiments;
 pub mod feeds;
+pub mod first_steps;
 pub mod flows;
 pub mod fulfillment;
+pub mod home;
 pub mod id;
 pub mod idempotency;
 pub mod insights;
 pub mod inventory;
 pub mod invoicing;
+mod label_run;
 pub mod link_access;
+pub mod list_export;
+mod list_filter;
 pub mod marketing;
 pub mod markets;
 pub mod media;
+pub mod modules;
 pub mod money;
 pub mod notifications;
 pub mod ops;
 pub mod order_access;
+pub mod order_edits;
 pub mod orders;
 pub mod payments;
+pub mod pickup_points;
 pub mod portability;
 pub mod pricing;
 pub mod privacy;
@@ -48,13 +59,17 @@ pub mod recommendations;
 pub mod redirects;
 pub mod refunds;
 pub mod reviews;
+pub mod saved_views;
 pub mod search;
 pub mod shipping;
 pub mod staff;
+pub mod staff_mail;
 pub mod storefront;
 pub mod tax;
 pub mod tenancy;
 pub mod themes;
+pub mod todo;
+pub mod vies;
 pub mod webhooks;
 pub mod withdrawals;
 
@@ -62,4 +77,13 @@ pub mod withdrawals;
 fn unique_violation(e: &sqlx::Error) -> bool {
     e.as_database_error()
         .is_some_and(|d| d.code().as_deref() == Some("23505"))
+}
+
+/// Tells a JSON field that was sent as `null` (`Some(None)`) from one that was left out.
+pub(crate) fn sent<'de, T, D>(d: D) -> Result<Option<Option<T>>, D::Error>
+where
+    T: serde::Deserialize<'de>,
+    D: serde::Deserializer<'de>,
+{
+    serde::Deserialize::deserialize(d).map(Some)
 }

@@ -13,6 +13,8 @@ pub enum Purge {
     Tags(Vec<String>),
 }
 
+pub const DOMAIN_CHANGED_EVENT: &str = "domain.changed";
+
 /// Event types that change what the storefront renders.
 pub const EVENTS: &[&str] = &[
     "product.created",
@@ -26,6 +28,7 @@ pub const EVENTS: &[&str] = &[
     "category.deleted",
     "market.created",
     "market.updated",
+    DOMAIN_CHANGED_EVENT,
     "price_list.updated",
     crate::content::PAGE_CHANGED_EVENT,
     crate::content::MENU_CHANGED_EVENT,
@@ -33,6 +36,8 @@ pub const EVENTS: &[&str] = &[
     crate::ai::review_summary::CHANGED_EVENT,
     crate::ai::settings::CHANGED_EVENT,
     crate::experiments::CHANGED_EVENT,
+    crate::home::CHANGED_EVENT,
+    crate::brand::CHANGED_EVENT,
 ];
 
 pub fn for_event(event_type: &str, payload: &Value) -> Option<Purge> {
@@ -51,6 +56,7 @@ pub fn for_event(event_type: &str, payload: &Value) -> Option<Purge> {
         | "inventory.changed"
         | crate::reviews::CHANGED_EVENT
         | crate::ai::review_summary::CHANGED_EVENT => product(),
+        crate::home::CHANGED_EVENT => Some(Purge::Tags(vec!["home".into()])),
         t if EVENTS.contains(&t) => Some(Purge::Tenant),
         _ => None,
     }
@@ -93,6 +99,12 @@ mod tests {
             for_event("experiment.changed", &json!({})),
             Some(Purge::Tenant)
         );
+        assert_eq!(for_event("brand.changed", &json!({})), Some(Purge::Tenant));
+        assert_eq!(
+            for_event("home.changed", &json!({})),
+            Some(Purge::Tags(vec!["home".into()]))
+        );
+        assert_eq!(for_event("domain.changed", &json!({})), Some(Purge::Tenant));
         assert_eq!(for_event("coupon.created", &json!({})), None);
         assert_eq!(for_event("price.changed", &json!({})), None);
     }

@@ -1,0 +1,64 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT credentials, sender_label, check_result, updated_at FROM carrier_accounts\n         WHERE carrier = $1 FOR UPDATE",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "credentials",
+        "type_info": "Bytea",
+        "origin": {
+          "Table": {
+            "table": "carrier_accounts",
+            "name": "credentials"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "sender_label",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "carrier_accounts",
+            "name": "sender_label"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "check_result",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "carrier_accounts",
+            "name": "check_result"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "updated_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "carrier_accounts",
+            "name": "updated_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      true,
+      false
+    ]
+  },
+  "hash": "231b633a39603de6e2ce2b49a543772be8c8c85eae23455f28c244eb04933752"
+}

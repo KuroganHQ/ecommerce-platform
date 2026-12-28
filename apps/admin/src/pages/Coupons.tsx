@@ -1,21 +1,25 @@
 import {
   Alert,
-  Badge,
   Button,
-  Card,
   Checkbox,
+  Collapse,
   ConfirmDialog,
   Dialog,
   EmptyState,
+  type FilterField,
   SelectField,
   showToast,
   TextField,
 } from "@platform/ui";
-import { createInfiniteQuery, createMutation, useQueryClient } from "@tanstack/solid-query";
+import { createMutation, useQueryClient } from "@tanstack/solid-query";
 import { createSignal, createUniqueId, For, Show } from "solid-js";
 import { DateTimeField } from "../components/DateTimeField.tsx";
-import { PageHeader, QueryState, Th, tableClass, tdClass } from "../components/Page.tsx";
-import { errorMessage, formatDateTime, locale, t } from "../i18n/index.ts";
+import { DiscountStatus } from "../components/DiscountStatus.tsx";
+import { createFilteredList, FilteredList } from "../components/FilteredList.tsx";
+import { optionsField } from "../components/filter-fields.tsx";
+import { PageHeader, Th, tableClass, tdClass } from "../components/Page.tsx";
+import { RowButton, RowMenu } from "../components/Row.tsx";
+import { errorMessage, locale, plural, t } from "../i18n/index.ts";
 import { api, type Schemas, submission, tenantHeader, unwrap } from "../lib/api.ts";
 import { tenantKey } from "../lib/me.ts";
 import {
@@ -28,6 +32,8 @@ import {
   parsePercent,
   toLocalInput,
 } from "../lib/money.ts";
+import { COUPON_KINDS, COUPON_STATES, couponFilter } from "../lib/promotion-filter.ts";
+import { useMarkets } from "../lib/queries.ts";
 
 type Coupon = Schemas["Coupon"];
 type Kind = Schemas["CouponDiscount"]["type"];
@@ -101,26 +107,70 @@ function isLocked(c: Coupon | "new" | null): boolean {
   );
 }
 
+function CopyButton(props: { text: string }) {
+  const copy = async () => {
+    const done = await navigator.clipboard.writeText(props.text).then(
+      () => true,
+      () => false,
+    );
+    showToast({
+      title: done ? t("common.copied") : t("common.copyFailed"),
+      tone: done ? "success" : "error",
+      closeLabel: t("common.close"),
+    });
+  };
+  return (
+    <Button
+      class="relative z-10"
+      category="tertiary"
+      size="small"
+      iconOnly
+      icon="copy"
+      aria-label={t("common.copy", { name: props.text })}
+      onClick={() => void copy()}
+    />
+  );
+}
+
 export default function Coupons() {
   const qc = useQueryClient();
+  const markets = useMarkets();
   const [editing, setEditing] = createSignal<Coupon | "new" | null>(null);
   const [deleting, setDeleting] = createSignal<Coupon | null>(null);
   const [form, setForm] = createSignal<Form>(blank());
   const [error, setError] = createSignal<string>();
+  const [limitsOpen, setLimitsOpen] = createSignal(false);
   const set = (patch: Partial<Form>) => setForm({ ...form(), ...patch });
 
-  const coupons = createInfiniteQuery(() => ({
-    queryKey: tenantKey("coupons"),
-    queryFn: ({ pageParam }) =>
+  const list = createFilteredList({
+    name: "coupons",
+    read: couponFilter,
+    load: (filter, cursor) =>
       unwrap(
         api.GET("/admin/v1/coupons", {
-          params: { header: tenantHeader(), query: { cursor: pageParam, limit: 50 } },
+          params: { header: tenantHeader(), query: { ...filter, limit: 50, cursor } },
         }),
       ),
-    initialPageParam: undefined as string | undefined,
-    getNextPageParam: (last) => last.next_cursor ?? undefined,
-  }));
-  const rows = () => coupons.data?.pages.flatMap((p) => p.items) ?? [];
+  });
+  const { filter, change } = list;
+  const fields: readonly FilterField[] = [
+    optionsField(
+      { id: "state", label: "sales.state" },
+      () => COUPON_STATES.map((value) => ({ value, label: t(`sales.state_${value}`) })),
+      () => filter().state,
+      (state) => change({ state }),
+    ),
+    optionsField(
+      { id: "kind", label: "sales.kind" },
+      () =>
+        COUPON_KINDS.map((value) => ({
+          value,
+          label: t(value === "free_shipping" ? "coupons.freeShipping" : `sales.${value}`),
+        })),
+      () => filter().kind,
+      (kind) => change({ kind }),
+    ),
+  ];
   const refresh = () => qc.invalidateQueries({ queryKey: tenantKey("coupons") });
 
   const discountText = (c: Coupon) => {
@@ -128,6 +178,25 @@ export default function Coupons() {
     if (d.type === "percent") return `−${d.basis_points / 100} %`;
     if (d.type === "fixed") return `−${formatMoney(d.amount_minor, c.currency ?? "EUR", locale())}`;
     return t("coupons.freeShipping");
+  };
+
+  const usedText = (c: Coupon) => {
+    if (c.usage_limit != null)
+      return t("coupons.usedOf", { n: String(c.used_count), limit: String(c.usage_limit) });
+    return c.used_count > 0 ? plural("coupons.used", c.used_count) : t("coupons.neverUsed");
+  };
+  const minimumText = (c: Coupon) =>
+    c.min_subtotal_minor != null &&
+    t("coupons.from", {
+      amount: formatMoney(c.min_subtotal_minor, c.currency ?? "EUR", locale()),
+    });
+
+  const validIn = (c: Coupon) => {
+    const all = markets.data?.items ?? [];
+    const names = all.filter((m) => m.currency === c.currency).map((m) => m.name);
+    return c.currency && all.length > 1 && names.length > 0
+      ? t("coupons.validIn", { markets: names.join(", ") })
+      : undefined;
   };
 
   const valid = () => {
@@ -213,10 +282,24 @@ export default function Coupons() {
 
   const open = (c: Coupon | "new") => {
     setForm(c === "new" ? blank() : fromCoupon(c));
+    setLimitsOpen(
+      c !== "new" &&
+        (c.min_subtotal_minor ?? c.usage_limit ?? c.per_customer_limit ?? undefined) !== undefined,
+    );
     setError(undefined);
     setEditing(c);
   };
   const formId = createUniqueId();
+  const currencyField = () => (
+    <SelectField
+      label={t("sales.currency")}
+      disabled={isLocked(editing())}
+      description={t("coupons.currencyHint")}
+      value={form().currency}
+      options={[{ value: "", label: "—" }, ...CURRENCIES.map((c) => ({ value: c, label: c }))]}
+      onChange={(c) => set({ currency: c as Currency | "" })}
+    />
+  );
   const newButton = () => (
     <Button variant="confirm" onClick={() => open("new")}>
       {t("coupons.new")}
@@ -225,98 +308,100 @@ export default function Coupons() {
 
   return (
     <>
-      <PageHeader title={t("coupons.title")} actions={newButton()} />
-      <QueryState query={coupons}>
-        {() => (
-          <Show
-            when={rows().length > 0}
-            fallback={
-              <EmptyState
-                icon="tag"
-                title={t("coupons.emptyTitle")}
-                description={t("coupons.emptyDesc")}
-                action={newButton()}
-              />
-            }
-          >
-            <Card
-              padding="none"
-              footer={
-                coupons.hasNextPage ? (
-                  <Button
-                    loading={coupons.isFetchingNextPage}
-                    onClick={() => void coupons.fetchNextPage()}
-                  >
-                    {t("common.loadMore")}
-                  </Button>
-                ) : undefined
-              }
-            >
-              <div class="overflow-x-auto">
-                <table class={tableClass}>
-                  <thead>
-                    <tr>
-                      <Th>{t("coupons.code")}</Th>
-                      <Th class="text-right">{t("coupons.discount")}</Th>
-                      <Th>{t("coupons.validity")}</Th>
-                      <Th class="text-right">{t("coupons.used")}</Th>
-                      <Th>{t("sales.state")}</Th>
-                      <Th srOnly>{t("common.actions")}</Th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    <For each={rows()}>
-                      {(c) => (
-                        <tr class="hover:bg-subtle">
-                          <td class={`${tdClass} font-mono text-sm font-semibold text-heading`}>
-                            {c.code}
-                          </td>
-                          <td class={`${tdClass} figures text-right`}>{discountText(c)}</td>
-                          <td
-                            class={`${tdClass} figures text-xs whitespace-nowrap text-muted-foreground`}
-                          >
-                            {c.starts_at || c.ends_at
-                              ? `${c.starts_at ? formatDateTime(c.starts_at) : "…"} – ${c.ends_at ? formatDateTime(c.ends_at) : "…"}`
-                              : t("coupons.always")}
-                          </td>
-                          <td class={`${tdClass} figures text-right`}>
-                            {c.used_count} / {c.usage_limit ?? "∞"}
-                          </td>
-                          <td class={tdClass}>
-                            <Badge tone={c.published ? "success" : "neutral"}>
-                              {c.published ? t("coupons.live") : t("coupons.private")}
-                            </Badge>
-                          </td>
-                          <td class={`${tdClass} text-right whitespace-nowrap`}>
-                            <Button category="tertiary" size="small" onClick={() => open(c)}>
-                              {t("common.edit")}
-                              <span class="sr-only">: {c.code}</span>
-                            </Button>
-                            <Button
-                              category="tertiary"
-                              size="small"
-                              iconOnly
-                              icon="remove"
-                              aria-label={`${t("common.delete")}: ${c.code}`}
-                              title={t("common.delete")}
-                              onClick={() => setDeleting(c)}
-                            />
-                          </td>
-                        </tr>
-                      )}
-                    </For>
-                  </tbody>
-                </table>
-              </div>
-            </Card>
-          </Show>
-        )}
-      </QueryState>
+      <PageHeader
+        title={t("coupons.title")}
+        description={t("coupons.desc")}
+        actions={newButton()}
+      />
+      <FilteredList
+        list={list}
+        search={t("coupons.search")}
+        fields={fields}
+        total={list.first()?.total}
+        count={(n) => plural("coupons.count", n)}
+        file="coupons.csv"
+        save={() =>
+          api.POST("/admin/v1/coupons/export", {
+            params: { header: tenantHeader() },
+            body: { locale: locale(), filter: filter() },
+            parseAs: "blob",
+          })
+        }
+        empty={
+          <EmptyState
+            icon="tag"
+            title={t("coupons.emptyTitle")}
+            description={t("coupons.emptyDesc")}
+            action={newButton()}
+          />
+        }
+        noMatch={{ title: t("coupons.noMatches") }}
+      >
+        <table class={tableClass}>
+          <thead>
+            <tr>
+              <Th>{t("coupons.code")}</Th>
+              <Th class="hidden @2xl:table-cell">{t("sales.state")}</Th>
+              <Th class="text-right">{t("coupons.discount")}</Th>
+              <Th srOnly>{t("common.actions")}</Th>
+            </tr>
+          </thead>
+          <tbody>
+            <For each={list.rows()}>
+              {(c) => (
+                <tr class="relative hover:bg-subtle">
+                  <td class={tdClass}>
+                    <span class="flex items-center gap-1 font-mono">
+                      <RowButton onClick={() => open(c)}>{c.code}</RowButton>
+                      <CopyButton text={c.code} />
+                    </span>
+                    <p class="figures text-xs text-muted-foreground">
+                      {usedText(c)}
+                      <Show when={c.published}>
+                        {" · "}
+                        {t("coupons.advertised")}
+                      </Show>
+                    </p>
+                    <div class="mt-1 @2xl:hidden">
+                      <DiscountStatus of={c} />
+                    </div>
+                  </td>
+                  <td class={`${tdClass} hidden @2xl:table-cell`}>
+                    <DiscountStatus of={c} />
+                  </td>
+                  <td class={`${tdClass} figures text-right whitespace-nowrap`}>
+                    <span class="font-semibold text-heading">{discountText(c)}</span>
+                    <Show when={minimumText(c)}>
+                      {(text) => <p class="text-xs text-muted-foreground">{text()}</p>}
+                    </Show>
+                    <Show when={validIn(c)}>
+                      {(text) => <p class="text-xs text-muted-foreground">{text()}</p>}
+                    </Show>
+                  </td>
+                  <td class={`${tdClass} w-10 text-right @max-2xl:pl-0`}>
+                    <RowMenu
+                      name={c.code}
+                      items={[
+                        { label: t("common.edit"), onSelect: () => open(c) },
+                        {
+                          label: t("common.delete"),
+                          danger: true,
+                          onSelect: () => setDeleting(c),
+                        },
+                      ]}
+                    />
+                  </td>
+                </tr>
+              )}
+            </For>
+          </tbody>
+        </table>
+      </FilteredList>
 
       <Dialog
         open={editing() !== null}
         onOpenChange={(o) => !o && setEditing(null)}
-        title={editing() === "new" ? t("coupons.new") : t("coupons.editTitle")}
+        title={editing() === "new" ? t("coupons.new") : form().code || t("coupons.editTitle")}
         footer={
           <>
             <Button onClick={() => setEditing(null)}>{t("common.cancel")}</Button>
@@ -341,8 +426,9 @@ export default function Coupons() {
             if (target) save.mutate(target);
           }}
         >
-          <div class="grid grid-cols-2 gap-4">
+          <div class="grid gap-4 sm:grid-cols-2">
             <TextField
+              class="sm:col-span-2"
               label={t("coupons.code")}
               disabled={isLocked(editing())}
               value={form().code}
@@ -384,62 +470,67 @@ export default function Coupons() {
                 required
               />
             </Show>
-            <SelectField
-              label={t("sales.currency")}
-              disabled={isLocked(editing())}
-              description={t("coupons.currencyHint")}
-              value={form().currency}
-              options={[
-                { value: "", label: "—" },
-                ...CURRENCIES.map((c) => ({ value: c, label: c })),
-              ]}
-              onChange={(c) => set({ currency: c as Currency | "" })}
-            />
-            <TextField
-              label={t("coupons.minSubtotal")}
-              error={minimum(form().minSubtotal) === undefined && t("errors.invalid_min_subtotal")}
-              disabled={isLocked(editing())}
-              value={form().minSubtotal}
-              onChange={(minSubtotal) => set({ minSubtotal })}
-              inputMode="decimal"
-              inputClass="figures text-right"
-            />
-            <TextField
-              label={t("coupons.usageLimit")}
-              error={limit(form().usageLimit) === undefined && t("errors.invalid_quantity")}
-              description={t("coupons.limitHint")}
-              value={form().usageLimit}
-              onChange={(usageLimit) => set({ usageLimit })}
-              inputMode="numeric"
-              inputClass="figures text-right"
-            />
-            <TextField
-              label={t("coupons.perCustomer")}
-              error={limit(form().perCustomer) === undefined && t("errors.invalid_quantity")}
-              description={t("coupons.limitHint")}
-              value={form().perCustomer}
-              onChange={(perCustomer) => set({ perCustomer })}
-              inputMode="numeric"
-              inputClass="figures text-right"
-            />
+            <Show when={form().type === "fixed"}>
+              <div class="sm:col-start-2">{currencyField()}</div>
+            </Show>
+          </div>
+          <div class="grid gap-4 sm:grid-cols-2">
             <DateTimeField
               label={t("sales.startsAt")}
+              hint={t("sales.startsHint")}
               disabled={isLocked(editing())}
               value={form().startsAt}
               onChange={(startsAt) => set({ startsAt })}
             />
             <DateTimeField
               label={t("sales.endsAt")}
+              hint={t("coupons.endsHint")}
               value={form().endsAt}
               onChange={(endsAt) => set({ endsAt })}
             />
           </div>
           <Checkbox
             label={t("coupons.published")}
+            description={t("coupons.publishedHint")}
             disabled={isLocked(editing())}
             checked={form().published}
             onChange={(published) => set({ published })}
           />
+          <Collapse summary={t("coupons.limits")} open={limitsOpen()} onToggle={setLimitsOpen}>
+            <div class="-ml-5 grid gap-4 sm:grid-cols-2">
+              <TextField
+                label={t("coupons.minSubtotal")}
+                description={t("coupons.minHint")}
+                error={
+                  minimum(form().minSubtotal) === undefined && t("errors.invalid_min_subtotal")
+                }
+                disabled={isLocked(editing())}
+                value={form().minSubtotal}
+                onChange={(minSubtotal) => set({ minSubtotal })}
+                inputMode="decimal"
+                inputClass="figures text-right"
+              />
+              <Show when={form().type !== "fixed"}>{currencyField()}</Show>
+              <TextField
+                label={t("coupons.usageLimit")}
+                error={limit(form().usageLimit) === undefined && t("errors.invalid_quantity")}
+                description={t("coupons.limitHint")}
+                value={form().usageLimit}
+                onChange={(usageLimit) => set({ usageLimit })}
+                inputMode="numeric"
+                inputClass="figures text-right"
+              />
+              <TextField
+                label={t("coupons.perCustomer")}
+                error={limit(form().perCustomer) === undefined && t("errors.invalid_quantity")}
+                description={t("coupons.limitHint")}
+                value={form().perCustomer}
+                onChange={(perCustomer) => set({ perCustomer })}
+                inputMode="numeric"
+                inputClass="figures text-right"
+              />
+            </div>
+          </Collapse>
           <Show when={isLocked(editing())}>
             <Alert tone="info">{t("errors.coupon_started")}</Alert>
           </Show>

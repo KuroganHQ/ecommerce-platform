@@ -1,6 +1,14 @@
 import { randomBytes } from "node:crypto";
 import { type APIResponse, expect, type Locator, type Page, request, test } from "@playwright/test";
-import { expectAccessible, magicLink, mailpit, run, sql, useEnglish } from "../admin/support";
+import {
+  expectAccessible,
+  magicLink,
+  mailpit,
+  openPage,
+  run,
+  sql,
+  useEnglish,
+} from "../admin/support";
 import { tabTo } from "../keyboard";
 import { testContext } from "../rate-client";
 import { hydrated } from "../storefront/support";
@@ -21,6 +29,7 @@ import {
   isPlacement,
   JANA,
   type MailSummary,
+  type Money,
   mail,
   newPage,
   order,
@@ -217,6 +226,32 @@ test("guest checkout in CZ: Packeta pickup point, fake payment, confirmation pag
   expect(confirmation.Text).toContain("Z-BOX Praha 1");
   expect(confirmation.Text).toContain("Sazba DPH 21 %");
   expect(confirmation.Text).toMatch(/\/o\/[0-9a-f]{64}/);
+  await page.context().close();
+});
+
+test("the same number in another currency is a new price", async ({ browser }) => {
+  const page = await newPage(browser);
+  await toCheckout(page, CZ, "tricko-henley");
+  await fillContactAndAddress(page, `currency-${run}@example.test`);
+  await page.getByRole("radio", { name: /PPL – kurýr/ }).check();
+  await page.getByRole("radio", { name: /Testovací platba/ }).check();
+  await expect(page.getByRole("radio", { name: /Testovací platba/ })).toBeChecked();
+  await page.route("**/_p/checkout/addresses", async (route) => {
+    const response = await route.fetch();
+    const view = (await response.json()) as { totals: { total: Money } };
+    const { amount_minor } = view.totals.total;
+    view.totals.total = { amount_minor, currency: "EUR", formatted: "398,00 €" };
+    await route.fulfill({ response, json: view });
+  });
+  let placed = false;
+  await page.route("**/_p/checkout/place-order", (route) => {
+    placed = true;
+    return route.abort();
+  });
+  await acceptAndPlace(page);
+  await expect(page.getByText(/Zkontrolujte souhrn a potvrďte objednávku znovu/)).toBeVisible();
+  await expect(page.getByTestId("checkout-total")).toHaveText("398,00 €");
+  expect(placed).toBe(false);
   await page.context().close();
 });
 
@@ -482,16 +517,15 @@ test("the admin lists the order and shows its detail; shipping and payment setti
   await page.getByLabel("Email").fill(owner);
   await page.getByRole("button", { name: "Email me a sign-in link" }).click();
   await page.goto(await magicLink(owner, since));
-  const menu = page.getByRole("navigation", { name: "Main navigation" });
-  await menu.getByRole("link", { name: "Orders", exact: true }).click();
+  await openPage(page, "Orders");
   await page.getByRole("link", { name: number, exact: true }).click();
   await expect(page.getByRole("heading", { name: number })).toBeVisible();
-  await expect(page.getByText("placed", { exact: true }).first()).toBeVisible();
+  await expect(page.getByText("Order placed", { exact: true })).toBeVisible();
   await expectAccessible(page, "admin order detail");
-  await menu.getByRole("link", { name: "Shipping", exact: true }).click();
+  await openPage(page, "Settings", "Shipping", "Shipping methods");
   await expect(page.getByText("Packeta pickup point").first()).toBeVisible();
   await expectAccessible(page, "admin shipping");
-  await menu.getByRole("link", { name: "Payments", exact: true }).click();
+  await openPage(page, "Settings", "Payments and tax", "Payments");
   await expect(page.getByText("Test payment").first()).toBeVisible();
   await expectAccessible(page, "admin payments");
   await ctx.close();
@@ -584,6 +618,7 @@ test("same-origin checkout in CZ: native forms, review and a cash-on-delivery or
   for (const [key, value] of Object.entries(delivery))
     await expect(field(`shipping_${key}`)).toHaveValue(value);
   await expect(field("shipping_street")).toHaveValue("");
+  await expect(field("shipping_street")).toHaveAccessibleDescription("Vyplňte ulici a číslo domu.");
   await expectAccessible(page, "same-origin addresses with a rejected delivery address");
   await expectShopOnly(page);
   await typeInto(field("shipping_street"), "Krátká 3");

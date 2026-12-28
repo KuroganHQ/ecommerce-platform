@@ -1,0 +1,22 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO events (id, tenant_id, at, type, anon_id, session_id, market_id, props,\n                             consent_purposes)\n         SELECT u.id, $1, $2, u.type, $3, $4, $5, u.props, $6\n         FROM UNNEST($7::uuid[], $8::text[], $9::jsonb[]) AS u (id, type, props)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Timestamptz",
+        "Text",
+        "Uuid",
+        "Uuid",
+        "TextArray",
+        "UuidArray",
+        "TextArray",
+        "JsonbArray"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "3b1e429f62c582b1178eeed1faa855804bd012d79fb58a7ce6c73cbacfc30e12"
+}

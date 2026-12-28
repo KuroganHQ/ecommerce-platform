@@ -12,15 +12,21 @@
 //!
 //! See `docs/decisions/ai-theme-editing.md`.
 
+mod chain;
 pub mod fake;
+mod page_data;
+pub mod pictures;
 pub mod tools;
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
+use std::ops::ControlFlow;
 use std::time::{Duration, Instant};
 
 use chrono::{DateTime, Utc};
+use object_store::ObjectStoreExt;
+use object_store::path::Path;
 use platform::Error;
-use platform::ai::{AiError, Client, Conversation, Failure};
+use platform::ai::{AiError, Client, Conversation, Failure, Picture, Pictures};
 use platform::db::{TenantTx, tenant_tx};
 use platform::queue::{self, NewJob};
 use platform::storage::Storage;
@@ -31,14 +37,18 @@ use utoipa::ToSchema;
 use uuid::Uuid;
 
 pub use fake::agent as fake_agent;
+pub use pictures::{RequestPicture, Uploaded};
 
-use super::archive::Source;
+use super::ThemeBuilder;
+use super::archive::{self, Source};
 use super::revisions::{
-    Change, active_id, check_pages, create, ensure_validated_base, revision_source,
+    Change, check_pages, create, fail_unfinished, revision_source, screenshot_names, shot_key,
+    start_full_check,
 };
 use crate::ai::{self, Ai};
 use crate::audit;
 use crate::markets::invalid;
+use crate::media::encode;
 
 /// Worker job: run the agent loop of `{run_id}` (tenant job).
 pub const JOB: &str = "themes.ai_edit";
@@ -52,12 +62,33 @@ pub const FEATURE: &str = "theme_edit";
 const SYSTEM: &str = include_str!("system.md");
 const TASK: &str = "Implement the merchant's request (`request` below) in this shop's theme. \
 `locale` is the shop's main language; `pages` are real paths of this shop you can use in the \
-functional check.";
+functional check; `files` are the theme files you can edit (path and size in bytes).";
+const FOLLOW_UP: &str = " This request continues an earlier edit. The files are the version that \
+edit ended with, not the theme the shop serves. `earlier` are the requests that led to it, oldest \
+first, with how each ended; `last_check` is the last check report among them. Keep what they \
+asked for unless the new request changes it.";
+const REFERENCES: &str = " The merchant attached the reference pictures named in `pictures`, shown \
+below in that order.";
+const FOR_TEST: &str = " The result is the new version in an A/B test against the theme the shop \
+serves. `test_goal` is what it should improve; the test counts the visitors who buy. Make one clear \
+change that serves the goal and does what the request describes, and leave everything else as it \
+is, so that a difference in the result can come only from that change.";
+const FULL_CHECK_FAILED: &str = "The full check of your final version did not pass. The reasons \
+are in `failures`. Fix the cause, call `run_checks`, and stop again when it passes.";
+const CHECK_FAILED: &str = "The check failed.";
+const SPEED_NOTE: &str = "Your version passed every check. `notes` names pages that are over the \
+speed target. If a small edit to your own change makes them faster, make it and call `run_checks`; \
+otherwise change nothing. Then reply with the closing message for the merchant and mention the \
+page. You are told this only once, and if the new version does not pass, this one stands.";
+const LAST_SPEED_NOTE: &str = "Your version passed every check and stands. `notes` names pages \
+that are over the speed target. No check run is left, so change nothing. Reply with the closing \
+message for the merchant and mention the page.";
 const MAX_PROMPT_CHARS: usize = 4_000;
 const MAX_DIFF_BYTES: usize = 1_000_000;
 /// Check failures handed back to the model (count, characters each).
 const MAX_FAILURES: usize = 20;
 const MAX_FAILURE_CHARS: usize = 1_500;
+const EDITS: [&str; 3] = ["write_file", "replace_in_file", "delete_file"];
 
 /// Hard limits of one run (spec §12.3: 25 tool turns, 3 check-repair cycles).
 #[derive(Debug, Clone, Copy)]
@@ -95,7 +126,30 @@ impl Default for Limits {
 // ---------------------------------------------------------------------------------------
 // Runs (API side)
 
-#[derive(Debug, Clone, Deserialize, ToSchema)]
+/// What the A/B test that a run builds the new version for should improve.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, sqlx::Type, ToSchema)]
+#[serde(rename_all = "snake_case")]
+#[sqlx(type_name = "text", rename_all = "snake_case")]
+#[schema(as = AiThemeTestGoal)]
+pub enum TestGoal {
+    AddToCart,
+    ReachCheckout,
+    FindProducts,
+    Other,
+}
+
+impl TestGoal {
+    fn for_model(self) -> &'static str {
+        match self {
+            Self::AddToCart => "more visitors put a product in the cart",
+            Self::ReachCheckout => "more visitors go on from the cart to the checkout",
+            Self::FindProducts => "visitors find the right product faster",
+            Self::Other => "what the request says",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Default, Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 #[schema(as = AiThemeNewRun)]
 pub struct NewRun {
@@ -105,6 +159,15 @@ pub struct NewRun {
     pub base_revision_id: Option<Uuid>,
     /// The insight whose draft the run starts from; unknown or another shop's: 404.
     pub insight_id: Option<Uuid>,
+    /// The run builds the new version of an A/B test with this goal.
+    pub test_goal: Option<TestGoal>,
+    /// A follow-up: the run to continue, from its last built or checked version, also when it
+    /// failed. Not together with `base_revision_id`, `insight_id` or `test_goal`.
+    pub continues_run_id: Option<Uuid>,
+    /// Reference pictures, at most 3; one that expired, is unknown or another shop's:
+    /// `ai_picture_missing`.
+    #[serde(default)]
+    pub pictures: Vec<RequestPicture>,
 }
 
 #[derive(Debug, Clone, Serialize, ToSchema)]
@@ -112,10 +175,17 @@ pub struct NewRun {
 pub struct RunSummary {
     pub id: Uuid,
     pub prompt: String,
-    /// `queued`, `running`, `succeeded`, `failed`, `cancelled`, `accepted` or `discarded`.
+    /// `queued`, `running`, `succeeded`, `unchanged`, `failed`, `cancelled`, `accepted` or `discarded`.
     pub status: String,
     pub cancel_requested: bool,
+    /// The version the chain began with, which the diff is measured from.
     pub base_revision_id: Uuid,
+    /// The run this one continues.
+    pub continues_run_id: Option<Uuid>,
+    /// The first run of the chain (its own id for a run that continues none).
+    pub chain_id: Uuid,
+    /// The reference pictures. A wish can be sent again with them until they expire.
+    pub pictures: Vec<RequestPicture>,
     /// The latest checked revision (the one accept makes publishable).
     pub revision_id: Option<Uuid>,
     pub revision_number: Option<i32>,
@@ -130,8 +200,10 @@ pub struct RunSummary {
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
     pub finished_at: Option<DateTime<Utc>>,
-    /// The insight whose draft the run started from.
+    /// The insight whose draft the run, or the first run of its chain, started from.
     pub insight_id: Option<Uuid>,
+    /// The goal of the A/B test the run, or the first run of its chain, builds a version for.
+    pub test_goal: Option<TestGoal>,
 }
 
 /// One tool call of the agent, as shown in the admin.
@@ -139,7 +211,8 @@ pub struct RunSummary {
 #[schema(as = AiThemeStep)]
 pub struct Step {
     pub at: DateTime<Utc>,
-    /// `list_files`, `read_file`, `write_file`, `delete_file` or `run_checks`.
+    /// `list_files`, `read_file`, `write_file`, `replace_in_file`, `delete_file`, `quick_check`,
+    /// `run_checks`, `see_pages`, `page_data`, or `full_check` (started by the platform).
     pub tool: String,
     pub path: Option<String>,
     pub ok: bool,
@@ -174,6 +247,7 @@ struct Row {
     steps: Value,
     diff: Option<String>,
     report: Option<Value>,
+    start_revision: Option<Uuid>,
 }
 
 macro_rules! select_run {
@@ -182,7 +256,9 @@ macro_rules! select_run {
             "SELECT r.id, r.prompt, r.status, r.cancel_requested, r.base_revision_id,
                     r.revision_id, v.number AS revision_number, r.model, r.turns, r.checks_run,
                     r.tokens, r.cost_micros, r.error, r.created_by, r.created_at, r.updated_at,
-                    r.finished_at, r.insight_id, r.summary, r.steps, r.diff, r.report
+                    r.finished_at, r.insight_id, r.summary, r.steps, r.diff, r.report,
+                    r.continues_run_id, coalesce(r.chain_id, r.id) AS chain_id,
+                    r.start_revision_id, r.pictures, r.test_goal
              FROM ai_theme_runs r LEFT JOIN theme_revisions v ON v.id = r.revision_id ",
             $tail
         )
@@ -198,6 +274,9 @@ fn row(r: &sqlx::postgres::PgRow) -> Result<Row, sqlx::Error> {
             status: r.try_get("status")?,
             cancel_requested: r.try_get("cancel_requested")?,
             base_revision_id: r.try_get("base_revision_id")?,
+            continues_run_id: r.try_get("continues_run_id")?,
+            chain_id: r.try_get("chain_id")?,
+            pictures: serde_json::from_value(r.try_get("pictures")?).unwrap_or_default(),
             revision_id: r.try_get("revision_id")?,
             revision_number: r.try_get("revision_number")?,
             model: r.try_get("model")?,
@@ -211,11 +290,13 @@ fn row(r: &sqlx::postgres::PgRow) -> Result<Row, sqlx::Error> {
             updated_at: r.try_get("updated_at")?,
             finished_at: r.try_get("finished_at")?,
             insight_id: r.try_get("insight_id")?,
+            test_goal: r.try_get("test_goal")?,
         },
         summary_text: r.try_get("summary")?,
         steps: r.try_get("steps")?,
         diff: r.try_get("diff")?,
         report: r.try_get("report")?,
+        start_revision: r.try_get("start_revision_id")?,
     })
 }
 
@@ -233,53 +314,50 @@ async fn fetch(tx: &mut TenantTx, id: Uuid, lock: bool) -> Result<Row, Error> {
     Ok(row(&r)?)
 }
 
-/// Starts a run: validates the prompt and base, checks the AI quota, queues the agent loop.
-pub async fn start(
-    tx: &mut TenantTx,
-    ai: &Ai,
-    actor: &str,
-    input: &NewRun,
-) -> Result<RunSummary, Error> {
-    let prompt = input.prompt.trim();
+pub(super) fn valid_prompt(prompt: &str) -> Result<&str, Error> {
+    let prompt = prompt.trim();
     if prompt.is_empty() || prompt.chars().count() > MAX_PROMPT_CHARS {
         return Err(invalid(
             "invalid_prompt",
             format!("describe the change in 1 to {MAX_PROMPT_CHARS} characters"),
         ));
     }
+    Ok(prompt)
+}
+
+/// Starts a run: validates the prompt, the pictures and where it starts, checks the AI quota,
+/// queues the agent loop.
+pub async fn start(
+    tx: &mut TenantTx,
+    storage: &Storage,
+    ai: &Ai,
+    actor: &str,
+    input: &NewRun,
+) -> Result<RunSummary, Error> {
+    let prompt = valid_prompt(&input.prompt)?;
     ai::ensure_quota(tx, ai).await?;
-    let base = match input.base_revision_id {
-        Some(id) => id,
-        None => active_id(tx).await?.ok_or(Error::Conflict {
-            code: "no_active_theme",
-            detail: "the shop has no active theme revision yet".into(),
-        })?,
-    };
-    ensure_validated_base(tx, base).await?;
-    if let Some(insight) = input.insight_id {
-        let known = sqlx::query_scalar!(
-            r#"SELECT EXISTS (SELECT 1 FROM insight_signals WHERE id = $1) AS "ok!""#,
-            insight
-        )
-        .fetch_one(&mut **tx)
-        .await?;
-        if !known {
-            return Err(Error::NotFound);
-        }
-    }
+    let origin = chain::origin(tx, input).await?;
+    pictures::validate(storage, tx.tenant_id(), &input.pictures).await?;
+    let follows = origin.follows.as_ref();
     let id = Uuid::now_v7();
     // One active run per tenant: the partial unique index decides, also for concurrent starts.
     let inserted = sqlx::query!(
         "INSERT INTO ai_theme_runs (id, tenant_id, base_revision_id, prompt, created_by,
-                                    insight_id)
-         VALUES ($1, $2, $3, $4, $5, $6)
+                                    insight_id, continues_run_id, chain_id, start_revision_id,
+                                    pictures, test_goal)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
          ON CONFLICT (tenant_id) WHERE status IN ('queued', 'running') DO NOTHING",
         id,
         tx.tenant_id(),
-        base,
+        origin.base,
         prompt,
         actor,
-        input.insight_id
+        origin.insight,
+        follows.map(|f| f.run),
+        follows.map(|f| f.chain),
+        follows.map(|f| f.start),
+        serde_json::to_value(&input.pictures).unwrap_or_default(),
+        origin.test_goal as Option<TestGoal>
     )
     .execute(&mut **tx)
     .await?
@@ -305,7 +383,7 @@ pub async fn start(
         "theme.ai_run_started",
         "ai_theme_run",
         Some(&id.to_string()),
-        &json!({ "base_revision_id": base }),
+        &json!({ "base_revision_id": origin.base, "continues_run_id": input.continues_run_id }),
     )
     .await?;
     Ok(fetch(tx, id, false).await?.summary)
@@ -414,6 +492,21 @@ pub async fn accept(tx: &mut TenantTx, actor: &str, id: Uuid) -> Result<RunSumma
     )
     .await?;
     Ok(fetch(tx, id, false).await?.summary)
+}
+
+pub(crate) async fn accepted_revision(
+    tx: &mut TenantTx,
+    actor: &str,
+    id: Uuid,
+) -> Result<Uuid, Error> {
+    let run = fetch(tx, id, true).await?.summary;
+    let run = if run.status == "accepted" {
+        run
+    } else {
+        accept(tx, actor, id).await?
+    };
+    run.revision_id
+        .ok_or_else(|| Error::Internal("accepted AI run without a revision".into()))
 }
 
 /// The staff does not want the change: its revisions stay unpublishable.
@@ -545,17 +638,33 @@ enum End {
     Cancelled,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Verdict {
+    Failed,
+    Fast,
+    Full,
+}
+
+#[derive(Clone)]
 struct Checked {
     files: BTreeMap<String, Vec<u8>>,
-    ready: bool,
+    revision: Uuid,
+    number: i32,
+    verdict: Verdict,
     report: Value,
     outcome: tools::Outcome,
+}
+
+struct Passed {
+    checked: Checked,
+    summary: String,
 }
 
 struct Agent<'a> {
     db: &'a PgPool,
     storage: &'a Storage,
     ai: &'a Ai,
+    builder: Option<&'a ThemeBuilder>,
     tenant: Uuid,
     id: Uuid,
     actor: String,
@@ -564,8 +673,13 @@ struct Agent<'a> {
     limits: Limits,
     started: Instant,
     base: BTreeMap<String, Vec<u8>>,
+    started_from: BTreeMap<String, Vec<u8>>,
     files: BTreeMap<String, Vec<u8>>,
     messages: Vec<Value>,
+    shown: BTreeSet<String>,
+    told: BTreeMap<String, Vec<u8>>,
+    /// Each is read once: the API refuses a history that changed since the last turn.
+    pictures: Pictures,
     steps: Vec<Step>,
     turns: i32,
     checks_run: i32,
@@ -573,6 +687,7 @@ struct Agent<'a> {
     cost: i64,
     model: Option<String>,
     last_check: Option<Checked>,
+    passed: Option<Passed>,
 }
 
 /// Runs the agent loop of a run (the `themes.ai_edit` job). Errors are infrastructure trouble
@@ -581,6 +696,7 @@ pub async fn run(
     db: &PgPool,
     storage: &Storage,
     ai: &Ai,
+    builder: Option<&ThemeBuilder>,
     tenant: Uuid,
     id: Uuid,
     limits: Limits,
@@ -608,7 +724,15 @@ pub async fn run(
     )
     .execute(&mut *tx)
     .await?;
-    let source = revision_source(&mut tx, storage, r.summary.base_revision_id).await?;
+    let base = revision_source(&mut tx, storage, r.summary.base_revision_id).await?;
+    let source = match r.start_revision {
+        Some(start) => revision_source(&mut tx, storage, start).await?,
+        None => base.clone(),
+    };
+    let history = match r.summary.continues_run_id {
+        Some(run) => Some(chain::history(&mut tx, run).await?),
+        None => None,
+    };
     let pages = check_pages(&mut tx).await?;
     let locale =
         sqlx::query_scalar!("SELECT default_locale FROM markets ORDER BY created_at LIMIT 1")
@@ -616,17 +740,43 @@ pub async fn run(
             .await?;
     tx.commit().await?;
 
-    let first = json!({
-        "role": "user",
-        "content": platform::ai::user_content(
-            TASK,
-            &json!({ "request": r.summary.prompt, "locale": locale, "pages": pages }),
-        ),
+    let mut task = TASK.to_owned();
+    let mut data = json!({
+        "request": r.summary.prompt,
+        "locale": locale,
+        "pages": pages,
+        "files": tools::list(&source.files, "").content,
     });
+    if let Some((earlier, last_check)) = history {
+        task.push_str(FOLLOW_UP);
+        data["earlier"] = earlier;
+        data["last_check"] = last_check;
+    }
+    if let Some(goal) = r.summary.test_goal {
+        task.push_str(FOR_TEST);
+        data["test_goal"] = json!(goal.for_model());
+    }
+    let chosen = &r.summary.pictures;
+    let references: Vec<String> = chosen
+        .iter()
+        .map(|p| pictures::key(tenant, p.id).to_string())
+        .collect();
+    let content = if references.is_empty() {
+        json!(platform::ai::user_content(&task, &data))
+    } else {
+        task.push_str(REFERENCES);
+        data["pictures"] = chosen.iter().map(|p| p.name.as_str()).collect();
+        let text = platform::ai::user_content(&task, &data);
+        std::iter::once(json!({ "type": "text", "text": text }))
+            .chain(references.iter().map(|key| platform::ai::picture_ref(key)))
+            .collect()
+    };
+    let first = json!({ "role": "user", "content": content });
     let mut agent = Agent {
         db,
         storage,
         ai,
+        builder,
         tenant,
         id,
         actor: r.summary.created_by,
@@ -634,9 +784,13 @@ pub async fn run(
         base_revision: r.summary.base_revision_id,
         limits,
         started: Instant::now(),
-        base: source.files.clone(),
+        base: base.files,
+        started_from: source.files.clone(),
         files: source.files,
         messages: vec![first],
+        shown: references.into_iter().collect(),
+        told: BTreeMap::new(),
+        pictures: Pictures::new(),
         steps: Vec::new(),
         turns: 0,
         checks_run: 0,
@@ -644,6 +798,7 @@ pub async fn run(
         cost: 0,
         model: None,
         last_check: None,
+        passed: None,
     };
     let end = match ai.client.clone() {
         Some(client) => agent.run_loop(&client).await?,
@@ -661,7 +816,56 @@ async fn finish_failed(tx: &mut TenantTx, id: Uuid, error: &str) -> Result<(), E
     )
     .execute(&mut **tx)
     .await?;
-    Ok(())
+    fail_unfinished(tx, id).await
+}
+
+fn failures(report: &Value) -> Vec<String> {
+    report["failures"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+        .take(MAX_FAILURES)
+        .map(|f| cap(f, MAX_FAILURE_CHARS))
+        .collect()
+}
+
+fn check_outcome(passed: bool, revision: i32, report: &Value) -> tools::Outcome {
+    let content = json!({
+        "status": if passed { "passed" } else { "failed" },
+        "revision": revision,
+        "failures": failures(report),
+        "notes": speed_notes(report),
+    })
+    .to_string();
+    if passed {
+        tools::Outcome::ok(content)
+    } else {
+        tools::Outcome::err(content)
+    }
+}
+
+fn only_pages(mut out: tools::Outcome, pages: &[String]) -> tools::Outcome {
+    out.picture_keys.retain(|key| {
+        let name = key.rsplit('/').next().unwrap_or_default();
+        pages.iter().any(|page| name.starts_with(page.as_str()))
+    });
+    out
+}
+
+async fn read_picture(storage: &Storage, key: &str) -> Result<Picture, String> {
+    let stored = storage.private.get(&Path::from(key)).await;
+    let data = match stored {
+        Ok(found) => found.bytes().await.map_err(|e| e.to_string())?,
+        Err(e) => return Err(e.to_string()),
+    };
+    let image = encode::verify(&data).map_err(|e| e.detail())?;
+    Ok(Picture {
+        media_type: image.mime,
+        width: image.width,
+        height: image.height,
+        data: data.to_vec(),
+    })
 }
 
 fn failure_code(e: &AiError) -> &'static str {
@@ -673,7 +877,25 @@ fn failure_code(e: &AiError) -> &'static str {
     }
 }
 
-fn cap(s: &str, chars: usize) -> String {
+fn speed_notes(checks: &Value) -> Vec<String> {
+    checks["steps"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|step| step["pages"].as_array())
+        .flatten()
+        .filter_map(|page| {
+            Some(format!(
+                "{}: LCP {} ms is over the target of {} ms, within the LCP limit",
+                page["path"].as_str()?,
+                page["lcp_ms"].as_i64()?,
+                page["missed_lcp_target_ms"].as_i64()?
+            ))
+        })
+        .collect()
+}
+
+pub(crate) fn cap(s: &str, chars: usize) -> String {
     if s.chars().count() <= chars {
         s.to_owned()
     } else {
@@ -716,6 +938,7 @@ impl Agent<'_> {
                     ));
                 }
             }
+            self.read_pictures().await;
             // Reserve the worst case of this call (estimated input + the output allowance) within
             // the remaining token and cost budget; shrink the allowance to fit.
             let Some(max_tokens) = self.output_allowance(&tool_defs) else {
@@ -730,6 +953,7 @@ impl Agent<'_> {
                 system: SYSTEM,
                 tools: &tool_defs,
                 messages: &self.messages,
+                pictures: &self.pictures,
                 max_tokens,
                 effort: "high",
             };
@@ -783,47 +1007,39 @@ impl Agent<'_> {
             }
             let calls: Vec<Value> = turn.tool_uses().cloned().collect();
             if turn.stop_reason != "tool_use" || calls.is_empty() {
-                return Ok(End::Stopped(turn.text()));
+                match self.stopped(turn.text()).await? {
+                    ControlFlow::Break(end) => return Ok(end),
+                    ControlFlow::Continue(message) => {
+                        self.messages
+                            .push(json!({ "role": "user", "content": message }));
+                        self.save().await?;
+                        continue;
+                    }
+                }
             }
             // Every tool_use gets its result, all in one user message.
             let mut results = Vec::with_capacity(calls.len());
             let mut ended = None;
+            let mut edit_failed = false;
             for call in &calls {
                 let name = call["name"].as_str().unwrap_or_default();
                 let input = &call["input"];
                 let out = if ended.is_some() {
                     tools::Outcome::err("not run: the run is stopping")
-                } else if name == "run_checks" {
-                    match self.run_checks().await? {
+                } else if edit_failed && ["run_checks", "quick_check"].contains(&name) {
+                    tools::Outcome::err("not run: an edit before it in this turn failed")
+                } else {
+                    match self.use_tool(name, input).await? {
                         Ok(out) => out,
                         Err(end) => {
                             ended = Some(end);
                             tools::Outcome::err("not run: the run is stopping")
                         }
                     }
-                } else {
-                    tools::run(&mut self.files, name, input)
                 };
-                self.steps.push(Step {
-                    at: Utc::now(),
-                    tool: cap(name, 40),
-                    path: input["path"].as_str().map(|p| cap(p, 240)),
-                    ok: !out.is_error,
-                    detail: cap(
-                        if name == "read_file" && !out.is_error {
-                            "read"
-                        } else {
-                            &out.content
-                        },
-                        300,
-                    ),
-                });
-                results.push(json!({
-                    "type": "tool_result",
-                    "tool_use_id": call["id"],
-                    "content": out.content,
-                    "is_error": out.is_error,
-                }));
+                edit_failed |= out.is_error && EDITS.contains(&name);
+                self.step(name, input["path"].as_str(), &out);
+                results.push(self.tool_result(&call["id"], out));
             }
             self.messages
                 .push(json!({ "role": "user", "content": results }));
@@ -832,17 +1048,208 @@ impl Agent<'_> {
                 return Ok(end);
             }
             if self.checks_run >= self.limits.max_checks
-                && self.last_check.as_ref().is_some_and(|c| !c.ready)
+                && self
+                    .last_check
+                    .as_ref()
+                    .is_some_and(|c| c.verdict == Verdict::Failed)
             {
-                return Ok(End::Failed(
-                    "repair_limit",
-                    format!(
-                        "the checks still failed after {} runs",
-                        self.limits.max_checks
-                    ),
-                ));
+                return Ok(self.repair_limit());
             }
         }
+    }
+
+    async fn use_tool(
+        &mut self,
+        name: &str,
+        input: &Value,
+    ) -> Result<Result<tools::Outcome, End>, Error> {
+        let answered = match name {
+            "run_checks" => match tools::page_to_check(input) {
+                Ok(page) => {
+                    let checked = self.check_changes().await?;
+                    return Ok(checked.map(|out| only_pages(out, &page)));
+                }
+                Err(refused) => Err(refused),
+            },
+            "quick_check" => return self.quick_check().await,
+            "see_pages" => tools::pages_to_see(input).and_then(|pages| self.see_pages(&pages)),
+            "page_data" => tools::page_data(input),
+            "read_file" | "write_file" => Ok(self.read_or_write(name, input)),
+            _ => Ok(tools::run(&mut self.files, name, input)),
+        };
+        Ok(Ok(answered.unwrap_or_else(|refused| refused)))
+    }
+
+    fn read_or_write(&mut self, name: &str, input: &Value) -> tools::Outcome {
+        let path = input["path"].as_str().unwrap_or_default();
+        let now = self.files.get(path);
+        if name == "read_file" && now.is_some() && self.told.get(path) == now {
+            return tools::Outcome::ok(format!(
+                "You have this file already: {path} is as you read or wrote it last."
+            ));
+        }
+        let out = tools::run(&mut self.files, name, input);
+        if let Some(text) = self.files.get(path).filter(|_| !out.is_error) {
+            self.told.insert(path.to_owned(), text.clone());
+        }
+        out
+    }
+
+    fn see_pages(&self, pages: &[String]) -> Result<tools::Outcome, tools::Outcome> {
+        let no_pictures = || tools::Outcome::err("no checked version has pictures of these pages");
+        let last = self.last_check.as_ref().ok_or_else(no_pictures)?;
+        let seen = tools::Outcome {
+            picture_keys: last.outcome.picture_keys.clone(),
+            ..tools::Outcome::ok(format!("Version {}", last.number))
+        };
+        let seen = only_pages(seen, pages);
+        if seen.picture_keys.is_empty() {
+            return Err(no_pictures());
+        }
+        Ok(seen)
+    }
+
+    fn tool_result(&mut self, id: &Value, out: tools::Outcome) -> Value {
+        let (new, known): (Vec<&String>, Vec<&String>) = out
+            .picture_keys
+            .iter()
+            .partition(|key| self.shown.insert((*key).clone()));
+        let is_error = out.is_error && new.is_empty();
+        let content = if out.picture_keys.is_empty() {
+            json!(out.content)
+        } else {
+            let names = |keys: &[&String]| {
+                let names = keys
+                    .iter()
+                    .filter_map(|key| key.rsplit('/').next()?.strip_suffix(".png"));
+                names.collect::<Vec<_>>().join(", ")
+            };
+            let mut told = Vec::new();
+            if !known.is_empty() {
+                told.push(format!("You already have {}.", names(&known)));
+            }
+            if !new.is_empty() {
+                told.push(format!(
+                    "Pictures of this version, in this order: {}.",
+                    names(&new)
+                ));
+            }
+            let result = if out.is_error {
+                format!("{CHECK_FAILED}\n{}", out.content)
+            } else {
+                out.content
+            };
+            let mut blocks = vec![
+                json!({ "type": "text", "text": result }),
+                json!({ "type": "text", "text": told.join(" ") }),
+            ];
+            blocks.extend(new.into_iter().map(|key| platform::ai::picture_ref(key)));
+            json!(blocks)
+        };
+        json!({
+            "type": "tool_result",
+            "tool_use_id": id,
+            "content": content,
+            "is_error": is_error,
+        })
+    }
+
+    async fn read_pictures(&mut self) {
+        for key in &self.shown {
+            if self.pictures.contains_key(key) {
+                continue;
+            }
+            let picture = match read_picture(self.storage, key).await {
+                Ok(picture) => Some(picture),
+                Err(error) => {
+                    tracing::warn!(run = %self.id, key, error, "theme picture not available");
+                    None
+                }
+            };
+            self.pictures.insert(key.clone(), picture);
+        }
+    }
+
+    fn repair_limit(&self) -> End {
+        End::Failed(
+            "repair_limit",
+            format!(
+                "the checks still failed after {} runs",
+                self.limits.max_checks
+            ),
+        )
+    }
+
+    fn step(&mut self, tool: &str, path: Option<&str>, out: &tools::Outcome) {
+        let detail = if ["read_file", "page_data"].contains(&tool) && !out.is_error {
+            "read"
+        } else {
+            &out.content
+        };
+        self.steps.push(Step {
+            at: Utc::now(),
+            tool: cap(tool, 40),
+            path: path.map(|p| cap(p, 240)),
+            ok: !out.is_error,
+            detail: cap(detail, 300),
+        });
+    }
+
+    async fn stopped(&mut self, text: String) -> Result<ControlFlow<End, String>, Error> {
+        use ControlFlow::{Break, Continue};
+        if self.files == self.started_from {
+            return Ok(Break(End::Stopped(text)));
+        }
+        if !self.checked() {
+            match self.run_checks().await? {
+                Ok(out) if !self.checked() => {
+                    return Ok(Break(End::Failed("unverified", out.content)));
+                }
+                Ok(_) => {}
+                Err(end) => return Ok(Break(end)),
+            }
+        }
+        let Some(fast) = self
+            .last_check
+            .clone()
+            .filter(|c| c.verdict == Verdict::Fast)
+        else {
+            return Ok(Break(End::Stopped(text)));
+        };
+        let full = match self.full_check(fast).await? {
+            Ok(full) => full,
+            Err(end) => return Ok(Break(end)),
+        };
+        self.step("full_check", None, &full.outcome);
+        self.last_check = Some(full.clone());
+        let runs_left = self.checks_run < self.limits.max_checks;
+        let first = self.passed.is_none();
+        if full.verdict == Verdict::Full {
+            let notes = speed_notes(&full.report);
+            self.passed = Some(Passed {
+                checked: full,
+                summary: text.clone(),
+            });
+            if first && !notes.is_empty() {
+                let told = if runs_left {
+                    SPEED_NOTE
+                } else {
+                    LAST_SPEED_NOTE
+                };
+                let data = json!({ "notes": notes });
+                return Ok(Continue(platform::ai::user_content(told, &data)));
+            }
+        } else if first {
+            if !runs_left {
+                return Ok(Break(self.repair_limit()));
+            }
+            let data = serde_json::from_str(&full.outcome.content).unwrap_or_default();
+            return Ok(Continue(platform::ai::user_content(
+                FULL_CHECK_FAILED,
+                &data,
+            )));
+        }
+        Ok(Break(End::Stopped(text)))
     }
 
     /// Resolves once the run is cancelled or out of time (polled every `limits.poll`).
@@ -867,7 +1274,8 @@ impl Agent<'_> {
                 .iter()
                 .map(|m| m.to_string().len())
                 .sum::<usize>();
-        let input = i64::try_from(chars / 3).unwrap_or(i64::MAX);
+        let pictures = platform::ai::picture_tokens(&self.pictures);
+        let input = i64::try_from(chars as u64 / 3 + pictures).unwrap_or(i64::MAX);
         let mut allowance = i64::from(self.limits.max_output_tokens)
             .min(self.limits.max_tokens - self.tokens - input);
         if let Some(price) = self.ai.price(&self.ai.theme_model) {
@@ -905,29 +1313,84 @@ impl Agent<'_> {
         Ok(cancel.then_some(End::Cancelled))
     }
 
-    /// `run_checks`: the workspace becomes an AI revision, built and gated by the WP23 builder.
-    /// `Err(end)`: the run was cancelled or timed out while waiting.
-    async fn run_checks(&mut self) -> Result<Result<tools::Outcome, End>, Error> {
-        if self.files == self.base {
-            return Ok(Ok(tools::Outcome::err(
+    async fn quick_problems(&self) -> Result<Result<Option<Vec<String>>, End>, Error> {
+        let Some(builder) = self.builder else {
+            return Ok(Ok(None));
+        };
+        let source = archive::write(&Source {
+            files: self.files.clone(),
+        });
+        let answer = tokio::select! {
+            r = builder.quick_check(source) => r,
+            end = self.watch() => return Ok(Err(end?)),
+        };
+        Ok(Ok(match answer {
+            Ok(failures) => Some(
+                failures
+                    .iter()
+                    .take(MAX_FAILURES)
+                    .map(|f| cap(f, MAX_FAILURE_CHARS))
+                    .collect(),
+            ),
+            Err(e) => {
+                tracing::warn!(run = %self.id, error = %e, "quick theme check did not run");
+                None
+            }
+        }))
+    }
+
+    async fn quick_check(&self) -> Result<Result<tools::Outcome, End>, Error> {
+        Ok(self.quick_problems().await?.map(|found| match found {
+            None => tools::Outcome::err("the quick check did not run; go on with run_checks"),
+            Some(problems) if problems.is_empty() => tools::Outcome::ok("passed"),
+            Some(problems) => tools::Outcome::err(problems.join("\n")),
+        }))
+    }
+
+    async fn check_changes(&mut self) -> Result<Result<tools::Outcome, End>, Error> {
+        if let Some(answer) = self.answer_without_a_build() {
+            return Ok(Ok(answer));
+        }
+        match self.quick_problems().await? {
+            Err(end) => Ok(Err(end)),
+            Ok(Some(problems)) if !problems.is_empty() => Ok(Ok(tools::Outcome::err(format!(
+                "No check run was used, the quick check found problems:\n{}",
+                problems.join("\n")
+            )))),
+            Ok(_) => self.run_checks().await,
+        }
+    }
+
+    fn answer_without_a_build(&self) -> Option<tools::Outcome> {
+        if self.files == self.started_from {
+            return Some(tools::Outcome::err(
                 "nothing changed yet: edit the theme before running the checks",
-            )));
+            ));
         }
         let has_check = self.files.iter().any(|(p, b)| {
-            p.starts_with("checks/") && p.ends_with(".spec.ts") && self.base.get(p) != Some(b)
+            p.starts_with("checks/")
+                && p.ends_with(".spec.ts")
+                && self.started_from.get(p) != Some(b)
         });
         if !has_check {
-            return Ok(Ok(tools::Outcome::err(
+            return Some(tools::Outcome::err(
                 "write a functional check for this change at checks/<name>.spec.ts first",
-            )));
+            ));
         }
         if let Some(c) = &self.last_check
             && c.files == self.files
         {
-            return Ok(Ok(c.outcome.clone()));
+            return Some(c.outcome.clone());
         }
-        if self.checks_run >= self.limits.max_checks {
-            return Ok(Ok(tools::Outcome::err("no check runs left")));
+        (self.checks_run >= self.limits.max_checks)
+            .then(|| tools::Outcome::err("no check runs left"))
+    }
+
+    /// `run_checks`: the workspace becomes an AI revision, built and gated by the WP23 builder.
+    /// `Err(end)`: the run was cancelled or timed out while waiting.
+    async fn run_checks(&mut self) -> Result<Result<tools::Outcome, End>, Error> {
+        if let Some(answer) = self.answer_without_a_build() {
+            return Ok(Ok(answer));
         }
         let source = Source {
             files: self.files.clone(),
@@ -972,6 +1435,47 @@ impl Agent<'_> {
             }
         };
         self.checks_run += 1;
+        let (verdict, report) = match self.record_verdict(revision.id).await? {
+            Ok(v) => v,
+            Err(end) => return Ok(Err(end)),
+        };
+        let outcome = tools::Outcome {
+            picture_keys: screenshot_names(&report)
+                .map(|name| shot_key(self.tenant, revision.id, name).to_string())
+                .collect(),
+            ..check_outcome(verdict != Verdict::Failed, revision.number, &report)
+        };
+        self.last_check = Some(Checked {
+            files: self.files.clone(),
+            revision: revision.id,
+            number: revision.number,
+            verdict,
+            report,
+            outcome: outcome.clone(),
+        });
+        Ok(Ok(outcome))
+    }
+
+    async fn full_check(&self, fast: Checked) -> Result<Result<Checked, End>, Error> {
+        let mut tx = tenant_tx(self.db, self.tenant).await?;
+        start_full_check(&mut tx, fast.revision).await?;
+        tx.commit().await?;
+        let (verdict, report) = match self.record_verdict(fast.revision).await? {
+            Ok(v) => v,
+            Err(end) => return Ok(Err(end)),
+        };
+        Ok(Ok(Checked {
+            verdict,
+            outcome: tools::Outcome {
+                picture_keys: fast.outcome.picture_keys,
+                ..check_outcome(verdict == Verdict::Full, fast.number, &report)
+            },
+            report,
+            ..fast
+        }))
+    }
+
+    async fn record_verdict(&self, revision: Uuid) -> Result<Result<(Verdict, Value), End>, Error> {
         loop {
             tokio::time::sleep(self.limits.poll).await;
             if let Some(end) = self.interrupted().await? {
@@ -979,54 +1483,30 @@ impl Agent<'_> {
             }
             let mut tx = tenant_tx(self.db, self.tenant).await?;
             let r = sqlx::query!(
-                "SELECT status, checks FROM theme_revisions WHERE id = $1",
-                revision.id
+                "SELECT status, check_stage, checks FROM theme_revisions WHERE id = $1",
+                revision
             )
             .fetch_one(&mut *tx)
             .await?;
-            tx.commit().await?;
-            if !matches!(r.status.as_str(), "ready" | "failed") {
-                continue;
-            }
-            let ready = r.status == "ready";
-            let failures: Vec<String> = r.checks["failures"]
-                .as_array()
-                .into_iter()
-                .flatten()
-                .filter_map(Value::as_str)
-                .take(MAX_FAILURES)
-                .map(|f| cap(f, MAX_FAILURE_CHARS))
-                .collect();
-            let content = json!({
-                "status": r.status,
-                "revision": revision.number,
-                "failures": failures,
-            })
-            .to_string();
-            let outcome = if ready {
-                tools::Outcome::ok(content)
-            } else {
-                tools::Outcome::err(content)
+            let verdict = match (r.status.as_str(), r.check_stage.as_deref()) {
+                ("failed", _) => Verdict::Failed,
+                ("ready", _) => Verdict::Full,
+                ("checking", Some("fast_passed")) => Verdict::Fast,
+                _ => {
+                    tx.commit().await?;
+                    continue;
+                }
             };
-            // The evidence of this check is stored at once (a crash later keeps it).
-            let snapshot = diff(&self.base, &self.files);
-            let mut tx = tenant_tx(self.db, self.tenant).await?;
             sqlx::query!(
                 "UPDATE ai_theme_runs SET report = $2, diff = $3, updated_at = now() WHERE id = $1",
                 self.id,
                 r.checks,
-                snapshot
+                diff(&self.base, &self.files)
             )
             .execute(&mut *tx)
             .await?;
             tx.commit().await?;
-            self.last_check = Some(Checked {
-                files: self.files.clone(),
-                ready,
-                report: r.checks,
-                outcome: outcome.clone(),
-            });
-            return Ok(Ok(outcome));
+            return Ok(Ok((verdict, r.checks)));
         }
     }
 
@@ -1049,31 +1529,60 @@ impl Agent<'_> {
         Ok(())
     }
 
+    fn failed_to_change(&self) -> bool {
+        self.checks_run > 0
+            || self
+                .steps
+                .iter()
+                .any(|s| !s.ok && EDITS.contains(&s.tool.as_str()))
+    }
+
     fn checked(&self) -> bool {
         self.last_check
             .as_ref()
             .is_some_and(|c| c.files == self.files)
     }
 
-    /// Final status, diff, report and summary. Changes the model left unchecked get one last
-    /// check if a check run is left.
+    fn go_back_to(&mut self, passed: Passed) -> End {
+        self.files = passed.checked.files.clone();
+        self.last_check = Some(passed.checked);
+        End::Stopped(passed.summary)
+    }
+
+    fn ready(&self) -> bool {
+        self.checked()
+            && self
+                .last_check
+                .as_ref()
+                .is_some_and(|c| c.verdict == Verdict::Full)
+    }
+
+    /// Final status, diff, report and summary.
     async fn finish(mut self, mut end: End) -> Result<(), Error> {
+        let stands = match &end {
+            End::Cancelled => false,
+            End::Failed(..) => true,
+            End::Stopped(text) => !self.ready() || text.trim().is_empty(),
+        };
+        if stands && let Some(passed) = self.passed.take() {
+            end = self.go_back_to(passed);
+        }
         let summary = match &end {
             End::Stopped(text) => Some(text.clone()),
             _ => None,
         };
-        if matches!(end, End::Stopped(_)) && self.files != self.base && !self.checked() {
-            match self.run_checks().await? {
-                Ok(out) if !self.checked() => end = End::Failed("unverified", out.content),
-                Ok(_) => {}
-                Err(stopped) => end = stopped,
-            }
-        }
-        let ready = self.checked() && self.last_check.as_ref().is_some_and(|c| c.ready);
+        let ready = self.ready();
         let (status, error) = match end {
             End::Cancelled => ("cancelled", None),
             End::Failed(code, detail) => ("failed", Some(format!("{code}: {detail}"))),
-            End::Stopped(_) if self.files == self.base => (
+            End::Stopped(reason)
+                if self.files == self.started_from
+                    && !reason.trim().is_empty()
+                    && !self.failed_to_change() =>
+            {
+                ("unchanged", None)
+            }
+            End::Stopped(_) if self.files == self.started_from => (
                 "failed",
                 Some("no_changes: the agent changed nothing".to_owned()),
             ),
@@ -1083,25 +1592,29 @@ impl Agent<'_> {
                 Some("checks_failed: the last check did not pass".to_owned()),
             ),
         };
-        let diff = diff(&self.base, &self.files);
+        let diff = (self.files != self.started_from).then(|| diff(&self.base, &self.files));
         let report = self.last_check.as_ref().map(|c| c.report.clone());
+        let revision = self.last_check.as_ref().map(|c| c.revision);
         self.save().await?;
         let mut tx = tenant_tx(self.db, self.tenant).await?;
         sqlx::query!(
             "UPDATE ai_theme_runs
-             SET status = CASE WHEN cancel_requested AND $2 = 'succeeded' THEN 'cancelled' ELSE $2 END,
+             SET status = CASE WHEN cancel_requested AND $2 IN ('succeeded', 'unchanged') THEN 'cancelled' ELSE $2 END,
                  summary = $3, error = $4, diff = $5, report = $6,
+                 revision_id = CASE WHEN $2 = 'succeeded' THEN $7 ELSE revision_id END,
                  finished_at = now(), updated_at = now()
              WHERE id = $1",
             self.id,
             status,
             summary.map(|s| cap(&s, 4_000)),
             error.map(|e| cap(&e, 1_000)),
-            (!diff.is_empty()).then_some(diff),
-            report
+            diff.filter(|d| !d.is_empty()),
+            report,
+            revision
         )
         .execute(&mut *tx)
         .await?;
+        fail_unfinished(&mut tx, self.id).await?;
         tx.commit().await?;
         tracing::info!(
             tenant = %self.tenant, run = %self.id, status, turns = self.turns,

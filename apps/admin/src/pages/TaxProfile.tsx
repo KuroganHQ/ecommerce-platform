@@ -1,6 +1,7 @@
 import {
   Alert,
   Button,
+  Card,
   Checkbox,
   labelClass,
   Radio,
@@ -11,6 +12,7 @@ import {
 import { createMutation, createQuery, useQueryClient } from "@tanstack/solid-query";
 import { createEffect, createSignal, For, Show } from "solid-js";
 import { PageHeader, QueryState } from "../components/Page.tsx";
+import { SaveBar } from "../components/SaveBar.tsx";
 import { errorMessage, formatDateTime, locale, t } from "../i18n/index.ts";
 import { ApiError, api, type Schemas, tenantHeader, unwrap } from "../lib/api.ts";
 import { tenantKey, useMembership } from "../lib/me.ts";
@@ -120,6 +122,7 @@ export default function TaxProfile() {
     // stored under another shop or account.
     mutationFn: async () => {
       const key = tenantKey("tax-profile");
+      const shipping = tenantKey("shipping-methods");
       const f = form();
       const profile = await unwrap(
         api.PUT("/admin/v1/tax-profile", {
@@ -134,10 +137,11 @@ export default function TaxProfile() {
           },
         }),
       );
-      return { profile, key };
+      return { profile, key, shipping };
     },
-    onSuccess: ({ profile: p, key }) => {
+    onSuccess: ({ profile: p, key, shipping }) => {
       qc.setQueryData(key, p);
+      void qc.invalidateQueries({ queryKey: shipping });
       if (JSON.stringify(key) !== JSON.stringify(tenantKey("tax-profile"))) return;
       setError(undefined);
       showToast({ title: t("common.saved"), closeLabel: t("common.close") });
@@ -149,7 +153,7 @@ export default function TaxProfile() {
 
   return (
     <>
-      <PageHeader title={t("taxProfile.title")} description={t("taxProfile.lead")} />
+      <PageHeader title={t("nav.taxProfile")} description={t("taxProfile.lead")} />
       <QueryState query={profile}>
         {(p) => (
           <form
@@ -160,89 +164,102 @@ export default function TaxProfile() {
             }}
           >
             <Show when={p === null}>
-              <Alert tone="warning">{t("taxProfile.notSet")}</Alert>
+              <Alert tone="turn">{t("taxProfile.notSet")}</Alert>
             </Show>
             <Show when={readOnly()}>
               <Alert tone="info">{t("taxProfile.adminOnly")}</Alert>
             </Show>
-            <fieldset disabled={readOnly() || save.isPending} class="flex flex-col gap-5">
-              <Checkbox
-                label={t("taxProfile.vatPayer")}
-                checked={form().vat_payer}
-                disabled={readOnly()}
-                onChange={(vat_payer) => set({ vat_payer })}
-              />
-              <SelectField
-                label={t("taxProfile.establishment")}
-                value={form().establishment_country}
-                options={EU_COUNTRIES.map((c) => ({ value: c, label: `${countryName(c)} (${c})` }))}
-                onChange={(establishment_country) => set({ establishment_country })}
-                disabled={readOnly()}
-              />
-              <div class="grid gap-5 sm:grid-cols-2">
-                <TextField
-                  label={t("taxProfile.vatId")}
-                  value={form().vat_id ?? ""}
-                  onChange={(vat_id) => set({ vat_id })}
-                  inputClass="figures"
-                  maxLength={20}
+            <Card aria-label={t("nav.taxProfile")}>
+              <fieldset disabled={readOnly() || save.isPending} class="flex flex-col gap-5">
+                <Checkbox
+                  label={t("taxProfile.vatPayer")}
+                  checked={form().vat_payer}
+                  disabled={readOnly()}
+                  onChange={(vat_payer) => set({ vat_payer })}
+                />
+                <SelectField
+                  label={t("taxProfile.establishment")}
+                  value={form().establishment_country}
+                  options={EU_COUNTRIES.map((c) => ({
+                    value: c,
+                    label: `${countryName(c)} (${c})`,
+                  }))}
+                  onChange={(establishment_country) => set({ establishment_country })}
                   disabled={readOnly()}
                 />
-                <Show when={form().establishment_country === "SK"}>
+                <div class="grid gap-5 sm:grid-cols-2">
                   <TextField
-                    label={t("taxProfile.skIcDph")}
-                    value={form().sk_ic_dph ?? ""}
-                    onChange={(sk_ic_dph) => set({ sk_ic_dph })}
+                    label={t("taxProfile.vatId")}
+                    value={form().vat_id ?? ""}
+                    onChange={(vat_id) => set({ vat_id })}
                     inputClass="figures"
                     maxLength={20}
                     disabled={readOnly()}
                   />
-                </Show>
-              </div>
-              {/* Two exclusive options: Pajamas radio group, not a select. */}
-              <fieldset class="flex flex-col gap-2">
-                <legend class={`${labelClass} mb-2`}>{t("taxProfile.distanceMode")}</legend>
-                <For each={DISTANCE_MODES}>
-                  {(mode) => (
-                    <Radio
-                      name="distance_sales_mode"
-                      value={mode}
-                      label={t(
-                        mode === "destination" ? "taxProfile.destination" : "taxProfile.origin",
-                      )}
-                      checked={form().distance_sales_mode === mode}
+                  <Show when={form().establishment_country === "SK"}>
+                    <TextField
+                      label={t("taxProfile.skIcDph")}
+                      value={form().sk_ic_dph ?? ""}
+                      onChange={(sk_ic_dph) => set({ sk_ic_dph })}
+                      inputClass="figures"
+                      maxLength={20}
                       disabled={readOnly()}
-                      onChange={() => set({ distance_sales_mode: mode })}
                     />
-                  )}
-                </For>
-              </fieldset>
-              <Show when={form().distance_sales_mode === "origin_threshold"}>
+                  </Show>
+                </div>
+                {/* Two exclusive options: radios, not a select. */}
+                <fieldset class="flex flex-col gap-2">
+                  <legend class={`${labelClass} mb-2`}>{t("taxProfile.distanceMode")}</legend>
+                  <For each={DISTANCE_MODES}>
+                    {(mode) => (
+                      <Radio
+                        name="distance_sales_mode"
+                        value={mode}
+                        label={t(
+                          mode === "destination" ? "taxProfile.destination" : "taxProfile.origin",
+                        )}
+                        description={
+                          [
+                            form().vat_payer && t(`taxProfile.example_${mode}`),
+                            mode === "origin_threshold" && t("taxProfile.originHint"),
+                          ]
+                            .filter(Boolean)
+                            .join(" ") || undefined
+                        }
+                        checked={form().distance_sales_mode === mode}
+                        disabled={readOnly()}
+                        onChange={() => set({ distance_sales_mode: mode })}
+                      />
+                    )}
+                  </For>
+                </fieldset>
+                <Show when={form().distance_sales_mode === "origin_threshold"}>
+                  <Checkbox
+                    label={t("taxProfile.confirmOrigin")}
+                    description={
+                      p?.origin_threshold_confirmed_at
+                        ? t("taxProfile.confirmedAt", {
+                            at: formatDateTime(p.origin_threshold_confirmed_at),
+                          })
+                        : undefined
+                    }
+                    checked={form().confirm_origin_threshold ?? false}
+                    disabled={readOnly()}
+                    onChange={(confirm_origin_threshold) => set({ confirm_origin_threshold })}
+                  />
+                </Show>
                 <Checkbox
-                  label={t("taxProfile.confirmOrigin")}
-                  description={
-                    p?.origin_threshold_confirmed_at
-                      ? t("taxProfile.confirmedAt", {
-                          at: formatDateTime(p.origin_threshold_confirmed_at),
-                        })
-                      : undefined
-                  }
-                  checked={form().confirm_origin_threshold ?? false}
+                  label={t("taxProfile.cashRounding")}
+                  checked={form().cash_rounding_in_vat_base ?? false}
                   disabled={readOnly()}
-                  onChange={(confirm_origin_threshold) => set({ confirm_origin_threshold })}
+                  onChange={(cash_rounding_in_vat_base) => set({ cash_rounding_in_vat_base })}
                 />
-              </Show>
-              <Checkbox
-                label={t("taxProfile.cashRounding")}
-                checked={form().cash_rounding_in_vat_base ?? false}
-                disabled={readOnly()}
-                onChange={(cash_rounding_in_vat_base) => set({ cash_rounding_in_vat_base })}
-              />
-            </fieldset>
+              </fieldset>
+            </Card>
             <Show when={error()}>
               <Alert tone="error">{error()}</Alert>
             </Show>
-            <div class="border-t border-border pt-5">
+            <SaveBar>
               <Button
                 type="submit"
                 variant="confirm"
@@ -251,7 +268,7 @@ export default function TaxProfile() {
               >
                 {t("common.save")}
               </Button>
-            </div>
+            </SaveBar>
           </form>
         )}
       </QueryState>

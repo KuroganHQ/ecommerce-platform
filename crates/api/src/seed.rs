@@ -27,7 +27,7 @@ use commerce::payments::{MethodKind, PaymentMethodInput};
 use commerce::pricing::{self, NewPriceList, PriceChangeReason, PriceItem, PriceUpsert};
 use commerce::promotions::coupons::{self, CouponInput};
 use commerce::promotions::sales::{self, SaleDiscount, SaleInput, SaleTargets};
-use commerce::shipping::{self, Carrier, ShippingMethodInput, WeightTier};
+use commerce::shipping::{self, Carrier, DeliveryDays, ShippingMethodInput, WeightTier};
 use commerce::storefront::listing::fold;
 use commerce::tax::{self, DistanceSalesMode, TaxProfileInput};
 use commerce::{search, tenancy, themes};
@@ -442,7 +442,7 @@ impl Seeder<'_> {
             }
         };
         tx.commit().await?;
-        if tenancy::domain(self.db, SK_HOST).await.is_err() {
+        if tenancy::resolve_host(self.db, SK_HOST).await?.is_none() {
             tenancy::add_domain(self.db, TENANT, SK_HOST, Some("sk"), true).await?;
         }
         Ok((cz, sk))
@@ -484,7 +484,7 @@ impl Seeder<'_> {
                                 currency: Currency,
                                 market: Uuid|
                -> anyhow::Result<Uuid> {
-            if let Some(l) = lists.iter().find(|l| l.code == code) {
+            if let Some(l) = lists.iter().find(|l| l.market_ids.contains(&market)) {
                 return Ok(l.id);
             }
             Ok(pricing::create_price_list(
@@ -1299,14 +1299,16 @@ impl Seeder<'_> {
         };
         #[rustfmt::skip]
         let methods = [
-            (cz, Carrier::PacketaPickup, names("Zásilkovna – výdejní místo", "Packeta – výdajné miesto", "Packeta pickup point"), 7900, Some(150_000), vec![], 2900, 0),
-            (cz, Carrier::PacketaHome, names("Zásilkovna – na adresu", "Packeta – na adresu", "Packeta home delivery"), 11_900, Some(250_000), vec![], 2900, 1),
-            (cz, Carrier::Ppl, names("PPL – kurýr", "PPL – kuriér", "PPL courier"), 12_900, None, vec![tier(5_000, 12_900), tier(30_000, 18_900)], 3900, 2),
-            (cz, Carrier::PersonalPickup, names("Osobní odběr – Praha", "Osobný odber – Praha", "Personal pickup – Prague"), 0, None, vec![], 0, 3),
-            (sk, Carrier::PacketaPickup, names("Zásilkovna – výdejní místo", "Packeta – výdajné miesto", "Packeta pickup point"), 290, Some(6_000), vec![], 150, 0),
-            (sk, Carrier::PacketaHome, names("Zásilkovna – na adresu", "Packeta – na adresu", "Packeta home delivery"), 490, Some(9_000), vec![], 150, 1),
+            (cz, Carrier::PacketaPickup, names("Zásilkovna – výdejní místo", "Packeta – výdajné miesto", "Packeta pickup point"), 7900, Some(150_000), vec![], 2900, 0, (2, 3)),
+            (cz, Carrier::PacketaHome, names("Zásilkovna – na adresu", "Packeta – na adresu", "Packeta home delivery"), 11_900, Some(250_000), vec![], 2900, 1, (1, 2)),
+            (cz, Carrier::Ppl, names("PPL – kurýr", "PPL – kuriér", "PPL courier"), 12_900, None, vec![tier(5_000, 12_900), tier(30_000, 18_900)], 3900, 2, (1, 2)),
+            (cz, Carrier::PersonalPickup, names("Osobní odběr – Praha", "Osobný odber – Praha", "Personal pickup – Prague"), 0, None, vec![], 0, 3, (1, 1)),
+            (sk, Carrier::PacketaPickup, names("Zásilkovna – výdejní místo", "Packeta – výdajné miesto", "Packeta pickup point"), 290, Some(6_000), vec![], 150, 0, (2, 4)),
+            (sk, Carrier::PacketaHome, names("Zásilkovna – na adresu", "Packeta – na adresu", "Packeta home delivery"), 490, Some(9_000), vec![], 150, 1, (2, 3)),
         ];
-        for (market, carrier, name_i18n, price, free, tiers, cod_fee, position) in methods {
+        for (market, carrier, name_i18n, price, free, tiers, cod_fee, position, (from, to)) in
+            methods
+        {
             if shipping::list(&mut tx, Some(market))
                 .await?
                 .iter()
@@ -1329,9 +1331,21 @@ impl Seeder<'_> {
                     cod_fee_minor: cod_fee,
                     active: true,
                     position,
+                    delivery_days: Some(DeliveryDays { from, to }),
+                    counter_recording_confirmed: false,
                 },
             )
             .await?;
+            if let Some(kind) = commerce::carriers::CarrierKind::of(carrier) {
+                sqlx::query!(
+                    "INSERT INTO enabled_carriers (tenant_id, carrier) VALUES ($1, $2)
+                     ON CONFLICT DO NOTHING",
+                    tenant_id,
+                    kind.as_str()
+                )
+                .execute(&mut *tx)
+                .await?;
+            }
         }
         // WP11: a receiving account per market (well-formed demo IBANs, not real accounts).
         for (market, iban, bic) in [
@@ -1348,11 +1362,12 @@ impl Seeder<'_> {
                     None,
                     market,
                     &commerce::payments::bank::BankAccountInput {
-                        iban: iban.into(),
-                        bic: Some(bic.into()),
-                        account_name: "Demo obchod s.r.o.".into(),
+                        iban: Some(iban.into()),
+                        bic: Some(Some(bic.into())),
+                        account_name: Some("Demo obchod s.r.o.".into()),
                         fio_token: None,
                         clear_fio_token: false,
+                        account_id: None,
                     },
                 )
                 .await?;
@@ -1378,10 +1393,9 @@ impl Seeder<'_> {
                         market,
                         kind,
                         &PaymentMethodInput {
-                            enabled: true,
-                            name_i18n: I18n::new(),
-                            timeout_minutes: None,
-                            position,
+                            enabled: Some(true),
+                            position: Some(position),
+                            ..Default::default()
                         },
                     )
                     .await?;
@@ -1395,7 +1409,8 @@ impl Seeder<'_> {
     /// WP12: demo Packeta and PPL accounts (the local mocks accept these credentials). Needs
     /// `SECRETS_KEY`; without it the shop simply has no carrier accounts.
     async fn carrier_accounts(&self, tenant_id: Uuid) -> anyhow::Result<()> {
-        use commerce::carriers::{self, CarrierAccountInput, CarrierKind, Carriers};
+        use commerce::carriers::{CarrierKind, Carriers};
+        use commerce::modules::accounts;
         let Some(key) = platform::config::OpsConfig::from_env()?.secrets_key else {
             tracing::warn!("SECRETS_KEY not set: the demo shop gets no carrier accounts");
             return Ok(());
@@ -1405,32 +1420,33 @@ impl Seeder<'_> {
             fc.packeta_api_url.to_string(),
             fc.packeta_validate_url.to_string(),
             fc.ppl_api_url.to_string(),
+            fc.gls_api_url.clone(),
+            fc.inpost_api_url.clone(),
+            fc.dpd_cz_api_url.clone(),
             Some(std::sync::Arc::new(platform::crypto::SecretBox::new(&key))),
         )?;
         let mut tx = self.tx(tenant_id).await?;
-        let existing = carriers::accounts(&mut tx).await?;
-        for (kind, input) in [
+        let existing = accounts::states(&mut tx, None).await?;
+        for (kind, account) in [
             (
                 CarrierKind::Packeta,
-                CarrierAccountInput {
-                    api_password: Some("0123456789abcdef0123456789abcdef".into()),
-                    client_id: None,
-                    client_secret: None,
-                    sender_label: "Demo obchod".into(),
-                },
+                vec![("api_password", "0123456789abcdef0123456789abcdef")],
             ),
             (
                 CarrierKind::Ppl,
-                CarrierAccountInput {
-                    api_password: None,
-                    client_id: Some("demo-ppl".into()),
-                    client_secret: Some("demo-ppl-secret".into()),
-                    sender_label: "Demo obchod".into(),
-                },
+                vec![
+                    ("client_id", "demo-ppl"),
+                    ("client_secret", "demo-ppl-secret"),
+                ],
             ),
         ] {
-            if !existing.iter().any(|a| a.carrier == kind && a.configured) {
-                carriers::configure(&mut tx, &c, ACTOR, kind, &input).await?;
+            if !existing.contains_key(&kind.into()) {
+                let values = account
+                    .into_iter()
+                    .chain([("sender_label", "Demo obchod")])
+                    .map(|(key, value)| (key.to_owned(), value.to_owned()))
+                    .collect();
+                accounts::configure(&mut tx, &c, ACTOR, kind, None, values).await?;
             }
         }
         tx.commit().await?;
@@ -1698,11 +1714,15 @@ mod tests {
         .execute(&mut *tx)
         .await
         .unwrap();
-        sqlx::query("UPDATE orders SET email = 'zakaznik1@history.example.com' WHERE id = $1")
-            .bind(order)
-            .execute(&mut *tx)
-            .await
-            .unwrap();
+        sqlx::query(
+            "UPDATE orders SET email = 'zakaznik1@history.example.com',
+                 shipping_method_snapshot = '{}'
+             WHERE id = $1",
+        )
+        .bind(order)
+        .execute(&mut *tx)
+        .await
+        .unwrap();
         assert!(
             commerce::orders::admin_detail(&mut tx, order)
                 .await

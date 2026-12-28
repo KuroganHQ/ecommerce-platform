@@ -1,0 +1,25 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT count(*) AS \"n!\" FROM coupons\n             WHERE ($1::text IS NULL OR lower(code) LIKE $1)\n               AND (cardinality($2::text[]) = 0 OR kind = ANY($2))\n               AND (cardinality($3::text[]) = 0 OR CASE\n                        WHEN starts_at > now() THEN 'scheduled'\n                        WHEN ends_at <= now() THEN 'ended'\n                        WHEN used_count >= usage_limit THEN 'used_up'\n                        ELSE 'running' END = ANY($3)) ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "n!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "TextArray",
+        "TextArray"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "7482fd4fc43043a709029d30b8b85da0dd3295610cf888a69a8f6169891dcb8a"
+}

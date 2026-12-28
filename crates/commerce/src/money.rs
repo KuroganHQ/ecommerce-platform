@@ -68,7 +68,8 @@ impl std::fmt::Display for Currency {
 }
 
 /// Formatting locales supported by the storefront and documents.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, ToSchema)]
+#[serde(rename_all = "lowercase")]
 pub enum Locale {
     Cs,
     Sk,
@@ -84,6 +85,14 @@ impl Locale {
             _ => Self::En,
         }
     }
+
+    pub fn language(self) -> &'static str {
+        match self {
+            Self::Cs => "cs",
+            Self::Sk => "sk",
+            Self::En => "en",
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, ToSchema)]
@@ -94,7 +103,7 @@ pub struct Money {
 }
 
 /// The API shape of an amount (spec §8.1): `{amount_minor, currency, formatted}`.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 pub struct MoneyView {
     pub amount_minor: i64,
     pub currency: Currency,

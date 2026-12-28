@@ -1,0 +1,89 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH RECURSIVE way AS (\n               SELECT id, continues_run_id, 1 AS back FROM ai_theme_runs WHERE id = $1\n               UNION ALL\n               SELECT r.id, r.continues_run_id, way.back + 1\n               FROM ai_theme_runs r JOIN way ON r.id = way.continues_run_id\n               WHERE way.back < $2)\n           SELECT r.prompt, r.pictures, r.status, r.error, r.summary, r.report\n           FROM way JOIN ai_theme_runs r ON r.id = way.id ORDER BY way.back DESC",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "prompt",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "ai_theme_runs",
+            "name": "prompt"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "pictures",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "ai_theme_runs",
+            "name": "pictures"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "status",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "ai_theme_runs",
+            "name": "status"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "error",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "ai_theme_runs",
+            "name": "error"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "summary",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "ai_theme_runs",
+            "name": "summary"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "report",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "ai_theme_runs",
+            "name": "report"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Int4"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      true,
+      true,
+      true
+    ]
+  },
+  "hash": "db21e6b869c760ad0dc470cbd90e7c6d4d4ff08a482a597af99169a7b8c4dad9"
+}

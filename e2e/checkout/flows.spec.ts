@@ -435,6 +435,7 @@ test("abandoned cart respects refused consent and stops on withdrawal, emptying 
   await refused.context().close();
 
   for (const reason of ["withdrawn", "empty", "converted"] as const) {
+    resetClock(tenant);
     const email = `cart-${reason}-${run}@example.test`;
     const consent = await newPage(browser);
     await consentOrder(consent, email, true);

@@ -1,9 +1,9 @@
 import { imageAttrs, type Messages, t } from "@platform/storefront-sdk/format";
 import type { Image } from "@platform/storefront-sdk/types";
 import { createEffect, createSignal, For, on, onMount, Show } from "solid-js";
+import { THUMB_SIZES } from "../lib/gallery";
 import Icon from "../lib/Icon";
 import { chevronLeft, chevronRight } from "../lib/icons";
-import { GALLERY_SIZES, THUMB_SIZES } from "../lib/images";
 import { imageIndex } from "../lib/product-store";
 
 /**
@@ -13,7 +13,7 @@ import { imageIndex } from "../lib/product-store";
  * would compete with it for bandwidth (measured in WP2). Choosing a colour in the buy box
  * scrolls to that variant's photo.
  */
-export default function Gallery(props: { images: Image[]; labels: Messages }) {
+export default function Gallery(props: { images: Image[]; sizes: string; labels: Messages }) {
   const l = (key: string, args?: Record<string, string | number>) => t(props.labels, key, args);
   const [current, setCurrent] = createSignal(0);
   const [hydrated, setHydrated] = createSignal(false);
@@ -70,7 +70,7 @@ export default function Gallery(props: { images: Image[]; labels: Messages }) {
           <For each={shown()}>
             {(img, i) => (
               <img
-                {...imageAttrs(img, { sizes: GALLERY_SIZES, priority: i() === 0, width: 720 })}
+                {...imageAttrs(img, { sizes: props.sizes, priority: i() === 0, width: 720 })}
                 alt={img.alt}
                 class="aspect-[4/5] w-full shrink-0 snap-start object-cover"
               />
@@ -82,7 +82,7 @@ export default function Gallery(props: { images: Image[]; labels: Messages }) {
             type="button"
             onClick={() => go(current() - 1)}
             disabled={current() === 0}
-            class="absolute top-1/2 left-3 hidden size-11 -translate-y-1/2 place-items-center rounded-full bg-card/90 shadow-md hover:bg-card disabled:opacity-0 md:grid"
+            class="focus-on-photo absolute top-1/2 left-3 hidden size-11 -translate-y-1/2 place-items-center rounded-full bg-card/90 shadow-md hover:bg-card disabled:opacity-0 md:grid"
           >
             <Icon d={chevronLeft} />
             <span class="sr-only">{l("product.prev_image")}</span>
@@ -91,7 +91,7 @@ export default function Gallery(props: { images: Image[]; labels: Messages }) {
             type="button"
             onClick={() => go(current() + 1)}
             disabled={current() === total() - 1}
-            class="absolute top-1/2 right-3 hidden size-11 -translate-y-1/2 place-items-center rounded-full bg-card/90 shadow-md hover:bg-card disabled:opacity-0 md:grid"
+            class="focus-on-photo absolute top-1/2 right-3 hidden size-11 -translate-y-1/2 place-items-center rounded-full bg-card/90 shadow-md hover:bg-card disabled:opacity-0 md:grid"
           >
             <Icon d={chevronRight} />
             <span class="sr-only">{l("product.next_image")}</span>
@@ -106,7 +106,7 @@ export default function Gallery(props: { images: Image[]; labels: Messages }) {
       </div>
       <Show when={total() > 1}>
         {/* Phones swipe and read the counter; thumbnails from 48rem. */}
-        <ul class="hidden gap-3 overflow-x-auto p-1 md:flex">
+        <ul class="-m-0.5 hidden gap-3 overflow-x-auto p-1.5 md:flex">
           <For each={props.images}>
             {(img, i) => (
               <li class="shrink-0">
@@ -114,7 +114,7 @@ export default function Gallery(props: { images: Image[]; labels: Messages }) {
                   type="button"
                   onClick={() => go(i())}
                   aria-current={current() === i() ? "true" : undefined}
-                  class="block w-20 overflow-hidden rounded-sm bg-muted ring-offset-2 hover:ring-2 hover:ring-border aria-[current=true]:ring-2 aria-[current=true]:ring-foreground"
+                  class="block w-20 overflow-hidden focus-visible:outline-offset-4 rounded-sm bg-muted ring-offset-2 ring-offset-background hover:ring-2 hover:ring-border aria-[current=true]:ring-2 aria-[current=true]:ring-foreground"
                 >
                   <Show
                     when={hydrated()}

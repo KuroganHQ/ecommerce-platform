@@ -1,0 +1,26 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT a.variants FROM email_settings s\n         JOIN assets a ON a.id = s.logo_asset_id AND a.status = 'ready'\n         WHERE s.logo_in_shop",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "variants",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "assets",
+            "name": "variants"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "7562e7e2b0be92e8645c8c7664bbc7d5c291250e1940483e131e420e1ddf11d7"
+}

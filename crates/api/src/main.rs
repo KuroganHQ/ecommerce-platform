@@ -117,6 +117,26 @@ fn checkout_settings(
         payments: commerce::payments::Payments {
             fake,
             stripe,
+            tatrapay: Some(commerce::payments::tatrapay::TatraPay::new(
+                p.tatrapay_api_url.as_str(),
+                p.tatrapay_return_url.as_ref().map(|url| url.as_str()),
+            )?),
+            gopay: Some(commerce::payments::gopay::GoPay::new(
+                p.gopay_api_url.as_str(),
+                p.gopay_notify_url.as_ref().map(|url| url.as_str()),
+            )?),
+            payu: Some(commerce::payments::payu::PayU::new(
+                p.payu_api_url.as_str(),
+                p.payu_notify_url.as_ref().map(|url| url.as_str()),
+            )?),
+            paypal: Some(commerce::payments::paypal::PayPal::new(
+                p.paypal_api_url.as_str(),
+                p.paypal_notify_url.as_ref().map(|url| url.as_str()),
+            )?),
+            besteron: Some(commerce::payments::besteron::Besteron::new(
+                &p.besteron_api_url,
+                p.besteron_notify_url.as_ref().map(|url| url.as_str()),
+            )?),
             secrets,
         },
         packeta,
@@ -129,7 +149,7 @@ fn ai_helpers() -> anyhow::Result<commerce::ai::Ai> {
     match ai.provider() {
         "fake" => tracing::warn!("ANTHROPIC_API_KEY not set: AI helpers use the fake provider"),
         "disabled" => tracing::warn!("ANTHROPIC_API_KEY not set: AI helpers are disabled"),
-        _ => tracing::info!(model = %ai.helper_model, "AI helpers use the Anthropic API"),
+        _ => tracing::info!(models = ?ai.models, "AI helpers use the Anthropic API"),
     }
     Ok(ai)
 }
@@ -264,6 +284,7 @@ async fn serve() -> anyhow::Result<()> {
         billing,
         fetch: platform::http::SafeClient::from_env()?,
         same_origin_ready: checkout_cfg.same_origin_ready,
+        domains: platform::config::DomainConfig::from_env(cfg.env)?,
         experiments,
         auth_service,
         db: db.clone(),
@@ -303,12 +324,25 @@ async fn serve() -> anyhow::Result<()> {
             ops.storefront_rate_per_second,
             ops.storefront_rate_burst,
         )),
-        carriers: Some(commerce::carriers::Carriers::new(
-            fulfillment.packeta_api_url.to_string(),
-            fulfillment.packeta_validate_url.to_string(),
-            fulfillment.ppl_api_url.to_string(),
-            checkout.payments.secrets.clone(),
-        )?),
+        coupon_codes: Arc::new(api::rate_limit::StorefrontLimiter::coupon_codes()),
+        carriers: Some(
+            commerce::carriers::Carriers::new(
+                fulfillment.packeta_api_url.to_string(),
+                fulfillment.packeta_validate_url.to_string(),
+                fulfillment.ppl_api_url.to_string(),
+                fulfillment.gls_api_url.clone(),
+                fulfillment.inpost_api_url.clone(),
+                fulfillment.dpd_cz_api_url.clone(),
+                checkout.payments.secrets.clone(),
+            )?
+            .with_gls_points(&fulfillment.gls_points_url, Default::default())
+            .with_inpost_points(&fulfillment.inpost_points_url)
+            .with_dpd_cz_points(
+                &fulfillment.dpd_cz_points_url,
+                commerce::pickup_points::Timing::dpd_cz(),
+            ),
+        ),
+        vies: commerce::vies::Vies::new(&fulfillment.vies_api_url)?,
         checkout,
         ai: ai_helpers()?,
         mail_events: mail_events_from_env(cfg.env)?,
@@ -321,15 +355,12 @@ async fn serve() -> anyhow::Result<()> {
             .as_deref()
             .map(api::auth::ServiceToken::new),
     };
-    let limiter = state.rate_limit.clone();
-    let signup_limiter = state.self_signup.clone();
+    let mut limiters = vec![state.rate_limit.clone(), state.coupon_codes.clone()];
+    limiters.extend(state.self_signup.clone());
     tokio::spawn(async move {
         loop {
             tokio::time::sleep(Duration::from_secs(60)).await;
-            limiter.prune();
-            if let Some(l) = &signup_limiter {
-                l.prune();
-            }
+            limiters.iter().for_each(|l| l.prune());
         }
     });
     let (stop, shutdown) = tokio::sync::watch::channel(false);

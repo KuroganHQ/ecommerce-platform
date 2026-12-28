@@ -1,0 +1,141 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT v.id, v.product_id, v.sku, v.on_hand AS \"on_hand?\", v.reserved AS \"reserved?\",\n                  v.track AS \"track?\", v.allow_backorder AS \"allow_backorder?\",\n                  v.updated_at AS \"updated_at?\",\n                  coalesce((SELECT jsonb_object_agg(t.locale, t.name) FROM product_translations t\n                            WHERE t.product_id = v.product_id), '{}') AS \"name!\",\n                  coalesce((SELECT jsonb_agg(x -> 'name_i18n' ORDER BY o.position)\n                            FROM product_options o CROSS JOIN LATERAL jsonb_array_elements(o.\"values\") x\n                            WHERE o.product_id = v.product_id\n                              AND x ->> 'code' = v.option_values ->> o.code), '[]') AS \"variant!\",\n                  (SELECT r ->> 'key' FROM product_media pm JOIN assets a ON a.id = pm.asset_id\n                       LEFT JOIN variants pv ON pv.id = pm.variant_id\n                       CROSS JOIN LATERAL jsonb_array_elements(a.variants) r\n                   WHERE pm.product_id = v.product_id\n                   ORDER BY (SELECT count(*) FROM jsonb_each_text(pv.option_values) o\n                             WHERE v.option_values ->> o.key = o.value) DESC,\n                            pm.variant_id IS NOT NULL, pm.position,\n                            r ->> 'format' = 'webp' DESC, (r ->> 'width')::int\n                   LIMIT 1) AS image\n           FROM (SELECT v.id, v.product_id, v.sku, v.option_values, l.on_hand, l.reserved, l.track,\n                        l.allow_backorder, l.updated_at FROM variants v LEFT JOIN inventory_levels l ON l.variant_id = v.id\n         WHERE ($1::uuid IS NULL OR v.product_id = $1)\n           AND ($2::text IS NULL OR v.product_id IN (SELECT platform.search_product_ids($2))\n                AND (v.sku ILIKE $2 OR EXISTS (SELECT 1 FROM product_translations t\n                                               WHERE t.product_id = v.product_id\n                                                 AND t.name ILIKE $2)))\n           AND ($3::int IS NULL AND NOT $4\n                OR coalesce(l.track, true) AND coalesce(l.on_hand - l.reserved, 0) <= $3\n                OR $4 AND NOT (coalesce(l.track, true)\n                               AND coalesce(l.on_hand - l.reserved, 0) <= $5))\n           AND ($6::bool IS NULL OR coalesce(l.allow_backorder, false) = $6)\n           AND ($7::uuid[] IS NULL OR v.id = ANY($7)) AND ($8::uuid IS NULL OR v.id > $8) ORDER BY v.id LIMIT $9) v ORDER BY v.id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "variants",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "product_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "variants",
+            "name": "product_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "sku",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "variants",
+            "name": "sku"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "on_hand?",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "inventory_levels",
+            "name": "on_hand"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "reserved?",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "inventory_levels",
+            "name": "reserved"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "track?",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "inventory_levels",
+            "name": "track"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "allow_backorder?",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "inventory_levels",
+            "name": "allow_backorder"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "updated_at?",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "inventory_levels",
+            "name": "updated_at"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "name!",
+        "type_info": "Jsonb",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 9,
+        "name": "variant!",
+        "type_info": "Jsonb",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 10,
+        "name": "image",
+        "type_info": "Text",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Int4",
+        "Bool",
+        "Int4",
+        "Bool",
+        "UuidArray",
+        "Uuid",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "aa942b25afa4f6d994e5461d6a22bb65158ba649e6c66af2faec0bf694099c96"
+}

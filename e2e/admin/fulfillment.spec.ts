@@ -23,10 +23,13 @@ import {
   toCheckout,
 } from "../checkout/support";
 import {
+  adminMoney,
   enqueueJob,
   eventually,
   expectAccessible,
   mailWithAttachments,
+  moreAction,
+  openPage,
   run,
   signInOwner,
   sql,
@@ -45,13 +48,10 @@ test.afterAll(async () => {
   await admin.context().close();
 });
 
-const nav = (p: Page, name: string) =>
-  p.getByRole("navigation", { name: "Main navigation" }).getByRole("link", { name, exact: true });
-
 async function openOrder(number: string) {
   // A dialog left open by the previous test (e.g. a refund result) keeps the page inert.
   if (await admin.getByRole("dialog").count()) await admin.keyboard.press("Escape");
-  await nav(admin, "Orders").click();
+  await openPage(admin, "Orders");
   await admin.getByRole("link", { name: number, exact: true }).click();
   await expect(admin.getByRole("heading", { name: new RegExp(number) }).first()).toBeVisible();
 }
@@ -116,7 +116,7 @@ test("prepaid CZ order: invoice on payment, Packeta label, shipped + delivered b
 
   // Admin: the Packeta label for the chosen pickup point.
   await openOrder(o.number);
-  await expect(admin.getByRole("cell", { name: inv.doc, exact: true })).toBeVisible();
+  await expect(admin.getByText(inv.doc, { exact: true })).toBeVisible();
   await expect(
     admin.getByText("Invoice templates require accountant approval before real use"),
   ).toBeVisible();
@@ -131,7 +131,7 @@ test("prepaid CZ order: invoice on payment, Packeta label, shipped + delivered b
   await expect(admin.getByText(packet?.barcode ?? "missing").first()).toBeVisible();
   await expectAccessible(admin, "order with a label");
 
-  await action("Mark shipped");
+  await action("Mark as shipped");
   const shipped = await mail(email, `Objednávka ${o.number} je na cestě`);
   expect(shipped.Text).toContain(`https://tracking.packeta.com/cs/?id=${packet?.barcode}`);
 
@@ -148,8 +148,11 @@ test("prepaid CZ order: invoice on payment, Packeta label, shipped + delivered b
 
   // A15: one of the two T-shirts back, with a credit note referencing the invoice.
   await admin.reload();
-  await action("Refund");
+  await moreAction(admin, "Refund");
   const dialog = admin.getByRole("dialog");
+  await dialog.getByRole("button", { name: "Refund everything" }).click();
+  await expect(dialog.getByText(`Total: ${adminMoney(o.total)}`)).toBeVisible();
+  await expect(dialog.getByText("Full refund")).toBeVisible();
   await dialog
     .getByLabel(/Henley/)
     .first()
@@ -193,7 +196,7 @@ test("COD with PPL: invoiced on dispatch, delivered by tracking, cash collected"
   expect(shipmentNumber).toMatch(/^\d{11}$/);
   // No invoice before dispatch (A17.2).
   expect(invoiceOf(o.number)).toBeNull();
-  await action("Mark shipped");
+  await action("Mark as shipped");
   const inv = await eventually(() => invoiceOf(o.number), 45_000);
   const shippedOn = pragueDate(
     "s.shipped_at",
@@ -214,16 +217,69 @@ test("COD with PPL: invoiced on dispatch, delivered by tracking, cash collected"
 
   // A16: delivered → collected (card, so no cash rounding) → the order is paid.
   await admin.reload();
-  const cod = admin.locator("section", {
-    has: admin.getByRole("heading", { name: "Cash on delivery", exact: true }),
-  });
-  await expect(cod.getByTestId("cod-state")).toHaveText("Delivered");
-  await cod.getByLabel("Tender").selectOption("card");
-  await cod.getByLabel("Collected by").selectOption("carrier");
-  await cod.getByRole("button", { name: "Record collection" }).click();
-  await expect(cod.getByTestId("cod-state")).toHaveText("Collected");
+  await expect(admin.getByTestId("cod-state")).toHaveText("Payment not recorded");
+  await admin.getByRole("button", { name: "Mark as paid", exact: true }).click();
+  const dialog = admin.getByRole("dialog");
+  await dialog.getByLabel("How the customer paid").selectOption("card");
+  await dialog.getByLabel("Who has the money").selectOption("carrier");
+  await expectAccessible(admin, "mark as paid");
+  await dialog.getByRole("button", { name: "Mark as paid", exact: true }).click();
+  await expect(admin.getByTestId("cod-state")).toHaveText("With the carrier");
   expect((await order(page, CZ, token)).payment.status).toBe("paid");
   await page.context().close();
+});
+
+test("cash on delivery paid in the shop: staff read that the courier still collects it until the label is replaced", async ({
+  browser,
+}) => {
+  const page = await newPage(browser);
+  await toCheckout(page, CZ, "tricko-henley");
+  await fillContactAndAddress(page, `label-cash-${run}@example.test`);
+  await page.getByRole("radio", { name: /PPL – kurýr/ }).check();
+  await page.getByRole("radio", { name: /Dobírka/ }).check();
+  await acceptAndPlace(page);
+  await page.waitForURL(/\/o\/[0-9a-f]{64}$/);
+  const o = await order(page, CZ, new URL(page.url()).pathname.slice(3));
+  await page.context().close();
+
+  await openOrder(o.number);
+  await action("Create label", true);
+  const courier = admin.getByText(`The courier will still collect ${adminMoney(o.total)}`);
+  const markAsPaid = admin.getByRole("button", { name: "Mark as paid", exact: true });
+  await expect(markAsPaid).toBeVisible();
+  await expect(courier).toHaveCount(0);
+
+  await admin.evaluate(() => {
+    new MutationObserver(() => {
+      const region = document.querySelector("[role=dialog] [role=status]");
+      if (region) document.body.dataset.regionCameWith ??= region.textContent ?? "";
+    }).observe(document.body, { childList: true, subtree: true });
+  });
+  await markAsPaid.click();
+  const dialog = admin.getByRole("dialog");
+  const readOut = dialog.getByRole("status");
+  await expect(dialog.getByLabel("Who has the money")).toHaveValue("merchant");
+  await expect(dialog).not.toContainText("paid on delivery");
+  await expect(readOut).toContainText(`The courier will still collect ${adminMoney(o.total)}`);
+  expect(await admin.evaluate(() => document.body.dataset.regionCameWith)).toBe("");
+  await expect(courier).toBeVisible();
+  await expect(dialog.getByText(/cancel the label and create a new one/)).toBeVisible();
+  await expectAccessible(admin, "mark as paid with an open label");
+  await dialog.getByLabel("Who has the money").selectOption("carrier");
+  await expect(readOut).toBeEmpty();
+  await dialog.getByLabel("Who has the money").selectOption("merchant");
+  await expect(readOut).toContainText("The courier will still collect");
+  await dialog.getByLabel("How the customer paid").selectOption("card");
+  await dialog.getByRole("button", { name: "Mark as paid", exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+
+  await expect(courier).toBeVisible();
+  await expect(admin.getByText(/Do not hand over the parcel with the old label/)).toBeVisible();
+  await moreAction(admin, "Cancel label");
+  await expect(courier).toHaveCount(0);
+  await action("Create label", true);
+  await expect(admin.getByRole("button", { name: "Download label" }).first()).toBeVisible();
+  await expect(courier).toHaveCount(0);
 });
 
 test("an EUR order of the CZ VAT payer is invoiced with the CZK recap at the ČNB rate", async ({

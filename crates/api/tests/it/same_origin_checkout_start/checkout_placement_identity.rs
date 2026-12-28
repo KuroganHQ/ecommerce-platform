@@ -3,6 +3,7 @@ use commerce::checkout_identity;
 use super::checkout_identity::checkout_cart;
 use super::pii_rotation::{addresses, contact, holds_a_capability, place_body};
 use super::*;
+use crate::gls_points;
 
 const UNKNOWN_STATE: &str = "unknownstate_0123456789abcdef0123456789abcdef0123456789abcdef0";
 
@@ -689,4 +690,47 @@ async fn a_confirmation_overlapping_another_place_post_never_deadlocks(db: PgPoo
     );
     assert_eq!(c.orders().await, 0);
     assert_eq!(c.unconsumed_placement().await, (1, 1));
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_confirmed_placement_asks_for_the_pickup_point_again(db: PgPool) {
+    let mut c = setup(db, CheckoutMode::SameOrigin).await;
+    let gls = gls_points::Gls::start().await;
+    c.s.carriers = Some(gls.carriers());
+    let method = c.placeable().await;
+    let mut tx = platform::db::tenant_tx(&c.runtime, c.shop.tenant)
+        .await
+        .unwrap();
+    let input = gls_points::method(c.shop.cz, commerce::shipping::Carrier::GlsPoint);
+    let point = commerce::shipping::create(&mut tx, "t", &input)
+        .await
+        .unwrap()
+        .id;
+    tx.commit().await.unwrap();
+    let (ana, _) = c.signed_in("ana@example.cz").await;
+    let (cart, _) = c.linked(method, &ana).await;
+    let id = "CZ14000-PLOCKER003";
+    let mut body = json!({"method_id": point, "pickup_point": gls_points::chosen(id)});
+    let shipping = |body: &Value| Call::put("/storefront/v1/checkout/shipping", body.clone());
+    body["phone"] = json!("+420 777 123 456");
+    let (status, refused) = c.call(shipping(&body), &cart).await;
+    assert!(
+        status.is_client_error(),
+        "C6, a phone replaces the capability: {refused}"
+    );
+    assert_eq!(c.checkout(&cart).await.1["phone"], Value::Null);
+    body.as_object_mut().unwrap().remove("phone");
+    let contact = json!({"email": "buyer@example.cz", "phone": "+420 777 123 456"});
+    let cart = c.rotated(&cart, json!({ "contact": contact })).await;
+    let (status, view) = c.call(shipping(&body), &cart).await;
+    assert_eq!(status, StatusCode::OK, "{view}");
+    let state = c.placement_state(&cart, "k", &view, "").await;
+    let code = c.placement_code(Some(&ana), &state).await;
+    gls.closes(id);
+    let (status, refused) = c.confirm(&cart, &state, &code).await;
+    assert_eq!(
+        (status, &refused["code"]),
+        (StatusCode::CONFLICT, &json!("pickup_point_gone"))
+    );
+    assert_eq!(c.orders().await, 0);
 }

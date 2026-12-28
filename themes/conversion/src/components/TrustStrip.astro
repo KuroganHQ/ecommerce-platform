@@ -15,13 +15,12 @@ interface Props {
 }
 const { shop, edge = "bottom" } = Astro.props;
 const { t } = i18n(shop);
+const free = shop.free_shipping_threshold;
+const delivery = free
+  ? t("trust.free_shipping_from", { amount: free.formatted })
+  : !Astro.locals.soldOut && shop.trust.delivery;
 const facts: { icon: "truck" | "returns" | "card"; text: string }[] = [
-  {
-    icon: "truck",
-    text: shop.free_shipping_threshold
-      ? t("trust.free_shipping_from", { amount: shop.free_shipping_threshold.formatted })
-      : shop.trust.delivery,
-  },
+  ...(delivery ? [{ icon: "truck" as const, text: delivery }] : []),
   { icon: "returns", text: shop.trust.returns },
   ...(shop.trust.payments.length > 0
     ? [{ icon: "card" as const, text: shop.trust.payments.join(" · ") }]
@@ -29,12 +28,12 @@ const facts: { icon: "truck" | "returns" | "card"; text: string }[] = [
 ];
 ---
 
-<div class:list={["border-border bg-muted text-foreground", edge === "top" ? "border-t" : "border-b"]}>
+<div class:list={["trust-strip border-border", edge === "top" ? "border-t" : "border-b"]}>
   <ul class="container-shop flex min-h-9 items-center justify-center gap-8 py-1.5 text-[0.8125rem] font-medium md:justify-between">
     {
       facts.map((f, i) => (
         <li class:list={["items-center gap-2", i === 0 ? "flex" : i === 1 ? "hidden md:flex" : "hidden lg:flex"]}>
-          <Icon name={f.icon} class="size-[1.125rem] shrink-0 text-identity-ink" />
+          <Icon name={f.icon} class="size-[1.125rem] shrink-0" />
           {f.text}
         </li>
       ))

@@ -10,8 +10,8 @@
     "typecheck": "tsc -p ."
   },
   "dependencies": {
-    "@gitlab/svgs": "3.165.0",
-    "@kobalte/core": "0.13.14"
+    "@kobalte/core": "0.13.14",
+    "lucide": "1.91.0"
   },
   "peerDependencies": {
     "solid-js": "catalog:"

@@ -10,8 +10,9 @@ interface Props {
   values: ContactValues;
   problem: Problem | null;
   canCancel: boolean;
+  phoneMissing: boolean;
 }
-const { m, pageToken, values, problem, canCancel } = Astro.props;
+const { m, pageToken, values, problem, canCancel, phoneMissing } = Astro.props;
 const alertId = "contact-problem";
 const emailPattern = String.raw`[^\s@]+@[^\s@]+\.[^\s@]+`;
 const on = (field: "email" | "phone") => (problem?.field === field ? alertId : undefined);
@@ -50,7 +51,8 @@ const on = (field: "email" | "phone") => (problem?.field === field ? alertId : u
       <Field
         name="phone"
         type="tel"
-        label={t(m, "address.phone")}
+        label={t(m, phoneMissing ? "address.phone_required" : "address.phone")}
+        required={phoneMissing}
         value={values.phone}
         autocomplete="tel"
         maxlength={40}

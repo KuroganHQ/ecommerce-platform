@@ -4,15 +4,16 @@
 use axum::Json;
 use axum::body::Bytes;
 use axum::extract::rejection::{PathRejection, QueryRejection};
-use axum::extract::{Path, Query, State};
-use axum::http::{HeaderMap, HeaderName, HeaderValue, StatusCode};
+use axum::extract::{Path, Query, RawQuery, State};
+use axum::http::{HeaderMap, HeaderName, HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
-use commerce::audit::{self, AuditPage};
+use commerce::audit::export::ActivityExport;
+use commerce::audit::{self, AuditFilter, AuditPage};
 use commerce::idempotency::{self, Stored};
-use commerce::markets::{self, Market, NewMarket};
+use commerce::markets::{self, Market, MarketUpdate, NewMarket};
 use commerce::tenancy::{self, Membership, Role};
 use platform::Error;
-use platform::db::{TenantTx, tenant_tx};
+use platform::db::{TenantTx, staff_tx, tenant_tx};
 use serde::{Deserialize, Serialize};
 use utoipa::{IntoParams, ToSchema};
 use utoipa_axum::router::OpenApiRouter;
@@ -29,7 +30,9 @@ pub fn routes() -> OpenApiRouter<AppState> {
     OpenApiRouter::new()
         .routes(routes!(me))
         .routes(routes!(list_markets, create_market))
+        .routes(routes!(update_market))
         .routes(routes!(audit_log))
+        .routes(routes!(export_audit_log))
 }
 
 #[derive(Serialize, ToSchema)]
@@ -67,6 +70,8 @@ async fn me(user: StaffUser, State(s): State<AppState>) -> Result<Json<Me>, Erro
 #[derive(Serialize, ToSchema)]
 pub struct MarketList {
     pub items: Vec<Market>,
+    /// Address of the default market's shop; absent without a verified domain.
+    pub shop_url: Option<String>,
 }
 
 #[utoipa::path(
@@ -87,8 +92,11 @@ async fn list_markets(
 ) -> Result<Json<MarketList>, Error> {
     let mut tx = tenant_tx(&s.db, staff.tenant_id).await?;
     let items = markets::list(&mut tx).await?;
+    let shop_url = markets::shop_host(&mut tx)
+        .await?
+        .map(|host| s.public_urls.base(&host));
     tx.commit().await?;
-    Ok(Json(MarketList { items }))
+    Ok(Json(MarketList { items, shop_url }))
 }
 
 const CREATE_MARKET: &str = "POST /admin/v1/markets";
@@ -129,13 +137,39 @@ async fn create_market(
     .await
 }
 
-#[derive(Deserialize, IntoParams)]
-#[into_params(parameter_in = Query)]
-pub struct AuditQuery {
-    /// `next_cursor` from the previous page.
-    pub cursor: Option<Uuid>,
-    /// Page size, 1-100 (default 50).
-    pub limit: Option<i64>,
+/// Changes a market (owner/admin; login at most 15 minutes old, else `401 reauth_required`).
+#[utoipa::path(
+    patch,
+    path = "/admin/v1/markets/{id}",
+    tag = "admin",
+    security(("staff_jwt" = [])),
+    params(TenantHeader, IdParam),
+    request_body = MarketUpdate,
+    responses(
+        (status = 200, body = Market),
+        (status = 401, body = platform::Problem, content_type = "application/problem+json"),
+        (status = 403, body = platform::Problem, content_type = "application/problem+json"),
+        (status = 404, body = platform::Problem, content_type = "application/problem+json"),
+        (status = 409, body = platform::Problem, content_type = "application/problem+json"),
+        (status = 422, body = platform::Problem, content_type = "application/problem+json"),
+    )
+)]
+async fn update_market(
+    staff: TenantStaff,
+    State(s): State<AppState>,
+    id: Result<Path<Uuid>, PathRejection>,
+    body: Bytes,
+) -> Result<Json<Market>, Error> {
+    staff.require(Role::Admin)?;
+    staff.require_fresh_auth()?;
+    let id = path_id(id)?;
+    let input: MarketUpdate = parse_json(&body)?;
+    let actor = &staff.user.user_id;
+    let market = in_tx(&s, staff.tenant_id, async |tx| {
+        markets::update(tx, actor, id, input).await
+    })
+    .await?;
+    Ok(Json(market))
 }
 
 /// The tenant's audit log, newest first (owner/admin).
@@ -144,7 +178,7 @@ pub struct AuditQuery {
     path = "/admin/v1/audit-log",
     tag = "admin",
     security(("staff_jwt" = [])),
-    params(TenantHeader, AuditQuery),
+    params(TenantHeader, AuditFilter, PeopleQuery, Paging),
     responses(
         (status = 200, body = AuditPage),
         (status = 401, body = platform::Problem, content_type = "application/problem+json"),
@@ -154,15 +188,60 @@ pub struct AuditQuery {
 async fn audit_log(
     staff: TenantStaff,
     State(s): State<AppState>,
-    query: Result<Query<AuditQuery>, QueryRejection>,
+    filter: RawQuery,
+    people: Result<Query<PeopleQuery>, QueryRejection>,
+    paging: Result<Query<Paging>, QueryRejection>,
 ) -> Result<Json<AuditPage>, Error> {
     staff.require(Role::Admin)?;
-    let q = query_params(query)?;
-    let page = in_tx(&s, staff.tenant_id, async |tx| {
-        audit::list(tx, q.cursor, q.limit.unwrap_or(50)).await
-    })
-    .await?;
-    Ok(Json(page))
+    let filter: AuditFilter = filter_params(filter)?;
+    let with_people = query_params(people)?.with_people;
+    let paging = query_params(paging)?;
+    Ok(Json(
+        in_tx(&s, staff.tenant_id, async |tx| {
+            audit::list(tx, &filter, paging.cursor, paging.limit, with_people).await
+        })
+        .await?,
+    ))
+}
+
+#[derive(Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
+struct PeopleQuery {
+    /// Also return `people`.
+    #[serde(default)]
+    with_people: bool,
+}
+
+/// Every change the filter matches as a CSV file (UTF-8), in the words of the admin in
+/// `locale`. `Content-Disposition` names the file.
+/// Owner or admin, signed in within the last 15 minutes (A9); audited. More than 50 000 rows are refused with
+/// `422 too_many_rows`.
+#[utoipa::path(
+    post,
+    path = "/admin/v1/audit-log/export",
+    tag = "admin",
+    security(("staff_jwt" = [])),
+    params(TenantHeader),
+    request_body = ActivityExport,
+    responses(
+        (status = 200, content_type = "text/csv", body = String),
+        (status = 401, description = "reauth_required", body = platform::Problem, content_type = "application/problem+json"),
+        (status = 403, body = platform::Problem, content_type = "application/problem+json"),
+        (status = 422, body = platform::Problem, content_type = "application/problem+json"),
+    )
+)]
+async fn export_audit_log(
+    staff: TenantStaff,
+    State(s): State<AppState>,
+    body: Bytes,
+) -> Result<Response, Error> {
+    staff.require(Role::Admin)?;
+    staff.require_fresh_auth()?;
+    let request: ActivityExport = parse_json(&body)?;
+    let file = audit::export::file_name(request.locale);
+    let actor = &staff.user.user_id;
+    let csv = audit::export::export(&s.db, staff.tenant_id, actor, &request).await?;
+    csv_file(&file, csv)
 }
 
 /// `X-Tenant-Id` (documentation only; `TenantStaff` reads it).
@@ -225,7 +304,7 @@ pub(crate) async fn in_tx<T>(
     tenant_id: Uuid,
     f: impl AsyncFnOnce(&mut TenantTx) -> Result<T, Error>,
 ) -> Result<T, Error> {
-    let mut tx = tenant_tx(&s.db, tenant_id).await?;
+    let mut tx = staff_tx(&s.db, tenant_id).await?;
     let out = f(&mut tx).await?;
     tx.commit().await?;
     Ok(out)
@@ -295,6 +374,40 @@ pub(crate) fn query_params<T>(query: Result<Query<T>, QueryRejection>) -> Result
         code: "invalid_query",
         detail: e.body_text(),
     })
+}
+
+#[derive(Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
+pub struct Paging {
+    /// `next_cursor` from the previous page.
+    pub cursor: Option<Uuid>,
+    /// Page size, 1-100 (default 50).
+    pub limit: Option<i64>,
+}
+
+pub(crate) fn filter_params<T: serde::de::DeserializeOwned>(
+    RawQuery(query): RawQuery,
+) -> Result<T, Error> {
+    serde_html_form::from_str(query.as_deref().unwrap_or_default()).map_err(|e| Error::Validation {
+        code: "invalid_query",
+        detail: e.to_string(),
+    })
+}
+
+pub(crate) fn csv_file(name: &str, csv: Vec<u8>) -> Result<Response, Error> {
+    let mut res = csv.into_response();
+    let h = res.headers_mut();
+    h.insert(
+        header::CONTENT_TYPE,
+        HeaderValue::from_static("text/csv; charset=utf-8"),
+    );
+    h.insert(
+        header::CONTENT_DISPOSITION,
+        HeaderValue::from_str(&format!("attachment; filename=\"{name}\""))
+            .map_err(|e| Error::Internal(format!("file name: {e}")))?,
+    );
+    h.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    Ok(res)
 }
 
 /// A resource id from the path; a malformed one is simply not found.

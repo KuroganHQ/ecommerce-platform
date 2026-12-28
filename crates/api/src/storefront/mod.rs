@@ -12,7 +12,7 @@
 //! calls without it are `403 shop_origin_required`, a malformed one is `400`.
 
 mod cart;
-mod checkout;
+pub(crate) mod checkout;
 mod consent;
 mod content;
 pub mod customer;

@@ -1,0 +1,35 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH RECURSIVE live AS (\n               SELECT id, targets FROM sales\n               WHERE (ends_at IS NULL OR ends_at > $1) AND NOT coalesce((targets ->> 'all')::bool, false)\n           ), down (sale_id, category_id) AS (\n               SELECT l.id, c.value::uuid\n               FROM live l, jsonb_array_elements_text(l.targets -> 'category_ids') c\n               UNION\n               SELECT d.sale_id, c.id FROM down d JOIN categories c ON c.parent_id = d.category_id\n           )\n           SELECT d.sale_id AS \"sale_id!\", pc.product_id AS \"product_id!\"\n           FROM down d JOIN product_categories pc ON pc.category_id = d.category_id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "sale_id!",
+        "type_info": "Uuid",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "product_id!",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "product_categories",
+            "name": "product_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Timestamptz"
+      ]
+    },
+    "nullable": [
+      null,
+      false
+    ]
+  },
+  "hash": "18edc88835b6fc8b218d55018a143014c59c3d115849b8074aeda1eeddb84cb9"
+}

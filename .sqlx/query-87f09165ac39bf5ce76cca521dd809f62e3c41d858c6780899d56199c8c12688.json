@@ -1,0 +1,24 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE payment_attempts\n           SET ask_at = greatest(now(), asked_at + interval '20 seconds'),\n               asked_since = CASE WHEN ask_at IS NULL AND final_at IS NOT NULL THEN now()\n                                  ELSE asked_since END\n           WHERE id = $1\n             AND (ask_at > greatest(now(), asked_at + interval '20 seconds')\n                  OR (ask_at IS NULL AND $2))\n           RETURNING ask_at <= now() AS \"due!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "due!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Bool"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "87f09165ac39bf5ce76cca521dd809f62e3c41d858c6780899d56199c8c12688"
+}

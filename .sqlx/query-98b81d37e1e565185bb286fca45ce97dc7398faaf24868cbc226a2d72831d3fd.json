@@ -1,0 +1,71 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT product_id, name AS \"name!\", currency AS \"currency!\", units AS \"units!\",\n                  revenue_minor AS \"revenue_minor!\",\n                  (SELECT r ->> 'key' FROM product_media pm JOIN assets a ON a.id = pm.asset_id\n                       CROSS JOIN LATERAL jsonb_array_elements(a.variants) r\n                   WHERE pm.product_id = sold.product_id\n                   ORDER BY pm.position, r ->> 'format' = 'webp' DESC, (r ->> 'width')::int\n                   LIMIT 1) AS image\n           FROM (SELECT l.product_id, min(l.name) AS name, o.currency,\n                        sum(l.quantity)::bigint AS units,\n                        sum(l.total_minor)::bigint AS revenue_minor,\n                        row_number() OVER (PARTITION BY o.currency\n                            ORDER BY sum(l.quantity) DESC, sum(l.total_minor) DESC, min(l.name))\n                            AS place\n                 FROM order_lines l JOIN orders o ON o.id = l.order_id\n                 WHERE o.placed_at >= $1 AND o.placed_at < $2 AND o.status <> 'cancelled'\n                   AND ($3::uuid IS NULL OR o.market_id = $3)\n                 GROUP BY l.product_id, (CASE WHEN l.product_id IS NULL THEN l.name END),\n                          o.currency) sold\n           WHERE place <= $4\n           ORDER BY units DESC, currency, place",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "product_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "order_lines",
+            "name": "product_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "name!",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 2,
+        "name": "currency!",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "orders",
+            "name": "currency"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "units!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 4,
+        "name": "revenue_minor!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 5,
+        "name": "image",
+        "type_info": "Text",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Timestamptz",
+        "Timestamptz",
+        "Uuid",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      true,
+      null,
+      false,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "98b81d37e1e565185bb286fca45ce97dc7398faaf24868cbc226a2d72831d3fd"
+}

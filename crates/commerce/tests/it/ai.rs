@@ -15,7 +15,7 @@ use commerce::ai::{self, Ai, Outcome, marks};
 use commerce::catalog::products;
 use commerce::pricing;
 use platform::db::tenant_tx;
-use serde_json::json;
+use serde_json::{Value, json};
 use sqlx::PgPool;
 use testkit::storefront::Shop;
 use uuid::Uuid;
@@ -26,6 +26,90 @@ async fn setup(db: &PgPool) -> (PgPool, Shop, Ai) {
     let runtime = testkit::runtime_pool(db, 4).await;
     let shop = testkit::storefront::shop(&runtime, "shop").await;
     (runtime, shop, Ai::fake())
+}
+
+pub async fn stub_ai(reply: Value) -> Ai {
+    let app = axum::Router::new().route(
+        "/v1/messages",
+        axum::routing::post(move |axum::Json(body): axum::Json<Value>| {
+            let mut reply = reply.clone();
+            reply["model"] = body["model"].clone();
+            reply["usage"] = json!({ "input_tokens": 100, "output_tokens": 20 });
+            async move { axum::Json(reply) }
+        }),
+    );
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("http://{}/", listener.local_addr().unwrap());
+    tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+    let env = move |key: &str| match key {
+        "ANTHROPIC_API_KEY" => Some("sk-test".to_owned()),
+        "ANTHROPIC_BASE_URL" => Some(url.clone()),
+        _ => None,
+    };
+    Ai::from_config(&platform::config::AiConfig::from_lookup(&env).unwrap()).unwrap()
+}
+
+pub fn text_reply(stop_reason: &str, output: &Value) -> Value {
+    json!({ "stop_reason": stop_reason,
+            "content": [{ "type": "text", "text": output.to_string() }] })
+}
+
+pub async fn models_used(runtime: &PgPool, tenant: Uuid) -> Vec<(String, String)> {
+    let mut tx = tenant_tx(runtime, tenant).await.unwrap();
+    sqlx::query_as("SELECT feature, model FROM ai_usage ORDER BY at, id")
+        .fetch_all(&mut *tx)
+        .await
+        .unwrap()
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn each_text_helper_runs_on_the_model_of_its_feature(db: PgPool) {
+    let (runtime, shop, _) = setup(&db).await;
+    let ai = stub_ai(text_reply("end_turn", &json!({}))).await;
+    let product = shop.product.to_string();
+    let mut translate = request(ProposalKind::Translate, EntityType::Product, &product);
+    translate.target_locales = vec!["sk".into()];
+
+    for kind in [ProposalKind::ProductDescription, ProposalKind::Seo] {
+        propose(
+            &runtime,
+            &shop,
+            &ai,
+            &request(kind, EntityType::Product, &product),
+        )
+        .await;
+    }
+    bulk(&runtime, &shop, &ai, "Raise all prices by 5 %").await;
+    propose(&runtime, &shop, &ai, &translate).await;
+
+    let used = models_used(&runtime, shop.tenant).await;
+    let used: Vec<(&str, &str)> = used.iter().map(|(f, m)| (f.as_str(), m.as_str())).collect();
+    assert_eq!(
+        used,
+        [
+            ("product_description", "claude-sonnet-5-6"),
+            ("seo", "claude-sonnet-5-6"),
+            ("bulk_plan", "claude-sonnet-5-6"),
+            ("translate", "claude-sonnet-5-6"),
+        ]
+    );
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_reply_that_never_matched_the_format_is_metered_but_not_kept(db: PgPool) {
+    let (runtime, shop, _) = setup(&db).await;
+    let seo = json!({ "seo_title": "Tričko", "seo_description": "Bavlněné tričko" });
+    let ai = stub_ai(text_reply("schema_enforcement_failed", &seo)).await;
+    let product = shop.product.to_string();
+    let input = request(ProposalKind::Seo, EntityType::Product, &product);
+    let id = propose(&runtime, &shop, &ai, &input).await;
+    let p = proposal(&runtime, shop.tenant, id).await;
+    assert_eq!(p.status, ProposalStatus::Failed);
+    assert_eq!(p.error.as_deref(), Some("ai_invalid_output"));
+    assert!(p.changes.is_empty(), "{:?}", p.changes);
+    let mut tx = tenant_tx(&runtime, shop.tenant).await.unwrap();
+    let usage = ai::usage(&mut tx, &ai).await.unwrap();
+    assert_eq!((usage.tokens_used, usage.cost_micros), (120, 400));
 }
 
 fn request(kind: ProposalKind, t: EntityType, id: &str) -> NewProposal {
@@ -395,6 +479,39 @@ async fn bulk_price_plan_previews_then_applies_through_pricing(db: PgPool) {
             .code(),
         "plan_not_ready"
     );
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_discarded_bulk_plan_changes_nothing_and_stays_closed(db: PgPool) {
+    let (runtime, shop, ai) = setup(&db).await;
+    let prompt = "Raise prices of T-shirts by 5 % in SK";
+    let p = bulk(&runtime, &shop, &ai, prompt).await;
+    assert_eq!(p.status, PlanStatus::Ready, "{:?}", p.errors);
+
+    let (stranger, _) = testkit::tenant(&runtime, "stranger").await;
+    let mut tx = tenant_tx(&runtime, stranger).await.unwrap();
+    let foreign = plan::discard(&mut tx, p.id).await.unwrap_err();
+    assert_eq!(foreign.code(), "not_found");
+    drop(tx);
+
+    let mut tx = tenant_tx(&runtime, shop.tenant).await.unwrap();
+    let discarded = plan::discard(&mut tx, p.id).await.unwrap();
+    assert_eq!(discarded.status, PlanStatus::Discarded);
+    let confirm = plan::confirm(&mut tx, "boss", p.id, true)
+        .await
+        .unwrap_err();
+    assert_eq!(confirm.code(), "plan_not_ready");
+    let again = plan::discard(&mut tx, p.id).await.unwrap_err();
+    assert_eq!(again.code(), "plan_not_ready");
+    tx.commit().await.unwrap();
+
+    let applied = bulk(&runtime, &shop, &ai, prompt).await;
+    let mut tx = tenant_tx(&runtime, shop.tenant).await.unwrap();
+    plan::confirm(&mut tx, "boss", applied.id, true)
+        .await
+        .unwrap();
+    let running = plan::discard(&mut tx, applied.id).await.unwrap_err();
+    assert_eq!(running.code(), "plan_not_ready");
 }
 
 #[sqlx::test(migrations = "../../migrations")]

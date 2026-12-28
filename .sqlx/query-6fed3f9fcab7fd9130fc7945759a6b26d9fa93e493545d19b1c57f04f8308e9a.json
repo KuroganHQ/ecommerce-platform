@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT NOT EXISTS (\n               SELECT FROM cart_lines cl\n               LEFT JOIN inventory_levels l ON l.variant_id = cl.variant_id\n               WHERE cl.cart_id = $1 AND COALESCE(l.track, true)\n                 AND COALESCE(l.on_hand - l.reserved, 0) < cl.quantity\n           ) AS \"all!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "all!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "6fed3f9fcab7fd9130fc7945759a6b26d9fa93e493545d19b1c57f04f8308e9a"
+}

@@ -10,7 +10,7 @@ use platform::Error;
 use platform::db::TenantTx;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use utoipa::ToSchema;
+use utoipa::{IntoParams, ToSchema};
 use uuid::Uuid;
 
 use super::{
@@ -18,7 +18,12 @@ use super::{
     sanitize_html, slug_valid, tax,
 };
 use crate::audit;
+use crate::inventory::StockFilter;
+use crate::invoicing::prague;
 use crate::markets::{invalid, is_locale};
+use crate::storefront::cards::LOW_STOCK;
+
+pub mod export;
 
 pub const MAX_VARIANTS: usize = 500;
 pub const MAX_OPTIONS: usize = 5;
@@ -144,7 +149,7 @@ impl Gpsr {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct ProductTranslation {
     #[schema(example = "cs")]
@@ -185,7 +190,7 @@ pub struct OptionValue {
     pub swatch: Option<String>,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct VariantInput {
     /// Existing variant to update; omit for a new variant.
@@ -235,7 +240,7 @@ pub struct ParameterValue {
 }
 
 /// A product document, as written by `POST /products` and `PUT /products/{id}`.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct ProductInput {
     #[serde(default)]
@@ -603,6 +608,54 @@ pub async fn delete(tx: &mut TenantTx, actor: &str, id: Uuid) -> Result<(), Erro
     Ok(())
 }
 
+/// The product as a replace document (every part kept as it is).
+pub fn product_input(p: &Product) -> ProductInput {
+    ProductInput {
+        status: p.status,
+        brand: p.brand.clone(),
+        gpsr: p.gpsr.clone(),
+        unit_measure: p.unit_measure,
+        unit_quantity: p.unit_quantity,
+        heureka_category: p.heureka_category.clone(),
+        google_category: p.google_category.clone(),
+        translations: p.translations.clone(),
+        options: p.options.clone(),
+        variants: p
+            .variants
+            .iter()
+            .map(|v| VariantInput {
+                id: Some(v.id),
+                sku: v.sku.clone(),
+                ean: v.ean.clone(),
+                option_values: v.option_values.clone(),
+                weight_g: v.weight_g,
+                is_default: v.is_default,
+            })
+            .collect(),
+        category_ids: p.category_ids.clone(),
+        media: p.media.clone(),
+        parameters: p.parameters.clone(),
+        tax_categories: p.tax_categories.clone(),
+    }
+}
+
+pub async fn set_status(
+    tx: &mut TenantTx,
+    actor: &str,
+    id: Uuid,
+    status: ProductStatus,
+) -> Result<(), Error> {
+    let product = get_locked(tx, id).await?;
+    if product.status != status {
+        let input = ProductInput {
+            status,
+            ..product_input(&product)
+        };
+        replace(tx, actor, id, &input).await?;
+    }
+    Ok(())
+}
+
 async fn get_locked(tx: &mut TenantTx, id: Uuid) -> Result<Product, Error> {
     sqlx::query_scalar!("SELECT id FROM products WHERE id = $1 FOR UPDATE", id)
         .fetch_optional(&mut **tx)
@@ -868,7 +921,7 @@ async fn check_references(tx: &mut TenantTx, p: &ProductInput) -> Result<(), Err
         })?;
         super::parameters::check_value(kind, &v.value)?;
     }
-    let today = Utc::now().date_naive();
+    let today = prague::date(Utc::now());
     for (country, code) in &p.tax_categories {
         if tax::rate(tx, country, code, today).await?.is_none() {
             return Err(invalid(
@@ -1025,6 +1078,25 @@ pub struct ProductSummary {
     pub name: I18n,
     pub default_sku: Option<String>,
     pub variant_count: i64,
+    /// Public-bucket key of a small rendition of the first picture.
+    pub image: Option<String>,
+    /// The lowest price the default market sells a variant for now, in `currency` minor units;
+    /// absent when it sells none.
+    pub price_from: Option<i64>,
+    /// While a sale lowers `price_from`: the regular price of that variant.
+    pub regular_from: Option<i64>,
+    /// The variants differ in price.
+    pub price_varies: bool,
+    /// How many variants the default market sells now.
+    pub priced_count: i64,
+    /// Currency of the default market.
+    pub currency: Option<String>,
+    /// Available units of all variants whose stock is tracked; absent when none is.
+    pub stock: Option<i64>,
+    /// How many variants run low (`low` in the stock filter), those sold out included.
+    pub low_variants: i64,
+    /// How many variants are sold out (`out` in the stock filter).
+    pub sold_out_variants: i64,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
 }
@@ -1034,17 +1106,156 @@ pub struct ProductPage {
     pub items: Vec<ProductSummary>,
     /// Pass as `cursor` for the next page; absent on the last page.
     pub next_cursor: Option<Uuid>,
+    /// All matching products; only on the first page.
+    pub total: Option<i64>,
 }
 
-#[derive(Debug, Clone, Default)]
+/// Which products to list or export. Different fields combine with AND, the values of one field
+/// with OR.
+#[derive(Debug, Clone, Default, Deserialize, IntoParams, ToSchema)]
+#[into_params(parameter_in = Query)]
 pub struct ProductFilter {
-    pub status: Option<ProductStatus>,
-    pub category_id: Option<Uuid>,
+    /// Any of these. In the query, repeat the key for each value.
+    #[serde(default)]
+    pub status: Vec<ProductStatus>,
+    /// Only products in one of these categories (not in their subcategories). In the query, repeat
+    /// the key for each value.
+    #[serde(default)]
+    #[param(max_items = 50)]
+    #[schema(max_items = 50)]
+    pub category_id: Vec<Uuid>,
+    /// Any of these, exactly as written on the product. In the query, repeat the key for each value.
+    #[serde(default)]
+    #[param(max_items = 50)]
+    #[schema(max_items = 50)]
+    pub brand: Vec<String>,
+    /// `out` and `low`: a variant of the product is sold out or runs low; `enough`: none runs low.
+    /// In the query, repeat the key for each value.
+    #[serde(default)]
+    pub stock: Vec<StockFilter>,
+    /// Only products with a variant that may (`true`) or may not (`false`) be sold when nothing is
+    /// available. `stock` then looks at those variants only.
+    pub allow_backorder: Option<bool>,
+    /// Only products without a picture the list can show (`image` is absent): none is attached, or
+    /// those attached failed or are still being processed.
+    #[serde(default)]
+    pub missing_picture: bool,
+    /// The market whose prices the list shows and filters by; the default market when absent.
+    pub market_id: Option<Uuid>,
+    /// The smallest `price_from`, in minor units of the currency of `market_id`, which it requires.
+    pub price_min: Option<i64>,
+    /// The largest `price_from` (included), in minor units of the currency of `market_id`, which it
+    /// requires.
+    pub price_max: Option<i64>,
     /// Case-insensitive substring of a name (any locale) or a SKU.
     pub q: Option<String>,
 }
 
+const MAX_VALUES: usize = 50;
+
+impl ProductFilter {
+    fn check(&self) -> Result<(), Error> {
+        if self.category_id.len().max(self.brand.len()) > MAX_VALUES {
+            return Err(invalid(
+                "too_many_values",
+                format!("a filter takes at most {MAX_VALUES} values"),
+            ));
+        }
+        if self.market_id.is_none() && (self.price_min.is_some() || self.price_max.is_some()) {
+            return Err(invalid(
+                "market_required",
+                "price_min and price_max need a market_id",
+            ));
+        }
+        Ok(())
+    }
+}
+
+macro_rules! matching_products {
+    ($select:literal, $filter:expr, $only:expr, $tail:literal $(, $arg:expr)*) => {{
+        let filter: &ProductFilter = $filter;
+        filter.check()?;
+        let status: Vec<&str> = filter.status.iter().map(|s| s.as_str()).collect();
+        let pattern = search_pattern(filter.q.as_deref())?;
+        let (at_most, enough) = StockFilter::bounds(&filter.stock);
+        sqlx::query!(
+            $select
+                + " FROM products p
+         WHERE (cardinality($1::text[]) = 0 OR p.status = ANY($1))
+           AND (cardinality($2::uuid[]) = 0
+                OR p.id IN (SELECT c.product_id FROM product_categories c WHERE c.category_id = ANY($2)))
+           AND (cardinality($3::text[]) = 0 OR p.brand = ANY($3))
+           AND ($4::text IS NULL OR p.id IN (SELECT platform.search_product_ids($4)))
+           AND (NOT $5 OR NOT EXISTS (SELECT FROM product_media pm JOIN assets a ON a.id = pm.asset_id
+                                  WHERE pm.product_id = p.id AND a.variants <> '[]'))
+           AND ($6::bool IS NULL OR $7::int IS NOT NULL AND NOT $8
+                OR p.id IN (SELECT v.product_id FROM variants v
+                                LEFT JOIN inventory_levels l ON l.variant_id = v.id
+                            WHERE coalesce(l.allow_backorder, false) = $6))
+           AND ($7::int IS NULL AND NOT $8
+                OR p.id IN (SELECT v.product_id FROM variants v
+                                LEFT JOIN inventory_levels l ON l.variant_id = v.id
+                            WHERE coalesce(l.track, true) AND coalesce(l.on_hand - l.reserved, 0) <= $7
+                              AND ($6 IS NULL OR coalesce(l.allow_backorder, false) = $6))
+                OR $8 AND p.id NOT IN (SELECT v.product_id FROM variants v
+                                           LEFT JOIN inventory_levels l ON l.variant_id = v.id
+                                       WHERE coalesce(l.track, true)
+                                         AND coalesce(l.on_hand - l.reserved, 0) <= $9
+                                         AND ($6 IS NULL OR coalesce(l.allow_backorder, false) = $6)))
+           AND ($11::bigint IS NULL AND $12::bigint IS NULL
+                OR p.id IN (SELECT v.product_id FROM markets m
+                                JOIN price_intervals i ON i.price_list_id = m.price_list_id
+                                JOIN variants v ON v.id = i.variant_id
+                            WHERE m.id = $10 AND i.valid_from <= now()
+                              AND (i.valid_to IS NULL OR i.valid_to > now())
+                            GROUP BY v.product_id
+                            HAVING ($11 IS NULL OR min(i.amount_minor) >= $11)
+                               AND ($12 IS NULL OR min(i.amount_minor) <= $12)))
+           AND ($13::uuid[] IS NULL OR p.id = ANY($13)) "
+                + $tail,
+            status as Vec<&str>,
+            &filter.category_id,
+            &filter.brand,
+            pattern,
+            filter.missing_picture,
+            filter.allow_backorder,
+            at_most,
+            enough,
+            LOW_STOCK,
+            filter.market_id,
+            filter.price_min,
+            filter.price_max,
+            $only as Option<&[Uuid]>
+            $(, $arg)*
+        )
+    }};
+}
+
 pub const MAX_PAGE: i64 = 100;
+
+pub async fn count(tx: &mut TenantTx, filter: &ProductFilter) -> Result<i64, Error> {
+    count_of(tx, filter, None).await
+}
+
+async fn count_of(
+    tx: &mut TenantTx,
+    filter: &ProductFilter,
+    only: Option<&[Uuid]>,
+) -> Result<i64, Error> {
+    let r = matching_products!("SELECT count(*) AS \"count!\"", filter, only, "")
+        .fetch_one(&mut **tx)
+        .await?;
+    Ok(r.count)
+}
+
+/// Every brand of the shop's products, in alphabetical order.
+pub async fn brands(tx: &mut TenantTx) -> Result<Vec<String>, Error> {
+    Ok(sqlx::query_scalar!(
+        r#"SELECT DISTINCT brand AS "brand!" FROM products WHERE brand IS NOT NULL ORDER BY 1"#
+    )
+    .fetch_all(&mut **tx)
+    .await?)
+}
 
 /// Newest first; UUIDv7 ids make the last id the cursor.
 /// `q` matches a name (any locale) or SKU substring through `platform.search_product_ids`,
@@ -1061,50 +1272,7 @@ pub async fn list(
             format!("limit must be between 1 and {MAX_PAGE}"),
         ));
     }
-    let pattern = match filter.q.as_deref().map(str::trim) {
-        Some(q) if q.chars().count() > 100 => {
-            return Err(invalid("invalid_query", "q is at most 100 characters"));
-        }
-        Some(q) if !q.is_empty() => Some(format!("%{}%", like_escape(q))),
-        _ => None,
-    };
-    let rows = sqlx::query!(
-        r#"SELECT p.id, p.status, p.brand, p.created_at, p.updated_at,
-                  coalesce((SELECT jsonb_object_agg(t.locale, t.name) FROM product_translations t
-                            WHERE t.product_id = p.id), '{}') AS "name!",
-                  (SELECT v.sku FROM variants v WHERE v.product_id = p.id AND v.is_default) AS default_sku,
-                  (SELECT count(*) FROM variants v WHERE v.product_id = p.id) AS "variant_count!"
-           FROM products p
-           WHERE ($1::uuid IS NULL OR p.id < $1)
-             AND ($2::text IS NULL OR p.status = $2)
-             AND ($3::uuid IS NULL OR EXISTS (SELECT 1 FROM product_categories c
-                                              WHERE c.product_id = p.id AND c.category_id = $3))
-             AND ($4::text IS NULL OR p.id IN (SELECT platform.search_product_ids($4)))
-           ORDER BY p.id DESC
-           LIMIT $5"#,
-        cursor,
-        filter.status.map(ProductStatus::as_str),
-        filter.category_id,
-        pattern,
-        limit + 1
-    )
-    .fetch_all(&mut **tx)
-    .await?;
-    let mut items = rows
-        .into_iter()
-        .map(|r| {
-            Ok(ProductSummary {
-                id: r.id,
-                status: ProductStatus::parse(&r.status),
-                brand: r.brand,
-                name: serde_json::from_value(r.name).map_err(internal)?,
-                default_sku: r.default_sku,
-                variant_count: r.variant_count,
-                created_at: r.created_at,
-                updated_at: r.updated_at,
-            })
-        })
-        .collect::<Result<Vec<_>, Error>>()?;
+    let mut items = rows(tx, filter, None, cursor, limit + 1).await?;
     let limit = usize::try_from(limit).unwrap_or(usize::MAX);
     let more = items.len() > limit;
     items.truncate(limit);
@@ -1113,7 +1281,101 @@ pub async fn list(
     } else {
         None
     };
-    Ok(ProductPage { items, next_cursor })
+    let total = match cursor {
+        None => Some(count(tx, filter).await?),
+        Some(_) => None,
+    };
+    Ok(ProductPage {
+        items,
+        next_cursor,
+        total,
+    })
+}
+
+async fn rows(
+    tx: &mut TenantTx,
+    filter: &ProductFilter,
+    only: Option<&[Uuid]>,
+    cursor: Option<Uuid>,
+    limit: i64,
+) -> Result<Vec<ProductSummary>, Error> {
+    let rows = matching_products!(
+        r#"SELECT p.id, p.status, p.brand, p.created_at, p.updated_at,
+                  coalesce((SELECT jsonb_object_agg(t.locale, t.name) FROM product_translations t
+                            WHERE t.product_id = p.id), '{}') AS "name!",
+                  (SELECT v.sku FROM variants v WHERE v.product_id = p.id AND v.is_default) AS default_sku,
+                  (SELECT count(*) FROM variants v WHERE v.product_id = p.id) AS "variant_count!",
+                  (SELECT r ->> 'key' FROM product_media pm JOIN assets a ON a.id = pm.asset_id
+                       CROSS JOIN LATERAL jsonb_array_elements(a.variants) r
+                   WHERE pm.product_id = p.id
+                   ORDER BY pm.position, r ->> 'format' = 'webp' DESC, (r ->> 'width')::int
+                   LIMIT 1) AS image,
+                  m.currency AS "currency?", price.lowest AS price_from,
+                  nullif(price.regular, price.lowest) AS regular_from,
+                  coalesce(price.lowest <> price.highest, false) AS "price_varies!",
+                  price.priced AS "priced_count!", level.stock,
+                  level.low AS "low_variants!", level.sold_out AS "sold_out_variants!"
+           FROM (SELECT p.*"#,
+        filter,
+        only,
+        r#"AND ($14::uuid IS NULL OR p.id < $14) ORDER BY p.id DESC LIMIT $15) p
+           LEFT JOIN markets m ON CASE WHEN $10::uuid IS NULL THEN m.is_default ELSE m.id = $10 END
+           LEFT JOIN LATERAL (
+               SELECT min(i.amount_minor) AS lowest, max(i.amount_minor) AS highest,
+                      count(*) AS priced,
+                      (array_agg(coalesce(b.amount_minor, i.amount_minor)
+                                 ORDER BY i.amount_minor, v.id))[1] AS regular
+               FROM variants v JOIN price_intervals i ON i.variant_id = v.id
+               LEFT JOIN variant_prices b ON b.price_list_id = i.price_list_id AND b.variant_id = v.id
+               WHERE v.product_id = p.id AND i.price_list_id = m.price_list_id
+                 AND i.valid_from <= now() AND (i.valid_to IS NULL OR i.valid_to > now())
+           ) price ON true
+           LEFT JOIN LATERAL (
+               SELECT sum(available) AS stock, count(*) FILTER (WHERE available <= $9) AS low,
+                      count(*) FILTER (WHERE available <= 0) AS sold_out
+               FROM (SELECT coalesce(l.on_hand - l.reserved, 0) AS available
+                     FROM variants v LEFT JOIN inventory_levels l ON l.variant_id = v.id
+                     WHERE v.product_id = p.id AND coalesce(l.track, true)) tracked
+           ) level ON true
+           ORDER BY p.id DESC"#,
+        cursor,
+        limit
+    )
+    .fetch_all(&mut **tx)
+    .await?;
+    rows.into_iter()
+        .map(|r| {
+            Ok(ProductSummary {
+                id: r.id,
+                status: ProductStatus::parse(&r.status),
+                brand: r.brand,
+                name: serde_json::from_value(r.name).map_err(internal)?,
+                default_sku: r.default_sku,
+                variant_count: r.variant_count,
+                image: r.image,
+                price_from: r.price_from,
+                regular_from: r.regular_from,
+                price_varies: r.price_varies,
+                priced_count: r.priced_count,
+                currency: r.currency,
+                stock: r.stock,
+                low_variants: r.low_variants,
+                sold_out_variants: r.sold_out_variants,
+                created_at: r.created_at,
+                updated_at: r.updated_at,
+            })
+        })
+        .collect()
+}
+
+pub(crate) fn search_pattern(q: Option<&str>) -> Result<Option<String>, Error> {
+    match q.map(str::trim) {
+        Some(q) if q.chars().count() > 100 => {
+            Err(invalid("invalid_query", "q is at most 100 characters"))
+        }
+        Some(q) if !q.is_empty() => Ok(Some(format!("%{}%", like_escape(q)))),
+        _ => Ok(None),
+    }
 }
 
 /// Escapes `LIKE` wildcards so user input matches literally.

@@ -1,5 +1,3 @@
-// Shared accessible UI primitives styled after GitLab Pajamas (Kobalte + the tokens in
-// @platform/config/tailwind/theme.css). Guide: docs/design/pajamas.md.
 // Apps must let Tailwind scan this package: `@source "<path>/packages/ui/src";`.
 export { Badge, type Tone } from "./badge.tsx";
 export {
@@ -29,7 +27,8 @@ export {
   TextField,
   Toggle,
 } from "./field.tsx";
-export { fileInputClass } from "./file-input.tsx";
+export { FileInput } from "./file-input.tsx";
+export { FilterBar, type FilterField, FilterOptions } from "./filter-bar.tsx";
 export { Icon, type IconName } from "./icon.tsx";
 export {
   Avatar,

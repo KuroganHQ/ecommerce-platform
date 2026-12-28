@@ -8,7 +8,7 @@ use serde_json::json;
 use utoipa::ToSchema;
 use uuid::Uuid;
 
-use crate::{audit, unique_violation};
+use crate::{audit, pricing, unique_violation};
 
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
 pub struct Market {
@@ -21,6 +21,8 @@ pub struct Market {
     pub locales: Vec<String>,
     pub tax_mode: TaxMode,
     pub is_default: bool,
+    /// The market has an order in any state, so its currency and countries are fixed.
+    pub has_orders: bool,
     pub created_at: DateTime<Utc>,
 }
 
@@ -69,6 +71,22 @@ pub struct NewMarket {
     /// Makes this the tenant's default market (the previous default loses the flag).
     #[serde(default)]
     pub is_default: bool,
+}
+
+/// The fields to change; an absent field keeps its value.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct MarketUpdate {
+    pub name: Option<String>,
+    /// `409 market_has_orders` once the market has an order.
+    pub country_codes: Option<Vec<String>>,
+    /// `409 market_has_orders` once the market has an order; `409 market_has_amounts` while
+    /// amounts in the old currency are left, `409 market_has_watches` while a shopper waits
+    /// for a price in it.
+    pub currency: Option<String>,
+    pub default_locale: Option<String>,
+    /// Texts of a language that is left out stay stored.
+    pub locales: Option<Vec<String>>,
 }
 
 pub(crate) fn invalid(code: &'static str, detail: impl Into<String>) -> Error {
@@ -149,9 +167,10 @@ impl NewMarket {
 
 pub async fn list(tx: &mut TenantTx) -> Result<Vec<Market>, Error> {
     let rows = sqlx::query!(
-        "SELECT id, code, name, country_codes, currency, default_locale, locales, tax_mode,
-                is_default, created_at
-         FROM markets ORDER BY is_default DESC, code"
+        r#"SELECT id, code, name, country_codes, currency, default_locale, locales, tax_mode,
+                  is_default, created_at,
+                  EXISTS (SELECT 1 FROM orders o WHERE o.market_id = m.id) AS "has_orders!"
+           FROM markets m ORDER BY is_default DESC, code"#
     )
     .fetch_all(&mut **tx)
     .await?;
@@ -167,12 +186,25 @@ pub async fn list(tx: &mut TenantTx) -> Result<Vec<Market>, Error> {
             locales: r.locales,
             tax_mode: TaxMode::parse(&r.tax_mode),
             is_default: r.is_default,
+            has_orders: r.has_orders,
             created_at: r.created_at,
         })
         .collect())
 }
 
-/// Creates a market, records it in the audit log and publishes `market.created`.
+pub async fn shop_host(tx: &mut TenantTx) -> Result<Option<String>, Error> {
+    Ok(sqlx::query_scalar!(
+        "SELECT d.hostname FROM platform.domains d JOIN markets m ON m.id = d.market_id
+         WHERE d.tenant_id = $1 AND m.is_default AND d.verified_at IS NOT NULL
+         ORDER BY d.is_primary DESC, d.created_at, d.hostname LIMIT 1",
+        tx.tenant_id()
+    )
+    .fetch_optional(&mut **tx)
+    .await?)
+}
+
+/// Creates a market, with a price list when the shop has none in its currency, records it in the
+/// audit log and publishes `market.created`.
 pub async fn create(tx: &mut TenantTx, actor: &str, m: &NewMarket) -> Result<Market, Error> {
     m.validate()?;
     let tenant_id = tx.tenant_id();
@@ -212,6 +244,7 @@ pub async fn create(tx: &mut TenantTx, actor: &str, m: &NewMarket) -> Result<Mar
             e.into()
         }
     })?;
+    pricing::start_price_list(tx, actor, row.id, &m.currency, &m.default_locale).await?;
     let market = Market {
         id: row.id,
         code: m.code.clone(),
@@ -222,6 +255,7 @@ pub async fn create(tx: &mut TenantTx, actor: &str, m: &NewMarket) -> Result<Mar
         locales: m.locales.clone(),
         tax_mode: m.tax_mode,
         is_default: m.is_default,
+        has_orders: false,
         created_at: row.created_at,
     };
     audit::record(
@@ -240,6 +274,154 @@ pub async fn create(tx: &mut TenantTx, actor: &str, m: &NewMarket) -> Result<Mar
     )
     .await?;
     Ok(market)
+}
+
+pub async fn update(
+    tx: &mut TenantTx,
+    actor: &str,
+    id: Uuid,
+    input: MarketUpdate,
+) -> Result<Market, Error> {
+    sqlx::query!("SELECT id FROM markets WHERE id = $1 FOR UPDATE", id)
+        .fetch_optional(&mut **tx)
+        .await?;
+    let before = list(tx)
+        .await?
+        .into_iter()
+        .find(|m| m.id == id)
+        .ok_or(Error::NotFound)?;
+    let after = Market {
+        name: input
+            .name
+            .map_or_else(|| before.name.clone(), |n| n.trim().to_owned()),
+        country_codes: input
+            .country_codes
+            .unwrap_or_else(|| before.country_codes.clone()),
+        currency: input.currency.unwrap_or_else(|| before.currency.clone()),
+        default_locale: input
+            .default_locale
+            .unwrap_or_else(|| before.default_locale.clone()),
+        locales: input.locales.unwrap_or_else(|| before.locales.clone()),
+        ..before.clone()
+    };
+    NewMarket {
+        code: after.code.clone(),
+        name: after.name.clone(),
+        country_codes: after.country_codes.clone(),
+        currency: after.currency.clone(),
+        default_locale: after.default_locale.clone(),
+        locales: after.locales.clone(),
+        tax_mode: after.tax_mode,
+        is_default: after.is_default,
+    }
+    .validate()?;
+    let new_currency = after.currency != before.currency;
+    if before.has_orders && (new_currency || after.country_codes != before.country_codes) {
+        return Err(Error::Conflict {
+            code: "market_has_orders",
+            detail: "the currency and countries of a market with orders cannot change".into(),
+        });
+    }
+    if new_currency {
+        no_amounts_left(tx, id).await?;
+    }
+    sqlx::query!(
+        "UPDATE markets SET name = $2, country_codes = $3, currency = $4, default_locale = $5,
+                            locales = $6,
+                            price_list_id = CASE WHEN currency = $4 THEN price_list_id END
+         WHERE id = $1",
+        id,
+        after.name,
+        &after.country_codes,
+        after.currency,
+        after.default_locale,
+        &after.locales
+    )
+    .execute(&mut **tx)
+    .await?;
+    if new_currency {
+        pricing::start_price_list(tx, actor, id, &after.currency, &after.default_locale).await?;
+        let accounts = sqlx::query_scalar!(
+            "UPDATE bank_accounts SET currency = $2, updated_at = now() WHERE market_id = $1
+             RETURNING id",
+            id,
+            after.currency
+        )
+        .fetch_all(&mut **tx)
+        .await?;
+        for account in accounts {
+            audit::record(
+                tx,
+                actor,
+                "bank_account.configured",
+                "bank_account",
+                Some(&account.to_string()),
+                &json!({ "market_id": id, "currency": after.currency }),
+            )
+            .await?;
+        }
+    }
+    audit::record(
+        tx,
+        actor,
+        "market.updated",
+        "market",
+        Some(&id.to_string()),
+        &json!({ "before": before, "after": after }),
+    )
+    .await?;
+    platform::queue::publish(
+        &mut **tx,
+        "market.updated",
+        &json!({ "market_id": id, "code": after.code }),
+    )
+    .await?;
+    Ok(after)
+}
+
+async fn no_amounts_left(tx: &mut TenantTx, id: Uuid) -> Result<(), Error> {
+    let left = sqlx::query!(
+        r#"SELECT EXISTS (SELECT 1 FROM variant_prices p
+                          WHERE p.price_list_id = m.price_list_id) AS "prices!",
+                  EXISTS (SELECT 1 FROM shipping_methods s
+                          WHERE s.market_id = m.id
+                            AND (s.price_minor > 0 OR s.cod_fee_minor > 0
+                                 OR s.free_over_minor IS NOT NULL
+                                 OR EXISTS (SELECT 1 FROM jsonb_array_elements(s.weight_tiers) t
+                                            WHERE (t ->> 'price_minor')::bigint > 0)))
+                      AS "shipping!",
+                  EXISTS (SELECT 1 FROM flow_watches w
+                          WHERE w.market_id = m.id AND w.target_minor IS NOT NULL
+                            AND (w.status = 'confirmed'
+                                 OR w.status = 'pending' AND w.confirm_expires_at > now()))
+                      AS "watches!"
+           FROM markets m WHERE m.id = $1"#,
+        id
+    )
+    .fetch_one(&mut **tx)
+    .await?;
+    let (code, detail) = if left.prices {
+        (
+            "market_has_amounts",
+            "the price list of the market has prices in the old currency",
+        )
+    } else if left.shipping {
+        (
+            "market_has_amounts",
+            "the market has shipping prices in the old currency",
+        )
+    } else if left.watches {
+        (
+            "market_has_watches",
+            "a shopper waits for a price in the old currency",
+        )
+    } else {
+        return Ok(());
+    };
+    Err(Error::Conflict {
+        code,
+        detail: detail.into(),
+    })
 }
 
 #[cfg(test)]

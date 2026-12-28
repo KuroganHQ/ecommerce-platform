@@ -1,17 +1,15 @@
 /**
- * One revision through the gates (WP23, spec §12.3, A6): static checks → build → artifact →
- * browser checks on the preview → functional checks → `ready` or `failed` with a report.
- *
  * Every step runs in its own disposable sandbox container (`docker.ts`, `sandbox.ts`). What
  * the builder trusts: container exit codes; the static and check steps' reports (no theme
  * code runs there); the artifact only after its content address is recomputed from the files
  * (`verifyArtifact`). Step outputs are read without following symlinks.
  */
 import { spawn } from "node:child_process";
+import { randomUUID } from "node:crypto";
 import { lstat, mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { verifyArtifact } from "@platform/theme-kit";
-import { judge, type PageResult } from "@platform/theme-kit/budget";
+import { advise, BUDGET, type HomeText, judge, type PageResult } from "@platform/theme-kit/budget";
 import type { Docker, SandboxSpec, StepResult } from "./docker.ts";
 
 export const SCREENSHOTS = [
@@ -29,7 +27,8 @@ export interface BuildSpec {
   number: number;
   change: string;
   status: string;
-  tokens_only: boolean;
+  check_stage?: string | null;
+  full_check?: { preview: CheckSpec; report: Report } | null;
   astro_key_hex: string;
 }
 
@@ -37,6 +36,8 @@ export interface CheckSpec {
   artifact_id: string;
   preview_host: string;
   preview_token: string;
+  home_token: string;
+  home_texts: HomeText[];
   pages: string[];
 }
 
@@ -57,7 +58,7 @@ export interface StepReport {
 }
 
 export interface Report {
-  pipeline: "full" | "tokens";
+  pipeline: "full";
   started_at: string;
   finished_at?: string;
   sandbox: Record<string, unknown>;
@@ -178,16 +179,98 @@ function tarDir(dir: string): Promise<Buffer> {
   });
 }
 
+const sandboxStep =
+  (docker: PipelineConfig["docker"], job: string) => (s: Omit<SandboxSpec, "job" | "cmd">) =>
+    docker.run({ ...s, job, cmd: ["node", SANDBOX, s.step] });
+
+const inMount = (job: string) => ({ target: "/in" as const, subpath: `${job}/in` });
+
+const staticSpec = (job: string): Omit<SandboxSpec, "job" | "cmd"> => ({
+  step: "static",
+  env: { HOME: "/tmp" },
+  network: "none",
+  mounts: [inMount(job)],
+  memoryBytes: 2 * GiB,
+  cpus: 2,
+  pids: 256,
+  timeoutMs: 240_000,
+});
+
+function readStatic(st: StepResult) {
+  const steps: StepReport[] = [];
+  const failures: string[] = [];
+  const sr = parseResult(st.stdout);
+  const violations = (Array.isArray(sr?.violations) ? sr.violations : []) as {
+    file: string;
+    line: number;
+    rule: string;
+    message: string;
+  }[];
+  steps.push({
+    name: "lint",
+    status: sr && !sr.error && violations.length === 0 ? "passed" : "failed",
+    ms: st.ms,
+    violations,
+  });
+  for (const v of violations)
+    failures.push(`lint: ${v.file}${v.line ? `:${v.line}` : ""} ${v.rule}: ${v.message}`);
+  if (!sr || sr.error || st.timedOut)
+    failures.push(`static checks: ${st.timedOut ? "timed out" : String(sr?.error ?? tail(st))}`);
+  const tc = sr?.typecheck as { ok: boolean; ms: number; log: string } | null | undefined;
+  steps.push(
+    tc
+      ? {
+          name: "typecheck",
+          status: tc.ok ? "passed" : "failed",
+          ms: tc.ms,
+          log: tc.ok ? "" : tc.log,
+        }
+      : { name: "typecheck", status: "skipped" },
+  );
+  if (tc && !tc.ok) failures.push(`types (astro check): ${tc.log.slice(-800)}`);
+  return { steps, failures, functional: (Array.isArray(sr?.checks) ? sr.checks : []) as string[] };
+}
+
+export async function quickCheck(
+  cfg: Pick<PipelineConfig, "docker" | "workDir">,
+  source: Buffer,
+): Promise<string[]> {
+  const job = randomUUID();
+  const dir = path.join(cfg.workDir, job);
+  try {
+    await mkdir(path.join(dir, "in"), { recursive: true });
+    await writeFile(path.join(dir, "in/source.tar.gz"), source);
+    return readStatic(await sandboxStep(cfg.docker, job)(staticSpec(job))).failures;
+  } finally {
+    await rm(dir, { recursive: true, force: true }).catch(() => {});
+  }
+}
+
+const isFullestHome = (page: string) => page === "/";
+
+const speedOf = (r: PageResult) => ({
+  lcp_ms: Math.round(r.lcpMs),
+  tbt_ms: Math.round(r.tbtMs),
+  cls: r.cls,
+  ...(!isFullestHome(r.path) && advise(r).length
+    ? { missed_lcp_target_ms: BUDGET.lcpTargetMs }
+    : {}),
+});
+
+const budgetFailure = (page: string, failure: string) =>
+  `budget ${page}: ${failure}${isFullestHome(page) ? " (home page with every section at its limits)" : ""}`;
+
 export async function runPipeline(cfg: PipelineConfig, tenant: string, revision: string) {
   const log = cfg.log ?? ((e) => console.log(JSON.stringify(e)));
   const spec = await cfg.api.spec(tenant, revision);
-  if (spec.status !== "draft" && spec.status !== "building") {
+  const full = spec.status === "checking" ? spec.full_check : null;
+  if (!full && spec.status !== "draft" && spec.status !== "building") {
     log({ level: "info", msg: "revision already handled", revision, status: spec.status });
     return;
   }
-  const tokensOnly = spec.tokens_only;
-  const report: Report = {
-    pipeline: tokensOnly ? "tokens" : "full",
+  const fast = spec.check_stage === "fast";
+  const report: Report = full?.report ?? {
+    pipeline: "full",
     started_at: new Date().toISOString(),
     sandbox: {
       image_steps: ["static", "build", "check", "functional"],
@@ -201,80 +284,125 @@ export async function runPipeline(cfg: PipelineConfig, tenant: string, revision:
     steps: [],
     failures: [],
   };
-  let status: "building" | "checking" = "building";
-  await cfg.api.status(tenant, revision, "building", report);
+  let status: "building" | "checking" = full ? "checking" : "building";
+  if (!full) await cfg.api.status(tenant, revision, "building", report);
 
   const job = revision.toLowerCase();
   const dir = path.join(cfg.workDir, job);
   await rm(dir, { recursive: true, force: true });
   for (const sub of ["in", "out/build", "out/check"])
     await mkdir(path.join(dir, sub), { recursive: true });
-  await writeFile(path.join(dir, "in/source.tar.gz"), await cfg.api.source(tenant, revision));
+  if (!full)
+    await writeFile(path.join(dir, "in/source.tar.gz"), await cfg.api.source(tenant, revision));
 
-  const step = (s: Omit<SandboxSpec, "job" | "cmd">) =>
-    cfg.docker.run({ ...s, job, cmd: ["node", SANDBOX, s.step] });
+  const step = sandboxStep(cfg.docker, job);
   const fail = (m: string) => report.failures.push(m);
-  const inMount = { target: "/in" as const, subpath: `${job}/in` };
 
-  try {
-    // 1. Static: archive re-check, contract lint, types. No theme code runs.
-    const st = await step({
-      step: "static",
-      env: { TOKENS_ONLY: tokensOnly ? "1" : "0", HOME: "/tmp" },
-      network: "none",
-      mounts: [inMount],
-      memoryBytes: 2 * GiB,
-      cpus: 2,
-      pids: 256,
-      timeoutMs: 240_000,
-    });
-    const sr = parseResult(st.stdout);
-    const violations = (Array.isArray(sr?.violations) ? sr.violations : []) as {
-      file: string;
-      line: number;
-      rule: string;
-      message: string;
-    }[];
-    const functional = (Array.isArray(sr?.checks) ? sr.checks : []) as string[];
-    report.steps.push({
-      name: "lint",
-      status: sr && !sr.error && violations.length === 0 ? "passed" : "failed",
-      ms: st.ms,
-      violations,
-    });
-    for (const v of violations)
-      fail(`lint: ${v.file}${v.line ? `:${v.line}` : ""} ${v.rule}: ${v.message}`);
-    if (!sr || sr.error || st.timedOut)
-      fail(`static checks: ${st.timedOut ? "timed out" : String(sr?.error ?? tail(st))}`);
-    const tc = sr?.typecheck as { ok: boolean; ms: number; log: string } | null | undefined;
-    report.steps.push(
-      tc
-        ? {
-            name: "typecheck",
-            status: tc.ok ? "passed" : "failed",
-            ms: tc.ms,
-            log: tc.ok ? "" : tc.log,
-          }
-        : { name: "typecheck", status: "skipped" },
-    );
-    if (tc && !tc.ok) fail(`types (astro check): ${tc.log.slice(-800)}`);
-    if (report.failures.length) return;
-
-    // 2. Build + pack, no network. Only the exit code and the verified artifact count.
-    const b = await step({
-      step: "build",
+  const browserChecks = async (check: CheckSpec, lighthouse: "run" | "skip" | "only") => {
+    const c = await step({
+      step: "check",
       env: {
-        ASTRO_KEY: Buffer.from(spec.astro_key_hex, "hex").toString("base64"),
+        PREVIEW_BASE: `https://${check.preview_host}`,
+        PREVIEW_COOKIE: `__Host-preview=${check.preview_token}`,
+        PAGES: check.pages.join(","),
+        LIGHTHOUSE: lighthouse,
+        LIGHTHOUSE_RUNS: String(cfg.lighthouseRuns),
+        HOME_COOKIE: `__Host-preview=${check.home_token}`,
+        HOME_TEXTS: JSON.stringify(check.home_texts),
+        THEME_KIT_CHROMIUM_ARGS: JSON.stringify([
+          `--host-resolver-rules=MAP *.localhost ${cfg.proxyHost}`,
+        ]),
         HOME: "/tmp",
-        NODE_OPTIONS: "--max-old-space-size=2048",
       },
-      network: "none",
-      mounts: [inMount, { target: "/out", subpath: `${job}/out/build` }],
+      network: cfg.checkNetwork,
+      mounts: [{ target: "/out", subpath: `${job}/out/check` }],
       memoryBytes: 3 * GiB,
       cpus: 2,
-      pids: 512,
-      timeoutMs: 300_000,
+      pids: 1024,
+      timeoutMs: 600_000,
     });
+    const out = path.join(dir, "out/check");
+    // Only a check step that completed counts; each page must have been measured.
+    if (c.exitCode !== 0 || c.timedOut)
+      fail(`checks did not complete: ${c.timedOut ? "timed out" : errorSummary(tail(c, 20_000))}`);
+    const measured = await safeRead(out, "report.json", 8 * 1024 * 1024);
+    const { results = [], timings } = measured
+      ? (JSON.parse(measured.toString("utf8")) as {
+          results?: PageResult[];
+          timings?: { browser_ms: number; lighthouse_ms: number };
+        })
+      : {};
+    const summary = await safeRead(out, "result.json", 64 * 1024);
+    const parsed = summary
+      ? (JSON.parse(summary.toString("utf8")) as {
+          measure?: { ok: boolean; ms: number; log: string };
+          smoke?: { ok: boolean; ms: number; log: string };
+        })
+      : {};
+    const measuredPaths = new Set(results.map((r) => r.path));
+    for (const p of check.pages) if (!measuredPaths.has(p)) fail(`budget: ${p} was not measured`);
+    if (!parsed.measure?.ok)
+      fail(
+        `budget: the measurement did not finish (${parsed.measure?.log.slice(-400) ?? "no report"})`,
+      );
+    return { c, out, results, timings, parsed, measuredPaths };
+  };
+
+  try {
+    if (full) {
+      const budget = report.steps.find((s) => s.name === "budget");
+      const pages = (budget?.pages ?? []) as { path: string; failures: string[] }[];
+      if (!pages.length) fail("budget: the fast check measured no page");
+      const { c, results, timings } = await browserChecks(
+        { ...full.preview, pages: pages.map((p) => p.path) },
+        "only",
+      );
+      for (const r of results) {
+        const failures = judge({ ...r, jsGzip: 0, jsGzipWithRum: 0, subrequests: 0 });
+        for (const f of failures) fail(budgetFailure(r.path, f));
+        const page = pages.find((p) => p.path === r.path);
+        if (page) Object.assign(page, speedOf(r), { failures });
+      }
+      if (budget)
+        Object.assign(budget, {
+          status: report.failures.length ? "failed" : "passed",
+          ms: (budget.ms ?? 0) + c.ms,
+          lighthouse_ms: timings?.lighthouse_ms,
+          lighthouse: true,
+        });
+      return;
+    }
+    const [staticRun, buildRun] = await Promise.allSettled([
+      step(staticSpec(job)),
+      step({
+        step: "build",
+        env: {
+          ASTRO_KEY: Buffer.from(spec.astro_key_hex, "hex").toString("base64"),
+          HOME: "/tmp",
+          NODE_OPTIONS: "--max-old-space-size=2048",
+        },
+        network: "none",
+        mounts: [inMount(job), { target: "/out", subpath: `${job}/out/build` }],
+        memoryBytes: 3 * GiB,
+        cpus: 2,
+        pids: 512,
+        timeoutMs: 300_000,
+      }),
+    ]);
+
+    if (staticRun.status === "rejected") throw staticRun.reason;
+    const { steps, failures, functional } = readStatic(staticRun.value);
+    report.steps.push(...steps);
+    report.failures.push(...failures);
+    if (report.failures.length) {
+      if (buildRun.status === "fulfilled")
+        report.steps.push({ name: "build", status: "skipped", ms: buildRun.value.ms });
+      return;
+    }
+
+    // 2. Build + pack, no network. Only the exit code and the verified artifact count.
+    if (buildRun.status === "rejected") throw buildRun.reason;
+    const b = buildRun.value;
     const br = parseResult(b.stdout);
     const id = typeof br?.artifact_id === "string" ? br.artifact_id : "";
     if (b.exitCode !== 0 || b.timedOut || !/^[0-9a-f]{32}$/.test(id)) {
@@ -304,43 +432,18 @@ export async function runPipeline(cfg: PipelineConfig, tenant: string, revision:
     status = "checking";
 
     // 3. Budgets, axe, smoke, screenshots against the preview (platform code only).
-    const c = await step({
-      step: "check",
-      env: {
-        PREVIEW_BASE: `https://${check.preview_host}`,
-        PREVIEW_COOKIE: `__Host-preview=${check.preview_token}`,
-        PAGES: check.pages.join(","),
-        TOKENS_ONLY: tokensOnly ? "1" : "0",
-        LIGHTHOUSE_RUNS: String(cfg.lighthouseRuns),
-        THEME_KIT_CHROMIUM_ARGS: JSON.stringify([
-          `--host-resolver-rules=MAP *.localhost ${cfg.proxyHost}`,
-        ]),
-        HOME: "/tmp",
-      },
-      network: cfg.checkNetwork,
-      mounts: [{ target: "/out", subpath: `${job}/out/check` }],
-      memoryBytes: 3 * GiB,
-      cpus: 2,
-      pids: 1024,
-      timeoutMs: 600_000,
-    });
-    const out = path.join(dir, "out/check");
-    // Only a check step that completed counts; each page must have been measured.
-    if (c.exitCode !== 0 || c.timedOut)
-      fail(`checks did not complete: ${c.timedOut ? "timed out" : errorSummary(tail(c, 20_000))}`);
-    const measured = await safeRead(out, "report.json", 8 * 1024 * 1024);
-    const results = measured
-      ? ((JSON.parse(measured.toString("utf8")) as { results?: PageResult[] }).results ?? [])
-      : [];
+    const lighthouse = !fast;
+    const { c, out, results, timings, parsed, measuredPaths } = await browserChecks(
+      check,
+      lighthouse ? "run" : "skip",
+    );
     const pages = results.map((r) => {
-      const failures = judge(tokensOnly ? { ...r, lcpMs: 0, tbtMs: 0, cls: 0 } : r);
-      for (const f of failures) fail(`budget ${r.path}: ${f}`);
+      const failures = judge(lighthouse ? r : { ...r, lcpMs: 0, tbtMs: 0, cls: 0 });
+      for (const f of failures) fail(budgetFailure(r.path, f));
       return {
         path: r.path,
         kind: r.kind,
-        lcp_ms: tokensOnly ? null : Math.round(r.lcpMs),
-        tbt_ms: tokensOnly ? null : Math.round(r.tbtMs),
-        cls: tokensOnly ? null : r.cls,
+        ...(lighthouse ? speedOf(r) : { lcp_ms: null, tbt_ms: null, cls: null }),
         js_gzip: r.jsGzip,
         js_gzip_with_rum: r.jsGzipWithRum,
         calls: r.subrequests,
@@ -350,8 +453,6 @@ export async function runPipeline(cfg: PipelineConfig, tenant: string, revision:
         failures,
       };
     });
-    const measuredPaths = new Set(results.map((r) => r.path));
-    for (const p of check.pages) if (!measuredPaths.has(p)) fail(`budget: ${p} was not measured`);
     report.steps.push({
       name: "budget",
       status:
@@ -360,34 +461,20 @@ export async function runPipeline(cfg: PipelineConfig, tenant: string, revision:
         pages.every((p) => p.failures.length === 0)
           ? "passed"
           : "failed",
-      ms: c.ms,
-      lighthouse: !tokensOnly,
+      ms: parsed.measure?.ms ?? c.ms,
+      ...timings,
+      lighthouse,
       pages,
     });
-    const summary = await safeRead(out, "result.json", 64 * 1024);
-    const parsed = summary
-      ? (JSON.parse(summary.toString("utf8")) as {
-          measure?: { ok: boolean; log: string };
-          smoke?: { ok: boolean; log: string };
-        })
-      : {};
     const smoke = parsed.smoke ?? null;
-    if (!parsed.measure?.ok)
-      fail(
-        `budget: the measurement did not finish (${parsed.measure?.log.slice(-400) ?? "no report"})`,
-      );
-    if (tokensOnly) {
-      report.steps.push({ name: "smoke", status: "skipped" });
-      if (!smoke?.ok) fail(`screenshots: ${smoke?.log.slice(-400) ?? "did not run"}`);
-    } else {
-      report.steps.push({
-        name: "smoke",
-        status: smoke?.ok ? "passed" : "failed",
-        log: smoke?.ok ? "" : smoke?.log,
-      });
-      if (!smoke?.ok)
-        fail(`smoke (browse → cart → checkout): ${smoke?.log.slice(-600) ?? "did not run"}`);
-    }
+    report.steps.push({
+      name: "smoke",
+      status: smoke?.ok ? "passed" : "failed",
+      ms: smoke?.ms,
+      log: smoke?.ok ? "" : smoke?.log,
+    });
+    if (!smoke?.ok)
+      fail(`smoke (browse → cart → checkout): ${smoke?.log.slice(-600) ?? "did not run"}`);
     report.screenshots = [];
     const expected = SCREENSHOTS.slice(0, Math.min(check.pages.length, 3) * 2);
     for (const name of SCREENSHOTS) {
@@ -412,7 +499,7 @@ export async function runPipeline(cfg: PipelineConfig, tenant: string, revision:
           HOME: "/tmp",
         },
         network: cfg.functionalNetwork,
-        mounts: [inMount],
+        mounts: [inMount(job)],
         memoryBytes: 2 * GiB,
         cpus: 2,
         pids: 1024,
@@ -432,7 +519,8 @@ export async function runPipeline(cfg: PipelineConfig, tenant: string, revision:
     fail(`builder: ${err instanceof Error ? err.message : String(err)}`);
   } finally {
     report.finished_at = new Date().toISOString();
-    const final = report.failures.length || status === "building" ? "failed" : "ready";
+    const passed = !report.failures.length && status === "checking";
+    const final = passed ? (fast ? "fast_passed" : "ready") : "failed";
     await cfg.api
       .status(tenant, revision, final, report)
       .catch((err) =>

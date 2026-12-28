@@ -1,0 +1,52 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT status, check_stage, checks FROM theme_revisions WHERE id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "status",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "theme_revisions",
+            "name": "status"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "check_stage",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "theme_revisions",
+            "name": "check_stage"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "checks",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "theme_revisions",
+            "name": "checks"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      true,
+      false
+    ]
+  },
+  "hash": "8444d0f212101200fefa708d07b4bd8a99f90cc1e6bb778e3f0f9de3798c5a78"
+}

@@ -4,11 +4,12 @@ import SignIn from "../islands/SignIn";
 import SignOut from "../islands/SignOut";
 import Checkout from "../layouts/Checkout.astro";
 import { accountLinks, checkoutApi, messages } from "../lib/api";
+import { day } from "../lib/day";
+import { statusText } from "../lib/delivery";
 
 const api = checkoutApi(Astro.request);
 const [shop, me] = await Promise.all([api.shop(), api.me()]);
 const orders = me ? await api.orders() : [];
-const date = new Intl.DateTimeFormat(shop?.locale ?? "cs", { dateStyle: "medium" });
 const m = shop?.messages ?? {};
 const next = Astro.url.searchParams.get("next") ?? undefined;
 const links = [
@@ -71,7 +72,7 @@ const links = [
                 <li class="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-2 first:border-0 first:pt-0">
                   <span>
                     <span class="font-semibold">{t(m, "order.number")} {o.number}</span>
-                    <span class="text-muted-foreground"> · {date.format(new Date(o.placed_at))} · {t(m, `order.status.${o.status}`)}</span>
+                    <span class="text-muted-foreground"> · {day(shop?.locale ?? "cs", o.placed_at)} · {statusText(m, o.status, o.carrier)}</span>
                   </span>
                   <span class="flex items-center gap-3">
                     <span class="tabular-nums">{o.total.formatted}</span>

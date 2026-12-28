@@ -1,4 +1,4 @@
-import { cp, mkdtemp, readFile, writeFile } from "node:fs/promises";
+import { cp, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -10,7 +10,8 @@ const CONVERSION_THEME = fileURLToPath(new URL("../../../themes/conversion", imp
 
 async function copyTheme() {
   const dir = await mkdtemp(path.join(tmpdir(), "wp2-lint-"));
-  await cp(path.join(DEFAULT_THEME, "src"), path.join(dir, "src"), { recursive: true });
+  for (const part of ["src", "public"])
+    await cp(path.join(DEFAULT_THEME, part), path.join(dir, part), { recursive: true });
   await cp(path.join(DEFAULT_THEME, "package.json"), path.join(dir, "package.json"));
   await cp(path.join(DEFAULT_THEME, "theme.tokens.json"), path.join(dir, "theme.tokens.json"));
   return dir;
@@ -23,6 +24,16 @@ test("the default theme passes its own contract", async () => {
 test("every platform theme passes against the other's platform files (only the name differs)", async () => {
   expect(await lintTheme(CONVERSION_THEME, { referenceDir: DEFAULT_THEME })).toEqual([]);
   expect(await lintTheme(DEFAULT_THEME, { referenceDir: CONVERSION_THEME })).toEqual([]);
+});
+
+test("a theme renders every home page section or none from its own files", async () => {
+  const dir = await copyTheme();
+  await rm(path.join(dir, "src/sections/blog.astro"));
+  expect(await lintTheme(dir)).toMatchObject([
+    { file: "src/sections/blog.astro", rule: "required-section" },
+  ]);
+  await rm(path.join(dir, "src/sections"), { recursive: true });
+  expect(await lintTheme(dir)).toEqual([]);
 });
 
 test("platform-owned files and tokens are locked (A6, §9.1)", async () => {

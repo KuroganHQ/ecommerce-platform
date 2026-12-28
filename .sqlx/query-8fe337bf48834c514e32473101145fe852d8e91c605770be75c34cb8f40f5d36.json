@@ -1,0 +1,40 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT id, taxed_on AS \"taxed_on!\" FROM order_edits e\n           WHERE order_id = $1 AND taxed_on IS NOT NULL\n             AND NOT EXISTS (SELECT 1 FROM invoices i WHERE i.edit_id = e.id AND i.kind = 'invoice')\n           ORDER BY created_at, id LIMIT 1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "order_edits",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "taxed_on!",
+        "type_info": "Date",
+        "origin": {
+          "Table": {
+            "table": "order_edits",
+            "name": "taxed_on"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      true
+    ]
+  },
+  "hash": "8fe337bf48834c514e32473101145fe852d8e91c605770be75c34cb8f40f5d36"
+}

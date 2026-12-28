@@ -102,6 +102,7 @@ async fn csv_import_lifecycle_through_the_api(db: PgPool) {
     commerce::portability::imports::run_step(
         &c.runtime,
         &c.s.storage,
+        &c.s.fetch,
         c.shop.tenant,
         id,
         "analyze",
@@ -123,9 +124,16 @@ async fn csv_import_lifecycle_through_the_api(db: PgPool) {
         .send(&c.s)
         .await;
     assert_eq!(status, StatusCode::ACCEPTED);
-    commerce::portability::imports::run_step(&c.runtime, &c.s.storage, c.shop.tenant, id, "apply")
-        .await
-        .unwrap();
+    commerce::portability::imports::run_step(
+        &c.runtime,
+        &c.s.storage,
+        &c.s.fetch,
+        c.shop.tenant,
+        id,
+        "apply",
+    )
+    .await
+    .unwrap();
     let (_, run, _) = Call::get(&get)
         .tenant(c.shop.tenant)
         .token(&boss)
@@ -141,6 +149,22 @@ async fn csv_import_lifecycle_through_the_api(db: PgPool) {
         .await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(page["items"][0]["total_minor"], 1050);
+    let mut tx = platform::db::tenant_tx(&c.runtime, c.shop.tenant)
+        .await
+        .unwrap();
+    sqlx::query("UPDATE archived_orders SET name = 'Jana Nováková'")
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+    for (q, found) in [("nov%C3%A1k", 1), ("A-1", 1), ("A-", 0)] {
+        let (_, page, _) = Call::get(&format!("/admin/v1/archived-orders?q={q}"))
+            .tenant(c.shop.tenant)
+            .token(&clerk)
+            .send(&c.s)
+            .await;
+        assert_eq!(page["items"].as_array().unwrap().len(), found, "q={q}");
+    }
     let (status, list, _) = Call::get("/admin/v1/data-imports")
         .tenant(c.shop.tenant)
         .token(&boss)
@@ -296,4 +320,129 @@ async fn exports_and_privacy_requests_need_a_fresh_sign_in(db: PgPool) {
     .send(&c.s)
     .await;
     assert!(doc["customer"].is_null());
+}
+
+async fn import_products(c: &Ctx, token: &str, csv: &str, apply: bool) -> serde_json::Value {
+    let (status, created, _) = Call::post(
+        "/admin/v1/data-imports",
+        json!({"kind": "products", "market_id": c.shop.cz, "upload_size": csv.len()}),
+    )
+    .tenant(c.shop.tenant)
+    .token(token)
+    .send(&c.s)
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{created}");
+    let id: Uuid = created["import"]["id"].as_str().unwrap().parse().unwrap();
+    let key = Path::from(format!("data-import-uploads/{}/{id}.csv", c.shop.tenant));
+    c.s.storage
+        .private
+        .put(&key, PutPayload::from(csv.as_bytes().to_vec()))
+        .await
+        .unwrap();
+    for step in if apply {
+        &["analyze", "apply"][..]
+    } else {
+        &["analyze"]
+    } {
+        let (status, body, _) =
+            Call::post(&format!("/admin/v1/data-imports/{id}/{step}"), json!({}))
+                .tenant(c.shop.tenant)
+                .token(token)
+                .send(&c.s)
+                .await;
+        assert_eq!(status, StatusCode::ACCEPTED, "{body}");
+        commerce::portability::imports::run_step(
+            &c.runtime,
+            &c.s.storage,
+            &c.s.fetch,
+            c.shop.tenant,
+            id,
+            step,
+        )
+        .await
+        .unwrap();
+    }
+    let (_, run, _) = Call::get(&format!("/admin/v1/data-imports/{id}"))
+        .tenant(c.shop.tenant)
+        .token(token)
+        .send(&c.s)
+        .await;
+    run
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_product_file_goes_out_and_comes_back_with_new_prices_and_stock(db: PgPool) {
+    let c = setup(db).await;
+    let (boss, clerk) = (sign(&claims("boss")), sign(&claims("clerk")));
+    let export = "/admin/v1/products/export?format=semicolon";
+    let (status, csv, res) = Call::get(export)
+        .tenant(c.shop.tenant)
+        .token(&boss)
+        .send_text(&c.s)
+        .await;
+    assert_eq!(status, StatusCode::OK, "{csv}");
+    assert!(
+        res.headers()["content-type"]
+            .to_str()
+            .unwrap()
+            .starts_with("text/csv")
+    );
+    let (status, _, _) = Call::get(export)
+        .tenant(c.shop.tenant)
+        .token(&clerk)
+        .send(&c.s)
+        .await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    assert!(csv.contains(";129,00;5,20;10;10"), "{csv}");
+
+    let edited = csv.replace(";129,00;5,20;10;10", ";139,00;5,50;15;10");
+    let mut tx = platform::db::tenant_tx(&c.runtime, c.shop.tenant)
+        .await
+        .unwrap();
+    let sale = commerce::inventory::MovementRef {
+        ref_type: "order",
+        ref_id: "sold-in-between",
+    };
+    let sold = c.shop.variants[0];
+    commerce::inventory::reserve(&mut tx, &sale, sold, 1)
+        .await
+        .unwrap();
+    commerce::inventory::commit(&mut tx, &sale, sold, 1)
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+
+    let run = import_products(&c, &boss, &edited, true).await;
+    assert_eq!(run["status"], "applied", "{run}");
+    assert_eq!(run["progress"]["updated"], 1, "{run}");
+    let (_, prices, _) = Call::get(&format!("/admin/v1/price-lists/{}/prices", c.shop.czk))
+        .tenant(c.shop.tenant)
+        .token(&boss)
+        .send(&c.s)
+        .await;
+    let price = |id: Uuid| {
+        prices["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|p| p["variant_id"] == json!(id))
+            .unwrap()["amount_minor"]
+            .clone()
+    };
+    assert_eq!(price(sold), 13_900);
+    assert_eq!(price(c.shop.variants[1]), 14_900);
+    let on_hand = async || {
+        let mut tx = platform::db::tenant_tx(&c.runtime, c.shop.tenant)
+            .await
+            .unwrap();
+        commerce::inventory::get(&mut tx, sold)
+            .await
+            .unwrap()
+            .on_hand
+    };
+    assert_eq!(on_hand().await, 14, "nine left, five more counted in");
+
+    let again = import_products(&c, &boss, &edited, true).await;
+    assert_eq!(again["report"]["records"], 0, "{again}");
+    assert_eq!(on_hand().await, 14, "the same file again changes nothing");
 }

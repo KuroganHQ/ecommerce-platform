@@ -1,0 +1,24 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT coalesce(sum(coalesce(v.weight_g, 0)::bigint * p.n), 0)::bigint AS \"w!\"\n           FROM unnest($1::uuid[], $2::int[]) AS p (id, n) JOIN variants v ON v.id = p.id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "w!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "UuidArray",
+        "Int4Array"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "e94012d6876af5e6a7b20fa386269e4fea6e6252876ba804e108c7f6ed0b9e3b"
+}

@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT final_at IS NOT NULL AS \"closed!\" FROM payment_attempts\n           WHERE method = 'paypal' AND provider_ref = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "closed!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "a853f29ad3d39bdce7145a45891762826f0dd95bb839c853c057a3c48d6a3812"
+}

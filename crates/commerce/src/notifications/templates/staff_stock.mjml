@@ -1,0 +1,21 @@
+{% extends "layout.mjml" %}
+{% block content %}
+        <mj-text font-size="22px" font-weight="700">{{ t("staff_stock.heading") }}</mj-text>
+        <mj-text>{{ t("staff_stock.intro", shop=brand.shop_name) }}</mj-text>
+{%- for title, rows in [(t("staff_stock.sold_out"), sold_out), (t("staff_stock.low", limit=limit), low)] if rows %}
+        <mj-text font-weight="700" padding="12px 0 0">{{ title }}</mj-text>
+        <mj-table font-size="14px" color="{{ brand.colors.ink }}" padding="0 0 12px" cellpadding="6px">
+{%- for row in rows %}
+          <tr style="border-bottom: 1px solid #e1e4e8;">
+            <td>{{ row.name }}{% if row.detail %} – {{ row.detail }}{% endif %}<br /><span style="color: {{ brand.colors.muted }};">{{ row.sku }}</span></td>
+            <td style="text-align: right; white-space: nowrap;">{{ row.available }}</td>
+          </tr>
+{%- endfor %}
+        </mj-table>
+{%- endfor %}
+{%- if more %}
+        <mj-text>{{ t("staff_stock.more", count=more) }}</mj-text>
+{%- endif %}
+        <mj-button href="{{ url }}">{{ t("staff_stock.button") }}</mj-button>
+{% endblock %}
+{% block footer_extra %}{% include "staff_footer.mjml" %}{% endblock %}

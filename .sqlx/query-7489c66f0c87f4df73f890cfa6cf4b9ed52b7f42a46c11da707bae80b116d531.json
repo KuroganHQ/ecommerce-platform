@@ -1,0 +1,12 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM home_versions WHERE number IS NULL",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": []
+  },
+  "hash": "7489c66f0c87f4df73f890cfa6cf4b9ed52b7f42a46c11da707bae80b116d531"
+}

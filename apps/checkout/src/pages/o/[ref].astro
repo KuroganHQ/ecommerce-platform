@@ -1,11 +1,14 @@
 ---
 import { t } from "@platform/storefront-sdk/format";
 import BankTransfer from "../../components/BankTransfer.astro";
+import OrderChange from "../../components/OrderChange.astro";
 import OrderDetails from "../../components/OrderDetails.astro";
 import OrderDocuments from "../../components/OrderDocuments.astro";
 import PaymentStatus from "../../islands/PaymentStatus";
 import Checkout from "../../layouts/Checkout.astro";
 import { checkoutApi, grantPageToken, messages, pageToken, shopUrl } from "../../lib/api";
+import { day, dayAndTime } from "../../lib/day";
+import { statusText } from "../../lib/delivery";
 
 const api = checkoutApi(Astro.request);
 const ref = Astro.params.ref ?? "";
@@ -14,34 +17,28 @@ const [shop, order] = await Promise.all([api.shop(), api.order(ref)]);
 const m = shop?.messages ?? {};
 const documents = order ? await api.orderDocuments(ref) : null;
 const token = order
-  ? order.payment.can_pay
+  ? order.payment.can_pay && !order.payment.pays_by_link
     ? pageToken(Astro.request)
     : grantPageToken(Astro.request)
   : undefined;
 Astro.response.headers.set("Cache-Control", "no-store");
 if (!order) Astro.response.status = 404;
 // The edge sends `Referrer-Policy: no-referrer` for /o/*: the token never leaks through Referer.
-const placedAt = order
-  ? new Intl.DateTimeFormat(shop?.locale ?? "cs", {
-      dateStyle: "medium",
-      timeStyle: "short",
-    }).format(new Date(order.placed_at))
-  : "";
+const placedAt = order ? dayAndTime(shop?.locale ?? "cs", order.placed_at) : "";
 // Bank transfer (A25): the instructions stay visible until the money is matched.
+const change = order?.payment.change;
 const bank =
-  order?.payment.bank_transfer && order.payment.status === "unpaid" && order.status === "pending"
+  order?.payment.bank_transfer &&
+  (change || (order.payment.status === "unpaid" && order.status === "pending"))
     ? order.payment.bank_transfer
     : null;
-const due = order?.payment.expires_at
-  ? new Intl.DateTimeFormat(shop?.locale ?? "cs", { dateStyle: "medium" }).format(
-      new Date(order.payment.expires_at),
-    )
-  : null;
+const due = order?.payment.expires_at ? day(shop?.locale ?? "cs", order.payment.expires_at) : null;
 ---
 
 <Checkout
   title={order ? t(m, "order.title", { number: order.number }) : t(m, "order.status")}
   shopName={shop?.name ?? ""}
+  logo={shop?.logo}
   shopUrl={shopUrl(Astro.url)}
   lang={shop?.locale ?? "cs"}
   accountLabel={t(m, "account.nav")}
@@ -68,8 +65,9 @@ const due = order?.payment.expires_at
         </div>
         <section aria-labelledby="order-status" class="grid gap-2 rounded-lg border border-identity bg-identity-wash p-4">
           <h2 id="order-status" class="font-display text-lg font-bold">
-            {t(m, "order.status")}: <span data-testid="order-status">{t(m, `order.status.${order.status}`)}</span>
+            {t(m, "order.status")}: <span data-testid="order-status">{statusText(m, order.status, order.shipping.carrier)}</span>
           </h2>
+          <OrderChange payment={order.payment} m={m} due={due} />
           <PaymentStatus
             client:load
             m={messages(m, "order.", "checkout.error")}

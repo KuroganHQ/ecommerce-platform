@@ -1,0 +1,69 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM home_versions d WHERE number IS NULL\n           RETURNING sections, own_sections, created_by, updated_at,\n                     EXISTS (SELECT 1 FROM home_versions live\n                             WHERE live.number IS NOT NULL AND live.updated_at > d.updated_at)\n                     AS \"live_changed!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "sections",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "home_versions",
+            "name": "sections"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "own_sections",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "home_versions",
+            "name": "own_sections"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "created_by",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "home_versions",
+            "name": "created_by"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "updated_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "home_versions",
+            "name": "updated_at"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "live_changed!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      null
+    ]
+  },
+  "hash": "5b3a260c456fefcd132367f678e6ab5af031b102c7e7a227e2a05d07398c2d79"
+}

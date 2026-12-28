@@ -758,6 +758,64 @@ async fn redirects_admin_crud_and_resolution(db: PgPool) {
 }
 
 #[sqlx::test(migrations = "../../migrations")]
+async fn a_language_taken_away_leads_to_the_address_without_it(db: PgPool) {
+    let c = setup(db).await;
+    let market = format!("/admin/v1/markets/{}", c.shop.cz);
+    let languages = async |default: &str, all: &[&str]| {
+        let change = json!({ "default_locale": default, "locales": all });
+        let (status, body, _) = Call::patch(&market, change)
+            .token(&c.owner)
+            .tenant(c.shop.tenant)
+            .send(&c.s)
+            .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+    };
+    let target = async |path: &str| {
+        let path = path.replace('&', "%26");
+        let (_, hit) = c
+            .get(&format!("/storefront/v1/redirects/resolve?path={path}"))
+            .await;
+        hit["to_path"].as_str().map(|to| {
+            assert_eq!(hit["code"], 301);
+            to.to_owned()
+        })
+    };
+
+    languages("cs", &["cs", "en"]).await;
+    assert_eq!(target("/en/p/tee-en").await, None);
+    assert_eq!(target("/cs/p/tee-cs").await.as_deref(), Some("/p/tee-cs"));
+
+    languages("cs", &["cs"]).await;
+    for (from, to) in [
+        ("/en", "/"),
+        ("/en/", "/"),
+        ("/en/p/tee-en", "/p/tee-en"),
+        ("/en/search?q=tee&page=2", "/search?q=tee&page=2"),
+        ("/en/nothing-here?utm=1", "/nothing-here?utm=1"),
+    ] {
+        assert_eq!(target(from).await.as_deref(), Some(to), "{from}");
+    }
+    for path in ["/en//evil.example", "/en/checkout", "/english", "/p/tee-en"] {
+        assert_eq!(target(path).await, None, "{path}");
+    }
+    let (status, page) = c.get("/storefront/v1/pages/product/tee-en").await;
+    assert_eq!(status, StatusCode::OK, "{page}");
+    let (_, shop) = c.get("/storefront/v1/shop").await;
+    assert_eq!(shop["locales"].as_array().unwrap().len(), 1);
+
+    languages("cs", &["cs", "en"]).await;
+    let (_, page, _) = sf(
+        Call::get("/storefront/v1/pages/product/tee-en"),
+        &c.shop,
+        c.shop.cz,
+    )
+    .header("x-locale", "en")
+    .send(&c.s)
+    .await;
+    assert!(page.to_string().contains("/en/p/tee-en"), "{page}");
+}
+
+#[sqlx::test(migrations = "../../migrations")]
 async fn redirects_cannot_claim_platform_paths(db: PgPool) {
     let c = setup(db).await;
     let admin = async |call: Call<'_>| {

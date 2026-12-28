@@ -1,0 +1,11 @@
+---
+import ForYou from "../islands/ForYou";
+import { i18n } from "../lib/i18n";
+import { FOR_YOU_SIZES } from "../lib/images";
+import type { SectionProps } from "../lib/sections";
+
+const { shop } = Astro.props as SectionProps<"for_you">;
+const { t, pick } = i18n(shop);
+---
+
+<ForYou client:idle sizes={FOR_YOU_SIZES} title={t("home.for_you")} subtitle={t("home.for_you_hint")} base={shop.base_path} locale={shop.locale} labels={pick(["product.price_from", "product.colors"])} />

@@ -1,6 +1,6 @@
 /**
- * WP13b acceptance (admin): CSV imports of customers, historical orders and newsletter
- * subscribers (column mapping, dry-run report, apply), the order archive, the full data
+ * WP13b acceptance (admin): CSV imports of customers, historical orders, newsletter
+ * subscribers and products (column mapping, dry-run report, apply), the order archive, the full data
  * export with its download, and a GDPR access + erasure request, on the seeded demo shop
  * (`make seed`). Every address is unique to the run and erased again at the end.
  */
@@ -8,7 +8,7 @@ import { readFileSync } from "node:fs";
 import { expect, type Page, test } from "@playwright/test";
 import { CZ, mail, newPage } from "../checkout/support";
 import { rateHeaders } from "../rate-client";
-import { expectAccessible, magicLink, run, sql, useEnglish } from "./support.ts";
+import { expectAccessible, magicLink, openPage, run, sql, useEnglish } from "./support.ts";
 
 test.describe.configure({ mode: "serial" });
 
@@ -19,13 +19,8 @@ async function signIn(page: Page, email: string): Promise<void> {
   await page.getByLabel("Email").fill(email);
   await page.getByRole("button", { name: "Email me a sign-in link" }).click();
   await page.goto(await magicLink(email, since));
-  await expect(page.getByRole("heading", { name: "Overview" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Home" })).toBeVisible();
 }
-
-const nav = (page: Page, name: string) =>
-  page
-    .getByRole("navigation", { name: "Main navigation" })
-    .getByRole("link", { name, exact: true });
 
 /** Uploads `csv` as `kind`, checks the dry run and applies it; returns the run page. */
 async function importCsv(
@@ -34,10 +29,10 @@ async function importCsv(
   csv: string,
   mapping: Record<string, string> = {},
 ): Promise<void> {
-  await nav(page, "CSV import").click();
+  await openPage(page, "Settings", "Import", "CSV import");
   await expect(page.getByRole("heading", { name: "CSV import", level: 1 })).toBeVisible();
   await page.getByLabel("What to import").selectOption({ label: kind });
-  await page.getByLabel("CSV file (UTF-8, at most 20 MB)").setInputFiles({
+  await page.getByLabel("CSV file (at most 20 MB)").setInputFiles({
     name: `${run}.csv`,
     mimeType: "text/csv",
     buffer: Buffer.from(csv),
@@ -51,13 +46,68 @@ async function importCsv(
   });
 }
 
-async function apply(page: Page): Promise<void> {
-  await page.getByRole("button", { name: "Import", exact: true }).click();
+async function apply(page: Page, result = "Imported"): Promise<void> {
+  await page.getByRole("button", { name: /^Import \d+ / }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Import", exact: true }).click();
-  await expect(page.getByRole("status").getByText("Imported", { exact: true })).toBeVisible({
+  await expect(page.getByRole("status").getByText(result, { exact: true })).toBeVisible({
     timeout: 30_000,
   });
 }
+
+test("a product file goes out, comes back with a new price, and then changes nothing", async ({
+  page,
+}) => {
+  const sku = `CSV-${run}`.slice(0, 64);
+  await signIn(page, "owner@lnen.example");
+  await importCsv(page, "Products", `title,sku,price_cz,stock\nHrnek ${run},${sku},199,4\n`);
+  await expect(page.getByText("The import creates 1 new product")).toBeVisible();
+  await apply(page);
+
+  await openPage(page, "Settings", "Import", "CSV import");
+  await page.getByLabel("What to import").selectOption({ label: "Products" });
+  await expectAccessible(page, "product import form");
+  const [file] = await Promise.all([
+    page.waitForEvent("download"),
+    page.getByRole("button", { name: "Download products" }).click(),
+  ]);
+  const lines = readFileSync(await file.path(), "utf8").split("\r\n");
+  const row = lines.find((line) => line.includes(sku)) ?? "";
+  expect(row).toContain(",199.00,");
+  const edited = `${lines[0]}\r\n${row.replace(",199.00,", ",249.50,")}\r\n`;
+
+  await importCsv(page, "Products", edited);
+  const changes = page.getByRole("table", { name: "What will change" });
+  await expect(changes.getByRole("row", { name: new RegExp(sku) })).toContainText("now CZK 249.50");
+  await expectAccessible(page, "product import report");
+  await apply(page);
+
+  await importCsv(page, "Products", edited);
+  await expect(page.getByText("There is nothing to change.")).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Import \d+ / })).toHaveCount(0);
+
+  const wrong = Array.from({ length: 15 }, (_, n) => `Hrnek ${run},${sku}-${n},many`);
+  await importCsv(page, "Products", `title,sku,price_cz\n${wrong.join("\n")}\n`);
+  const mistakes = page.getByRole("table", { name: "Rows with errors" });
+  await expect(mistakes.getByRole("row", { name: /^16 / })).toContainText("not a price");
+  await expect(page.getByText("There is nothing to change.")).toHaveCount(0);
+  await expectAccessible(page, "a long list of mistakes");
+});
+
+test("the sample files pass the check as they are", async ({ page }) => {
+  await signIn(page, "owner@lnen.example");
+  for (const kind of ["Customers", "Old orders", "Newsletter subscribers"]) {
+    await openPage(page, "Settings", "Import", "CSV import");
+    await page.getByLabel("What to import").selectOption({ label: kind });
+    const [sample] = await Promise.all([
+      page.waitForEvent("download"),
+      page.getByRole("button", { name: "Download a sample file" }).click(),
+    ]);
+    await page.getByLabel("CSV file (at most 20 MB)").setInputFiles(await sample.path());
+    await page.getByRole("button", { name: "Upload and check" }).click();
+    await expect(page.getByRole("button", { name: /^Import 1 / })).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByRole("table", { name: "Rows with errors" })).toHaveCount(0);
+  }
+});
 
 test("merchant imports, exports and answers a GDPR request", async ({ page }) => {
   // CI run 36220248489: 62.7 s of progressing UI work, including five axe scans,
@@ -74,32 +124,38 @@ test("merchant imports, exports and answers a GDPR request", async ({ page }) =>
     page,
     "Customers",
     `E-mail;Jméno;street;city;postal_code;country\n${anna};Anna Nová;Dlouhá 1;Praha;11000;CZ\nnot-an-email;X;;;;\n`,
-    { "email *": "E-mail", name: "Jméno" },
+    { "Email *": "E-mail", Name: "Jméno" },
   );
-  const errors = page.getByRole("table", { name: "Row errors" });
+  const errors = page.getByRole("table", { name: "Rows with errors" });
   await expect(errors.getByRole("row", { name: /3 .*not-an-email/ })).toBeVisible();
   await expectAccessible(page, "import report");
-  await apply(page);
+  await apply(page, "Imported, 1 row with errors");
+  await expect(errors, "what was left out stays open").toBeVisible();
 
   // The imported account is listed and found by name under Customers.
-  await nav(page, "Customers").click();
+  await openPage(page, "Customers");
   await expect(page.getByRole("heading", { name: "Customers", level: 1 })).toBeVisible();
-  await page.getByLabel("Search by email or name").fill("Anna Nová");
+  await page.getByLabel("Search by name or email").fill("Anna Nová");
   await expect(page.getByRole("row", { name: new RegExp(anna) })).toBeVisible();
-  await page.getByLabel("Search by email or name").fill(anna);
-  await expect(page.getByRole("status").getByText("Customers: 1")).toBeVisible();
+  await page.getByLabel("Search by name or email").fill(anna);
+  await expect(page.getByRole("status").getByText("1 customer")).toBeVisible();
   await expectAccessible(page, "customers");
 
   // Historical orders land in the archive, nowhere else.
   await importCsv(
     page,
-    "Historical orders",
+    "Old orders",
     `order_number,placed_at,email,currency,total,status,item_name,quantity,unit_price\nOLD-${run},2023-02-01,${anna},CZK,249.00,Vyřízeno,Tričko,1,249.00\n`,
   );
   await apply(page);
-  await nav(page, "Order archive").click();
-  await page.getByLabel("Order number or email").fill(`OLD-${run}`);
-  await expect(page.getByRole("row", { name: new RegExp(`OLD-${run}.*Vyřízeno`) })).toBeVisible();
+  await openPage(page, "Orders", "Order archive");
+  await page.getByLabel("Order number, email or name").fill(`OLD-${run}`);
+  const archived = page.getByRole("row", { name: new RegExp(`OLD-${run}.*Completed`) });
+  await expect(archived).toBeVisible();
+  await archived.getByText("Show items (1)").click();
+  await expect(
+    archived.getByText("Original status: Vyřízeno").filter({ visible: true }),
+  ).toHaveCount(1);
   await expectAccessible(page, "order archive");
 
   // Subscribers: only the row with consent evidence becomes marketable.
@@ -109,12 +165,12 @@ test("merchant imports, exports and answers a GDPR request", async ({ page }) =>
     `email,consent_at,consent_source\n${news},2023-05-01T08:00:00Z,old shop checkout\n${cold},,\n`,
   );
   await apply(page);
-  const outcome = page.getByRole("status").filter({ hasText: "Progress" });
+  const outcome = page.getByRole("status").filter({ hasText: /\d+ of \d+ done/ });
   await expect(outcome.getByText("Subscribed (with consent)")).toBeVisible();
-  await expect(outcome.getByText("Pending, no marketing")).toBeVisible();
+  await expect(outcome.getByText(/^Waiting: they get newsletters after/)).toBeVisible();
 
   // Full export: prepared in the background, then downloaded through a short-lived link.
-  await nav(page, "Export and privacy").click();
+  await openPage(page, "Settings", "Team and security", "Export and privacy");
   await expect(page.getByRole("heading", { name: "Export and privacy", level: 1 })).toBeVisible();
   await expectAccessible(page, "export and privacy");
   const creation = page.waitForResponse(
@@ -156,7 +212,7 @@ test("merchant imports, exports and answers a GDPR request", async ({ page }) =>
   expect((await zip).suggestedFilename()).toMatch(/\.zip$/);
 
   // GDPR: the person's data as JSON, then erasure with a typed confirmation.
-  await nav(page, "Export and privacy").click();
+  await openPage(page, "Settings", "Team and security", "Export and privacy");
   await page.getByLabel("Person's email").fill(anna);
   const json = page.waitForEvent("download");
   await page.getByRole("button", { name: "Download their data" }).click();
@@ -177,11 +233,16 @@ test("merchant imports, exports and answers a GDPR request", async ({ page }) =>
   await expect(page.getByText(/^Erased: 1 orders anonymized, 0 invoices kept\.$/)).toBeVisible();
 
   // Nothing of Anna is left in the archive; the subscribers of this run are erased too.
-  await nav(page, "Order archive").click();
-  await page.getByLabel("Order number or email").fill(`OLD-${run}`);
-  await expect(page.getByRole("row", { name: /erased@erased\.invalid/ })).toBeVisible();
+  await openPage(page, "Orders", "Order archive");
+  await page.getByLabel("Order number, email or name").fill(`OLD-${run}`);
+  const erasedRow = page.getByRole("row", { name: new RegExp(`OLD-${run}`) });
+  await expect(erasedRow).toContainText("Customer details removed");
+  await expect(erasedRow).not.toContainText(anna);
+  expect(sql(`SELECT email FROM archived_orders WHERE number = 'OLD-${run}'`)).toBe(
+    "erased@erased.invalid",
+  );
   for (const email of [news, cold]) {
-    await nav(page, "Export and privacy").click();
+    await openPage(page, "Settings", "Team and security", "Export and privacy");
     await page.getByLabel("Person's email").fill(email);
     await page.getByRole("button", { name: "Erase their data" }).click();
     await page.getByRole("dialog").getByLabel("Email again").fill(email);
@@ -219,7 +280,7 @@ test("GDPR access and erasure include an M2 product watch", async ({ page, brows
     await expect(shopper.getByRole("status")).toContainText("potvrzené");
 
     await signIn(page, "owner@lnen.example");
-    await nav(page, "Export and privacy").click();
+    await openPage(page, "Settings", "Team and security", "Export and privacy");
     await page.getByLabel("Person's email").fill(email);
     const download = page.waitForEvent("download");
     await page.getByRole("button", { name: "Download their data" }).click();

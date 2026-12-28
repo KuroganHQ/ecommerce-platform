@@ -1,0 +1,12 @@
+{
+  "preset": "zaklad",
+  "variants": {
+    "header": "bar",
+    "card": "price",
+    "gallery": "strip",
+    "home": "panels",
+    "listing": "sidebar"
+  },
+  "style": {},
+  "overrides": {}
+}

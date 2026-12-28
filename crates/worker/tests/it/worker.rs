@@ -985,7 +985,7 @@ async fn theme_builds_are_handed_to_the_builder(db: PgPool) {
     ] {
         let mut job = NewJob::new(
             commerce::themes::BUILD_JOB,
-            json!({ "revision_id": revision }),
+            json!({ "revision_id": revision, "stage": "full" }),
         );
         job.tenant_id = Some(tenant);
         job.max_attempts = 2;
@@ -1017,6 +1017,7 @@ async fn theme_builds_are_handed_to_the_builder(db: PgPool) {
     let seen = seen.lock().unwrap();
     assert_eq!(seen[0].0, "Bearer builder-token-0123456789abcdef0123456789");
     assert_eq!(seen[0].1["tenant_id"], tenant.to_string());
+    assert_eq!(seen[0].1["stage"], "full");
 }
 
 #[sqlx::test(migrations = "../../migrations")]
@@ -1960,4 +1961,154 @@ async fn insights_runs_for_days_before_yesterday_do_nothing(db: PgPool) {
     );
     stop.send(true).unwrap();
     task.await.unwrap();
+}
+
+fn staff_mail_handlers(smtp: &testkit::smtp::FakeSmtp) -> Handlers {
+    worker::handlers::all(
+        testkit::memory_storage(),
+        testkit::dead_meili(),
+        Some(smtp.mailer()),
+        None,
+        worker::handlers::Extra::disabled().unwrap(),
+    )
+}
+
+async fn order_created(runtime: &PgPool, tenant: uuid::Uuid, order: uuid::Uuid) {
+    let mut tx = platform::db::tenant_tx(runtime, tenant).await.unwrap();
+    queue::publish(
+        &mut *tx,
+        commerce::orders::CREATED_EVENT,
+        &json!({ "order_id": order }),
+    )
+    .await
+    .unwrap();
+    tx.commit().await.unwrap();
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_new_order_emails_the_owner_once_without_the_customers_contact(db: PgPool) {
+    use testkit::smtp::{FakeSmtp, Mode};
+
+    let runtime = testkit::runtime_pool(&db, 4).await;
+    let shop = testkit::storefront::shop(&runtime, "order-mail").await;
+    testkit::staff(&runtime, shop.tenant, "owner", "owner").await;
+    testkit::staff(&runtime, shop.tenant, "clerk", "staff").await;
+    let order =
+        testkit::storefront::raw_order(&runtime, &shop, shop.cz, "CZK", 25_800, 2, "confirmed")
+            .await;
+    let mut tx = platform::db::tenant_tx(&runtime, shop.tenant)
+        .await
+        .unwrap();
+    sqlx::query("UPDATE orders SET shipping_method_snapshot = $2 WHERE id = $1")
+        .bind(order)
+        .bind(json!({ "id": order, "carrier": "ppl", "name": "Balikovna", "price_minor": 0 }))
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+
+    let smtp = FakeSmtp::start(Mode::Accept).await;
+    let (stop, task) = start(&runtime, staff_mail_handlers(&smtp), fast_config());
+    order_created(&runtime, shop.tenant, order).await;
+    drain(&db, &runtime, shop.tenant).await;
+    order_created(&runtime, shop.tenant, order).await;
+    drain(&db, &runtime, shop.tenant).await;
+    stop.send(true).unwrap();
+    task.await.unwrap();
+
+    let sent = smtp.received();
+    assert_eq!(sent.len(), 1, "one email for the owner, none for the clerk");
+    let mail = &sent[0];
+    assert!(mail.contains("To: owner@example.test"));
+    for part in ["Balikovna", "Tri=C4=8Dko", &format!("/orders/{order}")] {
+        assert!(mail.replace("=\r\n", "").contains(part), "{part}: {mail}");
+    }
+    assert!(!mail.contains("buyer@example.com"));
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn low_stock_is_emailed_once_on_a_prague_morning(db: PgPool) {
+    use testkit::smtp::{FakeSmtp, Mode};
+
+    let runtime = testkit::runtime_pool(&db, 4).await;
+    let shop = testkit::storefront::shop(&runtime, "stock-mail").await;
+    testkit::staff(&runtime, shop.tenant, "owner", "owner").await;
+    let mut tx = platform::db::tenant_tx(&runtime, shop.tenant)
+        .await
+        .unwrap();
+    commerce::staff_mail::set_low_stock_limit(&mut tx, "owner", Some(20))
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+
+    let smtp = FakeSmtp::start(Mode::Accept).await;
+    let (stop, task) = start(&runtime, staff_mail_handlers(&smtp), fast_config());
+    for (hour, emails) in [(4, 0), (5, 1), (6, 1)] {
+        let at = Utc.with_ymd_and_hms(2026, 7, 1, hour, 0, 0).unwrap();
+        let slot = at.timestamp() / 3600;
+        let cron = NewJob::new(
+            commerce::staff_mail::STOCK_SWEEP_JOB,
+            json!({ "slot": slot }),
+        );
+        let id = queue::enqueue(&runtime, &cron).await.unwrap();
+        wait_for_status(&db, id, "done").await;
+        drain(&db, &runtime, shop.tenant).await;
+        assert_eq!(smtp.received().len(), emails, "{hour}:00 UTC");
+    }
+    stop.send(true).unwrap();
+    task.await.unwrap();
+    assert!(smtp.received()[0].contains("TEE-1"));
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn an_added_domain_is_checked_by_itself(db: PgPool) {
+    let runtime = testkit::runtime_pool(&db, 5).await;
+    let (tenant, market) = testkit::tenant(&runtime, "demo").await;
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let dns = format!("http://{}/", listener.local_addr().unwrap());
+    let no_records = axum::Router::new().fallback(|| async { r#"{"Status":3}"# });
+    tokio::spawn(async move { axum::serve(listener, no_records).await.unwrap() });
+    let vars = move |name: &str| match name {
+        "DOMAIN_CNAME_TARGET" => Some("shops.platform.test".to_owned()),
+        "DNS_QUERY_URL" => Some(dns.clone()),
+        _ => None,
+    };
+    let cfg =
+        platform::config::DomainConfig::from_lookup(&vars, platform::config::AppEnv::Prod).unwrap();
+    let extra = worker::handlers::Extra::disabled().unwrap();
+    let checker = commerce::domain_checks::Checker::new(cfg.clone(), extra.fetch.clone()).unwrap();
+
+    let mut tx = platform::db::tenant_tx(&runtime, tenant).await.unwrap();
+    commerce::tenancy::add_market_domain(&mut tx, "u1", market, "www.lnen.example", false)
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+    let (stop, task) = start(
+        &runtime,
+        worker::handlers::all(
+            testkit::memory_storage(),
+            testkit::dead_meili(),
+            None,
+            None,
+            worker::handlers::Extra {
+                domains: Some(checker),
+                ..extra
+            },
+        ),
+        fast_config(),
+    );
+    let first: i64 = sqlx::query_scalar("SELECT min(id) FROM queue.jobs WHERE kind = $1")
+        .bind(commerce::domain_checks::JOB)
+        .fetch_one(&db)
+        .await
+        .unwrap();
+    wait_for_status(&db, first, "done").await;
+    stop.send(true).unwrap();
+    task.await.unwrap();
+
+    let mut tx = platform::db::tenant_tx(&runtime, tenant).await.unwrap();
+    let shown = commerce::tenancy::domains(&mut tx, &cfg).await.unwrap();
+    let missing = commerce::domain_checks::RecordStatus::Missing;
+    assert!(shown[0].records.iter().all(|r| r.status == missing));
+    assert!(shown[0].next_check_at > shown[0].checked_at);
 }

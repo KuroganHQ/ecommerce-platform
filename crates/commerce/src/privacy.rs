@@ -284,7 +284,7 @@ pub async fn access(tx: &mut TenantTx, actor: &str, raw_email: &str) -> Result<V
     .fetch_one(&mut **tx)
     .await?;
     let payments = sqlx::query_scalar!(
-        r#"SELECT coalesce(jsonb_agg(to_jsonb(p) ORDER BY p.created_at), '[]') AS "v!"
+        r#"SELECT coalesce(jsonb_agg(to_jsonb(p) - 'payment_link' ORDER BY p.created_at), '[]') AS "v!"
            FROM payment_attempts p WHERE p.order_id = ANY($1)"#,
         &ids
     )
@@ -482,7 +482,7 @@ pub async fn erase(
     report.orders_anonymized = count(
         sqlx::query!(
             "UPDATE orders SET email = $2, phone = NULL, notes = NULL, exception_note = NULL,
-                 customer_id = NULL, updated_at = now()
+                 customer_id = NULL, company = NULL, updated_at = now()
              WHERE id = ANY($1)",
             &ids,
             ERASED_EMAIL
@@ -612,7 +612,8 @@ pub async fn erase(
     );
     sqlx::query!(
         "UPDATE carts SET email = NULL, phone = NULL, billing_address = NULL,
-             shipping_address = NULL, pickup_point = NULL, customer_id = NULL, updated_at = now()
+             shipping_address = NULL, pickup_point = NULL, customer_id = NULL, company = NULL,
+             vies_check = NULL, pickup_country = NULL, updated_at = now()
          WHERE lower(btrim(email)) = $1 OR customer_id = $2
             OR id IN (SELECT cart_id FROM orders WHERE id = ANY($3))",
         s.email,

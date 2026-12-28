@@ -4,7 +4,7 @@
 //! Every section has `from_env()` and `from_lookup()`; tests use the latter instead of mutating
 //! the process environment.
 
-use std::net::SocketAddr;
+use std::net::{IpAddr, SocketAddr};
 use std::str::FromStr;
 
 use reqwest::Url;
@@ -448,6 +448,58 @@ impl ThemeConfig {
     }
 }
 
+#[derive(Debug, Clone)]
+pub struct DomainConfig {
+    pub cname_target: Option<String>,
+    /// `DOMAIN_APEX_ADDRESSES` (comma-separated): for bare domains (`example.cz`), which take no
+    /// CNAME. Unset = they are refused with the advice to connect `www`.
+    pub apex_addresses: Vec<IpAddr>,
+    pub dns_query_url: Url,
+    pub certificate_check_url: Option<Url>,
+    pub local_names: bool,
+}
+
+impl DomainConfig {
+    pub fn from_env(env: AppEnv) -> Result<Self, ConfigError> {
+        Self::from_lookup(&process_env, env)
+    }
+
+    pub fn from_lookup(lookup: Lookup, env: AppEnv) -> Result<Self, ConfigError> {
+        let dev = env == AppEnv::Dev;
+        let apex_addresses = get(lookup, "DOMAIN_APEX_ADDRESSES")
+            .unwrap_or_default()
+            .split(',')
+            .map(str::trim)
+            .filter(|a| !a.is_empty())
+            .map(|a| {
+                a.parse().map_err(|_| ConfigError::Invalid {
+                    name: "DOMAIN_APEX_ADDRESSES",
+                    reason: format!("{a:?} is not an IP address"),
+                })
+            })
+            .collect::<Result<_, _>>()?;
+        Ok(Self {
+            cname_target: get(lookup, "DOMAIN_CNAME_TARGET")
+                .map(|t| t.trim().trim_end_matches('.').to_ascii_lowercase()),
+            apex_addresses,
+            dns_query_url: match get(lookup, "DNS_QUERY_URL") {
+                Some(_) => url(lookup, "DNS_QUERY_URL")?,
+                None => Url::parse("https://cloudflare-dns.com/dns-query").map_err(|e| {
+                    ConfigError::Invalid {
+                        name: "DNS_QUERY_URL",
+                        reason: e.to_string(),
+                    }
+                })?,
+            },
+            certificate_check_url: match get(lookup, "CERTIFICATE_CHECK_URL") {
+                Some(_) if dev => Some(url(lookup, "CERTIFICATE_CHECK_URL")?),
+                _ => None,
+            },
+            local_names: dev,
+        })
+    }
+}
+
 /// Checkout integrations (WP10). Not `Debug`: it holds the fake gateway's signing key.
 #[derive(Clone, PartialEq, Eq)]
 pub struct CheckoutConfig {
@@ -534,8 +586,20 @@ pub struct FulfillmentConfig {
     pub packeta_validate_url: Url,
     /// `PPL_API_URL`: the PPL CPL API base (OAuth + shipments).
     pub ppl_api_url: Url,
+    /// `GLS_API_URL`: the MyGLS API, `COUNTRY` where the country of the account goes.
+    pub gls_api_url: String,
+    /// `INPOST_API_URL`: the InPost ShipX API.
+    pub inpost_api_url: String,
+    /// `DPD_CZ_API_URL`: DPD Czechia's GeoAPI.
+    pub dpd_cz_api_url: String,
+    pub gls_points_url: String,
+    /// `DPD_CZ_POINTS_URL`: the pickup points of DPD Czechia, for both countries.
+    pub dpd_cz_points_url: String,
+    pub inpost_points_url: String,
     /// `CNB_RATES_URL`: the ČNB daily fixing (`denni_kurz.txt`).
     pub cnb_rates_url: Url,
+    /// `VIES_API_URL`: the European Commission's VAT number check (REST API base).
+    pub vies_api_url: Url,
     /// `TYPST_BIN`: the Typst CLI rendering PDFs (worker).
     pub typst_bin: String,
 }
@@ -562,9 +626,26 @@ impl FulfillmentConfig {
                 "https://widget.packeta.com/v6/pps/api/widget/v1/validate",
             )?,
             ppl_api_url: or("PPL_API_URL", "https://api.dhl.com/ecs/ppl/myapi2")?,
+            gls_api_url: get(lookup, "GLS_API_URL")
+                .unwrap_or_else(|| "https://api.mygls.COUNTRY".into()),
+            inpost_api_url: get(lookup, "INPOST_API_URL")
+                .unwrap_or_else(|| "https://api-shipx-pl.easypack24.net".into()),
+            dpd_cz_api_url: get(lookup, "DPD_CZ_API_URL")
+                .unwrap_or_else(|| "https://geoapi.dpd.cz".into()),
+            inpost_points_url: get(lookup, "INPOST_POINTS_URL")
+                .unwrap_or_else(|| "https://api.inpost.pl".into()),
+            dpd_cz_points_url: get(lookup, "DPD_CZ_POINTS_URL")
+                .unwrap_or_else(|| "https://pickup.dpd.cz/api".into()),
+            gls_points_url: get(lookup, "GLS_POINTS_URL").unwrap_or_else(|| {
+                "https://map.gls-hungary.com/data/deliveryPoints/COUNTRY.json".into()
+            }),
             cnb_rates_url: or(
                 "CNB_RATES_URL",
                 "https://www.cnb.cz/cs/financni-trhy/devizovy-trh/kurzy-devizoveho-trhu/kurzy-devizoveho-trhu/denni_kurz.txt",
+            )?,
+            vies_api_url: or(
+                "VIES_API_URL",
+                "https://ec.europa.eu/taxation_customs/vies/rest-api",
             )?,
             typst_bin: get(lookup, "TYPST_BIN").unwrap_or_else(|| "typst".into()),
         })
@@ -603,6 +684,32 @@ pub struct PaymentsConfig {
     pub stripe: Option<StripeConfig>,
     /// `FIO_API_URL`: the Fio banka API (`https://fioapi.fio.cz`, the local mock in compose).
     pub fio_api_url: Url,
+    /// `PAYU_API_URL`: PayU Europe (`https://secure.payu.com`, the local mock in compose).
+    pub payu_api_url: Url,
+    /// `PAYU_NOTIFY_URL`: the public address of `/webhooks/payu`. Unset: nobody can pay with PayU.
+    pub payu_notify_url: Option<Url>,
+    /// `TATRAPAY_API_URL`: TatraPayPlus of Tatra banka
+    /// (`https://api.tatrabanka.sk/tatrapayplus/production`, the local mock in compose).
+    pub tatrapay_api_url: Url,
+    /// `TATRAPAY_RETURN_URL`: the public address of `/webhooks/tatrapay/return`, which each
+    /// merchant registers at the bank. Unset: nobody can pay with TatraPay.
+    pub tatrapay_return_url: Option<Url>,
+    /// `PAYPAL_API_URL`: PayPal's REST API (`https://api-m.paypal.com`, the local mock in compose).
+    pub paypal_api_url: Url,
+    /// `PAYPAL_NOTIFY_URL`: the public address of `/webhooks/paypal`. Unset: nobody can pay with
+    /// PayPal.
+    pub paypal_notify_url: Option<Url>,
+    /// `BESTERON_API_URL`: Besteron, with `SERVICE` where its services differ (`gate`, `passive`).
+    pub besteron_api_url: String,
+    /// `BESTERON_NOTIFY_URL`: the public address of `/webhooks/besteron`. Unset: nobody can pay
+    /// with Besteron.
+    pub besteron_notify_url: Option<Url>,
+    /// `GOPAY_API_URL`: GoPay Payments API v4 (`https://gate.gopay.com/gp-gw/api/4.0`, the
+    /// local mock in compose).
+    pub gopay_api_url: Url,
+    /// `GOPAY_NOTIFY_URL`: the public address of `/webhooks/gopay`. Unset: nobody can pay with
+    /// GoPay.
+    pub gopay_notify_url: Option<Url>,
 }
 
 impl PaymentsConfig {
@@ -615,11 +722,43 @@ impl PaymentsConfig {
             name,
             reason: reason.into(),
         };
-        let fio_api_url = match get(lookup, "FIO_API_URL") {
-            Some(_) => url(lookup, "FIO_API_URL")?,
-            None => Url::parse("https://fioapi.fio.cz/")
-                .map_err(|e| invalid("FIO_API_URL", &e.to_string()))?,
+        let or = |name, default: &str| match get(lookup, name) {
+            Some(_) => url(lookup, name),
+            None => Url::parse(default).map_err(|e| invalid(name, &e.to_string())),
         };
+        let fio_api_url = or("FIO_API_URL", "https://fioapi.fio.cz/")?;
+        let payu_api_url = or("PAYU_API_URL", "https://secure.payu.com/")?;
+        let tatrapay_api_url = or(
+            "TATRAPAY_API_URL",
+            "https://api.tatrabanka.sk/tatrapayplus/production",
+        )?;
+        let paypal_api_url = or("PAYPAL_API_URL", "https://api-m.paypal.com/")?;
+        let gopay_api_url = or("GOPAY_API_URL", "https://gate.gopay.com/gp-gw/api/4.0")?;
+        let public = |name| match get(lookup, name) {
+            None => Ok(None),
+            Some(_) => match url(lookup, name)? {
+                url if env != AppEnv::Prod || url.scheme() == "https" => Ok(Some(url)),
+                _ => Err(invalid(name, "expected an https address")),
+            },
+        };
+        let payu_notify_url = public("PAYU_NOTIFY_URL")?;
+        let tatrapay_return_url = public("TATRAPAY_RETURN_URL")?;
+        let paypal_notify_url = public("PAYPAL_NOTIFY_URL")?;
+        let besteron_notify_url = public("BESTERON_NOTIFY_URL")?;
+        let besteron_api_url = get(lookup, "BESTERON_API_URL")
+            .unwrap_or_else(|| "https://SERVICE.besteron.com/api/v1".into());
+        let gate = Url::parse(&besteron_api_url.replace("SERVICE", "gate"));
+        let off = besteron_notify_url.is_none();
+        let safe = |url: Url| off || env != AppEnv::Prod || url.scheme() == "https";
+        if !besteron_api_url.contains("SERVICE") || !gate.is_ok_and(safe) {
+            let expected = "expected an https address with SERVICE in it";
+            return Err(invalid("BESTERON_API_URL", expected));
+        }
+        let gopay_notify_url = public("GOPAY_NOTIFY_URL")?;
+        let on = gopay_notify_url.is_some();
+        if on && env == AppEnv::Prod && gopay_api_url.scheme() != "https" {
+            return Err(invalid("GOPAY_API_URL", "expected an https address"));
+        }
         let webhook_secret = get(lookup, "STRIPE_WEBHOOK_SECRET");
         if webhook_secret.as_ref().is_some_and(|s| s.len() < 16) {
             return Err(invalid(
@@ -676,6 +815,16 @@ impl PaymentsConfig {
         Ok(Self {
             stripe,
             fio_api_url,
+            payu_api_url,
+            payu_notify_url,
+            tatrapay_api_url,
+            tatrapay_return_url,
+            paypal_api_url,
+            paypal_notify_url,
+            besteron_api_url,
+            besteron_notify_url,
+            gopay_api_url,
+            gopay_notify_url,
         })
     }
 }
@@ -810,10 +959,83 @@ mod tests {
     }
 
     #[test]
+    fn besterons_address_must_be_https_once_customers_can_pay() {
+        let stand_in = "http://mocks:4010/besteron/SERVICE/api/v1";
+        let sandbox = "https://SERVICE.snd.besteron.com/api/v1";
+        let on = Some("https://api.shop.example/webhooks/besteron");
+        for (address, notify, env, starts) in [
+            (stand_in, None, AppEnv::Prod, true),
+            (stand_in, Some(""), AppEnv::Prod, true),
+            (stand_in, on, AppEnv::Prod, false),
+            (stand_in, on, AppEnv::Dev, true),
+            (sandbox, on, AppEnv::Prod, true),
+            (
+                "https://gate.besteron.com/api/v1",
+                None,
+                AppEnv::Prod,
+                false,
+            ),
+            ("https://gate.besteron.com/api/v1", on, AppEnv::Prod, false),
+        ] {
+            let mut vars = vec![("BESTERON_API_URL", address)];
+            vars.extend(notify.map(|url| ("BESTERON_NOTIFY_URL", url)));
+            let config = payments(&vars, env);
+            assert_eq!(config.is_ok(), starts, "{address} {notify:?} {env:?}");
+        }
+    }
+
+    #[test]
+    fn gopays_address_must_be_https_once_customers_can_pay() {
+        let stand_in = "http://mocks:4010/gopay";
+        let sandbox = "https://gw.sandbox.gopay.com/gp-gw/api/4.0";
+        let on = Some("https://api.shop.example/webhooks/gopay");
+        for (address, notify, env, starts) in [
+            (stand_in, None, AppEnv::Prod, true),
+            (stand_in, Some(""), AppEnv::Prod, true),
+            (stand_in, on, AppEnv::Prod, false),
+            (stand_in, on, AppEnv::Dev, true),
+            (sandbox, on, AppEnv::Prod, true),
+        ] {
+            let mut vars = vec![("GOPAY_API_URL", address)];
+            vars.extend(notify.map(|url| ("GOPAY_NOTIFY_URL", url)));
+            let config = payments(&vars, env);
+            assert_eq!(config.is_ok(), starts, "{address} {notify:?} {env:?}");
+        }
+    }
+
+    #[test]
     fn payments_config_modes() {
         let none = payments(&[], AppEnv::Dev).unwrap();
         assert!(none.stripe.is_none());
         assert_eq!(none.fio_api_url.as_str(), "https://fioapi.fio.cz/");
+        assert_eq!(none.payu_api_url.as_str(), "https://secure.payu.com/");
+        assert_eq!(none.payu_notify_url, None, "nobody can pay with PayU");
+        assert_eq!(
+            none.tatrapay_api_url.as_str(),
+            "https://api.tatrabanka.sk/tatrapayplus/production"
+        );
+        assert_eq!(none.paypal_api_url.as_str(), "https://api-m.paypal.com/");
+        assert_eq!(none.paypal_notify_url, None, "nobody can pay with PayPal");
+        assert_eq!(
+            none.gopay_api_url.as_str(),
+            "https://gate.gopay.com/gp-gw/api/4.0"
+        );
+        assert_eq!(none.gopay_notify_url, None, "nobody can pay with GoPay");
+        for (address, env, starts) in [
+            ("https://api.shop.example/webhooks/payu", AppEnv::Prod, true),
+            ("http://api.shop.example/webhooks/payu", AppEnv::Prod, false),
+            ("http://api:8000/webhooks/payu", AppEnv::Dev, true),
+        ] {
+            for name in [
+                "PAYU_NOTIFY_URL",
+                "TATRAPAY_RETURN_URL",
+                "PAYPAL_NOTIFY_URL",
+            ] {
+                let config = payments(&[(name, address)], env);
+                assert_eq!(config.is_ok(), starts, "{name} {address}");
+            }
+        }
+        assert_eq!(none.besteron_api_url, "https://SERVICE.besteron.com/api/v1");
 
         let sim = payments(
             &[
@@ -1196,15 +1418,17 @@ pub struct AiConfig {
     pub provider: AiProvider,
     /// `ANTHROPIC_BASE_URL`, default `https://api.anthropic.com/`.
     pub base_url: Url,
-    /// `AI_HELPER_MODEL`, default `claude-sonnet-5` (admin helpers, bulk plans).
-    pub helper_model: String,
-    /// `AI_THEME_MODEL`, default `claude-opus-5-5` (AI theme editing, WP24).
+    /// The model per helper feature: `AI_MODELS` (`feature=model;...`) over the built-in table.
+    /// Features neither names use `AI_HELPER_MODEL`, default `claude-sonnet-5-6`.
+    pub models: crate::ai::ModelTable,
+    /// `AI_THEME_MODEL`, default `claude-opus-5-6` (AI theme editing, WP24).
     pub theme_model: String,
     /// `AI_TIMEOUT_SECS` per attempt, default 90.
     pub timeout: std::time::Duration,
     /// `AI_MAX_RETRIES` on 408/429/5xx/529 and network errors, default 2.
     pub max_retries: u32,
-    /// `AI_PRICES`: `model=input:output;...` USD per MTok over the built-in list prices.
+    /// `AI_PRICES`: `model=input:output[:cache_read];...` USD per MTok over the built-in list
+    /// prices.
     pub prices: crate::ai::PriceTable,
     /// `AI_PLAN_QUOTAS`: `plan=tokens;...` monthly tokens per tenant plan, default
     /// `standard=2000000`. Plans not listed get the `standard` quota.
@@ -1266,21 +1490,26 @@ impl AiConfig {
             }
             plan_quotas.insert(plan.trim().to_owned(), tokens);
         }
-        let model = |name: &'static str, default: &str| {
-            let m = get(lookup, name).unwrap_or_else(|| default.into());
-            let ok = (1..=100).contains(&m.len())
-                && m.bytes()
-                    .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'.' | b'_' | b':'));
-            ok.then_some(m).ok_or(ConfigError::Invalid {
+        let model = |name: &'static str| match get(lookup, name) {
+            Some(m) if !crate::ai::is_model_id(&m) => Err(ConfigError::Invalid {
                 name,
                 reason: "expected a model id".into(),
-            })
+            }),
+            m => Ok(m),
         };
+        let models = model("AI_HELPER_MODEL")?
+            .map(crate::ai::ModelTable::new)
+            .unwrap_or_default()
+            .merge(&get(lookup, "AI_MODELS").unwrap_or_default())
+            .map_err(|reason| ConfigError::Invalid {
+                name: "AI_MODELS",
+                reason,
+            })?;
         Ok(Self {
             provider,
             base_url,
-            helper_model: model("AI_HELPER_MODEL", "claude-sonnet-5")?,
-            theme_model: model("AI_THEME_MODEL", "claude-opus-5-5")?,
+            models,
+            theme_model: model("AI_THEME_MODEL")?.unwrap_or_else(|| "claude-opus-5-6".into()),
             timeout: std::time::Duration::from_secs(parsed(lookup, "AI_TIMEOUT_SECS", 90u64)?),
             max_retries: parsed(lookup, "AI_MAX_RETRIES", 2u32)?,
             prices,
@@ -1298,8 +1527,9 @@ mod ai_config_tests {
         let dev = |k: &str| (k == "APP_ENV").then(|| "dev".to_owned());
         let cfg = AiConfig::from_lookup(&dev).unwrap();
         assert!(cfg.provider == AiProvider::Fake);
-        assert_eq!(cfg.helper_model, "claude-sonnet-5");
-        assert_eq!(cfg.theme_model, "claude-opus-5-5");
+        assert_eq!(cfg.models.get("assistant_chat"), "claude-sonnet-5-6");
+        assert_eq!(cfg.models.get("alt_text"), "claude-haiku-5-5");
+        assert_eq!(cfg.theme_model, "claude-opus-5-6");
         assert_eq!(cfg.plan_quotas["standard"], 2_000_000);
         assert_eq!(cfg.base_url.as_str(), "https://api.anthropic.com/");
         // Production without a key never falls back to fixtures.
@@ -1319,5 +1549,29 @@ mod ai_config_tests {
         assert!(AiConfig::from_lookup(&bad).is_err());
         let bad_model = |k: &str| (k == "AI_HELPER_MODEL").then(|| "a b".to_owned());
         assert!(AiConfig::from_lookup(&bad_model).is_err());
+    }
+
+    #[test]
+    fn ai_models_overrides_single_features() {
+        let with = |helper: &'static str, models: &'static str| {
+            AiConfig::from_lookup(&move |k: &str| match k {
+                "AI_HELPER_MODEL" => Some(helper.into()),
+                "AI_MODELS" => Some(models.into()),
+                _ => None,
+            })
+        };
+        let cfg = with("claude-sonnet-5", "alt_text=claude-sonnet-5-6; seo=custom").unwrap();
+        for (feature, model) in [
+            ("alt_text", "claude-sonnet-5-6"),
+            ("seo", "custom"),
+            ("review_summary", "claude-haiku-5-5"),
+            ("translate", "claude-sonnet-5"),
+            ("bulk_plan", "claude-sonnet-5"),
+        ] {
+            assert_eq!(cfg.models.get(feature), model, "{feature}");
+        }
+        for bad in ["alt_texts=claude-sonnet-5-6", "alt_text", "alt_text=a b"] {
+            assert!(with("claude-sonnet-5", bad).is_err(), "{bad}");
+        }
     }
 }

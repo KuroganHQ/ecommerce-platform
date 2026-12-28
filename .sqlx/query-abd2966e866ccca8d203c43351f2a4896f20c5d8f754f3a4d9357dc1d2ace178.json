@@ -1,0 +1,29 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT count(*) AS \"count!\" FROM variants v LEFT JOIN inventory_levels l ON l.variant_id = v.id\n         WHERE ($1::uuid IS NULL OR v.product_id = $1)\n           AND ($2::text IS NULL OR v.product_id IN (SELECT platform.search_product_ids($2))\n                AND (v.sku ILIKE $2 OR EXISTS (SELECT 1 FROM product_translations t\n                                               WHERE t.product_id = v.product_id\n                                                 AND t.name ILIKE $2)))\n           AND ($3::int IS NULL AND NOT $4\n                OR coalesce(l.track, true) AND coalesce(l.on_hand - l.reserved, 0) <= $3\n                OR $4 AND NOT (coalesce(l.track, true)\n                               AND coalesce(l.on_hand - l.reserved, 0) <= $5))\n           AND ($6::bool IS NULL OR coalesce(l.allow_backorder, false) = $6)\n           AND ($7::uuid[] IS NULL OR v.id = ANY($7)) ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "count!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Int4",
+        "Bool",
+        "Int4",
+        "Bool",
+        "UuidArray"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "abd2966e866ccca8d203c43351f2a4896f20c5d8f754f3a4d9357dc1d2ace178"
+}

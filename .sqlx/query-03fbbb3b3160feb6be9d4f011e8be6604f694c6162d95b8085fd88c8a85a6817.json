@@ -1,0 +1,22 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO theme_revisions (id, tenant_id, number, parent_id, origin, change, status,\n                                      source_key, created_by, prompt, ai_run_id, check_stage)\n         SELECT $1, $2, coalesce(max(number), 0) + 1, $3, 'custom', $4, 'draft', $5, $6, $7, $8, $9\n         FROM theme_revisions",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Uuid",
+        "Text",
+        "Text",
+        "Text",
+        "Text",
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "03fbbb3b3160feb6be9d4f011e8be6604f694c6162d95b8085fd88c8a85a6817"
+}

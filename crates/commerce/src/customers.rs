@@ -11,11 +11,14 @@
 //!   one needs the current password or a magic-link sign-in within the last 10 minutes (A5).
 //! - Redirects after sign-in: relative paths on the checkout origin only.
 
+pub mod export;
+
+use std::collections::HashMap;
 use std::sync::LazyLock;
 
 use argon2::Argon2;
 use argon2::password_hash::{PasswordHasher, PasswordVerifier, phc::PasswordHash};
-use chrono::{DateTime, Duration, Utc};
+use chrono::{DateTime, Duration, NaiveDate, Utc};
 use platform::Error;
 use platform::db::TenantTx;
 use platform::mail::Stream;
@@ -26,8 +29,13 @@ use utoipa::{IntoParams, ToSchema};
 use uuid::Uuid;
 
 use crate::capability;
+use crate::consent::{self, ConsentPurpose, Subject};
+use crate::list_filter::{check_amounts, check_text, check_values, days, names, page, page_size};
+use crate::marketing::subscribers;
 use crate::markets::invalid;
+use crate::money::{Currency, Locale, Money, MoneyView};
 use crate::notifications::{self, Brand, Email, Template};
+use crate::orders::OrderAddress;
 use crate::staff::normalize_email;
 use crate::storefront::Context;
 
@@ -841,22 +849,58 @@ pub async fn delete_address(tx: &mut TenantTx, customer_id: Uuid, id: Uuid) -> R
 // ---------------------------------------------------------------------------------------
 // Admin list (read-only)
 
-#[derive(Debug, Clone, Default, Deserialize, IntoParams)]
+/// Which customer accounts to list or export. Different fields combine with AND, the values of one
+/// field with OR.
+#[derive(Debug, Clone, Default, Deserialize, IntoParams, ToSchema)]
 #[into_params(parameter_in = Query)]
 pub struct CustomerFilter {
-    /// Part of the email address or name (case-insensitive).
+    /// Part of the email address or name (case-insensitive), at most 100 characters.
     pub q: Option<String>,
-    /// `next_cursor` of the previous page.
-    pub cursor: Option<Uuid>,
-    /// Page size, 1-100 (default 50).
-    pub limit: Option<i64>,
+    /// The first day the account was created on, in Czech/Slovak time.
+    pub signed_up_from: Option<NaiveDate>,
+    /// The last day the account was created on (included), in Czech/Slovak time.
+    pub signed_up_to: Option<NaiveDate>,
+    /// Any of these. In the query, repeat the key for each value.
+    #[serde(default)]
+    #[param(max_items = 50)]
+    #[schema(max_items = 50)]
+    pub locale: Vec<Locale>,
+    /// Whether they placed any order with the account.
+    pub bought: Option<bool>,
+    /// The first day their last order was placed on, in Czech/Slovak time.
+    pub last_order_from: Option<NaiveDate>,
+    /// The last day their last order was placed on (included), in Czech/Slovak time.
+    pub last_order_to: Option<NaiveDate>,
+    /// The smallest number of orders.
+    pub orders_min: Option<i64>,
+    /// The largest number of orders (included).
+    pub orders_max: Option<i64>,
+    pub currency: Option<Currency>,
+    /// The smallest amount spent, in minor units of `currency`, which it requires. Leaves out who
+    /// never paid in that currency.
+    pub spent_min: Option<i64>,
+    /// The largest amount spent (included), in minor units of `currency`, which it requires. Leaves
+    /// out who never paid in that currency.
+    pub spent_max: Option<i64>,
+    /// Whether their address gets the newsletter now.
+    pub newsletter: Option<bool>,
+}
+
+impl CustomerFilter {
+    fn check(&self) -> Result<(), Error> {
+        check_text(self.q.as_deref())?;
+        check_values(&[self.locale.len()])?;
+        check_amounts(self.currency, self.spent_min, self.spent_max)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
 pub struct CustomerSummary {
     pub id: Uuid,
     pub email: String,
+    /// The name on the account, else the one on their last order.
     pub name: Option<String>,
+    /// The phone on the account, else the one on their last order.
     pub phone: Option<String>,
     pub locale: String,
     /// The customer has set a password (a full account, not only verified by email links).
@@ -864,6 +908,10 @@ pub struct CustomerSummary {
     pub email_verified: bool,
     /// Orders placed by this customer account (guest orders of the same address excluded).
     pub orders: i64,
+    pub last_order_at: Option<DateTime<Utc>>,
+    /// What they really paid for these orders minus what was returned to them, one amount per
+    /// currency, the largest first; empty before the first payment.
+    pub spent: Vec<MoneyView>,
     pub created_at: DateTime<Utc>,
 }
 
@@ -875,48 +923,257 @@ pub struct CustomerPage {
     pub total: i64,
 }
 
-/// Customer accounts of the tenant, newest first, searchable by email or name.
-pub async fn list(tx: &mut TenantTx, f: &CustomerFilter) -> Result<CustomerPage, Error> {
-    let limit = f.limit.unwrap_or(50);
-    if !(1..=100).contains(&limit) {
-        return Err(invalid("invalid_limit", "limit must be between 1 and 100"));
-    }
-    let pattern = crate::marketing::subscribers::like_pattern(f.q.as_deref());
-    let mut items = sqlx::query_as!(
-        CustomerSummary,
-        r#"SELECT c.id, c.email, c.name, c.phone, c.locale,
-                  c.password_hash IS NOT NULL AS "has_password!",
-                  c.email_verified_at IS NOT NULL AS "email_verified!",
-                  (SELECT count(*) FROM orders o WHERE o.customer_id = c.id) AS "orders!",
-                  c.created_at
-           FROM customers c
-           WHERE ($1::text IS NULL OR c.email LIKE $1 OR lower(c.name) LIKE $1)
-             AND ($2::uuid IS NULL OR c.id < $2)
-           ORDER BY c.id DESC LIMIT $3"#,
-        pattern,
-        f.cursor,
-        limit + 1
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
+pub struct CustomerDetail {
+    #[serde(flatten)]
+    pub summary: CustomerSummary,
+    /// The newsletter subscription of their address; absent when they never signed up.
+    pub newsletter: Option<subscribers::Status>,
+    /// Whether they may be asked for reviews; absent when they were never asked.
+    pub review_invites: Option<bool>,
+    /// The addresses saved in the account, the default one first.
+    pub addresses: Vec<Address>,
+    /// Where their last order went (its billing address when it has no other).
+    pub last_order_address: Option<OrderAddress>,
+}
+
+macro_rules! matching_customers {
+    ($select:literal, $filter:expr, $only:expr, $tail:literal $(, $arg:expr)*) => {{
+        let filter: &CustomerFilter = $filter;
+        let only: Option<&[Uuid]> = $only;
+        let (signed_up_from, signed_up_before) = days(filter.signed_up_from, filter.signed_up_to);
+        let (last_from, last_before) = days(filter.last_order_from, filter.last_order_to);
+        sqlx::query!(
+            $select
+                + " WHERE ($1::text IS NULL OR c.email LIKE $1 OR lower(coalesce(nullif(c.name, ''), (
+                       SELECT (SELECT a.name FROM order_addresses a
+                               WHERE a.order_id = o.id ORDER BY a.kind LIMIT 1)
+                       FROM orders o WHERE o.customer_id = c.id
+                       ORDER BY o.placed_at DESC, o.id DESC LIMIT 1))) LIKE $1)
+             AND ($2::uuid[] IS NULL OR c.id = ANY($2))
+             AND ($3::timestamptz IS NULL OR c.created_at >= $3)
+             AND ($4::timestamptz IS NULL OR c.created_at < $4)
+             AND (cardinality($5::text[]) = 0 OR left(c.locale, 2) = ANY($5))
+             AND ($6::boolean IS NULL
+                  OR (c.id IN (SELECT o.customer_id FROM orders o
+                               WHERE o.customer_id IS NOT NULL)) = $6)
+             AND (($7::timestamptz IS NULL AND $8::timestamptz IS NULL
+                   AND ($9::bigint IS NULL OR $9 <= 0)) OR c.id IN (
+                  SELECT o.customer_id FROM orders o WHERE o.customer_id IS NOT NULL
+                  GROUP BY o.customer_id
+                  HAVING ($7 IS NULL OR max(o.placed_at) >= $7)
+                     AND ($8 IS NULL OR max(o.placed_at) < $8)
+                     AND ($9 IS NULL OR count(*) >= $9)))
+             AND ($10::bigint IS NULL OR c.id NOT IN (
+                  SELECT o.customer_id FROM orders o WHERE o.customer_id IS NOT NULL
+                  GROUP BY o.customer_id HAVING count(*) > $10))
+             AND ($11::boolean IS NULL OR (c.email IN (
+                  SELECT s.email FROM subscribers s WHERE s.status = 'subscribed')) = $11) "
+                + $tail,
+            subscribers::like_pattern(filter.q.as_deref()),
+            only,
+            signed_up_from,
+            signed_up_before,
+            names(&filter.locale, Locale::language) as Vec<&str>,
+            filter.bought,
+            last_from,
+            last_before,
+            filter.orders_min,
+            filter.orders_max,
+            filter.newsletter
+            $(, $arg)*
+        )
+    }};
+}
+
+async fn summaries(
+    tx: &mut TenantTx,
+    filter: &CustomerFilter,
+    only: Option<&[Uuid]>,
+    cursor: Option<Uuid>,
+    limit: i64,
+) -> Result<Vec<CustomerSummary>, Error> {
+    let rows = matching_customers!(
+        "SELECT c.id, c.email, c.locale, c.created_at,
+                coalesce(nullif(c.name, ''), last.name) AS name,
+                coalesce(nullif(c.phone, ''), last.phone) AS phone,
+                c.password_hash IS NOT NULL AS \"has_password!\",
+                c.email_verified_at IS NOT NULL AS \"email_verified!\",
+                (SELECT count(*) FROM orders o WHERE o.customer_id = c.id) AS \"orders!\",
+                last.placed_at AS \"last_order_at?\"
+         FROM customers c
+         LEFT JOIN LATERAL (
+             SELECT o.placed_at, a.name, coalesce(o.phone, a.phone) AS phone
+             FROM orders o
+             LEFT JOIN LATERAL (SELECT a.name, a.phone FROM order_addresses a
+                                WHERE a.order_id = o.id ORDER BY a.kind LIMIT 1) a ON true
+             WHERE o.customer_id = c.id
+             ORDER BY o.placed_at DESC, o.id DESC LIMIT 1
+         ) last ON true",
+        filter,
+        only,
+        "AND ($12::uuid IS NULL OR c.id < $12) ORDER BY c.id DESC LIMIT $13",
+        cursor,
+        limit
     )
     .fetch_all(&mut **tx)
     .await?;
-    let total = sqlx::query_scalar!(
-        r#"SELECT count(*) AS "n!" FROM customers
-           WHERE ($1::text IS NULL OR email LIKE $1 OR lower(name) LIKE $1)"#,
-        pattern
+    let ids: Vec<Uuid> = rows.iter().map(|r| r.id).collect();
+    let mut spent: HashMap<Uuid, Vec<Money>> = HashMap::new();
+    for (customer, money) in amounts(tx, Some(&ids), &CustomerFilter::default()).await? {
+        spent.entry(customer).or_default().push(money);
+    }
+    Ok(rows
+        .into_iter()
+        .map(|r| {
+            let locale = Locale::from_tag(&r.locale);
+            CustomerSummary {
+                spent: spent
+                    .remove(&r.id)
+                    .unwrap_or_default()
+                    .into_iter()
+                    .map(|m| m.view(locale))
+                    .collect(),
+                id: r.id,
+                email: r.email,
+                name: r.name,
+                phone: r.phone,
+                locale: r.locale,
+                has_password: r.has_password,
+                email_verified: r.email_verified,
+                orders: r.orders,
+                last_order_at: r.last_order_at,
+                created_at: r.created_at,
+            }
+        })
+        .collect())
+}
+
+async fn amounts(
+    tx: &mut TenantTx,
+    customers: Option<&[Uuid]>,
+    filter: &CustomerFilter,
+) -> Result<Vec<(Uuid, Money)>, Error> {
+    let rows = sqlx::query!(
+        r#"WITH paid AS (
+               SELECT o.customer_id, a.order_id, a.id, a.currency, a.amount_minor
+               FROM orders o JOIN payment_attempts a ON a.order_id = o.id AND a.status = 'succeeded'
+               WHERE o.customer_id IS NOT NULL AND ($1::uuid[] IS NULL OR o.customer_id = ANY($1))
+                 AND ($2::text IS NULL OR a.currency = $2)),
+           transferred AS (
+               SELECT t.attempt_id, sum(t.amount_minor)::bigint AS minor FROM bank_transactions t
+               WHERE t.status = 'matched' AND t.attempt_id IS NOT NULL
+                 AND ($1 IS NULL OR t.attempt_id IN (SELECT id FROM paid))
+               GROUP BY t.attempt_id),
+           returned AS (
+               SELECT r.attempt_id, sum(r.amount_minor)::bigint AS minor FROM refunds r
+               WHERE r.status = 'succeeded' AND r.order_id IN (SELECT order_id FROM paid)
+               GROUP BY r.attempt_id)
+           SELECT p.customer_id AS "customer_id!", p.currency,
+                  sum(coalesce(t.minor, p.amount_minor) - coalesce(r.minor, 0))::bigint AS "minor!"
+           FROM paid p
+           LEFT JOIN transferred t ON t.attempt_id = p.id
+           LEFT JOIN returned r ON r.attempt_id = p.id
+           GROUP BY p.customer_id, p.currency
+           HAVING ($3::bigint IS NULL
+                   OR sum(coalesce(t.minor, p.amount_minor) - coalesce(r.minor, 0)) >= $3)
+              AND ($4::bigint IS NULL
+                   OR sum(coalesce(t.minor, p.amount_minor) - coalesce(r.minor, 0)) <= $4)
+           ORDER BY p.customer_id, 3 DESC, p.currency"#,
+        customers,
+        filter.currency.map(Currency::code),
+        filter.spent_min,
+        filter.spent_max
     )
-    .fetch_one(&mut **tx)
+    .fetch_all(&mut **tx)
     .await?;
-    let limit = usize::try_from(limit).unwrap_or(50);
-    let more = items.len() > limit;
-    items.truncate(limit);
+    rows.into_iter()
+        .map(|r| {
+            let currency = Currency::parse(&r.currency)
+                .ok_or_else(|| Error::Internal(format!("stored currency {}", r.currency)))?;
+            Ok((r.customer_id, Money::new(r.minor, currency)))
+        })
+        .collect()
+}
+
+async fn spenders(tx: &mut TenantTx, filter: &CustomerFilter) -> Result<Option<Vec<Uuid>>, Error> {
+    filter.check()?;
+    if filter.currency.is_none() {
+        return Ok(None);
+    }
+    let found = amounts(tx, None, filter).await?;
+    Ok(Some(found.into_iter().map(|(id, _)| id).collect()))
+}
+
+async fn count(
+    tx: &mut TenantTx,
+    filter: &CustomerFilter,
+    only: Option<&[Uuid]>,
+) -> Result<i64, Error> {
+    let counted = matching_customers!(
+        "SELECT count(*) AS \"count!\" FROM customers c",
+        filter,
+        only,
+        ""
+    );
+    Ok(counted.fetch_one(&mut **tx).await?.count)
+}
+
+/// Customer accounts of the tenant, newest first.
+pub async fn list(
+    tx: &mut TenantTx,
+    filter: &CustomerFilter,
+    cursor: Option<Uuid>,
+    limit: Option<i64>,
+) -> Result<CustomerPage, Error> {
+    let limit = page_size(limit)?;
+    let only = spenders(tx, filter).await?;
+    let rows = summaries(tx, filter, only.as_deref(), cursor, limit + 1).await?;
+    let (items, next_cursor) = page(rows, limit, |c| c.id);
     Ok(CustomerPage {
-        next_cursor: if more {
-            items.last().map(|c| c.id)
-        } else {
-            None
-        },
         items,
-        total,
+        next_cursor,
+        total: count(tx, filter, only.as_deref()).await?,
+    })
+}
+
+pub async fn detail(tx: &mut TenantTx, id: Uuid) -> Result<CustomerDetail, Error> {
+    let summary = summaries(tx, &CustomerFilter::default(), Some(&[id]), None, 1)
+        .await?
+        .pop()
+        .ok_or(Error::NotFound)?;
+    let newsletter = sqlx::query_scalar!(
+        "SELECT status FROM subscribers WHERE email = $1 OR customer_id = $2
+         ORDER BY email = $1 DESC LIMIT 1",
+        summary.email,
+        id
+    )
+    .fetch_optional(&mut **tx)
+    .await?
+    .map(|s| subscribers::Status::parse(&s));
+    let review_invites = consent::latest_any(
+        tx,
+        &[Subject::Email(summary.email.clone()), Subject::Customer(id)],
+        ConsentPurpose::ReviewInvites,
+    )
+    .await?;
+    let last_order_address = sqlx::query_as!(
+        OrderAddress,
+        "SELECT a.name, a.company, a.street, a.city, a.postal_code, a.country, a.phone
+         FROM (SELECT id FROM orders WHERE customer_id = $1
+               ORDER BY placed_at DESC, id DESC LIMIT 1) o
+         JOIN order_addresses a ON a.order_id = o.id
+         ORDER BY a.kind DESC LIMIT 1",
+        id
+    )
+    .fetch_optional(&mut **tx)
+    .await?;
+    Ok(CustomerDetail {
+        newsletter,
+        review_invites,
+        addresses: addresses(tx, id).await?,
+        last_order_address,
+        summary,
     })
 }
 

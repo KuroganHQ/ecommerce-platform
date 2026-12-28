@@ -13,16 +13,26 @@ use commerce::checkout::{
     Placement, Placer, Settings, ShippingInput,
 };
 use commerce::checkout_access::{self, ShopOrigin};
+use commerce::content::legal::{self, LegalEntity};
 use commerce::inventory;
+use commerce::invoicing::{self, Rates};
 use commerce::orders::{self, status::CodStatus};
 use commerce::payments::bank::{
     self, BankAccountInput, ResolveAction, ResolveInput, TxReason, TxStatus,
 };
+use commerce::payments::besteron::Besteron;
 use commerce::payments::cod::{self, CollectInput, Collector};
+use commerce::payments::gopay::GoPay;
+use commerce::payments::paypal::PayPal;
+use commerce::payments::payu::PayU;
 use commerce::payments::statements::{Statement, StatementLine};
 use commerce::payments::stripe::{self, Processed, Stripe};
-use commerce::payments::{self, MethodKind, NextAction, Outcome, PaymentMethodInput, Payments};
+use commerce::payments::tatrapay::TatraPay;
+use commerce::payments::{
+    self, FakeGateway, MethodKind, NextAction, Outcome, PaymentMethodInput, Payments,
+};
 use commerce::pricing::cart::Tender;
+use commerce::refunds::{self, CancelInput};
 use commerce::shipping::{self, Carrier, ShippingMethodInput};
 use commerce::storefront::{self, Context, PublicUrls};
 use platform::Error;
@@ -40,9 +50,13 @@ const CZ_IBAN: &str = "CZ6508000000192000145399";
 const SK_IBAN: &str = "SK9611000000002918599669";
 
 fn stripe_client() -> Stripe {
+    stripe_in(StripeMode::Simulator)
+}
+
+fn stripe_in(mode: StripeMode) -> Stripe {
     Stripe::new(
         &StripeConfig {
-            mode: StripeMode::Simulator,
+            mode,
             api_url: std::env::var("STRIPE_MOCK_URL")
                 .unwrap_or_else(|_| "http://localhost:12111".into())
                 .parse()
@@ -59,6 +73,11 @@ fn settings() -> Settings {
     Settings {
         payments: Payments {
             fake: None,
+            payu: None,
+            tatrapay: None,
+            paypal: None,
+            besteron: None,
+            gopay: None,
             stripe: Some(stripe_client()),
             secrets: Some(Arc::new(SecretBox::new(&KEY))),
         },
@@ -117,6 +136,8 @@ async fn setup(runtime: &PgPool, slug: &str) -> Setup {
                 cod_fee_minor: fee,
                 active: true,
                 position: 0,
+                delivery_days: None,
+                counter_recording_confirmed: false,
             },
         )
         .await
@@ -147,11 +168,12 @@ async fn setup(runtime: &PgPool, slug: &str) -> Setup {
             None,
             market,
             &BankAccountInput {
-                iban: iban.into(),
-                bic: Some(bic.into()),
-                account_name: "Demo s.r.o.".into(),
+                iban: Some(iban.into()),
+                bic: Some(Some(bic.into())),
+                account_name: Some("Demo s.r.o.".into()),
                 fio_token: None,
                 clear_fio_token: false,
+                account_id: None,
             },
         )
         .await
@@ -168,10 +190,9 @@ async fn setup(runtime: &PgPool, slug: &str) -> Setup {
                 market,
                 kind,
                 &PaymentMethodInput {
-                    enabled: true,
-                    name_i18n: Default::default(),
-                    timeout_minutes: None,
-                    position: 0,
+                    enabled: Some(true),
+                    position: Some(0),
+                    ..Default::default()
                 },
             )
             .await
@@ -246,6 +267,7 @@ async fn place(runtime: &PgPool, s: &Setup, m: M, kind: MethodKind) -> Placement
         &Details::Addresses(Box::new(AddressesInput {
             billing: address(country),
             shipping: None,
+            company: None,
         })),
     )
     .await
@@ -261,6 +283,7 @@ async fn place(runtime: &PgPool, s: &Setup, m: M, kind: MethodKind) -> Placement
             },
             pickup_point: None,
         },
+        None,
     )
     .await
     .unwrap();
@@ -364,6 +387,12 @@ async fn count(runtime: &PgPool, tenant: Uuid, sql: &'static str) -> i64 {
 // ---------------------------------------------------------------------------------------
 // Bank transfer
 
+const PAYER: payments::Payer<'static> = payments::Payer {
+    checkout_origin: "http://checkout.test",
+    order_page: "/o/x",
+    ip: None,
+};
+
 #[sqlx::test(migrations = "../../migrations")]
 async fn bank_transfer_orders_get_a_variable_symbol_and_qr(db: PgPool) {
     let runtime = testkit::runtime_pool(&db, 4).await;
@@ -426,7 +455,7 @@ async fn bank_transfer_orders_get_a_variable_symbol_and_qr(db: PgPool) {
         s.shop.tenant,
         &settings().payments,
         cz.attempt_id,
-        "/o/x",
+        PAYER,
     )
     .await
     .unwrap();
@@ -494,11 +523,11 @@ async fn statements_match_by_vs_amount_and_currency_once(db: PgPool) {
     let open = bank::transactions(
         &mut tx,
         &bank::TxFilter {
-            open: true,
+            status: bank::TxStatus::OPEN.to_vec(),
             ..Default::default()
         },
         None,
-        50,
+        Some(50),
     )
     .await
     .unwrap()
@@ -621,6 +650,195 @@ async fn statements_match_by_vs_amount_and_currency_once(db: PgPool) {
 }
 
 #[sqlx::test(migrations = "../../migrations")]
+async fn an_order_names_the_amount_that_was_really_transferred(db: PgPool) {
+    let runtime = testkit::runtime_pool(&db, 4).await;
+    let s = setup(&runtime, "transferred").await;
+    let t = s.shop.tenant;
+    let transfers = async |order: Uuid| {
+        let mut tx = tenant_tx(&runtime, t).await.unwrap();
+        let detail = orders::admin_detail(&mut tx, order).await.unwrap();
+        serde_json::to_value(detail).unwrap()["transfers"].clone()
+    };
+    let short = place(&runtime, &s, M::Cz, MethodKind::BankTransfer).await;
+    let amount = total(&runtime, t, short.order_id).await - 100;
+    let cz = account_id(&runtime, t, s.shop.cz).await;
+    import(
+        &runtime,
+        t,
+        cz,
+        vec![line("S1", amount, "CZK", Some(&short.number))],
+    )
+    .await
+    .unwrap();
+    assert_eq!(
+        transfers(short.order_id).await,
+        json!([]),
+        "not accepted yet"
+    );
+    let mut tx = tenant_tx(&runtime, t).await.unwrap();
+    let open = bank::TxFilter {
+        status: bank::TxStatus::OPEN.to_vec(),
+        ..Default::default()
+    };
+    let id = bank::transactions(&mut tx, &open, None, Some(1))
+        .await
+        .unwrap()
+        .items[0]
+        .id;
+    bank::resolve(
+        &mut tx,
+        ACTOR,
+        id,
+        &ResolveInput {
+            action: ResolveAction::Accept,
+            order_number: None,
+            note: None,
+        },
+    )
+    .await
+    .unwrap();
+    tx.commit().await.unwrap();
+    assert_eq!(
+        transfers(short.order_id).await,
+        json!([{ "attempt_id": short.attempt_id, "amount_minor": amount,
+                 "transfers": [{ "booked_on": "2026-09-25", "amount_minor": amount }] }])
+    );
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn two_transfers_for_one_order_are_added_up_and_returned_by_hand(db: PgPool) {
+    let runtime = testkit::runtime_pool(&db, 4).await;
+    let s = setup(&runtime, "two-transfers").await;
+    let t = s.shop.tenant;
+    let cz = account_id(&runtime, t, s.shop.cz).await;
+    let detail = async |order: Uuid| {
+        let mut tx = tenant_tx(&runtime, t).await.unwrap();
+        serde_json::to_value(orders::admin_detail(&mut tx, order).await.unwrap()).unwrap()
+    };
+    let open = async || {
+        let mut tx = tenant_tx(&runtime, t).await.unwrap();
+        let open = bank::TxFilter {
+            status: bank::TxStatus::OPEN.to_vec(),
+            ..Default::default()
+        };
+        let page = bank::transactions(&mut tx, &open, None, Some(10))
+            .await
+            .unwrap();
+        serde_json::to_value(page.items).unwrap()
+    };
+    let accept = async |tx_id: &str| {
+        let mut tx = tenant_tx(&runtime, t).await.unwrap();
+        let input = ResolveInput {
+            action: ResolveAction::Accept,
+            order_number: None,
+            note: None,
+        };
+        bank::resolve(&mut tx, ACTOR, tx_id.parse().unwrap(), &input)
+            .await
+            .unwrap();
+        tx.commit().await.unwrap();
+    };
+    let a = place(&runtime, &s, M::Cz, MethodKind::BankTransfer).await;
+    let amount = total(&runtime, t, a.order_id).await;
+    let mut tx = tenant_tx(&runtime, t).await.unwrap();
+    sqlx::query("UPDATE orders SET payment_expires_at = now() - interval '1 minute' WHERE id = $1")
+        .bind(a.order_id)
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+    let lines = vec![
+        line("P1", 8_000, "CZK", Some(&a.number)),
+        StatementLine {
+            booked_on: "2026-09-27".parse().unwrap(),
+            ..line("P2", amount - 8_000, "CZK", Some(&a.number))
+        },
+    ];
+    import(&runtime, t, cz, lines).await.unwrap();
+    let waiting = open().await;
+    let row = |queue: &Value, minor: i64| {
+        let rows = queue.as_array().unwrap();
+        rows.iter()
+            .find(|r| r["amount_minor"] == minor)
+            .unwrap()
+            .clone()
+    };
+    let first = row(&waiting, 8_000);
+    assert_eq!(first["received_minor"], 0);
+    assert_eq!(first["order_status"], "pending");
+    accept(first["id"].as_str().unwrap()).await;
+
+    let money = detail(a.order_id).await["exception_money"].clone();
+    assert_eq!(money["amount"]["amount_minor"], 8_000, "what came in");
+    assert_eq!(money["to_return"]["amount_minor"], 8_000);
+    assert_eq!(
+        money["by_hand"], true,
+        "the shop's refund would return the amount of the order"
+    );
+
+    let accepted = async || {
+        let mut tx = tenant_tx(&runtime, t).await.unwrap();
+        let id = first["id"].as_str().unwrap().parse().unwrap();
+        serde_json::to_value(bank::transaction(&mut tx, id).await.unwrap()).unwrap()
+    };
+    assert_eq!(accepted().await["to_return"], true);
+
+    let second = row(&open().await, amount - 8_000);
+    assert_eq!(second["received_minor"], 8_000, "came in before this one");
+    assert_eq!(second["order_status"], "cancelled");
+    accept(second["id"].as_str().unwrap()).await;
+    let after = detail(a.order_id).await;
+    assert_eq!(
+        after["transfers"],
+        json!([{ "attempt_id": a.attempt_id, "amount_minor": amount, "transfers": [
+            { "booked_on": "2026-09-25", "amount_minor": 8_000 },
+            { "booked_on": "2026-09-27", "amount_minor": amount - 8_000 },
+        ] }])
+    );
+    let money = &after["exception_money"];
+    assert_eq!(money["amount"]["amount_minor"], amount);
+    assert_eq!(
+        money["by_hand"], false,
+        "together they are the whole amount"
+    );
+    let mut tx = tenant_tx(&runtime, t).await.unwrap();
+    orders::resolve_exception(&mut tx, ACTOR, a.order_id, "sent back at the bank")
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+    assert_eq!(accepted().await["to_return"], false, "settled");
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_transfer_in_another_currency_names_other_money_in_the_currency_of_the_order(db: PgPool) {
+    let runtime = testkit::runtime_pool(&db, 4).await;
+    let s = setup(&runtime, "other-currency").await;
+    let t = s.shop.tenant;
+    let a = place(&runtime, &s, M::Cz, MethodKind::BankTransfer).await;
+    let amount = total(&runtime, t, a.order_id).await;
+    let cz = account_id(&runtime, t, s.shop.cz).await;
+    for transfer in [
+        line("E1", 6_300, "EUR", Some(&a.number)),
+        line("E2", amount, "CZK", Some(&a.number)),
+    ] {
+        import(&runtime, t, cz, vec![transfer]).await.unwrap();
+    }
+    let mut tx = tenant_tx(&runtime, t).await.unwrap();
+    let open = bank::TxFilter {
+        status: bank::TxStatus::OPEN.to_vec(),
+        ..Default::default()
+    };
+    let page = bank::transactions(&mut tx, &open, None, Some(10))
+        .await
+        .unwrap();
+    let euro = serde_json::to_value(&page.items[0]).unwrap();
+    assert_eq!(euro["reason"], "currency_mismatch");
+    assert_eq!(euro["currency"], "EUR");
+    assert_eq!(euro["received_minor"], amount);
+    assert_eq!(euro["order_currency"], "CZK", "expected and received");
+}
+
+#[sqlx::test(migrations = "../../migrations")]
 async fn matching_is_scoped_to_the_tenant_and_the_receiving_account(db: PgPool) {
     let runtime = testkit::runtime_pool(&db, 4).await;
     let s = setup(&runtime, "scope-a").await;
@@ -699,7 +917,7 @@ async fn a_transfer_after_expiry_is_a_late_payment_without_restock(db: PgPool) {
         .unwrap();
     tx.commit().await.unwrap();
     assert_eq!(
-        checkout::expire_due(&runtime, &PublicUrls::default(), 100)
+        payments::expire_due(&runtime, &Payments::default(), &PublicUrls::default(), 100)
             .await
             .unwrap(),
         1
@@ -760,6 +978,32 @@ async fn a_transfer_after_expiry_is_a_late_payment_without_restock(db: PgPool) {
     .await
     .unwrap();
     assert!(list.items.is_empty());
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn an_order_of_an_unknown_carrier_does_not_stop_the_reminders_of_others(db: PgPool) {
+    let runtime = testkit::runtime_pool(&db, 4).await;
+    let s = setup(&runtime, "remind").await;
+    let first = place(&runtime, &s, M::Cz, MethodKind::BankTransfer).await;
+    place(&runtime, &s, M::Cz, MethodKind::BankTransfer).await;
+    let mut tx = tenant_tx(&runtime, s.shop.tenant).await.unwrap();
+    sqlx::query("UPDATE payment_attempts SET created_at = now() - make_interval(hours => CASE WHEN id = $1 THEN 74 ELSE 73 END)")
+        .bind(first.attempt_id)
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+    sqlx::query(
+        "UPDATE orders SET shipping_method_snapshot =
+             jsonb_set(shipping_method_snapshot, '{carrier}', '\"owl_nest\"')
+         WHERE id = (SELECT order_id FROM payment_attempts WHERE id = $1)",
+    )
+    .bind(first.attempt_id)
+    .execute(&mut *tx)
+    .await
+    .unwrap();
+    tx.commit().await.unwrap();
+    let sent = checkout::send_payment_reminders(&runtime, &PublicUrls::default(), 10).await;
+    assert_eq!(sent.unwrap(), 1);
 }
 
 #[sqlx::test(migrations = "../../migrations")]
@@ -882,11 +1126,12 @@ async fn fio_polling_imports_with_the_encrypted_token(db: PgPool) {
         Some(&secrets),
         s.shop.cz,
         &BankAccountInput {
-            iban: CZ_IBAN.into(),
-            bic: None,
-            account_name: "Demo s.r.o.".into(),
+            iban: Some(CZ_IBAN.into()),
+            bic: Some(None),
+            account_name: Some("Demo s.r.o.".into()),
             fio_token: Some("fioToken0123456789".into()),
             clear_fio_token: false,
+            account_id: None,
         },
     )
     .await
@@ -988,7 +1233,174 @@ async fn deliver(runtime: &PgPool, raw: &[u8]) -> Option<Processed> {
             .fetch_one(runtime)
             .await
             .unwrap();
-    Some(stripe::process_event(runtime, id).await.unwrap())
+    Some(
+        stripe::process_event(runtime, &Payments::default(), id)
+            .await
+            .unwrap(),
+    )
+}
+
+fn running(kind: MethodKind, live: bool) -> Payments {
+    let mut payments = Payments::default();
+    let api = |live_api: &'static str| if live { live_api } else { "http://127.0.0.1:1" };
+    match kind {
+        MethodKind::Stripe => {
+            let mode = [StripeMode::Test, StripeMode::Live][usize::from(live)];
+            payments.stripe = Some(stripe_in(mode));
+        }
+        MethodKind::Payu => {
+            payments.payu = PayU::new(api("https://secure.payu.com"), None).ok();
+        }
+        MethodKind::Tatrapay => {
+            let api = api("https://api.tatrabanka.sk/tatrapayplus/production");
+            payments.tatrapay = TatraPay::new(api, None).ok();
+        }
+        MethodKind::Paypal => {
+            payments.paypal = PayPal::new(api("https://api-m.paypal.com"), None).ok();
+        }
+        MethodKind::Besteron => {
+            let api = api("https://SERVICE.besteron.com/api/v1");
+            payments.besteron = Besteron::new(api, None).ok();
+        }
+        MethodKind::Gopay => {
+            payments.gopay = GoPay::new(api("https://gate.gopay.com/api/merchant"), None).ok();
+        }
+        MethodKind::Fake => payments.fake = Some(FakeGateway::new("secret")),
+        MethodKind::BankTransfer | MethodKind::Cod => {}
+    }
+    payments
+}
+
+async fn first_steps_left(runtime: &PgPool, tenant: Uuid, payments: &Payments) -> usize {
+    let domains = platform::config::DomainConfig::from_env(platform::config::AppEnv::Dev).unwrap();
+    let mut tx = tenant_tx(runtime, tenant).await.unwrap();
+    commerce::todo::todo(&mut tx, payments, &domains, &PublicUrls::default())
+        .await
+        .unwrap()
+        .first_steps
+        .len()
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn an_order_is_real_by_the_mode_it_was_paid_in_and_not_by_the_mode_of_today(db: PgPool) {
+    let runtime = testkit::runtime_pool(&db, 4).await;
+    let s = setup(&runtime, "stripe-mode").await;
+    let t = s.shop.tenant;
+    let paid = async |pi: &str, live: bool| {
+        let a = place(&runtime, &s, M::Cz, MethodKind::Stripe).await;
+        let amount = total(&runtime, t, a.order_id).await;
+        let mut tx = tenant_tx(&runtime, t).await.unwrap();
+        sqlx::query("UPDATE payment_attempts SET provider_ref = $2 WHERE id = $1")
+            .bind(a.attempt_id)
+            .bind(pi)
+            .execute(&mut *tx)
+            .await
+            .unwrap();
+        sqlx::query("UPDATE stripe_accounts SET livemode = $1")
+            .bind(live)
+            .execute(&mut *tx)
+            .await
+            .unwrap();
+        tx.commit().await.unwrap();
+        let object = intent(pi, a.attempt_id, amount, "czk");
+        let (id, kind) = (format!("evt_{pi}"), "payment_intent.succeeded");
+        let told = deliver(&runtime, &event(&id, kind, &s.account, live, object)).await;
+        assert!(matches!(told, Some(Processed::Applied(_))), "{told:?}");
+    };
+
+    let (test, live) = (
+        running(MethodKind::Stripe, false),
+        running(MethodKind::Stripe, true),
+    );
+    paid("pi_trial", false).await;
+    assert_ne!(first_steps_left(&runtime, t, &test).await, 0);
+    assert_ne!(
+        first_steps_left(&runtime, t, &live).await,
+        0,
+        "the switch to live makes no test order real"
+    );
+    paid("pi_money", true).await;
+    assert_eq!(first_steps_left(&runtime, t, &live).await, 0);
+    assert_eq!(
+        first_steps_left(&runtime, t, &test).await,
+        0,
+        "nor does the way back make a real one a test"
+    );
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn an_order_paid_online_is_real_unless_something_says_it_was_a_test(db: PgPool) {
+    let runtime = testkit::runtime_pool(&db, 4).await;
+    let shop = testkit::storefront::shop(&runtime, "paid-online").await;
+    let order =
+        testkit::storefront::raw_order(&runtime, &shop, shop.cz, "CZK", 12_900, 1, "confirmed")
+            .await;
+    let attempt = Uuid::now_v7();
+    let run = async |statement: &str, method: MethodKind| {
+        let mut tx = tenant_tx(&runtime, shop.tenant).await.unwrap();
+        sqlx::query(sqlx::AssertSqlSafe(statement.to_owned()))
+            .bind(shop.tenant)
+            .bind(order)
+            .bind(attempt)
+            .bind(method.as_str())
+            .execute(&mut *tx)
+            .await
+            .unwrap();
+        tx.commit().await.unwrap();
+    };
+    run(
+        "WITH o AS (UPDATE orders SET payment_method = $4 WHERE id = $2)
+         INSERT INTO payment_attempts (id, tenant_id, order_id, method, status, amount_minor,
+                                       currency, provider_ref)
+         VALUES ($3, $1, $2, $4, 'succeeded', 12900, 'CZK', 'paid')",
+        MethodKind::Fake,
+    )
+    .await;
+
+    for kind in MethodKind::ALL.into_iter().filter(|k| k.is_online()) {
+        run(
+            "WITH o AS (UPDATE orders SET payment_method = $4 WHERE id = $2 AND tenant_id = $1)
+             UPDATE payment_attempts SET method = $4 WHERE id = $3",
+            kind,
+        )
+        .await;
+        let (test, live) = (running(kind, false), running(kind, true));
+        let is_real =
+            async |now: &Payments| first_steps_left(&runtime, shop.tenant, now).await == 0;
+        let never_real = kind == MethodKind::Fake;
+        assert_eq!(is_real(&live).await, !never_real, "{kind:?} live, no mode");
+        assert!(!is_real(&test).await, "{kind:?} test, no mode");
+
+        let reports_its_mode = match kind {
+            MethodKind::Stripe
+            | MethodKind::Payu
+            | MethodKind::Tatrapay
+            | MethodKind::Besteron
+            | MethodKind::Gopay => true,
+            MethodKind::Paypal | MethodKind::Fake => false,
+            MethodKind::BankTransfer | MethodKind::Cod => unreachable!("not online"),
+        };
+        if !reports_its_mode {
+            continue;
+        }
+        run(
+            "INSERT INTO platform.provider_events (provider, event_id, type, livemode, payload,
+                 tenant_id, outcome, detail, processed_at)
+             SELECT $4, 'paid', 'paid', false, '{}', $1, 'applied',
+                    'paid → attempt ' || $3::uuid, now()
+             FROM orders WHERE id = $2",
+            kind,
+        )
+        .await;
+        assert!(!is_real(&live).await, "{kind:?} paid in test, live now");
+        run(
+            "UPDATE platform.provider_events SET livemode = true
+             WHERE tenant_id = $1 AND provider = $4 AND $2::uuid <> $3::uuid",
+            kind,
+        )
+        .await;
+        assert!(is_real(&test).await, "{kind:?} paid live, test now");
+    }
 }
 
 #[sqlx::test(migrations = "../../migrations")]
@@ -1213,7 +1625,9 @@ async fn stripe_failure_then_retry_then_success(db: PgPool) {
             .fetch_one(&runtime)
             .await
             .unwrap();
-    let err = stripe::process_event(&runtime, early_id).await.unwrap_err();
+    let err = stripe::process_event(&runtime, &Payments::default(), early_id)
+        .await
+        .unwrap_err();
     assert_eq!(err.code(), "provider_ref_pending");
 
     let mut tx = tenant_tx(&runtime, t).await.unwrap();
@@ -1225,7 +1639,9 @@ async fn stripe_failure_then_retry_then_success(db: PgPool) {
     tx.commit().await.unwrap();
     // The retry applies it.
     assert!(matches!(
-        stripe::process_event(&runtime, early_id).await.unwrap(),
+        stripe::process_event(&runtime, &Payments::default(), early_id)
+            .await
+            .unwrap(),
         Processed::Applied(_)
     ));
     deliver(
@@ -1287,7 +1703,7 @@ async fn stripe_mock_intent_simulator_and_refund(db: PgPool) {
         .unwrap();
     let a = place(&runtime, &s, M::Cz, MethodKind::Stripe).await;
     let p = settings().payments;
-    let action = payments::init(&runtime, t, &p, a.attempt_id, "/o/x")
+    let action = payments::init(&runtime, t, &p, a.attempt_id, PAYER)
         .await
         .unwrap();
     assert_eq!(action, NextAction::StripeSimulator);
@@ -1299,7 +1715,7 @@ async fn stripe_mock_intent_simulator_and_refund(db: PgPool) {
         .unwrap();
     tx.commit().await.unwrap();
     assert!(first.starts_with("pi_"), "{first}");
-    payments::init(&runtime, t, &p, a.attempt_id, "/o/x")
+    payments::init(&runtime, t, &p, a.attempt_id, PAYER)
         .await
         .unwrap();
     let mut tx = tenant_tx(&runtime, t).await.unwrap();
@@ -1315,16 +1731,20 @@ async fn stripe_mock_intent_simulator_and_refund(db: PgPool) {
     stripe::simulate_payment(&runtime, stripe, t, a.attempt_id, Outcome::Succeeded)
         .await
         .unwrap();
-    let id: Uuid = sqlx::query_scalar(
+    let events: Vec<Uuid> = sqlx::query_scalar(
         "SELECT id FROM platform.provider_events WHERE event_id LIKE 'evt_sim_%'",
     )
-    .fetch_one(&runtime)
+    .fetch_all(&runtime)
     .await
     .unwrap();
-    assert!(matches!(
-        stripe::process_event(&runtime, id).await.unwrap(),
-        Processed::Applied(_)
-    ));
+    for id in events {
+        assert!(matches!(
+            stripe::process_event(&runtime, &Payments::default(), id)
+                .await
+                .unwrap(),
+            Processed::Applied(_)
+        ));
+    }
     assert_eq!(
         view(&runtime, t, a.order_id).await.payment.status,
         orders::status::PaymentStatus::Paid
@@ -1829,11 +2249,11 @@ async fn concurrent_transfers_pay_an_order_once(db: PgPool) {
     let open = bank::transactions(
         &mut tx,
         &bank::TxFilter {
-            open: true,
+            status: bank::TxStatus::OPEN.to_vec(),
             ..Default::default()
         },
         None,
-        10,
+        Some(10),
     )
     .await
     .unwrap()
@@ -1861,11 +2281,11 @@ async fn assigning_keeps_the_account_scope_and_amounts_explicit(db: PgPool) {
     let open = bank::transactions(
         &mut tx,
         &bank::TxFilter {
-            open: true,
+            status: bank::TxStatus::OPEN.to_vec(),
             ..Default::default()
         },
         None,
-        10,
+        Some(10),
     )
     .await
     .unwrap()
@@ -1909,11 +2329,12 @@ async fn a_new_iban_retires_the_account_which_still_matches_its_orders(db: PgPoo
         None,
         s.shop.cz,
         &BankAccountInput {
-            iban: "CZ5855000000001265098001".into(),
-            bic: None,
-            account_name: "Demo s.r.o.".into(),
+            iban: Some("CZ5855000000001265098001".into()),
+            bic: Some(None),
+            account_name: Some("Demo s.r.o.".into()),
             fio_token: None,
             clear_fio_token: false,
+            account_id: None,
         },
     )
     .await
@@ -1949,6 +2370,128 @@ async fn a_new_iban_retires_the_account_which_still_matches_its_orders(db: PgPoo
         .bank_transfer
         .unwrap();
     assert_eq!(bt.iban, "CZ5855000000001265098001");
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_card_refund_that_fails_after_the_cancellation_is_credited_once(db: PgPool) {
+    let runtime = testkit::runtime_pool(&db, 4).await;
+    let s = setup(&runtime, "card-credit").await;
+    let t = s.shop.tenant;
+    let acct = s.account.as_str();
+    let a = place(&runtime, &s, M::Cz, MethodKind::Stripe).await;
+    let amount = total(&runtime, t, a.order_id).await;
+    let mut tx = tenant_tx(&runtime, t).await.unwrap();
+    let seller = LegalEntity {
+        company_name: "Demo s.r.o.".into(),
+        company_id: "12345678".into(),
+        street: "Dlouhá 1".into(),
+        city: "Praha".into(),
+        postal_code: "110 00".into(),
+        country: "CZ".into(),
+        email: "shop@example.test".into(),
+        ..LegalEntity::default()
+    };
+    legal::put_entity(&mut tx, ACTOR, &seller).await.unwrap();
+    sqlx::query("UPDATE payment_attempts SET provider_ref = 'pi_c' WHERE id = $1")
+        .bind(a.attempt_id)
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+    let paid = intent("pi_c", a.attempt_id, amount, "czk");
+    let paid = event("evt_c_paid", "payment_intent.succeeded", acct, false, paid);
+    deliver(&runtime, &paid).await;
+    let rates = Rates {
+        http: reqwest::Client::new(),
+        url: "http://127.0.0.1:1/cnb".into(),
+    };
+    invoicing::issue(&runtime, &rates, t, a.order_id, Utc::now())
+        .await
+        .unwrap();
+    let in_stripe = async |id: &str, status: &str| {
+        let refund = json!({ "id": "re_c", "object": "refund", "payment_intent": "pi_c",
+                             "amount": amount, "currency": "czk", "status": status,
+                             "metadata": {} });
+        deliver(&runtime, &event(id, "refund.updated", acct, false, refund)).await;
+        view(&runtime, t, a.order_id).await.payment.status
+    };
+    let payments = settings().payments;
+    let urls = PublicUrls::default();
+
+    let status = in_stripe("evt_c_refunded", "succeeded").await;
+    assert_eq!(status, orders::status::PaymentStatus::Refunded);
+    let input = CancelInput::default();
+    refunds::cancel(&runtime, &payments, &urls, t, ACTOR, a.order_id, &input)
+        .await
+        .unwrap();
+    let status = in_stripe("evt_c_failed", "failed").await;
+    assert_eq!(status, orders::status::PaymentStatus::Paid);
+    let mut tx = tenant_tx(&runtime, t).await.unwrap();
+    let all = refunds::full_input(&mut tx, a.order_id).await.unwrap();
+    tx.commit().await.unwrap();
+    refunds::refund_order(&runtime, &payments, &urls, t, ACTOR, a.order_id, None, &all)
+        .await
+        .unwrap();
+
+    let mut tx = tenant_tx(&runtime, t).await.unwrap();
+    let credited: Vec<i64> =
+        sqlx::query_scalar("SELECT total_minor FROM invoices WHERE kind = 'credit_note'")
+            .fetch_all(&mut *tx)
+            .await
+            .unwrap();
+    assert_eq!(credited, [-amount], "one credit note for the whole invoice");
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_refund_told_as_failed_after_its_success_is_owed_again_once(db: PgPool) {
+    let runtime = testkit::runtime_pool(&db, 4).await;
+    let s = setup(&runtime, "refund-failed").await;
+    let t = s.shop.tenant;
+    let acct = s.account.as_str();
+    let a = place(&runtime, &s, M::Cz, MethodKind::Stripe).await;
+    let amount = total(&runtime, t, a.order_id).await;
+    let mut tx = tenant_tx(&runtime, t).await.unwrap();
+    sqlx::query("UPDATE payment_attempts SET provider_ref = 'pi_f' WHERE id = $1")
+        .bind(a.attempt_id)
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+    let paid = intent("pi_f", a.attempt_id, amount, "czk");
+    let paid = event("evt_f_paid", "payment_intent.succeeded", acct, false, paid);
+    deliver(&runtime, &paid).await;
+    let told = async |id: &str, kind: &str, status: &str| {
+        let refund = json!({ "id": "re_f", "object": "refund", "payment_intent": "pi_f",
+                             "amount": 100, "currency": "czk", "status": status,
+                             "metadata": {} });
+        deliver(&runtime, &event(id, kind, acct, false, refund)).await;
+        let mut tx = tenant_tx(&runtime, t).await.unwrap();
+        let refunds: Vec<String> = sqlx::query_scalar("SELECT status FROM refunds")
+            .fetch_all(&mut *tx)
+            .await
+            .unwrap();
+        let history: i64 = sqlx::query_scalar("SELECT count(*) FROM order_events")
+            .fetch_one(&mut *tx)
+            .await
+            .unwrap();
+        drop(tx);
+        let payment = view(&runtime, t, a.order_id).await.payment.status;
+        (refunds, payment, history)
+    };
+    let (refunds, payment, before) = told("evt_f1", "refund.created", "succeeded").await;
+    assert_eq!(refunds, ["succeeded"]);
+    assert_eq!(payment, orders::status::PaymentStatus::PartiallyRefunded);
+    let failed = told("evt_f2", "refund.failed", "failed").await;
+    assert_eq!(failed.0, ["failed"]);
+    assert_eq!(failed.1, orders::status::PaymentStatus::Paid);
+    assert!(failed.2 > before);
+    for (id, kind) in [
+        ("evt_f3", "refund.failed"),
+        ("evt_f4", "refund.updated"),
+        ("evt_f5", "refund.failed"),
+    ] {
+        assert_eq!(told(id, kind, "failed").await, failed, "{id}");
+    }
 }
 
 #[sqlx::test(migrations = "../../migrations")]
@@ -1991,7 +2534,9 @@ async fn refund_events_are_order_independent(db: PgPool) {
     .fetch_one(&runtime)
     .await
     .unwrap();
-    let err = stripe::process_event(&runtime, early_id).await.unwrap_err();
+    let err = stripe::process_event(&runtime, &Payments::default(), early_id)
+        .await
+        .unwrap_err();
     assert_eq!(err.code(), "payment_pending");
     deliver(
         &runtime,
@@ -2005,7 +2550,9 @@ async fn refund_events_are_order_independent(db: PgPool) {
     )
     .await;
     assert!(matches!(
-        stripe::process_event(&runtime, early_id).await.unwrap(),
+        stripe::process_event(&runtime, &Payments::default(), early_id)
+            .await
+            .unwrap(),
         Processed::Applied(_)
     ));
     assert_eq!(
@@ -2049,4 +2596,47 @@ async fn refund_events_are_order_independent(db: PgPool) {
         view(&runtime, t, a.order_id).await.payment.status,
         orders::status::PaymentStatus::Paid
     );
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn the_due_date_in_a_payment_mail_is_the_day_of_the_shop(db: PgPool) {
+    let runtime = testkit::runtime_pool(&db, 4).await;
+    let s = setup(&runtime, "due-day").await;
+    for (expires, day) in [
+        ("2031-01-15T22:30:00Z", "15. 1. 2031"),
+        ("2031-01-15T23:30:00Z", "16. 1. 2031"),
+        ("2031-07-15T21:30:00Z", "15. 7. 2031"),
+        ("2031-07-15T22:30:00Z", "16. 7. 2031"),
+        ("2031-03-29T23:30:00Z", "30. 3. 2031"),
+        ("2031-10-25T22:30:00Z", "26. 10. 2031"),
+    ] {
+        let placed = place(&runtime, &s, M::Cz, MethodKind::BankTransfer).await;
+        let mut tx = tenant_tx(&runtime, s.shop.tenant).await.unwrap();
+        for sql in [
+            "UPDATE payment_attempts SET created_at = now() - interval '73 hours', expires_at = $2
+             WHERE id = $1",
+            "UPDATE orders SET payment_expires_at = $2
+             WHERE id = (SELECT order_id FROM payment_attempts WHERE id = $1)",
+        ] {
+            sqlx::query(sql)
+                .bind(placed.attempt_id)
+                .bind(expires.parse::<chrono::DateTime<Utc>>().unwrap())
+                .execute(&mut *tx)
+                .await
+                .unwrap();
+        }
+        tx.commit().await.unwrap();
+        let sent = checkout::send_payment_reminders(&runtime, &PublicUrls::default(), 10).await;
+        assert_eq!(sent.unwrap(), 1);
+        let mut tx = tenant_tx(&runtime, s.shop.tenant).await.unwrap();
+        let body: String = sqlx::query_scalar(
+            "SELECT body_text FROM email_messages
+             WHERE template = 'payment_reminder' ORDER BY created_at DESC LIMIT 1",
+        )
+        .fetch_one(&mut *tx)
+        .await
+        .unwrap();
+        assert!(body.contains(&placed.number), "{body}");
+        assert!(body.contains(&format!(": {day}")), "{expires}: {body}");
+    }
 }

@@ -1,9 +1,3 @@
-//! The deterministic theme-editing agent of the fake provider (tests, local stacks without
-//! `ANTHROPIC_API_KEY`, spec §16 M3 "the fake provider returns a scripted patch"): it lists the
-//! pages, reads the home page, adds a note quoting the request plus a functional check for it,
-//! runs the checks and reports. Answers are raw Messages API responses, so they travel through
-//! the same parser and loop as the real model's.
-
 use serde_json::{Value, json};
 
 /// Where the note goes: right after the opening `<Base …>` tag of the home page.
@@ -32,32 +26,73 @@ fn done(text: &str) -> Value {
     json!({ "stop_reason": "end_turn", "content": [{ "type": "text", "text": text }] })
 }
 
-/// The merchant's request from the first user message's `<data>` block.
-fn request(messages: &[Value]) -> String {
-    let text = messages
+pub(crate) fn data_block(text: &str) -> Option<Value> {
+    let (_, rest) = text.split_once("<data>\n")?;
+    let (json, _) = rest.rsplit_once("\n</data>")?;
+    serde_json::from_str(json).ok()
+}
+
+fn first_data(messages: &[Value]) -> Value {
+    messages
         .first()
-        .and_then(|m| m["content"].as_str())
-        .unwrap_or_default();
-    text.split_once("<data>\n")
-        .and_then(|(_, rest)| rest.rsplit_once("\n</data>"))
-        .and_then(|(json, _)| serde_json::from_str::<Value>(json).ok())
-        .and_then(|d| d["request"].as_str().map(str::to_owned))
+        .and_then(|m| {
+            let content = &m["content"];
+            data_block(content.as_str().or(content[0]["text"].as_str())?)
+        })
         .unwrap_or_default()
 }
 
-/// The first tool result of the last user message.
+/// The merchant's request.
+fn request(messages: &[Value]) -> String {
+    first_data(messages)["request"]
+        .as_str()
+        .unwrap_or_default()
+        .to_owned()
+}
+
+fn context_seen(messages: &[Value]) -> String {
+    let earlier = first_data(messages)["earlier"]
+        .as_array()
+        .map_or(0, Vec::len);
+    let references = messages
+        .first()
+        .and_then(|m| m["content"].as_array())
+        .into_iter()
+        .flatten()
+        .filter(|b| b["type"] == "image" && b["source"]["key"].is_string())
+        .count();
+    let mut seen = String::new();
+    if earlier > 0 {
+        seen.push_str(&format!(" Earlier requests seen: {earlier}."));
+    }
+    if references > 0 {
+        seen.push_str(&format!(" Reference pictures seen: {references}."));
+    }
+    seen
+}
+
 fn last_result(messages: &[Value]) -> (String, bool) {
     let block = messages
         .last()
         .and_then(|m| m["content"].as_array())
-        .and_then(|c| c.iter().find(|b| b["type"] == "tool_result"));
-    (
-        block
-            .and_then(|b| b["content"].as_str())
-            .unwrap_or_default()
-            .to_owned(),
-        block.is_some_and(|b| b["is_error"] == true),
-    )
+        .and_then(|c| c.iter().rfind(|b| b["type"] == "tool_result"));
+    let text = block
+        .and_then(|b| b["content"].as_str().or(b["content"][0]["text"].as_str()))
+        .unwrap_or_default();
+    let refused = block.is_some_and(|b| b["is_error"] == true);
+    let check_failed = text.starts_with(super::CHECK_FAILED);
+    (text.to_owned(), refused || check_failed)
+}
+
+fn pictures_seen(messages: &[Value]) -> usize {
+    messages
+        .iter()
+        .filter_map(|m| m["content"].as_array())
+        .flatten()
+        .filter_map(|b| b["content"].as_array())
+        .flatten()
+        .filter(|b| b["type"] == "image" && b["source"]["key"].is_string())
+        .count()
 }
 
 /// The note's text: the request, whitespace collapsed, at most 120 characters.
@@ -76,21 +111,24 @@ fn js_string(s: &str) -> String {
         .replace('}', "\\u007d")
 }
 
-/// Inserts the note after the `<Base …>` line; `None` when the page has no such line.
-pub fn patch_page(page: &str, note: &str) -> Option<String> {
-    let mut out = String::with_capacity(page.len() + 200);
-    let mut done = false;
-    for line in page.split_inclusive('\n') {
-        out.push_str(line);
-        if !done && line.trim_start().starts_with("<Base ") && line.trim_end().ends_with('>') {
-            out.push_str(&format!(
-                "  <p class=\"container-shop mt-4 text-sm text-muted-foreground\" {MARKER}>{{{}}}</p>\n",
-                js_string(note)
-            ));
-            done = true;
-        }
-    }
-    done.then_some(out)
+pub fn base_line(page: &str) -> Option<&str> {
+    page.split_inclusive('\n')
+        .find(|l| l.trim_start().starts_with("<Base ") && l.trim_end().ends_with('>'))
+}
+
+fn note_line(note: &str) -> String {
+    format!(
+        "  <p class=\"container-shop mt-4 text-sm text-muted-foreground\" {MARKER}>{{{}}}</p>\n",
+        js_string(note)
+    )
+}
+
+pub fn with_note(base_line: &str, note: &str) -> String {
+    format!("{base_line}{}", note_line(note))
+}
+
+fn earlier_note(page: &str) -> Option<&str> {
+    page.split_inclusive('\n').find(|l| l.contains(MARKER))
 }
 
 pub fn check_spec(note: &str) -> String {
@@ -104,46 +142,85 @@ pub fn check_spec(note: &str) -> String {
     )
 }
 
+const PLAIN_NOTE: &str = "AI edit";
+
+fn check_failed(messages: &[Value]) -> bool {
+    match messages.last().and_then(|m| m["content"].as_str()) {
+        Some(told) => data_block(told).is_some_and(|d| d["failures"].is_array()),
+        None => last_result(messages).1,
+    }
+}
+
 /// The scripted agent: one step per assistant turn so far.
 pub fn agent(messages: &[Value]) -> Value {
     let turn = messages.iter().filter(|m| m["role"] == "assistant").count();
     match turn {
-        0 => tools(
-            turn,
-            vec![("list_files", json!({ "prefix": "src/pages/" }))],
-        ),
-        1 => tools(turn, vec![("read_file", json!({ "path": PAGE }))]),
-        2 => {
+        0 => tools(turn, vec![("read_file", json!({ "path": PAGE }))]),
+        1 => {
             let (page, failed) = last_result(messages);
             let note = note_text(&request(messages));
-            match patch_page(&page, &note).filter(|_| !failed) {
-                Some(patched) => tools(
-                    turn,
-                    vec![
-                        ("write_file", json!({ "path": PAGE, "content": patched })),
-                        (
-                            "write_file",
-                            json!({ "path": CHECK, "content": check_spec(&note) }),
-                        ),
-                    ],
-                ),
+            match base_line(&page).filter(|_| !failed) {
+                Some(line) if page.contains(&with_note(line, &note)) => {
+                    done("The home page already shows this note, so there is nothing to change.")
+                }
+                Some(line) => {
+                    let (old, new) = match earlier_note(&page) {
+                        Some(earlier) => (earlier, note_line(&note)),
+                        None => (line, with_note(line, &note)),
+                    };
+                    tools(
+                        turn,
+                        vec![
+                            (
+                                "replace_in_file",
+                                json!({ "path": PAGE, "old_text": old, "new_text": new }),
+                            ),
+                            (
+                                "write_file",
+                                json!({ "path": CHECK, "content": check_spec(&note) }),
+                            ),
+                        ],
+                    )
+                }
                 None => done(
                     "The home page has no <Base> layout line to anchor the change; nothing was changed.",
                 ),
             }
         }
-        3 => tools(turn, vec![("run_checks", json!({}))]),
+        2 => tools(turn, vec![("quick_check", json!({}))]),
+        3 => tools(turn, vec![("run_checks", json!({ "page": "home" }))]),
+        _ if !check_failed(messages) => done(&format!(
+            "Added a note with your request to the home page and a functional check that finds it. All checks passed. Pictures seen: {}.{}",
+            pictures_seen(messages),
+            context_seen(messages)
+        )),
         _ => {
-            let (report, _) = last_result(messages);
-            let ready =
-                serde_json::from_str::<Value>(&report).is_ok_and(|r| r["status"] == "ready");
-            if ready {
-                done(
-                    "Added a note with your request to the home page and a functional check that finds it. All checks passed.",
-                )
-            } else {
-                done("The checks failed; the demo agent does not repair changes.")
+            let shown = |note: &str| format!("{MARKER}>{{{}}}</p>", js_string(note));
+            let plain = shown(PLAIN_NOTE);
+            let repaired = messages.iter().any(|m| {
+                m["content"].as_array().is_some_and(|c| {
+                    c.iter()
+                        .any(|b| b["input"]["new_text"].as_str() == Some(&plain))
+                })
+            });
+            if repaired {
+                return done("The checks failed; the demo agent repairs a change only once.");
             }
+            let note = note_text(&request(messages));
+            tools(
+                turn,
+                vec![
+                    (
+                        "replace_in_file",
+                        json!({ "path": PAGE, "old_text": shown(&note), "new_text": plain }),
+                    ),
+                    (
+                        "write_file",
+                        json!({ "path": CHECK, "content": check_spec(PLAIN_NOTE) }),
+                    ),
+                    ("run_checks", json!({ "page": "home" })),
+                ],
+            )
         }
     }
 }
@@ -161,15 +238,17 @@ mod tests {
         );
         let page =
             "---\nconst a = 1;\n---\n\n<Base shop={shop} seo={home.seo}>\n  <h1>x</h1>\n</Base>\n";
-        let patched = patch_page(page, &note).unwrap();
-        let line = patched.lines().nth(5).unwrap();
+        let base = base_line(page).unwrap();
+        assert_eq!(base, "<Base shop={shop} seo={home.seo}>\n");
+        let noted = with_note(base, &note);
+        let line = noted.lines().nth(1).unwrap();
         assert!(
             line.starts_with("  <p class=") && line.ends_with("</p>"),
             "{line}"
         );
         assert!(!line.contains("<script") && !line.contains("{evil}"));
         assert_eq!(line.matches('{').count(), 1);
-        assert!(patch_page("<h1>no layout</h1>\n", &note).is_none());
+        assert!(base_line("<h1>no layout</h1>\n").is_none());
         let spec = check_spec(&note);
         assert!(spec.contains("toHaveText(\"AI edit: Add \\u007bevil\\u007d"));
     }

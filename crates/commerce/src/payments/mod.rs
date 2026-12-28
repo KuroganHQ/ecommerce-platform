@@ -6,7 +6,7 @@
 //! id is the provider's idempotency key) and hands the client its next action. A failed
 //! attempt leaves the order `pending` with payment `failed`; the customer retries with a new
 //! attempt on the same order ([`retry`]) until the order's payment window closes
-//! (`checkout::expire_due`). Outcomes go through [`apply_outcome`] and the WP9 payment
+//! ([`expire_due`]). Outcomes go through [`apply_outcome`] and the WP9 payment
 //! machine, so a success after expiry is recorded as a late payment (order exception, no
 //! restock).
 //!
@@ -15,13 +15,26 @@
 //! ([`cod`], collected by the courier, A16).
 
 pub mod bank;
+pub mod besteron;
 pub mod cod;
+pub(crate) mod deadline;
+pub mod events;
+pub mod exceptions;
+pub mod gopay;
 mod lzma;
+pub mod paypal;
+pub mod payu;
+pub mod provider;
 pub mod qr;
+pub(crate) mod start;
 pub mod statements;
 pub mod stripe;
+pub mod tatrapay;
+
+pub use deadline::expire_due;
 
 use std::future::Future;
+use std::net::IpAddr;
 use std::sync::Arc;
 
 use chrono::{DateTime, Duration, Utc};
@@ -38,13 +51,21 @@ use uuid::Uuid;
 use crate::audit;
 use crate::catalog::{I18n, check_i18n};
 use crate::markets::invalid;
+use crate::order_edits;
 use crate::orders::{self, status::CodStatus, status::PaymentCommand};
 use crate::pricing::cart::Tender;
+use events::Message;
+use provider::{Cancel, Connection, Payout, ProviderKind, Repay, Sent, Start};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum MethodKind {
     Stripe,
+    Payu,
+    Tatrapay,
+    Paypal,
+    Besteron,
+    Gopay,
     BankTransfer,
     /// Cash on delivery: the fee comes from the shipping method, the order is confirmed on
     /// placement (A16).
@@ -54,11 +75,26 @@ pub enum MethodKind {
 }
 
 impl MethodKind {
-    pub const ALL: [Self; 4] = [Self::Fake, Self::Stripe, Self::BankTransfer, Self::Cod];
+    pub const ALL: [Self; 9] = [
+        Self::Fake,
+        Self::Stripe,
+        Self::Payu,
+        Self::Tatrapay,
+        Self::Paypal,
+        Self::Besteron,
+        Self::Gopay,
+        Self::BankTransfer,
+        Self::Cod,
+    ];
 
     pub fn as_str(self) -> &'static str {
         match self {
             Self::Stripe => "stripe",
+            Self::Payu => "payu",
+            Self::Tatrapay => "tatrapay",
+            Self::Paypal => "paypal",
+            Self::Besteron => "besteron",
+            Self::Gopay => "gopay",
             Self::BankTransfer => "bank_transfer",
             Self::Cod => "cod",
             Self::Fake => "fake",
@@ -66,28 +102,68 @@ impl MethodKind {
     }
 
     pub fn parse(s: &str) -> Result<Self, Error> {
-        Ok(match s {
-            "stripe" => Self::Stripe,
-            "bank_transfer" => Self::BankTransfer,
-            "cod" => Self::Cod,
-            "fake" => Self::Fake,
-            other => return Err(Error::Internal(format!("unknown payment method {other}"))),
-        })
+        Self::ALL
+            .into_iter()
+            .find(|m| m.as_str() == s)
+            .ok_or_else(|| Error::Internal(format!("unknown payment method {s}")))
     }
 
     /// The payment window when the merchant did not set one (§10.3: Stripe 1 h, bank transfer
     /// 7 days); cash on delivery has none.
     pub fn default_timeout_minutes(self) -> Option<i32> {
         match self {
-            Self::Stripe | Self::Fake => Some(60),
+            Self::Stripe
+            | Self::Payu
+            | Self::Tatrapay
+            | Self::Paypal
+            | Self::Besteron
+            | Self::Gopay
+            | Self::Fake => Some(60),
             Self::BankTransfer => Some(7 * 24 * 60),
             Self::Cod => None,
         }
     }
 
+    pub fn is_online(self) -> bool {
+        match self {
+            Self::Stripe
+            | Self::Payu
+            | Self::Tatrapay
+            | Self::Paypal
+            | Self::Besteron
+            | Self::Gopay
+            | Self::Fake => true,
+            Self::BankTransfer | Self::Cod => false,
+        }
+    }
+
+    pub fn returned_by_hand(self) -> bool {
+        match self {
+            Self::BankTransfer | Self::Cod | Self::Fake | Self::Tatrapay | Self::Besteron => true,
+            Self::Stripe | Self::Payu | Self::Paypal | Self::Gopay => false,
+        }
+    }
+
+    pub fn needs_iban(self) -> bool {
+        self.returned_by_hand() && self != Self::Fake
+    }
+
+    fn is_set_up_in_modules(self) -> bool {
+        matches!(
+            self,
+            Self::Payu | Self::Tatrapay | Self::Paypal | Self::Besteron | Self::Gopay
+        )
+    }
+
     pub fn is_cod(self) -> bool {
         self == Self::Cod
     }
+}
+
+pub fn name_key(method: MethodKind, paid_with: Option<&str>) -> String {
+    const NAMED: [&str; 5] = ["apple_pay", "blik", "card", "google_pay", "p24"];
+    let used = paid_with.filter(|word| method.is_online() && NAMED.contains(word));
+    format!("payment.{}", used.unwrap_or(method.as_str()))
 }
 
 // ---------------------------------------------------------------------------------------
@@ -100,6 +176,11 @@ pub struct Payments {
     pub fake: Option<FakeGateway>,
     /// Stripe Connect (real, or stripe-mock + simulator locally).
     pub stripe: Option<stripe::Stripe>,
+    pub payu: Option<payu::PayU>,
+    pub tatrapay: Option<tatrapay::TatraPay>,
+    pub paypal: Option<paypal::PayPal>,
+    pub besteron: Option<besteron::Besteron>,
+    pub gopay: Option<gopay::GoPay>,
     /// `SECRETS_KEY`: encrypts stored provider credentials (Fio API tokens).
     pub secrets: Option<Arc<SecretBox>>,
 }
@@ -109,6 +190,11 @@ impl std::fmt::Debug for Payments {
         f.debug_struct("Payments")
             .field("fake", &self.fake)
             .field("stripe", &self.stripe)
+            .field("payu", &self.payu)
+            .field("tatrapay", &self.tatrapay)
+            .field("paypal", &self.paypal)
+            .field("besteron", &self.besteron)
+            .field("gopay", &self.gopay)
             .field("secrets", &self.secrets.is_some())
             .finish()
     }
@@ -122,8 +208,45 @@ impl Payments {
             MethodKind::Fake => self.fake.is_some(),
             MethodKind::Cod | MethodKind::BankTransfer => true,
             MethodKind::Stripe => self.stripe.is_some(),
+            MethodKind::Payu => self.payu.as_ref().is_some_and(payu::PayU::takes_payments),
+            MethodKind::Tatrapay => {
+                let bank = self.tatrapay.as_ref();
+                bank.is_some_and(tatrapay::TatraPay::takes_payments)
+            }
+            MethodKind::Paypal => {
+                let paypal = self.paypal.as_ref();
+                paypal.is_some_and(paypal::PayPal::takes_payments)
+            }
+            MethodKind::Besteron => {
+                let besteron = self.besteron.as_ref();
+                besteron.is_some_and(besteron::Besteron::takes_payments)
+            }
+            MethodKind::Gopay => {
+                let gopay = self.gopay.as_ref();
+                gopay.is_some_and(gopay::GoPay::takes_payments)
+            }
         }
     }
+
+    pub fn is_test(&self, kind: MethodKind) -> bool {
+        match kind {
+            MethodKind::Fake => true,
+            MethodKind::Cod | MethodKind::BankTransfer => false,
+            MethodKind::Stripe => self.stripe.as_ref().is_some_and(|s| !s.livemode()),
+            MethodKind::Payu => self.payu.as_ref().is_some_and(|p| !p.livemode()),
+            MethodKind::Tatrapay => self.tatrapay.as_ref().is_some_and(|b| !b.livemode()),
+            MethodKind::Paypal => self.paypal.as_ref().is_some_and(|p| !p.livemode()),
+            MethodKind::Besteron => self.besteron.as_ref().is_some_and(|b| !b.livemode()),
+            MethodKind::Gopay => self.gopay.as_ref().is_some_and(|g| !g.livemode()),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy)]
+pub struct Payer<'a> {
+    pub checkout_origin: &'a str,
+    pub order_page: &'a str,
+    pub ip: Option<IpAddr>,
 }
 
 /// What an attempt needs from the provider.
@@ -309,24 +432,33 @@ impl PaymentMethod {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+/// A field left out keeps its stored value.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct PaymentMethodInput {
-    pub enabled: bool,
-    #[serde(default)]
-    pub name_i18n: I18n,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub enabled: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name_i18n: Option<I18n>,
     /// 5-43200 minutes; `null` = the method's default (Stripe/fake 60, bank transfer 7 days).
-    #[serde(default)]
-    pub timeout_minutes: Option<i32>,
-    #[serde(default)]
-    pub position: i32,
+    #[serde(
+        default,
+        deserialize_with = "crate::sent",
+        skip_serializing_if = "Option::is_none"
+    )]
+    #[schema(value_type = Option<i32>)]
+    pub timeout_minutes: Option<Option<i32>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub position: Option<i32>,
 }
 
 impl PaymentMethodInput {
     fn validate(&self, kind: MethodKind) -> Result<(), Error> {
         const CODE: &str = "invalid_payment_method";
-        check_i18n("name_i18n", CODE, &self.name_i18n, 100, false)?;
-        if let Some(t) = self.timeout_minutes {
+        if let Some(names) = &self.name_i18n {
+            check_i18n("name_i18n", CODE, names, 100, false)?;
+        }
+        if let Some(Some(t)) = self.timeout_minutes {
             if kind.is_cod() {
                 return Err(invalid(CODE, "cash on delivery has no payment window"));
             }
@@ -334,11 +466,19 @@ impl PaymentMethodInput {
                 return Err(invalid(CODE, "timeout_minutes must be 5-43200"));
             }
         }
-        if !(0..=10_000).contains(&self.position) {
+        if self.position.is_some_and(|p| !(0..=10_000).contains(&p)) {
             return Err(invalid(CODE, "position must be 0-10000"));
         }
         Ok(())
     }
+}
+
+fn usual_position(kind: MethodKind) -> i32 {
+    MethodKind::ALL
+        .iter()
+        .position(|k| *k == kind)
+        .and_then(|i| i32::try_from(i).ok())
+        .unwrap_or(0)
 }
 
 /// Every method kind of a market (unconfigured ones disabled), ordered by position.
@@ -355,23 +495,29 @@ pub async fn methods(
     .fetch_all(&mut **tx)
     .await?;
     let has_bank_account = bank::account(tx, market_id).await?.is_some();
-    let stripe_ready = match &payments.stripe {
-        Some(s) => stripe::account(tx)
-            .await?
-            .is_some_and(|a| a.ready && a.livemode == s.livemode()),
-        None => false,
-    };
     let mut out = Vec::new();
-    for (i, kind) in MethodKind::ALL.into_iter().enumerate() {
+    let known = MethodKind::ALL.into_iter();
+    for kind in known.filter(|k| !k.is_set_up_in_modules() || payments.available(*k)) {
         let row = rows.iter().find(|r| r.kind == kind.as_str());
         let unavailable_reason = if !payments.available(kind) {
             Some("not_configured")
-        } else if kind == MethodKind::BankTransfer && !has_bank_account {
-            Some("no_bank_account")
-        } else if kind == MethodKind::Stripe && !stripe_ready {
-            Some("stripe_onboarding")
         } else {
-            None
+            match kind {
+                MethodKind::BankTransfer => (!has_bank_account).then_some("no_bank_account"),
+                MethodKind::Stripe => stripe::not_ready(tx, payments).await?,
+                MethodKind::Payu => payu::connection::not_ready(tx, payments, market_id).await?,
+                MethodKind::Tatrapay => {
+                    tatrapay::connection::not_ready(tx, payments, market_id).await?
+                }
+                MethodKind::Paypal => {
+                    paypal::connection::not_ready(tx, payments, market_id).await?
+                }
+                MethodKind::Besteron => {
+                    besteron::connection::not_ready(tx, payments, market_id).await?
+                }
+                MethodKind::Gopay => gopay::connection::not_ready(tx, payments, market_id).await?,
+                MethodKind::Cod | MethodKind::Fake => None,
+            }
         };
         out.push(PaymentMethod {
             market_id,
@@ -383,7 +529,7 @@ pub async fn methods(
                 .map_err(|e| Error::Internal(format!("stored payment method: {e}")))?
                 .unwrap_or_default(),
             timeout_minutes: row.and_then(|r| r.timeout_minutes),
-            position: row.map_or(i32::try_from(i).unwrap_or(0), |r| r.position),
+            position: row.map_or(usual_position(kind), |r| r.position),
             available: unavailable_reason.is_none(),
             unavailable_reason: unavailable_reason.map(str::to_owned),
         });
@@ -403,23 +549,36 @@ pub async fn configure(
     input: &PaymentMethodInput,
 ) -> Result<PaymentMethod, Error> {
     input.validate(kind)?;
+    if kind.is_set_up_in_modules() && !payments.available(kind) {
+        return Err(Error::NotFound);
+    }
     sqlx::query_scalar!("SELECT id FROM markets WHERE id = $1", market_id)
         .fetch_optional(&mut **tx)
         .await?
         .ok_or(Error::NotFound)?;
     sqlx::query!(
         "INSERT INTO payment_methods (tenant_id, market_id, kind, enabled, name_i18n, timeout_minutes, position)
-         VALUES ($1, $2, $3, $4, $5, $6, $7)
-         ON CONFLICT (tenant_id, market_id, kind) DO UPDATE SET enabled = EXCLUDED.enabled,
-             name_i18n = EXCLUDED.name_i18n, timeout_minutes = EXCLUDED.timeout_minutes,
-             position = EXCLUDED.position, updated_at = now()",
+         VALUES ($1, $2, $3, coalesce($4::bool, false), coalesce($5::jsonb, '{}'), $6::int,
+                 coalesce($7::int, $9::int))
+         ON CONFLICT (tenant_id, market_id, kind) DO UPDATE SET
+             enabled = coalesce($4, payment_methods.enabled),
+             name_i18n = coalesce($5, payment_methods.name_i18n),
+             timeout_minutes = CASE WHEN $8 THEN $6 ELSE payment_methods.timeout_minutes END,
+             position = coalesce($7, payment_methods.position), updated_at = now()",
         tx.tenant_id(),
         market_id,
         kind.as_str(),
         input.enabled,
-        serde_json::to_value(&input.name_i18n).map_err(|e| Error::Internal(e.to_string()))?,
-        input.timeout_minutes,
-        input.position
+        input
+            .name_i18n
+            .as_ref()
+            .map(serde_json::to_value)
+            .transpose()
+            .map_err(|e| Error::Internal(e.to_string()))?,
+        input.timeout_minutes.flatten(),
+        input.position,
+        input.timeout_minutes.is_some(),
+        usual_position(kind)
     )
     .execute(&mut **tx)
     .await?;
@@ -466,6 +625,8 @@ impl AttemptStatus {
 pub struct Attempt {
     pub id: Uuid,
     pub order_id: Uuid,
+    /// The change of a paid order's items this pays the difference of.
+    pub edit_id: Option<Uuid>,
     pub method: MethodKind,
     pub status: AttemptStatus,
     pub amount_minor: i64,
@@ -481,14 +642,21 @@ pub struct Attempt {
     pub cod_status: Option<CodStatus>,
     pub tender: Option<Tender>,
     pub collector: Option<cod::Collector>,
+    /// What the customer paid with, as the provider calls it.
+    pub paid_with: Option<String>,
+    /// When the bank first said that the customer had chosen how to pay (TatraPay).
+    pub chosen_at: Option<DateTime<Utc>>,
+    /// When the bank first said that the money is on its way (TatraPay).
+    pub authorized_at: Option<DateTime<Utc>>,
 }
 
 /// One attempt. Attempts change only under their order's row lock (`orders::lock`), so
 /// reading one after taking that lock sees settled data.
 pub async fn attempt(tx: &mut TenantTx, id: Uuid) -> Result<Attempt, Error> {
     let r = sqlx::query!(
-        "SELECT id, order_id, method, status, amount_minor, currency, provider_ref, expires_at,
-                created_at, completed_at, variable_symbol, cod_status, tender, collector
+        "SELECT id, order_id, edit_id, method, status, amount_minor, currency, provider_ref,
+                expires_at, created_at, completed_at, variable_symbol, cod_status, tender, collector,
+                paid_with, chosen_at, authorized_at
          FROM payment_attempts WHERE id = $1",
         id
     )
@@ -498,6 +666,7 @@ pub async fn attempt(tx: &mut TenantTx, id: Uuid) -> Result<Attempt, Error> {
     Ok(Attempt {
         id: r.id,
         order_id: r.order_id,
+        edit_id: r.edit_id,
         method: MethodKind::parse(&r.method)?,
         status: AttemptStatus::parse(&r.status),
         amount_minor: r.amount_minor,
@@ -519,6 +688,9 @@ pub async fn attempt(tx: &mut TenantTx, id: Uuid) -> Result<Attempt, Error> {
             .as_deref()
             .map(cod::Collector::parse)
             .transpose()?,
+        paid_with: r.paid_with,
+        chosen_at: r.chosen_at,
+        authorized_at: r.authorized_at,
     })
 }
 
@@ -540,9 +712,11 @@ pub async fn attempts(tx: &mut TenantTx, order_id: Uuid) -> Result<Vec<Attempt>,
 /// A new pending attempt for the order's total (placement or a retry). A bank transfer
 /// carries its receiving account, variable symbol and instructions (A25); cash on delivery
 /// starts `pending` with an unknown tender (A16).
+#[allow(clippy::too_many_arguments)]
 pub(crate) async fn create_attempt(
     tx: &mut TenantTx,
     order_id: Uuid,
+    edit_id: Option<Uuid>,
     method: MethodKind,
     amount_minor: i64,
     currency: &str,
@@ -557,9 +731,10 @@ pub(crate) async fn create_attempt(
     let cod = method.is_cod();
     Ok(sqlx::query_scalar!(
         "INSERT INTO payment_attempts (id, tenant_id, order_id, method, amount_minor, currency,
-             expires_at, bank_account_id, variable_symbol, instructions, cod_status, tender)
+             expires_at, bank_account_id, variable_symbol, instructions, cod_status, tender,
+             edit_id)
          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10,
-                 CASE WHEN $11 THEN 'pending' END, CASE WHEN $11 THEN 'unknown' END)
+                 CASE WHEN $11 THEN 'pending' END, CASE WHEN $11 THEN 'unknown' END, $12)
          RETURNING id",
         crate::id::new_id(),
         tx.tenant_id(),
@@ -571,7 +746,8 @@ pub(crate) async fn create_attempt(
         bank.map(|b| b.account_id),
         bank.map(|b| b.variable_symbol.clone()),
         bank.map(|b| b.instructions.clone()),
-        cod
+        cod,
+        edit_id
     )
     .fetch_one(&mut **tx)
     .await?)
@@ -585,19 +761,29 @@ pub async fn init(
     tenant_id: Uuid,
     payments: &Payments,
     attempt_id: Uuid,
-    return_path: &str,
+    payer: Payer<'_>,
 ) -> Result<NextAction, Error> {
     let mut tx = platform::db::tenant_tx(db, tenant_id).await?;
     let a = attempt(&mut tx, attempt_id).await?;
     let window = sqlx::query!(
-        "SELECT status, payment_expires_at, number FROM orders WHERE id = $1",
+        "SELECT status, payment_expires_at, number, locale, email FROM orders WHERE id = $1",
         a.order_id
     )
     .fetch_one(&mut *tx)
     .await?;
-    let stripe_account = match a.method {
-        MethodKind::Stripe => stripe::account(&mut tx).await?,
-        _ => None,
+    // The deadline holds whether or not the expiry job ran yet (A10).
+    let payable = match a.edit_id {
+        Some(edit) => order_edits::waiting(&mut tx, a.order_id)
+            .await?
+            .is_some_and(|w| w.id == edit && w.open()),
+        None => {
+            matches!(window.status.as_str(), "pending" | "confirmed")
+                && window.payment_expires_at.is_none_or(|e| e > Utc::now())
+        }
+    };
+    let connection = match a.method.provider() {
+        Some(provider) => provider.connect(&mut tx, payments).await?,
+        None => None,
     };
     let fee_bps = sqlx::query_scalar!(
         "SELECT application_fee_bps FROM platform.tenants WHERE id = $1",
@@ -610,15 +796,9 @@ pub async fn init(
         .await?;
     tx.commit().await?;
     if a.status != AttemptStatus::Pending {
-        return Err(Error::Conflict {
-            code: "attempt_not_pending",
-            detail: "this payment attempt is already finished".into(),
-        });
+        return Err(not_pending());
     }
-    // The deadline holds whether or not the expiry job ran yet (A10).
-    if (window.status != "pending" && window.status != "confirmed")
-        || window.payment_expires_at.is_some_and(|e| e <= Utc::now())
-    {
+    if !payable {
         return Err(Error::Conflict {
             code: "payment_window_closed",
             detail: "the time to pay this order ran out".into(),
@@ -628,9 +808,8 @@ pub async fn init(
         attempt_id,
         amount_minor: a.amount_minor,
         currency: a.currency.clone(),
-        return_path: return_path.to_owned(),
+        return_path: payer.order_page.to_owned(),
     };
-    // The provider call runs outside any transaction; the attempt id makes it idempotent.
     let intent = match a.method {
         MethodKind::Fake => {
             payments
@@ -646,50 +825,43 @@ pub async fn init(
             provider_ref: format!("vs_{}", a.variable_symbol.clone().unwrap_or_default()),
             action: NextAction::None,
         },
-        MethodKind::Stripe => {
-            let s = payments.stripe.as_ref().ok_or_else(unavailable)?;
-            let acc = stripe_account
-                .filter(|acc| acc.ready && acc.livemode == s.livemode())
-                .ok_or_else(unavailable)?;
-            // A stored intent is reused (the idempotency key expires after 24 h).
-            let pi = match &a.provider_ref {
-                Some(id) if s.simulator() => stripe::PaymentIntent {
-                    id: id.clone(),
-                    client_secret: None,
-                },
-                Some(id) => s.retrieve_intent(&acc.account_id, id).await?,
-                None => {
-                    s.create_intent(
-                        &acc.account_id,
-                        &stripe::IntentRequest {
-                            tenant_id,
-                            order_id: a.order_id,
-                            attempt_id,
-                            amount_minor: a.amount_minor,
-                            currency: a.currency.clone(),
-                            application_fee_minor: stripe::application_fee(a.amount_minor, fee_bps),
-                            description: format!("{shop} {}", window.number),
-                        },
-                    )
-                    .await?
-                }
+        MethodKind::Stripe
+        | MethodKind::Payu
+        | MethodKind::Tatrapay
+        | MethodKind::Paypal
+        | MethodKind::Besteron
+        | MethodKind::Gopay => {
+            let start = Start {
+                tenant_id,
+                order_id: a.order_id,
+                attempt_id,
+                amount_minor: a.amount_minor,
+                currency: a.currency,
+                description: format!("{shop} {}", window.number),
+                platform_fee_bps: fee_bps,
+                order_number: window.number.to_string(),
+                email: window.email,
+                locale: window.locale,
+                checkout_origin: payer.checkout_origin.to_owned(),
+                return_url: format!("{}{}", payer.checkout_origin, payer.order_page),
+                customer_ip: payer.ip,
+                expires_at: a.expires_at,
             };
-            let action = match (s.simulator(), s.publishable_key(), pi.client_secret) {
-                (true, _, _) => NextAction::StripeSimulator,
-                (false, Some(pk), Some(secret)) => NextAction::Stripe {
-                    publishable_key: pk.to_owned(),
-                    account_id: acc.account_id.clone(),
-                    client_secret: secret,
-                },
-                _ => return Err(Error::Unavailable("stripe: no client secret".into())),
-            };
-            Intent {
-                provider_ref: pi.id,
-                action,
+            match connection.ok_or_else(unavailable)? {
+                Connection::Stripe(c) => c.start(&start, a.provider_ref.as_deref()).await?,
+                Connection::Payu(c) => return c.start(db, &start).await,
+                Connection::Tatrapay(c) => return c.start(db, &start).await,
+                Connection::Paypal(c) => return c.start(db, &start).await,
+                Connection::Besteron(c) => return c.start(db, &start).await,
+                Connection::Gopay(c) => return c.start(db, &start).await,
             }
         }
     };
     let mut tx = platform::db::tenant_tx(db, tenant_id).await?;
+    orders::lock(&mut tx, a.order_id).await?;
+    if attempt(&mut tx, attempt_id).await?.status != AttemptStatus::Pending {
+        return Err(not_pending());
+    }
     sqlx::query!(
         "UPDATE payment_attempts SET provider_ref = $2, updated_at = now()
          WHERE id = $1 AND provider_ref IS NULL",
@@ -702,12 +874,220 @@ pub async fn init(
     Ok(intent.action)
 }
 
+fn not_pending() -> Error {
+    Error::Conflict {
+        code: "attempt_not_pending",
+        detail: "this payment attempt is already finished".into(),
+    }
+}
+
+pub(crate) fn in_progress() -> Error {
+    Error::Conflict {
+        code: "payment_in_progress",
+        detail: "the customer is paying right now; try again in a moment".into(),
+    }
+}
+
 fn unavailable() -> Error {
     Error::Unavailable("this payment method is not available".into())
 }
 
-/// A new attempt after a failed one (A10), within the order's payment window. The order must
-/// be `pending` with payment `failed` (or `unpaid` without an open attempt).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct OpenPayment {
+    attempt: Uuid,
+    provider: ProviderKind,
+    reference: String,
+    currency: String,
+}
+
+pub(crate) async fn open_payments(
+    tx: &mut TenantTx,
+    order_id: Uuid,
+    edit_id: Option<Uuid>,
+) -> Result<Vec<OpenPayment>, Error> {
+    let rows = sqlx::query!(
+        r#"SELECT id, method, provider_ref AS "reference!", currency FROM payment_attempts
+           WHERE order_id = $1 AND edit_id IS NOT DISTINCT FROM $2
+             AND status IN ('pending', 'failed') AND provider_ref IS NOT NULL
+             AND final_at IS NULL ORDER BY id"#,
+        order_id,
+        edit_id
+    )
+    .fetch_all(&mut **tx)
+    .await?;
+    let mut open = Vec::new();
+    for r in rows {
+        if let Some(provider) = MethodKind::parse(&r.method)?.provider() {
+            open.push(OpenPayment {
+                attempt: r.id,
+                provider,
+                reference: r.reference,
+                currency: r.currency,
+            });
+        }
+    }
+    Ok(open)
+}
+
+async fn ask_to_cancel(
+    db: &sqlx::PgPool,
+    payments: &Payments,
+    tenant_id: Uuid,
+    payment: &OpenPayment,
+) -> Result<Cancel, Error> {
+    let mut tx = platform::db::tenant_tx(db, tenant_id).await?;
+    let connection = payment.provider.connect(&mut tx, payments).await?;
+    tx.commit().await?;
+    let connection = connection.ok_or_else(unavailable)?;
+    let answer = connection
+        .cancel(db, tenant_id, &payment.reference, &payment.currency)
+        .await?;
+    if payment.provider != ProviderKind::Stripe && matches!(answer, Cancel::Cancelled) {
+        let mut tx = platform::db::tenant_tx(db, tenant_id).await?;
+        is_final(&mut tx, payment.provider, &payment.reference).await?;
+        tx.commit().await?;
+    }
+    Ok(answer)
+}
+
+async fn is_final(tx: &mut TenantTx, provider: ProviderKind, payment: &str) -> Result<(), Error> {
+    let order_id = sqlx::query_scalar!(
+        "UPDATE payment_attempts SET final_at = now(), ask_at = NULL
+         WHERE method = $1 AND provider_ref = $2 AND final_at IS NULL RETURNING order_id",
+        provider.as_str(),
+        payment
+    )
+    .fetch_optional(&mut **tx)
+    .await?;
+    match order_id {
+        Some(order_id) => free_without_money_on_its_way(tx, provider, order_id).await,
+        None => Ok(()),
+    }
+}
+
+async fn free_without_money_on_its_way(
+    tx: &mut TenantTx,
+    provider: ProviderKind,
+    order_id: Uuid,
+) -> Result<(), Error> {
+    let mut order = orders::lock(tx, order_id).await?;
+    if order.payment_status == "authorized"
+        && money_on_its_way(tx, order_id, None, None).await?.is_none()
+    {
+        let actor = provider.as_str();
+        orders::apply_payment(tx, &mut order, PaymentCommand::Fail, actor).await?;
+        let another_is_open = sqlx::query_scalar!(
+            r#"SELECT EXISTS (SELECT 1 FROM payment_attempts WHERE order_id = $1
+                   AND edit_id IS NULL AND status = 'pending' AND final_at IS NULL) AS "open!""#,
+            order_id
+        )
+        .fetch_one(&mut **tx)
+        .await?;
+        if another_is_open {
+            orders::apply_payment(tx, &mut order, PaymentCommand::Retry, actor).await?;
+        }
+    }
+    Ok(())
+}
+
+pub(crate) async fn money_on_its_way(
+    tx: &mut TenantTx,
+    order_id: Uuid,
+    edit_id: Option<Uuid>,
+    besides: Option<Uuid>,
+) -> Result<Option<DateTime<Utc>>, Error> {
+    Ok(sqlx::query_scalar!(
+        "SELECT max(authorized_at) FROM payment_attempts
+         WHERE order_id = $1 AND edit_id IS NOT DISTINCT FROM $2 AND final_at IS NULL
+           AND id IS DISTINCT FROM $3",
+        order_id,
+        edit_id,
+        besides
+    )
+    .fetch_one(&mut **tx)
+    .await?)
+}
+
+pub(crate) fn at_bank() -> Error {
+    Error::Conflict {
+        code: "payment_at_bank",
+        detail: "the bank already has this payment".into(),
+    }
+}
+
+/// Takes the money of those who agreed in time. Only PayPal waits for us to do it.
+pub(crate) async fn take_agreed(
+    db: &sqlx::PgPool,
+    payments: &Payments,
+    tenant_id: Uuid,
+    open: &[OpenPayment],
+) -> Result<(), Error> {
+    for payment in open.iter().filter(|p| p.provider == ProviderKind::Paypal) {
+        let mut tx = platform::db::tenant_tx(db, tenant_id).await?;
+        let paypal = paypal::connection::Connection::open(&mut tx, payments).await?;
+        tx.commit().await?;
+        let paypal = paypal.ok_or_else(unavailable)?;
+        paypal::settle::settle(db, &paypal, tenant_id, payment.attempt).await?;
+    }
+    Ok(())
+}
+
+pub(crate) async fn cancel_payments(
+    db: &sqlx::PgPool,
+    payments: &Payments,
+    tenant_id: Uuid,
+    open: &[OpenPayment],
+) -> Result<(), Error> {
+    for payment in open {
+        match ask_to_cancel(db, payments, tenant_id, payment).await? {
+            Cancel::Cancelled | Cancel::RanOut => {}
+            Cancel::TooLate => return Err(in_progress()),
+            Cancel::AlreadyPaid { success } => {
+                record_paid(db, tenant_id, payment, &success).await?;
+                return Err(in_progress());
+            }
+        }
+    }
+    Ok(())
+}
+
+pub(crate) async fn cancel_or_collect_paid(
+    db: &sqlx::PgPool,
+    payments: &Payments,
+    tenant_id: Uuid,
+    order_id: Uuid,
+) -> Result<Vec<(OpenPayment, Message)>, Error> {
+    let mut tx = platform::db::tenant_tx(db, tenant_id).await?;
+    let open = match orders::lock(&mut tx, order_id).await?.status.as_str() {
+        "pending" => open_payments(&mut tx, order_id, None).await?,
+        _ => Vec::new(),
+    };
+    tx.commit().await?;
+    let mut paid = Vec::new();
+    for payment in open {
+        match ask_to_cancel(db, payments, tenant_id, &payment).await {
+            Ok(Cancel::AlreadyPaid { success }) => paid.push((payment, success)),
+            Ok(Cancel::Cancelled | Cancel::RanOut | Cancel::TooLate) => {}
+            Err(e) => tracing::warn!(order = %order_id, error = %e, "payment not cancelled"),
+        }
+    }
+    Ok(paid)
+}
+
+pub(crate) async fn record_paid(
+    db: &sqlx::PgPool,
+    tenant_id: Uuid,
+    payment: &OpenPayment,
+    message: &Message,
+) -> Result<(), Error> {
+    let mut tx = platform::db::tenant_tx(db, tenant_id).await?;
+    let outcome = payment.provider.apply(&mut tx, message).await?;
+    tx.commit().await?;
+    tracing::info!(payment = %payment.reference, ?outcome, "paid when asked to cancel");
+    Ok(())
+}
+
+/// A new attempt after a failed one (A10), within the order's payment window.
 pub async fn retry(tx: &mut TenantTx, payments: &Payments, order_id: Uuid) -> Result<Uuid, Error> {
     let mut order = orders::lock(tx, order_id).await?;
     let method = MethodKind::parse(&order.payment_method)?;
@@ -720,13 +1100,23 @@ pub async fn retry(tx: &mut TenantTx, payments: &Payments, order_id: Uuid) -> Re
     )
     .fetch_optional(&mut **tx)
     .await?;
-    let window_open = order.payment_expires_at.is_none_or(|e| e > Utc::now());
-    let retriable = !method.is_cod() && method != MethodKind::BankTransfer;
-    if order.status != "pending" || open.is_some() || !window_open || !retriable {
+    let change = order_edits::waiting(tx, order_id).await?;
+    let window_open = match &change {
+        Some(w) => w.open(),
+        None => {
+            order.status == "pending" && order.payment_expires_at.is_none_or(|e| e > Utc::now())
+        }
+    };
+    if open.is_some() || !window_open || !method.is_online() {
         return Err(Error::Conflict {
             code: "retry_not_allowed",
             detail: "this order cannot be paid again".into(),
         });
+    }
+    let edit_id = change.as_ref().map(|w| w.id);
+    let on_its_way = money_on_its_way(tx, order_id, edit_id, None).await?;
+    if on_its_way.is_some() {
+        return Err(at_bank());
     }
     if order.payment_status == "failed" {
         orders::apply_payment(tx, &mut order, PaymentCommand::Retry, "customer").await?;
@@ -734,10 +1124,15 @@ pub async fn retry(tx: &mut TenantTx, payments: &Payments, order_id: Uuid) -> Re
     let id = create_attempt(
         tx,
         order_id,
+        edit_id,
         method,
-        order.total_minor,
+        change
+            .as_ref()
+            .map_or(order.total_minor, |w| w.difference_minor()),
         &order.currency,
-        order.payment_expires_at,
+        change
+            .as_ref()
+            .map_or(order.payment_expires_at, |w| Some(w.expires_at)),
         None,
     )
     .await?;
@@ -764,19 +1159,16 @@ pub async fn apply_outcome(
     let order_id = attempt(tx, attempt_id).await?.order_id;
     // Attempts change only under the order's lock (placement, retries, expiry, outcomes).
     let mut order = orders::lock(tx, order_id).await?;
-    // A deadline that passed counts even before the expiry job ran: the order expires first,
-    // so a success now is a late payment and a failure changes nothing (A10).
-    if order.status == "pending" && order.payment_expires_at.is_some_and(|e| e <= Utc::now()) {
-        orders::event(
-            tx,
-            order.id,
-            "payment_window_closed",
-            &json!({ "expired_at": order.payment_expires_at }),
-            "system",
-        )
-        .await?;
+    let overdue = order.payment_expires_at.filter(|e| *e <= Utc::now());
+    if order.status == "pending"
+        && let Some(e) = overdue
+        && deadline::awaited_payments(tx, order_id, None, e)
+            .await?
+            .is_empty()
+    {
         orders::expire_unpaid(tx, &mut order, "system").await?;
     }
+    order_edits::lapse(tx, order_id).await?;
     let a = attempt(tx, attempt_id).await?;
     let target = match outcome {
         Outcome::Succeeded => AttemptStatus::Succeeded,
@@ -825,6 +1217,9 @@ pub async fn apply_outcome(
     )
     .await?;
     match outcome {
+        Outcome::Succeeded if a.edit_id.is_some() => {
+            order_edits::difference_paid(tx, &mut order, &a, actor).await?;
+        }
         // Another attempt already paid the order: the money is recorded, never refused, and the
         // order is flagged for a refund (A10).
         Outcome::Succeeded
@@ -834,6 +1229,9 @@ pub async fn apply_outcome(
             ) =>
         {
             orders::flag_exception(tx, &order, "duplicate_payment", actor).await?;
+        }
+        Outcome::Succeeded if a.status == AttemptStatus::Expired && order.status == "pending" => {
+            orders::flag_exception(tx, &order, "late_payment", actor).await?;
         }
         Outcome::Succeeded => {
             // The order is paid: attempts still open elsewhere must not take money too.
@@ -849,7 +1247,10 @@ pub async fn apply_outcome(
         }
         // A late failure (after the payment already moved on) changes nothing else.
         Outcome::Failed if matches!(order.payment_status.as_str(), "unpaid" | "authorized") => {
-            orders::apply_payment(tx, &mut order, PaymentCommand::Fail, actor).await?;
+            let others = money_on_its_way(tx, order_id, a.edit_id, Some(attempt_id)).await?;
+            if others.is_none() {
+                orders::apply_payment(tx, &mut order, PaymentCommand::Fail, actor).await?;
+            }
         }
         Outcome::Failed => {}
     }
@@ -880,15 +1281,6 @@ impl RefundStatus {
         match s {
             "succeeded" => Self::Succeeded,
             "failed" => Self::Failed,
-            _ => Self::Pending,
-        }
-    }
-
-    /// Stripe's refund states.
-    pub(crate) fn from_stripe(s: &str) -> Self {
-        match s {
-            "succeeded" => Self::Succeeded,
-            "failed" | "canceled" => Self::Failed,
             _ => Self::Pending,
         }
     }
@@ -925,6 +1317,74 @@ pub async fn refund_row(tx: &mut TenantTx, id: Uuid) -> Result<Refund, Error> {
         provider_ref: r.provider_ref,
         reason: r.reason,
     })
+}
+
+/// A successful payment of an order and the money it can still give back: every refund limit
+/// comes from here.
+pub(crate) struct Refundable {
+    pub order_id: Uuid,
+    pub attempt_id: Uuid,
+    pub retained: bool,
+    /// What the customer was to pay.
+    pub asked: i64,
+    /// What came in: all matched transfers of a bank payment.
+    pub received: i64,
+    /// Succeeded refunds.
+    pub refunded: i64,
+    /// Succeeded and pending refunds.
+    pub reserved: i64,
+}
+
+impl Refundable {
+    /// The most that ever goes back. What came in over the asked amount is returned at the bank.
+    pub fn limit(&self) -> i64 {
+        self.asked.min(self.received)
+    }
+
+    pub fn left(&self) -> i64 {
+        (self.limit() - self.reserved).max(0)
+    }
+}
+
+pub(crate) fn short_left(payments: &[Refundable], order_id: Uuid) -> Option<i64> {
+    let kept = || {
+        payments
+            .iter()
+            .filter(|p| p.order_id == order_id && p.retained)
+    };
+    kept()
+        .any(|p| p.received < p.asked)
+        .then(|| kept().map(Refundable::left).sum())
+}
+
+pub(crate) async fn refundable(
+    tx: &mut TenantTx,
+    orders: &[Uuid],
+) -> Result<Vec<Refundable>, Error> {
+    if orders.is_empty() {
+        return Ok(Vec::new());
+    }
+    Ok(sqlx::query_as!(
+        Refundable,
+        r#"SELECT a.order_id, a.id AS attempt_id, a.amount_minor AS asked,
+                  (a.id IS NOT DISTINCT FROM o.paid_attempt_id OR EXISTS (
+                      SELECT FROM order_edits e WHERE e.paid_attempt_id = a.id)) AS "retained!",
+                  coalesce((SELECT sum(t.amount_minor) FROM bank_transactions t
+                      WHERE t.attempt_id = a.id AND t.status = 'matched'),
+                      a.amount_minor)::bigint AS "received!",
+                  coalesce((SELECT sum(r.amount_minor) FROM refunds r
+                      WHERE r.attempt_id = a.id AND r.status = 'succeeded'), 0)::bigint
+                      AS "refunded!",
+                  coalesce((SELECT sum(r.amount_minor) FROM refunds r
+                      WHERE r.attempt_id = a.id AND r.status <> 'failed'), 0)::bigint
+                      AS "reserved!"
+           FROM payment_attempts a JOIN orders o ON o.id = a.order_id
+           WHERE a.order_id = ANY($1) AND a.status = 'succeeded'
+           ORDER BY a.created_at, a.id"#,
+        orders
+    )
+    .fetch_all(&mut **tx)
+    .await?)
 }
 
 /// Refunds `amount_minor` of one successful attempt (the order's payment, or a duplicate/late
@@ -977,12 +1437,14 @@ pub struct RefundDetails {
     pub lines: Option<serde_json::Value>,
     pub withdrawal_id: Option<Uuid>,
     pub iban: Option<String>,
+    pub credit_note_id: Option<Uuid>,
+    pub edit_id: Option<Uuid>,
+    pub part_of: Option<Uuid>,
 }
 
 /// Records a refund of `amount_minor` of a successful attempt under the (locked) order: the
 /// balance is reserved (pending refunds count), bank/COD refunds are recorded as done and
-/// settled. Returns the refund id and whether it was manual (a Stripe refund still has to be
-/// submitted with [`submit_refund`] after the commit).
+/// settled.
 pub(crate) async fn record_refund(
     tx: &mut TenantTx,
     order: &mut orders::OrderRow,
@@ -1011,21 +1473,18 @@ pub(crate) async fn record_refund(
             detail: "the payment attempt did not succeed".into(),
         });
     }
-    let reserved = sqlx::query_scalar!(
-        r#"SELECT coalesce(sum(amount_minor), 0)::bigint AS "sum!" FROM refunds
-           WHERE attempt_id = $1 AND status <> 'failed'"#,
-        attempt_id
-    )
-    .fetch_one(&mut **tx)
-    .await?;
-    let left = paid.amount_minor - reserved;
+    let left = refundable(tx, &[order_id])
+        .await?
+        .iter()
+        .find(|p| p.attempt_id == attempt_id)
+        .map_or(0, Refundable::left);
     if amount_minor <= 0 || amount_minor > left {
         return Err(Error::Conflict {
             code: "nothing_to_refund",
-            detail: format!("at most {} can be refunded", left.max(0)),
+            detail: format!("at most {left} can be refunded"),
         });
     }
-    let manual = paid.method != MethodKind::Stripe;
+    let manual = paid.method.returned_by_hand();
     let id = crate::id::new_id();
     let status = if manual {
         RefundStatus::Succeeded
@@ -1034,8 +1493,8 @@ pub(crate) async fn record_refund(
     };
     sqlx::query!(
         "INSERT INTO refunds (id, tenant_id, order_id, attempt_id, amount_minor, currency, reason,
-             status, created_by, lines, withdrawal_id, iban)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)",
+             status, created_by, lines, withdrawal_id, iban, credit_note_id, edit_id, part_of)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)",
         id,
         tenant_id,
         order_id,
@@ -1047,7 +1506,10 @@ pub(crate) async fn record_refund(
         actor,
         details.lines,
         details.withdrawal_id,
-        details.iban
+        details.iban,
+        details.credit_note_id,
+        details.edit_id,
+        details.part_of
     )
     .execute(&mut **tx)
     .await?;
@@ -1067,8 +1529,6 @@ pub(crate) async fn record_refund(
     Ok((id, manual))
 }
 
-/// Repeats a `pending` Stripe refund with the same idempotency key (after an ambiguous failure
-/// or a crash between recording and sending it).
 pub async fn retry_refund(
     db: &sqlx::PgPool,
     payments: &Payments,
@@ -1084,36 +1544,107 @@ pub async fn retry_refund(
     submit_refund(db, payments, tenant_id, refund_id).await
 }
 
+pub(crate) async fn check_refund(
+    db: &sqlx::PgPool,
+    payments: &Payments,
+    tenant_id: Uuid,
+    refund_id: Uuid,
+) -> Result<Refund, Error> {
+    let mut tx = platform::db::tenant_tx(db, tenant_id).await?;
+    let r = refund_row(&mut tx, refund_id).await?;
+    tx.commit().await?;
+    if r.status != RefundStatus::Pending {
+        return Ok(r);
+    }
+    settle_with_provider(db, payments, tenant_id, refund_id, false).await
+}
+
 pub(crate) async fn submit_refund(
     db: &sqlx::PgPool,
     payments: &Payments,
     tenant_id: Uuid,
     refund_id: Uuid,
 ) -> Result<Refund, Error> {
-    let s = payments.stripe.as_ref().ok_or_else(unavailable)?;
+    settle_with_provider(db, payments, tenant_id, refund_id, true).await
+}
+
+async fn part_may_go(db: &sqlx::PgPool, tenant_id: Uuid, refund_id: Uuid) -> Result<bool, Error> {
+    let mut tx = platform::db::tenant_tx(db, tenant_id).await?;
+    let part = sqlx::query!(
+        r#"SELECT r.status = 'pending' AS "pending!", first.finalized_at IS NOT NULL AS "accepted!"
+           FROM refunds r JOIN refunds first ON first.id = r.part_of WHERE r.id = $1"#,
+        refund_id
+    )
+    .fetch_optional(&mut *tx)
+    .await?;
+    match part {
+        Some(p) if p.pending && !p.accepted => Err(Error::Unavailable(
+            "the other payment of the order is refunded first; this one follows".into(),
+        )),
+        Some(p) => Ok(p.pending),
+        None => Ok(true),
+    }
+}
+
+async fn settle_with_provider(
+    db: &sqlx::PgPool,
+    payments: &Payments,
+    tenant_id: Uuid,
+    refund_id: Uuid,
+    send_unknown: bool,
+) -> Result<Refund, Error> {
     let mut tx = platform::db::tenant_tx(db, tenant_id).await?;
     let r = refund_row(&mut tx, refund_id).await?;
-    let pi = attempt(&mut tx, r.attempt_id)
-        .await?
-        .provider_ref
-        .ok_or_else(|| Error::Internal("Stripe payment without intent".into()))?;
-    let account = stripe::account(&mut tx)
-        .await?
-        .ok_or_else(unavailable)?
-        .account_id;
+    let paid = attempt(&mut tx, r.attempt_id).await?;
+    let internal = |detail: &str| Error::Internal(detail.into());
+    let provider = paid.method.provider();
+    let provider = provider.ok_or_else(|| internal("pending refund without a provider"))?;
+    let connection = provider.connect(&mut tx, payments).await?;
+    let connection = connection.ok_or_else(unavailable)?;
+    let payment = paid.provider_ref;
+    let payment = payment.ok_or_else(|| internal("payment without the provider's reference"))?;
+    let sold = sqlx::query!(
+        "SELECT o.number, a.capture_id, r.created_at FROM refunds r
+         JOIN payment_attempts a ON a.id = r.attempt_id JOIN orders o ON o.id = a.order_id
+         WHERE r.id = $1",
+        refund_id
+    )
+    .fetch_one(&mut *tx)
+    .await?;
     tx.commit().await?;
-    // A refund Stripe already knows (a lost response) is reconciled instead of being sent
-    // again: idempotency keys expire after 24 hours, the refund id in the metadata does not.
-    let known = s.find_refund(&account, &pi, refund_id).await?;
+    let repay = Repay {
+        payment,
+        capture: sold.capture_id,
+        currency: paid.currency,
+        refund_id,
+        amount_minor: r.amount_minor,
+        order_number: sold.number,
+        recorded_at: sold.created_at,
+    };
+    // A refund the provider already knows (a lost response) is reconciled instead of being sent
+    // again: Stripe's idempotency keys expire after 24 hours, our id on the refund does not.
+    let known = connection.find_refund(db, tenant_id, &repay).await?;
+    let mut tx = platform::db::tenant_tx(db, tenant_id).await?;
+    let r = refund_row(&mut tx, refund_id).await?;
+    tx.commit().await?;
+    if known.is_none() && r.provider_ref.is_some() {
+        return Ok(r);
+    }
     // The API call runs outside any transaction; the refund id makes a repeat idempotent.
     let result = match known {
         Some(found) => Ok(found),
-        None => s.refund(&account, &pi, r.amount_minor, refund_id).await,
+        None if !send_unknown => return Ok(r),
+        None if !part_may_go(db, tenant_id, refund_id).await? => {
+            let mut tx = platform::db::tenant_tx(db, tenant_id).await?;
+            return refund_row(&mut tx, refund_id).await;
+        }
+        None => connection.refund(db, tenant_id, &repay).await,
     };
+    let name = provider.name();
     let (status, provider_ref, outcome) = match result {
-        Ok((re, status)) => (RefundStatus::from_stripe(&status), Some(re), Ok(())),
-        Err(Error::Conflict { detail, .. }) => {
-            tracing::warn!(refund = %refund_id, detail, "stripe rejected the refund");
+        Ok(Sent::Accepted(Payout { reference, status })) => (status, Some(reference), Ok(())),
+        Ok(Sent::Refused(detail)) => {
+            tracing::warn!(refund = %refund_id, name, detail, "the provider rejected the refund");
             (
                 RefundStatus::Failed,
                 None,
@@ -1123,14 +1654,45 @@ pub(crate) async fn submit_refund(
                 }),
             )
         }
+        Ok(Sent::NoBalance) => {
+            tracing::warn!(refund = %refund_id, name, "the balance is too low for the refund");
+            (
+                RefundStatus::Failed,
+                None,
+                Err(Error::Conflict {
+                    code: "refund_no_balance",
+                    detail: format!("the balance at {name} is too low for the refund"),
+                }),
+            )
+        }
+        Ok(Sent::No(code)) => {
+            tracing::warn!(refund = %refund_id, name, code, "the provider rejected the refund");
+            let detail = format!("{name} refused the refund");
+            let no = Error::Conflict { code, detail };
+            (RefundStatus::Failed, None, Err(no))
+        }
+        Ok(Sent::LookThere) => {
+            let ask = Error::Conflict {
+                code: "refund_look_there",
+                detail: format!("{name} no longer shows whether the refund was made"),
+            };
+            (RefundStatus::Pending, None, Err(ask))
+        }
+        Ok(Sent::JustAsked) => {
+            let wait = Error::Conflict {
+                code: "refund_sent_just_now",
+                detail: format!("{name} was asked a moment ago and has not answered yet"),
+            };
+            (RefundStatus::Pending, None, Err(wait))
+        }
         Err(e) => {
-            tracing::warn!(refund = %refund_id, error = %e, "stripe refund outcome unknown");
+            tracing::warn!(refund = %refund_id, name, error = %e, "refund outcome unknown");
             (
                 RefundStatus::Pending,
                 None,
-                Err(Error::Unavailable(
-                    "the refund is pending: retry it, or wait for Stripe's confirmation".into(),
-                )),
+                Err(Error::Unavailable(format!(
+                    "the refund is pending: retry it, or wait for {name}'s confirmation"
+                ))),
             )
         }
     };
@@ -1147,46 +1709,35 @@ pub(crate) async fn submit_refund(
     )
     .execute(&mut *tx)
     .await?;
-    settle_refunds(&mut tx, &mut order, "stripe").await?;
+    settle_refunds(&mut tx, &mut order, provider.as_str()).await?;
+    if provider == ProviderKind::Gopay {
+        gopay::refunds::plan_questions(&mut tx, r.attempt_id).await?;
+    }
     let out = refund_row(&mut tx, refund_id).await?;
     tx.commit().await?;
     outcome.map(|()| out)
 }
 
-/// Derives the order's payment state from the refund ledger (under the order lock): only
-/// refunds of the order's retained payment (`orders.paid_attempt_id`) refund the order;
+/// Derives the order's payment state from the refund ledger (under the order lock):
 /// returning a duplicate or late payment leaves the order's payment as it is (A10).
 pub(crate) async fn settle_refunds(
     tx: &mut TenantTx,
     order: &mut orders::OrderRow,
     actor: &str,
 ) -> Result<(), Error> {
-    let Some(retained) = sqlx::query!(
-        "SELECT a.id, a.amount_minor FROM orders o
-         JOIN payment_attempts a ON a.id = o.paid_attempt_id
-         WHERE o.id = $1",
-        order.id
-    )
-    .fetch_optional(&mut **tx)
-    .await?
-    else {
+    let mut kept = refundable(tx, &[order.id]).await?;
+    kept.retain(|p| p.retained);
+    if kept.is_empty() {
         return Ok(());
-    };
-    let refunded = sqlx::query_scalar!(
-        r#"SELECT coalesce(sum(amount_minor), 0)::bigint AS "sum!" FROM refunds
-           WHERE attempt_id = $1 AND status = 'succeeded'"#,
-        retained.id
-    )
-    .fetch_one(&mut **tx)
-    .await?;
+    }
+    let refunded: i64 = kept.iter().map(|p| p.refunded).sum();
+    let limit: i64 = kept.iter().map(Refundable::limit).sum();
     // Both directions: a refund that failed after it counted puts the state back.
     let reversed = match (order.payment_status.as_str(), refunded) {
         ("refunded" | "partially_refunded", r) if r <= 0 => {
             Some(PaymentCommand::RefundReversed { none_left: true })
         }
-        ("refunded", r) if r < retained.amount_minor => {
-            Some(PaymentCommand::RefundReversed { none_left: false })
-        }
+        ("refunded", r) if r < limit => Some(PaymentCommand::RefundReversed { none_left: false }),
         _ => None,
     };
     if let Some(command) = reversed {
@@ -1196,7 +1747,7 @@ pub(crate) async fn settle_refunds(
     if refunded <= 0 {
         return Ok(());
     }
-    let full = refunded >= retained.amount_minor;
+    let full = refunded >= limit;
     let target = if full {
         "refunded"
     } else {
@@ -1217,18 +1768,6 @@ pub(crate) async fn settle_refunds(
         .await?;
     }
     Ok(())
-}
-
-/// Whether `attempt_id` is the payment its order keeps (`orders.paid_attempt_id`).
-pub(crate) async fn is_retained(tx: &mut TenantTx, attempt_id: Uuid) -> Result<bool, Error> {
-    Ok(sqlx::query_scalar!(
-        r#"SELECT o.paid_attempt_id IS NOT DISTINCT FROM a.id AS "retained!"
-           FROM payment_attempts a JOIN orders o ON o.id = a.order_id WHERE a.id = $1"#,
-        attempt_id
-    )
-    .fetch_optional(&mut **tx)
-    .await?
-    .unwrap_or(false))
 }
 
 #[cfg(test)]
@@ -1259,6 +1798,35 @@ mod tests {
     }
 
     #[test]
+    fn only_methods_that_move_real_money_are_not_a_test() {
+        let with_stripe = |mode| Payments {
+            stripe: Some(stripe::Stripe::new(
+                &platform::config::StripeConfig {
+                    mode,
+                    api_url: "https://api.stripe.com".parse().unwrap(),
+                    secret_key: "sk".into(),
+                    publishable_key: None,
+                    webhook_secret: "whsec".into(),
+                },
+                reqwest::Client::new(),
+            )),
+            ..Payments::default()
+        };
+        use platform::config::StripeMode::{Live, Simulator, Test};
+        assert!(!with_stripe(Live).is_test(MethodKind::Stripe));
+        assert!(with_stripe(Test).is_test(MethodKind::Stripe));
+        assert!(with_stripe(Simulator).is_test(MethodKind::Stripe));
+        let none = Payments::default();
+        assert!(none.is_test(MethodKind::Fake));
+        assert!(!none.is_test(MethodKind::Cod));
+        assert!(!none.is_test(MethodKind::BankTransfer));
+        assert!(
+            !none.is_test(MethodKind::Payu),
+            "an order paid before the provider was switched off stays real"
+        );
+    }
+
+    #[test]
     fn availability_and_timeouts() {
         let none = Payments::default();
         assert!(!none.available(MethodKind::Fake));
@@ -1275,10 +1843,10 @@ mod tests {
         );
         assert_eq!(MethodKind::Cod.default_timeout_minutes(), None);
         let input = PaymentMethodInput {
-            enabled: true,
-            name_i18n: I18n::new(),
-            timeout_minutes: Some(30),
-            position: 0,
+            enabled: Some(true),
+            timeout_minutes: Some(Some(30)),
+            position: Some(0),
+            ..Default::default()
         };
         assert!(input.validate(MethodKind::Fake).is_ok());
         assert!(input.validate(MethodKind::Cod).is_err());

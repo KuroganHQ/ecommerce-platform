@@ -11,6 +11,8 @@ export type Schemas = components["schemas"];
 export type Role = Schemas["Role"];
 
 const TENANT_KEY = "admin.tenant";
+const linkedShop = new URLSearchParams(globalThis.location?.search).get("shop");
+if (linkedShop) globalThis.localStorage?.setItem(TENANT_KEY, linkedShop);
 const [tenantId, setTenantSignal] = createSignal<string | null>(
   globalThis.localStorage?.getItem(TENANT_KEY) ?? null,
 );
@@ -50,11 +52,13 @@ export async function unwrap<T>(
     if (typeof e === "object" && e !== null) {
       const code = Reflect.get(e, "code");
       const detail = Reflect.get(e, "detail");
+      const field = Reflect.get(e, "field");
       if (typeof code === "string") {
         throw new ApiError(
           r.response.status,
           code,
           typeof detail === "string" ? detail : undefined,
+          typeof field === "string" ? field : undefined,
         );
       }
     }

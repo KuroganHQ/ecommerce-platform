@@ -35,19 +35,19 @@ function safeNext(raw: string | string[] | undefined): string {
   return next?.startsWith("/") && !next.startsWith("//") ? next : "/";
 }
 
-type Step = "credentials" | "code" | "magic-sent" | "reset-sent";
+type Step = "credentials" | "code" | "link" | "reset" | "magic-sent" | "reset-sent";
 
-/** GitLab-style sign-in page: app mark and title on the chrome ground, the form in a card. */
+/** Sign-in pages: app mark and title on the ground, the form in a card. */
 export function AuthLayout(props: { title: string; lead?: string; children: JSX.Element }) {
   return (
-    <main class="flex min-h-dvh flex-col items-center bg-subtle px-4 pt-16 pb-8 sm:pt-24">
+    <main class="flex min-h-dvh flex-col items-center bg-ground px-4 pt-16 pb-8 sm:pt-24">
       <div class="flex w-full max-w-sm flex-col gap-6">
         <div class="flex flex-col items-center gap-3 text-center">
-          <span class="grid size-10 place-items-center rounded-lg bg-primary text-primary-foreground">
+          <span class="grid size-12 place-items-center rounded-lg bg-primary text-primary-foreground">
             <Icon name="package" size={24} />
           </span>
           <p class="text-sm font-semibold text-muted-foreground">{t("app.name")}</p>
-          <h1 class="text-2xl font-semibold tracking-tight text-heading">{props.title}</h1>
+          <h1 class="text-2xl font-bold tracking-tight text-balance text-heading">{props.title}</h1>
           <Show when={props.lead}>
             <p class="text-sm text-muted-foreground">{props.lead}</p>
           </Show>
@@ -112,11 +112,14 @@ export function Login() {
     fn: (e: string) => Promise<SignInResult>,
   ) => {
     if (!email().trim()) {
-      setError(t("auth.enterEmail"));
+      setError(undefined);
+      setStep(kind === "magic" ? "link" : "reset");
       return;
     }
     void run(kind, () => fn(email().trim())).then((r) => r?.kind === "ok" && setStep(next));
   };
+
+  const emailLink = (to: string) => sendMagicLink(to, safeNext(params.next));
 
   const errorBox = () => (
     <Show when={error()}>
@@ -146,6 +149,38 @@ export function Login() {
               {t("auth.backToSignIn")}
             </Button>
           </form>
+        </AuthLayout>
+      </Match>
+      <Match when={step() === "link" || step() === "reset"}>
+        <AuthLayout
+          title={t(step() === "link" ? "auth.linkTitle" : "auth.resetTitle")}
+          lead={t(step() === "link" ? "auth.linkLead" : "auth.resetLead")}
+        >
+          <form
+            class="flex flex-col gap-4"
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (step() === "link") withEmail("magic", "magic-sent", emailLink);
+              else withEmail("reset", "reset-sent", requestPasswordReset);
+            }}
+          >
+            <TextField
+              label={t("auth.email")}
+              type="email"
+              name="email"
+              autocomplete="username"
+              value={email()}
+              onChange={setEmail}
+              required
+            />
+            {errorBox()}
+            <Button type="submit" variant="confirm" block loading={pending() !== null}>
+              {t(step() === "link" ? "auth.magicLink" : "auth.sendReset")}
+            </Button>
+          </form>
+          <Button category="tertiary" onClick={() => setStep("credentials")}>
+            {t("auth.backToSignIn")}
+          </Button>
         </AuthLayout>
       </Match>
       <Match when={step() === "magic-sent" || step() === "reset-sent"}>
@@ -195,7 +230,7 @@ export function Login() {
             <Button
               block
               loading={pending() === "magic"}
-              onClick={() => withEmail("magic", "magic-sent", sendMagicLink)}
+              onClick={() => withEmail("magic", "magic-sent", emailLink)}
             >
               {t("auth.magicLink")}
             </Button>

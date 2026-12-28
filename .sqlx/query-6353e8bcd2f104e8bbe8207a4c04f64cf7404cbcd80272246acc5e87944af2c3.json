@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE orders SET expiry_next_at = least(now() + interval '5 minutes', $2)\n         WHERE id = $1 AND (expiry_next_at IS NULL OR expiry_next_at <= now())",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "6353e8bcd2f104e8bbe8207a4c04f64cf7404cbcd80272246acc5e87944af2c3"
+}

@@ -11,7 +11,11 @@ use utoipa::ToSchema;
 use uuid::Uuid;
 
 use super::cards::{self, ProductCard};
-use super::images::Image;
+use super::home_limits;
+use super::home_sections::{
+    self, Category, EmptyReason, HomeSectionContent, HomeSectionView, Resolver,
+};
+use super::images::{self, Image};
 use super::listing::{self, Facet, FacetKind, ListingQuery, PER_PAGE, Sort};
 use super::product::{breadcrumb_ld, category_trail, home_link};
 use super::{
@@ -21,6 +25,8 @@ use super::{
 use crate::catalog::{I18n, check_i18n};
 use crate::checkout::i18n_text;
 use crate::experiments;
+use crate::home::sections::MAX_PRODUCTS;
+use crate::home::{self, HeroLimits, HomeHero, HomeSection, Shown};
 use crate::markets::invalid;
 use crate::media::AssetVariant;
 use crate::money::MoneyView;
@@ -104,6 +110,8 @@ pub struct MarketLink {
 #[derive(Debug, Clone, PartialEq, Serialize, ToSchema)]
 pub struct ShopModel {
     pub name: String,
+    /// Show it instead of the name where a light background carries it; `None` = the name.
+    pub logo: Option<Image>,
     /// Active locale (`cs`); also the `lang` of pages.
     pub locale: String,
     pub currency: String,
@@ -162,8 +170,12 @@ struct CategoryRow {
     image: Option<Value>,
 }
 
-/// Top two levels of the category tree in the request locale.
-async fn category_tree(tx: &mut TenantTx, ctx: &Context) -> Result<Vec<CategoryRow>, Error> {
+/// Top two levels of the category tree, and the categories `also`, in the request locale.
+async fn category_tree(
+    tx: &mut TenantTx,
+    ctx: &Context,
+    also: &[Uuid],
+) -> Result<Vec<CategoryRow>, Error> {
     Ok(sqlx::query_as!(
         CategoryRow,
         r#"SELECT c.id, c.parent_id, t.name AS "name!", t.slug AS "slug!", a.variants AS "image?"
@@ -175,12 +187,25 @@ async fn category_tree(tx: &mut TenantTx, ctx: &Context) -> Result<Vec<CategoryR
            LEFT JOIN assets a ON a.id = c.image_asset_id AND a.status = 'ready'
            WHERE c.parent_id IS NULL
               OR c.parent_id IN (SELECT id FROM categories WHERE parent_id IS NULL)
+              OR c.id = ANY($3)
            ORDER BY c.position, c.id"#,
         ctx.locale,
-        ctx.market.default_locale
+        ctx.market.default_locale,
+        also
     )
     .fetch_all(&mut **tx)
     .await?)
+}
+
+async fn logo(tx: &mut TenantTx, ctx: &Context) -> Result<Option<Image>, Error> {
+    let variants = sqlx::query_scalar!(
+        "SELECT a.variants FROM email_settings s
+         JOIN assets a ON a.id = s.logo_asset_id AND a.status = 'ready'
+         WHERE s.logo_in_shop"
+    )
+    .fetch_optional(&mut **tx)
+    .await?;
+    Ok(variants.and_then(|v| image_from(&v, &ctx.shop_name)))
 }
 
 pub async fn shop(
@@ -193,7 +218,7 @@ pub async fn shop(
     let main = match menus::entries(tx, "main").await? {
         Some(entries) => super::content::resolve_menu(tx, ctx, &entries).await?,
         None => {
-            let tree = category_tree(tx, ctx).await?;
+            let tree = category_tree(tx, ctx, &[]).await?;
             tree.iter()
                 .filter(|c| c.parent_id.is_none())
                 .map(|c| MenuItem {
@@ -241,7 +266,7 @@ pub async fn shop(
             label: crate::checkout::payment_name(ctx, &m),
         })
         .collect();
-    let carriers = crate::shipping::active(tx, ctx.market.id)
+    let carriers = crate::shipping::offered(tx, &ctx.market, None)
         .await?
         .into_iter()
         .map(|m| CarrierMark {
@@ -253,6 +278,7 @@ pub async fn shop(
     let links = super::links(tx, ctx).await?;
     Ok(ShopModel {
         name: ctx.shop_name.clone(),
+        logo: logo(tx, ctx).await?,
         locale: ctx.locale.clone(),
         currency: ctx.market.currency.code().into(),
         base_path: ctx.base_path(),
@@ -281,7 +307,7 @@ pub async fn shop(
             text_version: crate::consent::TEXT_VERSION.into(),
             preferences_url: links.href(PlatformLink::Consent),
         },
-        free_shipping_threshold: crate::shipping::lowest_free_threshold(tx, ctx.market.id)
+        free_shipping_threshold: crate::shipping::lowest_free_threshold(tx, &ctx.market)
             .await?
             .map(|t| ctx.money(t)),
         tracking: Tracking {
@@ -333,8 +359,11 @@ pub struct CategoryTile {
 
 #[derive(Debug, Clone, PartialEq, Serialize, ToSchema)]
 pub struct HomePage {
-    /// Placeholder built from the catalog until CMS blocks exist (WP13).
+    /// What the page shows, in this order.
+    pub sections: Vec<HomeSectionView>,
+    /// The hero of `sections`, for themes written before them; so are the next four fields.
     pub hero: Hero,
+    /// Every main category of the shop.
     pub categories: Vec<CategoryTile>,
     /// Public home recommendations: an open seasonal collection, else the market's best
     /// sellers (newest products in a shop without sales). Personal picks ("for you") are a
@@ -362,21 +391,21 @@ pub struct HeroCopy {
 }
 
 impl HeroCopy {
-    pub(crate) fn validate(&self) -> Result<(), Error> {
+    pub(crate) fn validate(&self, limits: HeroLimits) -> Result<(), Error> {
         let fields = [
-            ("hero title", &self.title),
-            ("hero subtitle", &self.subtitle),
-            ("hero cta", &self.cta),
+            ("hero title", &self.title, limits.title),
+            ("hero subtitle", &self.subtitle, limits.subtitle),
+            ("hero cta", &self.cta, limits.cta),
         ];
-        if fields.iter().all(|(_, texts)| texts.is_none()) {
+        if fields.iter().all(|(_, texts, _)| texts.is_none()) {
             return Err(invalid(
                 experiments::CONFIG,
                 "the hero copy needs a title, a subtitle or a call to action",
             ));
         }
-        for (field, texts) in fields {
+        for (field, texts, max) in fields {
             if let Some(texts) = texts {
-                check_i18n(field, experiments::CONFIG, texts, 200, true)?;
+                check_i18n(field, experiments::CONFIG, texts, max, true)?;
             }
         }
         Ok(())
@@ -393,25 +422,66 @@ impl HeroCopy {
         if let Some(t) = text(&self.cta) {
             home.hero.cta.label = t;
         }
+        if let Some(HomeSectionContent::Hero(hero)) =
+            home.sections.first_mut().map(|s| &mut s.content)
+        {
+            hero.clone_from(&home.hero);
+        }
     }
 }
 
-pub(crate) async fn merge_hero(tx: &mut TenantTx, hero: &HeroCopy) -> Result<(), Error> {
-    let hero = serde_json::to_value(hero).map_err(|e| Error::Internal(e.to_string()))?;
-    sqlx::query!(
-        "INSERT INTO home_settings (tenant_id, hero) VALUES ($1, $2)
-         ON CONFLICT (tenant_id) DO UPDATE SET hero = home_settings.hero || EXCLUDED.hero",
-        tx.tenant_id(),
-        hero
+pub(crate) async fn standard_hero(
+    tx: &mut TenantTx,
+    locales: &BTreeSet<String>,
+) -> Result<HeroCopy, Error> {
+    let shop_name = sqlx::query_scalar!(
+        "SELECT name FROM platform.tenants WHERE id = $1",
+        tx.tenant_id()
     )
-    .execute(&mut **tx)
+    .fetch_one(&mut **tx)
     .await?;
-    Ok(())
+    let texts = |text: &dyn Fn(&str) -> String| {
+        Some(locales.iter().map(|l| (l.clone(), text(l))).collect())
+    };
+    Ok(HeroCopy {
+        title: texts(&|l| messages::text(l, "home.hero_title").to_owned()),
+        subtitle: texts(&|_| shop_name.clone()),
+        cta: texts(&|l| messages::text(l, "home.hero_cta").to_owned()),
+    })
+}
+
+pub(crate) async fn hero_now(tx: &mut TenantTx, asked: &HeroCopy) -> Result<HeroCopy, Error> {
+    let own = home::hero(tx, Shown::Live).await?;
+    let locales = [&asked.title, &asked.subtitle, &asked.cta]
+        .into_iter()
+        .flatten()
+        .flat_map(|texts| texts.keys().cloned())
+        .collect();
+    let standard = standard_hero(tx, &locales).await?;
+    let now = |asked: &Option<I18n>, own: Option<I18n>, standard: Option<I18n>| {
+        let texts = own.or(standard).unwrap_or_default();
+        asked.as_ref().map(|asked| {
+            texts
+                .into_iter()
+                .filter(|(l, _)| asked.contains_key(l))
+                .collect()
+        })
+    };
+    Ok(HeroCopy {
+        title: now(&asked.title, own.title, standard.title),
+        subtitle: now(&asked.subtitle, own.subtitle, standard.subtitle),
+        cta: now(&asked.cta, own.cta, standard.cta),
+    })
 }
 
 fn image_from(variants: &Value, alt: &str) -> Option<Image> {
     let v: Vec<AssetVariant> = serde_json::from_value(variants.clone()).ok()?;
-    super::images::from_variants(&v, alt.to_owned())
+    images::from_variants(&v, alt.to_owned())
+}
+
+fn home_picture(variants: &Value, alt: &str) -> Option<Image> {
+    let v: Vec<AssetVariant> = serde_json::from_value(variants.clone()).ok()?;
+    images::from_variants(&images::without_heavy(v), alt.to_owned())
 }
 
 /// The first product image in a category subtree (category tiles without their own image).
@@ -436,25 +506,91 @@ async fn category_image(
     )
     .fetch_optional(&mut **tx)
     .await?;
-    Ok(variants.and_then(|v| image_from(&v, alt)))
+    Ok(variants.and_then(|v| home_picture(&v, alt)))
 }
 
-pub async fn home(tx: &mut TenantTx, ctx: &Context) -> Result<HomePage, Error> {
-    let tree = category_tree(tx, ctx).await?;
-    let mut categories = Vec::new();
-    for c in tree.iter().filter(|c| c.parent_id.is_none()) {
+pub(super) async fn asset_image(
+    tx: &mut TenantTx,
+    id: Uuid,
+    alt: &str,
+) -> Result<Option<Image>, Error> {
+    let variants = sqlx::query_scalar!(
+        "SELECT variants FROM assets WHERE id = $1 AND status = 'ready'",
+        id
+    )
+    .fetch_optional(&mut **tx)
+    .await?;
+    Ok(variants.and_then(|v| home_picture(&v, alt)))
+}
+
+async fn product_picture(tx: &mut TenantTx, product: &ProductCard) -> Result<Option<Image>, Error> {
+    let Some(shown) = product.images.first() else {
+        return Ok(None);
+    };
+    let media = cards::media(tx, &[product.id], Some(1)).await?;
+    Ok(media
+        .first()
+        .and_then(|m| home_picture(&m.variants, &shown.alt)))
+}
+
+pub async fn home(
+    tx: &mut TenantTx,
+    ctx: &Context,
+    search: Option<Search<'_>>,
+    shown: Shown,
+) -> Result<HomePage, Error> {
+    Ok(home_and_gaps(tx, ctx, search, shown).await?.0)
+}
+
+pub(crate) async fn home_and_gaps(
+    tx: &mut TenantTx,
+    ctx: &Context,
+    search: Option<Search<'_>>,
+    shown: Shown,
+) -> Result<(HomePage, Vec<(String, EmptyReason)>), Error> {
+    let page = home::page(tx, shown).await?;
+    render_home(tx, ctx, search, shown, page).await
+}
+
+pub(crate) async fn render_home(
+    tx: &mut TenantTx,
+    ctx: &Context,
+    search: Option<Search<'_>>,
+    shown: Shown,
+    (hero, sections): (HomeHero, Vec<HomeSection>),
+) -> Result<(HomePage, Vec<(String, EmptyReason)>), Error> {
+    let picked = home_sections::picked_categories(&sections);
+    let mut found = Vec::new();
+    for c in category_tree(tx, ctx, &picked).await? {
+        let main = c.parent_id.is_none();
+        if !main && !picked.contains(&c.id) {
+            continue;
+        }
         let image = match &c.image {
-            Some(v) => image_from(v, &c.name),
+            Some(v) => home_picture(v, &c.name),
             None => category_image(tx, c.id, &c.name).await?,
         };
-        categories.push(CategoryTile {
-            label: c.name.clone(),
-            href: ctx.path(&format!("/c/{}", c.slug)),
-            image,
+        found.push(Category {
+            id: c.id,
+            main,
+            tile: CategoryTile {
+                href: ctx.path(&format!("/c/{}", c.slug)),
+                label: c.name,
+                image,
+            },
         });
     }
+    let categories: Vec<CategoryTile> = found
+        .iter()
+        .filter(|c| c.main)
+        .map(|c| c.tile.clone())
+        .collect();
+    let most = match shown {
+        Shown::Limits => 3 * MAX_PRODUCTS,
+        Shown::Live | Shown::DraftOrLive => MAX_PRODUCTS,
+    };
     let recommended =
-        recommendations(tx, ctx, &Target::Home, &Visitor::default(), 8, false).await?;
+        recommendations(tx, ctx, &Target::Home, &Visitor::default(), most, false).await?;
     let featured = recommended.products;
     let cta = categories.first().map_or_else(
         || link(ctx, "home.hero_cta", "/"),
@@ -467,10 +603,11 @@ pub async fn home(tx: &mut TenantTx, ctx: &Context) -> Result<HomePage, Error> {
         .chain(featured.iter().map(|c| format!("product:{}", c.id)))
         .collect();
     let mut page = HomePage {
+        sections: Vec::new(),
         hero: Hero {
             title: t(ctx, "home.hero_title"),
             subtitle: ctx.shop_name.clone(),
-            image: featured.first().and_then(|c| c.images.first().cloned()),
+            image: None,
             cta,
         },
         categories,
@@ -495,17 +632,32 @@ pub async fn home(tx: &mut TenantTx, ctx: &Context) -> Result<HomePage, Error> {
             })],
             robots: None,
         },
-        cache: CacheHints::public(60, tags),
+        cache: match shown {
+            Shown::Live => CacheHints::public(60, tags),
+            Shown::DraftOrLive | Shown::Limits => CacheHints::private(),
+        },
     };
-    if let Some(hero) = sqlx::query_scalar!("SELECT hero FROM home_settings")
-        .fetch_optional(&mut **tx)
-        .await?
-    {
-        serde_json::from_value::<HeroCopy>(hero)
-            .map_err(|e| Error::Internal(format!("home_settings.hero: {e}")))?
-            .apply(ctx, &mut page);
+    if shown == Shown::Limits {
+        home_limits::fill(tx, ctx, &mut page).await?;
+        return Ok((page, Vec::new()));
     }
-    Ok(page)
+    hero.copy().apply(ctx, &mut page);
+    let own = match &hero.image {
+        Some(own) => {
+            let alt = i18n_text(ctx, &own.alt).unwrap_or_default();
+            asset_image(tx, own.asset_id, &alt).await?
+        }
+        None => None,
+    };
+    page.hero.image = match (own, page.featured.first()) {
+        (Some(own), _) => Some(own),
+        (None, Some(product)) => product_picture(tx, product).await?,
+        (None, None) => None,
+    };
+    let gaps = Resolver::new(ctx, search, &found)
+        .fill(tx, &mut page, &sections)
+        .await?;
+    Ok((page, gaps))
 }
 
 // ---------------------------------------------------------------------------------------

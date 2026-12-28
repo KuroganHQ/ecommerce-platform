@@ -1,0 +1,61 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT r.order_id, r.lines AS \"lines!\", bool_and(p.succeeded) AS \"succeeded!\",\n                  bool_and(p.live) AS \"live!\",\n                  coalesce(sum(p.amount_minor) FILTER (WHERE NOT p.live), 0)::bigint\n                      AS \"failed_minor!\"\n           FROM refunds r CROSS JOIN LATERAL (\n               SELECT part.amount_minor,\n                      part.status = 'succeeded' OR EXISTS (SELECT FROM refunds again\n                          WHERE again.retry_of = part.id AND again.status = 'succeeded')\n                          AS succeeded,\n                      part.status <> 'failed' OR EXISTS (SELECT FROM refunds again\n                          WHERE again.retry_of = part.id AND again.status <> 'failed') AS live\n               FROM refunds part WHERE part.id = r.id OR part.part_of = r.id) p\n           WHERE r.order_id = ANY($1) AND r.lines IS NOT NULL\n             AND (r.status <> 'failed' OR r.credit_note_id IS NOT NULL)\n           GROUP BY r.id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "order_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "refunds",
+            "name": "order_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "lines!",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "refunds",
+            "name": "lines"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "succeeded!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 3,
+        "name": "live!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 4,
+        "name": "failed_minor!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "UuidArray"
+      ]
+    },
+    "nullable": [
+      false,
+      true,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "391df6453ce0cbe11cfe207d79557e3b25ca9ef06d1c635f7736c7046d9ae10b"
+}

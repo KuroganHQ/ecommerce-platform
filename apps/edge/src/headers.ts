@@ -4,7 +4,7 @@
 
 /** Routing/identity headers a client must never be able to supply (spec A2). */
 const UNTRUSTED =
-  /^(x-tenant|x-market|x-locale|x-storefront-.*|x-forwarded-.*|forwarded|x-real-ip|x-platform-.*|x-cart-token|x-customer-session|x-consent-.*|x-client-ip|x-client-user-agent|x-experiment|x-shop-origin|x-session-.*|x-e2e-rate-key|cf-connecting-ip|true-client-ip)$/i;
+  /^(x-tenant|x-market|x-locale|x-storefront-.*|x-forwarded-.*|forwarded|x-real-ip|x-platform-.*|x-cart-token|x-customer-session|x-consent-.*|x-client-ip|x-client-user-agent|x-experiment|x-preview-token|x-shop-origin|x-session-.*|x-e2e-rate-key|cf-connecting-ip|true-client-ip)$/i;
 
 export function stripUntrusted(headers: Headers): Headers {
   const out = new Headers();
@@ -98,24 +98,30 @@ const PLATFORM_FALLBACK_CSP =
 /** `strict-origin`, not `no-referrer`, keeps the page's own form POSTs from sending `Origin: null`. */
 export const PLATFORM_REFERRER_POLICY = "strict-origin";
 
-export function platformPageHeaders(csp: string | null): Record<string, string> {
+export function platformPageHeaders(csp: string | null, pays = false): Record<string, string> {
   return {
-    ...securityHeaders("checkout", csp ?? PLATFORM_FALLBACK_CSP),
+    ...securityHeaders("checkout", csp ?? PLATFORM_FALLBACK_CSP, pays),
     "cache-control": "no-store",
     "referrer-policy": PLATFORM_REFERRER_POLICY,
     "x-frame-options": "DENY",
   };
 }
 
-export function securityHeaders(profile: CspProfile, csp: string): Record<string, string> {
+/** `pays`: the page mounts the payment field, whose Google Pay window needs its opener. */
+export function securityHeaders(
+  profile: CspProfile,
+  csp: string,
+  pays = false,
+): Record<string, string> {
+  const stripe = 'self "https://js.stripe.com"';
+  const payment =
+    profile !== "checkout" ? "" : pays ? `${stripe} "https://*.js.stripe.com"` : stripe;
   return {
     "content-security-policy": csp,
     "referrer-policy": "strict-origin-when-cross-origin",
     "x-content-type-options": "nosniff",
-    "cross-origin-opener-policy": profile === "theme" ? "same-origin-allow-popups" : "same-origin",
-    "permissions-policy":
-      profile === "checkout"
-        ? 'camera=(), microphone=(), geolocation=(), usb=(), payment=(self "https://js.stripe.com")'
-        : "camera=(), microphone=(), geolocation=(), usb=(), payment=()",
+    "cross-origin-opener-policy":
+      profile === "theme" || pays ? "same-origin-allow-popups" : "same-origin",
+    "permissions-policy": `camera=(), microphone=(), geolocation=(), usb=(), payment=(${payment})`,
   };
 }

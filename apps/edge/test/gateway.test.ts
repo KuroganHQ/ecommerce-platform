@@ -252,6 +252,14 @@ describe("WP12 withdrawal routes", () => {
       expect(response.headers.get("referrer-policy")).toBe("no-referrer");
     },
   );
+
+  test("an order page names its shop to a payment page, never the order", async () => {
+    const response = await get(`${checkout}/o/${token}`);
+    expect(response.status).toBe(200);
+    expect(response.headers.get("referrer-policy")).toBe("strict-origin");
+    const unknown = await get(`${checkout}/o/short`);
+    expect(unknown.headers.get("referrer-policy")).toBe("no-referrer");
+  });
 });
 
 describe("restricted theme binding (A7)", () => {
@@ -941,6 +949,12 @@ describe("checkout, order page and fake gateway (WP10)", () => {
       "x-tenant": "t-demo",
       "x-shop-origin": "http://demo.localhost:8280",
     });
+    const query = "?method_id=m-1&country=CZ&q=praha%204";
+    const points = await get(`${checkout}/_p/checkout/pickup-points${query}`, { cookie });
+    expect(points.status).toBe(200);
+    expect(api.calls.at(-1)?.url).toBe(
+      `http://api.test/storefront/v1/checkout/pickup-points${query}`,
+    );
     const view = await get(`${checkout}/_p/checkout`, { cookie });
     expect(await view.json()).toMatchObject({ cart_seen: "checkouttoken_000000000001" });
   });
@@ -949,6 +963,7 @@ describe("checkout, order page and fake gateway (WP10)", () => {
     const put = (path: string, headers: Record<string, string> = json) =>
       get(`${checkout}${path}`, { ...headers, cookie }, { method: "PUT", body: "{}" });
     expect((await put("/_p/checkout/contact")).status).toBe(200);
+    expect((await put("/_p/checkout/coupon")).status).toBe(200);
     expect((await put("/_p/checkout/handoff")).status).toBe(404);
     expect((await put("/_p/checkout/../account/me")).status).toBe(404);
     expect(
@@ -1044,6 +1059,8 @@ describe("platform routes backed by the real API (WP6)", () => {
     expect(moved.headers.get("cache-control")).toBe("no-store");
     const temp = await get("http://demo.localhost/docasne");
     expect([temp.status, temp.headers.get("location")]).toEqual([302, "/c/akce?x=1"]);
+    const removedLanguage = await get("http://demo.localhost/en/search?q=tri");
+    expect(removedLanguage.headers.get("location")).toBe("/search?q=tri");
     const smuggled = await get("http://demo.localhost/podvrh");
     expect(smuggled.status).toBe(404);
     expect(smuggled.headers.get("location")).toBeNull();
@@ -1184,6 +1201,20 @@ describe("platform routes backed by the real API (WP6)", () => {
     expect((await get("http://demo.localhost/media/t-demo/../t-other/x.avif")).status).toBe(404);
     expect(api.calls).toEqual([]);
     await get("http://demo.localhost/media/t-demo/a/x.avif");
+    expect(api.calls.map((c) => c.url)).toEqual(["http://media.test/media/t-demo/a/x.avif"]);
+  });
+
+  test("the checkout origin serves the media of its own shop only", async () => {
+    const checkout = "http://checkout.demo.localhost";
+    api.calls.length = 0;
+    expect((await get(`${checkout}/media/t-other/a/x.avif`)).status).toBe(404);
+    expect((await get(`${checkout}/media/t-demo/../t-other/x.avif`)).status).toBe(404);
+    expect((await get(`${checkout}/media/t-demo/a/x.avif`, {}, { method: "POST" })).status).toBe(
+      405,
+    );
+    expect(api.calls).toEqual([]);
+    const res = await get(`${checkout}/media/t-demo/a/x.avif`);
+    expect(res.headers.get("x-content-type-options")).toBe("nosniff");
     expect(api.calls.map((c) => c.url)).toEqual(["http://media.test/media/t-demo/a/x.avif"]);
   });
 

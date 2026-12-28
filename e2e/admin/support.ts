@@ -8,7 +8,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { crc32, deflateSync } from "node:zlib";
 import AxeBuilder from "@axe-core/playwright";
-import { type Browser, expect, type Page } from "@playwright/test";
+import { type Browser, expect, type Locator, type Page } from "@playwright/test";
 import { testContext } from "../rate-client";
 
 export const root = join(dirname(fileURLToPath(import.meta.url)), "../..");
@@ -31,7 +31,7 @@ export const mailpit = `http://127.0.0.1:${env("MAILPIT_UI_PORT", "58025")}`;
 export const run = Date.now().toString(36);
 
 /** Direct exec avoids Compose's per-call project resolution and bounds a stuck test probe. */
-export function dockerExec(service: "api" | "postgres", args: string[]): string {
+export function dockerExec(service: "api" | "postgres" | "mocks", args: string[]): string {
   const project = env("COMPOSE_PROJECT_NAME", "ecommerce");
   return execFileSync("docker", ["exec", `${project}-${service}-1`, ...args], {
     cwd: root,
@@ -112,8 +112,16 @@ async function mailedLink(to: string, since: Date, pattern: RegExp): Promise<str
 }
 
 /** WCAG 2.0-2.2 A/AA automated checks: no violations of any impact. */
-export async function expectAccessible(page: Page, name: string): Promise<void> {
-  const result = await new AxeBuilder({ page })
+export async function expectAccessible(
+  page: Page,
+  name: string,
+  { withoutFrame, within }: { withoutFrame?: string; within?: string } = {},
+): Promise<void> {
+  await expect(page.locator("body"), `${name}: every text got its values`).not.toContainText("{{");
+  const scan = new AxeBuilder({ page });
+  if (withoutFrame) scan.exclude(`iframe[title="${withoutFrame}"]`);
+  if (within) scan.include(within);
+  const result = await scan
     .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
     .analyze();
   const bad = result.violations.map(
@@ -229,6 +237,61 @@ export async function signInOwner(browser: Browser): Promise<Page> {
   return page;
 }
 
+export async function moreAction(page: Page, name: string): Promise<void> {
+  await page.getByRole("button", { name: "More actions", exact: true }).click();
+  await page.getByRole("menuitem", { name, exact: true }).click();
+}
+
+export async function rowAction(page: Page, row: string, name: string): Promise<void> {
+  await page.getByRole("button", { name: `More actions: ${row}`, exact: true }).click();
+  await page.getByRole("menuitem", { name, exact: true }).click();
+}
+
+export const tooWide = (page: Page): Promise<string[]> =>
+  page.getByRole("main").evaluate((root) =>
+    Array.from(root.querySelectorAll("table, ul, dl, form"))
+      .filter((el) => el.getClientRects().length > 0)
+      .filter((el) => {
+        const box = el.getBoundingClientRect();
+        const frame = (el.closest("section") ?? root).getBoundingClientRect();
+        return box.right > frame.right + 1 || el.scrollWidth > el.clientWidth + 1;
+      })
+      .map((el) => `${el.tagName} ${el.scrollWidth} px`),
+  );
+
+export const mainMenu = (page: Page) => page.getByRole("navigation", { name: "Main navigation" });
+
+export async function openPage(page: Page, ...path: string[]): Promise<void> {
+  const menu = mainMenu(page);
+  const back = menu.getByRole("link", { name: "Back to shop", exact: true });
+  await expect(menu).toBeVisible();
+  const inSettings = (await back.count()) > 0;
+  const toSettings = path[0] === "Settings";
+  if (inSettings && !toSettings) await back.click();
+  for (const name of inSettings && toSettings ? path.slice(1) : path)
+    await menu.getByRole("link", { name, exact: true }).click();
+}
+
+export const adminMoney = (money: { amount_minor: number; currency: string }) =>
+  new Intl.NumberFormat("en", { style: "currency", currency: money.currency }).format(
+    money.amount_minor / 100,
+  );
+
+export const assistant = (page: Page) =>
+  page
+    .getByRole("region", { name: "Assistant", exact: true })
+    .or(page.getByRole("dialog", { name: "Assistant", exact: true }));
+
+export async function newChat(page: Page): Promise<Locator> {
+  const panel = assistant(page);
+  const toggle = page.getByRole("button", { name: "Assistant", exact: true });
+  await expect(toggle.or(panel).first()).toBeVisible();
+  if (!(await panel.isVisible())) await toggle.click();
+  await panel.getByRole("button", { name: "New chat" }).click();
+  await expect(panel.getByText("What do you need?")).toBeVisible();
+  return panel;
+}
+
 /** Polls `probe` until it returns a truthy value (or fails after `ms`). */
 export async function eventually<T>(
   probe: () => T | Promise<T>,
@@ -258,4 +321,115 @@ export async function mailWithAttachments(
       Attachments: { FileName: string; ContentType: string }[];
     };
   });
+}
+
+const tokens = new WeakMap<Page, { value: string; at: number }>();
+
+/** One admin token per page for a minute: the sign-in service limits how often it gives one. */
+async function adminToken(page: Page): Promise<string> {
+  const known = tokens.get(page);
+  if (known && Date.now() - known.at < 60_000) return known.value;
+  const value = await page.evaluate(
+    async () => (await (await fetch("/api/auth/token")).json()).token as string,
+  );
+  tokens.set(page, { value, at: Date.now() });
+  return value;
+}
+
+export async function adminApi<T = { id: string }>(
+  page: Page,
+  method: string,
+  path: string,
+  body?: unknown,
+): Promise<T> {
+  const url = `http://api.localhost:${env("HTTP_PORT", "8080")}/admin/v1${path}`;
+  const answer = await page.evaluate(
+    async ([url, verb, payload, token]) => {
+      const res = await fetch(url, {
+        method: verb,
+        headers: {
+          authorization: `Bearer ${token}`,
+          "content-type": "application/json",
+          "x-tenant-id": localStorage.getItem("admin.tenant") ?? "",
+        },
+        body: payload,
+      });
+      return { ok: res.ok, status: res.status, text: await res.text() };
+    },
+    [
+      url,
+      method,
+      body === undefined ? undefined : JSON.stringify(body),
+      await adminToken(page),
+    ] as const,
+  );
+  expect(answer.ok, `${method} ${path}: ${answer.status} ${answer.text}`).toBe(true);
+  return JSON.parse(answer.text);
+}
+
+export async function newShop(browser: Browser, slug: string): Promise<Page> {
+  const owner = `${slug}@example.test`;
+  createTenant(slug, slug, owner);
+  const page = await (await testContext(browser)).newPage();
+  await useEnglish(page);
+  await page.goto("/login");
+  const since = new Date(Date.now() - 1000);
+  await page.getByLabel("Email").fill(owner);
+  await page.getByRole("button", { name: "Email me a sign-in link" }).click();
+  await page.goto(await magicLink(owner, since));
+  await expect(page.getByRole("heading", { name: "Home", exact: true })).toBeVisible();
+  return page;
+}
+
+/** Holds the answers of `method url`; the function it returns lets the next one through. */
+export async function hold(page: Page, url: string, method: string) {
+  const waiting: ((refuse: boolean) => void)[] = [];
+  await page.route(url, async (route) => {
+    if (route.request().method() !== method) return route.fallback();
+    const refuse = await new Promise<boolean>((resolve) => waiting.push(resolve));
+    if (!refuse) return route.continue();
+    await route.fulfill({
+      status: 409,
+      contentType: "application/problem+json",
+      headers: { "access-control-allow-origin": "*" },
+      json: { type: "about:blank", title: "Conflict", status: 409, code: "test_refusal" },
+    });
+  });
+  return {
+    asked: () => expect.poll(() => waiting.length).toBeGreaterThan(0),
+    answer: ({ refuse = false } = {}) => waiting.shift()?.(refuse),
+  };
+}
+
+/** Clicks where `field` is and types, the way a person would, whatever the page allows. */
+export async function typeAt(page: Page, field: Locator, text: string): Promise<void> {
+  await field.scrollIntoViewIfNeeded();
+  const box = await field.boundingBox();
+  if (!box) throw new Error("the field is not on the page");
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+  await page.keyboard.type(text);
+}
+
+export async function switchShop(of: Page, one: string, another: string): Promise<void> {
+  const shops = mainMenu(of)
+    .locator("xpath=..")
+    .getByRole("button", { name: /^Shop: / });
+  const other = ((await shops.getAttribute("aria-label")) ?? "").includes(one)
+    ? `${another} ${run}`
+    : `${one} ${run}`;
+  await shops.click();
+  await of.getByRole("menuitem", { name: other }).click();
+  await expect(shops).toHaveAccessibleName(`Shop: ${other}`);
+}
+
+export async function signInByMail(browser: Browser, email: string): Promise<Page> {
+  const own = await (await testContext(browser)).newPage();
+  await useEnglish(own);
+  await own.goto("/login");
+  const since = new Date(Date.now() - 1000);
+  await own.getByLabel("Email").fill(email);
+  await own.getByRole("button", { name: "Email me a sign-in link" }).click();
+  await own.goto(await magicLink(email, since));
+  await expect(mainMenu(own)).toBeVisible();
+  return own;
 }

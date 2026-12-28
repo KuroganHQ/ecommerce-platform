@@ -292,15 +292,8 @@ pub async fn revision_experiment(
             detail: "the AI edit was not accepted; review and accept it first".into(),
         });
     }
-    let tested = sqlx::query_scalar!(
-        "SELECT id FROM experiments WHERE theme_revision_id = $1
-         ORDER BY created_at DESC, id DESC LIMIT 1",
-        revision_id
-    )
-    .fetch_optional(&mut **tx)
-    .await?;
-    if let Some(id) = tested {
-        return experiments::fetch(tx, id).await;
+    if let Some(tested) = experiments::testing(tx, revision_id).await? {
+        return Ok(tested);
     }
     experiments::create(
         tx,

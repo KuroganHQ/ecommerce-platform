@@ -233,7 +233,12 @@ impl Ctx {
         Ok(self.analyze(id).await)
     }
 
-    async fn brand(&self, id: Uuid, name: bool, logo: bool) -> Result<import::ShopBrand, Error> {
+    async fn brand(
+        &self,
+        id: Uuid,
+        name: bool,
+        logo: bool,
+    ) -> Result<commerce::brand::Brand, Error> {
         let mut tx = tenant_tx(&self.runtime, self.shop.tenant).await.unwrap();
         let out = import::apply_brand(&mut tx, "boss", id, &ApplyBrand { name, logo }).await?;
         tx.commit().await.unwrap();
@@ -384,7 +389,7 @@ async fn a_store_import_creates_drafts_with_prices_images_and_redirects(db: PgPo
 
 #[sqlx::test(migrations = "../../migrations")]
 async fn brand_is_applied_only_on_request(db: PgPool) {
-    let c = setup(db).await;
+    let c = setup(db.clone()).await;
     let name = "SELECT name FROM platform.tenants";
     let old = c.text(name).await;
     let id = c.start().await;
@@ -412,6 +417,10 @@ async fn brand_is_applied_only_on_request(db: PgPool) {
         .unwrap();
     let applied = c.brand(id, false, true).await.unwrap();
     assert_eq!(applied.logo_asset_id, Some(logo));
+    assert!(applied.logo_in_shop);
+    let purges = "SELECT count(*) FROM queue.outbox WHERE type = 'brand.changed'";
+    let purges: i64 = sqlx::query_scalar(purges).fetch_one(&db).await.unwrap();
+    assert_eq!(purges, 2, "the name and the logo each");
     assert_eq!(
         c.text("SELECT logo_asset_id::text FROM email_settings")
             .await,

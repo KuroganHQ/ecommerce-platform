@@ -12,6 +12,7 @@ export interface Site {
   locales: string[];
   /** Canonical shop host of this market (the checkout origin is `checkout.<shop_host>`). */
   shop_host: string;
+  redirect_host?: string | undefined;
   /** The market's account origin host (A1); legacy `/account*` links redirect there. */
   account_host?: string | undefined;
   /** Public storefront token the edge injects; never exposed to theme code. */
@@ -23,6 +24,7 @@ export interface Site {
    * (or cached, prerendered, open in a tab) before a publish keep working (spec A22).
    */
   retained_artifacts: string[];
+  look?: unknown;
   /** The platform checkout artifact (same for every tenant); `null` if none is published. */
   checkout_artifact?: string | null;
   checkout_origins?: CheckoutPolicy[];
@@ -42,7 +44,11 @@ export interface Site {
    * Set on `preview-<n>--<shop>` hosts (WP23, A21): the site carries the previewed revision's
    * artifact; nothing is cached, counted or handed to the checkout.
    */
-  preview?: { revision: number; expiresAt: number };
+  preview?: {
+    revision: number;
+    expiresAt: number;
+    homeToken?: string | undefined;
+  };
   experiment?: RunningExperiment | null;
 }
 
@@ -51,8 +57,7 @@ export interface RunningExperiment {
   id: string;
   version: number;
   name: string;
-  /** A whole-theme test: this arm's visitors get another revision's artifact (SHOP-100). */
-  theme_arm?: { arm: string; artifact: string } | null;
+  theme_arm?: { arm: string; artifact: string; look?: unknown; look_test?: boolean } | null;
 }
 
 export type CheckoutMode = "isolated" | "same_origin";
@@ -149,6 +154,7 @@ interface Resolved {
   hostname: string;
   kind?: "shop" | "account";
   shop_hostname?: string;
+  redirect_hostname?: string | null;
   account_hostname?: string;
   tenant_id: string;
   market_id: string;
@@ -157,6 +163,7 @@ interface Resolved {
   storefront_token: string;
   theme_artifact: string | null;
   retained_artifacts: string[];
+  look?: unknown;
   checkout_artifact: string | null;
   checkout_origins: CheckoutPolicy[];
   experiment?: RunningExperiment | null;
@@ -196,22 +203,27 @@ function toSite(r: Resolved): Site {
     locale: r.default_locale,
     locales: r.locales,
     shop_host: r.shop_hostname ?? r.hostname,
+    redirect_host: r.redirect_hostname ?? undefined,
     account_host: r.account_hostname,
     storefront_token: r.storefront_token,
     theme_artifact: r.theme_artifact,
     retained_artifacts: r.retained_artifacts,
+    look: r.look,
     checkout_artifact: r.checkout_artifact,
     checkout_origins: r.checkout_origins,
     experiment: r.experiment ?? null,
   };
 }
 
-/** `preview-<n>--<shop host>` (WP23). */
-export const PREVIEW_HOST_RE = /^preview-(\d{1,9})--([a-z0-9.-]+)$/;
+/** `preview-<n>--<shop host>` (WP23), `preview-<n>-home--<shop host>` for the home page draft. */
+export const PREVIEW_HOST_RE = /^preview-(\d{1,9})(?:-home)?--([a-z0-9.-]+)$/;
+
+export const PREVIEW_TOKEN_RE = /^[0-9a-f]{32}\.\d{1,12}\.((?:draft|limits)\.)?[0-9a-f]{64}$/;
 
 export interface PreviewResolver {
   /** The site to serve on a preview host for a token; `null` if not authentic/expired. */
   resolve(host: string, token: string, now?: number): Promise<Site | null>;
+  purge(tenantId?: string): void;
 }
 
 /**
@@ -230,8 +242,8 @@ export class ApiPreviewResolver implements PreviewResolver {
     this.#upstream = upstream ?? ((r) => fetch(r));
   }
   async resolve(host: string, token: string, now = Date.now()): Promise<Site | null> {
-    if (!PREVIEW_HOST_RE.test(host) || !/^[0-9a-f]{32}\.\d{1,12}\.[0-9a-f]{64}$/.test(token))
-      return null;
+    const parts = PREVIEW_TOKEN_RE.exec(token);
+    if (!PREVIEW_HOST_RE.test(host) || !parts) return null;
     const key = `${host} ${token}`;
     const hit = this.#cache.get(key);
     if (hit && now < hit.until) return hit.site;
@@ -250,13 +262,19 @@ export class ApiPreviewResolver implements PreviewResolver {
         expires_at: string;
       };
       const expiresAt = Date.parse(r.expires_at);
-      site = { ...toSite(r.site), preview: { revision: r.revision_number, expiresAt } };
+      const homeToken = parts[1] ? token : undefined;
+      site = { ...toSite(r.site), preview: { revision: r.revision_number, expiresAt, homeToken } };
       until = Math.min(until, expiresAt);
     } else if (res.status !== 404) throw new Error(`preview resolve: ${res.status}`);
     this.#cache.delete(key);
     if (this.#cache.size >= 1000) this.#cache.delete(this.#cache.keys().next().value ?? "");
     this.#cache.set(key, { site, until });
     return site;
+  }
+  purge(tenantId?: string) {
+    for (const [key, { site }] of this.#cache) {
+      if (!tenantId || site?.tenant_id === tenantId) this.#cache.delete(key);
+    }
   }
 }
 

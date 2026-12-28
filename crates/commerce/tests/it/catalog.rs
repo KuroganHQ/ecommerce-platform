@@ -251,21 +251,21 @@ async fn product_document_round_trip(db: PgPool) {
     for (filter, want) in [
         (
             ProductFilter {
-                status: Some(ProductStatus::Draft),
+                status: vec![ProductStatus::Draft],
                 ..Default::default()
             },
             other.id,
         ),
         (
             ProductFilter {
-                category_id: Some(root.id),
+                category_id: vec![root.id],
                 ..Default::default()
             },
             Uuid::nil(),
         ),
         (
             ProductFilter {
-                category_id: Some(tees.id),
+                category_id: vec![tees.id],
                 ..Default::default()
             },
             product.id,
@@ -327,7 +327,9 @@ async fn product_document_round_trip(db: PgPool) {
         assert!(types.iter().any(|x| x == t), "{t} in {types:?}");
     }
     let mut tx = tenant_tx(&runtime, tenant).await.unwrap();
-    let audit = commerce::audit::list(&mut tx, None, 100).await.unwrap();
+    let audit = commerce::audit::list(&mut tx, &Default::default(), None, None, false)
+        .await
+        .unwrap();
     assert!(
         audit
             .items

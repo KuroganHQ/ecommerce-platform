@@ -91,7 +91,17 @@ async fn main() -> anyhow::Result<()> {
             urls.clone(),
         )
     });
+    let admin_origin = std::env::var("ADMIN_ORIGIN").unwrap_or_else(|_| {
+        let origin = urls.base("admin.localhost");
+        tracing::warn!(%origin, "ADMIN_ORIGIN not set: links in emails to staff use the default");
+        origin
+    });
+    let domains = commerce::domain_checks::Checker::new(
+        platform::config::DomainConfig::from_env(env)?,
+        fetch.clone(),
+    )?;
     let extra = handlers::Extra {
+        domains: Some(domains),
         edge: platform::edge::EdgePurge::new(sf.edge_purge_url, sf.edge_purge_token),
         fetch,
         urls,
@@ -102,6 +112,7 @@ async fn main() -> anyhow::Result<()> {
         fulfillment: Some(fulfillment(env, &ops)?),
         ads,
         billing: billing(env)?,
+        admin_origin: admin_origin.trim_end_matches('/').to_owned(),
     };
     tracing::info!(provider = extra.ai.provider(), "AI helpers");
 
@@ -156,20 +167,52 @@ fn fulfillment(
     let http = reqwest::Client::builder()
         .timeout(Duration::from_secs(30))
         .build()?;
+    let payments = platform::config::PaymentsConfig::from_env(env)?;
+    let secrets = ops
+        .secrets_key
+        .map(|k| std::sync::Arc::new(platform::crypto::SecretBox::new(&k)));
     Ok(handlers::Fulfillment {
         carriers: commerce::carriers::Carriers::new(
             c.packeta_api_url.to_string(),
             c.packeta_validate_url.to_string(),
             c.ppl_api_url.to_string(),
-            ops.secrets_key
-                .map(|k| std::sync::Arc::new(platform::crypto::SecretBox::new(&k))),
+            c.gls_api_url.clone(),
+            c.inpost_api_url.clone(),
+            c.dpd_cz_api_url.clone(),
+            secrets.clone(),
         )?,
         payments: commerce::payments::Payments {
             fake: None,
-            stripe: platform::config::PaymentsConfig::from_env(env)?
+            stripe: payments
                 .stripe
                 .map(|cfg| commerce::payments::stripe::Stripe::new(&cfg, http.clone())),
-            secrets: None,
+            tatrapay: Some(commerce::payments::tatrapay::TatraPay::new(
+                payments.tatrapay_api_url.as_str(),
+                payments
+                    .tatrapay_return_url
+                    .as_ref()
+                    .map(|url| url.as_str()),
+            )?),
+            gopay: Some(commerce::payments::gopay::GoPay::new(
+                payments.gopay_api_url.as_str(),
+                payments.gopay_notify_url.as_ref().map(|url| url.as_str()),
+            )?),
+            payu: Some(commerce::payments::payu::PayU::new(
+                payments.payu_api_url.as_str(),
+                payments.payu_notify_url.as_ref().map(|url| url.as_str()),
+            )?),
+            paypal: Some(commerce::payments::paypal::PayPal::new(
+                payments.paypal_api_url.as_str(),
+                payments.paypal_notify_url.as_ref().map(|url| url.as_str()),
+            )?),
+            besteron: Some(commerce::payments::besteron::Besteron::new(
+                &payments.besteron_api_url,
+                payments
+                    .besteron_notify_url
+                    .as_ref()
+                    .map(|url| url.as_str()),
+            )?),
+            secrets: secrets.clone(),
         },
         rates: commerce::invoicing::Rates {
             http,

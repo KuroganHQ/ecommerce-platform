@@ -6,6 +6,7 @@ import WithdrawalHistory from "../../../components/WithdrawalHistory.astro";
 import WithdrawalForm from "../../../islands/WithdrawalForm";
 import Checkout from "../../../layouts/Checkout.astro";
 import { accountLinks, checkoutApi, messages } from "../../../lib/api";
+import { statusText } from "../../../lib/delivery";
 
 // One of the signed-in customer's orders (placed signed in, or linked after verification, A5).
 const api = checkoutApi(Astro.request);
@@ -38,7 +39,7 @@ Astro.response.headers.set("Cache-Control", "no-store");
         <>
           <h1 class="font-display text-2xl font-bold">{t(m, "order.title", { number: order.number })}</h1>
           <p class="text-sm">
-            {t(m, "order.status")}: <strong>{t(m, `order.status.${order.status}`)}</strong> ·{" "}
+            {t(m, "order.status")}: <strong>{statusText(m, order.status, order.shipping.carrier)}</strong> ·{" "}
             {t(m, "order.payment")}: <strong>{t(m, `order.payment_status.${order.payment.status}`)}</strong>
           </p>
           <OrderDetails order={order} m={m} />

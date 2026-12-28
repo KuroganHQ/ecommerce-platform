@@ -1,7 +1,7 @@
 //! Email marketing through the router (WP18): the newsletter flow on the storefront API
 //! (sign-up, confirmation read vs. confirm, preferences, one-click unsubscribe, signed clicks),
 //! the admin API (roles, fresh sign-in for exports, segments, campaigns, email log without
-//! sensitive bodies, suppressions, branding and texts) and the SES/SNS bounce endpoint.
+//! sensitive bodies, suppressions and texts) and the SES/SNS bounce endpoint.
 
 use std::time::Duration;
 
@@ -261,7 +261,8 @@ async fn admin_marketing_and_email_settings(db: PgPool) {
     assert_eq!(page["items"][0]["email"], "a@example.com");
 
     // Export: owner/admin with a fresh sign-in only.
-    let (status, _, _) = Call::get("/admin/v1/subscribers/export")
+    let all = json!({ "locale": "en", "filter": {} });
+    let (status, _, _) = Call::post("/admin/v1/subscribers/export", all.clone())
         .tenant(c.shop.tenant)
         .token(&clerk)
         .send(&c.s)
@@ -269,7 +270,7 @@ async fn admin_marketing_and_email_settings(db: PgPool) {
     assert_eq!(status, StatusCode::FORBIDDEN);
     let mut stale = claims("boss");
     stale["auth_time"] = json!(now() - 3600);
-    let (status, body, _) = Call::get("/admin/v1/subscribers/export")
+    let (status, body, _) = Call::post("/admin/v1/subscribers/export", all.clone())
         .tenant(c.shop.tenant)
         .token(&sign(&stale))
         .send(&c.s)
@@ -278,7 +279,7 @@ async fn admin_marketing_and_email_settings(db: PgPool) {
         (status, body["code"].as_str()),
         (StatusCode::UNAUTHORIZED, Some("reauth_required"))
     );
-    let (status, csv, res) = Call::get("/admin/v1/subscribers/export")
+    let (status, csv, res) = Call::post("/admin/v1/subscribers/export", all.clone())
         .tenant(c.shop.tenant)
         .token(&boss)
         .send_text(&c.s)
@@ -290,7 +291,11 @@ async fn admin_marketing_and_email_settings(db: PgPool) {
             .unwrap()
             .starts_with("text/csv")
     );
-    assert!(csv.starts_with("email,status,") && csv.contains("\"b@example.com\",\"pending\""));
+    assert!(csv.starts_with("\u{feff}Email;Status;"), "{csv}");
+    assert!(
+        csv.contains("b@example.com;Waiting for confirmation;"),
+        "{csv}"
+    );
 
     // Segments: preview and injection attempts in values.
     let (status, preview, _) = Call::post(
@@ -323,6 +328,67 @@ async fn admin_marketing_and_email_settings(db: PgPool) {
     .send(&c.s)
     .await;
     assert_eq!(status, StatusCode::CREATED, "{seg}");
+
+    let (_, page, _) = Call::get("/admin/v1/subscribers?status=subscribed&q=example")
+        .tenant(c.shop.tenant)
+        .token(&clerk)
+        .send(&c.s)
+        .await;
+    assert_eq!(page["total"], 0);
+    assert_eq!(
+        page["by_status"],
+        json!({ "pending": 2 }),
+        "whatever the status filter says"
+    );
+
+    let (status, typed, _) = Call::post(
+        "/admin/v1/campaigns/preview",
+        json!({"locale": "sk", "content": {"subject": " Zimná akcia ", "blocks": [
+            {"type": "text", "html": "<p>Ahoj</p><script>x</script>"}
+        ]}}),
+    )
+    .tenant(c.shop.tenant)
+    .token(&clerk)
+    .send(&c.s)
+    .await;
+    assert_eq!(status, StatusCode::OK, "{typed}");
+    assert_eq!(typed["subject"], "Zimná akcia");
+    assert_eq!(
+        typed["market"], "Slovensko",
+        "the market that sells in this language, as for a Slovak subscriber"
+    );
+    assert!(typed["shop_locale"].is_null(), "{typed}");
+    let html = typed["html"].as_str().unwrap();
+    assert!(html.contains("Ahoj") && !html.contains("<script"), "{html}");
+    let (status, unfinished, _) = Call::post(
+        "/admin/v1/campaigns/preview",
+        json!({"locale": "cs", "content": {"subject": "", "blocks": []}}),
+    )
+    .tenant(c.shop.tenant)
+    .token(&clerk)
+    .send(&c.s)
+    .await;
+    assert_eq!(status, StatusCode::OK, "{unfinished}");
+    assert_ne!(unfinished["market"], "Slovensko");
+    let (status, foreign, _) = Call::post(
+        "/admin/v1/campaigns/preview",
+        json!({"locale": "de", "content": {"subject": "Hallo", "blocks": []}}),
+    )
+    .tenant(c.shop.tenant)
+    .token(&clerk)
+    .send(&c.s)
+    .await;
+    assert_eq!(status, StatusCode::OK, "{foreign}");
+    assert_eq!(
+        foreign["shop_locale"], "cs",
+        "no market has German, the footer is in the language of the market shown"
+    );
+    let (_, campaigns, _) = Call::get("/admin/v1/campaigns")
+        .tenant(c.shop.tenant)
+        .token(&clerk)
+        .send(&c.s)
+        .await;
+    assert_eq!(campaigns["items"], json!([]), "nothing is stored");
 
     // Email log: sensitive confirmation mail shows no body.
     let (status, log, _) = Call::get("/admin/v1/emails?to=a%40example")
@@ -405,21 +471,6 @@ async fn admin_marketing_and_email_settings(db: PgPool) {
             .unwrap();
     assert!(subject.starts_with("Potvrďte odběr u ") && subject.ends_with('!'));
     tx.commit().await.unwrap();
-    let (status, _, _) = Call::put(
-        "/admin/v1/email-branding",
-        json!({"logo_asset_id": uuid::Uuid::now_v7()}),
-    )
-    .tenant(c.shop.tenant)
-    .token(&boss)
-    .send(&c.s)
-    .await;
-    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "unknown asset");
-    let (status, _, _) = Call::put("/admin/v1/email-branding", json!({"logo_asset_id": null}))
-        .tenant(c.shop.tenant)
-        .token(&clerk)
-        .send(&c.s)
-        .await;
-    assert_eq!(status, StatusCode::FORBIDDEN);
 }
 
 #[sqlx::test(migrations = "../../migrations")]

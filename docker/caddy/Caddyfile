@@ -45,6 +45,9 @@ http://mocks.localhost {
 	handle /packeta/* {
 		reverse_proxy mocks:4010
 	}
+	handle /v6/ {
+		reverse_proxy mocks:4010
+	}
 	handle /webhooks/* {
 		reverse_proxy mocks:4010
 	}
@@ -52,7 +55,25 @@ http://mocks.localhost {
 	handle /ppl/_shipments/* {
 		reverse_proxy mocks:4010
 	}
+	handle /gls-points/* {
+		reverse_proxy mocks:4010
+	}
 	handle /ads/* {
+		reverse_proxy mocks:4010
+	}
+	handle /payu/pay/* {
+		reverse_proxy mocks:4010
+	}
+	handle /paypal/checkoutnow {
+		reverse_proxy mocks:4010
+	}
+	handle /tatrapay/v1/auth* {
+		reverse_proxy mocks:4010
+	}
+	handle /besteron/widget* {
+		reverse_proxy mocks:4010
+	}
+	handle /gopay/gw/* {
 		reverse_proxy mocks:4010
 	}
 	respond "not found" 404

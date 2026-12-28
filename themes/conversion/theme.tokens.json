@@ -13,6 +13,7 @@
     "identity-wash": "#f2f3f5",
     "panel": "#111317",
     "panel-foreground": "#e9eaee",
+    "panel-ink": "#ffffff",
     "panel-raised": "#272a30",
     "panel-deep": "#0a0b0d",
     "buy": "#2448c9",

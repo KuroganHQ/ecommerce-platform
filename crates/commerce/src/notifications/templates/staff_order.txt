@@ -1,0 +1,9 @@
+{% extends "order.txt" %}
+{% block intro %}{{ t("staff_order.intro", shop=brand.shop_name) }}
+{% endblock %}
+{% block after_summary %}
+{{ t("order_confirmation.delivery") }}: {{ shipping }}
+{{ t("order_confirmation.payment") }}: {{ payment }}
+{% endblock %}
+{% block footer_extra %}
+{{ t("staff.footer") }}: {{ settings_url }}{% endblock %}

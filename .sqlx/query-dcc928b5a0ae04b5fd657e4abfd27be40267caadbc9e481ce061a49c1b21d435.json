@@ -1,0 +1,148 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT v.id, v.product_id, v.sku, v.ean, v.option_values, v.is_default,\n                  v.weight_g, l.on_hand AS \"on_hand?\", l.reserved AS \"reserved?\", l.track AS \"track?\",\n                  l.allow_backorder AS \"allow_backorder?\"\n           FROM variants v LEFT JOIN inventory_levels l ON l.variant_id = v.id\n           WHERE v.product_id = ANY($1)\n           ORDER BY v.product_id, v.position",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "variants",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "product_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "variants",
+            "name": "product_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "sku",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "variants",
+            "name": "sku"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "ean",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "variants",
+            "name": "ean"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "option_values",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "variants",
+            "name": "option_values"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "is_default",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "variants",
+            "name": "is_default"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "weight_g",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "variants",
+            "name": "weight_g"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "on_hand?",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "inventory_levels",
+            "name": "on_hand"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "reserved?",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "inventory_levels",
+            "name": "reserved"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "track?",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "inventory_levels",
+            "name": "track"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "allow_backorder?",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "inventory_levels",
+            "name": "allow_backorder"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "UuidArray"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      true,
+      false,
+      false,
+      true,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "dcc928b5a0ae04b5fd657e4abfd27be40267caadbc9e481ce061a49c1b21d435"
+}

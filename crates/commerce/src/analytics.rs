@@ -2,7 +2,7 @@
 //!
 //! Two sources, two levels of trust:
 //! - **Counters** (before or without consent): the edge counts page requests per market,
-//!   route template and UTC day, with no identifiers and no query text ([`record_counters`]).
+//!   route template and day, with no identifiers and no query text ([`record_counters`]).
 //! - **Consented events**, stored only when the server-side consent records grant `analytics`
 //!   to the request's anonymous subject: the browser events (`page_view`, `view_item`,
 //!   `add_to_cart`, `begin_checkout`, `search`, `web_vitals`) from the beacon ([`ingest`];
@@ -13,11 +13,11 @@
 //!
 //! Hourly rollups ([`rollup`]) aggregate events into `daily_metrics`; the dashboard
 //! ([`dashboard`]) reads money from `orders` (authoritative) and traffic from counters and
-//! rollups. Days are UTC.
+//! rollups. Days are those of [`prague`].
 
 use std::collections::BTreeMap;
 
-use chrono::{DateTime, Days, NaiveDate, NaiveTime, Utc};
+use chrono::{DateTime, Days, NaiveDate, Utc};
 use platform::Error;
 use platform::db::{TenantTx, tenant_tx};
 use serde::{Deserialize, Serialize};
@@ -28,6 +28,7 @@ use utoipa::{IntoParams, ToSchema};
 use uuid::Uuid;
 
 use crate::consent::{self, ConsentPurpose, Subject};
+use crate::invoicing::prague;
 
 /// Route templates the edge counts and events carry.
 pub const TEMPLATES: [&str; 8] = [
@@ -329,41 +330,51 @@ pub async fn ingest(
     }
     let anon = anon_id(tx.tenant_id(), subject);
     let session = session_for(tx, &anon, now).await?;
-    for e in &mut events {
-        // The cart knows only the variant: the product comes from the catalog (this tenant's
-        // only, via RLS), not from the client.
-        if e.kind == "add_to_cart"
-            && e.props["product_id"].is_null()
-            && let Some(variant) = e.props["variant_id"]
-                .as_str()
-                .and_then(|v| Uuid::parse_str(v).ok())
-        {
-            let product =
-                sqlx::query_scalar!("SELECT product_id FROM variants WHERE id = $1", variant)
-                    .fetch_optional(&mut **tx)
-                    .await?;
-            e.props["product_id"] = json!(product);
+    // The cart knows only the variant: the product comes from the catalog (this tenant's
+    // only, via RLS), not from the client.
+    let variant_only = |e: &CleanEvent| {
+        (e.kind == "add_to_cart" && e.props["product_id"].is_null())
+            .then(|| e.props["variant_id"].as_str()?.parse::<Uuid>().ok())
+            .flatten()
+    };
+    let variants: Vec<Uuid> = events.iter().filter_map(variant_only).collect();
+    if !variants.is_empty() {
+        let products: BTreeMap<Uuid, Uuid> = sqlx::query!(
+            "SELECT id, product_id FROM variants WHERE id = ANY($1)",
+            &variants
+        )
+        .fetch_all(&mut **tx)
+        .await?
+        .into_iter()
+        .map(|r| (r.id, r.product_id))
+        .collect();
+        for e in &mut events {
+            if let Some(variant) = variant_only(e) {
+                e.props["product_id"] = json!(products.get(&variant));
+            }
         }
     }
-    for e in &events {
-        sqlx::query!(
-            "INSERT INTO events (id, tenant_id, at, type, anon_id, session_id, market_id, props,
-                                 consent_purposes)
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)",
-            crate::id::new_id(),
-            tx.tenant_id(),
-            now,
-            e.kind,
-            anon,
-            session,
-            market_id,
-            e.props,
-            &purposes
-        )
-        .execute(&mut **tx)
-        .await?;
-    }
-    Ok(events.len())
+    let ids: Vec<Uuid> = events.iter().map(|_| crate::id::new_id()).collect();
+    let kinds: Vec<String> = events.iter().map(|e| e.kind.to_owned()).collect();
+    let props: Vec<Value> = events.into_iter().map(|e| e.props).collect();
+    sqlx::query!(
+        "INSERT INTO events (id, tenant_id, at, type, anon_id, session_id, market_id, props,
+                             consent_purposes)
+         SELECT u.id, $1, $2, u.type, $3, $4, $5, u.props, $6
+         FROM UNNEST($7::uuid[], $8::text[], $9::jsonb[]) AS u (id, type, props)",
+        tx.tenant_id(),
+        now,
+        anon,
+        session,
+        market_id,
+        &purposes,
+        &ids,
+        &kinds,
+        &props
+    )
+    .execute(&mut **tx)
+    .await?;
+    Ok(ids.len())
 }
 
 // --- purchases ---------------------------------------------------------------------------------
@@ -422,11 +433,10 @@ pub(crate) const FUNNEL_METRICS: [&str; 5] = [
 ];
 
 pub(crate) fn day_bounds(day: NaiveDate) -> (DateTime<Utc>, DateTime<Utc>) {
-    let start = day.and_time(NaiveTime::MIN).and_utc();
-    (start, start + chrono::Duration::days(1))
+    (prague::midnight(day), prague::midnight(day + Days::new(1)))
 }
 
-/// Recomputes one UTC day of `daily_metrics` from the events (idempotent). Sessions and the
+/// Recomputes one day of `daily_metrics` from the events (idempotent). Sessions and the
 /// funnel count each session once, on the day it started (its steps may continue after
 /// midnight), so summing days never double-counts a session; page views and product
 /// views/adds count by event time. Rollups of one tenant wait for each other (transaction-scoped
@@ -519,9 +529,9 @@ pub async fn rollup(tx: &mut TenantTx, day: NaiveDate) -> Result<(), Error> {
 #[derive(Debug, Deserialize, IntoParams)]
 #[into_params(parameter_in = Query)]
 pub struct DashboardQuery {
-    /// First day (UTC, inclusive).
+    /// First day (inclusive).
     pub from: NaiveDate,
-    /// Last day (UTC, inclusive); at most 366 days after `from`.
+    /// Last day (inclusive); at most 366 days after `from`.
     pub to: NaiveDate,
     /// Only this market; all markets when omitted.
     pub market_id: Option<Uuid>,
@@ -586,6 +596,8 @@ pub struct Traffic {
 pub struct TopProduct {
     pub product_id: Option<Uuid>,
     pub name: String,
+    /// Public-bucket key of a small rendition of the product's first picture.
+    pub image: Option<String>,
     pub currency: String,
     pub units: i64,
     pub revenue_minor: i64,
@@ -606,15 +618,29 @@ pub struct VitalP75 {
     pub samples: i64,
 }
 
+/// The main numbers of a period, to compare another period with.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct PeriodTotals {
+    pub from: NaiveDate,
+    pub to: NaiveDate,
+    pub sales: Vec<SalesTotals>,
+    pub page_requests: i64,
+    pub consented_sessions: i64,
+    pub conversion_rate: Option<f64>,
+}
+
 #[derive(Debug, Serialize, ToSchema)]
 pub struct Dashboard {
     pub from: NaiveDate,
     pub to: NaiveDate,
     pub market_id: Option<Uuid>,
+    /// The period of the same length that ended the day before `from`.
+    pub previous: PeriodTotals,
     pub sales: Vec<SalesTotals>,
     pub daily_sales: Vec<DailySales>,
     pub daily_traffic: Vec<DailyTraffic>,
     pub traffic: Traffic,
+    /// The best sellers of each currency by units, at most ten of a currency.
     pub top_products: Vec<TopProduct>,
     /// Searches of consented visitors (minimized text).
     pub top_searches: Vec<QueryCount>,
@@ -624,6 +650,129 @@ pub struct Dashboard {
 }
 
 const TOP: i64 = 10;
+
+async fn sales(
+    tx: &mut TenantTx,
+    from: NaiveDate,
+    to: NaiveDate,
+    m: Option<Uuid>,
+) -> Result<(Vec<SalesTotals>, Vec<DailySales>), Error> {
+    let midnights: Vec<_> = from
+        .iter_days()
+        .take_while(|day| *day <= to)
+        .map(prague::midnight)
+        .collect();
+    let rows = sqlx::query!(
+        r#"SELECT day AS "day?", currency AS "currency!", sum(net)::bigint AS "revenue_minor!",
+                  sum(orders)::bigint AS "orders!", (sum(net) / sum(orders))::bigint AS "aov_minor!"
+           FROM (SELECT width_bucket(placed_at, $4::timestamptz[]) AS day, currency, sum(net) AS net,
+                        count(*) AS orders
+                 FROM (SELECT o.currency, o.market_id, o.placed_at, o.status,
+                              CASE WHEN o.payment_status = 'refunded' THEN 0 ELSE
+                              o.total_minor - coalesce((SELECT sum(r.amount_minor) FROM refunds r
+                                  WHERE r.order_id = o.id
+                                    AND (r.attempt_id = o.paid_attempt_id OR r.attempt_id IN (
+                                        SELECT e.paid_attempt_id FROM order_edits e
+                                        WHERE e.order_id = o.id))
+                                    AND r.edit_id IS NULL AND r.status = 'succeeded'), 0) END AS net
+                       FROM orders o) orders
+                 WHERE placed_at >= $1 AND placed_at < $2 AND status <> 'cancelled'
+                   AND ($3::uuid IS NULL OR market_id = $3)
+                 GROUP BY 1, 2) days
+           GROUP BY GROUPING SETS ((currency), (day, currency)) ORDER BY day, currency"#,
+        prague::midnight(from),
+        day_bounds(to).1,
+        m,
+        &midnights
+    )
+    .fetch_all(&mut **tx)
+    .await?;
+    let (mut totals, mut daily) = (vec![], vec![]);
+    for r in rows {
+        match r.day {
+            Some(nth) => daily.push(DailySales {
+                date: from + chrono::Duration::days(i64::from(nth) - 1),
+                currency: r.currency,
+                revenue_minor: r.revenue_minor,
+                orders: r.orders,
+            }),
+            None => totals.push(SalesTotals {
+                currency: r.currency,
+                revenue_minor: r.revenue_minor,
+                orders: r.orders,
+                aov_minor: r.aov_minor,
+            }),
+        }
+    }
+    Ok((totals, daily))
+}
+
+async fn traffic(
+    tx: &mut TenantTx,
+    from: NaiveDate,
+    to: NaiveDate,
+    m: Option<Uuid>,
+) -> Result<Traffic, Error> {
+    let metrics: BTreeMap<String, i64> = sqlx::query!(
+        r#"SELECT metric AS "metric!", sum(value)::bigint AS "value!"
+           FROM daily_metrics
+           WHERE date BETWEEN $1 AND $2 AND dims = '{}'::jsonb
+             AND ($3::uuid IS NULL OR market_id = $3)
+           GROUP BY metric"#,
+        from,
+        to,
+        m
+    )
+    .fetch_all(&mut **tx)
+    .await?
+    .into_iter()
+    .map(|r| (r.metric, r.value))
+    .collect();
+    let metric = |k: &str| metrics.get(k).copied().unwrap_or(0);
+    let by_template = sqlx::query_as!(
+        TemplateRequests,
+        r#"SELECT template AS "template!", sum(requests)::bigint AS "requests!"
+           FROM analytics_counters
+           WHERE day BETWEEN $1 AND $2 AND ($3::uuid IS NULL OR market_id = $3)
+           GROUP BY template ORDER BY 2 DESC, 1"#,
+        from,
+        to,
+        m
+    )
+    .fetch_all(&mut **tx)
+    .await?;
+    let sessions = metric("sessions");
+    Ok(Traffic {
+        page_requests: by_template.iter().map(|t| t.requests).sum(),
+        consented_sessions: sessions,
+        consented_page_views: metric("page_views"),
+        #[allow(clippy::cast_precision_loss)]
+        conversion_rate: (sessions > 0).then(|| metric("funnel.purchase") as f64 / sessions as f64),
+        funnel: FUNNEL_METRICS
+            .iter()
+            .map(|k| FunnelStep {
+                step: k.trim_start_matches("funnel.").into(),
+                sessions: metric(k),
+            })
+            .collect(),
+        by_template,
+    })
+}
+
+async fn totals_before(tx: &mut TenantTx, q: &DashboardQuery) -> Result<PeriodTotals, Error> {
+    let to = q.from - Days::new(1);
+    let from = to - (q.to - q.from);
+    let (sales, _) = sales(tx, from, to, q.market_id).await?;
+    let traffic = traffic(tx, from, to, q.market_id).await?;
+    Ok(PeriodTotals {
+        from,
+        to,
+        sales,
+        page_requests: traffic.page_requests,
+        consented_sessions: traffic.consented_sessions,
+        conversion_rate: traffic.conversion_rate,
+    })
+}
 
 /// The admin dashboard for a date range (and optionally one market).
 pub async fn dashboard(tx: &mut TenantTx, q: &DashboardQuery) -> Result<Dashboard, Error> {
@@ -643,54 +792,20 @@ pub async fn dashboard(tx: &mut TenantTx, q: &DashboardQuery) -> Result<Dashboar
             .ok_or(Error::NotFound)?;
     }
 
-    let sales = sqlx::query_as!(
-        SalesTotals,
-        r#"SELECT currency AS "currency!", sum(net)::bigint AS "revenue_minor!",
-                  count(*) AS "orders!", (sum(net) / count(*))::bigint AS "aov_minor!"
-           FROM (SELECT o.currency, o.market_id, o.placed_at, o.status,
-                        o.total_minor - coalesce((SELECT sum(r.amount_minor) FROM refunds r
-                            WHERE r.order_id = o.id AND r.attempt_id = o.paid_attempt_id
-                              AND r.status = 'succeeded'), 0) AS net
-                 FROM orders o) orders
-           WHERE placed_at >= $1 AND placed_at < $2 AND status <> 'cancelled'
-             AND ($3::uuid IS NULL OR market_id = $3)
-           GROUP BY currency ORDER BY currency"#,
-        start,
-        end,
-        m
-    )
-    .fetch_all(&mut **tx)
-    .await?;
-    let daily_sales = sqlx::query_as!(
-        DailySales,
-        r#"SELECT (placed_at AT TIME ZONE 'UTC')::date AS "date!", currency AS "currency!",
-                  sum(net)::bigint AS "revenue_minor!", count(*) AS "orders!"
-           FROM (SELECT o.currency, o.market_id, o.placed_at, o.status,
-                        o.total_minor - coalesce((SELECT sum(r.amount_minor) FROM refunds r
-                            WHERE r.order_id = o.id AND r.attempt_id = o.paid_attempt_id
-                              AND r.status = 'succeeded'), 0) AS net
-                 FROM orders o) orders
-           WHERE placed_at >= $1 AND placed_at < $2 AND status <> 'cancelled'
-             AND ($3::uuid IS NULL OR market_id = $3)
-           GROUP BY 1, 2 ORDER BY 1, 2"#,
-        start,
-        end,
-        m
-    )
-    .fetch_all(&mut **tx)
-    .await?;
+    let (sales, daily_sales) = sales(tx, q.from, q.to, m).await?;
 
     let daily_traffic = sqlx::query_as!(
         DailyTraffic,
-        r#"SELECT d::date AS "date!",
-                  coalesce((SELECT sum(requests) FROM analytics_counters c
-                            WHERE c.day = d::date AND ($3::uuid IS NULL OR c.market_id = $3)), 0)::bigint
-                      AS "page_requests!",
-                  coalesce((SELECT sum(value) FROM daily_metrics x
-                            WHERE x.date = d::date AND x.metric = 'sessions'
-                              AND ($3::uuid IS NULL OR x.market_id = $3)), 0)::bigint
-                      AS "consented_sessions!"
+        r#"SELECT d::date AS "date!", coalesce(c.requests, 0)::bigint AS "page_requests!",
+                  coalesce(x.sessions, 0)::bigint AS "consented_sessions!"
            FROM generate_series($1::date, $2::date, interval '1 day') AS d
+           LEFT JOIN (SELECT day, sum(requests) AS requests FROM analytics_counters
+                      WHERE day BETWEEN $1 AND $2 AND ($3::uuid IS NULL OR market_id = $3)
+                      GROUP BY day) c ON c.day = d::date
+           LEFT JOIN (SELECT date, sum(value) AS sessions FROM daily_metrics
+                      WHERE date BETWEEN $1 AND $2 AND metric = 'sessions'
+                        AND ($3::uuid IS NULL OR market_id = $3)
+                      GROUP BY date) x ON x.date = d::date
            ORDER BY 1"#,
         q.from,
         q.to,
@@ -699,60 +814,31 @@ pub async fn dashboard(tx: &mut TenantTx, q: &DashboardQuery) -> Result<Dashboar
     .fetch_all(&mut **tx)
     .await?;
 
-    let metrics: BTreeMap<String, i64> = sqlx::query!(
-        r#"SELECT metric AS "metric!", sum(value)::bigint AS "value!"
-           FROM daily_metrics
-           WHERE date BETWEEN $1 AND $2 AND dims = '{}'::jsonb
-             AND ($3::uuid IS NULL OR market_id = $3)
-           GROUP BY metric"#,
-        q.from,
-        q.to,
-        m
-    )
-    .fetch_all(&mut **tx)
-    .await?
-    .into_iter()
-    .map(|r| (r.metric, r.value))
-    .collect();
-    let metric = |k: &str| metrics.get(k).copied().unwrap_or(0);
-    let by_template = sqlx::query_as!(
-        TemplateRequests,
-        r#"SELECT template AS "template!", sum(requests)::bigint AS "requests!"
-           FROM analytics_counters
-           WHERE day BETWEEN $1 AND $2 AND ($3::uuid IS NULL OR market_id = $3)
-           GROUP BY template ORDER BY 2 DESC, 1"#,
-        q.from,
-        q.to,
-        m
-    )
-    .fetch_all(&mut **tx)
-    .await?;
-    let sessions = metric("sessions");
-    let traffic = Traffic {
-        page_requests: by_template.iter().map(|t| t.requests).sum(),
-        consented_sessions: sessions,
-        consented_page_views: metric("page_views"),
-        #[allow(clippy::cast_precision_loss)]
-        conversion_rate: (sessions > 0).then(|| metric("funnel.purchase") as f64 / sessions as f64),
-        funnel: FUNNEL_METRICS
-            .iter()
-            .map(|k| FunnelStep {
-                step: k.trim_start_matches("funnel.").into(),
-                sessions: metric(k),
-            })
-            .collect(),
-        by_template,
-    };
+    let traffic = traffic(tx, q.from, q.to, m).await?;
+    let previous = totals_before(tx, q).await?;
 
     let top_products = sqlx::query_as!(
         TopProduct,
-        r#"SELECT l.product_id, min(l.name) AS "name!", o.currency AS "currency!",
-                  sum(l.quantity)::bigint AS "units!", sum(l.total_minor)::bigint AS "revenue_minor!"
-           FROM order_lines l JOIN orders o ON o.id = l.order_id
-           WHERE o.placed_at >= $1 AND o.placed_at < $2 AND o.status <> 'cancelled'
-             AND ($3::uuid IS NULL OR o.market_id = $3)
-           GROUP BY l.product_id, (CASE WHEN l.product_id IS NULL THEN l.name END), o.currency
-           ORDER BY 4 DESC, 5 DESC LIMIT $4"#,
+        r#"SELECT product_id, name AS "name!", currency AS "currency!", units AS "units!",
+                  revenue_minor AS "revenue_minor!",
+                  (SELECT r ->> 'key' FROM product_media pm JOIN assets a ON a.id = pm.asset_id
+                       CROSS JOIN LATERAL jsonb_array_elements(a.variants) r
+                   WHERE pm.product_id = sold.product_id
+                   ORDER BY pm.position, r ->> 'format' = 'webp' DESC, (r ->> 'width')::int
+                   LIMIT 1) AS image
+           FROM (SELECT l.product_id, min(l.name) AS name, o.currency,
+                        sum(l.quantity)::bigint AS units,
+                        sum(l.total_minor)::bigint AS revenue_minor,
+                        row_number() OVER (PARTITION BY o.currency
+                            ORDER BY sum(l.quantity) DESC, sum(l.total_minor) DESC, min(l.name))
+                            AS place
+                 FROM order_lines l JOIN orders o ON o.id = l.order_id
+                 WHERE o.placed_at >= $1 AND o.placed_at < $2 AND o.status <> 'cancelled'
+                   AND ($3::uuid IS NULL OR o.market_id = $3)
+                 GROUP BY l.product_id, (CASE WHEN l.product_id IS NULL THEN l.name END),
+                          o.currency) sold
+           WHERE place <= $4
+           ORDER BY units DESC, currency, place"#,
         start,
         end,
         m,
@@ -797,6 +883,7 @@ pub async fn dashboard(tx: &mut TenantTx, q: &DashboardQuery) -> Result<Dashboar
         from: q.from,
         to: q.to,
         market_id: m,
+        previous,
         sales,
         daily_sales,
         daily_traffic,

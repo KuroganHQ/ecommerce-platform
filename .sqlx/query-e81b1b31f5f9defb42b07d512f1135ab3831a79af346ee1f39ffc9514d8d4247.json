@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM platform.domains WHERE tenant_id = $1 AND hostname = $2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "e81b1b31f5f9defb42b07d512f1135ab3831a79af346ee1f39ffc9514d8d4247"
+}

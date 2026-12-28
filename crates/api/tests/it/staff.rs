@@ -90,7 +90,9 @@ async fn invitation_calls_auth_and_audits_then_rejects_duplicate(db: PgPool) {
         member["id"].as_str().unwrap()
     );
     let mut tx = platform::db::tenant_tx(&s.db, tenant).await.unwrap();
-    let audit = commerce::audit::list(&mut tx, None, 10).await.unwrap();
+    let audit = commerce::audit::list(&mut tx, &Default::default(), None, None, false)
+        .await
+        .unwrap();
     assert_eq!(audit.items[0].action, "staff.invited");
     assert_eq!(audit.items[0].actor, "owner");
     assert_eq!(audit.items[0].entity, "staff_member");
@@ -167,7 +169,7 @@ async fn invitation_validation_freshness_and_auth_failures(db: PgPool) {
             1
         );
         assert!(
-            commerce::audit::list(&mut tx, None, 10)
+            commerce::audit::list(&mut tx, &Default::default(), None, None, false)
                 .await
                 .unwrap()
                 .items
@@ -273,7 +275,9 @@ async fn role_changes_last_owner_and_removal(db: PgPool) {
     assert_eq!(status, StatusCode::FORBIDDEN);
     assert_eq!(body["code"], "not_a_member");
     let mut tx = platform::db::tenant_tx(&s.db, tenant).await.unwrap();
-    let audit = commerce::audit::list(&mut tx, None, 10).await.unwrap();
+    let audit = commerce::audit::list(&mut tx, &Default::default(), None, None, false)
+        .await
+        .unwrap();
     assert_eq!(audit.items[0].action, "staff.removed");
     assert_eq!(
         audit.items[0].diff,
@@ -378,4 +382,68 @@ async fn invitations_follow_role_rules_and_staff_cannot_mutate(db: PgPool) {
             .0,
         StatusCode::NO_CONTENT
     );
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn staff_choose_their_own_emails_and_only_admins_the_limit(db: PgPool) {
+    let (s, _jwks, tenant, owner) = setup(&db).await;
+    testkit::staff(&s.db, tenant, "clerk", "staff").await;
+    let clerk = sign(&claims("clerk"));
+    let limit = |n: serde_json::Value| {
+        Call::put(
+            "/admin/v1/staff-emails/limit",
+            json!({ "low_stock_limit": n }),
+        )
+        .tenant(tenant)
+    };
+    let list = async |token: &str| {
+        let (status, body, _) = Call::get("/admin/v1/staff-emails")
+            .tenant(tenant)
+            .token(token)
+            .send(&s)
+            .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        body
+    };
+
+    let (status, ..) = limit(json!(5)).token(&clerk).send(&s).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    let (status, body, _) = limit(json!(0)).token(&owner).send(&s).await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(body["code"], "invalid_quantity");
+    assert_eq!(list(&owner).await["items"][0]["low_stock"], false);
+    let (status, ..) = limit(json!(5)).token(&owner).send(&s).await;
+    assert_eq!(status, StatusCode::OK);
+
+    let mine = member_id(&s, tenant, "clerk").await;
+    let (status, body, _) = Call::patch(
+        &format!("/admin/v1/staff-emails/{mine}"),
+        json!({ "new_order": true }),
+    )
+    .tenant(tenant)
+    .token(&clerk)
+    .send(&s)
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let owners = member_id(&s, tenant, "owner").await;
+    let (status, ..) = Call::patch(
+        &format!("/admin/v1/staff-emails/{owners}"),
+        json!({ "new_order": false }),
+    )
+    .tenant(tenant)
+    .token(&clerk)
+    .send(&s)
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+
+    let clerk_row = json!({ "member_id": mine, "user_id": "clerk", "email": "clerk@example.test",
+                            "new_order": true, "low_stock": false });
+    assert_eq!(
+        list(&clerk).await,
+        json!({ "low_stock_limit": 5, "items": [clerk_row] })
+    );
+    let all = list(&owner).await;
+    assert_eq!(all["items"][0]["new_order"], true);
+    assert_eq!(all["items"][0]["low_stock"], true);
+    assert_eq!(all["items"][1], clerk_row);
 }

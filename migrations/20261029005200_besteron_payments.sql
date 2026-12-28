@@ -1,0 +1,36 @@
+SET LOCAL lock_timeout = '5s';
+ALTER TABLE payment_methods DROP CONSTRAINT payment_methods_kind_check,
+    ADD CONSTRAINT payment_methods_kind_check
+        CHECK (kind IN
+            ('stripe', 'payu', 'tatrapay', 'paypal', 'besteron', 'bank_transfer', 'cod', 'fake'));
+ALTER TABLE carts DROP CONSTRAINT carts_payment_method_check,
+    ADD CONSTRAINT carts_payment_method_check
+        CHECK (payment_method IN
+            ('stripe', 'payu', 'tatrapay', 'paypal', 'besteron', 'bank_transfer', 'cod', 'fake'));
+ALTER TABLE orders DROP CONSTRAINT orders_payment_method_check,
+    ADD CONSTRAINT orders_payment_method_check
+        CHECK (payment_method IN
+            ('stripe', 'payu', 'tatrapay', 'paypal', 'besteron', 'bank_transfer', 'cod', 'fake'));
+ALTER TABLE payment_attempts DROP CONSTRAINT payment_attempts_method_check,
+    ADD CONSTRAINT payment_attempts_method_check
+        CHECK (method IN
+            ('stripe', 'payu', 'tatrapay', 'paypal', 'besteron', 'bank_transfer', 'cod', 'fake'));
+ALTER TABLE platform.provider_events DROP CONSTRAINT provider_events_provider_check,
+    ADD CONSTRAINT provider_events_provider_check
+        CHECK (provider IN ('stripe', 'payu', 'tatrapay', 'besteron'));
+
+CREATE UNIQUE INDEX payment_attempts_besteron ON payment_attempts (provider_ref)
+    WHERE method = 'besteron';
+CREATE POLICY besteron_scan ON payment_attempts FOR SELECT TO app_owner
+    USING (method = 'besteron' AND provider_ref IS NOT NULL);
+
+CREATE FUNCTION platform.besteron_payment(payment text)
+RETURNS TABLE (tenant_id uuid, attempt_id uuid)
+LANGUAGE sql STABLE SECURITY DEFINER
+SET search_path = ''
+AS $$
+    SELECT a.tenant_id, a.id FROM public.payment_attempts a
+    WHERE a.method = 'besteron' AND a.provider_ref = payment
+$$;
+REVOKE ALL ON FUNCTION platform.besteron_payment(text) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION platform.besteron_payment(text) TO app_runtime;

@@ -57,7 +57,8 @@ export interface paths {
         put?: never;
         /**
          * Applies a coupon (one per cart; replaces an earlier one). `422` with the coupon's reason
-         *     (`coupon_not_found`, `coupon_min_subtotal`, ...) when it does not apply.
+         *     (`coupon_not_found`, `coupon_min_subtotal`, ...) when it does not apply; the reason of an
+         *     unpublished coupon is always `coupon_not_found`.
          */
         post: operations["apply_coupon"];
         delete?: never;
@@ -184,6 +185,26 @@ export interface paths {
         };
         get?: never;
         put: operations["put_contact"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/storefront/v1/checkout/coupon": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Enters a discount code (one per cart; replaces an earlier one) or removes it. The refusal of
+         *     an unpublished coupon is always `coupon_not_found`.
+         */
+        put: operations["put_coupon"];
         post?: never;
         delete?: never;
         options?: never;
@@ -326,6 +347,23 @@ export interface paths {
         };
         get?: never;
         put: operations["put_payment"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/storefront/v1/checkout/pickup-points": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The pickup points of a method with `has_point_list`, best match first. */
+        get: operations["get_pickup_points"];
+        put?: never;
         post?: never;
         delete?: never;
         options?: never;
@@ -1621,6 +1659,7 @@ export interface components {
         };
         AddressesInput: {
             billing: components["schemas"]["CheckoutAddress"];
+            company?: components["schemas"]["CompanyInput"] | null;
             shipping?: components["schemas"]["CheckoutAddress"] | null;
         };
         Alternate: {
@@ -1639,6 +1678,20 @@ export interface components {
             key: string;
             /** Format: int32 */
             width: number;
+        };
+        AtBank: {
+            /** @description The payment was accepted and the money is on its way. */
+            accepted: boolean;
+            /**
+             * Format: date-time
+             * @description From when a customer who left without paying may start a new payment; absent once accepted.
+             */
+            again_from?: string | null;
+            /**
+             * Format: date-time
+             * @description Until when the order waits for accepted money; absent before that.
+             */
+            expected_until?: string | null;
         };
         /** @enum {string} */
         AttemptStatus: "pending" | "succeeded" | "failed" | "expired";
@@ -1731,7 +1784,7 @@ export interface components {
             tags: string[];
         };
         /** @enum {string} */
-        Carrier: "packeta_pickup" | "packeta_home" | "ppl" | "personal_pickup";
+        Carrier: "packeta_pickup" | "packeta_home" | "ppl" | "gls_address" | "inpost_address" | "inpost_point" | "dpd_cz_address" | "gls_point" | "dpd_cz_point" | "personal_pickup";
         CarrierMark: {
             carrier: components["schemas"]["Carrier"];
             /** @description The merchant's name of the shipping method. */
@@ -1741,7 +1794,7 @@ export interface components {
             /** @description Whether it applies to the cart right now. */
             applied: boolean;
             code: string;
-            /** @description Why not (`coupon_min_subtotal`, `coupon_not_active`, ...). */
+            /** @description Why not (`coupon_min_subtotal`, `coupon_expired`, ...). */
             reason?: string | null;
         };
         CartLineView: {
@@ -1798,6 +1851,8 @@ export interface components {
              */
             version: number;
         };
+        /** @enum {string} */
+        CategoryLayout: "large" | "small";
         CategorySuggestion: {
             /** Format: uuid */
             id: string;
@@ -1815,6 +1870,15 @@ export interface components {
             id: string;
             name: string;
             slug: string;
+        };
+        /** @description Pieces a change adds or removes, with what the customer pays or paid for them. */
+        ChangedItem: {
+            name: string;
+            options_label: string;
+            /** Format: int32 */
+            quantity: number;
+            sku: string;
+            total: components["schemas"]["MoneyView"];
         };
         /** @enum {string} */
         ChargeKind: "shipping" | "payment_fee" | "rounding";
@@ -1857,11 +1921,12 @@ export interface components {
         CheckoutView: {
             billing_address?: components["schemas"]["CheckoutAddress"] | null;
             cart: components["schemas"]["CartView"];
+            company?: components["schemas"]["Company"] | null;
             email?: string | null;
             legal: components["schemas"]["Legal"];
             /**
              * @description What is still missing before the order can be placed (`email`, `billing_address`,
-             *     `shipping_method`, `pickup_point`, `payment_method`, `cart_unavailable`).
+             *     `shipping_method`, `pickup_point`, `phone`, `payment_method`, `cart_unavailable`).
              */
             missing: string[];
             packeta?: components["schemas"]["PacketaWidget"] | null;
@@ -1876,6 +1941,8 @@ export interface components {
             shipping_method_id?: string | null;
             shipping_methods: components["schemas"]["ShippingOption"][];
             totals: components["schemas"]["Totals"];
+            /** @description How this checkout is taxed and why. When exempt, the prices, fees and totals are without VAT. */
+            vat_decision: components["schemas"]["VatDecision"];
         };
         ClickTarget: {
             /** @description Where to redirect (exactly what the campaign linked to). */
@@ -1887,6 +1954,30 @@ export interface components {
             cache: components["schemas"]["CacheHints"];
             seo: components["schemas"]["Seo"];
             title: string;
+        };
+        /** @description The company that buys, as stored on the order and printed on its invoice. */
+        Company: {
+            /** @description ISO 3166-1 alpha-2. */
+            country: string;
+            name: string;
+            /** @description IČO. */
+            registration_number?: string | null;
+            /** @description Slovak DIČ. */
+            tax_number?: string | null;
+            /** @description Czech DIČ, Slovak IČ DPH, or another EU VAT number, with its country prefix. */
+            vat_number?: string | null;
+        };
+        /** @description The numbers of a company that buys. Its name and country are those of the billing address. */
+        CompanyInput: {
+            /** @description IČO. Required for Czech and Slovak companies (8 digits). */
+            registration_number?: string | null;
+            /** @description Slovak DIČ (10 digits). Required for Slovak companies, refused for others. */
+            tax_number?: string | null;
+            /**
+             * @description VAT identification number with its country prefix: Czech DIČ, Slovak IČ DPH, or the
+             *     number of another EU country.
+             */
+            vat_number?: string | null;
         };
         /** @description What the confirmation page shows before the button is pressed (a read, no change). */
         Confirmation: {
@@ -1943,6 +2034,10 @@ export interface components {
             ads?: boolean | null;
             analytics?: boolean | null;
             personalization?: boolean | null;
+        };
+        CouponChange: {
+            /** @description The code the customer typed; `null` removes the applied one. */
+            code?: string | null;
         };
         CouponCode: {
             code: string;
@@ -2065,6 +2160,13 @@ export interface components {
             answer_html: string;
             question: string;
         };
+        FoundPoints: {
+            /** @description No point has the postcode asked for; these are the nearest ones. */
+            nearby: boolean;
+            points: components["schemas"]["ListedPoint"][];
+            /** @description All points found, of which `points` has the first 20. */
+            total: number;
+        };
         /** @enum {string} */
         FulfillmentStatus: "unfulfilled" | "label_created" | "shipped" | "delivered" | "returned";
         GpsrPartyView: {
@@ -2126,6 +2228,7 @@ export interface components {
         };
         HomePage: {
             cache: components["schemas"]["CacheHints"];
+            /** @description Every main category of the shop. */
             categories: components["schemas"]["CategoryTile"][];
             /**
              * @description Public home recommendations: an open seasonal collection, else the market's best
@@ -2136,9 +2239,57 @@ export interface components {
             featured_strategy?: components["schemas"]["Strategy"] | null;
             /** @description The seasonal collection's heading, if `featured` is one. */
             featured_title?: string | null;
-            /** @description Placeholder built from the catalog until CMS blocks exist (WP13). */
+            /** @description The hero of `sections`, for themes written before them; so are the next four fields. */
             hero: components["schemas"]["Hero"];
+            /** @description What the page shows, in this order. */
+            sections: components["schemas"]["HomeSectionView"][];
             seo: components["schemas"]["Seo"];
+        };
+        HomeSectionContent: (components["schemas"]["Hero"] & {
+            /** @enum {string} */
+            type: "hero";
+        }) | {
+            layout: components["schemas"]["CategoryLayout"];
+            /**
+             * Format: int32
+             * @description Products in the first category; only with large cards.
+             */
+            product_count?: number | null;
+            tiles: components["schemas"]["CategoryTile"][];
+            /** @description `None` for large cards without a heading of their own. */
+            title?: string | null;
+            /** @enum {string} */
+            type: "categories";
+        } | {
+            layout: components["schemas"]["ProductLayout"];
+            more?: components["schemas"]["Link"] | null;
+            products: components["schemas"]["ProductCard"][];
+            title: string;
+            /** @enum {string} */
+            type: "products";
+        } | {
+            /** @enum {string} */
+            type: "for_you";
+        } | {
+            more: components["schemas"]["Link"];
+            posts: components["schemas"]["BlogPostSummary"][];
+            title: string;
+            /** @enum {string} */
+            type: "blog";
+        } | {
+            button?: components["schemas"]["Link"] | null;
+            image?: components["schemas"]["Image"] | null;
+            image_side: components["schemas"]["ImageSide"];
+            /** @description Plain text. */
+            paragraphs: string[];
+            title: string;
+            /** @enum {string} */
+            type: "text_picture";
+        };
+        /** @description One section of the home page, ready to render. Sections without content are left out. */
+        HomeSectionView: components["schemas"]["HomeSectionContent"] & {
+            /** @description Unique on the page; stays the same when the section moves. */
+            id: string;
         };
         IdentifyCallback: {
             /** @description The account origin's identify code, from the callback URL. */
@@ -2172,6 +2323,8 @@ export interface components {
             /** Format: int32 */
             width: number;
         };
+        /** @enum {string} */
+        ImageSide: "left" | "right";
         Legal: {
             privacy_url: string;
             terms_url: string;
@@ -2234,6 +2387,12 @@ export interface components {
             email: string;
             order_number: string;
         };
+        ListedPoint: components["schemas"]["PickupPoint"] & {
+            hours: components["schemas"]["OpeningHours"][];
+            kind: components["schemas"]["PointKind"];
+            /** @description The customer opens this box with the carrier's app only. */
+            needs_app: boolean;
+        };
         /** @description A category page or search results. */
         ListingPage: {
             breadcrumbs: components["schemas"]["Link"][];
@@ -2279,7 +2438,7 @@ export interface components {
             main: components["schemas"]["MenuItem"][];
         };
         /** @enum {string} */
-        MethodKind: "stripe" | "bank_transfer" | "cod" | "fake";
+        MethodKind: "stripe" | "payu" | "tatrapay" | "paypal" | "besteron" | "gopay" | "bank_transfer" | "cod" | "fake";
         /** @description The API shape of an amount (spec §8.1): `{amount_minor, currency, formatted}`. */
         MoneyView: {
             /** Format: int64 */
@@ -2328,6 +2487,20 @@ export interface components {
         } | {
             /** @enum {string} */
             type: "stripe_simulator";
+        };
+        OpeningHours: {
+            /**
+             * Format: int32
+             * @description 1 is Monday.
+             */
+            first_day: number;
+            /** Format: int32 */
+            last_day: number;
+            times: components["schemas"]["OpeningTime"][];
+        };
+        OpeningTime: {
+            from: string;
+            to: string;
         };
         OptionValueView: {
             code: string;
@@ -2386,6 +2559,7 @@ export interface components {
         OrderStatus: "pending" | "confirmed" | "processing" | "shipped" | "delivered" | "cancelled" | "returned";
         /** @description One row of an order list. */
         OrderSummary: {
+            carrier: components["schemas"]["Carrier"];
             email: string;
             exception?: string | null;
             fulfillment_status: components["schemas"]["FulfillmentStatus"];
@@ -2403,6 +2577,7 @@ export interface components {
         OrderView: {
             billing_address?: components["schemas"]["OrderAddress"] | null;
             charges: components["schemas"]["OrderChargeView"][];
+            company?: components["schemas"]["Company"] | null;
             coupon_code?: string | null;
             currency: components["schemas"]["Currency"];
             discount: components["schemas"]["MoneyView"];
@@ -2429,6 +2604,7 @@ export interface components {
             subtotal: components["schemas"]["MoneyView"];
             total: components["schemas"]["MoneyView"];
             vat: components["schemas"]["VatRow"][];
+            vat_decision?: components["schemas"]["VatDecision"] | null;
             vat_total: components["schemas"]["MoneyView"];
         };
         /**
@@ -2481,6 +2657,8 @@ export interface components {
             name: string;
             /** @description False when it cannot be chosen with the current shipping method (COD). */
             selectable: boolean;
+            /** @description The ways to pay behind an online payment, in words: `Card payment, Apple Pay, BLIK`. */
+            ways?: string | null;
         };
         /** @description What the client does after placing the order or starting a payment attempt. */
         PaymentStart: {
@@ -2491,24 +2669,40 @@ export interface components {
         /** @enum {string} */
         PaymentStatus: "unpaid" | "authorized" | "paid" | "partially_refunded" | "refunded" | "failed" | "expired";
         PaymentView: {
+            at_bank?: components["schemas"]["AtBank"] | null;
             attempt?: components["schemas"]["AttemptView"] | null;
             bank_transfer?: components["schemas"]["BankTransferView"] | null;
             /**
              * @description Whether this viewer may start or continue payments: the order token alone is read-only
-             *     (A4); the browser that placed the order or its signed-in customer may pay.
+             *     (A4); the browser that placed the order, its signed-in customer or the holder of a link
+             *     that asked for the payment may pay.
              */
             can_pay: boolean;
             /** @description Whether a new attempt can be started now (A10); only for a viewer who may pay. */
             can_retry: boolean;
+            change?: components["schemas"]["WaitingChange"] | null;
+            /**
+             * Format: date-time
+             * @description Set after `expires_at` while the provider is asked about a started payment: no new payment
+             *     can start, and the order or change expires at this time at the latest.
+             */
+            checking_until?: string | null;
             /**
              * Format: date-time
              * @description Unpaid orders are cancelled after this.
              */
             expires_at?: string | null;
             method: components["schemas"]["MethodKind"];
+            /**
+             * @description What the customer paid with, as the provider calls it (`blik`, `p24`, `card`,
+             *     `apple_pay`, ...); absent until it says so.
+             */
+            paid_with?: string | null;
+            /** @description Whether the right to pay comes from the emailed link alone. */
+            pays_by_link: boolean;
             status: components["schemas"]["PaymentStatus"];
         };
-        /** @description A pickup point as chosen in the carrier's widget (snapshot). */
+        /** @description The chosen pickup point (snapshot). */
         PickupPoint: {
             city: string;
             /** @description ISO 3166-1 alpha-2, upper case. */
@@ -2517,6 +2711,8 @@ export interface components {
             id: string;
             name: string;
             street: string;
+            /** @description Whether the point takes cash on delivery; missing where the carrier does not say. */
+            takes_cash?: boolean | null;
             zip: string;
         };
         PlaceOrderInput: {
@@ -2561,6 +2757,8 @@ export interface components {
             /** @description For the account origin round trip (`<account origin>/placement?state=…`). */
             state: string;
         };
+        /** @enum {string} */
+        PointKind: "shop" | "box";
         /** @description The preference page's view of a subscription. */
         Preferences: {
             /** @description The address, partly masked. */
@@ -2590,6 +2788,12 @@ export interface components {
             /** @description Stable machine-readable error code, e.g. `not_found`. */
             code: string;
             detail?: string | null;
+            /**
+             * @description The refused section or field, where the route names it, e.g. `s-story.text.sk`; for
+             *     `label_lost_at_carrier` and `parcel_left_at_carrier` the carrier's id of the parcel; for
+             *     `payu_open_payments` the time until which a payment may still arrive.
+             */
+            field?: string | null;
             /** Format: int32 */
             status: number;
             title: string;
@@ -2634,6 +2838,8 @@ export interface components {
             /** @description Variants sold in this market, in the merchant's order. */
             variants: components["schemas"]["VariantView"][];
         };
+        /** @enum {string} */
+        ProductLayout: "row" | "grid";
         ProductPage: {
             breadcrumbs: components["schemas"]["Link"][];
             cache: components["schemas"]["CacheHints"];
@@ -2829,11 +3035,14 @@ export interface components {
             carrier: components["schemas"]["Carrier"];
             cod_allowed: boolean;
             cod_fee: components["schemas"]["MoneyView"];
+            delivery?: components["schemas"]["DeliveryEstimate"] | null;
             description?: string | null;
+            /** @description The points are searched with `/checkout/pickup-points`. */
+            has_point_list: boolean;
             /** Format: uuid */
             id: string;
             name: string;
-            /** @description Pickup-point carriers: the widget to choose the point with. */
+            /** @description A pickup point has to be chosen: from our list with `has_point_list`, else in the widget. */
             needs_pickup_point: boolean;
             price?: components["schemas"]["MoneyView"] | null;
         };
@@ -2875,6 +3084,7 @@ export interface components {
             locale: string;
             /** @description Locales of this market, the default first, each with its home page URL. */
             locales: components["schemas"]["Alternate"][];
+            logo?: components["schemas"]["Image"] | null;
             /** @description The tenant's markets (other shops of the same merchant). */
             markets: components["schemas"]["MarketLink"][];
             menus: components["schemas"]["Menus"];
@@ -2984,12 +3194,40 @@ export interface components {
             sku: string;
             stock: components["schemas"]["StockState"];
         };
+        /** @description How a sale is taxed and why. An order keeps the decision it was placed with. */
+        VatDecision: {
+            reason: components["schemas"]["VatReason"];
+            treatment: components["schemas"]["VatTreatment"];
+            vies?: components["schemas"]["ViesAnswer"] | null;
+        };
+        /** @enum {string} */
+        VatReason: "private_buyer" | "seller_not_vat_payer" | "no_vat_number" | "domestic_number" | "domestic_delivery" | "personal_pickup" | "delivery_country_unconfirmed" | "vat_number_invalid" | "vies_unavailable" | "vat_number_confirmed";
         VatRow: {
             gross: components["schemas"]["MoneyView"];
             net: components["schemas"]["MoneyView"];
             /** @description Percent (`"21"`). */
             rate: string;
             vat: components["schemas"]["MoneyView"];
+        };
+        /** @enum {string} */
+        VatTreatment: "standard" | "intra_eu_exempt";
+        ViesAnswer: {
+            /** Format: date-time */
+            checked_at: string;
+            status: components["schemas"]["ViesStatus"];
+        };
+        /** @enum {string} */
+        ViesStatus: "valid" | "invalid" | "unavailable";
+        /** @description A change of a paid order's items that waits until the customer pays the difference. */
+        WaitingChange: {
+            added: components["schemas"]["ChangedItem"][];
+            difference: components["schemas"]["MoneyView"];
+            /** Format: date-time */
+            expires_at: string;
+            /** Format: uuid */
+            id: string;
+            new_total: components["schemas"]["MoneyView"];
+            removed: components["schemas"]["ChangedItem"][];
         };
         WatchInput: {
             email: string;
@@ -3019,7 +3257,8 @@ export interface components {
         WithdrawalForm: {
             /**
              * Format: date-time
-             * @description delivered + 14 days (the statutory period; later declarations are still recorded).
+             * @description The last moment of the 14th day after the day of delivery, in Czech/Slovak time (later
+             *     declarations are still recorded).
              */
             deadline?: string | null;
             /** Format: date-time */
@@ -3030,6 +3269,8 @@ export interface components {
             /** @description Bank transfer and cash on delivery are refunded to a bank account: the form asks for it. */
             needs_iban: boolean;
             order_number: string;
+            /** @description The 14-day period is over. The declaration can still be sent for the shop to review. */
+            past_deadline: boolean;
             /** Format: date-time */
             placed_at: string;
             /** @description Earlier withdrawals of this order. */
@@ -3219,6 +3460,15 @@ export interface operations {
                 };
             };
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description rate_limited */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -3500,7 +3750,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description invalid_address | ship_to_not_allowed */
+            /** @description invalid_address | ship_to_not_allowed | company_name_required | invalid_registration_number | invalid_tax_number | invalid_vat_number */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -3552,6 +3802,56 @@ export interface operations {
             };
             /** @description invalid_email | invalid_phone */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    put_coupon: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The tenant's public storefront token. */
+                "X-Storefront-Token": string;
+                /** @description Market id resolved from the shop host by the edge. */
+                "X-Market": string;
+                /** @description Locale hint (one of the market's locales). */
+                "X-Locale"?: string | null;
+                /** @description Cart capability from the `cart` cookie (shop) or `__Host-cart` (checkout origin). */
+                "X-Cart-Token": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CouponChange"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CheckoutView"];
+                };
+            };
+            /** @description coupon_not_found | coupon_expired | coupon_not_started | coupon_exhausted | coupon_min_subtotal | coupon_currency_mismatch */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description rate_limited */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -3965,8 +4265,70 @@ export interface operations {
                     "application/json": components["schemas"]["CheckoutView"];
                 };
             };
-            /** @description unknown_payment_method | cod_not_allowed */
+            /** @description unknown_payment_method | cod_not_allowed | cod_not_at_this_point */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_pickup_points: {
+        parameters: {
+            query: {
+                /** @description The shipping method the point is for. */
+                method_id: string;
+                /** @description ISO 3166-1 alpha-2, upper case. */
+                country: string;
+                /** @description A town, a street, a name or a postcode; 2-60 characters. */
+                q: string;
+            };
+            header: {
+                /** @description The tenant's public storefront token. */
+                "X-Storefront-Token": string;
+                /** @description Market id resolved from the shop host by the edge. */
+                "X-Market": string;
+                /** @description Locale hint (one of the market's locales). */
+                "X-Locale"?: string | null;
+                /** @description Cart capability from the `cart` cookie (shop) or `__Host-cart` (checkout origin). */
+                "X-Cart-Token": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FoundPoints"];
+                };
+            };
+            /** @description No open checkout behind the capability */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description unknown_shipping_method | no_point_list | ship_to_not_allowed | invalid_search */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The list could not be loaded; try again */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -4037,7 +4399,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description order_already_placed | cart_changed | price_changed | insufficient_stock | out_of_stock | cart_unavailable | coupon_* | idempotency_conflict */
+            /** @description order_already_placed | pickup_point_gone | cod_not_at_this_point | cart_changed | price_changed | insufficient_stock | out_of_stock | cart_unavailable | coupon_* | idempotency_conflict */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -4046,7 +4408,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description legal_consent_required | checkout_incomplete | ship_to_not_allowed */
+            /** @description legal_consent_required | checkout_incomplete | ship_to_not_allowed | phone_required | phone_not_polish */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -4107,7 +4469,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description checkout_mode_changed | cart_changed | price_changed | insufficient_stock | out_of_stock | cart_unavailable | coupon_* */
+            /** @description checkout_mode_changed | pickup_point_gone | cod_not_at_this_point | cart_changed | price_changed | insufficient_stock | out_of_stock | cart_unavailable | coupon_* */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -4203,7 +4565,7 @@ export interface operations {
                     "application/json": components["schemas"]["CheckoutView"];
                 };
             };
-            /** @description unknown_shipping_method | pickup_point_required | invalid_pickup_point */
+            /** @description unknown_shipping_method | pickup_point_required | invalid_pickup_point | pickup_point_gone */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -6447,7 +6809,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description attempt_not_pending | payment_window_closed */
+            /** @description attempt_not_pending | payment_window_closed | payment_at_bank */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -6815,7 +7177,10 @@ export interface operations {
     resolve_redirect: {
         parameters: {
             query: {
-                /** @description Requested path (`/stary-produkt`); the query string is ignored. */
+                /**
+                 * @description Requested path (`/stary-produkt`); a query string is kept only when the redirect drops
+                 *     a language prefix.
+                 */
                 path: string;
             };
             header: {

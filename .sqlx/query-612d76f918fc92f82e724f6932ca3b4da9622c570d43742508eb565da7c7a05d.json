@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO ai_messages (id, tenant_id, conversation_id, position, role, status)\n         VALUES ($1, $2, $3, $4, 'assistant', 'pending')\n         ON CONFLICT (tenant_id, conversation_id) WHERE status = 'pending' DO NOTHING",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Uuid",
+        "Int4"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "612d76f918fc92f82e724f6932ca3b4da9622c570d43742508eb565da7c7a05d"
+}

@@ -36,6 +36,8 @@ export type Facet = S["FacetView"];
 /** A category page or search results. */
 export type ListingPage = S["ListingPage"];
 export type HomePage = S["HomePage"];
+/** One section of the home page; `type` selects its fields. */
+export type HomeSection = S["HomeSectionView"];
 export type Recommendations = S["Recommendations"];
 /** Where recommended products come from (`bought_together`, `bestsellers`, `personalized`, ...). */
 export type RecommendationStrategy = S["Strategy"];
@@ -93,10 +95,12 @@ export type ConsentPurposes = S["Purposes"];
 /** Checkout origin only (WP10): the one-page checkout, the order page, account orders. */
 export type CheckoutView = S["CheckoutView"];
 export type CheckoutAddress = S["CheckoutAddress"];
+export type Company = S["Company"];
 export type ShippingOption = S["ShippingOption"];
 export type PaymentOption = S["PaymentOption"];
 export type PaymentMethodKind = S["MethodKind"];
 export type PickupPoint = S["PickupPoint"];
+export type FoundPoints = S["FoundPoints"];
 export type PacketaWidget = S["PacketaWidget"];
 export type PlaceOrderInput = S["PlaceOrderInput"];
 export type PlacedOrder = S["PlacedOrder"];

@@ -1,0 +1,47 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT tenant_id, verification_token, verified_at IS NOT NULL AS \"verified!\"\n           FROM platform.domains WHERE hostname = $1 ORDER BY created_at, tenant_id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "tenant_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "platform.domains",
+            "name": "tenant_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "verification_token",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "platform.domains",
+            "name": "verification_token"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "verified!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      null
+    ]
+  },
+  "hash": "84fddb1cadd893406959c8fe319ca24c29f3091eb1130cf02b475d87442e0085"
+}

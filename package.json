@@ -25,6 +25,7 @@
     "openapi-typescript": "catalog:",
     "typescript": "catalog:",
     "vite": "catalog:",
-    "vitest": "catalog:"
+    "vitest": "catalog:",
+    "xslt3": "catalog:"
   }
 }

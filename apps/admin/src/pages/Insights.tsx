@@ -1,14 +1,16 @@
-import { Badge, Button, Card, EmptyState, linkClass, showToast } from "@platform/ui";
+import { Badge, Button, buttonClass, Card, EmptyState, linkClass, showToast } from "@platform/ui";
 import { A, useNavigate } from "@solidjs/router";
 import { createMutation, createQuery, useQueryClient } from "@tanstack/solid-query";
-import { For, type JSX, Show } from "solid-js";
+import { For, Show } from "solid-js";
 import { PageHeader, QueryState } from "../components/Page.tsx";
 import { errorMessage, locale, say, t } from "../i18n/index.ts";
-import { templateLabel } from "../lib/analytics.ts";
+import { shopDay, templateLabel } from "../lib/analytics.ts";
 import { api, type Schemas, tenantHeader, unwrap } from "../lib/api.ts";
-import { readoutMessage, STATUS_TONE, stopMessage } from "../lib/experiments.ts";
-import { detectionParams, measureText } from "../lib/insights.ts";
+import { prepareRequest } from "../lib/assistant.ts";
+import { STATUS_TONE, stopMessage } from "../lib/experiments.ts";
+import { detectionParams, measureText, reportLink, sentenceKey } from "../lib/insights.ts";
 import { tenantKey, useMembership } from "../lib/me.ts";
+import { verdictOf } from "../lib/verdict.ts";
 
 type Insight = Schemas["Insight"];
 
@@ -20,32 +22,37 @@ const day = (iso: string) =>
 const visits = (score: number) =>
   new Intl.NumberFormat(locale()).format(Math.max(1, Math.round(score)));
 
+function headingText(insight: Insight): string {
+  const d = insight.detection;
+  switch (d.kind) {
+    case "funnel_drop":
+      return t(`insights.transitions.${d.transition}`);
+    case "slow_page":
+      return t(`insights.slowHeadings.${d.metric}`, { template: templateLabel(d.template, t) });
+    case "low_add_to_cart":
+      return `${insight.product_name ?? t("insights.deletedProduct")}: ${t("insights.rarelyAdded")}`;
+    case "zero_result_search":
+      return t("insights.searchHeading", { query: d.query });
+  }
+}
+
+function productOf({ detection: d, product_name }: Insight): string | undefined {
+  return d.kind === "low_add_to_cart" && product_name ? d.product_id : undefined;
+}
+
 function Heading(props: { insight: Insight }) {
-  const content = (): JSX.Element => {
-    const d = props.insight.detection;
-    switch (d.kind) {
-      case "funnel_drop":
-        return t(`insights.transitions.${d.transition}`);
-      case "slow_page":
-        return t("insights.slowHeading", {
-          template: templateLabel(d.template, t),
-          metric: d.metric,
-        });
-      case "low_add_to_cart": {
-        const name = props.insight.product_name;
-        return name ? (
-          <A href={`/products/${d.product_id}`} class={linkClass}>
-            {name}
+  return (
+    <Show when={productOf(props.insight)} fallback={headingText(props.insight)}>
+      {(id) => (
+        <>
+          <A href={`/products/${id()}`} class={linkClass}>
+            {props.insight.product_name}
           </A>
-        ) : (
-          t("insights.deletedProduct")
-        );
-      }
-      case "zero_result_search":
-        return t("insights.searchHeading", { query: d.query });
-    }
-  };
-  return <>{content()}</>;
+          : {t("insights.rarelyAdded")}
+        </>
+      )}
+    </Show>
+  );
 }
 
 function InsightExperiment(props: { id: string; labelId: string }) {
@@ -77,7 +84,8 @@ function InsightExperiment(props: { id: string; labelId: string }) {
         {(d) => (
           <>
             <p aria-live="polite" class="text-sm text-foreground">
-              {say(readoutMessage(d(), locale()))}
+              <strong>{say(verdictOf(d(), locale()).title)}.</strong>{" "}
+              {say(verdictOf(d(), locale()).body)}
             </p>
             <Show when={stopMessage(d().experiment, locale())}>
               {(m) => <p class="text-xs text-muted-foreground">{say(m())}</p>}
@@ -98,15 +106,37 @@ function InsightCard(props: {
   dismissing: boolean;
   onDismiss: () => void;
   onOpenEditor?: (prompt: string, insightId: string) => void;
+  onTest?: (prompt: string, insightId: string) => void;
 }) {
   const headingId = () => `insight-${props.insight.id}`;
   const d = () => props.insight.detection;
+  const summary = () => t(sentenceKey(d()), detectionParams(d(), locale()));
   return (
     <Card
       labelledBy={headingId()}
       title={<Heading insight={props.insight} />}
-      actions={
+      footer={
         <>
+          <Show when={d().kind === "zero_result_search"}>
+            <A
+              href="/settings/search"
+              class={buttonClass({ size: "small" })}
+              aria-describedby={headingId()}
+            >
+              {t("dashboard.addSynonyms")}
+            </A>
+          </Show>
+          <Show when={props.onTest && props.insight.hypothesis}>
+            {(h) => (
+              <Button
+                size="small"
+                aria-describedby={headingId()}
+                onClick={() => props.onTest?.(h().theme_prompt, props.insight.id)}
+              >
+                {t("experiments.setup.fromInsight")}
+              </Button>
+            )}
+          </Show>
           <Show when={props.onOpenEditor && props.insight.hypothesis}>
             {(h) => (
               <Button
@@ -120,6 +150,20 @@ function InsightCard(props: {
           </Show>
           <Button
             size="small"
+            icon="flow-ai"
+            aria-describedby={headingId()}
+            onClick={() =>
+              prepareRequest(
+                t("assistant.ask.insight", {
+                  insight: `${headingText(props.insight)}. ${summary()}`,
+                }),
+              )
+            }
+          >
+            {t("assistant.askInsight")}
+          </Button>
+          <Button
+            size="small"
             category="tertiary"
             aria-describedby={headingId()}
             loading={props.dismissing}
@@ -131,15 +175,15 @@ function InsightCard(props: {
       }
     >
       <div class="flex flex-col gap-3">
-        <p class="text-sm text-foreground">
-          {t(`insights.${d().kind}`, detectionParams(d(), locale()))}
-        </p>
+        <p class="text-sm text-foreground">{summary()}</p>
         <p class="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted-foreground">
           <span class="figures">{t("insights.affected", { n: visits(props.insight.score) })}</span>
           <Show
             when={props.insight.status === "resolved"}
             fallback={
-              <span>{t("insights.since", { date: day(props.insight.first_detected_on) })}</span>
+              <Show when={!props.insight.reopened}>
+                <span>{t("insights.since", { date: day(props.insight.first_detected_on) })}</span>
+              </Show>
             }
           >
             <Badge>{t("insights.resolved")}</Badge>
@@ -156,6 +200,20 @@ function InsightCard(props: {
                   })}
                 </span>
               </>
+            )}
+          </Show>
+          <Show when={reportLink(props.insight)}>
+            {(link) => (
+              <A href={link().href} class={linkClass} aria-describedby={headingId()}>
+                {t("insights.inReports", { part: t(`dashboard.${link().part}`) })}
+              </A>
+            )}
+          </Show>
+          <Show when={productOf(props.insight)}>
+            {(id) => (
+              <A href={`/products/${id()}`} class={linkClass} aria-describedby={headingId()}>
+                {t("insights.openProduct")}
+              </A>
             )}
           </Show>
         </p>
@@ -178,9 +236,11 @@ function InsightCard(props: {
                   {h().theme_prompt}
                 </blockquote>
               </figure>
-              <p class="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
-                <span>{t("insights.written", { date: day(h().generated_at.slice(0, 10)) })}</span>
-                <span>{t("insights.model", { model: h().model })}</span>
+              <p class="text-xs text-muted-foreground">
+                {t("insights.written", {
+                  date: day(shopDay(h().generated_at)),
+                  model: h().model,
+                })}
               </p>
             </section>
           )}
@@ -200,7 +260,7 @@ function InsightCard(props: {
               <p class="text-xs text-muted-foreground">
                 {t("insights.change.published", {
                   number: c().revision_number,
-                  date: day(c().published_at.slice(0, 10)),
+                  date: day(shopDay(c().published_at)),
                 })}
               </p>
               <dl class="grid gap-3 sm:grid-cols-2">
@@ -260,6 +320,8 @@ export default function Insights() {
   }));
   const openEditor = (aiPrompt: string, insightId: string) =>
     navigate("/themes", { state: { aiPrompt, insightId } });
+  const openTest = (aiPrompt: string, insightId: string) =>
+    navigate("/experiments/new?with=ai", { state: { aiPrompt, insightId } });
 
   return (
     <>
@@ -269,16 +331,16 @@ export default function Insights() {
           <Show
             when={list.items.length > 0}
             fallback={
-              <Card aria-label={t("insights.list")} class="max-w-5xl">
+              <Card aria-label={t("insights.list")}>
                 <EmptyState
-                  icon="check-circle"
+                  icon="chart"
                   title={t("insights.empty")}
                   description={t("insights.emptyHint")}
                 />
               </Card>
             }
           >
-            <ul class="flex max-w-5xl flex-col gap-4" aria-label={t("insights.list")}>
+            <ul class="flex flex-col gap-4" aria-label={t("insights.list")}>
               <For each={list.items}>
                 {(insight) => (
                   <li>
@@ -288,6 +350,7 @@ export default function Insights() {
                       dismissing={dismiss.isPending && dismiss.variables === insight.id}
                       onDismiss={() => dismiss.mutate(insight.id)}
                       onOpenEditor={can("admin") ? openEditor : undefined}
+                      onTest={can("admin") ? openTest : undefined}
                     />
                   </li>
                 )}

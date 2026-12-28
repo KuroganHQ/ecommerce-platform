@@ -1,6 +1,7 @@
 import { Alert, Button, Checkbox, Dialog, TextField } from "@platform/ui";
 import { createMutation } from "@tanstack/solid-query";
 import {
+  batch,
   createEffect,
   createMemo,
   createSignal,
@@ -10,40 +11,72 @@ import {
   Show,
 } from "solid-js";
 import { t } from "../../i18n/index.ts";
-import { api, type Schemas, tenantHeader, unwrap } from "../../lib/api.ts";
+import { ApiError, api, type Schemas, submission, tenantHeader, unwrap } from "../../lib/api.ts";
 import { needsRefundIban, type RefundForm, refundInput } from "../../lib/fulfillment.ts";
+import { noAnswer } from "../../lib/order-items.ts";
 import { ApiProblem } from "../CheckoutSettings.tsx";
-import { useFulfillmentRefresh } from "./shared.tsx";
+import { useFulfillmentRefresh, viewMoney } from "./shared.tsx";
+
+export const unconfirmed = ({ refund }: Schemas["RefundOutcome"]) =>
+  refund.status === "pending" && !refund.provider_ref;
+
+export const refundResultText = (result: Schemas["RefundOutcome"]) =>
+  t(unconfirmed(result) ? "fulfillment.refundUnconfirmed" : "fulfillment.refundResult", {
+    amount: viewMoney(result.plan.amount),
+  });
+
+const clearNo = (error: unknown) =>
+  error instanceof ApiError && [409, 422].includes(error.status) && !noAnswer(error);
 
 export function RefundResult(props: { result: Schemas["RefundOutcome"] }) {
   return (
-    <Alert live tone="success">
-      <p>{t("fulfillment.refundResult", { amount: props.result.plan.amount.formatted })}</p>
+    <Alert live tone={unconfirmed(props.result) ? "info" : "success"}>
+      <p>{refundResultText(props.result)}</p>
       <Show when={props.result.credit_note_id}>
-        <p class="break-all">
-          {t("fulfillment.creditNote")}: {props.result.credit_note_id}
-        </p>
+        <p>{t("fulfillment.creditNoteReady")}</p>
       </Show>
     </Alert>
   );
 }
 
-export function RefundDialog(props: { order: Schemas["OrderView"]; onClose: () => void }) {
+export function RefundDialog(props: {
+  order: Schemas["OrderView"];
+  chosen?: Schemas["RefundInput"];
+  onClose: () => void;
+}) {
   const refresh = useFulfillmentRefresh();
+  const [rows, setRows] = createSignal(
+    props.order.lines.flatMap((line) => {
+      if (!props.chosen) return [line];
+      const left = props.chosen.lines?.find((l) => l.order_line_id === line.id)?.quantity;
+      return left ? [{ ...line, quantity: left }] : [];
+    }),
+  );
   const [form, setForm] = createSignal<RefundForm>({
-    quantities: props.order.lines.map(() => "0"),
-    shipping: false,
-    paymentFee: false,
+    quantities: rows().map((line) => String(props.chosen ? line.quantity : 0)),
+    shipping: props.chosen?.shipping ?? false,
+    paymentFee: props.chosen?.payment_fee ?? false,
     reason: "",
-    iban: "",
+    iban: props.chosen?.iban ?? "",
   });
   const set = (patch: Partial<RefundForm>) => setForm({ ...form(), ...patch });
+  const everything = () =>
+    batch(() => {
+      setRows(props.order.lines);
+      set({
+        quantities: props.order.lines.map((line) => String(line.quantity)),
+        shipping: props.order.shipping_total.amount_minor > 0,
+        paymentFee: props.order.payment_fee.amount_minor > 0,
+      });
+    });
   const [preview, setPreview] = createSignal<{ signature: string; plan: Schemas["RefundPlan"] }>();
   const [previewError, setPreviewError] = createSignal<unknown>();
   const [previewPending, setPreviewPending] = createSignal(false);
   const [result, setResult] = createSignal<Schemas["RefundOutcome"]>();
+  const [unanswered, setUnanswered] = createSignal<Schemas["RefundInput"]>();
+  const submitted = submission();
   const requireIban = () => needsRefundIban(props.order.payment.method);
-  const lines = () => props.order.lines.map((line) => ({ id: line.id, quantity: line.quantity }));
+  const lines = () => rows().map((line) => ({ id: line.id, quantity: line.quantity }));
   const input = createMemo(() => refundInput(lines(), form(), requireIban()));
   // IBAN is required on submit, but staff can preview quantities before typing bank details.
   const previewInput = createMemo(() => refundInput(lines(), form(), false));
@@ -53,6 +86,7 @@ export function RefundDialog(props: { order: Schemas["OrderView"]; onClose: () =
     const body = previewInput();
     const orderId = props.order.id;
     const key = JSON.stringify([orderId, body]);
+    if (unanswered()) return;
     setPreview(undefined);
     setPreviewError(undefined);
     if (!body || result()) {
@@ -86,37 +120,48 @@ export function RefundDialog(props: { order: Schemas["OrderView"]; onClose: () =
     mutationFn: (body: Schemas["RefundInput"]) =>
       unwrap(
         api.POST("/admin/v1/orders/{id}/refunds", {
-          params: { header: tenantHeader(), path: { id: props.order.id } },
+          params: { header: submitted.header(body), path: { id: props.order.id } },
           body,
         }),
       ),
     onSuccess: (outcome) => {
+      submitted.done();
       setResult(outcome);
       void refresh();
     },
+    onError: (error, body) => {
+      if (noAnswer(error) || (unanswered() && !clearNo(error))) return setUnanswered(body);
+      submitted.done();
+      setUnanswered(undefined);
+    },
   }));
+  const close = () => {
+    if (submit.isPending) return;
+    if (unanswered()) void refresh();
+    props.onClose();
+  };
   const formId = createUniqueId();
   return (
     <Dialog
       open
-      onOpenChange={(open) => !open && !submit.isPending && props.onClose()}
+      onOpenChange={(open) => !open && close()}
       title={t("fulfillment.refund")}
       footer={
         <Show
           when={result()}
           fallback={
             <>
-              <Button disabled={submit.isPending} onClick={props.onClose}>
-                {t("common.cancel")}
+              <Button disabled={submit.isPending} onClick={close}>
+                {t(unanswered() ? "common.close" : "common.cancel")}
               </Button>
               <Button
                 type="submit"
                 form={formId}
                 variant="confirm"
                 loading={submit.isPending}
-                disabled={!input() || !currentPreview() || previewPending()}
+                disabled={!unanswered() && (!input() || !currentPreview() || previewPending())}
               >
-                {t("fulfillment.refund")}
+                {t(unanswered() ? "common.retry" : "fulfillment.refund")}
               </Button>
             </>
           }
@@ -133,18 +178,28 @@ export function RefundDialog(props: { order: Schemas["OrderView"]; onClose: () =
             class="grid gap-4"
             onSubmit={(event) => {
               event.preventDefault();
-              const body = input();
-              if (body && currentPreview() && !submit.isPending) submit.mutate(body);
+              const body = unanswered() ?? (currentPreview() && input());
+              if (body && !submit.isPending) submit.mutate(body);
             }}
           >
-            <fieldset disabled={submit.isPending} class="grid min-w-0 gap-4">
+            <fieldset
+              disabled={submit.isPending || unanswered() !== undefined}
+              class="grid min-w-0 gap-4"
+            >
               <Show when={lines().some((line) => !line.id)}>
                 <Alert tone="warning">{t("fulfillment.missingLineIds")}</Alert>
               </Show>
-              <For each={props.order.lines}>
+              <Show when={!props.chosen && props.order.payment.status === "paid"}>
+                <div>
+                  <Button size="small" onClick={everything}>
+                    {t("orders.refundEverything")}
+                  </Button>
+                </div>
+              </Show>
+              <For each={rows()}>
                 {(line, index) => (
                   <TextField
-                    label={`${line.name} (${line.sku})`}
+                    label={[line.name, line.options_label, line.sku].filter(Boolean).join(" · ")}
                     type="number"
                     inputMode="numeric"
                     value={form().quantities[index()] ?? "0"}
@@ -162,18 +217,22 @@ export function RefundDialog(props: { order: Schemas["OrderView"]; onClose: () =
                   />
                 )}
               </For>
-              <Checkbox
-                label={t("orderTotals.shipping_total")}
-                checked={form().shipping}
-                onChange={(shipping) => set({ shipping })}
-                disabled={props.order.shipping_total.amount_minor === 0}
-              />
-              <Checkbox
-                label={t("orderTotals.payment_fee")}
-                checked={form().paymentFee}
-                onChange={(paymentFee) => set({ paymentFee })}
-                disabled={props.order.payment_fee.amount_minor === 0}
-              />
+              <Show when={!props.chosen || props.chosen.shipping}>
+                <Checkbox
+                  label={t("orderTotals.shipping_total")}
+                  checked={form().shipping}
+                  onChange={(shipping) => set({ shipping })}
+                  disabled={props.order.shipping_total.amount_minor === 0}
+                />
+              </Show>
+              <Show when={!props.chosen || props.chosen.payment_fee}>
+                <Checkbox
+                  label={t("orderTotals.payment_fee")}
+                  checked={form().paymentFee}
+                  onChange={(paymentFee) => set({ paymentFee })}
+                  disabled={props.order.payment_fee.amount_minor === 0}
+                />
+              </Show>
               <TextField
                 label={t("fulfillment.reason")}
                 multiline
@@ -183,6 +242,7 @@ export function RefundDialog(props: { order: Schemas["OrderView"]; onClose: () =
               />
               <TextField
                 label={t("fulfillment.iban")}
+                description={requireIban() ? t("orderItems.ibanHint") : undefined}
                 required={requireIban()}
                 value={form().iban}
                 onChange={(iban) => set({ iban })}
@@ -205,13 +265,23 @@ export function RefundDialog(props: { order: Schemas["OrderView"]; onClose: () =
                     <For each={plan().lines}>
                       {(line) => (
                         <p>
-                          {line.name} × {line.quantity}: {line.amount.formatted}
+                          {line.name} × {line.quantity}: {viewMoney(line.amount)}
                         </p>
                       )}
                     </For>
                     <p class="figures font-semibold text-heading">
-                      {t("orders.total")}: {plan().amount.formatted}
+                      {t("orders.total")}: {viewMoney(plan().amount)}
                     </p>
+                    <Show when={plan().limited_from}>
+                      {(chosen) => (
+                        <p>
+                          {t("fulfillment.limitedRefund", {
+                            chosen: viewMoney(chosen()),
+                            amount: viewMoney(plan().amount),
+                          })}
+                        </p>
+                      )}
+                    </Show>
                     <Show when={plan().full}>
                       <p>{t("fulfillment.fullRefund")}</p>
                     </Show>
@@ -220,7 +290,11 @@ export function RefundDialog(props: { order: Schemas["OrderView"]; onClose: () =
               </Show>
             </div>
             <ApiProblem error={previewError()} />
-            <ApiProblem error={submit.error} />
+            <Show when={unanswered()} fallback={<ApiProblem error={submit.error} />}>
+              <Alert tone="error" live>
+                {t("fulfillment.refundUnanswered")}
+              </Alert>
+            </Show>
           </form>
         }
       >

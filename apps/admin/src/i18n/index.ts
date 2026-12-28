@@ -1,41 +1,35 @@
 import * as i18n from "@solid-primitives/i18n";
-import { createEffect, createMemo, createRoot, createSignal } from "solid-js";
+import { batch, createEffect, createMemo, createRoot, createSignal } from "solid-js";
+import { formatNumber } from "../lib/analytics.ts";
 import { ApiError } from "../lib/authed-fetch.ts";
 import type { Message } from "../lib/experiments.ts";
 import { DraftError } from "../lib/product-form.ts";
 import { SignedOutError } from "../lib/session.ts";
-import { cs } from "./cs.ts";
-import { type Dictionary, en } from "./en.ts";
-import { sk } from "./sk.ts";
+import type { Dictionary } from "./en.ts";
+import { LOCALES, type Locale, locale, setLocale as storeLocale } from "./locale.ts";
+import { pluralForm } from "./plural.ts";
 
-export const LOCALES = ["cs", "sk", "en"] as const;
-export type Locale = (typeof LOCALES)[number];
+export { LOCALES, type Locale, locale } from "./locale.ts";
 
-const dictionaries: Record<Locale, Dictionary> = { cs, sk, en };
-const KEY = "admin.locale";
+type Paths<T> = {
+  [K in keyof T & string]: T[K] extends string ? K : `${K}.${Paths<T[K]>}`;
+}[keyof T & string];
+export type TextKey = Paths<Dictionary>;
 
-function initialLocale(): Locale {
-  const stored = globalThis.localStorage?.getItem(KEY);
-  if (stored && (LOCALES as readonly string[]).includes(stored)) return stored as Locale;
-  const nav = globalThis.navigator?.language.slice(0, 2);
-  return (LOCALES as readonly string[]).includes(nav ?? "") ? (nav as Locale) : "cs";
-}
+export type PluralKey = { [K in TextKey]: K extends `${infer P}.few` ? P : never }[TextKey];
 
-const [locale, setLocaleSignal] = createSignal<Locale>(initialLocale());
-
-export { locale };
-
-export function setLocale(l: Locale): void {
-  localStorage.setItem(KEY, l);
-  setLocaleSignal(l);
-}
-
+const download: Record<Locale, () => Promise<Dictionary>> = {
+  cs: async () => (await import("./cs.ts")).cs,
+  sk: async () => (await import("./sk.ts")).sk,
+  en: async () => (await import("./en.ts")).en,
+};
+const [dictionary, setDictionary] = createSignal(await download[locale()]());
 const { flat, dateFmt } = createRoot(() => {
   createEffect(() => {
     document.documentElement.lang = locale();
   });
   return {
-    flat: createMemo(() => i18n.flatten(dictionaries[locale()])),
+    flat: createMemo(() => i18n.flatten(dictionary())),
     dateFmt: createMemo(
       () => new Intl.DateTimeFormat(locale(), { dateStyle: "medium", timeStyle: "short" }),
     ),
@@ -45,9 +39,48 @@ const { flat, dateFmt } = createRoot(() => {
 /** `t("products.title")`, `t("staff.invited", { email })`. Keys are type-checked. */
 export const t = i18n.translator(flat, i18n.resolveTemplate);
 
+let wanted = locale();
+let reportFailure = () => {};
+
+export function onLocaleFailure(listener: () => void): void {
+  reportFailure = listener;
+}
+
+export async function setLocale(next: Locale): Promise<void> {
+  wanted = next;
+  const texts = await download[next]().catch(() => null);
+  if (wanted !== next) return;
+  if (!texts) return reportFailure();
+  batch(() => {
+    setDictionary(texts);
+    storeLocale(next);
+  });
+}
+
+export function plural(key: PluralKey, count: number): string {
+  return t(`${key}.${pluralForm(count, locale())}`, {
+    count: formatNumber(count, locale()),
+  });
+}
+
 /** Content locales in the order to prefer for display names. */
 export function contentLocales(): string[] {
   return [locale(), ...LOCALES.filter((l) => l !== locale())];
+}
+
+export function languageName(code: string): string {
+  const known = LOCALES.find((l) => l === code.slice(0, 2));
+  return known ? t(`common.locale_${known}`) : code;
+}
+
+/** The language as a word inside a sentence: "Czech", "čeština". */
+export function languageInText(code: string): string {
+  return new Intl.DisplayNames([locale()], { type: "language" }).of(code) ?? code;
+}
+
+export function productName(name: Record<string, string>): string {
+  for (const l of contentLocales()) if (name[l]) return name[l];
+  return Object.values(name)[0] ?? t("products.untitled");
 }
 
 export const say = (m: Message) => t(m.key, m.params);
@@ -57,6 +90,8 @@ export function errorMessage(err: unknown): string {
   if (err instanceof ApiError || err instanceof DraftError) {
     const key = `errors.${err.code}`;
     const known = flat()[key as keyof ReturnType<typeof flat>];
+    if (err.code === "payu_open_payments" && "field" in err && err.field)
+      return t("errors.payu_open_payments", { until: formatDate(err.field) });
     if (typeof known === "string") return known;
     return t("errors.generic", { code: err.code });
   }
@@ -67,4 +102,14 @@ export function errorMessage(err: unknown): string {
 
 export function formatDateTime(iso: string): string {
   return dateFmt().format(new Date(iso));
+}
+
+export function formatDate(iso: string): string {
+  return new Intl.DateTimeFormat(locale(), { dateStyle: "medium" }).format(new Date(iso));
+}
+
+export function formatDay(iso: string): string {
+  return new Intl.DateTimeFormat(locale(), { day: "numeric", month: "short" }).format(
+    new Date(iso),
+  );
 }

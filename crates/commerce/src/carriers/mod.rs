@@ -1,65 +1,221 @@
-//! Carrier integrations (spec §10.5): Packeta (REST/XML API) and PPL (CPL API, OAuth client
-//! credentials): shipment creation with the label PDF, tracking, and Packeta pickup-point
-//! validation. Credentials are per tenant, sealed with `SecretBox` (AAD
+//! Carrier integrations (spec §10.5): Packeta (REST/XML API), PPL (CPL API, OAuth client
+//! credentials), GLS (MyGLS) and InPost (ShipX): shipment creation with the label PDF, tracking,
+//! and Packeta pickup-point validation. Credentials are per tenant, sealed with `SecretBox` (AAD
 //! `carrier:<tenant>:<carrier>`) and never returned by the API.
 //!
-//! The endpoints are platform configuration (`PACKETA_API_URL`, `PPL_API_URL`), never tenant
-//! input, so the plain HTTP client is used (not the SSRF-safe fetcher); locally they point to
-//! `apps/mocks`, which serves the same request/response shapes.
+//! The endpoints are platform configuration (`PACKETA_API_URL`, `PPL_API_URL`, `GLS_API_URL`,
+//! `INPOST_API_URL`), never tenant input, so the plain HTTP client is used (not the SSRF-safe
+//! fetcher); locally they point to `apps/mocks`, which serves the same request/response shapes.
 
+pub mod dpd_cz;
+pub mod gls;
+pub mod inpost;
+pub mod inpost_points;
 pub mod packeta;
 pub mod ppl;
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use chrono::{DateTime, Utc};
 use platform::Error;
 use platform::crypto::SecretBox;
-use platform::db::TenantTx;
+use platform::db::{TenantTx, tenant_tx};
 use serde::{Deserialize, Serialize};
-use serde_json::json;
+use sqlx::PgPool;
 use utoipa::ToSchema;
 use uuid::Uuid;
 
-use crate::audit;
-use crate::markets::invalid;
+use crate::content::legal::LegalEntity;
+use crate::modules::accounts::{self, refused};
+use crate::money::Currency;
+use crate::orders::PickupPoint;
+use crate::pickup_points::{Found, Lookup, PickupPoints, Timing};
+use crate::shipping::{self, PointList};
 
 /// Per carrier API call.
 pub(crate) const TIMEOUT: Duration = Duration::from_secs(20);
 /// Label PDFs larger than this are refused (a label is a few kB).
 pub(crate) const MAX_LABEL_BYTES: usize = 5 * 1024 * 1024;
 
+/// One account field of a module. Its name and help are translations by `key`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
+pub struct Field {
+    pub key: &'static str,
+    /// Fields of one currency stand together: filled in as a whole, or left empty.
+    pub group: Option<Currency>,
+    pub kind: FieldKind,
+    /// Stored encrypted and never returned; sent empty, the stored value stays.
+    pub secret: bool,
+    pub required: bool,
+    pub min_length: usize,
+    pub max_length: usize,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum FieldKind {
+    Text,
+    Password,
+    Country,
+    ParcelSize,
+    PaymentMethods,
+}
+
+pub(crate) enum TakenBack {
+    Yes,
+    AlreadySold,
+}
+
+pub(crate) const PAID_LABEL_LEFT: &str = "paid_label_left_at_carrier";
+
+pub(crate) const SENDER_LABEL: Field = Field {
+    key: "sender_label",
+    group: None,
+    kind: FieldKind::Text,
+    secret: false,
+    required: true,
+    min_length: 1,
+    max_length: 100,
+};
+
+pub struct Module {
+    pub key: &'static str,
+    pub services: &'static [shipping::Carrier],
+    pub countries: &'static [&'static str],
+    pub currencies: &'static [Currency],
+    pub fields: &'static [Field],
+    pub test_mode: bool,
+    pub(crate) normalize: fn(&mut Settings) -> Result<(), Error>,
+    pub(crate) public_key: fn(&Settings) -> Option<String>,
+}
+
+#[derive(Clone, Default)]
+pub struct Settings(pub(crate) BTreeMap<String, String>);
+
+impl Settings {
+    pub(crate) fn get(&self, key: &str) -> &str {
+        self.0.get(key).map_or("", String::as_str)
+    }
+
+    pub(crate) fn set(&mut self, key: &str, value: String) {
+        self.0.insert(key.to_owned(), value);
+    }
+}
+
+impl std::fmt::Debug for Settings {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("Settings(..)")
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum CarrierKind {
     Packeta,
     Ppl,
+    Gls,
+    Inpost,
+    DpdCz,
 }
 
 impl CarrierKind {
-    pub const ALL: [Self; 2] = [Self::Packeta, Self::Ppl];
+    pub const ALL: [Self; 5] = [
+        Self::Packeta,
+        Self::Ppl,
+        Self::Gls,
+        Self::Inpost,
+        Self::DpdCz,
+    ];
+
+    pub fn module(self) -> &'static Module {
+        match self {
+            Self::Packeta => &packeta::MODULE,
+            Self::Ppl => &ppl::MODULE,
+            Self::Gls => &gls::MODULE,
+            Self::Inpost => &inpost::MODULE,
+            Self::DpdCz => &dpd_cz::MODULE,
+        }
+    }
+
+    pub(crate) fn labels_once(self) -> bool {
+        match self {
+            Self::Packeta | Self::Ppl => false,
+            Self::Gls | Self::Inpost | Self::DpdCz => true,
+        }
+    }
+
+    pub(crate) fn delivers_to(self, country: &str) -> bool {
+        match self {
+            Self::Packeta | Self::Ppl => true,
+            Self::Gls | Self::Inpost | Self::DpdCz => self.module().countries.contains(&country),
+        }
+    }
+
+    pub(crate) fn takes_phone(self, phone: &str) -> bool {
+        match self {
+            Self::Packeta | Self::Ppl | Self::Gls | Self::DpdCz => true,
+            Self::Inpost => inpost::polish_phone(phone).is_some(),
+        }
+    }
+
+    pub(crate) fn collects(self, country: &str, currency: &str) -> bool {
+        match self {
+            Self::Packeta | Self::Ppl => true,
+            Self::Gls => gls::cash_currency(country) == currency,
+            Self::Inpost => country == "PL" && currency == Currency::Pln.code(),
+            Self::DpdCz => dpd_cz::cash_currency(country) == currency,
+        }
+    }
+
+    pub(crate) fn sells_in(self, currency: Currency) -> bool {
+        match self {
+            Self::Packeta | Self::Ppl | Self::Gls | Self::DpdCz => true,
+            Self::Inpost => self.module().currencies.contains(&currency),
+        }
+    }
+
+    pub(crate) fn cancelled_parcel_blocks_a_new_label(self) -> bool {
+        match self {
+            Self::Packeta | Self::Ppl | Self::Gls => false,
+            Self::Inpost | Self::DpdCz => true,
+        }
+    }
+
+    /// Its parcel counts from the print on. The others take an unprinted one back.
+    pub(crate) fn forgets_an_unprinted_parcel(self) -> bool {
+        match self {
+            Self::Packeta | Self::Ppl | Self::Gls | Self::Inpost => false,
+            Self::DpdCz => true,
+        }
+    }
+
+    pub(crate) fn after_a_cancellation_not_taken_back(self) -> (&'static str, &'static str) {
+        match self {
+            Self::Packeta | Self::Ppl | Self::Gls => (
+                "parcel_left_at_carrier",
+                "the carrier still has the parcel, delete it in its portal",
+            ),
+            Self::Inpost => (
+                "cancelled_label_maybe_paid",
+                "it may be paid, look at InPost before you create a new one",
+            ),
+            Self::DpdCz => (
+                "cancelled_label_still_valid",
+                "DPD cannot cancel a label, destroy it before you create a new one",
+            ),
+        }
+    }
 
     pub fn as_str(self) -> &'static str {
-        match self {
-            Self::Packeta => "packeta",
-            Self::Ppl => "ppl",
-        }
+        self.module().key
     }
 
-    fn parse(s: &str) -> Option<Self> {
-        Self::ALL.into_iter().find(|c| c.as_str() == s)
-    }
-
-    /// The account a shipping method's carrier uses (`None`: no carrier, personal pickup).
-    pub fn of(method: crate::shipping::Carrier) -> Option<Self> {
-        use crate::shipping::Carrier as C;
-        match method {
-            C::PacketaPickup | C::PacketaHome => Some(Self::Packeta),
-            C::Ppl => Some(Self::Ppl),
-            C::PersonalPickup => None,
-        }
+    pub fn of(method: shipping::Carrier) -> Option<Self> {
+        Self::ALL
+            .into_iter()
+            .find(|c| c.module().services.contains(&method))
     }
 }
 
@@ -75,6 +231,12 @@ pub struct Carriers {
     pub packeta_url: String,
     pub packeta_validate_url: String,
     pub ppl_url: String,
+    pub gls_url: String,
+    pub inpost_url: String,
+    pub dpd_cz_url: String,
+    pub gls_points: Option<PickupPoints>,
+    pub dpd_cz_points: Option<PickupPoints>,
+    pub inpost_points: Option<inpost_points::InpostPoints>,
     /// `SECRETS_KEY`; without it no credentials can be stored or used.
     pub secrets: Option<Arc<SecretBox>>,
     ppl_tokens: Arc<Mutex<TokenCache>>,
@@ -85,6 +247,9 @@ impl std::fmt::Debug for Carriers {
         f.debug_struct("Carriers")
             .field("packeta_url", &self.packeta_url)
             .field("ppl_url", &self.ppl_url)
+            .field("gls_url", &self.gls_url)
+            .field("inpost_url", &self.inpost_url)
+            .field("dpd_cz_url", &self.dpd_cz_url)
             .field("secrets", &self.secrets.is_some())
             .finish_non_exhaustive()
     }
@@ -97,6 +262,9 @@ impl Carriers {
         packeta_url: String,
         packeta_validate_url: String,
         ppl_url: String,
+        gls_url: String,
+        inpost_url: String,
+        dpd_cz_url: String,
         secrets: Option<Arc<SecretBox>>,
     ) -> Result<Self, Error> {
         let http = reqwest::Client::builder()
@@ -109,12 +277,105 @@ impl Carriers {
             packeta_url,
             packeta_validate_url,
             ppl_url: ppl_url.trim_end_matches('/').to_owned(),
+            gls_url,
+            inpost_url: inpost_url.trim_end_matches('/').to_owned(),
+            dpd_cz_url: dpd_cz_url.trim_end_matches('/').to_owned(),
+            gls_points: None,
+            dpd_cz_points: None,
+            inpost_points: None,
             secrets,
             ppl_tokens: Arc::default(),
         })
     }
 
-    fn secrets(&self) -> Result<&SecretBox, Error> {
+    fn held_points(&self, list: PointList) -> Option<&PickupPoints> {
+        match list {
+            PointList::Gls => self.gls_points.as_ref(),
+            PointList::DpdCz => self.dpd_cz_points.as_ref(),
+            PointList::Inpost => None,
+        }
+    }
+
+    async fn inpost_shop(&self, db: &PgPool, tenant: Uuid) -> Result<Account, Error> {
+        let mut tx = tenant_tx(db, tenant).await?;
+        let account = account(&mut tx, self, CarrierKind::Inpost).await?;
+        tx.commit().await?;
+        Ok(account)
+    }
+
+    pub async fn search_points(
+        &self,
+        db: &PgPool,
+        tenant: Uuid,
+        list: PointList,
+        country: &str,
+        query: &str,
+    ) -> Result<Found, Error> {
+        if let (PointList::Inpost, Some(points)) = (list, &self.inpost_points) {
+            let account = self.inpost_shop(db, tenant).await?;
+            return points.search(tenant, &account.settings, query).await;
+        }
+        let points = self.held_points(list);
+        points
+            .ok_or_else(|| Error::Unavailable("no list of pickup points is configured".into()))?
+            .search(country, query)
+            .await
+    }
+
+    pub async fn find_point(
+        &self,
+        db: &PgPool,
+        tenant: Uuid,
+        list: PointList,
+        point: &PickupPoint,
+    ) -> Lookup {
+        let id = point.id.trim();
+        if let (PointList::Inpost, Some(points)) = (list, &self.inpost_points) {
+            return match self.inpost_shop(db, tenant).await {
+                Ok(account) => points.find(tenant, &account.settings, id).await,
+                Err(_) => Lookup::Unchecked,
+            };
+        }
+        match self.held_points(list) {
+            Some(points) => {
+                let country = point.country.trim().to_ascii_uppercase();
+                points.find(&country, id).await
+            }
+            None => Lookup::Unchecked,
+        }
+    }
+
+    pub(crate) async fn refuse_closed(
+        &self,
+        name: &str,
+        list: PointList,
+        point: &PickupPoint,
+    ) -> Result<(), Error> {
+        let Some(points) = self.held_points(list) else {
+            return Ok(());
+        };
+        match points.find(&point.country, &point.id).await {
+            Lookup::Gone => Err(point_closed(name, point)),
+            Lookup::Known(_) | Lookup::Unchecked => Ok(()),
+        }
+    }
+
+    pub fn with_inpost_points(mut self, url: &str) -> Self {
+        self.inpost_points = Some(inpost_points::InpostPoints::new(&self.http, url));
+        self
+    }
+
+    pub fn with_dpd_cz_points(mut self, url: &str, timing: Timing) -> Self {
+        self.dpd_cz_points = Some(PickupPoints::dpd_cz(&self.http, url, timing));
+        self
+    }
+
+    pub fn with_gls_points(mut self, url: &str, timing: Timing) -> Self {
+        self.gls_points = Some(PickupPoints::new(&self.http, url, timing));
+        self
+    }
+
+    pub(crate) fn secrets(&self) -> Result<&SecretBox, Error> {
         self.secrets.as_deref().ok_or_else(|| {
             Error::Unavailable(
                 "SECRETS_KEY is not configured: carrier credentials are unusable".into(),
@@ -150,191 +411,10 @@ impl Carriers {
     }
 }
 
-// ---------------------------------------------------------------------------------------
-// Accounts
-
-/// Decrypted credentials (never serialized to clients).
-#[derive(Clone, Serialize, Deserialize)]
-pub enum Credentials {
-    Packeta {
-        api_password: String,
-    },
-    Ppl {
-        client_id: String,
-        client_secret: String,
-    },
-}
-
-impl std::fmt::Debug for Credentials {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str("Credentials(..)")
-    }
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
-pub struct CarrierAccount {
-    pub carrier: CarrierKind,
-    pub configured: bool,
-    /// Packeta: the public widget/API key (first 16 characters of the API password).
-    pub public_key: Option<String>,
-    /// The sender name on labels (Packeta `eshop`).
-    pub sender_label: Option<String>,
-    pub updated_at: Option<DateTime<Utc>>,
-}
-
-/// Credentials to store. Packeta: `api_password`; PPL: `client_id` + `client_secret`.
-#[derive(Debug, Clone, Deserialize, ToSchema)]
-#[serde(deny_unknown_fields)]
-pub struct CarrierAccountInput {
-    #[serde(default)]
-    pub api_password: Option<String>,
-    #[serde(default)]
-    pub client_id: Option<String>,
-    #[serde(default)]
-    pub client_secret: Option<String>,
-    pub sender_label: String,
-}
-
-fn aad(tenant: Uuid, carrier: CarrierKind) -> Vec<u8> {
-    format!("carrier:{tenant}:{}", carrier.as_str()).into_bytes()
-}
-
-pub async fn accounts(tx: &mut TenantTx) -> Result<Vec<CarrierAccount>, Error> {
-    let rows =
-        sqlx::query!("SELECT carrier, public_key, sender_label, updated_at FROM carrier_accounts")
-            .fetch_all(&mut **tx)
-            .await?;
-    Ok(CarrierKind::ALL
-        .into_iter()
-        .map(|c| {
-            let row = rows.iter().find(|r| r.carrier == c.as_str());
-            CarrierAccount {
-                carrier: c,
-                configured: row.is_some(),
-                public_key: row.and_then(|r| r.public_key.clone()),
-                sender_label: row.map(|r| r.sender_label.clone()),
-                updated_at: row.map(|r| r.updated_at),
-            }
-        })
-        .collect())
-}
-
-/// Stores (replaces) a carrier's credentials (audited; the secret itself never is).
-pub async fn configure(
-    tx: &mut TenantTx,
-    carriers: &Carriers,
-    actor: &str,
-    carrier: CarrierKind,
-    input: &CarrierAccountInput,
-) -> Result<CarrierAccount, Error> {
-    let label = input.sender_label.trim();
-    if label.is_empty() || label.chars().count() > 100 {
-        return Err(invalid(
-            "invalid_carrier_account",
-            "sender_label: 1-100 characters",
-        ));
-    }
-    let (creds, public_key) = match carrier {
-        CarrierKind::Packeta => {
-            let pw = input.api_password.as_deref().unwrap_or_default().trim();
-            if pw.len() != 32 || !pw.bytes().all(|b| b.is_ascii_hexdigit()) {
-                return Err(invalid(
-                    "invalid_carrier_account",
-                    "api_password: the 32-character Packeta API password",
-                ));
-            }
-            let pw = pw.to_ascii_lowercase();
-            (
-                Credentials::Packeta {
-                    api_password: pw.clone(),
-                },
-                Some(pw[..16].to_owned()),
-            )
-        }
-        CarrierKind::Ppl => {
-            let id = input.client_id.as_deref().unwrap_or_default().trim();
-            let secret = input.client_secret.as_deref().unwrap_or_default().trim();
-            let id_ok = (3..=100).contains(&id.len())
-                && id
-                    .bytes()
-                    .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-');
-            if !id_ok || !(8..=500).contains(&secret.len()) {
-                return Err(invalid(
-                    "invalid_carrier_account",
-                    "client_id and client_secret of the PPL CPL API are required",
-                ));
-            }
-            (
-                Credentials::Ppl {
-                    client_id: id.to_owned(),
-                    client_secret: secret.to_owned(),
-                },
-                None,
-            )
-        }
-    };
-    let plain = serde_json::to_vec(&creds).map_err(|e| Error::Internal(e.to_string()))?;
-    let sealed = carriers
-        .secrets()?
-        .seal(&plain, &aad(tx.tenant_id(), carrier));
-    sqlx::query!(
-        "INSERT INTO carrier_accounts (tenant_id, carrier, credentials, public_key, sender_label,
-             updated_by)
-         VALUES ($1, $2, $3, $4, $5, $6)
-         ON CONFLICT (tenant_id, carrier) DO UPDATE SET credentials = EXCLUDED.credentials,
-             public_key = EXCLUDED.public_key, sender_label = EXCLUDED.sender_label,
-             updated_by = EXCLUDED.updated_by, updated_at = now()",
-        tx.tenant_id(),
-        carrier.as_str(),
-        sealed,
-        public_key,
-        label,
-        actor
-    )
-    .execute(&mut **tx)
-    .await?;
-    audit::record(
-        tx,
-        actor,
-        "carrier_account.updated",
-        "carrier_account",
-        Some(carrier.as_str()),
-        &json!({ "carrier": carrier, "sender_label": label }),
-    )
-    .await?;
-    accounts(tx)
-        .await?
-        .into_iter()
-        .find(|a| a.carrier == carrier)
-        .ok_or(Error::NotFound)
-}
-
-/// Removes a carrier's credentials (audited).
-pub async fn remove(tx: &mut TenantTx, actor: &str, carrier: CarrierKind) -> Result<(), Error> {
-    sqlx::query!(
-        "DELETE FROM carrier_accounts WHERE carrier = $1",
-        carrier.as_str()
-    )
-    .execute(&mut **tx)
-    .await?;
-    audit::record(
-        tx,
-        actor,
-        "carrier_account.removed",
-        "carrier_account",
-        Some(carrier.as_str()),
-        &json!({ "carrier": carrier }),
-    )
-    .await?;
-    Ok(())
-}
-
-/// A carrier account ready to call: credentials + sender label.
 #[derive(Debug, Clone)]
 pub struct Account {
     pub carrier: CarrierKind,
-    pub credentials: Credentials,
-    pub sender_label: String,
+    settings: Settings,
 }
 
 /// The tenant's account for `carrier`. `409 carrier_not_configured` without one.
@@ -343,26 +423,12 @@ pub async fn account(
     carriers: &Carriers,
     carrier: CarrierKind,
 ) -> Result<Account, Error> {
-    let row = sqlx::query!(
-        "SELECT credentials, sender_label FROM carrier_accounts WHERE carrier = $1",
-        carrier.as_str()
-    )
-    .fetch_optional(&mut **tx)
-    .await?
-    .ok_or_else(|| Error::Conflict {
-        code: "carrier_not_configured",
-        detail: format!("set up the {} account first", carrier.as_str()),
-    })?;
-    let plain = carriers
-        .secrets()?
-        .open(&row.credentials, &aad(tx.tenant_id(), carrier))
-        .map_err(|e| Error::Internal(e.to_string()))?;
-    let credentials: Credentials =
-        serde_json::from_slice(&plain).map_err(|e| Error::Internal(e.to_string()))?;
+    let stored = accounts::stored(tx, carrier.into())
+        .await?
+        .ok_or_else(|| accounts::not_configured(carrier.into()))?;
     Ok(Account {
         carrier,
-        credentials,
-        sender_label: row.sender_label,
+        settings: stored.open(tx.tenant_id(), carriers.secrets()?, carrier.into())?,
     })
 }
 
@@ -379,9 +445,29 @@ pub async fn packeta_public_key(tx: &mut TenantTx) -> Result<Option<String>, Err
 // ---------------------------------------------------------------------------------------
 // Shipments and tracking
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+pub enum ParcelSize {
+    A,
+    B,
+    C,
+}
+
+impl ParcelSize {
+    fn parse(s: &str) -> Option<Self> {
+        match s {
+            "A" => Some(Self::A),
+            "B" => Some(Self::B),
+            "C" => Some(Self::C),
+            _ => None,
+        }
+    }
+}
+
 /// What a carrier needs to create a shipment.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ShipmentRequest {
+    pub shipment_id: Uuid,
+    pub sender: LegalEntity,
     /// The order number (the carrier's reference, the COD variable symbol).
     pub reference: String,
     pub recipient_name: String,
@@ -393,13 +479,13 @@ pub struct ShipmentRequest {
     pub postal_code: String,
     /// ISO alpha-2.
     pub country: String,
-    /// Packeta pickup point id (pickup delivery).
-    pub pickup_point: Option<String>,
+    pub pickup_point: Option<PickupPoint>,
     /// Cash on delivery amount (minor units, order currency).
     pub cod_minor: Option<i64>,
     pub value_minor: i64,
     pub currency: String,
     pub weight_g: i64,
+    pub parcel_size: Option<ParcelSize>,
 }
 
 /// A shipment the carrier accepted (phase 1). Persisted before the label is fetched, so a
@@ -437,35 +523,77 @@ pub enum Tracked {
 }
 
 impl Carriers {
+    pub(crate) async fn check(
+        &self,
+        carrier: CarrierKind,
+        settings: &Settings,
+    ) -> Result<(), Error> {
+        match carrier {
+            CarrierKind::Packeta => packeta::check(self, settings).await,
+            CarrierKind::Ppl => ppl::check(self, settings).await,
+            CarrierKind::Gls => gls::check(self, settings).await,
+            CarrierKind::Inpost => inpost::check(self, settings).await,
+            CarrierKind::DpdCz => dpd_cz::check(self, settings).await,
+        }
+    }
+
     /// Phase 1: announces the shipment. `Err(Validation)`: the carrier refused it (nothing
     /// exists there); any other error leaves the outcome unknown.
     pub async fn announce(
         &self,
         account: &Account,
-        method: crate::shipping::Carrier,
+        method: shipping::Carrier,
         req: &ShipmentRequest,
     ) -> Result<Announced, Error> {
-        match &account.credentials {
-            Credentials::Packeta { api_password } => {
-                packeta::announce(self, api_password, &account.sender_label, method, req).await
-            }
-            Credentials::Ppl {
-                client_id,
-                client_secret,
-            } => ppl::announce(self, client_id, client_secret, req).await,
+        match account.carrier {
+            CarrierKind::Packeta => packeta::announce(self, &account.settings, method, req).await,
+            CarrierKind::Ppl => ppl::announce(self, &account.settings, req).await,
+            CarrierKind::Gls => gls::announce(self, &account.settings, req).await,
+            CarrierKind::Inpost => inpost::announce(self, &account.settings, req).await,
+            CarrierKind::DpdCz => dpd_cz::announce(self, &account.settings, req).await,
         }
     }
 
     /// Phase 2: the label (and final references) of an announced shipment; repeatable.
-    pub async fn label(&self, account: &Account, announced: &Announced) -> Result<Label, Error> {
-        match &account.credentials {
-            Credentials::Packeta { api_password } => {
-                packeta::label(self, api_password, announced).await
+    pub async fn label(
+        &self,
+        account: &Account,
+        announced: &Announced,
+        maybe_bought: &mut bool,
+    ) -> Result<Label, Error> {
+        match account.carrier {
+            CarrierKind::Packeta => packeta::label(self, &account.settings, announced).await,
+            CarrierKind::Ppl => ppl::label(self, &account.settings, announced).await,
+            CarrierKind::Gls => gls::label(self, &account.settings, announced).await,
+            CarrierKind::Inpost => {
+                inpost::label(self, &account.settings, announced, maybe_bought).await
             }
-            Credentials::Ppl {
-                client_id,
-                client_secret,
-            } => ppl::label(self, client_id, client_secret, announced).await,
+            CarrierKind::DpdCz => dpd_cz::label(self, &account.settings, announced).await,
+        }
+    }
+
+    pub(crate) async fn take_back_unsold(
+        &self,
+        account: &Account,
+        carrier_ref: &str,
+    ) -> Result<TakenBack, Error> {
+        match account.carrier {
+            CarrierKind::Inpost => {
+                inpost::give_up_unsold(self, &account.settings, carrier_ref).await
+            }
+            _ => {
+                let deleted = self.delete(account, carrier_ref).await;
+                deleted.map(|()| TakenBack::Yes)
+            }
+        }
+    }
+
+    pub async fn delete(&self, account: &Account, carrier_ref: &str) -> Result<(), Error> {
+        match account.carrier {
+            CarrierKind::Packeta | CarrierKind::Ppl => Ok(()),
+            CarrierKind::Gls => gls::delete(self, &account.settings, carrier_ref).await,
+            CarrierKind::Inpost => inpost::delete(self, &account.settings, carrier_ref).await,
+            CarrierKind::DpdCz => Err(dpd_cz::delete()),
         }
     }
 
@@ -474,22 +602,16 @@ impl Carriers {
         &self,
         account: &Account,
         carrier_ref: &str,
+        number: Option<&str>,
     ) -> Result<(Tracked, String), Error> {
-        match &account.credentials {
-            Credentials::Packeta { api_password } => {
-                packeta::track(self, api_password, carrier_ref).await
-            }
-            Credentials::Ppl {
-                client_id,
-                client_secret,
-            } => ppl::track(self, client_id, client_secret, carrier_ref).await,
+        match account.carrier {
+            CarrierKind::Packeta => packeta::track(self, &account.settings, carrier_ref).await,
+            CarrierKind::Ppl => ppl::track(self, &account.settings, carrier_ref).await,
+            CarrierKind::Gls => gls::track(self, &account.settings, number).await,
+            CarrierKind::Inpost => inpost::track(self, &account.settings, carrier_ref).await,
+            CarrierKind::DpdCz => dpd_cz::track(self, &account.settings, carrier_ref).await,
         }
     }
-}
-
-/// Carrier kind from a stored name.
-pub fn parse_kind(s: &str) -> Result<CarrierKind, Error> {
-    CarrierKind::parse(s).ok_or_else(|| Error::Internal(format!("unknown carrier {s}")))
 }
 
 /// Reads a response body up to `max` bytes (larger answers are refused while streaming, never
@@ -532,6 +654,19 @@ pub(crate) fn rejected(carrier: &str, detail: impl Into<String>) -> Error {
     }
 }
 
+fn point_named(point: &PickupPoint) -> String {
+    let which = format!("{}, {}, {}", point.name, point.street, point.city);
+    which.chars().take(150).collect()
+}
+
+fn point_closed(name: &str, point: &PickupPoint) -> Error {
+    Error::Field {
+        code: "pickup_point_closed",
+        detail: format!("{name}: this pickup point no longer takes parcels"),
+        field: point_named(point),
+    }
+}
+
 pub(crate) fn unavailable(carrier: &str, e: impl std::fmt::Display) -> Error {
     Error::Unavailable(format!("{carrier} is unavailable: {e}"))
 }
@@ -547,12 +682,60 @@ mod tests {
         assert_eq!(decimal(-150), "-1.50");
     }
 
+    fn codes<T: utoipa::PartialSchema>() -> Vec<String> {
+        let schema = serde_json::to_value(T::schema()).unwrap();
+        serde_json::from_value(schema["enum"].clone()).unwrap()
+    }
+
+    #[test]
+    fn every_service_code_but_personal_pickup_belongs_to_one_carrier() {
+        for code in codes::<shipping::Carrier>() {
+            let service = shipping::Carrier::parse(&code).unwrap();
+            assert_eq!(service.as_str(), code);
+            let owners: Vec<_> = CarrierKind::ALL
+                .into_iter()
+                .filter(|c| c.module().services.contains(&service))
+                .collect();
+            if service == shipping::Carrier::PersonalPickup {
+                assert!(owners.is_empty());
+            } else {
+                assert_eq!(owners.len(), 1, "{code}: {owners:?}");
+                assert!(code.starts_with(owners[0].as_str()), "{code}");
+            }
+        }
+    }
+
+    #[test]
+    fn every_carrier_is_listed_and_names_its_sender() {
+        for key in codes::<CarrierKind>() {
+            let carrier = CarrierKind::ALL
+                .into_iter()
+                .find(|c| c.as_str() == key)
+                .unwrap_or_else(|| panic!("{key}: not in ALL"));
+            let module = carrier.module();
+            assert!(
+                module.fields.contains(&SENDER_LABEL)
+                    || matches!(carrier, CarrierKind::Inpost | CarrierKind::DpdCz),
+                "{key}: its account needs a sender"
+            );
+            for other in CarrierKind::ALL {
+                assert!(
+                    other == carrier || !other.as_str().starts_with(&key),
+                    "{key} starts {other:?}"
+                );
+            }
+        }
+    }
+
     #[test]
     fn ppl_tokens_are_cached_per_whole_credential() {
         let c = Carriers::new(
             "http://p".into(),
             "http://v".into(),
             "http://ppl".into(),
+            "http://gls".into(),
+            "http://inpost".into(),
+            "http://dpd".into(),
             None,
         )
         .unwrap_or_else(|e| panic!("{e}"));

@@ -40,3 +40,19 @@ export function flowConfig(
   }
   return { delays_hours: hours, coupon_percent: coupon };
 }
+
+export interface Delay {
+  count: string;
+  unit: "hours" | "days";
+}
+
+export function fromHours(hours: number): Delay {
+  return hours > 0 && hours % 24 === 0
+    ? { count: String(hours / 24), unit: "days" }
+    : { count: String(hours), unit: "hours" };
+}
+
+export function toHours({ count, unit }: Delay): string {
+  const n = count.trim();
+  return unit === "days" && HOURS.test(n) ? String(Number(n) * 24) : n;
+}

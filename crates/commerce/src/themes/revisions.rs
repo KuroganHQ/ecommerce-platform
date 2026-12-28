@@ -27,12 +27,17 @@ use sqlx::PgPool;
 use utoipa::ToSchema;
 use uuid::Uuid;
 
+use super::ai_edit::pictures;
 use super::archive::{self, Source, TOKENS_FILE};
 use super::keys::{PREVIEW_TTL_SECS, ThemeKeys};
+use super::look;
+use super::presets::{self, LeftOut};
 use super::{ArtifactKind, DEFAULT_THEME, check_artifact, object_key, register_artifact};
 use crate::audit;
+use crate::home::{self, HomeSection, Shown};
 use crate::markets::invalid;
-use crate::storefront::PublicUrls;
+use crate::storefront::home_limits::{self, SectionText};
+use crate::storefront::{PublicUrls, locale_path};
 use crate::tenancy::{self, Resolved};
 
 /// Worker job: hand a revision to the theme builder (`{revision_id}`, tenant job).
@@ -51,8 +56,9 @@ pub const AI_RUN_STUCK_AFTER_MINUTES: i32 = 60;
 /// artifact after it, and so do ready revisions beyond the newest [`KEEP_READY`].
 pub const GC_AFTER_DAYS: i32 = 7;
 pub const KEEP_READY: i64 = 5;
+pub const CHAIN_MAX_AGE_DAYS: i32 = 30;
 /// A21: private objects are handed out as 5-minute presigned URLs.
-const PRESIGN_TTL: Duration = Duration::from_secs(300);
+pub(super) const PRESIGN_TTL: Duration = Duration::from_secs(300);
 /// Gate report size limit (it is shown in the admin, not a log store).
 const MAX_CHECKS_BYTES: usize = 256 * 1024;
 const MAX_SCREENSHOT_BYTES: usize = 5 * 1024 * 1024;
@@ -71,10 +77,10 @@ pub const SCREENSHOTS: [&str; 6] = [
 pub enum Change {
     Default,
     Fork,
-    Tokens,
     Upload,
     Reset,
     Ai,
+    Preset,
 }
 
 impl Change {
@@ -82,10 +88,10 @@ impl Change {
         match self {
             Self::Default => "default",
             Self::Fork => "fork",
-            Self::Tokens => "tokens",
             Self::Upload => "upload",
             Self::Reset => "reset",
             Self::Ai => "ai",
+            Self::Preset => "preset",
         }
     }
 }
@@ -97,8 +103,10 @@ pub struct RevisionSummary {
     pub parent_id: Option<Uuid>,
     /// `default` (follows the shared default theme) or `custom` (tenant-owned source).
     pub origin: String,
-    /// `default`, `fork`, `tokens`, `upload`, `reset` or `ai`.
+    /// `default`, `fork`, `tokens`, `upload`, `reset`, `ai` or `preset`.
     pub change: String,
+    /// The preset a `preset` revision switched to.
+    pub preset: Option<String>,
     /// `draft`, `building`, `checking`, `ready`, `failed`, `published` or `superseded`.
     pub status: String,
     pub artifact_id: Option<String>,
@@ -128,10 +136,15 @@ pub struct RevisionDetail {
     /// The builder's gate report: `pipeline`, `sandbox`, `steps[]`, `failures[]`.
     #[schema(value_type = Object)]
     pub checks: Value,
-    /// Design tokens of the built artifact (`colors`, `fonts`, `radius`), if built.
+    /// The version's look (`colors`, `fonts`, `radius`), if built.
     #[schema(value_type = Option<std::collections::HashMap<String, std::collections::HashMap<String, String>>>)]
     pub tokens: Option<Value>,
     pub screenshots: Vec<Screenshot>,
+    /// The sections of the live home page that shoppers would no longer see with this version;
+    /// empty until it is built.
+    pub lost_sections: Vec<HomeSection>,
+    /// What of the shop's own changes this version does not show, after a switch of the preset.
+    pub left_out: LeftOut,
 }
 
 /// A presigned download (source archive).
@@ -154,6 +167,7 @@ struct Row {
     parent_id: Option<Uuid>,
     origin: String,
     change: String,
+    preset: Option<String>,
     status: String,
     artifact_id: Option<String>,
     created_by: String,
@@ -163,6 +177,8 @@ struct Row {
     active: bool,
     source_key: Option<String>,
     checks: Value,
+    check_stage: Option<String>,
+    left_out: Option<Value>,
 }
 
 impl Row {
@@ -173,6 +189,7 @@ impl Row {
             parent_id: self.parent_id,
             origin: self.origin.clone(),
             change: self.change.clone(),
+            preset: self.preset.clone(),
             status: self.status.clone(),
             artifact_id: self.artifact_id.clone(),
             created_by: self.created_by.clone(),
@@ -202,7 +219,8 @@ macro_rules! select {
         concat!(
             "SELECT r.id, r.number, r.parent_id, r.origin, r.change, r.status, r.artifact_id,
                 r.created_by, r.created_at, r.status_changed_at, r.published_at,
-                (a.revision_id IS NOT NULL) AS active, r.source_key, r.checks
+                (a.revision_id IS NOT NULL) AS active, r.source_key, r.checks, r.check_stage,
+                r.left_out, r.preset
              FROM theme_revisions r LEFT JOIN theme_active a ON a.revision_id = r.id ",
             $tail
         )
@@ -217,6 +235,7 @@ fn row(r: &sqlx::postgres::PgRow) -> Result<Row, sqlx::Error> {
         parent_id: r.try_get("parent_id")?,
         origin: r.try_get("origin")?,
         change: r.try_get("change")?,
+        preset: r.try_get("preset")?,
         status: r.try_get("status")?,
         artifact_id: r.try_get("artifact_id")?,
         created_by: r.try_get("created_by")?,
@@ -226,6 +245,8 @@ fn row(r: &sqlx::postgres::PgRow) -> Result<Row, sqlx::Error> {
         active: r.try_get("active")?,
         source_key: r.try_get("source_key")?,
         checks: r.try_get("checks")?,
+        check_stage: r.try_get("check_stage")?,
+        left_out: r.try_get("left_out")?,
     })
 }
 
@@ -258,24 +279,18 @@ pub async fn list(tx: &mut TenantTx) -> Result<Vec<RevisionSummary>, Error> {
 pub async fn detail(
     tx: &mut TenantTx,
     storage: &Storage,
+    urls: &PublicUrls,
     id: Uuid,
+    now: DateTime<Utc>,
 ) -> Result<RevisionDetail, Error> {
     let r = fetch(tx, id, false).await?;
-    let tokens = match &r.artifact_id {
-        Some(a) => sqlx::query_scalar!(
-            "SELECT tokens FROM platform.theme_artifacts WHERE id = $1",
-            a
-        )
-        .fetch_optional(&mut **tx)
-        .await?
-        .flatten(),
-        None => None,
+    let lost_sections = match r.artifact_id {
+        Some(_) => home::lost_sections(tx, urls, now, id).await?,
+        None => Vec::new(),
     };
+    let tokens = look::of(tx, id).await?;
     let mut screenshots = Vec::new();
-    for name in r.checks["screenshots"].as_array().into_iter().flatten() {
-        let Some(name) = name.as_str().filter(|n| SCREENSHOTS.contains(n)) else {
-            continue;
-        };
+    for name in screenshot_names(&r.checks) {
         let url = storage
             .private_signer
             .signed_url(
@@ -294,6 +309,11 @@ pub async fn detail(
         checks: r.checks,
         tokens,
         screenshots,
+        lost_sections,
+        left_out: r
+            .left_out
+            .and_then(|v| serde_json::from_value(v).ok())
+            .unwrap_or_default(),
     })
 }
 
@@ -301,7 +321,16 @@ fn source_key(tenant: Uuid, revision: Uuid) -> Path {
     Path::from(format!("theme-sources/{tenant}/{revision}.tar.gz"))
 }
 
-fn shot_key(tenant: Uuid, revision: Uuid, name: &str) -> Path {
+pub(super) fn screenshot_names(checks: &Value) -> impl Iterator<Item = &str> {
+    checks["screenshots"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+        .filter(|n| SCREENSHOTS.contains(n))
+}
+
+pub(super) fn shot_key(tenant: Uuid, revision: Uuid, name: &str) -> Path {
     Path::from(format!("theme-shots/{tenant}/{revision}/{name}.png"))
 }
 
@@ -353,10 +382,23 @@ pub(crate) async fn revision_source(
     .fetch_optional(&mut **tx)
     .await?
     .ok_or(Error::NotFound)?;
-    match r.source_key.or(r.artifact_source) {
-        Some(key) => load_source(storage, &key).await,
-        None => default_source(tx, storage).await,
+    let mut source = match r.source_key.or(r.artifact_source) {
+        Some(key) => load_source(storage, &key).await?,
+        None => default_source(tx, storage).await?,
+    };
+    if let Some(saved) = look::saved(tx, id).await? {
+        set_tokens(&mut source, &saved);
     }
+    Ok(source)
+}
+
+fn set_tokens(source: &mut Source, look: &Value) {
+    let file = source.files.get(TOKENS_FILE);
+    let file = file.and_then(|bytes| archive::parse_tokens(bytes).ok());
+    let tokens = file.map_or_else(|| look.clone(), |file| look::dress(&file, look));
+    source
+        .files
+        .insert(TOKENS_FILE.to_owned(), archive::tokens_file(&tokens));
 }
 
 pub(crate) async fn active_id(tx: &mut TenantTx) -> Result<Option<Uuid>, Error> {
@@ -377,9 +419,13 @@ pub(crate) async fn create(
     ai_run: Option<(Uuid, &str)>,
 ) -> Result<RevisionSummary, Error> {
     lock_numbering(tx).await?;
+    if let Some((run, _)) = ai_run {
+        fail_unfinished(tx, run).await?;
+    }
     let pending = sqlx::query_scalar!(
         r#"SELECT count(*) AS "n!" FROM theme_revisions
-           WHERE status IN ('draft', 'building', 'checking')"#
+           WHERE status IN ('draft', 'building', 'checking')
+             AND check_stage IS DISTINCT FROM 'fast_passed'"#
     )
     .fetch_one(&mut **tx)
     .await?;
@@ -399,8 +445,8 @@ pub(crate) async fn create(
         .await?;
     sqlx::query!(
         "INSERT INTO theme_revisions (id, tenant_id, number, parent_id, origin, change, status,
-                                      source_key, created_by, prompt, ai_run_id)
-         SELECT $1, $2, coalesce(max(number), 0) + 1, $3, 'custom', $4, 'draft', $5, $6, $7, $8
+                                      source_key, created_by, prompt, ai_run_id, check_stage)
+         SELECT $1, $2, coalesce(max(number), 0) + 1, $3, 'custom', $4, 'draft', $5, $6, $7, $8, $9
          FROM theme_revisions",
         id,
         tx.tenant_id(),
@@ -409,7 +455,8 @@ pub(crate) async fn create(
         key.as_ref(),
         actor,
         ai_run.map(|(_, p)| p),
-        ai_run.map(|(r, _)| r)
+        ai_run.map(|(r, _)| r),
+        ai_run.map(|_| "fast")
     )
     .execute(&mut **tx)
     .await?;
@@ -431,6 +478,40 @@ pub(crate) async fn create(
     Ok(r.summary())
 }
 
+pub(crate) async fn start_full_check(tx: &mut TenantTx, id: Uuid) -> Result<(), Error> {
+    let started = sqlx::query!(
+        "UPDATE theme_revisions SET check_stage = 'full', status_changed_at = now()
+         WHERE id = $1 AND status = 'checking' AND check_stage = 'fast_passed'",
+        id
+    )
+    .execute(&mut **tx)
+    .await?
+    .rows_affected()
+        == 1;
+    if started {
+        let mut job = NewJob::new(BUILD_JOB, json!({ "revision_id": id, "stage": "full" }));
+        job.tenant_id = Some(tx.tenant_id());
+        job.max_attempts = 8;
+        job.idempotency_key = Some(format!("theme-build:{id}:full"));
+        queue::enqueue(&mut **tx, &job).await?;
+    }
+    Ok(())
+}
+
+pub(crate) async fn fail_unfinished(tx: &mut TenantTx, run: Uuid) -> Result<(), Error> {
+    sqlx::query!(
+        "UPDATE theme_revisions
+         SET status = 'failed', status_changed_at = now(),
+             checks = checks || jsonb_build_object('failures', $2::jsonb)
+         WHERE ai_run_id = $1 AND status IN ('draft', 'building', 'checking')",
+        run,
+        json!(["the AI edit moved on before this version passed every check"])
+    )
+    .execute(&mut **tx)
+    .await?;
+    Ok(())
+}
+
 /// A tenant-owned copy of the default theme (the tenant then stops following the default
 /// once it publishes a custom revision, A30).
 pub async fn fork(
@@ -438,12 +519,18 @@ pub async fn fork(
     storage: &Storage,
     actor: &str,
 ) -> Result<RevisionSummary, Error> {
-    let source = default_source(tx, storage).await?;
+    let mut source = default_source(tx, storage).await?;
     let parent = active_id(tx).await?;
+    if let Some(live) = parent
+        && let Some(saved) = look::saved(tx, live).await?
+    {
+        set_tokens(&mut source, &saved);
+    }
     create(tx, storage, actor, Change::Fork, parent, &source, None).await
 }
 
-/// The latest default theme with the tenant's current design tokens.
+/// The latest default theme with the tenant's current design tokens; after a switch of the preset,
+/// with those of them that the tenant chose itself.
 pub async fn reset(
     tx: &mut TenantTx,
     storage: &Storage,
@@ -451,66 +538,16 @@ pub async fn reset(
 ) -> Result<RevisionSummary, Error> {
     let mut source = default_source(tx, storage).await?;
     let parent = active_id(tx).await?;
-    let tokens = sqlx::query_scalar!(
-        "SELECT t.tokens FROM theme_active a JOIN theme_revisions r ON r.id = a.revision_id
-         JOIN platform.theme_artifacts t ON t.id = r.artifact_id"
-    )
-    .fetch_optional(&mut **tx)
-    .await?
-    .flatten();
+    let tokens = super::active_tokens(tx).await?;
     if let Some(t) = tokens.and_then(|t| archive::validate_tokens(&t).ok()) {
-        source
-            .files
-            .insert(TOKENS_FILE.to_owned(), archive::tokens_file(&t));
+        set_tokens(&mut source, &t);
+    }
+    if let Some(live) = parent {
+        presets::keep_own_look(tx, storage, &mut source, live).await?;
     }
     create(tx, storage, actor, Change::Reset, parent, &source, None).await
 }
 
-#[derive(Debug, Clone, Deserialize, ToSchema)]
-#[serde(deny_unknown_fields)]
-pub struct TokensInput {
-    /// The revision whose source is edited; default: the active revision.
-    pub base_revision_id: Option<Uuid>,
-    /// `{colors, fonts, radius}`: allowlisted keys and values (A6).
-    #[schema(value_type = std::collections::HashMap<String, std::collections::HashMap<String, String>>)]
-    pub tokens: Value,
-}
-
-/// A revision that changes only `theme.tokens.json` (fast-path gates).
-pub async fn edit_tokens(
-    tx: &mut TenantTx,
-    storage: &Storage,
-    actor: &str,
-    input: &TokensInput,
-) -> Result<RevisionSummary, Error> {
-    let tokens = archive::validate_tokens(&input.tokens)
-        .map_err(|e| invalid("invalid_tokens", format!("tokens: {e}")))?;
-    let base = match input.base_revision_id {
-        Some(id) => Some(id),
-        None => active_id(tx).await?,
-    };
-    // The fast path skips the code gates, so the code must already have passed them.
-    if let Some(id) = base {
-        ensure_validated_base(tx, id).await?;
-    }
-    if base != active_id(tx).await? {
-        return Err(invalid(
-            "stale_theme_base",
-            "the active theme changed; load its latest tokens before editing",
-        ));
-    }
-    let mut source = match base {
-        Some(id) => revision_source(tx, storage, id).await?,
-        None => default_source(tx, storage).await?,
-    };
-    source
-        .files
-        .insert(TOKENS_FILE.to_owned(), archive::tokens_file(&tokens));
-    create(tx, storage, actor, Change::Tokens, base, &source, None).await
-}
-
-/// A base for a token edit or an AI run must have passed the gates (ready or published, or
-/// follow the platform's default), and an AI revision must have been accepted by the staff.
 pub(crate) async fn ensure_validated_base(tx: &mut TenantTx, id: Uuid) -> Result<(), Error> {
     let b = fetch(tx, id, false).await?;
     if !(matches!(b.status.as_str(), "ready" | "published" | "superseded") || b.origin == "default")
@@ -524,6 +561,37 @@ pub(crate) async fn ensure_validated_base(tx: &mut TenantTx, id: Uuid) -> Result
         });
     }
     ensure_ai_accepted(tx, &b).await
+}
+
+pub(crate) async fn ensure_preset_current(tx: &mut TenantTx, id: Uuid) -> Result<(), Error> {
+    let live = active_id(tx).await?;
+    let revision = fetch(tx, id, false).await?;
+    ensure_made_from(tx, live, &revision).await
+}
+
+async fn ensure_made_from(tx: &mut TenantTx, live: Option<Uuid>, r: &Row) -> Result<(), Error> {
+    if r.change != Change::Preset.as_str() || r.published_at.is_some() {
+        return Ok(());
+    }
+    let look_changed_since = sqlx::query_scalar!(
+        r#"SELECT r.made_from_look IS DISTINCT FROM
+                      (SELECT max(number) FROM theme_looks WHERE revision_id = r.parent_id)
+                  AS "changed!"
+           FROM theme_revisions r WHERE r.id = $1"#,
+        r.id
+    )
+    .fetch_one(&mut **tx)
+    .await?;
+    if r.parent_id == live && !look_changed_since {
+        return Ok(());
+    }
+    Err(Error::Conflict {
+        code: "preset_outdated",
+        detail: format!(
+            "the live version or its look changed after revision #{} was made; prepare it again",
+            r.number
+        ),
+    })
 }
 
 /// An AI revision that was never published is usable only once its run was accepted, and only
@@ -605,6 +673,7 @@ pub async fn publish(tx: &mut TenantTx, actor: &str, id: Uuid) -> Result<Revisio
         });
     }
     ensure_ai_accepted(tx, &r).await?;
+    ensure_made_from(tx, previous, &r).await?;
     if let Some(p) = previous {
         sqlx::query!(
             "UPDATE theme_revisions SET status = 'superseded', superseded_at = now(),
@@ -648,10 +717,11 @@ pub async fn publish(tx: &mut TenantTx, actor: &str, id: Uuid) -> Result<Revisio
 // ---------------------------------------------------------------------------------------
 // Previews (A21)
 
-/// `preview-<n>--<shop host>` → (revision number, shop host).
+/// `preview-<n>--<shop host>` or `preview-<n>-home--<shop host>` → (revision number, shop host).
 pub fn parse_preview_host(host: &str) -> Option<(i32, &str)> {
     let rest = host.strip_prefix("preview-")?;
     let (n, shop) = rest.split_once("--")?;
+    let n = n.strip_suffix("-home").unwrap_or(n);
     if n.is_empty() || n.len() > 9 || !n.bytes().all(|b| b.is_ascii_digit()) || shop.is_empty() {
         return None;
     }
@@ -663,20 +733,29 @@ pub fn preview_host(number: i32, shop_host: &str) -> String {
     format!("preview-{number}--{shop_host}")
 }
 
+fn home_preview_host(number: i32, shop_host: &str) -> String {
+    format!("preview-{number}-home--{shop_host}")
+}
+
 /// The tenant's primary shop host (the primary domain of its first market).
 async fn primary_host(tx: &mut TenantTx) -> Result<String, Error> {
     sqlx::query_scalar!(
         "SELECT d.hostname FROM platform.domains d JOIN markets m ON m.id = d.market_id
          WHERE d.tenant_id = $1 AND d.verified_at IS NOT NULL
-         ORDER BY d.is_primary DESC, m.created_at, d.hostname LIMIT 1",
+         ORDER BY platform.is_platform_hostname(d.hostname) DESC, d.is_primary DESC,
+                  m.created_at, d.hostname LIMIT 1",
         tx.tenant_id()
     )
     .fetch_optional(&mut **tx)
     .await?
-    .ok_or(Error::Conflict {
+    .ok_or_else(no_domain)
+}
+
+fn no_domain() -> Error {
+    Error::Conflict {
         code: "no_domain",
         detail: "the shop has no verified domain to preview on".into(),
-    })
+    }
 }
 
 /// A signed preview URL (1 h) for a revision that has an artifact.
@@ -699,6 +778,68 @@ pub async fn preview_link(
     let token = keys.preview_token(tx.tenant_id(), id, expires);
     Ok(PreviewLink {
         url: format!("{}/?preview_token={token}", urls.base(&host)),
+        expires_at: DateTime::from_timestamp(expires, 0).unwrap_or(now),
+    })
+}
+
+pub(crate) async fn supported_sections(
+    tx: &mut TenantTx,
+    revision: Option<Uuid>,
+) -> Result<Vec<String>, Error> {
+    let supported = sqlx::query_scalar!(
+        "SELECT a.sections FROM theme_revisions r
+         JOIN platform.theme_artifacts a ON a.id = r.artifact_id
+         WHERE r.id = coalesce($1, (SELECT revision_id FROM theme_active))",
+        revision
+    )
+    .fetch_optional(&mut **tx)
+    .await?
+    .flatten();
+    Ok(supported.unwrap_or_else(|| vec!["hero".into()]))
+}
+
+pub async fn home_link(
+    tx: &mut TenantTx,
+    keys: &ThemeKeys,
+    urls: &PublicUrls,
+    shown: Shown,
+    locale: &str,
+    market: Option<Uuid>,
+    now: DateTime<Utc>,
+) -> Result<PreviewLink, Error> {
+    let live = sqlx::query!(
+        "SELECT r.id, r.number FROM theme_active a JOIN theme_revisions r ON r.id = a.revision_id"
+    )
+    .fetch_optional(&mut **tx)
+    .await?
+    .ok_or(Error::Conflict {
+        code: "no_live_theme",
+        detail: "the shop has no live theme to preview the home page in".into(),
+    })?;
+    let shop = sqlx::query!(
+        "SELECT d.hostname, m.default_locale
+         FROM platform.domains d JOIN markets m ON m.id = d.market_id
+         WHERE d.tenant_id = $1 AND d.verified_at IS NOT NULL AND $2 = ANY (m.locales)
+           AND ($3::uuid IS NULL OR m.id = $3)
+         ORDER BY platform.is_platform_hostname(d.hostname) DESC, m.default_locale = $2 DESC,
+                  d.is_primary DESC, m.created_at, d.hostname LIMIT 1",
+        tx.tenant_id(),
+        locale,
+        market
+    )
+    .fetch_optional(&mut **tx)
+    .await?
+    .ok_or_else(no_domain)?;
+    let expires = now.timestamp() + PREVIEW_TTL_SECS;
+    let token = keys.home_token(tx.tenant_id(), live.id, expires, shown);
+    let host = match shown {
+        Shown::Live => preview_host(live.number, &shop.hostname),
+        _ => home_preview_host(live.number, &shop.hostname),
+    };
+    let base = urls.base(&host);
+    let path = locale_path(&shop.default_locale, locale, "/");
+    Ok(PreviewLink {
+        url: format!("{base}{path}?preview_token={token}"),
         expires_at: DateTime::from_timestamp(expires, 0).unwrap_or(now),
     })
 }
@@ -731,7 +872,7 @@ pub async fn resolve_preview(
     else {
         return Ok(None);
     };
-    let Some(revision_id) = keys.verify_preview(site.tenant_id, token, now.timestamp()) else {
+    let Some(grant) = keys.verify_preview(site.tenant_id, token, now.timestamp()) else {
         return Ok(None);
     };
     let expires: i64 = token
@@ -742,22 +883,23 @@ pub async fn resolve_preview(
     let mut tx = tenant_tx(db, site.tenant_id).await?;
     let artifact = sqlx::query_scalar!(
         "SELECT artifact_id FROM theme_revisions WHERE id = $1 AND number = $2",
-        revision_id,
+        grant.revision,
         number
     )
     .fetch_optional(&mut *tx)
     .await?
     .flatten();
-    tx.commit().await?;
     let Some(artifact) = artifact else {
         return Ok(None);
     };
+    site.look = look::saved(&mut tx, grant.revision).await?;
+    tx.commit().await?;
     site.hostname = host.to_owned();
     site.theme_artifact = Some(artifact);
     site.retained_artifacts = Vec::new();
     Ok(Some(PreviewSite {
         site,
-        revision_id,
+        revision_id: grant.revision,
         revision_number: number,
         expires_at: DateTime::from_timestamp(expires, 0).unwrap_or(now),
     }))
@@ -773,13 +915,29 @@ pub struct BuildSpec {
     pub number: i32,
     pub change: String,
     pub status: String,
-    /// Token-only change: the heavy gates (types, Lighthouse, smoke) are skipped.
-    pub tokens_only: bool,
+    /// `fast` or `full` for an AI version (every gate but Lighthouse, then Lighthouse).
+    pub check_stage: Option<String>,
+    /// Set for a `full` check: the version is built and passed the fast one.
+    pub full_check: Option<FullCheck>,
     /// The tenant's `ASTRO_KEY` (hex of 32 bytes): reproducible builds.
     pub astro_key_hex: String,
 }
 
-pub async fn build_spec(tx: &mut TenantTx, keys: &ThemeKeys, id: Uuid) -> Result<BuildSpec, Error> {
+/// What is left to do for a version that passed the fast check.
+#[derive(Debug, Clone, Serialize, ToSchema)]
+pub struct FullCheck {
+    pub preview: CheckSpec,
+    /// The report of the fast check, which the full one completes for the same pages.
+    #[schema(value_type = Object)]
+    pub report: Value,
+}
+
+pub async fn build_spec(
+    tx: &mut TenantTx,
+    storage: &Storage,
+    keys: &ThemeKeys,
+    id: Uuid,
+) -> Result<BuildSpec, Error> {
     let r = fetch(tx, id, false).await?;
     if r.source_key.is_none() {
         return Err(Error::Conflict {
@@ -787,13 +945,21 @@ pub async fn build_spec(tx: &mut TenantTx, keys: &ThemeKeys, id: Uuid) -> Result
             detail: "revision has no source".into(),
         });
     }
+    let full_check = match (&r.artifact_id, r.check_stage.as_deref()) {
+        (Some(artifact), Some("full")) if r.status == "checking" => Some(FullCheck {
+            preview: check_spec(tx, storage, keys, &r, artifact, Utc::now()).await?,
+            report: r.checks.clone(),
+        }),
+        _ => None,
+    };
     Ok(BuildSpec {
         tenant_id: tx.tenant_id(),
         revision_id: id,
         number: r.number,
-        tokens_only: r.change == Change::Tokens.as_str(),
         change: r.change,
         status: r.status,
+        check_stage: r.check_stage,
+        full_check,
         astro_key_hex: hex::encode(keys.astro_key(tx.tenant_id())),
     })
 }
@@ -820,7 +986,8 @@ pub async fn source_archive(
 #[derive(Debug, Clone, Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct StatusUpdate {
-    /// `building`, `ready` or `failed`.
+    /// `building`, `ready`, `failed`, or `fast_passed` for an AI version that passed every gate
+    /// but Lighthouse.
     pub status: String,
     /// The gate report (JSON object, at most 256 kB).
     #[schema(value_type = Object)]
@@ -837,7 +1004,8 @@ fn transition_allowed(from: &str, to: &str) -> bool {
     )
 }
 
-/// Builder callback: `draft → building`, `building|checking → failed`, `checking → ready`.
+/// Builder callback: `draft → building`, `building|checking → failed`, `checking → ready`. An AI
+/// version whose `fast` check passed stays `checking`; only its `full` check makes it `ready`.
 pub async fn builder_status(
     tx: &mut TenantTx,
     id: Uuid,
@@ -852,7 +1020,13 @@ pub async fn builder_status(
         ));
     }
     let r = fetch(tx, id, true).await?;
-    if !transition_allowed(&r.status, &update.status) {
+    let fast_passed = update.status == "fast_passed";
+    let allowed = match r.check_stage.as_deref() {
+        Some("fast") if fast_passed => r.status == "checking",
+        Some("fast" | "fast_passed") if update.status == "ready" => false,
+        _ => transition_allowed(&r.status, &update.status),
+    };
+    if !allowed {
         return Err(Error::Conflict {
             code: "invalid_transition",
             detail: format!(
@@ -862,11 +1036,15 @@ pub async fn builder_status(
         });
     }
     sqlx::query!(
-        "UPDATE theme_revisions SET status = $2, checks = $3, status_changed_at = now()
+        "UPDATE theme_revisions
+         SET status = CASE WHEN $4 THEN status ELSE $2 END,
+             check_stage = CASE WHEN $4 THEN $2 ELSE check_stage END,
+             checks = $3, status_changed_at = now()
          WHERE id = $1",
         id,
         update.status,
-        update.checks
+        update.checks,
+        fast_passed
     )
     .execute(&mut **tx)
     .await?;
@@ -880,8 +1058,40 @@ pub struct CheckSpec {
     /// `preview-<n>--<shop>`: the checks reach it over TLS through the public proxy.
     pub preview_host: String,
     pub preview_token: String,
+    /// Shows a home page with every section at its limits, which is measured in place of the
+    /// shop's own.
+    pub home_token: String,
+    /// What that page has to show; empty for a theme without section files.
+    pub home_texts: Vec<SectionText>,
     /// Pages the budgets are measured on: home, a category, a product.
     pub pages: Vec<String>,
+}
+
+async fn check_spec(
+    tx: &mut TenantTx,
+    storage: &Storage,
+    keys: &ThemeKeys,
+    r: &Row,
+    artifact_id: &str,
+    now: DateTime<Utc>,
+) -> Result<CheckSpec, Error> {
+    home_limits::store_picture(storage, tx.tenant_id()).await?;
+    let expires = now.timestamp() + PREVIEW_TTL_SECS;
+    let supported = sqlx::query_scalar!(
+        "SELECT sections FROM platform.theme_artifacts WHERE id = $1",
+        artifact_id
+    )
+    .fetch_optional(&mut **tx)
+    .await?
+    .flatten();
+    Ok(CheckSpec {
+        artifact_id: artifact_id.to_owned(),
+        preview_host: preview_host(r.number, &primary_host(tx).await?),
+        preview_token: keys.preview_token(tx.tenant_id(), r.id, expires),
+        home_token: keys.home_token(tx.tenant_id(), r.id, expires, Shown::Limits),
+        home_texts: home_limits::required_texts(&supported.unwrap_or_default()),
+        pages: check_pages(tx).await?,
+    })
 }
 
 /// Registers the built artifact (content-addressed, A22), moves the revision to `checking`
@@ -934,15 +1144,9 @@ pub async fn attach_artifact(
     )
     .execute(&mut *tx)
     .await?;
-    let host = preview_host(r.number, &primary_host(&mut tx).await?);
-    let pages = check_pages(&mut tx).await?;
+    let spec = check_spec(&mut tx, storage, keys, &r, artifact_id, now).await?;
     tx.commit().await?;
-    Ok(CheckSpec {
-        artifact_id: artifact_id.to_owned(),
-        preview_host: host,
-        preview_token: keys.preview_token(tenant, id, now.timestamp() + PREVIEW_TTL_SECS),
-        pages,
-    })
+    Ok(spec)
 }
 
 /// Home, the category with the most active products (a real listing page) and its first
@@ -1019,13 +1223,16 @@ pub struct Maintenance {
     pub expired_builds: u64,
     pub expired_ai_runs: u64,
     pub released_revisions: u64,
+    pub expired_pictures: u64,
     pub deleted_artifacts: Vec<String>,
 }
 
-/// Fails builds that have not moved for [`STUCK_AFTER_MINUTES`] and AI runs whose worker died
+/// Fails builds that have not moved for [`STUCK_AFTER_MINUTES`] (not a version that waits for its
+/// working AI run to finish) and AI runs whose worker died
 /// (no progress for [`AI_RUN_STUCK_AFTER_MINUTES`]; they would block new runs), releases artifacts of failed
 /// and surplus ready revisions after [`GC_AFTER_DAYS`] (except the theme arm of a running
-/// experiment, SHOP-100), then deletes theme artifacts no
+/// experiment, SHOP-100, and the steps of a chain of AI edits still in use, [`CHAIN_MAX_AGE_DAYS`]),
+/// deletes old reference pictures, then deletes theme artifacts no
 /// revision or channel references any more (published and superseded revisions keep theirs:
 /// rollback targets and retained `/_astro/*` assets, A22).
 pub async fn maintenance(db: &PgPool, storage: &Storage) -> Result<Maintenance, Error> {
@@ -1042,18 +1249,6 @@ pub async fn maintenance(db: &PgPool, storage: &Storage) -> Result<Maintenance, 
     let mut referenced: Vec<String> = Vec::new();
     for tenant in tenants {
         let mut tx = tenant_tx(db, tenant).await?;
-        out.expired_builds += sqlx::query!(
-            "UPDATE theme_revisions
-             SET status = 'failed', status_changed_at = now(),
-                 checks = checks || jsonb_build_object('failures', $2::jsonb)
-             WHERE status IN ('draft', 'building', 'checking')
-               AND status_changed_at < now() - make_interval(mins => $1)",
-            STUCK_AFTER_MINUTES,
-            stuck
-        )
-        .execute(&mut *tx)
-        .await?
-        .rows_affected();
         out.expired_ai_runs += sqlx::query!(
             "UPDATE ai_theme_runs
              SET status = 'failed', finished_at = now(), updated_at = now(),
@@ -1061,6 +1256,21 @@ pub async fn maintenance(db: &PgPool, storage: &Storage) -> Result<Maintenance, 
              WHERE status = 'running'
                AND updated_at < now() - make_interval(mins => $1)",
             AI_RUN_STUCK_AFTER_MINUTES
+        )
+        .execute(&mut *tx)
+        .await?
+        .rows_affected();
+        out.expired_builds += sqlx::query!(
+            "UPDATE theme_revisions
+             SET status = 'failed', status_changed_at = now(),
+                 checks = checks || jsonb_build_object('failures', $2::jsonb)
+             WHERE status IN ('draft', 'building', 'checking')
+               AND status_changed_at < now() - make_interval(mins => $1)
+               AND NOT (check_stage IS NOT DISTINCT FROM 'fast_passed'
+                        AND EXISTS (SELECT 1 FROM ai_theme_runs a
+                                    WHERE a.id = ai_run_id AND a.status = 'running'))",
+            STUCK_AFTER_MINUTES,
+            stuck
         )
         .execute(&mut *tx)
         .await?
@@ -1080,10 +1290,17 @@ pub async fn maintenance(db: &PgPool, storage: &Storage) -> Result<Maintenance, 
                         SELECT id FROM theme_revisions WHERE status = 'ready'
                         ORDER BY number DESC LIMIT $2)))
                AND r.id NOT IN (SELECT theme_revision_id FROM experiments
-                                WHERE status = 'running' AND theme_revision_id IS NOT NULL)",
+                                WHERE status = 'running' AND theme_revision_id IS NOT NULL)
+               AND NOT (r.status_changed_at > now() - make_interval(days => $4)
+                        AND EXISTS (SELECT 1 FROM ai_theme_runs own JOIN ai_theme_runs step
+                                      ON coalesce(step.chain_id, step.id)
+                                       = coalesce(own.chain_id, own.id)
+                                    WHERE own.id = r.ai_run_id
+                                      AND step.created_at > now() - make_interval(days => $1)))",
             GC_AFTER_DAYS,
             KEEP_READY,
-            expired
+            expired,
+            CHAIN_MAX_AGE_DAYS
         )
         .execute(&mut *tx)
         .await?
@@ -1098,6 +1315,7 @@ pub async fn maintenance(db: &PgPool, storage: &Storage) -> Result<Maintenance, 
             .await?,
         );
         tx.commit().await?;
+        out.expired_pictures += pictures::expire(storage, tenant, Utc::now()).await?;
     }
     let candidates = sqlx::query_scalar!(
         "SELECT id FROM platform.theme_artifacts a
@@ -1146,21 +1364,10 @@ async fn delete_artifact(db: &PgPool, storage: &Storage, id: &str) -> Result<boo
     };
     if let Some(m) = manifest {
         let m: Value = serde_json::from_slice(&m).unwrap_or_default();
-        let mut paths: Vec<String> = m["runtime"]["modules"]
-            .as_array()
-            .into_iter()
-            .flatten()
-            .filter_map(|p| p.as_str().map(|p| format!("server/{p}")))
-            .collect();
-        paths.extend(
-            m["assets"]
-                .as_object()
-                .into_iter()
-                .flatten()
-                .map(|(p, _)| format!("client{p}")),
-        );
-        paths.push("manifest.json".into());
-        for p in paths.iter().filter(|p| super::artifact_path_valid(p)) {
+        for p in super::manifest_paths(&m)
+            .iter()
+            .filter(|p| super::artifact_path_valid(p))
+        {
             match storage.private.delete(&object_key(id, p)).await {
                 Ok(()) | Err(object_store::Error::NotFound { .. }) => {}
                 Err(e) => return Err(e.into()),
@@ -1181,11 +1388,17 @@ mod tests {
             parse_preview_host("preview-7--demo.localhost"),
             Some((7, "demo.localhost"))
         );
+        assert_eq!(
+            parse_preview_host(&home_preview_host(7, "demo.localhost")),
+            Some((7, "demo.localhost"))
+        );
         assert_eq!(preview_host(12, "shop.cz"), "preview-12--shop.cz");
         for bad in [
             "preview---demo.localhost",
             "preview-x--demo",
             "preview-7-demo",
+            "preview-7-shop--demo",
+            "preview--home--demo",
             "demo.localhost",
             "preview-7--",
             "preview-1234567890--a",

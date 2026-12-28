@@ -86,6 +86,7 @@ const CREDENTIAL_HEADERS = [
   "x-consent-subject",
   "x-client-ip",
   "x-experiment",
+  "x-preview-token",
   "x-shop-origin",
 ];
 
@@ -212,6 +213,8 @@ export function restrictedBinding(opts: {
     if (ctx.site.clientIp) headers.set("x-client-ip", ctx.site.clientIp);
     const exp = ctx.experiment;
     if (exp) headers.set("x-experiment", `${exp.experiment_id}:${exp.version}:${exp.arm}`);
+    const home = ctx.site.preview?.homeToken;
+    if (home) headers.set("x-preview-token", home);
     const res = await opts.upstream(
       new Request(`${opts.apiOrigin}/storefront/v1${url.pathname}${url.search}`, {
         method: op.method,

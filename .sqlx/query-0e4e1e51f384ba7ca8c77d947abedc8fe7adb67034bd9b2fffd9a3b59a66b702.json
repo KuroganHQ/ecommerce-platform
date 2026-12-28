@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE theme_revisions\n         SET status = 'failed', status_changed_at = now(),\n             checks = checks || jsonb_build_object('failures', $2::jsonb)\n         WHERE ai_run_id = $1 AND status IN ('draft', 'building', 'checking')",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Jsonb"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "0e4e1e51f384ba7ca8c77d947abedc8fe7adb67034bd9b2fffd9a3b59a66b702"
+}

@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE payment_attempts SET started_from = $2, asked_since = now(),\n             ask_at = now() + interval '5 minutes'\n         WHERE id = $1 AND status = 'pending' AND provider_ref IS NULL",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "d4fa078b1fcf95d3a352857bb4473b96ac1e9c9a71cf6c40e561b4387035ca06"
+}

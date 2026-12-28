@@ -1,0 +1,21 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT count(*) AS \"n!\" FROM theme_revisions\n           WHERE status IN ('draft', 'building', 'checking')\n             AND check_stage IS DISTINCT FROM 'fast_passed'",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "n!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "db2e63bc8af071fbfc9a00831e3c6c8a529305ab866a650d44da5958deea01be"
+}

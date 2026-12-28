@@ -1,0 +1,29 @@
+---
+import { imageAttrs } from "@platform/storefront-sdk/format";
+import type { ShopModel } from "@platform/storefront-sdk/types";
+import { i18n } from "../lib/i18n";
+
+interface Props {
+  shop: ShopModel;
+  /** Size of the name. */
+  class: string;
+}
+const { shop, class: size } = Astro.props;
+const { href } = i18n(shop);
+const logo =
+  shop.logo &&
+  imageAttrs(shop.logo, {
+    sizes: `${Math.min(240, Math.ceil((40 * shop.logo.width) / shop.logo.height))}px`,
+    eager: true,
+  });
+---
+
+{
+  logo ? (
+    <a href={href("/")} class="flex h-11 max-w-60 min-w-0 items-center">
+      <img {...logo} class="h-9 w-auto max-w-full object-contain object-left md:h-10" />
+    </a>
+  ) : (
+    <a href={href("/")} class={`font-display font-bold tracking-tight whitespace-nowrap ${size}`}>{shop.name}</a>
+  )
+}

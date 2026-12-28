@@ -1,0 +1,340 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT id, number, placed_at, status, payment_status, fulfillment_status, exception, email,\n                phone, locale, currency, subtotal_minor, discount_minor, shipping_minor,\n                payment_fee_minor, tax_minor, rounding_minor, total_minor, vat_recap, coupon_code,\n                shipping_method_snapshot, payment_method, pickup_point, notes, payment_expires_at,\n                company, vat_decision\n         FROM orders WHERE id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "orders",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "number",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "orders",
+            "name": "number"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "placed_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "orders",
+            "name": "placed_at"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "status",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "orders",
+            "name": "status"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "payment_status",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "orders",
+            "name": "payment_status"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "fulfillment_status",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "orders",
+            "name": "fulfillment_status"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "exception",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "orders",
+            "name": "exception"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "email",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "orders",
+            "name": "email"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "phone",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "orders",
+            "name": "phone"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "locale",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "orders",
+            "name": "locale"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "currency",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "orders",
+            "name": "currency"
+          }
+        }
+      },
+      {
+        "ordinal": 11,
+        "name": "subtotal_minor",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "orders",
+            "name": "subtotal_minor"
+          }
+        }
+      },
+      {
+        "ordinal": 12,
+        "name": "discount_minor",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "orders",
+            "name": "discount_minor"
+          }
+        }
+      },
+      {
+        "ordinal": 13,
+        "name": "shipping_minor",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "orders",
+            "name": "shipping_minor"
+          }
+        }
+      },
+      {
+        "ordinal": 14,
+        "name": "payment_fee_minor",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "orders",
+            "name": "payment_fee_minor"
+          }
+        }
+      },
+      {
+        "ordinal": 15,
+        "name": "tax_minor",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "orders",
+            "name": "tax_minor"
+          }
+        }
+      },
+      {
+        "ordinal": 16,
+        "name": "rounding_minor",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "orders",
+            "name": "rounding_minor"
+          }
+        }
+      },
+      {
+        "ordinal": 17,
+        "name": "total_minor",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "orders",
+            "name": "total_minor"
+          }
+        }
+      },
+      {
+        "ordinal": 18,
+        "name": "vat_recap",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "orders",
+            "name": "vat_recap"
+          }
+        }
+      },
+      {
+        "ordinal": 19,
+        "name": "coupon_code",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "orders",
+            "name": "coupon_code"
+          }
+        }
+      },
+      {
+        "ordinal": 20,
+        "name": "shipping_method_snapshot",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "orders",
+            "name": "shipping_method_snapshot"
+          }
+        }
+      },
+      {
+        "ordinal": 21,
+        "name": "payment_method",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "orders",
+            "name": "payment_method"
+          }
+        }
+      },
+      {
+        "ordinal": 22,
+        "name": "pickup_point",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "orders",
+            "name": "pickup_point"
+          }
+        }
+      },
+      {
+        "ordinal": 23,
+        "name": "notes",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "orders",
+            "name": "notes"
+          }
+        }
+      },
+      {
+        "ordinal": 24,
+        "name": "payment_expires_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "orders",
+            "name": "payment_expires_at"
+          }
+        }
+      },
+      {
+        "ordinal": 25,
+        "name": "company",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "orders",
+            "name": "company"
+          }
+        }
+      },
+      {
+        "ordinal": 26,
+        "name": "vat_decision",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "orders",
+            "name": "vat_decision"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      false,
+      true,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      false,
+      false,
+      true,
+      true,
+      true,
+      true,
+      true
+    ]
+  },
+  "hash": "71d62487aadcbb56ac57909d9814dcde3ecd8381c2e6fb74c7c299d5eade5738"
+}

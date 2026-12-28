@@ -203,7 +203,29 @@ describe("checkout detail forms rotate the capability (C4, C6)", () => {
     expect(api.calls, "one API call").toHaveLength(1);
     const [call] = detailCalls();
     expect(call?.headers["x-cart-token"]).toBe(CAP);
-    expect(JSON.parse(call?.body ?? "")).toEqual({ addresses: { billing, shipping: expected } });
+    expect(JSON.parse(call?.body ?? "")).toEqual({
+      addresses: { billing, shipping: expected, company: null },
+    });
+  });
+
+  test.each([
+    ["CZ", null],
+    ["SK", "2120123456"],
+  ])("a company in %s sends its numbers", async (country, tax_number) => {
+    const body = new URLSearchParams([
+      ["_pt", TOKEN],
+      ...fields("billing", { ...billing, country }),
+      ["buying_for_company", "1"],
+      ["company_registration", "50123456"],
+      ["company_tax", "2120123456"],
+      ["company_vat", "SK2120123456"],
+    ]).toString();
+    await expectRotated(await post("/checkout/addresses", body));
+    expect(JSON.parse(detailCalls()[0]?.body ?? "").addresses.company).toEqual({
+      registration_number: "50123456",
+      tax_number,
+      vat_number: "SK2120123456",
+    });
   });
 
   test("a missing field is sent empty for the API to judge", async () => {
@@ -220,6 +242,7 @@ describe("checkout detail forms rotate the capability (C4, C6)", () => {
           phone: "",
         },
         shipping: null,
+        company: null,
       },
     });
   });

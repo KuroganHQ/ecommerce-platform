@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE carts SET pickup_point = $2\n         WHERE id = $1 AND status = 'open' AND pickup_point->>'id' = $3",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Jsonb",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "1fa6bacc3a094afb64d94ed5b047d55b21af401db1c5c009f430349e835ce8bc"
+}

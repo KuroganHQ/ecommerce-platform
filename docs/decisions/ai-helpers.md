@@ -11,13 +11,20 @@ Spec: §2 D21, §12.1, §12.2, §7.7 (`ai_usage`), §14, A9, A12.
   helper prompt, one plan prompt), so repeated calls read it from the prompt cache.
   Retries: 408/429/5xx/529 and network errors, exponential backoff (0.5 s … 8 s, +25 %
   jitter), `retry-after` honored up to 30 s, `AI_MAX_RETRIES` (default 2) per call, each
-  attempt bounded by `AI_TIMEOUT_SECS` (90). Other 4xx are not retried. `refusal` and
-  `max_tokens` stops are errors. Logs: feature, model, status, request id, tokens, latency;
+  attempt bounded by `AI_TIMEOUT_SECS` (90). Other 4xx are not retried. `refusal`,
+  `max_tokens` and `schema_enforcement_failed` stops are errors: the call is metered, nothing
+  from the reply is run or saved. Logs: feature, model, status, request id, tokens, latency;
   never prompt or output text, never the provider's error message (it may echo input).
 - `commerce::ai`: quota + metering (`ai_usage`, cost in USD micros from `AI_PRICES` over the
-  built-in list prices: Sonnet 5 $2/$10, Opus 5.5 $4/$20 per MTok; cache writes 1.25x, reads
-  0.1x input), glossary, AI markers, proposals, bulk plans. Model ids from config
-  (`AI_HELPER_MODEL` = `claude-sonnet-5`, `AI_THEME_MODEL` = `claude-opus-5-5` for WP24).
+  built-in list prices, input/output/cache read per MTok: Haiku 5.5 $0.10/$0.50/$0.01 for
+  prompts up to 100k tokens, Sonnet 5.6 $2/$10/$0.10, Opus 5.6 and 5.5 $4/$20/$0.20; cache
+  writes 1.25x input), glossary, AI markers, proposals, bulk plans.
+- **Model per feature** (`platform::ai::ModelTable`). Alt texts, review summaries and the
+  sorting of theme wishes (`theme_wish`) run on `claude-haiku-5-5`, everything else on `AI_HELPER_MODEL` = `claude-sonnet-5-6`. Translations
+  stay on Sonnet: in a side-by-side check on demo products Haiku made spelling and word-form
+  mistakes in Slovak and Czech. `AI_MODELS` overrides single features:
+  `alt_text=claude-sonnet-5-6;seo=claude-haiku-5-5`. Keys are the metering names; an unknown
+  key stops the process at start. Theme editing has its own `AI_THEME_MODEL` = `claude-opus-5-6`.
 - Everything slow runs as jobs (`ai.proposal`, `ai.bulk_plan`, `ai.bulk_apply`); the admin
   polls the proposal/plan.
 
@@ -171,7 +178,7 @@ model only explains the top findings and drafts a theme-editor request. Nothing 
   normalized term over 14 days, all locales, from `search_zero_results`). Score = affected
   visits per week; ties break by kind, then subject. Inputs are `daily_metrics`,
   `analytics_counters`, the web-vitals p75 the dashboard uses and the zero-result search log,
-  all markets summed, complete UTC days ending yesterday.
+  all markets summed, complete days ending yesterday.
 - **Lifecycle.** `insights.run` is hourly; every slot from 04:00 UTC queues one job per tenant
   for yesterday (`insights.run:<tenant>:<day>`, so the first slot that runs wins and a worker
   down at 04:00 catches up later that day). A job for a day older than yesterday does nothing.
@@ -209,6 +216,66 @@ model only explains the top findings and drafts a theme-editor request. Nothing 
 | Cross-tenant access | `insight_signals` has RLS + FORCE; list and dismiss run in the caller's tenant transaction (another shop's id is a 404). |
 | Budget abuse or a retry loop spending tokens | Off by default, 3 calls per tenant and day, a further call per signal only after its score moved 1.5x, metered against the monthly quota. |
 
+## Assistant (SHOP-155)
+
+A staff member chats about their shop; the assistant answers from its data and prepares changes
+they approve. Code: `commerce::ai::chat`, routes `/admin/v1/ai/conversations*`, job `ai.chat`.
+
+- **Data.** `ai_conversations` belongs to one staff subject, `ai_messages` holds the messages. An
+  assistant message has one status (`pending`, `done`, `failed` with a code) and a partial unique
+  index allows one pending reply per conversation. The tenant export leaves both tables out: a
+  conversation is private to its author. A bulk plan is a shop record, not chat: its prompt and
+  author stay in the export, so the assistant is told to put only the change into it.
+- **Job.** Sending a message stores it, its pending reply and the job in one transaction (queue
+  `ai`, 3 attempts, the reply's id is the job key). The reply keeps its own transcript, and the last
+  stored entry decides the next step: call the model, run the turn's tools, or finish. A model
+  turn commits with its `ai_usage` row, tool results commit with the proposals and plans they
+  created, so a job that runs again continues after the last stored step. A call that was cut off
+  before its answer was stored is made again.
+- **Tools** (`chat/tools.rs`, one enum with name, schema and handler). Read: `search_products`,
+  `get_product`, `list_orders`, `get_order`, `sales_report`, `insights`, `admin_pages`. Prepare:
+  `create_proposal`, `create_bulk_plan` (at most 5 per reply), through the services above.
+- **Limits per reply.** 8 model turns, 200k tokens (the next call's worst case included), 3 minutes
+  since the job first ran, 8k output tokens per turn; at most 20 earlier messages or 24k characters are
+  sent, without their tool results. The monthly quota is checked before every turn. A reply still
+  pending after 15 minutes lost its job and fails when the conversation is next read or written.
+- **Failures** are replies, not HTTP errors: `ai_quota_exceeded`, `ai_unavailable`, `ai_refused`,
+  `ai_truncated`, `ai_invalid_output`, `ai_limit_reached`, `not_a_member`, `internal_error`.
+- **Model.** `AI_HELPER_MODEL` (or `assistant_chat` in `AI_MODELS`) at effort `low`, metered as `assistant_chat`. The fake provider has a
+  scripted agent (`chat/fake.rs`) for orders to ship, the open product's description, SEO texts and
+  translation, a bulk price change in percent, a theme link and a plain answer.
+
+| Threat | Mitigation |
+|---|---|
+| Instructions hidden in catalog text, feeds or search terms | Tool results travel in the escaped `<data>` block as untrusted data. No tool writes shop data: the worst outcome is a proposal or plan that staff see and reject. |
+| Reading another shop's or a colleague's conversation | RLS + FORCE per tenant and a subject filter on every read and write (404). The subject is part of the `Idempotency-Key` request hash, so a colleague's key never replays a conversation. |
+| Acting beyond the staff member's role | The job reads membership and role again in the transaction of every step; tools run in that tenant transaction. A removed member's reply fails before any call. |
+| Customer data reaching the model | Order tools return a dedicated struct: number, status, payment status, date, totals and items. The open order is named by its number. The dashboard's search texts are left out. A test runs every order tool on an order with full contact data and checks everything that was sent. |
+| Links or markup in a reply | Replies are plain text through `ai::safe_text` (no links, contacts, HTML). Page links are keys of a typed list, filtered by role; the API adds the path. |
+| Forged page context | A typed page and a record id that must exist in the shop (`422 invalid_context`); its name goes into the `<data>` block. |
+| Budget abuse, or paying twice | Limits per reply, the monthly quota, one pending reply per conversation, stored turns never repeated. |
+
+Residual risk: a staff member can type a customer's details into a message themselves; they are
+sent as written.
+
+### The panel (SHOP-158)
+
+The admin's only place for AI-assisted store work; theme editing and A/B tests keep their pages.
+
+- **Where.** `components/assistant/Panel.tsx` mounts in `Shell`, outside the routes: beside the page
+  from 80rem, a dialog over it below that. Its state (`lib/assistant.ts`) is in memory only and is
+  dropped when the shop or the signed-in person changes. After a reload the panel opens on the
+  person's last conversation, read from the API.
+- **What it sees.** Every page of `lib/nav.ts` names the API's page key. A page that shows one record
+  registers it with `useOpenRecord` (id, label, and what to do after an approved change).
+- **Prepared changes** are cards under the reply: `ProposalCard` (before and after, choice per field)
+  and `PlanCard` (plan, preview, confirmation, progress). They call the proposal and plan endpoints;
+  the chat itself saves nothing. After approval the cached records are dropped and an open form of
+  the record reloads.
+- **From a page.** `AssistantLink` by a field, or `ask(message)`, opens the panel and sends a request
+  about the open page. A request made while a reply is pending waits in the message box.
+- **Theme.** A link to Theme carries the person's message into the AI theme editor.
+
 ## Fake provider
 
 With no key (dev, tests, e2e) the fake renders minijinja fixtures per feature
@@ -225,8 +292,8 @@ make up && make seed
 make admin args="set-ai-quota --tenant demo --tokens 200000"
 ```
 
-Then in the admin (owner@lnen.example): open a product → AI assistant → "Write the
-description" → accept; "Translate" cs → sk; `/ai/bulk-edit` → "Zdraž trička o 5 % na
+Then in the admin (owner@lnen.example): open a product → "Write with assistant" by the
+description → approve; ask for a translation to Slovak; then "Zdraž trička o 5 % na
 Slovensku" → check the plan and preview (do not apply on a shared shop). `/settings/ai`
 shows the provider `anthropic`, tokens and cost. The worker logs one `ai call` line per call
 with the token counts; `cache_read` stays 0 while the cached prefix is below the model's

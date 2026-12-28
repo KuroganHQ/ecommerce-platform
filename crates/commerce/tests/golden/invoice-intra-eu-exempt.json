@@ -1,0 +1,109 @@
+{
+  "kind": "invoice",
+  "number": "FV202600005",
+  "locale": "sk",
+  "order_number": "100001",
+  "issued_on": "2026-09-25",
+  "taxable_supply_date": "2026-09-25",
+  "due_on": "2026-09-25",
+  "currency": "EUR",
+  "vat_payer": true,
+  "vat_treatment": "intra_eu_exempt",
+  "supplier": {
+    "name": "Demo obchod s.r.o.",
+    "street": "Dlouhá 12",
+    "city": "Praha 1",
+    "postal_code": "110 00",
+    "country": "CZ",
+    "company_id": "12345678",
+    "vat_id": "CZ12345678",
+    "sk_ic_dph": null,
+    "registry": "C 12345 vedená u Městského soudu v Praze",
+    "email": "obchod@example.cz",
+    "phone": null
+  },
+  "customer": {
+    "name": "Jana Nováková",
+    "company": "Vzor s.r.o.",
+    "street": "Krátká 8",
+    "city": "Brno",
+    "postal_code": "602 00",
+    "country": "SK",
+    "email": "jana@example.test",
+    "buyer_company": {
+      "country": "SK",
+      "name": "Vzor s.r.o.",
+      "registration_number": "50123456",
+      "tax_number": "2120123456",
+      "vat_number": "SK2120123456"
+    }
+  },
+  "payment": {
+    "method": "stripe",
+    "variable_symbol": "100001",
+    "paid": true,
+    "bank_account": {
+      "iban": "CZ6508000000192000145399",
+      "bic": "GIBACZPX",
+      "name": "Demo obchod s.r.o."
+    }
+  },
+  "lines": [
+    {
+      "kind": "goods",
+      "order_line_id": "00000000-0000-0000-0000-000000000001",
+      "name": "Bavlněné tričko (modrá, M)",
+      "sku": "TEE-BLU-M",
+      "quantity": 3,
+      "unit_gross_minor": 423,
+      "gross_minor": 1268,
+      "vat_rate": "0",
+      "vat_minor": 0,
+      "net_minor": 1268
+    },
+    {
+      "kind": "shipping",
+      "order_line_id": null,
+      "name": "PPL",
+      "sku": null,
+      "quantity": 1,
+      "unit_gross_minor": 317,
+      "gross_minor": 317,
+      "vat_rate": "0",
+      "vat_minor": 0,
+      "net_minor": 317
+    }
+  ],
+  "vat_recap": [
+    {
+      "rate": "0",
+      "net_minor": 1585,
+      "vat_minor": 0,
+      "gross_minor": 1585
+    }
+  ],
+  "czk_recap": {
+    "rate": {
+      "currency": "EUR",
+      "fixing_date": "2026-09-24",
+      "amount": 1,
+      "rate_milli": 24305
+    },
+    "rows": [
+      {
+        "rate": "0",
+        "net_minor": 38523,
+        "vat_minor": 0,
+        "gross_minor": 38523
+      }
+    ],
+    "vat_minor": 0
+  },
+  "totals": {
+    "net_minor": 1585,
+    "vat_minor": 0,
+    "gross_minor": 1585
+  },
+  "original": null,
+  "reason": null
+}

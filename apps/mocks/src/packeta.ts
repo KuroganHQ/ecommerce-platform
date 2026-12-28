@@ -140,7 +140,12 @@ const LIBRARY = `(() => {
 })();
 `;
 
-function widgetPage(country: string, origin: string | null): string {
+const START = `<!doctype html><meta charset="utf-8"><title>Packeta</title><script>
+const asked = new URLSearchParams(location.hash.replace(/^#\\/\\?/, ""));
+location.replace("/packeta/widget?" + new URLSearchParams({ message: "v6", country: asked.get("country") || "cz" }));
+</script>`;
+
+function widgetPage(country: string, origin: string | null, v6: boolean): string {
   const points = POINTS[country] ?? [];
   const items = points
     .map(
@@ -157,7 +162,11 @@ button:hover{border-color:#2b5aa8}:focus-visible{outline:3px solid #2b5aa8;outli
 <script>
 const points = ${JSON.stringify(points).replace(/</g, "\\u003c")};
 const target = ${JSON.stringify(origin)};
-const send = (msg) => { if (target) parent.postMessage(msg, target); };
+const send = (msg) => { ${
+    v6
+      ? `parent.postMessage(JSON.stringify({ packetaWidgetMessage: true, packetaPoint: msg.point || null }), "*");`
+      : "if (target) parent.postMessage(msg, target);"
+  } };
 document.querySelectorAll("button[data-i]").forEach((b) =>
   b.addEventListener("click", () => send({ type: "packeta.point", point: points[Number(b.dataset.i)] })));
 document.querySelector("[data-close]").addEventListener("click", () => send({ type: "packeta.close" }));
@@ -182,8 +191,10 @@ export function packetaRoutes(app: Hono) {
   );
   app.get("/packeta/widget", (c) => {
     const country = (c.req.query("country") ?? "cz").toLowerCase();
-    return c.html(widgetPage(country, safeOrigin(c.req.query("origin"))), 200, {
+    const v6 = c.req.query("message") === "v6";
+    return c.html(widgetPage(country, safeOrigin(c.req.query("origin")), v6), 200, {
       "cache-control": "no-store",
     });
   });
+  app.get("/v6/", (c) => c.html(START, 200, { "cache-control": "no-store" }));
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { flowConfig, stepCount } from "./flows.ts";
+import { flowConfig, fromHours, stepCount, toHours } from "./flows.ts";
 
 describe("flow settings form", () => {
   it("builds abandoned-cart delays from the filled step fields", () => {
@@ -35,5 +35,19 @@ describe("flow settings form", () => {
   it("knows how many steps each flow may have", () => {
     expect(stepCount("abandoned_cart")).toBe(3);
     expect(stepCount("review_invite")).toBe(1);
+  });
+
+  it("shows whole days as days and sends hours", () => {
+    expect(fromHours(1)).toEqual({ count: "1", unit: "hours" });
+    expect(fromHours(24)).toEqual({ count: "1", unit: "days" });
+    expect(fromHours(168)).toEqual({ count: "7", unit: "days" });
+    expect(fromHours(150)).toEqual({ count: "150", unit: "hours" });
+    expect(fromHours(0)).toEqual({ count: "0", unit: "hours" });
+    expect(toHours({ count: " 7 ", unit: "days" })).toBe("168");
+    expect(toHours({ count: "36", unit: "hours" })).toBe("36");
+    expect(toHours({ count: "", unit: "days" })).toBe("");
+    expect(flowConfig("review_invite", [toHours({ count: "x", unit: "days" })], null)).toBe(
+      "flows.errDelays",
+    );
   });
 });

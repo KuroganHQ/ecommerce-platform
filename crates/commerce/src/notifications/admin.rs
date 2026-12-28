@@ -3,7 +3,9 @@
 //! suppression list with audited add/remove, the tenant's email logo and the editable
 //! subject/intro texts per template and language (§11.4).
 
-use chrono::{DateTime, Utc};
+pub mod export;
+
+use chrono::{DateTime, NaiveDate, Utc};
 use platform::Error;
 use platform::db::TenantTx;
 use serde::{Deserialize, Serialize};
@@ -12,23 +14,75 @@ use utoipa::{IntoParams, ToSchema};
 use uuid::Uuid;
 
 use super::{LOCALES, SuppressionReason, Template, default_text, suppress};
+use crate::list_filter::{check_text, check_values, days, names, page, page_size};
+use crate::marketing::subscribers::like_pattern;
 use crate::markets::invalid;
+use crate::privacy::ERASED_EMAIL;
 
 // ---------------------------------------------------------------------------------------
 // Sent-email log
 
-#[derive(Debug, Clone, Default, Deserialize, IntoParams)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum MessageStatus {
+    Pending,
+    Sending,
+    Accepted,
+    Uncertain,
+    Failed,
+}
+
+impl MessageStatus {
+    const ALL: [Self; 5] = [
+        Self::Pending,
+        Self::Sending,
+        Self::Accepted,
+        Self::Uncertain,
+        Self::Failed,
+    ];
+
+    fn as_str(self) -> &'static str {
+        match self {
+            Self::Pending => "pending",
+            Self::Sending => "sending",
+            Self::Accepted => "accepted",
+            Self::Uncertain => "uncertain",
+            Self::Failed => "failed",
+        }
+    }
+}
+
+/// Which emails to list or export. Different fields combine with AND, the values of one field with
+/// OR.
+#[derive(Debug, Clone, Default, Deserialize, IntoParams, ToSchema)]
 #[into_params(parameter_in = Query)]
 pub struct MessageFilter {
-    /// `pending`, `sending`, `accepted`, `uncertain` or `failed`.
-    pub status: Option<String>,
+    /// Any of these. In the query, repeat the key for each value.
+    #[serde(default)]
+    #[param(max_items = 50)]
+    #[schema(max_items = 50)]
+    pub status: Vec<MessageStatus>,
     /// `transactional` or `marketing`.
     pub stream: Option<String>,
-    /// Part of the recipient address.
+    /// Any of these kinds of email, such as `order_confirmation`. In the query, repeat the key for
+    /// each value.
+    #[serde(default)]
+    #[param(max_items = 50)]
+    #[schema(max_items = 50)]
+    pub template: Vec<String>,
+    /// Part of the recipient address, at most 100 characters.
     pub to: Option<String>,
-    pub cursor: Option<Uuid>,
-    /// 1-100 (default 50).
-    pub limit: Option<i64>,
+    /// The first day the email was created on, in Czech/Slovak time.
+    pub created_from: Option<NaiveDate>,
+    /// The last day the email was created on (included), in Czech/Slovak time.
+    pub created_to: Option<NaiveDate>,
+}
+
+impl MessageFilter {
+    fn check(&self) -> Result<(), Error> {
+        check_text(self.to.as_deref())?;
+        check_values(&[self.status.len(), self.template.len()])
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
@@ -44,12 +98,16 @@ pub struct MessageSummary {
     pub last_error: Option<String>,
     pub created_at: DateTime<Utc>,
     pub accepted_at: Option<DateTime<Utc>>,
+    /// When a `failed` message was given up; absent once its recipient is erased.
+    pub failed_at: Option<DateTime<Utc>>,
 }
 
 #[derive(Debug, Clone, Serialize, ToSchema)]
 pub struct MessagePage {
     pub items: Vec<MessageSummary>,
     pub next_cursor: Option<Uuid>,
+    /// All matching emails; only on the first page.
+    pub total: Option<i64>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
@@ -64,59 +122,91 @@ pub struct MessageDetail {
     pub list_unsubscribe: Option<String>,
 }
 
-fn pattern(q: Option<&str>) -> Option<String> {
-    q.map(str::trim).filter(|q| !q.is_empty()).map(|q| {
-        format!(
-            "%{}%",
-            q.to_lowercase()
-                .replace('\\', "\\\\")
-                .replace('%', "\\%")
-                .replace('_', "\\_")
+macro_rules! matching_messages {
+    ($row:ty, $select:literal, $filter:expr, $tail:literal $(, $arg:expr)*) => {{
+        let filter: &MessageFilter = $filter;
+        let (created_from, created_before) = days(filter.created_from, filter.created_to);
+        sqlx::query_as!(
+            $row,
+            $select
+                + " FROM email_messages
+             WHERE (cardinality($1::text[]) = 0 OR status = ANY($1))
+               AND ($2::text IS NULL OR stream = $2)
+               AND (cardinality($3::text[]) = 0 OR template = ANY($3))
+               AND ($4::text IS NULL OR to_email LIKE $4)
+               AND ($5::timestamptz IS NULL OR created_at >= $5)
+               AND ($6::timestamptz IS NULL OR created_at < $6) "
+                + $tail,
+            names(&filter.status, MessageStatus::as_str) as Vec<&str>,
+            filter.stream,
+            &filter.template,
+            like_pattern(filter.to.as_deref()),
+            created_from,
+            created_before
+            $(, $arg)*
         )
-    })
+    }};
+}
+
+struct Matching {
+    n: i64,
+}
+
+async fn count(tx: &mut TenantTx, filter: &MessageFilter) -> Result<i64, Error> {
+    let counted = matching_messages!(Matching, "SELECT count(*) AS \"n!\"", filter, "");
+    Ok(counted.fetch_one(&mut **tx).await?.n)
+}
+
+async fn rows(
+    tx: &mut TenantTx,
+    filter: &MessageFilter,
+    cursor: Option<Uuid>,
+    limit: i64,
+) -> Result<Vec<MessageSummary>, Error> {
+    let rows = matching_messages!(
+        MessageSummary,
+        "SELECT id, stream, template, to_email, locale, subject, status, attempts, last_error,
+                created_at, accepted_at,
+                CASE WHEN status = 'failed' AND to_email <> 'erased@erased.invalid'
+                     THEN updated_at END AS failed_at",
+        filter,
+        "AND ($7::uuid IS NULL OR id < $7) ORDER BY id DESC LIMIT $8",
+        cursor,
+        limit
+    );
+    Ok(rows.fetch_all(&mut **tx).await?)
 }
 
 /// Newest first.
-pub async fn list_messages(tx: &mut TenantTx, f: &MessageFilter) -> Result<MessagePage, Error> {
-    let limit = f.limit.unwrap_or(50);
-    if !(1..=100).contains(&limit) {
-        return Err(invalid("invalid_limit", "limit must be between 1 and 100"));
-    }
-    let mut items: Vec<MessageSummary> = sqlx::query_as!(
-        MessageSummary,
-        "SELECT id, stream, template, to_email, locale, subject, status, attempts, last_error,
-                created_at, accepted_at
-         FROM email_messages
-         WHERE ($1::text IS NULL OR status = $1) AND ($2::text IS NULL OR stream = $2)
-           AND ($3::text IS NULL OR to_email LIKE $3) AND ($4::uuid IS NULL OR id < $4)
-         ORDER BY id DESC LIMIT $5",
-        f.status,
-        f.stream,
-        pattern(f.to.as_deref()),
-        f.cursor,
-        limit + 1
-    )
-    .fetch_all(&mut **tx)
-    .await?;
-    let limit = usize::try_from(limit).unwrap_or(50);
-    let more = items.len() > limit;
-    items.truncate(limit);
+pub async fn list_messages(
+    tx: &mut TenantTx,
+    filter: &MessageFilter,
+    cursor: Option<Uuid>,
+    limit: Option<i64>,
+) -> Result<MessagePage, Error> {
+    let limit = page_size(limit)?;
+    filter.check()?;
+    let found = rows(tx, filter, cursor, limit + 1).await?;
+    let (items, next_cursor) = page(found, limit, |m| m.id);
     Ok(MessagePage {
-        next_cursor: if more {
-            items.last().map(|m| m.id)
-        } else {
-            None
-        },
         items,
+        next_cursor,
+        total: match cursor {
+            None => Some(count(tx, filter).await?),
+            Some(_) => None,
+        },
     })
 }
 
 pub async fn get_message(tx: &mut TenantTx, id: Uuid) -> Result<MessageDetail, Error> {
     let r = sqlx::query!(
         "SELECT id, stream, template, to_email, locale, subject, status, attempts, last_error,
-                created_at, accepted_at, sensitive, html, body_text, list_unsubscribe
+                created_at, accepted_at,
+                CASE WHEN status = 'failed' AND to_email <> $2 THEN updated_at END AS failed_at,
+                sensitive, html, body_text, list_unsubscribe
          FROM email_messages WHERE id = $1",
-        id
+        id,
+        ERASED_EMAIL
     )
     .fetch_optional(&mut **tx)
     .await?
@@ -134,6 +224,7 @@ pub async fn get_message(tx: &mut TenantTx, id: Uuid) -> Result<MessageDetail, E
             last_error: r.last_error,
             created_at: r.created_at,
             accepted_at: r.accepted_at,
+            failed_at: r.failed_at,
         },
         sensitive: r.sensitive,
         html: if r.sensitive { None } else { r.html },
@@ -183,7 +274,7 @@ pub async fn list_suppressions(
         "SELECT email, reason, note, created_at FROM email_suppressions
          WHERE ($1::text IS NULL OR email LIKE $1) AND ($2::text IS NULL OR email > $2)
          ORDER BY email LIMIT $3",
-        pattern(f.q.as_deref()),
+        like_pattern(f.q.as_deref()),
         f.after,
         limit + 1
     )
@@ -267,65 +358,6 @@ pub async fn remove_suppression(tx: &mut TenantTx, actor: &str, email: &str) -> 
     )
     .await?;
     Ok(())
-}
-
-// ---------------------------------------------------------------------------------------
-// Branding: logo and texts
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
-#[serde(deny_unknown_fields)]
-pub struct EmailBranding {
-    /// An image asset of the tenant shown at the top of every email (`null` = the shop name).
-    pub logo_asset_id: Option<Uuid>,
-}
-
-pub async fn branding(tx: &mut TenantTx) -> Result<EmailBranding, Error> {
-    Ok(EmailBranding {
-        logo_asset_id: sqlx::query_scalar!("SELECT logo_asset_id FROM email_settings")
-            .fetch_optional(&mut **tx)
-            .await?
-            .flatten(),
-    })
-}
-
-pub async fn set_branding(
-    tx: &mut TenantTx,
-    actor: &str,
-    input: &EmailBranding,
-) -> Result<EmailBranding, Error> {
-    if let Some(asset) = input.logo_asset_id {
-        let ready = sqlx::query_scalar!(
-            r#"SELECT status = 'ready' AS "ready!" FROM assets WHERE id = $1"#,
-            asset
-        )
-        .fetch_optional(&mut **tx)
-        .await?;
-        if ready != Some(true) {
-            return Err(invalid(
-                "invalid_logo",
-                "the logo must be a processed image of this shop",
-            ));
-        }
-    }
-    sqlx::query!(
-        "INSERT INTO email_settings (tenant_id, logo_asset_id) VALUES ($1, $2)
-         ON CONFLICT (tenant_id) DO UPDATE SET logo_asset_id = EXCLUDED.logo_asset_id,
-             updated_at = now()",
-        tx.tenant_id(),
-        input.logo_asset_id
-    )
-    .execute(&mut **tx)
-    .await?;
-    crate::audit::record(
-        tx,
-        actor,
-        "email_branding.update",
-        "email_settings",
-        None,
-        &json!({ "logo_asset_id": input.logo_asset_id }),
-    )
-    .await?;
-    branding(tx).await
 }
 
 /// One editable template text set in one language: the platform default and the tenant's.

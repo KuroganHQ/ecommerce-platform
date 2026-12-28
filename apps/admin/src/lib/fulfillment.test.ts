@@ -1,11 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
-import {
-  eventContent,
-  needsRefundIban,
-  pollDocument,
-  refundInput,
-  safeDownloadUrl,
-} from "./fulfillment.ts";
+import { needsRefundIban, pollDocument, refundInput, safeDownloadUrl } from "./fulfillment.ts";
+import { timeline } from "./orders.ts";
 
 describe("refund input", () => {
   const form = {
@@ -38,26 +33,34 @@ describe("refund input", () => {
       refundInput(lines, { ...form, quantities: ["0", "0"], shipping: false }, false),
     ).toBeNull();
   });
-  it("only requires bank details for bank transfer or COD", () => {
+  it("requires bank details for money staff return by hand", () => {
     expect(needsRefundIban("bank_transfer")).toBe(true);
     expect(needsRefundIban("cod")).toBe(true);
+    expect(needsRefundIban("tatrapay")).toBe(true);
+    expect(needsRefundIban("besteron")).toBe(true);
+    expect(needsRefundIban("payu")).toBe(false);
     expect(needsRefundIban("stripe")).toBe(false);
   });
 });
 
 describe("timeline", () => {
   it("reads notes and transitions, tolerates unknown payloads", () => {
-    expect(eventContent("note", { note: "Call customer" }).detail).toBe("Call customer");
-    expect(eventContent("status_changed", { from: "confirmed", to: "processing" }).detail).toBe(
-      "confirmed → processing",
-    );
-    expect(eventContent("future_event", { nested: true })).toEqual({
-      kind: "future_event",
-      key: null,
-      detail: '{"nested":true}',
+    const read = (kind: string, data: unknown) =>
+      timeline({
+        order: {},
+        events: [{ kind, data, actor: "system", at: "2026-12-01T10:00:00Z" }],
+        attempts: [],
+        transfers: [],
+      })[0];
+    expect(read("note", { note: "Call customer" })?.detail).toBe("Call customer");
+    expect(read("status_changed", { from: "confirmed", to: "processing" })?.key).toBe("processing");
+    expect(read("future_event", { nested: true })).toEqual({
+      key: "other",
+      at: "2026-12-01T10:00:00Z",
+      actor: "system",
       warning: false,
     });
-    expect(eventContent("invoice_delayed", null).warning).toBe(true);
+    expect(read("invoice_delayed", null)?.warning).toBe(true);
   });
 });
 

@@ -7,7 +7,7 @@
         <mj-table font-size="13px" color="{{ brand.colors.muted }}" padding="0 0 12px" cellpadding="4px">
           <tr style="text-align: left;"><th>{{ t("order_confirmation.vat_rate") }}</th><th style="text-align: right;">{{ t("order_confirmation.vat_net") }}</th><th style="text-align: right;">{{ t("order_confirmation.vat_amount") }}</th></tr>
 {%- for row in vat %}
-          <tr><td>{{ row.rate }} %</td><td style="text-align: right; white-space: nowrap;">{{ row.net }}</td><td style="text-align: right; white-space: nowrap;">{{ row.vat }}</td></tr>
+          <tr><td>{{ t("order_confirmation.vat_exempt") if vat_exempt else row.rate ~ " %" }}</td><td style="text-align: right; white-space: nowrap;">{{ row.net }}</td><td style="text-align: right; white-space: nowrap;">{{ row.vat }}</td></tr>
 {%- endfor %}
         </mj-table>
 {%- endif %}
@@ -21,7 +21,13 @@
         <mj-text>{{ t("order_confirmation.bank_transfer") }}</mj-text>
 {%- elif payment.cod %}
         <mj-text>{{ t("order_confirmation.cod") }}</mj-text>
+{%- elif pay_until %}
+        <mj-text>{{ t("order_confirmation.pay_until", date=pay_until) }}</mj-text>
 {%- else %}
         <mj-text>{{ t("order_confirmation.prepaid") }}</mj-text>
 {%- endif %}
+{%- if legal %}
+        <mj-text><a href="{{ legal.terms_url }}">{{ t("order_confirmation.terms") }}</a><br /><a href="{{ legal.withdrawal_url }}">{{ t("order_confirmation.withdrawal") }}</a></mj-text>
+{%- endif %}
 {% endblock %}
+{% block button %}{{ t("order_confirmation.pay_button") if pay_until else t("order.button") }}{% endblock %}

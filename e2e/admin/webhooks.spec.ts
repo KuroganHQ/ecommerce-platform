@@ -12,7 +12,15 @@ import {
   test,
 } from "@playwright/test";
 import { testContext } from "../rate-client";
-import { createTenant, expectAccessible, magicLink, run, useEnglish } from "./support.ts";
+import {
+  createTenant,
+  expectAccessible,
+  magicLink,
+  openPage,
+  run,
+  sql,
+  useEnglish,
+} from "./support.ts";
 
 test.describe.configure({ mode: "serial" });
 
@@ -49,16 +57,12 @@ async function createProduct(name: string) {
   await page.goto("/products/new");
   await expect(page.getByRole("heading", { name: "New product" })).toBeVisible();
   await page.getByLabel("Name *").fill(name);
-  await page.getByLabel("URL slug").click(); // filled from the name on focus
-  await page.getByRole("button", { name: "Save product" }).click();
+  await page.getByRole("button", { name: "Create draft" }).click();
   await expect(page.getByText("Product created")).toBeVisible();
 }
 
 async function openWebhooks() {
-  await page
-    .getByRole("navigation", { name: "Main navigation" })
-    .getByRole("link", { name: "Webhooks", exact: true })
-    .click();
+  await openPage(page, "Settings", "Integrations", "Webhooks");
   await expect(page.getByRole("heading", { name: "Webhooks", level: 1 })).toBeVisible();
 }
 
@@ -82,7 +86,7 @@ test.beforeAll(async ({ browser, request }) => {
   await page.getByLabel("Email").fill(owner);
   await page.getByRole("button", { name: "Email me a sign-in link" }).click();
   await page.goto(await magicLink(owner, since));
-  await expect(page.getByRole("heading", { name: "Overview" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Home" })).toBeVisible();
 });
 
 test.afterAll(async () => {
@@ -94,13 +98,14 @@ test("an owner adds a webhook and sees the signing secret once", async () => {
   await expect(page.getByText("No webhooks yet")).toBeVisible();
   await expectAccessible(page, "webhooks empty");
 
-  await page.getByRole("button", { name: "Add webhook" }).first().click();
-  const form = page.getByRole("dialog", { name: "Add webhook" });
-  await form.getByLabel("Endpoint URL").fill(endpoint);
+  await page.getByRole("button", { name: "New webhook" }).first().click();
+  const form = page.getByRole("dialog", { name: "New webhook" });
+  await form.getByLabel("Address").fill(endpoint);
   await form.getByLabel("Description (optional)").fill("E2E receiver");
   // Click the label like a user; the visually hidden input sits under the control.
-  await form.getByText("product.created", { exact: true }).click();
-  await expect(form.getByRole("checkbox", { name: "product.created" })).toBeChecked();
+  await form.getByText("New product", { exact: true }).click();
+  await expect(form.getByRole("checkbox", { name: "New product" })).toBeChecked();
+  await expect(form).toContainText("product.created");
   await expectAccessible(page, "webhook form");
   await form.getByRole("button", { name: "Create" }).click();
 
@@ -115,7 +120,7 @@ test("an owner adds a webhook and sees the signing secret once", async () => {
   await expect(dialog).toBeHidden();
 
   const row = page.getByRole("row", { name: new RegExp(endpoint) });
-  await expect(row).toContainText("product.created");
+  await expect(row).toContainText("New product");
   await expect(row).toContainText("Active");
   await expect(row).toContainText(`ends in ${secret.slice(-4)}`);
 });
@@ -136,10 +141,10 @@ test("a product event is delivered with a valid signature and logged as succeede
     .toBeGreaterThanOrEqual(1);
 
   await openWebhooks();
-  await expectDelivery(/product\.created.*Succeeded.*200/);
+  await expectDelivery(/New product.*product\.created.*Succeeded.*200/);
   const row = page.getByRole("row", { name: /product\.created.*Succeeded/ }).first();
-  await row.getByRole("button", { name: /^Payload/ }).click();
-  const payload = page.getByRole("dialog", { name: "Payload of product.created" });
+  await row.getByRole("button", { name: "New product", exact: true }).click();
+  const payload = page.getByRole("dialog", { name: "Payload of “New product”" });
   await expect(payload).toContainText("product.created");
   await payload.getByRole("button", { name: "Close" }).first().click();
   await expectAccessible(page, "webhooks with deliveries");
@@ -157,9 +162,9 @@ test("a failing receiver shows a retrying delivery; a succeeded one can be redel
     .toBeGreaterThan(before);
 
   await openWebhooks();
-  await expectDelivery(/product\.created.*Retrying.*500/);
+  await expectDelivery(/product\.created.*Retrying.*a problem on its side.*next try.*500/);
   const retrying = page.getByRole("row", { name: /Retrying/ }).first();
-  await expect(retrying.getByRole("button", { name: /^Redeliver/ })).toHaveCount(0);
+  await expect(retrying.getByRole("button", { name: /^Send again/ })).toHaveCount(0);
 
   await configure(request, { status: 200 });
   const first = (await received(request)).find(
@@ -171,7 +176,37 @@ test("a failing receiver shows a retrying delivery; a succeeded one can be redel
   expect(await copies()).toBe(1);
 
   const succeeded = page.getByRole("row", { name: /Succeeded/ }).last();
-  await succeeded.getByRole("button", { name: /^Redeliver/ }).click();
-  await expect(page.getByText("Redelivery queued")).toBeVisible();
+  await expect(succeeded.getByRole("button", { name: /^Send again/ })).toHaveCount(0);
+  await succeeded.getByRole("button", { name: /^More actions: New product/ }).click();
+  await page.getByRole("menuitem", { name: "Send again" }).click();
+  const confirm = page.getByRole("dialog", { name: "Send “New product” again?" });
+  await expect(confirm).toContainText("may process it twice");
+  await confirm.getByRole("button", { name: "Send again" }).click();
+  await expect(page.getByText("It will be sent again in a moment")).toBeVisible();
   await expect.poll(copies, { timeout: 60_000, intervals: [1_000] }).toBe(2);
+});
+
+test("a delivery that was given up is reachable from the top of the page", async () => {
+  await openWebhooks();
+  await expect(page.getByRole("table", { name: "Delivery log" })).toBeVisible();
+  await expect(page.getByText("Deliveries that ran out of retries")).toHaveCount(0);
+  sql(`UPDATE webhook_deliveries SET status = 'dead', last_error = 'HTTP 500', response_code = 500
+    WHERE id = (SELECT d.id FROM webhook_deliveries d JOIN platform.tenants t ON t.id = d.tenant_id
+                WHERE t.slug = 'wh-${run}' ORDER BY d.id LIMIT 1)`);
+  await page.getByRole("button", { name: "Refresh" }).click();
+  await page.getByRole("button", { name: "Show failed deliveries" }).click();
+  await expect(page.getByRole("heading", { name: "Delivery log" })).toBeInViewport();
+  await expect(page.getByLabel("Status")).toHaveValue("dead");
+  const log = page.getByRole("table", { name: "Delivery log" });
+  await expect(log.getByRole("row", { name: /Failed.*500/ })).toHaveCount(1);
+  await expect(log.getByRole("row", { name: /Succeeded/ })).toHaveCount(0);
+  await expect(page.getByText("Deliveries that ran out of retries")).toHaveCount(0);
+  await expectAccessible(page, "failed webhook deliveries");
+
+  const url = new URL(page.url());
+  url.searchParams.set("subscription", "018f0000-0000-7000-8000-000000000000");
+  await page.goto(url.href);
+  await expect(page.getByText("No delivery matches the filters")).toBeVisible();
+  await page.getByRole("button", { name: "Show failed deliveries" }).click();
+  await expect(log.getByRole("row", { name: /Failed.*500/ })).toHaveCount(1);
 });

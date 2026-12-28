@@ -30,9 +30,21 @@ pub enum Error {
     /// State conflict (`idempotency_conflict`, `already_exists`, ...).
     #[error("{detail}")]
     Conflict { code: &'static str, detail: String },
+    #[error("{detail}")]
+    ConflictOn {
+        code: &'static str,
+        detail: String,
+        field: String,
+    },
     /// Input failed validation. `code` is a stable snake_case identifier.
     #[error("{detail}")]
     Validation { code: &'static str, detail: String },
+    #[error("{field}: {detail}")]
+    Field {
+        code: &'static str,
+        detail: String,
+        field: String,
+    },
     /// A paid allowance is used up (`ai_quota_exceeded`, ...): 402.
     #[error("{detail}")]
     PaymentRequired { code: &'static str, detail: String },
@@ -52,6 +64,27 @@ pub enum Error {
 }
 
 impl Error {
+    #[must_use]
+    pub fn in_field(self, name: &str) -> Self {
+        match self {
+            Self::Validation { code, detail } => Self::Field {
+                code,
+                detail,
+                field: name.to_owned(),
+            },
+            Self::Field {
+                code,
+                detail,
+                field,
+            } => Self::Field {
+                code,
+                detail,
+                field: format!("{name}.{field}"),
+            },
+            other => other,
+        }
+    }
+
     pub fn status(&self) -> StatusCode {
         match self {
             Self::NotFound => StatusCode::NOT_FOUND,
@@ -60,8 +93,8 @@ impl Error {
             Self::BadRequest { .. } => StatusCode::BAD_REQUEST,
             Self::Unauthorized { .. } => StatusCode::UNAUTHORIZED,
             Self::Forbidden { .. } => StatusCode::FORBIDDEN,
-            Self::Conflict { .. } => StatusCode::CONFLICT,
-            Self::Validation { .. } => StatusCode::UNPROCESSABLE_ENTITY,
+            Self::Conflict { .. } | Self::ConflictOn { .. } => StatusCode::CONFLICT,
+            Self::Validation { .. } | Self::Field { .. } => StatusCode::UNPROCESSABLE_ENTITY,
             Self::PaymentRequired { .. } => StatusCode::PAYMENT_REQUIRED,
             Self::TooManyRequests { .. } => StatusCode::TOO_MANY_REQUESTS,
             Self::Unavailable(_) | Self::NotConfigured { .. } => StatusCode::SERVICE_UNAVAILABLE,
@@ -82,11 +115,21 @@ impl Error {
             | Self::TooManyRequests { code }
             | Self::NotConfigured { code }
             | Self::Conflict { code, .. }
+            | Self::ConflictOn { code, .. }
             | Self::PaymentRequired { code, .. }
-            | Self::Validation { code, .. } => code,
+            | Self::Validation { code, .. }
+            | Self::Field { code, .. } => code,
             Self::Unavailable(_) => "service_unavailable",
             Self::Database(_) | Self::Storage(_) | Self::Internal(_) => "internal_error",
         }
+    }
+
+    pub fn problem(&self) -> Problem {
+        let mut problem = Problem::new(self.status(), self.code(), self.public_detail());
+        if let Self::Field { field, .. } | Self::ConflictOn { field, .. } = self {
+            problem.field = Some(field.clone());
+        }
+        problem
     }
 
     /// Detail safe to show to clients. Server-side failures expose nothing.
@@ -101,8 +144,10 @@ impl Error {
             | Self::NotConfigured { .. } => None,
             Self::BadRequest { detail, .. }
             | Self::Conflict { detail, .. }
+            | Self::ConflictOn { detail, .. }
             | Self::PaymentRequired { detail, .. }
-            | Self::Validation { detail, .. } => Some(detail.clone()),
+            | Self::Validation { detail, .. }
+            | Self::Field { detail, .. } => Some(detail.clone()),
             Self::Unavailable(_) | Self::Database(_) | Self::Storage(_) | Self::Internal(_) => None,
         }
     }
@@ -120,6 +165,11 @@ pub struct Problem {
     pub detail: Option<String>,
     /// Stable machine-readable error code, e.g. `not_found`.
     pub code: String,
+    /// The refused section or field, where the route names it, e.g. `s-story.text.sk`; for
+    /// `label_lost_at_carrier` and `parcel_left_at_carrier` the carrier's id of the parcel; for
+    /// `payu_open_payments` the time until which a payment may still arrive.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub field: Option<String>,
 }
 
 impl Problem {
@@ -130,6 +180,7 @@ impl Problem {
             status: status.as_u16(),
             detail,
             code: code.into(),
+            field: None,
         }
     }
 }
@@ -152,7 +203,7 @@ impl IntoResponse for Error {
         if status.is_server_error() {
             tracing::error!(error = %self, code = self.code(), "request failed");
         }
-        let mut res = Problem::new(status, self.code(), self.public_detail()).into_response();
+        let mut res = self.problem().into_response();
         if status == StatusCode::UNAUTHORIZED {
             // RFC 6750 §3: name the expected scheme.
             res.headers_mut()

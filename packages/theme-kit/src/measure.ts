@@ -8,19 +8,28 @@
  * - JS: Playwright, mobile viewport. Every executable script transferred until network idle,
  *   then the page is scrolled to the bottom so `client:visible` islands load, then idle again.
  *   Counted as gzip -9 of each script body (the budget's unit) and as the actual transfer size.
- * - LCP/TBT/CLS: Lighthouse, default mobile preset (Moto G Power, slow 4G, 4× CPU), median of
- *   `--runs`. Runs are serial (machine limits).
  * - axe (WCAG 2.2 AA) serious/critical violations, CSP violations, third-party origins.
+ * - LCP/TBT/CLS: Lighthouse, default mobile preset (Moto G Power, slow 4G, 4× CPU). One run
+ *   per page; a run near or over a limit is repeated to `--runs` and the median counts.
  */
 import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { parseArgs } from "node:util";
 import { gzipSync } from "node:zlib";
 import lighthouse from "lighthouse";
-import { type BrowserContext, chromium } from "playwright";
+import { type Browser, type BrowserContext, chromium } from "playwright";
 import { scanAxe } from "./axe.ts";
-import { addCookie, chromiumArgs, freshSubrequests, parseCookie } from "./browser.ts";
-import { advise, BUDGET, judge, median, type PageResult } from "./budget.ts";
+import { addCookie, type Cookie, chromiumArgs, freshSubrequests, parseCookie } from "./browser.ts";
+import {
+  advise,
+  BUDGET,
+  type HomeText,
+  judge,
+  median,
+  nearLimit,
+  type PageResult,
+} from "./budget.ts";
+import { missingTexts } from "./home-texts.ts";
 
 const { values } = parseArgs({
   options: {
@@ -30,21 +39,30 @@ const { values } = parseArgs({
     out: { type: "string", default: ".perf/report.json" },
     "no-fail": { type: "boolean", default: false },
     "skip-lighthouse": { type: "boolean", default: false },
+    "only-lighthouse": { type: "boolean", default: false },
     explain: { type: "boolean", default: false },
     /** `name=value` sent with every request (the preview token cookie, WP23). */
     cookie: { type: "string" },
+    "home-cookie": { type: "string" },
+    "home-texts": { type: "string", default: "[]" },
   },
 });
 const cookie = parseCookie(values.cookie);
+const homeCookie = parseCookie(values["home-cookie"]) ?? cookie;
+const homeTexts = JSON.parse(values["home-texts"]) as HomeText[];
 const extraArgs = chromiumArgs();
 
 const base = new URL(values.base);
 const pages = values.pages.split(",").filter(Boolean);
-const runs = Math.max(1, Number(values.runs));
+const runs = Number(values.runs);
+if (!Number.isInteger(runs) || runs < 1)
+  throw new Error(`--runs must be a whole number of at least 1, got "${values.runs}"`);
 // Local HTTPS (Caddy `tls internal`) to measure over TLS + HTTP/2 like production.
 const LOCAL_TLS = base.protocol === "https:" && base.hostname.endsWith(".localhost");
 const kindOf = (p: string): PageResult["kind"] =>
   p === "/" ? "home" : p.startsWith("/c/") ? "category" : p.startsWith("/p/") ? "product" : "other";
+
+const cookieOf = (p: string) => (p === "/" ? homeCookie : cookie);
 
 const MOBILE = {
   viewport: { width: 412, height: 823 },
@@ -70,10 +88,13 @@ async function settle(ctx: BrowserContext, quietMs = 800, maxMs = 15_000) {
   ctx.off("requestfinished", bump);
 }
 
-async function measureJs(url: string, opts: { withRum: boolean }) {
-  const browser = await chromium.launch({ args: extraArgs });
+async function measureJs(
+  browser: Browser,
+  url: string,
+  opts: { withRum: boolean; cookie: Cookie | undefined; texts: HomeText[] },
+) {
   const ctx = await browser.newContext({ ...MOBILE, ignoreHTTPSErrors: LOCAL_TLS });
-  await addCookie(ctx, base, cookie);
+  await addCookie(ctx, base, opts.cookie);
   if (opts.withRum) {
     // Worst case: every purpose granted (loads everything consent unlocks) + the RUM sample.
     const all = "analytics,ads,personalization,email_marketing,review_invites";
@@ -116,6 +137,7 @@ async function measureJs(url: string, opts: { withRum: boolean }) {
   }
   await settle(ctx);
 
+  const missing = await missingTexts(page, opts.texts);
   const axe = opts.withRum ? [] : await scanAxe(page);
   // Inline <script> bodies are part of the HTML transfer; count them too (Astro bootstrap).
   const inline = await page.evaluate(() =>
@@ -123,7 +145,7 @@ async function measureJs(url: string, opts: { withRum: boolean }) {
       .filter((s) => !s.getAttribute("type") || s.getAttribute("type") === "module")
       .map((s) => s.textContent ?? ""),
   );
-  await browser.close();
+  await ctx.close();
   const inlineGzip = inline.reduce((n, s) => n + gzipSync(s, { level: 9 }).byteLength, 0);
   const files = [...scripts.entries()].map(([u, s]) => ({ url: new URL(u).pathname, ...s }));
   return {
@@ -135,10 +157,11 @@ async function measureJs(url: string, opts: { withRum: boolean }) {
     axe,
     subrequests,
     csp,
+    missing,
   };
 }
 
-async function measureLighthouse(url: string) {
+async function measureLighthouse(url: string, cookie: Cookie | undefined) {
   const port = 9300 + Math.floor(Math.random() * 500);
   const browser = await chromium.launch({
     args: [
@@ -153,6 +176,7 @@ async function measureLighthouse(url: string) {
       output: "json",
       logLevel: "error",
       onlyCategories: ["performance"],
+      disableFullPageScreenshot: true,
       ...(cookie ? { extraHeaders: { cookie: `${cookie.name}=${cookie.value}` } } : {}),
     });
     const audits = result?.lhr.audits ?? {};
@@ -184,17 +208,47 @@ async function measureLighthouse(url: string) {
   }
 }
 
+const NOT_VISITED: Awaited<ReturnType<typeof measureJs>> = {
+  files: [],
+  inlineGzip: 0,
+  gzip: Number.NaN,
+  transfer: Number.NaN,
+  thirdParty: [],
+  axe: [],
+  subrequests: Number.NaN,
+  csp: [],
+  missing: [],
+};
+
+const started = Date.now();
+const browser = values["only-lighthouse"] ? null : await chromium.launch({ args: extraArgs });
+const visits = await Promise.all(
+  pages.map(async (p) => {
+    const url = new URL(p, base).href;
+    if (!browser) return { path: p, url, js: NOT_VISITED, rum: NOT_VISITED };
+    const cookie = cookieOf(p);
+    const [js, rum] = await Promise.all([
+      measureJs(browser, url, { withRum: false, cookie, texts: p === "/" ? homeTexts : [] }),
+      measureJs(browser, url, { withRum: true, cookie, texts: [] }),
+    ]);
+    return { path: p, url, js, rum };
+  }),
+);
+await browser?.close();
+const visited = Date.now();
+
 const results: (PageResult & {
   files: { url: string; gzip: number; transfer: number }[];
   lighthouseRuns: unknown[];
 })[] = [];
-for (const p of pages) {
-  const url = new URL(p, base).href;
-  const js = await measureJs(url, { withRum: false });
-  const rum = await measureJs(url, { withRum: true });
-  const lh = [];
-  if (!values["skip-lighthouse"])
-    for (let i = 0; i < runs; i++) lh.push(await measureLighthouse(url));
+for (const { path: p, url, js, rum } of visits) {
+  const lh: Awaited<ReturnType<typeof measureLighthouse>>[] = [];
+  if (!values["skip-lighthouse"]) {
+    const first = await measureLighthouse(url, cookieOf(p));
+    lh.push(first);
+    if (nearLimit(first))
+      while (lh.length < runs) lh.push(await measureLighthouse(url, cookieOf(p)));
+  }
   results.push({
     path: p,
     kind: kindOf(p),
@@ -208,10 +262,12 @@ for (const p of pages) {
     thirdPartyOrigins: js.thirdParty,
     axe: js.axe,
     cspViolations: [...js.csp, ...rum.csp],
+    missingTexts: js.missing,
     files: js.files,
     lighthouseRuns: lh,
   });
 }
+const timings = { browser_ms: visited - started, lighthouse_ms: Date.now() - visited };
 
 let failed = false;
 console.log(
@@ -251,7 +307,9 @@ for (const r of results) {
 await mkdir(path.dirname(values.out), { recursive: true });
 await writeFile(
   values.out,
-  `${JSON.stringify({ base: base.href, budget: BUDGET, results }, null, 2)}\n`,
+  `${JSON.stringify({ base: base.href, budget: BUDGET, timings, results }, null, 2)}\n`,
 );
-console.log(`\nreport: ${values.out}`);
-if (failed && !values["no-fail"]) process.exit(1);
+console.log(
+  `\nbrowser visits ${(timings.browser_ms / 1000).toFixed(1)} s, Lighthouse ${(timings.lighthouse_ms / 1000).toFixed(1)} s\nreport: ${values.out}`,
+);
+process.exit(failed && !values["no-fail"] ? 1 : 0);

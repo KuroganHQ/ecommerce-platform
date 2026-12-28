@@ -1,0 +1,44 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO shipping_methods (id, tenant_id, market_id, carrier, name_i18n, description_i18n,\n             price_minor, free_over_minor, weight_tiers, cod_allowed, cod_fee_minor, active, position,\n             counter_recording_confirmed_at, counter_recording_confirmed_by,\n             delivery_days_from, delivery_days_to)\n         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13,\n             CASE WHEN $14 THEN now() END, CASE WHEN $14 THEN $15 END, $16, $17) RETURNING id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "shipping_methods",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Uuid",
+        "Text",
+        "Jsonb",
+        "Jsonb",
+        "Int8",
+        "Int8",
+        "Jsonb",
+        "Bool",
+        "Int8",
+        "Bool",
+        "Int4",
+        "Bool",
+        "Text",
+        "Int2",
+        "Int2"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "f0fe76a6005acc68bb22da9f09332343b1b3770573052d3140e20ba78c6059e0"
+}

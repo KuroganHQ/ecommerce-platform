@@ -7,19 +7,25 @@
 
 use axum::Json;
 use axum::body::Bytes;
-use axum::extract::State;
+use axum::extract::rejection::{PathRejection, QueryRejection};
+use axum::extract::{DefaultBodyLimit, Path, Query, State};
+use axum::http::header::CACHE_CONTROL;
 use axum::http::{HeaderMap, StatusCode, header};
+use axum::response::{Html, IntoResponse, Redirect, Response};
+use axum::routing::{MethodRouter, get, post};
 use base64::Engine;
 use chrono::Utc;
 use commerce::marketing::deliverability::{self, Applied};
 use commerce::marketing::sns::SnsEnvelope;
-use commerce::payments::{self, FakeEvent, stripe};
+use commerce::payments::provider::ProviderKind;
+use commerce::payments::{self, FakeEvent, paypal, payu, stripe, tatrapay};
 use platform::Error;
 use platform::db::tenant_tx;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
+use uuid::Uuid;
 
 use crate::AppState;
 use crate::admin::parse_json;
@@ -32,6 +38,13 @@ pub fn routes() -> OpenApiRouter<AppState> {
         .routes(routes!(fake_webhook))
         .routes(routes!(stripe_webhook))
         .routes(routes!(stripe_billing_webhook))
+        .routes(routes!(payu_webhook))
+        .route(TATRAPAY_RETURN, get(back_from_tatrapay))
+        .route(PAYPAL, paypal_hints())
+        .route(BESTERON, get(besteron_message))
+        .route(BESTERON_RETURN, get(back_from_besteron))
+        .route(GOPAY, get(gopay_message))
+        .route(GOPAY_RETURN, get(back_from_gopay))
         .routes(routes!(ses_webhook))
 }
 
@@ -112,6 +125,145 @@ async fn stripe_billing_webhook(
         received: true,
         new,
     }))
+}
+
+/// PayU's messages about the orders of one shop in one currency (`PAYU_NOTIFY_URL`). The MD5
+/// signature with the shop's second key is verified. A message about a stored payment of that shop
+/// is stored before the 200, any other is dropped (`new` is false). Its processing asks PayU for
+/// the order before anything is recorded. `404` without such an account.
+#[utoipa::path(
+    post,
+    path = "/webhooks/payu/{tenant}/{currency}",
+    tag = "webhooks",
+    params(
+        ("tenant" = Uuid, Path),
+        ("currency" = String, Path),
+        ("OpenPayu-Signature" = String, Header),
+    ),
+    request_body(content = String, content_type = "application/json", description = "A PayU notification"),
+    responses(
+        (status = 200, body = Received),
+        (status = 401, description = "invalid_signature", body = platform::Problem, content_type = "application/problem+json"),
+        (status = 404, body = platform::Problem, content_type = "application/problem+json"),
+        (status = 422, description = "invalid_event", body = platform::Problem, content_type = "application/problem+json"),
+    )
+)]
+async fn payu_webhook(
+    State(s): State<AppState>,
+    path: Result<Path<(Uuid, String)>, PathRejection>,
+    headers: HeaderMap,
+    body: Bytes,
+) -> Result<Json<Received>, Error> {
+    let Path((tenant, currency)) = path.map_err(|_| Error::NotFound)?;
+    let signature = headers.get("openpayu-signature");
+    let signature = signature.and_then(|v| v.to_str().ok()).unwrap_or_default();
+    let cfg = &s.checkout.payments;
+    let new = payu::events::receive(&s.db, cfg, tenant, &currency, signature, &body).await?;
+    Ok(Json(Received {
+        received: true,
+        new,
+    }))
+}
+
+const TATRAPAY_RETURN: &str = "/webhooks/tatrapay/return";
+const BESTERON: &str = "/webhooks/besteron";
+const BESTERON_RETURN: &str = "/webhooks/besteron/return";
+const GOPAY: &str = "/webhooks/gopay";
+const GOPAY_RETURN: &str = "/webhooks/gopay/return";
+
+#[derive(Deserialize)]
+struct FromTheBank {
+    #[serde(rename = "paymentId", default)]
+    payment_id: String,
+}
+
+async fn back_from_tatrapay(
+    State(s): State<AppState>,
+    query: Result<Query<FromTheBank>, QueryRejection>,
+) -> Result<Response, Error> {
+    let payment = query.map(|Query(q)| q.payment_id).unwrap_or_default();
+    back_to_the_shop(&s, ProviderKind::Tatrapay, &payment).await
+}
+
+async fn back_to_the_shop(
+    s: &AppState,
+    provider: ProviderKind,
+    payment: &str,
+) -> Result<Response, Error> {
+    let shop = tatrapay::questions::came_back(&s.db, provider, payment).await?;
+    let no_store = [(CACHE_CONTROL, "no-store")];
+    Ok(match shop {
+        Some(shop) => (no_store, Redirect::to(&shop)).into_response(),
+        None => (no_store, Html(NOT_OURS)).into_response(),
+    })
+}
+
+#[derive(Deserialize)]
+struct FromBesteron {
+    #[serde(rename = "transactionId", default)]
+    transaction_id: String,
+}
+
+async fn back_from_besteron(
+    State(s): State<AppState>,
+    query: Result<Query<FromBesteron>, QueryRejection>,
+) -> Result<Response, Error> {
+    let payment = query.map(|Query(q)| q.transaction_id).unwrap_or_default();
+    back_to_the_shop(&s, ProviderKind::Besteron, &payment).await
+}
+
+#[derive(Deserialize)]
+struct FromGopay {
+    #[serde(default)]
+    id: String,
+}
+
+async fn back_from_gopay(
+    State(s): State<AppState>,
+    query: Result<Query<FromGopay>, QueryRejection>,
+) -> Result<Response, Error> {
+    let payment = query.map(|Query(q)| q.id).unwrap_or_default();
+    back_to_the_shop(&s, ProviderKind::Gopay, &payment).await
+}
+
+async fn gopay_message(
+    State(s): State<AppState>,
+    query: Result<Query<FromGopay>, QueryRejection>,
+) -> Result<StatusCode, Error> {
+    let payment = query.map(|Query(q)| q.id).unwrap_or_default();
+    tatrapay::questions::came_back(&s.db, ProviderKind::Gopay, &payment).await?;
+    Ok(StatusCode::OK)
+}
+
+/// The message has no signature: it only makes us ask sooner, and its answer tells nothing.
+async fn besteron_message(
+    State(s): State<AppState>,
+    query: Result<Query<FromBesteron>, QueryRejection>,
+) -> Result<StatusCode, Error> {
+    let payment = query.map(|Query(q)| q.transaction_id).unwrap_or_default();
+    tatrapay::questions::came_back(&s.db, ProviderKind::Besteron, &payment).await?;
+    Ok(StatusCode::OK)
+}
+
+const NOT_OURS: &str = "<!doctype html><html lang=\"sk\"><meta charset=\"utf-8\">\
+    <meta name=\"viewport\" content=\"width=device-width\"><title>Platba</title>\
+    <p>Stav objednávky nájdete v odkaze v e-maile z obchodu.</p>\
+    <p lang=\"en\">You will find your order through the link in the e-mail from the shop.</p>";
+
+const PAYPAL: &str = "/webhooks/paypal/{tenant}/{random}";
+const PAYPAL_MESSAGE_BYTES: usize = 64 * 1024;
+
+fn paypal_hints() -> MethodRouter<AppState> {
+    post(paypal_hint).layer(DefaultBodyLimit::max(PAYPAL_MESSAGE_BYTES))
+}
+
+async fn paypal_hint(
+    State(s): State<AppState>,
+    Path((tenant, random)): Path<(Uuid, String)>,
+    body: Bytes,
+) -> Result<StatusCode, Error> {
+    paypal::settle::hint(&s.db, tenant, &random, &body).await?;
+    Ok(StatusCode::OK)
 }
 
 /// Verifies and applies a fake provider event. The tenant comes from the signed body; the

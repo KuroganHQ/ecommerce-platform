@@ -182,11 +182,12 @@ cart capability is injected from the `__Host-cart` cookie by the edge, never exp
 | Host / path | Handler |
 |---|---|
 | `<shop>/_p/cart[/lines[/id]]`, `/_p/cart/coupons` | cart proxy (capability cookie → `x-cart-token`) |
-| `<shop>/_p/checkout/start` (POST) | handoff (§7) |
+| `<shop>/_p/checkout/start` (POST) | handoff (§7), in the language of the page it was sent from (`same-origin-checkout.md` C10) |
 | `<shop>/_p/public/<storefront op>` (GET) | public page-model reads for islands |
 | `<shop>/_p/e`, `/_p/newsletter` (POST) | events beacon, newsletter |
 | `<shop>/_p/consent`, `checkout.<shop>/_p/consent` (GET, POST) | anonymous cookie consent only, never a customer (A20, C9, `consent-contract.md`) |
 | `<shop>/_p/speculation-rules.json` | rules |
+| `preview-<n>--<shop>/_p/look-preview.js` | preview hosts only, in pages the admin frames: shows unsaved colours, fonts and corners that the admin origin posts, checked against the token allowlist; when the admin turns editing on, tells the admin's origin which place of the page was clicked (identifiers only, worked out from the page, the theme writes no marks) and shows typed one-line texts as text, and loads the page again after a save; saves nothing |
 | `<shop>/account[/addresses\|security\|verify\|orders/<uuid>]`, same on `checkout.<shop>` | `308`, `no-store`, to the same path and query on the market's account origin (SHOP-95, §13) |
 | other `/_p/*`, `/_edge/*` | 404 |
 | `<shop>/media/*` | media origin (image variants) |
@@ -194,10 +195,11 @@ cart capability is injected from the `__Host-cart` cookie by the edge, never exp
 | `<shop>/_astro/*`, public files | artifact assets (§2) |
 | `<shop>` anything else (GET/HEAD only, else 405) | theme worker |
 | `checkout.<shop>/start?h=` | handoff exchange |
-| `checkout.<shop>/_p/tokens.css` | tenant tokens as CSS (A6) |
+| `checkout.<shop>/_p/checkout/{contact,addresses,shipping,payment,coupon}` (PUT) | checkout writes; a same-origin shop takes only `shipping`, `payment` and `coupon` as JSON (C4, C6). `coupon` applies the customer's discount code or, with `null`, removes it (SHOP-261); entered codes are limited to 10 a minute per shop and client IP, together with `/_p/cart/coupons`, and an unpublished code that does not apply is refused like an unknown one |
+| `checkout.<shop>/_p/tokens.css` | the shop's look as CSS: the saved one, else the theme's tokens (A6, SHOP-175); `no-cache` with an ETag. During a look test (§16) the visitor's own, `private` |
 | `<account origin>` (`<label>.<ACCOUNT_DOMAIN>`) | customer accounts: pages, `/_p/account/*` → `/storefront/v1/customer/*`, A2 `/identify` and `/placement` (§13) |
 | `checkout.<shop>` assets / everything else | checkout artifact / checkout worker (always `no-store`) |
-| `preview-<n>--<shop>` | the previewed revision (WP23, §14): token → cookie, `no-store`, `noindex` |
+| `preview-<n>--<shop>`, `preview-<n>-home--<shop>` | the previewed revision (WP23, §14), or the home page draft in it: token → cookie, `no-store`, `noindex`. Two hosts, so that both can be open side by side |
 | internal port 8788: `/_edge/purge`, `/_edge/healthz` | bearer `EDGE_PURGE_TOKEN` (constant-time compare, ≥ 16 chars); not routed by Caddy |
 
 State-changing `/_p/*` requests must be same-origin (`Origin` equal to the shop origin, else
@@ -217,6 +219,13 @@ tenant, by tags (scoped to a tenant when both are given), or everything. Every p
 generation, and a render (or SWR refresh) that started before a purge cannot write its now-stale
 result. A revalidation that finds the page no longer cacheable deletes the old entry. It is an
 in-memory LRU of 64 MB with a 20k entry cap; key, headers and tags count against the byte budget.
+
+**Concurrent misses (SHOP-258):** the first miss for a key renders and the misses that arrive during
+that render wait for it. They get its page only if the page may be cached by the rules above. If it
+may not, or the render fails or times out, every waiter renders for itself at the same time as the
+others, so an uncacheable page can cost a waiter up to two renders of waiting. A stale refresh is
+coalesced the same way. A request that arrives after a purge never joins a render started before it,
+and a request that bypasses the cache neither leads nor waits.
 
 ## 7. Origin split and checkout handoff (A1, A4)
 
@@ -326,7 +335,8 @@ separate cache namespace, never cached (already bypassed by the policy).
    WP6 must externalise handoffs before running more than one edge process.
 5. **Lab numbers use synthetic fixtures and a fast stub API.** Real TTFB (Postgres page models) adds
    directly to LCP. Re-measure in WP8/WP15 against the seeded API. LCP headroom is about 0.25–0.35 s.
-6. **Lantern quantisation:** single runs move in ~75 ms steps. Use 3 runs (median) for decisions.
+6. **Lantern quantisation:** single runs move in ~75 ms steps. `theme-kit measure` repeats a run near a
+   limit and takes the median (`docs/decisions/theme-builder-sandbox.md` §3).
 7. **Theme CSS contract:** `style-src-attr 'unsafe-inline'` and external-only stylesheets are
    deliberate. Revisit if critical-CSS inlining is ever needed; that needs build-time style hashes.
 
@@ -532,6 +542,10 @@ separate cache namespace, never cached (already bypassed by the policy).
   `hero` when `x-experiment` names an arm of the tenant's running experiment at that version, so
   the arm renders server-side in the same artifact. Any other header, a stopped experiment, an
   unknown key or an invalid text serves control (an invalid config logs a warning).
+- **Home page tests (SHOP-217):** a frozen `config` may carry `{"home": {"live", "page"}}`: a copy of
+  the saved draft and the live version it was made beside. The same model builds it in place of the
+  stored page, so sections, markets, languages, fallbacks and cache tags follow the rules of the
+  live page. While the test runs the live page is locked and drafts stay open.
 
 ## 16. SHOP-100: code arms
 
@@ -559,3 +573,10 @@ separate cache namespace, never cached (already bypassed by the policy).
   (`/favicon.svg`) come from the visitor's arm artifact, `private, no-cache` for every visitor,
   so no browser or shared cache reuses one arm's file for the other (consent can move a visitor
   from control to an arm mid-visit). Checkout `/_p/tokens.css` keeps following the active artifact.
+- **Look tests (SHOP-178):** an arm's frozen `config` may carry `{"look": {"colors"?, "fonts"?,
+  "radius"?}}` with only the values that differ. `/internal/v1/resolve` answers with a `theme_arm`
+  of the active artifact, the live look with those values, and `look_test: true`, so the arm
+  follows a theme version that goes live meanwhile. Checkout `/_p/tokens.css` shows the look of an
+  arm the visitor already has (`existing_only` on the enrol call) and enrols nobody; public files
+  do not depend on the arm. The consent cookie covers `<shop>` and `checkout.<shop>`, so pages on
+  the account origin and on the shop's other domains keep the live look.

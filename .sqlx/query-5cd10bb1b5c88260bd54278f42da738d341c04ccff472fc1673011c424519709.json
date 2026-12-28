@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE payment_attempts SET status = 'expired', completed_at = now(), updated_at = now()\n         WHERE edit_id = $1 AND status = 'pending'",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "5cd10bb1b5c88260bd54278f42da738d341c04ccff472fc1673011c424519709"
+}

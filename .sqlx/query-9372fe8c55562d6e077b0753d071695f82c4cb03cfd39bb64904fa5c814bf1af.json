@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO import_mappings (tenant_id, source, entity_type, external_id, entity_id)\n         VALUES ($1, $2, 'asset', $3, $4)\n         ON CONFLICT (tenant_id, source, entity_type, external_id)\n         DO UPDATE SET entity_id = $4, updated_at = now()",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Text",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "9372fe8c55562d6e077b0753d071695f82c4cb03cfd39bb64904fa5c814bf1af"
+}

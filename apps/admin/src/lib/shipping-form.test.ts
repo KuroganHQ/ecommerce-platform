@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { cleanTranslations, shippingForm, shippingInput } from "./shipping-form.ts";
+import type { Schemas } from "./api.ts";
+import {
+  cleanTranslations,
+  kilograms,
+  recordingAsk,
+  shippingForm,
+  shippingInput,
+} from "./shipping-form.ts";
 
 describe("shipping form", () => {
   const valid = () => ({ ...shippingForm(), names: { cs: " Doprava ", en: "" } });
@@ -21,17 +28,17 @@ describe("shipping form", () => {
     ).toMatchObject({ free_over_minor: 0, cod_fee_minor: 125 });
     expect(shippingInput({ ...valid(), cod: true, codFee: "" }, "m")).toBeNull();
   });
-  it("requires positive, strictly ascending whole gram tiers", () => {
-    for (const grams of ["0", "-1", "1.5", "", "9007199254740992"]) {
-      expect(shippingInput({ ...valid(), tiers: [{ grams, price: "1" }] }, "m")).toBeNull();
+  it("requires positive, strictly ascending weights in kilograms, exact to a gram", () => {
+    for (const kg of ["0", "-1", "1.2345", "", "x", "9007199254740992"]) {
+      expect(shippingInput({ ...valid(), tiers: [{ kg, price: "1" }] }, "m")).toBeNull();
     }
     expect(
       shippingInput(
         {
           ...valid(),
           tiers: [
-            { grams: "100", price: "1" },
-            { grams: "100", price: "2" },
+            { kg: "5", price: "1" },
+            { kg: "5,0", price: "2" },
           ],
         },
         "m",
@@ -42,15 +49,15 @@ describe("shipping form", () => {
         {
           ...valid(),
           tiers: [
-            { grams: "100", price: "1.50" },
-            { grams: "200", price: "2" },
+            { kg: "0,5", price: "1.50" },
+            { kg: "2.25", price: "2" },
           ],
         },
         "m",
       )?.weight_tiers,
     ).toEqual([
-      { up_to_g: 100, price_minor: 150 },
-      { up_to_g: 200, price_minor: 200 },
+      { up_to_g: 500, price_minor: 150 },
+      { up_to_g: 2250, price_minor: 200 },
     ]);
   });
   it("hydrates existing methods without losing translations, tiers or zero values", () => {
@@ -64,9 +71,10 @@ describe("shipping form", () => {
       free_over_minor: 0,
       cod_allowed: true,
       cod_fee_minor: 250,
-      weight_tiers: [{ up_to_g: 1000, price_minor: 345 }],
+      weight_tiers: [{ up_to_g: 1001, price_minor: 345 }],
       active: false,
       position: -2,
+      delivery_days: { from: 0, to: 2 },
       created_at: "2026-09-25T00:00:00Z",
       updated_at: "2026-09-25T00:00:00Z",
     };
@@ -76,6 +84,20 @@ describe("shipping form", () => {
       sk: "Dobierka",
       de: "Nachnahme",
     });
+  });
+  it("takes both delivery days in order, or none", () => {
+    const days = (deliveryFrom: string, deliveryTo: string) =>
+      shippingInput({ ...valid(), deliveryFrom, deliveryTo }, "m")?.delivery_days;
+    expect(days("", " ")).toBeNull();
+    expect(days("1", " 3 ")).toEqual({ from: 1, to: 3 });
+    for (const [from, to] of [
+      ["2", ""],
+      ["", "2"],
+      ["3", "2"],
+      ["1", "61"],
+      ["1.5", "2"],
+    ] as const)
+      expect(days(from, to), `${from}-${to}`).toBeUndefined();
   });
   it("rejects blank names, malformed amounts and non-integer positions", () => {
     expect(shippingInput(shippingForm(), "m")).toBeNull();
@@ -88,5 +110,29 @@ describe("shipping form", () => {
     ]) {
       expect(shippingInput({ ...valid(), ...patch }, "m")).toBeNull();
     }
+  });
+  it("reads weights in kilograms", () => {
+    expect(kilograms(5000, "cs")).toBe("5\u00a0kg");
+    expect(kilograms(500, "cs")).toBe("0,5\u00a0kg");
+    expect(kilograms(1001, "en")).toBe("1.001\u00a0kg");
+  });
+  it("asks about recording only for a counter payment nobody confirmed", () => {
+    const on = { ...valid(), carrier: "personal_pickup", cod: true, codFee: "0" } as const;
+    const stored = (over: Partial<Schemas["ShippingMethod"]>) =>
+      ({
+        carrier: "personal_pickup",
+        cod_allowed: true,
+        active: true,
+        ...over,
+      }) as Schemas["ShippingMethod"];
+    expect(recordingAsk(on)).toBe("required");
+    expect(recordingAsk(on, stored({ cod_allowed: false }))).toBe("required");
+    expect(recordingAsk(on, stored({}))).toBe("optional");
+    expect(
+      recordingAsk(on, stored({ counter_recording_confirmed_at: "2026-12-24T10:00:00Z" })),
+    ).toBeUndefined();
+    for (const other of [{ cod: false }, { active: false }, { carrier: "ppl" as const }])
+      expect(recordingAsk({ ...on, ...other })).toBeUndefined();
+    expect(shippingInput({ ...on, recorded: true }, "m")?.counter_recording_confirmed).toBe(true);
   });
 });

@@ -2,16 +2,16 @@ import { t } from "@platform/storefront-sdk/format";
 import type { NextAction, OrderPayment, PaymentStart } from "@platform/storefront-sdk/types";
 import { createSignal, Match, onCleanup, onMount, Show, Switch } from "solid-js";
 import { call } from "../lib/client";
-import { afterNewAttempt, returnedFromProvider } from "../lib/payment-return";
+import { paymentNote } from "../lib/payment-note";
+import { afterNewAttempt, leaveToPay } from "../lib/payment-return";
+import { watchPayment } from "../lib/payment-watch";
 import { loadStripe, type StripeElements, type StripeJs } from "../lib/stripe";
 import { Button } from "../ui.tsx";
 
 import HydratedControls from "./HydratedControls";
+import { setLivePayment } from "./PaymentMethod";
 
 type M = Record<string, string>;
-
-const POLL_MS = 2000;
-const MAX_POLLS = 90;
 
 /**
  * The order page's payment box (A10): polls the status while an attempt is open, offers to
@@ -25,45 +25,60 @@ export default function PaymentStatus(props: { m: M; order: string; initial: Ord
   const [busy, setBusy] = createSignal(false);
   const [error, setError] = createSignal("");
   const [action, setAction] = createSignal<NextAction | null>(null);
+  const [confirming, setConfirming] = createSignal(false);
   const base = `/_p/orders/${props.order}`;
   const open = () =>
-    p().attempt?.status === "pending" && (p().status === "unpaid" || p().status === "authorized");
+    !p().checking_until &&
+    p().attempt?.status === "pending" &&
+    (Boolean(p().change) || p().status === "unpaid" || p().status === "authorized");
 
-  let timer: ReturnType<typeof setInterval> | undefined;
-  let polls = 0;
-  const poll = () => {
-    clearInterval(timer);
-    polls = 0;
-    timer = setInterval(async () => {
-      if (!open() || ++polls > MAX_POLLS) return clearInterval(timer);
+  const loadAgain = () => location.assign(afterNewAttempt(location.href));
+  const watch = watchPayment({
+    initial: props.initial,
+    read: async () => {
       const r = await call<OrderPayment>("GET", `${base}/payment`);
-      if (r.ok && r.data) setP(r.data);
-    }, POLL_MS);
-  };
+      return r.ok ? r.data : null;
+    },
+    show: (now) => {
+      setP(now);
+      setLivePayment(now);
+    },
+    reload: loadAgain,
+  });
+  const againFrom = () => p().at_bank?.again_from;
+  const [timeZoneKnown, setTimeZoneKnown] = createSignal(false);
+  onMount(() => setTimeZoneKnown(true));
   onMount(async () => {
     if (p().method === "cod" || p().method === "bank_transfer") return;
-    poll();
+    watch.start();
     const attempt = p().attempt;
-    // Back from Stripe's redirect after paying: wait for the webhook, do not offer paying again.
-    const returned = returnedFromProvider(location.search);
-    if (p().method === "stripe" && p().can_pay && open() && attempt && !returned) {
-      // Idempotent (A10): the same intent comes back; its client secret mounts the element.
-      const r = await call<PaymentStart>("POST", `${base}/payment-attempts/${attempt.id}/init`, {});
-      if (r.ok && r.data?.action) setAction(r.data.action);
-      else setError(t(m, "checkout.error"));
-    }
+    if (!p().can_pay || !open() || !attempt) return;
+    if (agreedAtPayPal(p().method, location.search))
+      await call("POST", `${base}/payment-attempts/${attempt.id}/init`, {});
+    if (p().method !== "stripe") return;
+    // Idempotent (A10): the same intent comes back; its client secret mounts the element.
+    const r = await call<PaymentStart>("POST", `${base}/payment-attempts/${attempt.id}/init`, {});
+    if (r.ok && r.data?.action?.type === "none") setConfirming(true);
+    else if (r.ok && r.data?.action) setAction(r.data.action);
+    else if (r.code !== "attempt_not_pending") setError(t(m, "order.payment_not_loaded"));
   });
-  onCleanup(() => clearInterval(timer));
+  onCleanup(watch.stop);
+
+  function failed(message: string) {
+    setError(message);
+    watch.start();
+  }
 
   async function go(path: string) {
     setBusy(true);
     setError("");
+    watch.stop();
     const r = await call<PaymentStart>("POST", path, {});
     const next = r.data?.action;
-    if (r.ok && next?.type === "redirect") return location.assign(next.url);
+    if (r.ok && next?.type === "redirect") return leaveToPay(next.url, location.href);
     setBusy(false);
-    if (r.ok) return location.assign(afterNewAttempt(location.href));
-    setError(t(m, "checkout.error"));
+    if (r.ok || r.code === "payment_at_bank") return loadAgain();
+    failed(t(m, "checkout.error"));
   }
 
   async function simulate(outcome: "succeeded" | "failed") {
@@ -78,17 +93,16 @@ export default function PaymentStatus(props: { m: M; order: string; initial: Ord
     if (!r.ok || !r.data) return setError(t(m, "checkout.error"));
     setP(r.data);
     setAction(null);
-    poll();
+    watch.start();
   }
 
   const message = () => {
-    const s = p().status;
-    if (s === "paid") return t(m, "order.payment_paid");
-    if (p().method === "cod") return t(m, "order.cod_note");
-    if (s === "expired") return t(m, "order.payment_expired");
-    if (s === "failed") return t(m, "order.payment_failed");
-    if (p().method === "bank_transfer") return t(m, "order.bank_transfer_note");
-    return t(m, "order.payment_waiting");
+    const note = confirming() && open() ? "order.payment_confirming" : paymentNote(p());
+    const from = againFrom();
+    if (from && !timeZoneKnown()) return null;
+    const at = { hour: "2-digit", minute: "2-digit" } as const;
+    const time = from ? new Date(from).toLocaleTimeString(document.documentElement.lang, at) : "";
+    return note && t(m, note, { time });
   };
 
   return (
@@ -131,7 +145,7 @@ export default function PaymentStatus(props: { m: M; order: string; initial: Ord
               </section>
             </Match>
             <Match when={a().type === "stripe" && a()}>
-              {(s) => <StripePayment m={m} action={s() as StripeAction} onError={setError} />}
+              {(s) => <StripePayment m={m} action={s() as StripeAction} onError={failed} />}
             </Match>
           </Switch>
         )}
@@ -147,7 +161,9 @@ export default function PaymentStatus(props: { m: M; order: string; initial: Ord
           </Button>
         </div>
       </Show>
-      <Show when={p().can_pay && open() && p().method === "fake" && p().attempt}>
+      <Show
+        when={p().can_pay && open() && leavesThePage(p().method) && !p().at_bank && p().attempt}
+      >
         {(a) => (
           <div>
             <Button
@@ -160,7 +176,7 @@ export default function PaymentStatus(props: { m: M; order: string; initial: Ord
           </div>
         )}
       </Show>
-      <Show when={error()}>
+      <Show when={(open() || p().can_retry) && error()}>
         <p role="alert" class="text-sm text-sale">
           {error()}
         </p>
@@ -168,6 +184,13 @@ export default function PaymentStatus(props: { m: M; order: string; initial: Ord
     </HydratedControls>
   );
 }
+
+const leavesThePage = (method: OrderPayment["method"]) =>
+  ["fake", "payu", "tatrapay", "paypal", "besteron", "gopay"].includes(method);
+
+/** PayPal names the payer on the way back only when they agreed; we still have to take the money. */
+const agreedAtPayPal = (method: OrderPayment["method"], search: string) =>
+  method === "paypal" && new URLSearchParams(search).has("PayerID");
 
 type StripeAction = Extract<NextAction, { type: "stripe" }>;
 
@@ -181,11 +204,15 @@ function StripePayment(props: { m: M; action: StripeAction; onError: (e: string)
   onMount(async () => {
     try {
       stripe = await loadStripe(props.action.publishable_key, props.action.account_id);
-      elements = stripe.elements({ clientSecret: props.action.client_secret });
-      if (host) elements.create("payment").mount(host);
+      const dark = getComputedStyle(document.documentElement).colorScheme === "dark";
+      elements = stripe.elements({
+        clientSecret: props.action.client_secret,
+        appearance: { theme: dark ? "night" : "stripe" },
+      });
+      if (host) elements.create("payment", { wallets: { link: "never" } }).mount(host);
       setReady(true);
     } catch {
-      props.onError(t(props.m, "checkout.error"));
+      props.onError(t(props.m, "order.payment_not_loaded"));
     }
   });
   async function pay(e: SubmitEvent) {

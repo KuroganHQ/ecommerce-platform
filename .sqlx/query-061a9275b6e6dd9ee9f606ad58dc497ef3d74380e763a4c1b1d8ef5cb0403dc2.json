@@ -1,0 +1,179 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT p.id, p.status, p.brand, p.created_at, p.updated_at,\n                  coalesce((SELECT jsonb_object_agg(t.locale, t.name) FROM product_translations t\n                            WHERE t.product_id = p.id), '{}') AS \"name!\",\n                  (SELECT v.sku FROM variants v WHERE v.product_id = p.id AND v.is_default) AS default_sku,\n                  (SELECT count(*) FROM variants v WHERE v.product_id = p.id) AS \"variant_count!\",\n                  (SELECT r ->> 'key' FROM product_media pm JOIN assets a ON a.id = pm.asset_id\n                       CROSS JOIN LATERAL jsonb_array_elements(a.variants) r\n                   WHERE pm.product_id = p.id\n                   ORDER BY pm.position, r ->> 'format' = 'webp' DESC, (r ->> 'width')::int\n                   LIMIT 1) AS image,\n                  m.currency AS \"currency?\", price.lowest AS price_from,\n                  nullif(price.regular, price.lowest) AS regular_from,\n                  coalesce(price.lowest <> price.highest, false) AS \"price_varies!\",\n                  price.priced AS \"priced_count!\", level.stock,\n                  level.low AS \"low_variants!\", level.sold_out AS \"sold_out_variants!\"\n           FROM (SELECT p.* FROM products p\n         WHERE (cardinality($1::text[]) = 0 OR p.status = ANY($1))\n           AND (cardinality($2::uuid[]) = 0\n                OR p.id IN (SELECT c.product_id FROM product_categories c WHERE c.category_id = ANY($2)))\n           AND (cardinality($3::text[]) = 0 OR p.brand = ANY($3))\n           AND ($4::text IS NULL OR p.id IN (SELECT platform.search_product_ids($4)))\n           AND (NOT $5 OR NOT EXISTS (SELECT FROM product_media pm JOIN assets a ON a.id = pm.asset_id\n                                  WHERE pm.product_id = p.id AND a.variants <> '[]'))\n           AND ($6::bool IS NULL OR $7::int IS NOT NULL AND NOT $8\n                OR p.id IN (SELECT v.product_id FROM variants v\n                                LEFT JOIN inventory_levels l ON l.variant_id = v.id\n                            WHERE coalesce(l.allow_backorder, false) = $6))\n           AND ($7::int IS NULL AND NOT $8\n                OR p.id IN (SELECT v.product_id FROM variants v\n                                LEFT JOIN inventory_levels l ON l.variant_id = v.id\n                            WHERE coalesce(l.track, true) AND coalesce(l.on_hand - l.reserved, 0) <= $7\n                              AND ($6 IS NULL OR coalesce(l.allow_backorder, false) = $6))\n                OR $8 AND p.id NOT IN (SELECT v.product_id FROM variants v\n                                           LEFT JOIN inventory_levels l ON l.variant_id = v.id\n                                       WHERE coalesce(l.track, true)\n                                         AND coalesce(l.on_hand - l.reserved, 0) <= $9\n                                         AND ($6 IS NULL OR coalesce(l.allow_backorder, false) = $6)))\n           AND ($11::bigint IS NULL AND $12::bigint IS NULL\n                OR p.id IN (SELECT v.product_id FROM markets m\n                                JOIN price_intervals i ON i.price_list_id = m.price_list_id\n                                JOIN variants v ON v.id = i.variant_id\n                            WHERE m.id = $10 AND i.valid_from <= now()\n                              AND (i.valid_to IS NULL OR i.valid_to > now())\n                            GROUP BY v.product_id\n                            HAVING ($11 IS NULL OR min(i.amount_minor) >= $11)\n                               AND ($12 IS NULL OR min(i.amount_minor) <= $12)))\n           AND ($13::uuid[] IS NULL OR p.id = ANY($13)) AND ($14::uuid IS NULL OR p.id < $14) ORDER BY p.id DESC LIMIT $15) p\n           LEFT JOIN markets m ON CASE WHEN $10::uuid IS NULL THEN m.is_default ELSE m.id = $10 END\n           LEFT JOIN LATERAL (\n               SELECT min(i.amount_minor) AS lowest, max(i.amount_minor) AS highest,\n                      count(*) AS priced,\n                      (array_agg(coalesce(b.amount_minor, i.amount_minor)\n                                 ORDER BY i.amount_minor, v.id))[1] AS regular\n               FROM variants v JOIN price_intervals i ON i.variant_id = v.id\n               LEFT JOIN variant_prices b ON b.price_list_id = i.price_list_id AND b.variant_id = v.id\n               WHERE v.product_id = p.id AND i.price_list_id = m.price_list_id\n                 AND i.valid_from <= now() AND (i.valid_to IS NULL OR i.valid_to > now())\n           ) price ON true\n           LEFT JOIN LATERAL (\n               SELECT sum(available) AS stock, count(*) FILTER (WHERE available <= $9) AS low,\n                      count(*) FILTER (WHERE available <= 0) AS sold_out\n               FROM (SELECT coalesce(l.on_hand - l.reserved, 0) AS available\n                     FROM variants v LEFT JOIN inventory_levels l ON l.variant_id = v.id\n                     WHERE v.product_id = p.id AND coalesce(l.track, true)) tracked\n           ) level ON true\n           ORDER BY p.id DESC",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "products",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "status",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "products",
+            "name": "status"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "brand",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "products",
+            "name": "brand"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "created_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "products",
+            "name": "created_at"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "updated_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "products",
+            "name": "updated_at"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "name!",
+        "type_info": "Jsonb",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 6,
+        "name": "default_sku",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 7,
+        "name": "variant_count!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 8,
+        "name": "image",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 9,
+        "name": "currency?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "markets",
+            "name": "currency"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "price_from",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 11,
+        "name": "regular_from",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 12,
+        "name": "price_varies!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 13,
+        "name": "priced_count!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 14,
+        "name": "stock",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 15,
+        "name": "low_variants!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 16,
+        "name": "sold_out_variants!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "TextArray",
+        "UuidArray",
+        "TextArray",
+        "Text",
+        "Bool",
+        "Bool",
+        "Int4",
+        "Bool",
+        "Int4",
+        "Uuid",
+        "Int8",
+        "Int8",
+        "UuidArray",
+        "Uuid",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      true,
+      false,
+      false,
+      null,
+      null,
+      null,
+      null,
+      true,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "061a9275b6e6dd9ee9f606ad58dc497ef3d74380e763a4c1b1d8ef5cb0403dc2"
+}

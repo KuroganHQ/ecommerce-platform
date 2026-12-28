@@ -20,9 +20,11 @@ use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
 use uuid::Uuid;
 
+use super::customer::{CLIENT_IP_HEADER, header_str};
 use super::{CART_HEADER, CartHeader, Shopper, StorefrontHeaders, with_ctx};
 use crate::AppState;
 use crate::admin::{REPLAYED, idempotency_key, parse_json};
+use crate::rate_limit::rate_limited;
 
 pub fn routes() -> OpenApiRouter<AppState> {
     OpenApiRouter::new()
@@ -279,8 +281,19 @@ async fn remove_line(
     .await
 }
 
+pub(super) fn too_many_codes(
+    s: &AppState,
+    shopper: &Shopper,
+    headers: &HeaderMap,
+) -> Option<Response> {
+    let ip = header_str(headers, CLIENT_IP_HEADER).unwrap_or("-");
+    let verdict = s.coupon_codes.check(&shopper.tenant_id.to_string(), ip);
+    verdict.err().map(rate_limited)
+}
+
 /// Applies a coupon (one per cart; replaces an earlier one). `422` with the coupon's reason
-/// (`coupon_not_found`, `coupon_min_subtotal`, ...) when it does not apply.
+/// (`coupon_not_found`, `coupon_min_subtotal`, ...) when it does not apply; the reason of an
+/// unpublished coupon is always `coupon_not_found`.
 #[utoipa::path(
     post,
     path = "/storefront/v1/cart/coupons",
@@ -290,6 +303,7 @@ async fn remove_line(
     responses(
         (status = 200, body = CartView),
         (status = 422, body = platform::Problem, content_type = "application/problem+json"),
+        (status = 429, description = "rate_limited", body = platform::Problem, content_type = "application/problem+json"),
     )
 )]
 async fn apply_coupon(
@@ -299,6 +313,9 @@ async fn apply_coupon(
     body: Bytes,
 ) -> Result<Response, Error> {
     let code: CouponCode = parse_json(&body)?;
+    if let Some(limited) = too_many_codes(&s, &shopper, &headers) {
+        return Ok(limited);
+    }
     with_cart(
         &s,
         &shopper,

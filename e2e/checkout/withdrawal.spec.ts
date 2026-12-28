@@ -6,7 +6,15 @@
  * returned) from the withdrawals queue.
  */
 import { expect, type Page, test } from "@playwright/test";
-import { eventually, expectAccessible, run, signInOwner, sql } from "../admin/support";
+import {
+  adminMoney,
+  eventually,
+  expectAccessible,
+  openPage,
+  run,
+  signInOwner,
+  sql,
+} from "../admin/support";
 import {
   acceptAndPlace,
   CZ,
@@ -38,9 +46,6 @@ test.afterAll(async () => {
   await admin.context().close();
 });
 
-const nav = (p: Page, name: string) =>
-  p.getByRole("navigation", { name: "Main navigation" }).getByRole("link", { name, exact: true });
-
 async function adminAction(name: string, dialog = false) {
   await admin.getByRole("button", { name, exact: true }).first().click();
   if (dialog) {
@@ -63,11 +68,11 @@ test("guest withdrawal: emailed link, explicit confirmation, receipt, restock an
   const o = await order(page, CZ, token);
 
   // The merchant ships and the parcel is delivered.
-  await nav(admin, "Orders").click();
+  await openPage(admin, "Orders");
   await admin.getByRole("link", { name: o.number, exact: true }).click();
   await adminAction("Create label", true);
-  await adminAction("Mark shipped");
-  await adminAction("Mark delivered");
+  await adminAction("Mark as shipped");
+  await adminAction("Mark as delivered");
   await eventually(async () => (await order(page, CZ, token)).status === "delivered");
 
   // Step 1: order number + email (the same neutral answer for any input).
@@ -92,6 +97,11 @@ test("guest withdrawal: emailed link, explicit confirmation, receipt, restock an
   } finally {
     release();
   }
+  const lastDay = sql(
+    `SELECT to_char((max(s.delivered_at) AT TIME ZONE 'Europe/Prague')::date + 14, 'FMDD. FMMM. YYYY')
+     FROM shipments s JOIN orders o ON o.id = s.order_id WHERE o.number = ${Number(o.number)}`,
+  );
+  await expect(guest.getByText(`Lhůta pro odstoupení: ${lastDay} 23:59`)).toBeVisible();
   await guest.getByRole("checkbox", { name: /Henley/ }).check();
   await expectAccessible(guest, "withdrawal form");
   await guest.getByRole("button", { name: "Pokračovat" }).click();
@@ -116,12 +126,13 @@ test("guest withdrawal: emailed link, explicit confirmation, receipt, restock an
   const restocksBefore = Number(
     sql(`SELECT count(*) FROM stock_movements WHERE kind = 'restock' AND ref_type = 'return_line'`),
   );
-  await nav(admin, "Withdrawals").click();
-  const row = admin.getByRole("row").filter({ hasText: o.number }).first();
-  await expect(row).toBeVisible();
+  await openPage(admin, "Orders", "Withdrawals");
+  const row = admin.getByRole("article").filter({ hasText: o.number });
+  await expect(row).toContainText("Tričko Henley");
+  await expect(row).toContainText("14 days left to refund");
   await expectAccessible(admin, "withdrawals queue");
-  await row.getByRole("button", { name: "Receive goods" }).click();
-  await admin.getByRole("dialog").getByRole("button", { name: "Receive goods" }).click();
+  await row.getByRole("button", { name: "Confirm goods received" }).click();
+  await admin.getByRole("dialog").getByRole("button", { name: "Confirm goods received" }).click();
   await expect(admin.getByRole("dialog")).toHaveCount(0);
   await eventually(
     () =>
@@ -131,8 +142,11 @@ test("guest withdrawal: emailed link, explicit confirmation, receipt, restock an
         ),
       ) > restocksBefore,
   );
-  await row.getByRole("button", { name: "Refund withdrawal" }).click();
-  await admin.getByRole("dialog").getByRole("button", { name: "Refund withdrawal" }).click();
+  await row.getByRole("button", { name: `Refund ${adminMoney(o.total)}` }).click();
+  await admin
+    .getByRole("dialog")
+    .getByRole("button", { name: `Refund ${adminMoney(o.total)}` })
+    .click();
   await eventually(async () => (await order(page, CZ, token)).status === "returned");
   // Return state commits before the refund job settles the payment; assert that transition too.
   await eventually(async () => (await order(page, CZ, token)).payment.status === "refunded");

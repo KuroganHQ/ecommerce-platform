@@ -628,3 +628,83 @@ async fn publishing_keeps_recent_artifacts_retained(db: PgPool) {
             .is_empty()
     );
 }
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn the_delivery_estimate_counts_from_the_day_of_the_shop(db: PgPool) {
+    use commerce::storefront::product;
+
+    let runtime = testkit::runtime_pool(&db, 2).await;
+    let shop = testkit::storefront::shop(&runtime, "estimate").await;
+    testkit::storefront::sold_since_2025(&runtime, &shop).await;
+    let mut tx = tenant_tx(&runtime, shop.tenant).await.unwrap();
+    for (now, from, to, case) in [
+        (
+            "2026-01-13T22:30:00Z",
+            "2026-01-14",
+            "2026-01-16",
+            "Tuesday, winter 23:30",
+        ),
+        (
+            "2026-01-13T23:30:00Z",
+            "2026-01-15",
+            "2026-01-19",
+            "Wednesday, winter 00:30",
+        ),
+        (
+            "2026-06-30T21:30:00Z",
+            "2026-07-01",
+            "2026-07-03",
+            "Tuesday, summer 23:30",
+        ),
+        (
+            "2026-06-30T22:30:00Z",
+            "2026-07-02",
+            "2026-07-06",
+            "Wednesday, summer 00:30",
+        ),
+        (
+            "2026-03-29T21:30:00Z",
+            "2026-03-30",
+            "2026-04-01",
+            "Sunday 29 March 23:30",
+        ),
+        (
+            "2026-03-29T22:30:00Z",
+            "2026-03-31",
+            "2026-04-02",
+            "Monday 30 March 00:30",
+        ),
+        (
+            "2026-10-25T22:30:00Z",
+            "2026-10-26",
+            "2026-10-28",
+            "Sunday 25 October 23:30",
+        ),
+        (
+            "2026-10-25T23:30:00Z",
+            "2026-10-27",
+            "2026-10-29",
+            "Monday 26 October 00:30",
+        ),
+    ] {
+        let ctx = storefront::context(
+            &mut tx,
+            &PublicUrls::default(),
+            shop.cz,
+            None,
+            now.parse().unwrap(),
+        )
+        .await
+        .unwrap();
+        let page = product::product_page(&mut tx, &ctx, &shop.slug)
+            .await
+            .unwrap()
+            .unwrap();
+        let estimate = page.delivery_estimate.unwrap();
+        assert_eq!(
+            (estimate.from.to_string(), estimate.to.to_string()),
+            (from.to_owned(), to.to_owned()),
+            "{case}"
+        );
+    }
+}

@@ -1,0 +1,19 @@
+---
+import type { ListingPage } from "@platform/storefront-sdk/types";
+
+interface Props {
+  facet: ListingPage["facets"][number];
+}
+const { facet: f } = Astro.props;
+---
+
+<ul class="grid">
+  {f.values.map((v) => (
+    <li>
+      <label class="flex min-h-11 cursor-pointer items-center gap-3 text-[15px] has-[:checked]:font-semibold has-[:disabled]:cursor-not-allowed has-[:disabled]:text-subtle">
+        <input class="size-5 shrink-0 rounded accent-identity" type="checkbox" name={`f.${f.key}`} value={v.value} checked={v.selected} disabled={v.disabled && !v.selected} />
+        {v.label}
+      </label>
+    </li>
+  ))}
+</ul>

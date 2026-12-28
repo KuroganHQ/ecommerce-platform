@@ -435,7 +435,7 @@ impl Job<'_> {
                 task: &task,
                 data: &json!({ "product": name, "existing": existing, "locales": targets }),
                 schema: &prompts::alt_text_schema(&targets),
-                max_tokens: 200 + 150 * targets.len() as u32,
+                max_tokens: 2000 + 150 * targets.len() as u32,
                 image: Some(Image {
                     media_type,
                     data: &bytes,

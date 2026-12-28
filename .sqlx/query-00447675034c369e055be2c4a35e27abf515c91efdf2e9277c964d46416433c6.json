@@ -1,0 +1,22 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO payment_methods (tenant_id, market_id, kind, enabled, name_i18n, timeout_minutes, position)\n         VALUES ($1, $2, $3, coalesce($4::bool, false), coalesce($5::jsonb, '{}'), $6::int,\n                 coalesce($7::int, $9::int))\n         ON CONFLICT (tenant_id, market_id, kind) DO UPDATE SET\n             enabled = coalesce($4, payment_methods.enabled),\n             name_i18n = coalesce($5, payment_methods.name_i18n),\n             timeout_minutes = CASE WHEN $8 THEN $6 ELSE payment_methods.timeout_minutes END,\n             position = coalesce($7, payment_methods.position), updated_at = now()",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Text",
+        "Bool",
+        "Jsonb",
+        "Int4",
+        "Int4",
+        "Bool",
+        "Int4"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "00447675034c369e055be2c4a35e27abf515c91efdf2e9277c964d46416433c6"
+}

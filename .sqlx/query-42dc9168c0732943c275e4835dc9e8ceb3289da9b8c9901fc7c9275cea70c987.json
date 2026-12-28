@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE carts SET currency = $2 WHERE id = $1 AND currency <> $2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "42dc9168c0732943c275e4835dc9e8ceb3289da9b8c9901fc7c9275cea70c987"
+}

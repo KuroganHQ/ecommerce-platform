@@ -1,0 +1,21 @@
+---
+import type { ListingPage, ShopModel } from "@platform/storefront-sdk/types";
+import { i18n } from "../../lib/i18n";
+import Icon from "../Icon.astro";
+
+interface Props {
+  page: ListingPage;
+  shop: ShopModel;
+}
+const { page, shop } = Astro.props;
+const { t } = i18n(shop);
+---
+
+<div class="mx-auto my-8 grid max-w-xl justify-items-center gap-3 rounded-xl bg-muted px-6 py-12 text-center">
+  <Icon name="search" class="size-8 text-subtle" />
+  <p class="text-lg font-semibold">{t(page.query !== undefined && page.query !== null ? "search.no_results" : "listing.empty")}</p>
+  {page.query !== undefined && page.query !== null && <p class="text-muted-foreground">{t("search.hint")}</p>}
+  <ul class="mt-2 flex flex-wrap justify-center gap-2">
+    {shop.menus.main.map((m) => <li><a href={m.href} class="chip font-semibold">{m.label}</a></li>)}
+  </ul>
+</div>

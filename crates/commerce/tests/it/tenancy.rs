@@ -4,9 +4,10 @@ use commerce::markets::{self, NewMarket, TaxMode};
 use commerce::tenancy::{self, CheckoutMode, CheckoutOriginPolicy, HostKind, NewTenant, Role};
 use commerce::{audit, idempotency};
 use platform::Error;
-use platform::db::tenant_tx;
+use platform::db::{TenantTx, tenant_tx};
 use serde_json::json;
 use sqlx::PgPool;
+use uuid::Uuid;
 
 fn owner(slug: &'static str) -> NewTenant<'static> {
     NewTenant {
@@ -61,7 +62,9 @@ async fn create_tenant_sets_up_market_domain_owner_audit_and_event(db: PgPool) {
     assert_eq!(mine[0].slug, "demo");
 
     let mut tx = tenant_tx(&runtime, created.tenant_id).await.unwrap();
-    let page = audit::list(&mut tx, None, 10).await.unwrap();
+    let page = audit::list(&mut tx, &Default::default(), None, None, false)
+        .await
+        .unwrap();
     assert_eq!(page.items[0].action, "tenant.created");
     assert_eq!(page.items[0].actor, "platform");
 
@@ -69,7 +72,7 @@ async fn create_tenant_sets_up_market_domain_owner_audit_and_event(db: PgPool) {
         .fetch_all(&db)
         .await
         .unwrap();
-    assert_eq!(events, vec!["tenant.created"]);
+    assert_eq!(events, vec!["price_list.created", "tenant.created"]);
 
     let dup = tenancy::create_tenant(&runtime, &owner("demo"))
         .await
@@ -187,7 +190,10 @@ async fn markets_are_created_with_audit_and_outbox_and_stay_in_their_tenant(db: 
             .collect::<Vec<_>>(),
         vec![("sk", true), ("cz", false)]
     );
-    let entry = &audit::list(&mut tx, None, 1).await.unwrap().items[0];
+    let entry = &audit::list(&mut tx, &Default::default(), None, Some(1), false)
+        .await
+        .unwrap()
+        .items[0];
     assert_eq!(
         (entry.action.as_str(), entry.actor.as_str()),
         ("market.created", "user-owner")
@@ -208,8 +214,12 @@ async fn markets_are_created_with_audit_and_outbox_and_stay_in_their_tenant(db: 
         .collect();
     assert_eq!(codes, vec!["cz"]);
     assert_eq!(
-        audit::list(&mut tx, None, 100).await.unwrap().items.len(),
-        1
+        audit::list(&mut tx, &Default::default(), None, None, false)
+            .await
+            .unwrap()
+            .items
+            .len(),
+        2
     );
 }
 
@@ -232,15 +242,31 @@ async fn audit_log_pages_with_a_cursor(db: PgPool) {
         .await
         .unwrap();
     }
-    let first = audit::list(&mut tx, None, 3).await.unwrap();
+    let first = audit::list(&mut tx, &Default::default(), None, Some(3), false)
+        .await
+        .unwrap();
     let actions: Vec<_> = first.items.iter().map(|e| e.action.clone()).collect();
     assert_eq!(actions, vec!["thing.3", "thing.2", "thing.1"]);
-    let second = audit::list(&mut tx, first.next_cursor, 3).await.unwrap();
+    let second = audit::list(
+        &mut tx,
+        &Default::default(),
+        first.next_cursor,
+        Some(3),
+        false,
+    )
+    .await
+    .unwrap();
     let actions: Vec<_> = second.items.iter().map(|e| e.action.clone()).collect();
-    assert_eq!(actions, vec!["thing.0", "tenant.created"]);
+    assert_eq!(
+        actions,
+        vec!["thing.0", "tenant.created", "price_list.created"]
+    );
     assert!(second.next_cursor.is_none());
     assert_eq!(
-        audit::list(&mut tx, None, 101).await.unwrap_err().code(),
+        audit::list(&mut tx, &Default::default(), None, Some(101), false)
+            .await
+            .unwrap_err()
+            .code(),
         "invalid_limit"
     );
 }
@@ -539,8 +565,8 @@ async fn account_domain_and_shop_registration_serialize(db: PgPool) {
 
     let mut registration = runtime.begin().await.unwrap();
     sqlx::query(
-        "INSERT INTO platform.domains (hostname, tenant_id, market_id)
-         VALUES ('shop.other.example', $1, $2)",
+        "INSERT INTO platform.domains (hostname, tenant_id, market_id, verified_at)
+         VALUES ('shop.other.example', $1, $2, now())",
     )
     .bind(alpha.tenant_id)
     .bind(alpha.market_id)
@@ -637,7 +663,7 @@ async fn add_domain_after_create_tenant_of_the_hostname_gets_already_exists(db: 
     .await;
     created.unwrap();
     let err = added.unwrap_err();
-    assert_eq!(err.code(), "already_exists", "{err:?}");
+    assert_eq!(err.code(), "domain_unavailable", "{err:?}");
 }
 
 #[sqlx::test(migrations = "../../migrations")]
@@ -647,7 +673,10 @@ async fn merchant_attestation_needs_actor_time_and_version(db: PgPool) {
         .await
         .unwrap();
     for host in ["shop.alpha.example", "legacy-alpha.localhost"] {
-        tenancy::add_domain(&runtime, "alpha", host, None, false)
+        let domain = tenancy::add_domain(&runtime, "alpha", host, None, false)
+            .await
+            .unwrap();
+        tenancy::verify_domain(&runtime, host, &[domain.txt_value()])
             .await
             .unwrap();
     }
@@ -673,6 +702,55 @@ async fn merchant_attestation_needs_actor_time_and_version(db: PgPool) {
     )
     .await
     .unwrap();
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn an_unproven_domain_does_not_block_the_shop_that_proves_it(db: PgPool) {
+    let runtime = testkit::runtime_pool(&db, 2).await;
+    for slug in ["alpha", "beta"] {
+        tenancy::create_tenant(&runtime, &owner(slug))
+            .await
+            .unwrap();
+    }
+    let host = "shop.example.cz";
+    let typed_in = tenancy::add_domain(&runtime, "alpha", host, None, false)
+        .await
+        .unwrap();
+    let owned = tenancy::add_domain(&runtime, "beta", host, None, false)
+        .await
+        .expect("a name nobody proved is free");
+    assert_ne!(typed_in.txt_value(), owned.txt_value());
+
+    assert!(
+        tenancy::verify_domain(&runtime, host, &[owned.txt_value()])
+            .await
+            .unwrap()
+    );
+    let resolved = tenancy::resolve_host(&runtime, host)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(resolved.tenant_slug, "beta");
+
+    let late = tenancy::verify_domain(&runtime, host, &[typed_in.txt_value()]).await;
+    assert_eq!(late.unwrap_err().code(), "domain_unavailable");
+    tenancy::create_tenant(&runtime, &owner("gamma"))
+        .await
+        .unwrap();
+    let refused = async || {
+        let err = tenancy::add_domain(&runtime, "gamma", host, None, false)
+            .await
+            .unwrap_err();
+        (err.code(), err.to_string())
+    };
+    let in_use = refused().await;
+    assert_eq!(in_use.0, "domain_unavailable");
+    let mut tx = tenant_tx(&runtime, resolved.tenant_id).await.unwrap();
+    tenancy::remove_domain(&mut tx, "user-owner", host)
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+    assert_eq!(refused().await, in_use, "given up reads like in use");
 }
 
 #[sqlx::test(migrations = "../../migrations")]
@@ -704,7 +782,7 @@ async fn retired_platform_hostname_not_reassigned(db: PgPool) {
             .await
             .unwrap_err()
             .code(),
-        "already_exists"
+        "domain_unavailable"
     );
     let err = sqlx::query(
         "INSERT INTO platform.domains (hostname, tenant_id, market_id, verified_at)
@@ -795,7 +873,10 @@ async fn account_domain_cannot_host_storefront(db: PgPool) {
     tenancy::create_tenant(&runtime, &owner("alpha"))
         .await
         .unwrap();
-    tenancy::add_domain(&runtime, "alpha", "shop.example.cz", None, false)
+    let domain = tenancy::add_domain(&runtime, "alpha", "shop.example.cz", None, false)
+        .await
+        .unwrap();
+    tenancy::verify_domain(&runtime, "shop.example.cz", &[domain.txt_value()])
         .await
         .unwrap();
 
@@ -830,6 +911,7 @@ async fn account_domain_cannot_host_storefront(db: PgPool) {
 
 #[sqlx::test(migrations = false)]
 async fn migration_backfills_populated_domains_isolated(db: PgPool) {
+    testkit::unmigrated(&db).await;
     let migrator = sqlx::migrate!("../../migrations");
     let before = migrator
         .iter()
@@ -850,8 +932,7 @@ async fn migration_backfills_populated_domains_isolated(db: PgPool) {
     .await
     .unwrap();
 
-    migrator.run(&db).await.unwrap();
-    migrator.run(&db).await.unwrap();
+    migrator.run_to(20261023000000, &db).await.unwrap();
 
     let origins: Vec<(String, String, i64, String, Option<String>)> = sqlx::query_as(
         "SELECT origin, mode, mode_generation, history, attested_by
@@ -1033,5 +1114,124 @@ async fn market_whose_account_label_is_too_long_is_refused(db: PgPool) {
     assert_eq!(
         tenancy::account_label("demo", "sk", false).unwrap(),
         "sk--demo"
+    );
+}
+
+async fn price_lists(tx: &mut TenantTx) -> Vec<(String, String, Vec<Uuid>)> {
+    let lists = commerce::pricing::list_price_lists(tx).await.unwrap();
+    lists
+        .into_iter()
+        .map(|l| (l.name, l.currency.code().to_owned(), l.market_ids))
+        .collect()
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_market_in_a_new_currency_comes_with_its_price_list(db: PgPool) {
+    let runtime = testkit::runtime_pool(&db, 2).await;
+    let shop = tenancy::create_tenant(&runtime, &owner("prices"))
+        .await
+        .unwrap();
+    let mut tx = tenant_tx(&runtime, shop.tenant_id).await.unwrap();
+    let cz = (
+        "Ceník CZK".to_owned(),
+        "CZK".to_owned(),
+        vec![shop.market_id],
+    );
+    assert_eq!(price_lists(&mut tx).await, std::slice::from_ref(&cz));
+
+    let new = async |tx: &mut TenantTx, code: &str, currency: &str, locale: &str| {
+        let market = NewMarket {
+            code: code.into(),
+            currency: currency.into(),
+            default_locale: locale.into(),
+            locales: vec![locale.into()],
+            ..sk()
+        };
+        markets::create(tx, "user-owner", &market).await.unwrap().id
+    };
+    let sk = new(&mut tx, "sk", "EUR", "sk").await;
+    let eur = ("Cenník EUR".to_owned(), "EUR".to_owned(), vec![sk]);
+    assert_eq!(price_lists(&mut tx).await, [cz.clone(), eur.clone()]);
+
+    new(&mut tx, "at", "EUR", "de").await;
+    new(&mut tx, "gb", "GBP", "en").await;
+    assert_eq!(
+        price_lists(&mut tx).await,
+        [cz.clone(), eur.clone()],
+        "a list of that currency stays as it is, and a currency without prices gets none"
+    );
+    let pl = new(&mut tx, "pl", "PLN", "en").await;
+    let pln = ("PLN prices".to_owned(), "PLN".to_owned(), vec![pl]);
+    assert_eq!(price_lists(&mut tx).await, [cz, eur, pln]);
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_market_whose_price_list_has_no_price_still_changes_its_currency(db: PgPool) {
+    let runtime = testkit::runtime_pool(&db, 2).await;
+    let shop = tenancy::create_tenant(&runtime, &owner("moves"))
+        .await
+        .unwrap();
+    let product = testkit::catalog::product_input("MUG", 1);
+    let product = testkit::catalog::create(&runtime, shop.tenant_id, &product).await;
+    let mut tx = tenant_tx(&runtime, shop.tenant_id).await.unwrap();
+    let to = |currency: &str, locale: &str| markets::MarketUpdate {
+        currency: Some(currency.into()),
+        default_locale: Some(locale.into()),
+        locales: Some(vec![locale.into()]),
+        ..Default::default()
+    };
+    markets::update(&mut tx, "user-owner", shop.market_id, to("EUR", "sk"))
+        .await
+        .unwrap();
+    let lists = commerce::pricing::list_price_lists(&mut tx).await.unwrap();
+    let eur = lists.iter().find(|l| l.name == "Cenník EUR").unwrap();
+    assert_eq!(eur.market_ids, [shop.market_id]);
+    tx.commit().await.unwrap();
+
+    let price = [(product.variants[0].id, 1_500)];
+    testkit::pricing::set_prices(&runtime, shop.tenant_id, eur.id, &price).await;
+    let mut tx = tenant_tx(&runtime, shop.tenant_id).await.unwrap();
+    let refused = markets::update(&mut tx, "user-owner", shop.market_id, to("CZK", "cs"))
+        .await
+        .unwrap_err();
+    assert_eq!(refused.code(), "market_has_amounts");
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn two_markets_made_at_once_in_a_new_currency_share_its_price_list(db: PgPool) {
+    let runtime = testkit::runtime_pool(&db, 3).await;
+    let shop = tenancy::create_tenant(&runtime, &owner("at-once"))
+        .await
+        .unwrap()
+        .tenant_id;
+    let mut tx = tenant_tx(&runtime, shop).await.unwrap();
+    let first = markets::create(&mut tx, "user-owner", &sk()).await.unwrap();
+    let second = tokio::spawn({
+        let runtime = runtime.clone();
+        async move {
+            let at = NewMarket {
+                code: "at".into(),
+                ..sk()
+            };
+            let mut tx = tenant_tx(&runtime, shop).await.unwrap();
+            let market = markets::create(&mut tx, "user-owner", &at).await;
+            tx.commit().await.unwrap();
+            market
+        }
+    });
+    wait_until_blocked(&db, &second, 1).await;
+    tx.commit().await.unwrap();
+    let second = second.await.unwrap().map_err(|e| e.code()).unwrap();
+
+    let mut tx = tenant_tx(&runtime, shop).await.unwrap();
+    let lists = price_lists(&mut tx).await;
+    let eur: Vec<_> = lists.iter().filter(|l| l.1 == "EUR").collect();
+    assert_eq!(
+        eur,
+        [&(
+            "Cenník EUR".to_owned(),
+            "EUR".to_owned(),
+            vec![second.id, first.id]
+        )]
     );
 }

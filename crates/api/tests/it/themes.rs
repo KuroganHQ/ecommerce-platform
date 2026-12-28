@@ -15,14 +15,14 @@ use testkit::storefront::Shop;
 
 use crate::common::*;
 
-const DEFAULT: &str = "d0000000000000000000000000000000";
+pub(crate) const DEFAULT: &str = "d0000000000000000000000000000000";
 const BUILT: &str = "a0000000000000000000000000000001";
 
 fn tokens(buy: &str) -> Value {
     json!({ "colors": { "buy": buy }, "fonts": { "sans": "system-ui" }, "radius": { "md": "0.5rem" } })
 }
 
-fn artifact_files(id: &str) -> Vec<(String, Vec<u8>)> {
+pub(crate) fn artifact_files(id: &str) -> Vec<(String, Vec<u8>)> {
     let manifest = json!({
         "schema": 1, "id": id, "kind": "theme",
         "runtime": { "compatibility_date": "2026-09-21", "compatibility_flags": [],
@@ -62,22 +62,14 @@ struct Ctx {
     _jwks: Jwks,
 }
 
-async fn setup(db: PgPool) -> Ctx {
-    let jwks = jwks_server(json!([jwk("a", X_A)])).await;
-    let runtime = testkit::runtime_pool(&db, 4).await;
-    let shop = testkit::storefront::shop(&runtime, "shop").await;
-    let other = testkit::storefront::shop(&runtime, "other").await;
-    testkit::staff(&runtime, shop.tenant, "boss", "owner").await;
-    testkit::staff(&runtime, shop.tenant, "clerk", "staff").await;
-    testkit::staff(&runtime, other.tenant, "stranger", "owner").await;
-    let s = state(runtime.clone(), &jwks, Duration::from_secs(30));
-    // The default theme + its source, as `make theme-build` publishes them.
+/// The default theme + its source, as `make theme-build` publishes them.
+pub(crate) async fn default_theme(s: &api::AppState, runtime: &PgPool) {
     themes::register_artifact(
-        &runtime,
+        runtime,
         &s.storage,
         DEFAULT,
         ArtifactKind::Theme,
-        None,
+        Some(&tokens("#123456")),
         artifact_files(DEFAULT),
     )
     .await
@@ -100,12 +92,24 @@ async fn setup(db: PgPool) -> Ctx {
     sqlx::query(
         "UPDATE platform.theme_artifacts SET source_key = 'theme-sources/default/x.tar.gz'",
     )
-    .execute(&runtime)
+    .execute(runtime)
     .await
     .unwrap();
-    themes::publish_default(&runtime, "platform", DEFAULT)
+    themes::publish_default(runtime, "platform", DEFAULT)
         .await
         .unwrap();
+}
+
+async fn setup(db: PgPool) -> Ctx {
+    let jwks = jwks_server(json!([jwk("a", X_A)])).await;
+    let runtime = testkit::runtime_pool(&db, 4).await;
+    let shop = testkit::storefront::shop(&runtime, "shop").await;
+    let other = testkit::storefront::shop(&runtime, "other").await;
+    testkit::staff(&runtime, shop.tenant, "boss", "owner").await;
+    testkit::staff(&runtime, shop.tenant, "clerk", "staff").await;
+    testkit::staff(&runtime, other.tenant, "stranger", "owner").await;
+    let s = state(runtime.clone(), &jwks, Duration::from_secs(30));
+    default_theme(&s, &runtime).await;
     Ctx {
         s,
         owner: sign(&claims("boss")),
@@ -148,13 +152,7 @@ async fn fork_build_preview_publish(db: PgPool) {
     let uri = |tail: &str| format!("/internal/v1/themes/revisions/{id}/{tail}");
     let (st, spec, _) = c.builder(Call::get(&uri("build"))).send(&c.s).await;
     assert_eq!(st, StatusCode::OK, "{spec}");
-    assert_eq!(
-        (
-            spec["tokens_only"].as_bool(),
-            spec["astro_key_hex"].as_str().map(str::len)
-        ),
-        (Some(false), Some(64))
-    );
+    assert_eq!(spec["astro_key_hex"].as_str().map(str::len), Some(64));
     // The edge's token is not the builder's (A7); another tenant header finds nothing.
     let (st, _, _) = Call::get(&uri("build"))
         .token(SERVICE_TOKEN)
@@ -364,43 +362,6 @@ async fn uploads_and_token_edits_are_validated(db: PgPool) {
             .contains("symbolic links are not allowed"),
         "{body}"
     );
-
-    let (st, body, _) = Call::post(
-        "/admin/v1/themes/revisions/tokens",
-        json!({ "tokens": tokens("#00ff00") }),
-    )
-    .token(&c.owner)
-    .tenant(t)
-    .send(&c.s)
-    .await;
-    assert_eq!(
-        (st, body["change"].as_str()),
-        (StatusCode::CREATED, Some("tokens"))
-    );
-    let (st, body, _) = Call::post(
-        "/admin/v1/themes/revisions/tokens",
-        json!({ "tokens": { "colors": {"x": "expression(1)"}, "fonts": {}, "radius": {} } }),
-    )
-    .token(&c.owner)
-    .tenant(t)
-    .send(&c.s)
-    .await;
-    assert_eq!(
-        (st, body["code"].as_str()),
-        (StatusCode::UNPROCESSABLE_ENTITY, Some("invalid_tokens"))
-    );
-    let (st, body, _) = Call::post(
-        "/admin/v1/themes/revisions/tokens",
-        json!({ "tokens": tokens("#00ff00"), "css": "x" }),
-    )
-    .token(&c.owner)
-    .tenant(t)
-    .send(&c.s)
-    .await;
-    assert_eq!(
-        (st, body["code"].as_str()),
-        (StatusCode::UNPROCESSABLE_ENTITY, Some("invalid_body"))
-    );
 }
 
 #[sqlx::test(migrations = "../../migrations")]
@@ -545,4 +506,113 @@ async fn ai_runs_are_admin_only_and_tenant_scoped(db: PgPool) {
         .send(&c.s)
         .await;
     assert_eq!(st, StatusCode::NOT_FOUND);
+}
+
+fn run_ai<'a>(token: &'a str, t: uuid::Uuid, body: Value) -> Call<'a> {
+    Call::post("/admin/v1/themes/ai-runs", body)
+        .token(token)
+        .tenant(t)
+}
+
+async fn cancel_ai(c: &Ctx, run: &Value) {
+    let id = run["id"].as_str().unwrap();
+    let (st, _, _) = Call::post(&format!("/admin/v1/themes/ai-runs/{id}/cancel"), json!({}))
+        .token(&c.owner)
+        .tenant(c.shop.tenant)
+        .send(&c.s)
+        .await;
+    assert_eq!(st, StatusCode::OK);
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_follow_up_names_the_ai_run_it_continues(db: PgPool) {
+    let c = setup(db).await;
+    let t = c.shop.tenant;
+    let (_, first, _) = run_ai(&c.owner, t, json!({ "prompt": "A bar" }))
+        .send(&c.s)
+        .await;
+    cancel_ai(&c, &first).await;
+
+    let more = json!({ "prompt": "Make it blue", "continues_run_id": first["id"] });
+    let (st, _, _) = run_ai(&c.stranger, c.other.tenant, more.clone())
+        .send(&c.s)
+        .await;
+    assert_eq!(st, StatusCode::NOT_FOUND);
+    let (st, second, _) = run_ai(&c.owner, t, more).send(&c.s).await;
+    assert_eq!(st, StatusCode::ACCEPTED, "{second}");
+    assert_eq!(second["continues_run_id"], first["id"]);
+    assert_eq!(second["chain_id"], first["id"]);
+    assert_eq!(second["base_revision_id"], first["base_revision_id"]);
+    cancel_ai(&c, &second).await;
+
+    for other_start in ["base_revision_id", "insight_id"] {
+        let mut both = json!({ "prompt": "x", "continues_run_id": second["id"] });
+        both[other_start] = first["base_revision_id"].clone();
+        let (st, body, _) = run_ai(&c.owner, t, both).send(&c.s).await;
+        assert_eq!(
+            (st, body["code"].as_str()),
+            (StatusCode::UNPROCESSABLE_ENTITY, Some("invalid_follow_up")),
+            "{other_start}"
+        );
+    }
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_request_carries_up_to_three_pictures_of_its_own_shop(db: PgPool) {
+    let c = setup(db).await;
+    let t = c.shop.tenant;
+    let mut png = std::io::Cursor::new(Vec::new());
+    image::RgbImage::new(40, 30)
+        .write_to(&mut png, image::ImageFormat::Png)
+        .unwrap();
+    let png = png.into_inner();
+    let send = |token: &str, tenant: uuid::Uuid, bytes: Vec<u8>| {
+        let call = Call::post_raw(
+            "/admin/v1/themes/ai-pictures",
+            bytes,
+            "application/octet-stream",
+        );
+        let (token, s) = (token.to_owned(), c.s.clone());
+        async move { call.token(&token).tenant(tenant).send(&s).await }
+    };
+    let (st, body, _) = send(&c.owner, t, png.clone()).await;
+    assert_eq!(st, StatusCode::CREATED, "{body}");
+    let mine = json!({ "id": body["id"], "name": "shop.png" });
+    let (st, _, _) = send(&c.clerk, t, png.clone()).await;
+    assert_eq!(st, StatusCode::FORBIDDEN);
+    let (st, body, _) = send(&c.owner, t, b"%PDF-1.4".to_vec()).await;
+    assert_eq!(
+        (st, body["code"].as_str()),
+        (StatusCode::UNPROCESSABLE_ENTITY, Some("unsupported_type"))
+    );
+    let (_, body, _) = send(&c.stranger, c.other.tenant, png).await;
+    let theirs = json!({ "id": body["id"], "name": "shop.png" });
+
+    let ask = |pictures: Value| {
+        run_ai(
+            &c.owner,
+            t,
+            json!({ "prompt": "Like this", "pictures": pictures }),
+        )
+    };
+    let (st, body, _) = ask(json!([mine, mine, mine, mine])).send(&c.s).await;
+    assert_eq!(
+        (st, body["code"].as_str()),
+        (StatusCode::UNPROCESSABLE_ENTITY, Some("invalid_pictures"))
+    );
+    let (st, body, _) = ask(json!([mine, theirs])).send(&c.s).await;
+    assert_eq!(
+        (st, body["code"].as_str()),
+        (StatusCode::UNPROCESSABLE_ENTITY, Some("ai_picture_missing"))
+    );
+    let (st, run, _) = ask(json!([mine, mine, mine])).send(&c.s).await;
+    assert_eq!(st, StatusCode::ACCEPTED, "{run}");
+    assert_eq!(run["pictures"], json!([mine, mine, mine]));
+
+    let (_, library, _) = Call::get("/admin/v1/assets")
+        .token(&c.owner)
+        .tenant(t)
+        .send(&c.s)
+        .await;
+    assert_eq!(library["items"], json!([]));
 }

@@ -12,7 +12,8 @@ use sqlx::PgPool;
 use utoipa::ToSchema;
 use uuid::Uuid;
 
-use crate::payments::stripe::{self, Processed, Stripe};
+use crate::payments::events::{Processed, finish};
+use crate::payments::stripe::{self, Stripe};
 
 pub const EVENT_JOB: &str = "billing.stripe_event";
 pub const DEFAULT_PLAN: &str = "standard";
@@ -382,7 +383,7 @@ pub async fn process_event(db: &PgPool, billing: &Billing, id: Uuid) -> Result<P
             }
         }
     };
-    stripe::finish(&mut tx, id, tenant_id, &outcome).await?;
+    finish(&mut tx, id, tenant_id, &outcome).await?;
     tx.commit().await?;
     Ok(outcome)
 }

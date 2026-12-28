@@ -15,6 +15,7 @@ const back = shopUrl(Astro.url);
 <Checkout
   title={t(m, "checkout.title")}
   shopName={shop?.name ?? ""}
+  logo={shop?.logo}
   shopUrl={back}
   lang={shop?.locale ?? "cs"}
   accountLabel={t(m, "account.nav")}

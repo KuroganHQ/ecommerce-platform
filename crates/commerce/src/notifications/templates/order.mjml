@@ -22,5 +22,5 @@
           <tr style="font-weight: 700;"><td colspan="2">{{ t("order.total") }}</td><td style="text-align: right; white-space: nowrap;">{{ order.total }}</td></tr>
         </mj-table>
 {% block after_summary %}{% endblock %}
-        <mj-button href="{{ order.url }}">{{ t("order.button") }}</mj-button>
+        <mj-button href="{{ order.url }}">{% block button %}{{ t("order.button") }}{% endblock %}</mj-button>
 {% endblock %}

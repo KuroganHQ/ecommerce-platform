@@ -9,6 +9,7 @@
  *               into /out/artifacts. Theme code may run (prerendered pages).  --network none
  *   check       budgets + axe (`theme-kit measure`), smoke + screenshots against the preview
  *               (PREVIEW_BASE + PREVIEW_COOKIE, PAGES). Platform code only.   internal network
+ *               LIGHTHOUSE: `run`, `skip`, or `only` (nothing but Lighthouse).
  *   functional  the revision's own `checks/*.spec.ts` (Playwright) against the preview.
  *
  * The source arrives read-only at /in/source.tar.gz; /work and /tmp are tmpfs; node_modules are
@@ -33,7 +34,8 @@ function result(value: unknown): void {
 
 /** Runs a command, streaming its output, resolving with the exit code and the output tail. */
 function run(cmd: string, args: string[], opts: { cwd?: string; env?: NodeJS.ProcessEnv } = {}) {
-  return new Promise<{ code: number; tail: string }>((resolve) => {
+  const started = Date.now();
+  return new Promise<{ code: number; tail: string; ms: number }>((resolve) => {
     const child = spawn(cmd, args, {
       cwd: opts.cwd ?? THEME,
       env: { ...process.env, ...opts.env },
@@ -46,7 +48,7 @@ function run(cmd: string, args: string[], opts: { cwd?: string; env?: NodeJS.Pro
     };
     child.stdout.on("data", (c: Buffer) => keep(c, process.stdout));
     child.stderr.on("data", (c: Buffer) => keep(c, process.stderr));
-    child.on("close", (code) => resolve({ code: code ?? 1, tail }));
+    child.on("close", (code) => resolve({ code: code ?? 1, tail, ms: Date.now() - started }));
   });
 }
 
@@ -117,7 +119,7 @@ async function staticStep() {
     ...buildTimeCode(files),
   ];
   const checks = files.filter((f) => /^checks\/[A-Za-z0-9_-]+\.spec\.ts$/.test(f));
-  if (violations.length || process.env.TOKENS_ONLY === "1") {
+  if (violations.length) {
     result({ violations, typecheck: null, checks });
     return;
   }
@@ -172,7 +174,7 @@ async function checkStep() {
   const base = required("PREVIEW_BASE");
   const cookie = required("PREVIEW_COOKIE");
   const pages = required("PAGES");
-  const tokensOnly = process.env.TOKENS_ONLY === "1";
+  const lighthouse = process.env.LIGHTHOUSE;
   const measure = await run(
     "node",
     [
@@ -185,13 +187,23 @@ async function checkStep() {
       process.env.LIGHTHOUSE_RUNS ?? "3",
       "--cookie",
       cookie,
+      "--home-cookie",
+      required("HOME_COOKIE"),
+      "--home-texts",
+      required("HOME_TEXTS"),
       "--out",
       "/out/report.json",
       "--no-fail",
-      ...(tokensOnly ? ["--skip-lighthouse"] : []),
+      ...(lighthouse === "skip" ? ["--skip-lighthouse"] : []),
+      ...(lighthouse === "only" ? ["--only-lighthouse"] : []),
     ],
     { cwd: "/work" },
   );
+  const measured = { ok: measure.code === 0, ms: measure.ms, log: measure.tail.slice(-2000) };
+  if (lighthouse === "only") {
+    await writeFile("/out/result.json", JSON.stringify({ measure: measured }));
+    return;
+  }
   const smoke = await run(
     "node",
     [
@@ -205,13 +217,16 @@ async function checkStep() {
       pages,
       "--shots",
       "/out/shots",
-      ...(tokensOnly ? ["--screenshots-only"] : []),
     ],
     { cwd: "/work" },
   );
   const summary = {
-    measure: { ok: measure.code === 0, log: measure.tail.slice(-2000) },
-    smoke: { ok: smoke.code === 0, skipped: tokensOnly, log: smoke.tail.slice(-2000) },
+    measure: measured,
+    smoke: {
+      ok: smoke.code === 0,
+      ms: smoke.ms,
+      log: smoke.tail.slice(-2000),
+    },
   };
   await writeFile("/out/result.json", JSON.stringify(summary));
   result(summary);

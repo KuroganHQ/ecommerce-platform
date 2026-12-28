@@ -1,0 +1,73 @@
+---
+import type { ShopModel } from "@platform/storefront-sdk/types";
+import CartButton from "../../components/CartButton.astro";
+import Icon from "../../components/Icon.astro";
+import Logo from "../../components/Logo.astro";
+import NavDrawer from "../../components/NavDrawer.astro";
+import TrustStrip from "../../components/TrustStrip.astro";
+import SearchBox from "../../islands/SearchBox";
+import { i18n } from "../../lib/i18n";
+
+/**
+ * Sticky white bar (menu, logo, search, account, cart with its count). The top-level categories
+ * sit inline from 80rem and in a scrollable row under the bar below that, then the slim trust
+ * line. On phones the search is a button that opens the same SearchBox in a top popover, so
+ * the sticky bar stays 56 px; from 48rem that popover is shown in place as the inline field.
+ * No hover menus (WCAG 1.4.13 would require them to be dismissible with Escape): the full tree
+ * is in a native popover sheet on every width (no JS, Escape and outside click close it).
+ */
+interface Props {
+  shop: ShopModel;
+  q?: string;
+}
+const { shop, q } = Astro.props;
+const { t, pick } = i18n(shop);
+const accountUrl = `${shop.account_url}/account`;
+const path = Astro.url.pathname;
+const current = (h: string) => path === h || path.startsWith(`${h}/`);
+const navList = "flex gap-x-6 overflow-x-auto text-[0.9375rem] font-medium [scrollbar-width:none]";
+const navLink =
+  "flex h-11 items-center underline-offset-[14px] decoration-2 hover:underline aria-[current=page]:underline";
+---
+
+<header class="sticky top-0 z-30 border-b border-border bg-card/95 backdrop-blur-sm">
+  <div class="container-shop flex h-14 items-center gap-1 md:h-16 md:gap-4 xl:gap-6">
+    <button type="button" popovertarget="nav-drawer" class="-ml-2 grid size-11 shrink-0 place-items-center rounded-full hover:bg-muted">
+      <Icon name="menu" class="size-6" />
+      <span class="sr-only">{t("nav.menu")}</span>
+    </button>
+    <Logo shop={shop} class="text-[1.375rem] md:text-2xl" />
+    <nav aria-label={t("nav.main")} class="ml-4 hidden min-w-0 flex-1 xl:block">
+      <ul class={navList}>{shop.menus.main.map((item) => <li class="shrink-0"><a href={item.href} aria-current={current(item.href) ? "page" : undefined} class={navLink}>{item.label}</a></li>)}</ul>
+    </nav>
+    <div id="search-sheet" popover class="search-sheet">
+      <div class="flex items-center gap-2">
+        <div class="min-w-0 flex-1">
+          <SearchBox client:idle q={q} base={shop.base_path} labels={pick(["search.label", "search.placeholder", "search.all_results", "nav.categories", "search.products"])} />
+        </div>
+        <button type="button" popovertarget="search-sheet" popovertargetaction="hide" class="grid size-11 shrink-0 place-items-center rounded-full hover:bg-muted md:hidden">
+          <Icon name="close" class="size-6" />
+          <span class="sr-only">{t("nav.close")}</span>
+        </button>
+      </div>
+    </div>
+    <div class="ml-auto flex shrink-0 items-center gap-1 md:ml-0">
+      <button type="button" popovertarget="search-sheet" class="grid size-11 place-items-center rounded-full hover:bg-muted md:hidden">
+        <Icon name="search" class="size-6" />
+        <span class="sr-only">{t("search.label")}</span>
+      </button>
+      <a href={accountUrl} class="hidden size-11 place-items-center rounded-full hover:bg-muted sm:grid lg:flex lg:w-auto lg:gap-2 lg:px-3 lg:text-sm lg:font-semibold">
+        <Icon name="user" class="size-6 lg:size-5" />
+        <span class="sr-only lg:not-sr-only">{t("nav.account")}</span>
+      </a>
+      <CartButton shop={shop} />
+    </div>
+  </div>
+  <nav aria-label={t("nav.main")} class="border-t border-border xl:hidden">
+    <ul class={`container-shop ${navList}`}>{shop.menus.main.map((item) => <li class="shrink-0"><a href={item.href} aria-current={current(item.href) ? "page" : undefined} class={navLink}>{item.label}</a></li>)}</ul>
+  </nav>
+</header>
+
+<TrustStrip shop={shop} />
+
+<NavDrawer shop={shop} />

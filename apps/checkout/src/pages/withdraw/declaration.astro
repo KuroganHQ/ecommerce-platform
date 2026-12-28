@@ -14,7 +14,7 @@ if (!form) Astro.response.status = 404;
 const legalPages = shop?.legal_pages ?? [];
 ---
 
-<Checkout title={t(m, "withdraw.title")} shopName={shop?.name ?? ""} shopUrl={shopUrl(Astro.url)} lang={locale} accountLabel={t(m, "account.nav")} withdrawalLabel={t(m, "withdraw.title")} pageToken={form ? grantPageToken(Astro.request) : undefined} platformLinks={false}>
+<Checkout title={t(m, "withdraw.title")} shopName={shop?.name ?? ""} logo={shop?.logo} shopUrl={shopUrl(Astro.url)} lang={locale} accountLabel={t(m, "account.nav")} withdrawalLabel={t(m, "withdraw.title")} pageToken={form ? grantPageToken(Astro.request) : undefined} platformLinks={false}>
   <div class="grid gap-5">
     <h1 class="font-display text-2xl font-bold">{t(m, "withdraw.title")}</h1>
     <p class="text-sm text-muted-foreground">{t(m, "withdraw.rights")}</p>

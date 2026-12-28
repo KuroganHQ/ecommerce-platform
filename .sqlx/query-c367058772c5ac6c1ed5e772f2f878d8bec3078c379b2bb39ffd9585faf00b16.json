@@ -1,0 +1,52 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT number AS \"number!\", sections, own_sections FROM home_versions\n           WHERE id = $1 AND number IS NOT NULL",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "number!",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "home_versions",
+            "name": "number"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "sections",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "home_versions",
+            "name": "sections"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "own_sections",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "home_versions",
+            "name": "own_sections"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      true,
+      false,
+      false
+    ]
+  },
+  "hash": "c367058772c5ac6c1ed5e772f2f878d8bec3078c379b2bb39ffd9585faf00b16"
+}

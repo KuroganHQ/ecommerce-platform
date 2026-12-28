@@ -1,0 +1,35 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT c.product_id,\n                  (SELECT jsonb_object_agg(t.locale, t.name) FROM category_translations t\n                   WHERE t.category_id = c.category_id) AS name\n           FROM product_categories c WHERE c.product_id = ANY($1)\n           ORDER BY c.product_id, c.category_id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "product_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "product_categories",
+            "name": "product_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "name",
+        "type_info": "Jsonb",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "UuidArray"
+      ]
+    },
+    "nullable": [
+      false,
+      null
+    ]
+  },
+  "hash": "09ead13ef7921d58c8f658a4471ae82020772f5e8b232df6a1c0dfb9caeb471e"
+}

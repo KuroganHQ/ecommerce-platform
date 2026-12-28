@@ -1,6 +1,7 @@
 import { createQuery } from "@tanstack/solid-query";
 import { createEffect, createMemo } from "solid-js";
 import { api, hasRole, type Role, type Schemas, setTenantId, tenantId, unwrap } from "./api.ts";
+import type { Access } from "./nav.ts";
 import { claims } from "./session.ts";
 
 export type Membership = Schemas["Membership"];
@@ -29,7 +30,10 @@ export function useMembership() {
     if (m && m.tenant_id !== tenantId()) setTenantId(m.tenant_id);
   });
   const can = (min: Role) => hasRole(current()?.role, min);
-  return { me, current, can };
+  const role = createMemo(() => current()?.role);
+  const superadmin = createMemo(() => me.data?.is_superadmin === true);
+  const access = (): Access => ({ role: role(), superadmin: superadmin() });
+  return { me, current, can, access };
 }
 
 /** Query keys are namespaced by tenant so switching shops never shows stale data. */

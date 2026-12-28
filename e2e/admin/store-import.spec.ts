@@ -1,6 +1,14 @@
 import { type BrowserContext, expect, type Page, test } from "@playwright/test";
 import { testContext } from "../rate-client";
-import { createTenant, expectAccessible, magicLink, run, sql, useEnglish } from "./support.ts";
+import {
+  createTenant,
+  expectAccessible,
+  magicLink,
+  openPage,
+  run,
+  sql,
+  useEnglish,
+} from "./support.ts";
 
 test.describe.configure({ mode: "serial" });
 const owner = `store-owner-${run}@example.test`;
@@ -8,10 +16,6 @@ const slug = `store-${run}`;
 let tenant: string;
 let context: BrowserContext;
 let page: Page;
-const nav = (name: string) =>
-  page
-    .getByRole("navigation", { name: "Main navigation" })
-    .getByRole("link", { name, exact: true });
 const findings = () => page.getByRole("region", { name: "Your current shop", exact: true });
 const count = (term: string) =>
   findings()
@@ -33,17 +37,15 @@ test.beforeAll(async ({ browser }) => {
   await page.getByLabel("Email").fill(owner);
   await page.getByRole("button", { name: "Email me a sign-in link" }).click();
   await page.goto(await magicLink(owner, since));
-  await expect(page.getByRole("heading", { name: "Overview", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Home", exact: true })).toBeVisible();
 });
 test.afterAll(async () => {
   await context?.close();
 });
 
 test("refuses a plain http shop address", async () => {
-  await nav("Imports").click();
-  await expect(
-    page.getByRole("heading", { name: "Import from your current shop", exact: true }),
-  ).toBeVisible();
+  await openPage(page, "Settings", "Import", "Import from another shop");
+  await expect(page.getByRole("radio", { name: /^Web address of my shop/ })).toBeVisible();
   await page
     .getByRole("textbox", { name: "Shop address", exact: true })
     .fill("http://shop.example/");
@@ -62,11 +64,12 @@ test("reads the old shop and shows its brand, feed and problems", async () => {
   await expect(page.getByText("Your shop links to what looks like a product feed")).toBeVisible();
   await expect(count("Product pages in the sitemap")).toHaveText("5");
   await expect(count("Pages read")).toHaveText("5");
+  await page.getByText(/^Show problems/).click();
   const problems = page.getByRole("table", { name: "Problems", exact: true });
-  await expect(problems).toContainText("invalid_json_ld");
-  await expect(problems).toContainText("currency_mismatch");
+  await expect(problems).toContainText("The page's product data cannot be read");
+  await expect(problems).toContainText("Price in another currency than the market");
   expect(sql(`SELECT count(*) FROM products WHERE tenant_id = '${tenant}'`)).toBe("0");
-  await expect(findings().getByRole("button", { name: "Use as email logo" })).toBeEnabled({
+  await expect(findings().getByRole("button", { name: "Use as shop logo" })).toBeEnabled({
     timeout: 60_000,
   });
   await expectAccessible(page, "store-import-run");
@@ -81,11 +84,13 @@ test("applies the name and the logo only when asked", async () => {
   await findings().getByRole("button", { name: "Use as shop name", exact: true }).click();
   await expect(page.getByText("Shop name updated.")).toBeVisible();
   expect(sql(`SELECT name FROM platform.tenants WHERE id = '${tenant}'`)).toBe("Stará Kočka");
-  await findings().getByRole("button", { name: "Use as email logo", exact: true }).click();
-  await expect(page.getByText("Email logo updated.")).toBeVisible();
+  await findings().getByRole("button", { name: "Use as shop logo", exact: true }).click();
+  await expect(page.getByText("Shop logo updated.")).toBeVisible();
   await expect(findings().getByText("In use", { exact: true })).toHaveCount(2);
   expect(
-    sql(`SELECT logo_asset_id IS NOT NULL FROM email_settings WHERE tenant_id = '${tenant}'`),
+    sql(
+      `SELECT logo_asset_id IS NOT NULL AND logo_in_shop FROM email_settings WHERE tenant_id = '${tenant}'`,
+    ),
   ).toBe("t");
   expect(
     sql(
@@ -96,11 +101,17 @@ test("applies the name and the logo only when asked", async () => {
 
 test("applies the import as drafts with prices and safe descriptions", async () => {
   test.setTimeout(240_000);
-  await page.getByRole("button", { name: "Apply import", exact: true }).click();
+  const preview = page.url();
+  await openPage(page, "Settings", "Import", "Import from another shop");
+  const waits = page.getByText("An import waits for you").locator("xpath=ancestor::section[1]");
+  await expect(waits).toContainText("http://mocks:4010/");
+  await waits.getByRole("link", { name: /^Review \d+ products?$/ }).click();
+  await expect(page).toHaveURL(preview);
+  await page.getByRole("button", { name: "Import these products", exact: true }).click();
   const dialog = page.getByRole("dialog");
-  await expect(dialog).toContainText("Products are created as drafts");
-  await dialog.getByRole("button", { name: "Apply import", exact: true }).click();
-  await expect(page.getByText("Applied", { exact: true })).toBeVisible({ timeout: 120_000 });
+  await expect(dialog).toContainText("New products arrive as drafts");
+  await dialog.getByRole("button", { name: "Import these products", exact: true }).click();
+  await expect(page.getByText("Imported", { exact: true })).toBeVisible({ timeout: 120_000 });
   expect(
     sql(
       `SELECT string_agg(status, ',' ORDER BY status) FROM products WHERE tenant_id = '${tenant}'`,

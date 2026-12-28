@@ -1,6 +1,7 @@
 import { t } from "@platform/storefront-sdk/format";
 import type { Address, AddressInput } from "@platform/storefront-sdk/types";
 import { createSignal, For, Show } from "solid-js";
+import { missingFields, type RequiredField } from "../lib/checkout-steps";
 import { call } from "../lib/client";
 import { Button, Checkbox, SelectField, TextField } from "../ui.tsx";
 import HydratedControls from "./HydratedControls";
@@ -32,6 +33,7 @@ export default function Addresses(props: {
   const [form, setForm] = createSignal<AddressInput>(empty(props.countries[0] ?? "CZ"));
   const [busy, setBusy] = createSignal(false);
   const [error, setError] = createSignal("");
+  const [touched, setTouched] = createSignal(false);
   const [status, setStatus] = createSignal("");
 
   const regions = (() => {
@@ -44,6 +46,10 @@ export default function Addresses(props: {
   const countryName = (c: string) => regions?.of(c) ?? c;
   const set = <K extends keyof AddressInput>(k: K, v: AddressInput[K]) =>
     setForm({ ...form(), [k]: v });
+  const missing = (field: RequiredField) =>
+    touched() && missingFields(form()).includes(field)
+      ? t(m, `address.${field}_missing`)
+      : undefined;
 
   async function reload() {
     const r = await call<{ items: Address[] }>("GET", "/_p/account/addresses");
@@ -53,6 +59,7 @@ export default function Addresses(props: {
   function open(a?: Address) {
     setError("");
     setStatus("");
+    setTouched(false);
     setEditing(a ? a.id : null);
     // Only the input fields: the API refuses unknown ones (`id`).
     setForm(
@@ -71,11 +78,14 @@ export default function Addresses(props: {
     );
   }
 
-  async function save(e: SubmitEvent) {
+  async function save(e: SubmitEvent & { currentTarget: HTMLFormElement }) {
     e.preventDefault();
     const f = form();
-    if (![f.name, f.street, f.city, f.postal_code].every((v) => v.trim())) {
-      return setError(t(m, "address.invalid"));
+    setTouched(true);
+    setError("");
+    if (missingFields(f).length > 0) {
+      e.currentTarget.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
+      return;
     }
     setBusy(true);
     const id = editing();
@@ -192,6 +202,7 @@ export default function Addresses(props: {
             required
             value={form().name}
             onChange={(v) => set("name", v)}
+            error={missing("name")}
             maxLength={200}
           />
           <TextField
@@ -211,6 +222,7 @@ export default function Addresses(props: {
             required
             value={form().street}
             onChange={(v) => set("street", v)}
+            error={missing("street")}
             maxLength={200}
           />
           <TextField
@@ -220,6 +232,7 @@ export default function Addresses(props: {
             required
             value={form().postal_code}
             onChange={(v) => set("postal_code", v)}
+            error={missing("postal_code")}
             maxLength={20}
           />
           <TextField
@@ -229,6 +242,7 @@ export default function Addresses(props: {
             required
             value={form().city}
             onChange={(v) => set("city", v)}
+            error={missing("city")}
             maxLength={100}
           />
           <SelectField

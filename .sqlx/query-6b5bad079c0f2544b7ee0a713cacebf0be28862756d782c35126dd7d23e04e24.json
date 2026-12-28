@@ -1,0 +1,110 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT carrier, credentials, sender_label, check_result, check_part, check_banks,\n                checked_at, updated_at\n         FROM carrier_accounts",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "carrier",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "carrier_accounts",
+            "name": "carrier"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "credentials",
+        "type_info": "Bytea",
+        "origin": {
+          "Table": {
+            "table": "carrier_accounts",
+            "name": "credentials"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "sender_label",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "carrier_accounts",
+            "name": "sender_label"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "check_result",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "carrier_accounts",
+            "name": "check_result"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "check_part",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "carrier_accounts",
+            "name": "check_part"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "check_banks",
+        "type_info": "TextArray",
+        "origin": {
+          "Table": {
+            "table": "carrier_accounts",
+            "name": "check_banks"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "checked_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "carrier_accounts",
+            "name": "checked_at"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "updated_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "carrier_accounts",
+            "name": "updated_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      true,
+      true,
+      false,
+      true,
+      false
+    ]
+  },
+  "hash": "6b5bad079c0f2544b7ee0a713cacebf0be28862756d782c35126dd7d23e04e24"
+}

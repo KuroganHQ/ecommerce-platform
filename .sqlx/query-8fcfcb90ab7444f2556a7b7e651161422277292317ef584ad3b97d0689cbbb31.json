@@ -1,0 +1,29 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT lines AS \"lines!\" FROM refunds\n           WHERE order_id = $1 AND lines IS NOT NULL\n             AND (id = $2 OR credit_note_id IS NOT NULL\n                  OR (status <> 'failed' AND finalized_at IS NOT NULL))",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "lines!",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "refunds",
+            "name": "lines"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      true
+    ]
+  },
+  "hash": "8fcfcb90ab7444f2556a7b7e651161422277292317ef584ad3b97d0689cbbb31"
+}

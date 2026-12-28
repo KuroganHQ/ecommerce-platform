@@ -323,8 +323,11 @@ pub async fn cms_page(
     }))
 }
 
-/// `/blog`: published posts, newest first.
-pub async fn blog_index(tx: &mut TenantTx, ctx: &Context) -> Result<BlogIndex, Error> {
+pub(super) async fn newest_posts(
+    tx: &mut TenantTx,
+    ctx: &Context,
+    limit: i64,
+) -> Result<Vec<BlogPostSummary>, Error> {
     let rows = sqlx::query!(
         r#"SELECT p.id, p.published_at AS "published_at!", a.variants AS "image?",
                   t.title, t.slug, t.excerpt, t.blocks
@@ -339,11 +342,11 @@ pub async fn blog_index(tx: &mut TenantTx, ctx: &Context) -> Result<BlogIndex, E
         ctx.now,
         ctx.locale,
         ctx.market.default_locale,
-        BLOG_POSTS
+        limit
     )
     .fetch_all(&mut **tx)
     .await?;
-    let posts = rows
+    Ok(rows
         .into_iter()
         .map(|r| {
             let excerpt = if r.excerpt.is_empty() {
@@ -360,7 +363,12 @@ pub async fn blog_index(tx: &mut TenantTx, ctx: &Context) -> Result<BlogIndex, E
                 published_at: r.published_at,
             }
         })
-        .collect();
+        .collect())
+}
+
+/// `/blog`: published posts, newest first.
+pub async fn blog_index(tx: &mut TenantTx, ctx: &Context) -> Result<BlogIndex, Error> {
+    let posts = newest_posts(tx, ctx, BLOG_POSTS).await?;
     let title = messages::text(&ctx.locale, "blog.title").to_owned();
     Ok(BlogIndex {
         seo: Seo {
@@ -571,12 +579,10 @@ pub async fn resolve_menu(
         .collect())
 }
 
-/// Published legal pages for the footer (the cookies page is the consent `policy_url`), in
-/// the order of [`LegalType::ALL`], plus the cookies page path if it is published.
-pub async fn legal_links(
+pub(crate) async fn legal_pages(
     tx: &mut TenantTx,
     ctx: &Context,
-) -> Result<(Vec<Link>, Option<String>), Error> {
+) -> Result<Vec<(LegalType, Link)>, Error> {
     let rows = sqlx::query!(
         r#"SELECT p.legal_type AS "legal_type!", t.title AS "title!", t.slug AS "slug!"
            FROM pages p
@@ -591,7 +597,7 @@ pub async fn legal_links(
     )
     .fetch_all(&mut **tx)
     .await?;
-    let mut links: Vec<(LegalType, Link)> = rows
+    Ok(rows
         .into_iter()
         .filter_map(|r| {
             Some((
@@ -602,7 +608,16 @@ pub async fn legal_links(
                 },
             ))
         })
-        .collect();
+        .collect())
+}
+
+/// Published legal pages for the footer (the cookies page is the consent `policy_url`), in
+/// the order of [`LegalType::ALL`], plus the cookies page path if it is published.
+pub async fn legal_links(
+    tx: &mut TenantTx,
+    ctx: &Context,
+) -> Result<(Vec<Link>, Option<String>), Error> {
+    let mut links = legal_pages(tx, ctx).await?;
     links.sort_by_key(|(t, _)| *t);
     let cookies = links
         .iter()

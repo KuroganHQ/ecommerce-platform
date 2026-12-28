@@ -15,6 +15,7 @@ use serde_json::{Value, json};
 use utoipa::ToSchema;
 use uuid::Uuid;
 
+use crate::company::{Company, VatTreatment};
 use crate::money::{Currency, Locale, Money, div_round_half_up};
 use crate::pricing::cart::{ChargeKind, ChargePortion};
 use crate::tax::TaxRate;
@@ -72,6 +73,8 @@ pub struct Customer {
     pub postal_code: String,
     pub country: String,
     pub email: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub buyer_company: Option<Company>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
@@ -83,7 +86,7 @@ pub struct BankAccountRef {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 pub struct PaymentInfo {
-    /// `stripe`, `bank_transfer`, `cod`, `fake`.
+    /// The payment method of the order.
     pub method: String,
     /// The order number (A25).
     pub variable_symbol: String,
@@ -191,6 +194,8 @@ pub struct Document {
     pub due_on: NaiveDate,
     pub currency: Currency,
     pub vat_payer: bool,
+    #[serde(default, skip_serializing_if = "VatTreatment::is_standard")]
+    pub vat_treatment: VatTreatment,
     pub supplier: Supplier,
     pub customer: Customer,
     pub payment: PaymentInfo,
@@ -238,9 +243,21 @@ pub struct OrderSource {
     pub locale: String,
     pub currency: Currency,
     pub vat_payer: bool,
+    pub vat_treatment: VatTreatment,
     pub lines: Vec<SourceLine>,
     pub charges: Vec<SourceCharge>,
     pub customer: Customer,
+}
+
+impl OrderSource {
+    #[must_use]
+    pub fn emptied(self) -> Self {
+        Self {
+            lines: Vec::new(),
+            charges: Vec::new(),
+            ..self
+        }
+    }
 }
 
 /// Issue data decided by the caller (scenario, numbering, rate).
@@ -292,7 +309,7 @@ fn line_name(l: &SourceLine) -> String {
 
 /// Doc lines of a charge: one per VAT portion (A15 step 5); a charge without VAT (rounding
 /// outside the base, non-VAT payers) is one line outside the VAT base.
-fn charge_lines(c: &SourceCharge, locale: &str, vat_payer: bool, sign: i64) -> Vec<DocLine> {
+fn charge_lines(c: &SourceCharge, locale: &str, vat_payer: bool) -> Vec<DocLine> {
     let name = charge_name(c.kind, locale, &c.name);
     let taxed: Vec<&ChargePortion> = c
         .portions
@@ -306,11 +323,11 @@ fn charge_lines(c: &SourceCharge, locale: &str, vat_payer: bool, sign: i64) -> V
             name,
             sku: None,
             quantity: 1,
-            unit_gross_minor: sign * c.total_minor,
-            gross_minor: sign * c.total_minor,
+            unit_gross_minor: c.total_minor,
+            gross_minor: c.total_minor,
             vat_rate: None,
             vat_minor: 0,
-            net_minor: sign * c.total_minor,
+            net_minor: c.total_minor,
         }];
     }
     taxed
@@ -321,11 +338,11 @@ fn charge_lines(c: &SourceCharge, locale: &str, vat_payer: bool, sign: i64) -> V
             name: name.clone(),
             sku: None,
             quantity: 1,
-            unit_gross_minor: sign * p.gross_minor,
-            gross_minor: sign * p.gross_minor,
+            unit_gross_minor: p.gross_minor,
+            gross_minor: p.gross_minor,
             vat_rate: Some(p.tax_rate),
-            vat_minor: sign * p.vat_minor,
-            net_minor: sign * p.net_minor,
+            vat_minor: p.vat_minor,
+            net_minor: p.net_minor,
         })
         .collect()
 }
@@ -415,6 +432,7 @@ fn assemble(
         due_on: issue.due_on,
         currency: src.currency,
         vat_payer: src.vat_payer,
+        vat_treatment: src.vat_treatment,
         supplier: issue.supplier,
         customer: src.customer.clone(),
         payment: issue.payment,
@@ -446,7 +464,7 @@ pub fn invoice(src: &OrderSource, issue: Issue) -> Document {
         })
         .collect();
     for c in &src.charges {
-        lines.extend(charge_lines(c, &src.locale, src.vat_payer, 1));
+        lines.extend(charge_lines(c, &src.locale, src.vat_payer));
     }
     assemble(DocumentKind::Invoice, src, issue, lines, None, None)
 }
@@ -571,29 +589,45 @@ pub fn settle_czk_residual(
     this_czk.vat_minor = this_czk.rows.iter().map(|r| r.vat_minor).sum();
 }
 
-/// A refunded goods line as a (positive) document line.
-pub fn refunded_goods_line(l: &SourceLine, quantity: i32, gross: i64, vat: i64) -> DocLine {
-    DocLine {
-        kind: LineKind::Goods,
-        order_line_id: Some(l.id),
-        name: line_name(l),
-        sku: Some(l.sku.clone()),
-        quantity,
-        unit_gross_minor: if quantity > 0 {
-            gross / i64::from(quantity)
-        } else {
-            gross
-        },
-        gross_minor: gross,
-        vat_rate: Some(l.tax_rate),
-        vat_minor: vat,
-        net_minor: gross - vat,
-    }
-}
-
-/// A refunded charge as (positive) document lines, whole.
-pub fn refunded_charge_lines(c: &SourceCharge, locale: &str, vat_payer: bool) -> Vec<DocLine> {
-    charge_lines(c, locale, vat_payer, 1)
+pub fn to_credit(invoice: &Document, credited: &[Document], kept: &OrderSource) -> Vec<DocLine> {
+    let credited: Vec<&DocLine> = credited.iter().flat_map(|d| &d.lines).collect();
+    let goods = |l: &DocLine, id: Uuid| {
+        let (mut quantity, mut gross, mut vat) = (l.quantity, l.gross_minor, l.vat_minor);
+        for c in credited.iter().filter(|c| c.order_line_id == Some(id)) {
+            quantity -= c.quantity;
+            gross += c.gross_minor;
+            vat += c.vat_minor;
+        }
+        if let Some(k) = kept.lines.iter().find(|k| k.id == id) {
+            quantity -= k.quantity;
+            gross -= k.total_minor;
+            vat -= k.tax_minor;
+        }
+        (quantity > 0).then(|| DocLine {
+            quantity,
+            unit_gross_minor: gross / i64::from(quantity),
+            gross_minor: gross,
+            vat_minor: vat,
+            net_minor: gross - vat,
+            ..l.clone()
+        })
+    };
+    let charge = |l: &DocLine| {
+        let kept = kept
+            .charges
+            .iter()
+            .any(|c| LineKind::from(c.kind) == l.kind);
+        let done = credited.iter().any(|c| c.kind == l.kind);
+        (!kept && !done).then(|| l.clone())
+    };
+    invoice
+        .lines
+        .iter()
+        .filter_map(|l| match l.order_line_id {
+            Some(id) => goods(l, id),
+            None => charge(l),
+        })
+        .collect()
 }
 
 // ---------------------------------------------------------------------------------------
@@ -614,6 +648,54 @@ fn rate_label(r: TaxRate, locale: &str) -> String {
     }
 }
 
+/// The exemption an invoice must refer to (Article 226(11) of Directive 2006/112/EC, § 29(2)(a)
+/// of the Czech and § 74(1)(h) of the Slovak VAT act).
+fn exemption_note(locale: &str, supplier_country: &str) -> String {
+    let (text, article) = match locale_key(locale) {
+        "sk" => (
+            "Dodanie je oslobodené od dane – dodanie tovaru do iného členského štátu",
+            "čl. 138 smernice Rady 2006/112/ES",
+        ),
+        "en" => (
+            "Exempt from VAT – supply of goods to another EU member state",
+            "Article 138 of Council Directive 2006/112/EC",
+        ),
+        _ => (
+            "Plnění je osvobozeno od daně – dodání zboží do jiného členského státu",
+            "čl. 138 směrnice Rady 2006/112/ES",
+        ),
+    };
+    let national = match (supplier_country, locale_key(locale)) {
+        ("CZ", "sk") => "§ 64 českého zákona č. 235/2004 Sb., ",
+        ("CZ", "en") => "Section 64 of Czech Act No. 235/2004 Coll., ",
+        ("CZ", _) => "§ 64 zákona č. 235/2004 Sb., ",
+        ("SK", "cs") => "§ 43 slovenského zákona č. 222/2004 Z. z., ",
+        ("SK", "en") => "Section 43 of Slovak Act No. 222/2004 Coll., ",
+        ("SK", _) => "§ 43 zákona č. 222/2004 Z. z., ",
+        _ => "",
+    };
+    format!("{text} ({national}{article}).")
+}
+
+fn company_numbers(c: &Company, locale: &str) -> Vec<[String; 2]> {
+    let en = locale_key(locale) == "en";
+    let registration = if en { "Company ID" } else { "IČO" };
+    let vat = match (c.country.as_str(), en) {
+        ("CZ", false) => "DIČ",
+        ("SK", false) => "IČ DPH",
+        (_, false) => "DIČ (VAT ID)",
+        (_, true) => "VAT ID",
+    };
+    [
+        (registration, &c.registration_number),
+        (if en { "Tax ID" } else { "DIČ" }, &c.tax_number),
+        (vat, &c.vat_number),
+    ]
+    .into_iter()
+    .filter_map(|(label, v)| Some([label.to_owned(), v.clone()?]))
+    .collect()
+}
+
 fn address(street: &str, postal_code: &str, city: &str, country: &str) -> Vec<String> {
     vec![
         street.to_owned(),
@@ -627,10 +709,22 @@ pub fn render_model(d: &Document) -> Value {
     let loc = Locale::from_tag(&d.locale);
     let m = |minor: i64| Money::new(minor, d.currency).format(loc);
     let czk = |minor: i64| Money::new(minor, Currency::Czk).format(loc);
+    let exempt = !d.vat_treatment.is_standard();
+    let rate_text = |r: TaxRate| {
+        if exempt {
+            match locale_key(&d.locale) {
+                "sk" => "oslobodené".to_owned(),
+                "en" => "exempt".to_owned(),
+                _ => "osvobozeno".to_owned(),
+            }
+        } else {
+            rate_label(r, &d.locale)
+        }
+    };
     let recap_rows = |rows: &[RecapRow], f: &dyn Fn(i64) -> String| -> Vec<Value> {
         rows.iter()
             .map(|r| {
-                json!({ "rate": rate_label(r.rate, &d.locale), "net": f(r.net_minor),
+                json!({ "rate": rate_text(r.rate), "net": f(r.net_minor),
                         "vat": f(r.vat_minor), "gross": f(r.gross_minor) })
             })
             .collect()
@@ -638,9 +732,16 @@ pub fn render_model(d: &Document) -> Value {
     let s = &d.supplier;
     let c = &d.customer;
     let mut customer_address = Vec::new();
-    if let Some(company) = c.company.as_ref().filter(|x| !x.is_empty()) {
-        customer_address.push(company.clone());
-    }
+    let customer_name = match &c.buyer_company {
+        Some(company) => {
+            customer_address.push(c.name.clone());
+            &company.name
+        }
+        None => {
+            customer_address.extend(c.company.clone().filter(|x| !x.is_empty()));
+            &c.name
+        }
+    };
     customer_address.extend(address(&c.street, &c.postal_code, &c.city, &c.country));
     json!({
         "locale": d.locale,
@@ -666,7 +767,10 @@ pub fn render_model(d: &Document) -> Value {
             "email": s.email,
             "phone": s.phone,
         },
-        "customer": { "name": c.name, "address": customer_address, "email": c.email },
+        "customer": { "name": customer_name, "address": customer_address, "email": c.email,
+                      "numbers": c.buyer_company.as_ref()
+                          .map(|x| company_numbers(x, &d.locale)).unwrap_or_default() },
+        "exemption": exempt.then(|| exemption_note(&d.locale, &s.country)),
         "original": d.original.as_ref().map(|o| json!({
             "number": o.number, "issued_on": date(o.issued_on, &d.locale) })),
         "reason": d.reason,
@@ -675,7 +779,7 @@ pub fn render_model(d: &Document) -> Value {
             "sku": l.sku.clone().unwrap_or_default(),
             "quantity": l.quantity.to_string(),
             "unit_price": m(l.unit_gross_minor),
-            "vat_rate": l.vat_rate.map(|r| rate_label(r, &d.locale)).unwrap_or_default(),
+            "vat_rate": l.vat_rate.map(rate_text).unwrap_or_default(),
             "net": m(l.net_minor),
             "vat": m(l.vat_minor),
             "total": m(l.gross_minor),

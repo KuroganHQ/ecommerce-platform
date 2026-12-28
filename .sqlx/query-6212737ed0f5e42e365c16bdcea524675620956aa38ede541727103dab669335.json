@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE payment_attempts\n         SET capture_asked_at = now(), ask_at = now() + interval '5 minutes',\n             asked_since = CASE WHEN capture_asked_at IS NULL THEN now() ELSE asked_since END\n         WHERE id = $1 AND final_at IS NULL\n           AND (capture_asked_at IS NULL OR capture_asked_at < now() - interval '1 minute')",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "6212737ed0f5e42e365c16bdcea524675620956aa38ede541727103dab669335"
+}

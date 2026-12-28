@@ -404,13 +404,19 @@ pub async fn rotate_secret(
     })
 }
 
-/// Deliveries newest first, optionally of one subscription.
+const DELIVERY_STATUSES: [&str; 4] = ["pending", "retrying", "succeeded", "dead"];
+
+/// Deliveries newest first, optionally of one subscription or in one status.
 pub async fn deliveries(
     tx: &mut TenantTx,
     subscription: Option<Uuid>,
+    status: Option<&str>,
     cursor: Option<Uuid>,
     limit: i64,
 ) -> Result<DeliveryPage, Error> {
+    if status.is_some_and(|s| !DELIVERY_STATUSES.contains(&s)) {
+        return Err(invalid("invalid_status", "unknown delivery status"));
+    }
     let limit = limit.clamp(1, PAGE_MAX);
     let mut items = sqlx::query_as!(
         Delivery,
@@ -418,10 +424,12 @@ pub async fn deliveries(
                 last_error, next_at, delivered_at, created_at, payload
          FROM webhook_deliveries
          WHERE ($1::uuid IS NULL OR subscription_id = $1) AND ($2::uuid IS NULL OR id < $2)
+           AND ($4::text IS NULL OR status = $4)
          ORDER BY id DESC LIMIT $3",
         subscription,
         cursor,
-        limit + 1
+        limit + 1,
+        status
     )
     .fetch_all(&mut **tx)
     .await?;

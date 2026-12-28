@@ -143,7 +143,7 @@ SolidJS SPA, cs/sk/en. Staff accounts with basic roles, audit log.
 ## v2
 
 - **B2B:** price lists per customer/company, pay by invoice (net terms) + VIES validation, quick order / repeat order / CSV, company accounts with multiple buyers + approvals. The v1 data model must stay B2B-ready (customer groups, price lists as a concept).
-- **AI:** chat assistant for merchants.
+- **AI:** the merchant chat assistant is moved into v1 (SHOP-153; service in `docs/decisions/ai-helpers.md`). Still v2: customer data, refunds, order changes, discounts and campaigns by chat, voice, attachments and memory.
 - **Agent commerce:** ACP / UCP adapters, MCP only if it makes sense, auth.md (WorkOS, May 2026).
 - **Payments:** Comgate / GoPay.
 - **Shipping:** more carriers (DPD/PPL/GLS/Balíkovna).

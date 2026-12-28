@@ -8,6 +8,7 @@ import {
   platformSegment,
   readManifest,
   tokensToCss,
+  validateTokens,
 } from "@platform/theme-kit";
 import type { ArtifactFetcher } from "./artifacts.ts";
 import {
@@ -75,6 +76,8 @@ import {
   REVIEW_PAGE,
   WITHDRAWAL_PAGE,
 } from "./link-exchange.ts";
+import { LOOK_PREVIEW_PATH, LOOK_PREVIEW_TAG, lookPreviewScript } from "./look-preview.ts";
+import { mainDomainRedirect } from "./main-domain.ts";
 import {
   CLIENT_PAGE_TOKEN_HEADER,
   pageToken,
@@ -95,6 +98,7 @@ import {
   classifyHost,
   normalizeHost,
   PREVIEW_HOST_RE,
+  PREVIEW_TOKEN_RE,
   type PreviewResolver,
   type SameOriginSite,
   type Site,
@@ -195,14 +199,14 @@ const ACCOUNT_OPS: { method: string; path: RegExp }[] = [
 
 /** Checkout operations on the checkout origin (`/_p/checkout/*`, WP10, spec §8.2). */
 const CHECKOUT_OPS: { method: string; path: RegExp }[] = [
-  { method: "GET", path: /^$/ },
-  { method: "PUT", path: /^\/(contact|addresses|shipping|payment)$/ },
+  { method: "GET", path: /^(\/pickup-points)?$/ },
+  { method: "PUT", path: /^\/(contact|addresses|shipping|payment|coupon)$/ },
   { method: "POST", path: /^\/place-order$/ },
 ];
 
 const SAME_ORIGIN_CHECKOUT_OPS: { method: string; path: RegExp }[] = [
-  { method: "GET", path: /^$/ },
-  { method: "PUT", path: /^\/(shipping|payment)$/ },
+  { method: "GET", path: /^(\/pickup-points)?$/ },
+  { method: "PUT", path: /^\/(shipping|payment|coupon)$/ },
 ];
 
 /** The order page's operations (`/_p/orders/<order token>/*`, A4, A10). */
@@ -245,6 +249,7 @@ const LEGACY_CHECKOUT_PAGES = new Map([
   ["/withdraw", "/withdraw"],
   ["/review", "/review"],
   ["/restore-cart", "/restore-cart"],
+  ["/payment-return", "/payment-return"],
   ["/consent", "/consent"],
   ["/newsletter", "/newsletter"],
   ["/newsletter/confirm", "/newsletter/confirm"],
@@ -267,6 +272,8 @@ const MAX_RECOMMENDATIONS_QUERY = 1024;
 const SHOP_CART_COOKIE = "cart";
 const CHECKOUT_CART_COOKIE = "__Host-cart";
 const SAME_ORIGIN_CART_COOKIE = "__Host-Http-cart";
+const LANGUAGE_COOKIE = "__Host-Http-lang";
+const LANGUAGE_PARAM = "lang";
 /**
  * Binds a checkout handoff to the browser that started it (WP26). Scoped to the shop host so
  * `checkout.<shop_host>` receives it; a cross-site page cannot plant it, so a link carrying an
@@ -342,6 +349,29 @@ function readCookie(headers: Headers, name: string): string | undefined {
   return undefined;
 }
 
+const inLanguage = <S extends Site>(site: S, asked: string | null | undefined): S =>
+  asked && site.locales.includes(asked) ? { ...site, locale: asked } : site;
+
+const inCheckoutLanguage = <S extends Site>(site: S, req: Request, url: URL): S =>
+  inLanguage(
+    site,
+    url.searchParams.get(LANGUAGE_PARAM) ?? readCookie(req.headers, LANGUAGE_COOKIE),
+  );
+
+function inLanguageOfPage<S extends Site>(site: S, req: Request, url: URL): S {
+  const page = req.headers.get("referer");
+  const read = page && URL.canParse(page) ? splitLocale(site, new URL(page).pathname) : null;
+  return inLanguage(site, url.searchParams.get(LANGUAGE_PARAM) ?? read?.locale);
+}
+
+function rememberLanguage(site: Site, headers: Headers) {
+  if (site.locales.length > 1)
+    headers.append(
+      "set-cookie",
+      `${LANGUAGE_COOKIE}=${site.locale}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=86400`,
+    );
+}
+
 function experimentSubject(headers: Headers): string | undefined {
   const subject = readCookie(headers, CONSENT_ID_COOKIE);
   if (!subject || !CONSENT_ID_RE.test(subject)) return undefined;
@@ -371,7 +401,6 @@ export function priceToMinor(input: string): number | null {
 }
 /** Preview access (A21): the token from the admin's link, kept in a partitioned cookie. */
 const PREVIEW_COOKIE = "__Host-preview";
-const PREVIEW_TOKEN_RE = /^[0-9a-f]{32}\.\d{1,12}\.[0-9a-f]{64}$/;
 const PREVIEW_NOTICE = `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="robots" content="noindex">
 <title>Checkout is disabled in preview</title>
 <main><h1>Checkout is disabled in preview</h1>
@@ -410,7 +439,7 @@ export function createGateway(opts: GatewayOptions) {
   const used = new Map<string, number>();
   /** Artifacts being deleted: loads wait for the deletion, then download afresh. */
   const pruning = new Map<string, Promise<void>>();
-  const revalidating = new Set<string>();
+  const inflight = new Map<string, { generation: number; page: Promise<RenderedPage> }>();
   let outboundDenied = 0;
 
   const manifest = (id: string) => {
@@ -506,14 +535,35 @@ export function createGateway(opts: GatewayOptions) {
     return asset ?? text(404, "Not found");
   }
 
-  async function tokensCss(site: Site): Promise<Response> {
+  const looks = new WeakMap<object, Look | null>();
+  function lookOf(tokens: unknown, tenant: string): Look | null {
+    if (typeof tokens !== "object" || tokens === null) return null;
+    let look = looks.get(tokens);
+    if (look === undefined) {
+      try {
+        look = styleOf(tokensToCss(validateTokens(tokens)));
+      } catch (err) {
+        look = null;
+        log({ level: "error", msg: "saved look ignored", tenant, err: String(err) });
+      }
+      looks.set(tokens, look);
+    }
+    return look;
+  }
+
+  async function tokensCss(site: Site, req: Request): Promise<Response> {
     if (!site.theme_artifact) return text(404, "Not found");
     const m = await manifest(site.theme_artifact);
-    return new Response(m.tokens ? tokensToCss(m.tokens) : "", {
-      headers: {
-        "content-type": "text/css; charset=utf-8",
-        "cache-control": "public, max-age=300",
-      },
+    const tested = site.experiment?.theme_arm?.look_test;
+    const arm = tested ? themeArm(site, await enrolment(site, req.headers, "enrolled")) : undefined;
+    const look = lookOf(arm ? arm.look : site.look, site.tenant_id);
+    const css = look?.css ?? (m.tokens ? tokensToCss(m.tokens) : "");
+    const etag = `"${sha256(css)}"`;
+    const headers = { "cache-control": tested ? "private, no-cache" : "no-cache", etag };
+    if (req.headers.get("if-none-match") === etag)
+      return new Response(null, { status: 304, headers });
+    return new Response(css, {
+      headers: { ...headers, "content-type": "text/css; charset=utf-8" },
     });
   }
 
@@ -597,13 +647,19 @@ export function createGateway(opts: GatewayOptions) {
     }
   }
 
-  async function enrolment(site: Site, headers: Headers): Promise<Assignment | undefined> {
+  type RenderedPage = { r: Awaited<ReturnType<typeof render>>; cacheable: boolean };
+
+  async function enrolment(
+    site: Site,
+    headers: Headers,
+    ask: "enrol" | "enrolled" = "enrol",
+  ): Promise<Assignment | undefined> {
     const running = site.experiment;
     if (!running || site.preview || !opts.experiments) return undefined;
     const subject = experimentSubject(headers);
     if (!subject) return undefined;
     try {
-      const a = await opts.experiments.enrol(site, subject);
+      const a = await opts.experiments[ask](site, subject);
       if (!a) return undefined;
       if (a.experiment_id === running.id && a.version === running.version) return a;
       log({
@@ -622,15 +678,20 @@ export function createGateway(opts: GatewayOptions) {
     return undefined;
   }
 
-  function armArtifact(site: Site, assignment: Assignment | undefined): string | undefined {
+  function themeArm(site: Site, assignment: Assignment | undefined) {
     const arm = site.experiment?.theme_arm;
-    return arm && assignment?.arm === arm.arm ? arm.artifact : undefined;
+    return arm && assignment?.arm === arm.arm ? arm : undefined;
   }
 
-  function themeHeaders(m: ArtifactManifest, site: Site, port: string): Record<string, string> {
+  function themeHeaders(
+    m: ArtifactManifest,
+    look: Look | null,
+    site: Site,
+    port: string,
+  ): Record<string, string> {
     const csp = contentSecurityPolicy("theme", {
       scriptHashes: m.csp.script_hashes,
-      styleHashes: m.csp.style_hashes,
+      styleHashes: look ? [...m.csp.style_hashes, look.cspSource] : m.csp.style_hashes,
       checkoutOrigin: `${scheme}://checkout.${site.shop_host}${port}`,
       // A21: only the admin may frame a preview; shops are never framed.
       frameAncestors: site.preview && opts.adminOrigin ? opts.adminOrigin : undefined,
@@ -669,7 +730,9 @@ export function createGateway(opts: GatewayOptions) {
       headers: req.headers,
     });
     const assignment = await enrolment(site, req.headers);
-    const artifact = armArtifact(site, assignment) ?? site.theme_artifact;
+    const arm = themeArm(site, assignment);
+    const artifact = arm?.artifact ?? site.theme_artifact;
+    const look = lookOf(arm ? arm.look : site.look, site.tenant_id);
     const m = await manifest(artifact);
     // Theme workers get the theme bindings only; a checkout artifact never runs as a theme.
     if (m.kind !== "theme") throw new Error(`artifact ${artifact} is not a theme`);
@@ -678,6 +741,7 @@ export function createGateway(opts: GatewayOptions) {
       site.market_id,
       site.locale,
       artifact,
+      ...(look ? [look.cspSource] : []),
       ...(assignment
         ? [`exp:${assignment.experiment_id}:${assignment.version}:${assignment.arm}`]
         : []),
@@ -694,7 +758,7 @@ export function createGateway(opts: GatewayOptions) {
       subrequests?: number,
     ) => {
       const h = new Headers(headers);
-      for (const [k, v] of Object.entries(themeHeaders(m, site, port))) h.set(k, v);
+      for (const [k, v] of Object.entries(themeHeaders(m, look, site, port))) h.set(k, v);
       // The edge holds the shared copy; browsers always revalidate so a purge takes effect at once.
       h.set(
         "cache-control",
@@ -706,12 +770,16 @@ export function createGateway(opts: GatewayOptions) {
       return new Response(req.method === "HEAD" ? null : body, { status, headers: h });
     };
 
-    const store = async () => {
+    const store = async (): Promise<RenderedPage> => {
       const gen = cache.generation;
-      const r = await render(artifact, normalized, site, {
+      const rendered = await render(artifact, normalized, site, {
         scope: site.tenant_id,
         experiment: assignment,
       });
+      const framed =
+        site.preview && opts.adminOrigin && req.headers.get("sec-fetch-dest") !== "document";
+      const added = `${look?.style ?? ""}${framed ? LOOK_PREVIEW_TAG : ""}`;
+      const r = added ? { ...rendered, body: inHead(rendered.body, added) } : rendered;
       const rv = responseVerdict({
         status: r.status,
         headers: r.rawHeaders,
@@ -738,15 +806,31 @@ export function createGateway(opts: GatewayOptions) {
       return { r, cacheable };
     };
 
+    const current = () => {
+      const flying = inflight.get(key);
+      return flying?.generation === cache.generation ? flying.page : undefined;
+    };
+    const lead = () => {
+      const page = store().finally(() => {
+        if (inflight.get(key)?.page === page) inflight.delete(key);
+      });
+      inflight.set(key, { generation: cache.generation, page });
+      return page;
+    };
+    const miss = async () => {
+      const leader = current();
+      if (!leader) return lead();
+      const shared = await leader.catch(() => null);
+      return shared?.cacheable ? shared : store();
+    };
+
     if (verdict.cache) {
       const hit = cache.get(key);
       if (hit) {
-        if (!hit.fresh && !revalidating.has(key)) {
-          revalidating.add(key);
-          store()
-            .catch((err) => log({ level: "error", msg: "revalidation failed", err: String(err) }))
-            .finally(() => revalidating.delete(key));
-        }
+        if (!hit.fresh && !current())
+          lead().catch((err) =>
+            log({ level: "error", msg: "revalidation failed", err: String(err) }),
+          );
         return respond(
           hit.entry.status,
           new Headers(hit.entry.headers),
@@ -756,11 +840,11 @@ export function createGateway(opts: GatewayOptions) {
         );
       }
     }
-    const { r, cacheable } = await store();
+    const { r, cacheable } = await (verdict.cache ? miss() : store());
     if (r.status === 404) {
       const redirect =
         (prefix ? await redirectFor(site, `${prefix}${url.pathname}`) : null) ??
-        (await redirectFor(site, url.pathname, prefix));
+        (await redirectFor(site, url.pathname + url.search, prefix));
       if (redirect) return redirect;
     }
     return respond(
@@ -908,8 +992,9 @@ export function createGateway(opts: GatewayOptions) {
     }
     // A20: place-order links a consented visitor's purchase to their analytics session and
     // (WP20) to the ad platforms; the API resolves both consents from its records.
+    const query = rest === "/pickup-points" ? new URL(req.url).search : "";
     const res = await upstream(
-      new Request(`${opts.apiOrigin}/storefront/v1${apiPath}${rest}`, {
+      new Request(`${opts.apiOrigin}/storefront/v1${apiPath}${rest}${query}`, {
         method: req.method,
         headers: apiHeaders(site, {
           ...(body ? { "content-type": "application/json" } : {}),
@@ -1199,8 +1284,9 @@ ${
       });
     }
     const checkoutHost = `checkout.${site.shop_host}`;
+    const language = site.locales.length > 1 ? `&${LANGUAGE_PARAM}=${site.locale}` : "";
     const headers = new Headers({
-      location: `${scheme}://${checkoutHost}${port}/start?h=${h}`,
+      location: `${scheme}://${checkoutHost}${port}/start?h=${h}${language}`,
       "cache-control": "no-store",
       "referrer-policy": "no-referrer",
     });
@@ -1269,14 +1355,13 @@ ${
     const token = ((await res.json().catch(() => null)) as { cart_token?: unknown } | null)
       ?.cart_token;
     if (typeof token !== "string" || !TOKEN_RE.test(token)) return backToShop();
-    return new Response(null, {
-      status: 303,
-      headers: {
-        location: "/checkout",
-        "cache-control": "no-store",
-        "set-cookie": sameOriginCartCookie(token),
-      },
+    const headers = new Headers({
+      location: "/checkout",
+      "cache-control": "no-store",
+      "set-cookie": sameOriginCartCookie(token),
     });
+    rememberLanguage(site, headers);
+    return new Response(null, { status: 303, headers });
   }
 
   async function checkoutNavigation(
@@ -2026,7 +2111,9 @@ ${
       unavailable(err, req.url),
     );
     const csp = res.headers.get("content-security-policy");
-    for (const [k, v] of Object.entries(platformPageHeaders(csp))) res.headers.set(k, v);
+    const headers = platformPageHeaders(csp, res.ok && isOrderPage(url.pathname));
+    for (const [k, v] of Object.entries(headers)) res.headers.set(k, v);
+    if (url.searchParams.has(LANGUAGE_PARAM)) rememberLanguage(site, res.headers);
     return res;
   }
 
@@ -2060,6 +2147,7 @@ ${
     if (isOrderPage(url.pathname)) return orderPage(site, req, url);
     if (url.pathname === "/withdraw") return withdrawalRequestPage(site, req, url);
     if (url.pathname === "/consent") return consentPage(site, req, url);
+    if (url.pathname === "/payment-return") return paymentReturnPage(site, req, url);
     if (url.pathname === WITHDRAWAL_PAGE) return grantPage(site, req, url);
     if (url.pathname === REVIEW_PAGE)
       return req.method === "POST" ? reviewForm(site, req) : grantPage(site, req, url);
@@ -2144,6 +2232,16 @@ ${
     return renderPlatform(site, req, url, {
       consentSubject: subject && CONSENT_ID_RE.test(subject) ? subject : undefined,
     });
+  }
+
+  function paymentReturnPage(
+    site: SameOriginSite,
+    req: Request,
+    url: URL,
+  ): Promise<Response> | Response {
+    if (req.method !== "GET" && req.method !== "HEAD")
+      return text(405, "Method not allowed", { allow: "GET, HEAD" });
+    return renderPlatform(site, req, url, {});
   }
 
   function grantPage(site: SameOriginSite, req: Request, url: URL): Promise<Response> | Response {
@@ -2339,6 +2437,20 @@ ${
     });
   }
 
+  async function media(site: Site, p: string): Promise<Response> {
+    // The public bucket is shared; a shop serves only its own tenant's images.
+    if (!p.startsWith(`/media/${site.tenant_id}/`) || p.includes(".."))
+      return text(404, "Not found");
+    const res = await upstream(new Request(`${opts.mediaOrigin}${p}`));
+    const headers = new Headers();
+    for (const k of ["content-type", "cache-control", "etag", "last-modified"]) {
+      const v = res.headers.get(k);
+      if (v) headers.set(k, v);
+    }
+    headers.set("x-content-type-options", "nosniff");
+    return new Response(res.body, { status: res.status, headers });
+  }
+
   async function shop(
     site: Site,
     req: Request,
@@ -2352,13 +2464,21 @@ ${
     if (legacy) return legacy;
     const sameOrigin = sameOriginShop(site);
     if (sameOrigin) {
+      const localized = inCheckoutLanguage(site, req, url);
       if (isPlatformPagePath(p) || p.startsWith("/_p/fake-pay/"))
-        return platformPage(site, req, url);
+        return platformPage(localized, req, url);
       if (p.startsWith("/_p/orders/"))
-        return sameOriginOrderApi(site, req, p.slice("/_p/orders".length), host, port, clientIp);
+        return sameOriginOrderApi(
+          localized,
+          req,
+          p.slice("/_p/orders".length),
+          host,
+          port,
+          clientIp,
+        );
       if (p === "/_p/withdraw" || p.startsWith("/_p/withdraw/"))
         return sameOriginWithdrawApi(
-          site,
+          localized,
           req,
           p.slice("/_p/withdraw".length),
           host,
@@ -2368,10 +2488,10 @@ ${
       if (p.startsWith(ONE_CLICK_PREFIX))
         return oneClickUnsubscribe(site, req, p.slice(ONE_CLICK_PREFIX.length));
       if (p.startsWith("/_checkout/")) return checkoutAsset(site, req, p);
-      if (p === "/_p/tokens.css") return tokensCss(site);
+      if (p === "/_p/tokens.css") return tokensCss(site, req);
       if (p === "/_p/checkout" || (p.startsWith("/_p/checkout/") && p !== "/_p/checkout/start"))
         return sameOriginCheckoutApi(
-          site,
+          localized,
           req,
           p.slice("/_p/checkout".length),
           host,
@@ -2379,6 +2499,8 @@ ${
           clientIp,
         );
     }
+    const moved = await mainDomainRedirect(site, req.method, url, (h) => resolver.resolve(h));
+    if (moved) return moved;
     if (p === "/_p/consent") return consentProxy(site, req, host, port, clientIp);
     // `/<locale>/…` of a non-default market locale (spec §9.1): theme pages and island reads
     // render in that locale from the unprefixed path. The locale is part of the cache key; the
@@ -2409,9 +2531,18 @@ ${
           },
         });
       if (p === "/_p/e" || p === "/_p/newsletter") return new Response(null, { status: 204 });
+      if (p === LOOK_PREVIEW_PATH && opts.adminOrigin)
+        return new Response(lookPreviewScript(opts.adminOrigin), {
+          headers: {
+            "content-type": "text/javascript; charset=utf-8",
+            "x-content-type-options": "nosniff",
+          },
+        });
     }
     if (p === "/_p/checkout/start")
-      return sameOrigin ? sameOriginStart(site, req) : checkoutStart(site, req, host, port);
+      return sameOrigin
+        ? sameOriginStart(inLanguageOfPage(site, req, url), req)
+        : checkoutStart(inLanguageOfPage(site, req, url), req, host, port);
     if (p.startsWith("/_p/public/"))
       return publicProxy(site, req, url, p.slice("/_p/public".length));
     if (p === "/_p/recommendations") return recommendationsProxy(site, req, url);
@@ -2431,19 +2562,7 @@ ${
     if (isPlatformPath(p)) return text(404, "Not found");
     if (req.method !== "GET" && req.method !== "HEAD")
       return text(405, "Method not allowed", { allow: "GET, HEAD" });
-    if (p.startsWith("/media/")) {
-      // The public bucket is shared; a shop serves only its own tenant's images.
-      if (!p.startsWith(`/media/${site.tenant_id}/`) || p.includes(".."))
-        return text(404, "Not found");
-      const res = await upstream(new Request(`${opts.mediaOrigin}${p}`));
-      const headers = new Headers();
-      for (const k of ["content-type", "cache-control", "etag", "last-modified"]) {
-        const v = res.headers.get(k);
-        if (v) headers.set(k, v);
-      }
-      headers.set("x-content-type-options", "nosniff");
-      return new Response(res.body, { status: res.status, headers });
-    }
+    if (p.startsWith("/media/")) return media(site, p);
     if (/^\/(robots\.txt|llms\.txt|sitemap[a-z0-9_-]*\.xml|feeds\/.+)$/.test(p)) {
       const res = await upstream(
         new Request(`${opts.apiOrigin}/storefront/v1/files${p}`, { headers: apiHeaders(site) }),
@@ -2457,7 +2576,8 @@ ${
       });
     }
     const active = site.theme_artifact ? [site.theme_artifact] : [];
-    const arm = site.experiment?.theme_arm?.artifact;
+    const tested = site.experiment?.theme_arm;
+    const arm = tested?.look_test ? undefined : tested?.artifact;
     if (p.startsWith("/_astro/")) {
       return (
         (await serveAsset(
@@ -2468,7 +2588,7 @@ ${
       );
     }
     const assignment = arm ? await enrolment(site, req.headers) : undefined;
-    const visitorArtifact = armArtifact(site, assignment) ?? site.theme_artifact;
+    const visitorArtifact = themeArm(site, assignment)?.artifact ?? site.theme_artifact;
     const pub = visitorArtifact ? await serveAsset([visitorArtifact], p, false) : null;
     if (!pub) return renderTheme(site, url, req, port);
     if (arm) pub.headers.set("cache-control", "private, no-cache");
@@ -2500,7 +2620,7 @@ ${
   }
 
   async function checkout(
-    site: Site,
+    market: Site,
     req: Request,
     url: URL,
     host: string,
@@ -2508,9 +2628,10 @@ ${
     clientIp: string | undefined,
   ): Promise<Response> {
     const p = url.pathname;
-    const legacy = legacyAccountRedirect(site, url);
+    const legacy = legacyAccountRedirect(market, url);
     if (legacy) return legacy;
-    if (sameOriginShop(site)) return legacyCheckout(site, req, url, host, port);
+    if (sameOriginShop(market)) return legacyCheckout(market, req, url, host, port);
+    const site = inCheckoutLanguage(market, req, url);
     const cartCookie = capabilityCookie(req, CHECKOUT_CART_COOKIE);
     const cart: Record<string, string> = cartCookie ? { "x-cart-token": cartCookie } : {};
     if (p === "/_p/withdraw" || p.startsWith("/_p/withdraw/")) {
@@ -2600,15 +2721,17 @@ ${
         `${CHECKOUT_CART_COOKIE}=${cartToken}; Path=/; HttpOnly; Secure; SameSite=Lax`,
       );
       if (clearBinding) headers.append("set-cookie", clearBinding);
+      rememberLanguage(site, headers);
       return new Response(null, { status: 303, headers });
     }
-    if (p === "/_p/tokens.css") return tokensCss(site);
+    if (p === "/_p/tokens.css") return tokensCss(site, req);
     if (p.startsWith("/_p/") || p.startsWith("/_edge/"))
       return problem(404, "not_found", "unknown platform route");
     if (isSameOriginCheckoutPath(p) || platformSegment(p) === "account")
       return text(404, "Not found");
     if (req.method !== "GET" && req.method !== "HEAD")
       return text(405, "Method not allowed", { allow: "GET, HEAD" });
+    if (p.startsWith("/media/")) return media(site, p);
     const checkoutArtifact = site.checkout_artifact ?? opts.checkoutArtifact;
     if (!checkoutArtifact)
       return text(503, "Checkout is not available yet", { "retry-after": "60" });
@@ -2632,7 +2755,8 @@ ${
       // Stripe.js only where a payment can happen: the checkout and the order page.
       stripe: url.pathname === "/" || ORDER_PAGE_RE.test(url.pathname),
     });
-    for (const [k, v] of Object.entries(securityHeaders("checkout", csp))) headers.set(k, v);
+    const pays = r.status === 200 && ORDER_PAGE_RE.test(url.pathname);
+    for (const [k, v] of Object.entries(securityHeaders("checkout", csp, pays))) headers.set(k, v);
     headers.set("cache-control", "no-store");
     // Newsletter pages (WP18) post their forms to this origin: `same-origin` keeps the token
     // from other sites while the browser still sends a real Origin (not `null`) with the form.
@@ -2649,9 +2773,11 @@ ${
       url.searchParams.has("token") ||
       url.searchParams.has("t") ||
       url.pathname === "/withdraw" ||
-      url.pathname.startsWith("/o/")
+      (url.pathname.startsWith("/o/") && !pays)
     )
       headers.set("referrer-policy", "no-referrer");
+    else if (pays) headers.set("referrer-policy", PLATFORM_REFERRER_POLICY);
+    if (url.searchParams.has(LANGUAGE_PARAM)) rememberLanguage(site, headers);
     return new Response(req.method === "HEAD" ? null : r.body, { status: r.status, headers });
   }
 
@@ -2701,7 +2827,7 @@ ${
     const p = url.pathname;
     if (p.startsWith("/_p/account/"))
       return accountProxy(site, req, p.slice("/_p/account".length), host, port, clientIp);
-    if (p === "/_p/tokens.css") return tokensCss(site);
+    if (p === "/_p/tokens.css") return tokensCss(site, req);
     if (p.startsWith("/_checkout/")) return checkoutAsset(site, req, p);
     if (p === "/")
       return new Response(null, {
@@ -2877,6 +3003,7 @@ ${
     if (!tenantId && !tags && !all)
       return problem(400, "bad_request", "tenant_id, tags or all required");
     resolver.purge(all ? undefined : tenantId);
+    opts.previews?.purge(all ? undefined : tenantId);
     const purged = cache.purge({ tenantId, tags, all });
     log({ level: "info", msg: "purge", tenant: tenantId, tags: tags?.length ?? 0, all, purged });
     return Response.json({ purged });
@@ -2941,6 +3068,31 @@ function bearerMatches(header: string | null, expected: string) {
 class TimeoutError extends Error {}
 
 const MAX_RENDER_BYTES = 5 * 1024 * 1024;
+
+interface Look {
+  css: string;
+  style: string;
+  cspSource: string;
+}
+
+const sha256 = (s: string) => createHash("sha256").update(s).digest("base64");
+
+function styleOf(css: string): Look {
+  const beatsThemeRoot = `:root${css.trim()}`;
+  return {
+    css,
+    style: `<style>${beatsThemeRoot}</style>`,
+    cspSource: `sha256-${sha256(beatsThemeRoot)}`,
+  };
+}
+
+function inHead(body: Uint8Array<ArrayBuffer>, added: string): Uint8Array<ArrayBuffer> {
+  const html = Buffer.from(body.buffer, body.byteOffset, body.byteLength);
+  const at = html.indexOf("</head>");
+  return at < 0
+    ? body
+    : Buffer.concat([html.subarray(0, at), Buffer.from(added), html.subarray(at)]);
+}
 
 const ASSET_CSP =
   "default-src 'none'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; font-src 'self'; sandbox";

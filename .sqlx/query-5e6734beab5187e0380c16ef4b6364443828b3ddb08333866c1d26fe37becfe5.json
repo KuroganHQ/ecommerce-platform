@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE theme_revisions\n         SET status = CASE WHEN $4 THEN status ELSE $2 END,\n             check_stage = CASE WHEN $4 THEN $2 ELSE check_stage END,\n             checks = $3, status_changed_at = now()\n         WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Jsonb",
+        "Bool"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "5e6734beab5187e0380c16ef4b6364443828b3ddb08333866c1d26fe37becfe5"
+}

@@ -1,0 +1,31 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE shipments SET carrier_ref = $3, updated_at = clock_timestamp(),\n                 cod_minor = CASE WHEN $3::text IS NULL THEN $4 ELSE cod_minor END\n             WHERE id = $1 AND status = 'creating' AND updated_at = $2\n             RETURNING updated_at",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "updated_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "shipments",
+            "name": "updated_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Timestamptz",
+        "Text",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "b33179b024c9274dec124ae010ba2a2fcdc8f6f51fb3ff3705c9c0dab23241fb"
+}

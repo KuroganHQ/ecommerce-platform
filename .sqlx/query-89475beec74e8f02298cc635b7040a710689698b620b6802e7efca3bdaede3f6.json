@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE shipments SET carrier_status = $3,\n                 status = CASE WHEN $4 THEN 'cancelled' ELSE status END, updated_at = now()\n             WHERE id = $1 AND status = 'creating' AND updated_at = $2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Timestamptz",
+        "Text",
+        "Bool"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "89475beec74e8f02298cc635b7040a710689698b620b6802e7efca3bdaede3f6"
+}

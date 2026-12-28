@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE data_imports SET status = 'applied', applied_at = now(), updated_at = now(),\n                progress = $2, report = coalesce($3, report)\n         WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Jsonb",
+        "Jsonb"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "70036fa5d7862dd0987fb0c70dc72b293ccd328b6a0398c1662a9f1fcefbb4fe"
+}

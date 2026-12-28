@@ -5,7 +5,7 @@ import ProductCard from "./ProductCard.astro";
 
 /**
  * Product grid: 2 columns, 3 from 48rem, 4 from 64rem (CARD_SIZES in lib/images.ts describes
- * exactly this); `listing` grids sit beside the filter sidebar (LISTING_SIZES). `lcp` marks the first card as the page's LCP image.
+ * exactly this). A listing brings its own grid. `lcp` marks the first card as the page's LCP image.
  */
 interface Props {
   products: Card[];
@@ -13,14 +13,15 @@ interface Props {
   lcp?: boolean;
   /** Visually hidden heading when the grid has no visible one (keeps heading order). */
   label?: string;
-  /** Beside the listing's filter sidebar: 2 columns, 3 from 64rem (LISTING_SIZES). */
-  listing?: boolean;
+  /** Classes of the listing's own grid (LISTING_SIZES). */
+  listing?: string;
 }
-const { products, shop, lcp = false, label, listing = false } = Astro.props;
+const { products, shop, lcp = false, label, listing } = Astro.props;
+const grid = listing ?? "grid grid-cols-2 gap-x-3 gap-y-8 md:gap-x-5 md:grid-cols-3 lg:grid-cols-4";
 ---
 
 {label && <h2 class="sr-only">{label}</h2>}
-<ul class:list={["grid grid-cols-2 gap-x-3 gap-y-8 md:gap-x-5", listing ? "lg:grid-cols-3 lg:gap-x-6 lg:gap-y-10" : "md:grid-cols-3 lg:grid-cols-4"]}>
+<ul class={grid}>
   {
     products.map((p, i) => (
       <li class="flex">

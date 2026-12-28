@@ -279,6 +279,7 @@ describe("enrolment at the edge (SHOP-96)", () => {
         enrolInvocations++;
         return enroller.enrol(s, sub);
       },
+      enrolled: (s, sub) => enroller.enrolled(s, sub),
       forget: (t, sub) => enroller.forget(t, sub),
     };
     gw = createGateway({

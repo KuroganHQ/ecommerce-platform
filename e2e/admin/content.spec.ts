@@ -3,23 +3,30 @@
 import { join } from "node:path";
 import { type BrowserContext, expect, type Page, test } from "@playwright/test";
 import { testContext } from "../rate-client";
-import { createTenant, expectAccessible, magicLink, root, run, useEnglish } from "./support.ts";
+import {
+  createTenant,
+  expectAccessible,
+  magicLink,
+  openPage,
+  root,
+  run,
+  useEnglish,
+} from "./support.ts";
 
 test.describe.configure({ mode: "serial" });
 const owner = `content-owner-${run}@example.test`;
 let context: BrowserContext;
 let page: Page;
-const nav = (name: string) =>
-  page
-    .getByRole("navigation", { name: "Main navigation" })
-    .getByRole("link", { name, exact: true });
 async function saved() {
   await expect(page.getByText("Changes saved", { exact: true }).last()).toBeVisible();
 }
 async function publish() {
   await page.getByLabel("Status", { exact: true }).selectOption("published");
-  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await page.getByRole("button", { name: /^(Publish now|Update the live page)$/ }).click();
+  await saved();
 }
+const unfold = (title: string) =>
+  page.getByRole("main").locator("summary").filter({ hasText: title }).click();
 async function addBlock(name: string) {
   await page.getByRole("button", { name: "Add block", exact: true }).click();
   await page.getByRole("menuitem", { name, exact: true }).click();
@@ -45,36 +52,69 @@ test("owner saves legal entity and installs Czech templates", async () => {
   await page.getByRole("button", { name: "Email me a sign-in link" }).click();
   await expect(page.getByRole("status")).toContainText(owner);
   await page.goto(await magicLink(owner, since));
-  await expect(page.getByRole("heading", { name: "Overview", exact: true })).toBeVisible();
-  await nav("Legal & go-live").click();
-  await expect(page.getByText("Not ready to launch", { exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Home", exact: true })).toBeVisible();
+  await openPage(page, "Settings", "Shop", "Legal & go-live");
+  await expect(page.getByText("Not complete yet", { exact: true })).toBeVisible();
   await expectAccessible(page, "content-legal");
-  const form = page.getByRole("region", { name: "Legal entity", exact: true });
+  const form = page.getByRole("region", { name: "Company details", exact: true });
   for (const [label, value] of Object.entries({
     "Company name": "Content s.r.o.",
     "Company ID": "12345678",
     Street: "Dlouhá 1",
     City: "Praha",
     "Postal code": "11000",
-    "Country (ISO code)": "CZ",
     Email: "shop@example.test",
     Phone: "+420123456789",
     "Registry entry": "Městský soud v Praze, oddíl C, vložka 123",
     "Returns address": "Dlouhá 1, 11000 Praha",
   }))
     await form.getByLabel(label, { exact: true }).fill(value);
+  await form.getByLabel("Country", { exact: true }).selectOption("CZ");
   await form.getByRole("button", { name: "Save", exact: true }).click();
   await saved();
-  const install = page.getByRole("region", { name: "Install legal templates", exact: true });
-  await install.getByRole("checkbox", { name: "CS", exact: true }).check();
-  await install.getByRole("checkbox", { name: "SK", exact: true }).uncheck();
-  await install.getByRole("checkbox", { name: "EN", exact: true }).uncheck();
-  await install.getByRole("button", { name: "Install legal templates", exact: true }).click();
-  await expect(install.getByRole("status")).toContainText("Created: 6; skipped: 0");
+  const install = page.getByRole("region", {
+    name: "Legal pages from templates",
+    exact: true,
+  });
+  await install.getByRole("checkbox", { name: "Czech", exact: true }).check();
+  await install.getByRole("checkbox", { name: "Slovak", exact: true }).uncheck();
+  await install.getByRole("checkbox", { name: "English", exact: true }).uncheck();
+  const checklist = page.getByRole("region", { name: "Legal checklist", exact: true });
+  const createMissing = checklist.getByRole("link", { name: "Create the missing pages as drafts" });
+  await expect(createMissing).toHaveAttribute("href", /#legal-pages$/);
+  await install.getByRole("button", { name: "Create draft legal pages", exact: true }).click();
+  await expect(install.getByRole("status")).toContainText("Drafts created: 6. Already there: 0.");
+  await expect(checklist.getByRole("link", { name: "View legal pages" })).toBeVisible();
+  await expect(createMissing).toHaveCount(0);
+});
+
+test("publishes every finished legal page in one step", async () => {
+  const drafts = page.getByRole("region", { name: "Legal pages not in the shop yet", exact: true });
+  await drafts.getByRole("link", { name: "Terms", exact: true }).click();
+  await page.getByRole("textbox", { name: "Body text", exact: true }).first().fill("[DOPLŇTE: x]");
+  await page.getByRole("button", { name: /^Save/ }).click();
+  await saved();
+  await openPage(page, "Settings", "Shop", "Legal & go-live");
+  await expect(drafts.getByRole("listitem")).toHaveText([
+    "Privacy",
+    "Cookies",
+    "Withdrawal",
+    "Complaints",
+    "Reviews",
+    "Terms (Czech): some marked details are still to be filled in",
+  ]);
+  await expectAccessible(page, "content-legal-drafts");
+  await drafts.getByRole("button", { name: "Publish 5 pages", exact: true }).click();
+  await expect(page.getByText("5 pages are in the shop", { exact: true })).toBeVisible();
+  await expect(drafts.getByRole("listitem")).toHaveCount(1);
+  await expect(drafts.getByRole("button")).toHaveCount(0);
+  const checklist = page.getByRole("region", { name: "Legal checklist", exact: true });
+  await checklist.getByRole("link", { name: "Terms (Czech)", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Obchodní podmínky", level: 1 })).toBeVisible();
 });
 
 test("publishes Terms and a CMS page with heading, rich text and FAQ", async () => {
-  await nav("Pages").click();
+  await openPage(page, "Online store", "Pages");
   const table = page.getByRole("table", { name: "Pages", exact: true });
   const terms = table.getByRole("row").filter({ has: page.getByText("Terms", { exact: true }) });
   await expect(terms).toBeVisible();
@@ -87,17 +127,18 @@ test("publishes Terms and a CMS page with heading, rich text and FAQ", async () 
   ).toBeVisible();
   await expectAccessible(page, "content-legal-editor");
   await publish();
-  await expect(page.getByRole("heading", { name: "Pages", exact: true })).toBeVisible();
+  await openPage(page, "Online store", "Pages");
   await page.getByRole("link", { name: "New page", exact: true }).first().click();
   await page.getByLabel("Title", { exact: true }).fill("Doprava");
-  await expect(page.getByLabel("URL slug", { exact: true })).toHaveValue("doprava");
+  await unfold("Search engines and address");
+  await expect(page.getByLabel("Web address", { exact: true })).toHaveValue("doprava");
   await addBlock("Heading");
   await page.getByLabel("Heading text", { exact: true }).fill("Doručení zboží");
-  await addBlock("Rich text");
+  await addBlock("Text");
   await page
     .getByRole("textbox", { name: "Body text", exact: true })
     .fill("Objednávky doručujeme po celé České republice.");
-  await addBlock("FAQ");
+  await addBlock("Questions and answers");
   await page.getByRole("button", { name: "Add question", exact: true }).click();
   await page.getByLabel("Question", { exact: true }).fill("Kdy dorazí balík?");
   await page
@@ -105,6 +146,12 @@ test("publishes Terms and a CMS page with heading, rich text and FAQ", async () 
     .fill("Obvykle do dvou pracovních dnů.");
   await expectAccessible(page, "content-page-editor");
   await publish();
+  await expect(page.getByRole("heading", { level: 1, name: "Doprava" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "View published page" })).toHaveAttribute(
+    "href",
+    new RegExp(`^http://content-${run}\\.localhost(:\\d+)?/pages/doprava$`),
+  );
+  await openPage(page, "Online store", "Pages");
   await expect(
     page.getByRole("table", { name: "Pages" }).getByRole("row").filter({ hasText: "Doprava" }),
   ).toContainText("Published");
@@ -114,7 +161,7 @@ test("an edited cookie page keeps its template version only when the owner confi
   const wording = "This page still says analytics covers testing page variants";
   const confirm = page.getByRole("checkbox", { name: wording, exact: true });
   const openCookies = async () => {
-    await nav("Pages").click();
+    await openPage(page, "Online store", "Pages");
     await page
       .getByRole("table", { name: "Pages", exact: true })
       .getByRole("row")
@@ -124,7 +171,7 @@ test("an edited cookie page keeps its template version only when the owner confi
     await expect(page.getByText("Template, not legal advice", { exact: false })).toBeVisible();
   };
   const addParagraph = async (text: string) => {
-    await addBlock("Rich text");
+    await addBlock("Text");
     await page.getByRole("textbox", { name: "Body text", exact: true }).last().fill(text);
   };
 
@@ -135,32 +182,31 @@ test("an edited cookie page keeps its template version only when the owner confi
   await expect(confirm).toBeChecked();
   await addParagraph("Doplněno se zachovaným textem o testování.");
   await publish();
-  await expect(page.getByRole("heading", { name: "Pages", exact: true })).toBeVisible();
 
   await openCookies();
   await expect(confirm).toBeVisible();
   await expect(confirm).not.toBeChecked();
   await addParagraph("Doplněno bez potvrzení.");
   await publish();
-  await expect(page.getByRole("heading", { name: "Pages", exact: true })).toBeVisible();
 
   await openCookies();
   await expect(confirm).toBeHidden();
 });
 
 test("publishes a blog post", async () => {
-  await nav("Blog").click();
+  await openPage(page, "Online store", "Blog");
   await expect(page.getByRole("heading", { name: "Blog", exact: true })).toBeVisible();
   await expectAccessible(page, "content-blog");
-  await page.getByRole("link", { name: "New blog post", exact: true }).first().click();
+  await page.getByRole("link", { name: "New article", exact: true }).first().click();
   await page.getByLabel("Title", { exact: true }).fill("Novinky v obchodě");
   await page.getByLabel("Excerpt", { exact: true }).fill("Představujeme náš nový obchod.");
-  await addBlock("Rich text");
+  await addBlock("Text");
   await page
     .getByRole("textbox", { name: "Body text", exact: true })
     .fill("Vítejte v našem obchodě.");
   await expectAccessible(page, "content-blog-editor");
   await publish();
+  await openPage(page, "Online store", "Blog");
   await expect(
     page
       .getByRole("table", { name: "Blog" })
@@ -169,13 +215,24 @@ test("publishes a blog post", async () => {
   ).toContainText("Published");
 });
 
-test("adds a URL to the main menu", async () => {
-  await nav("Menus").click();
-  await page.getByLabel("Menu handle", { exact: true }).selectOption("main");
-  await page.getByRole("button", { name: "Add entry", exact: true }).click();
-  await page.getByLabel("Link type", { exact: true }).selectOption("url");
-  await page.getByLabel("Link URL", { exact: true }).fill("/doprava");
-  await page.getByLabel("Label (cs)", { exact: true }).fill("Doprava");
+test("adds an address to the main menu", async () => {
+  await openPage(page, "Online store", "Menus");
+  await expect(page.getByRole("tab", { name: "Header" })).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByText("The header shows no links")).toBeVisible();
+  await page.getByRole("button", { name: "Start with an empty menu" }).click();
+  const dialog = page.getByRole("dialog", { name: "Add entry" });
+  await dialog.getByLabel("Leads to", { exact: true }).selectOption("url");
+  await dialog.getByLabel("Link URL", { exact: true }).fill("/doprava");
+  await dialog.getByRole("button", { name: "Add", exact: true }).click();
+  await expect(dialog.getByText("Fill in a name in at least one language.")).toBeVisible();
+  await dialog.getByLabel("Name (Czech)", { exact: true }).fill("Doprava");
+  await expectAccessible(page, "content-menu-entry");
+  await dialog.getByRole("button", { name: "Add", exact: true }).click();
+  await expect(
+    page
+      .getByRole("list", { name: "Header" })
+      .getByRole("button", { name: "Doprava", exact: true }),
+  ).toBeVisible();
   await expectAccessible(page, "content-menus");
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await saved();
@@ -271,72 +328,94 @@ test("URL import goes live: storefront, search and old URLs", async ({ request }
 
 test("uploads 107 feed items, reviews the collision and applies the import", async () => {
   test.setTimeout(240_000);
-  await nav("Imports").click();
-  await page.getByLabel("Source", { exact: true }).selectOption("heureka");
-  await page.getByLabel("Market", { exact: true }).selectOption({ label: "CZ" });
-  await page.getByRole("radio", { name: "File upload", exact: true }).check();
+  await openPage(page, "Settings", "Import", "Import from another shop");
+  await page.getByRole("radio", { name: /^Heureka/ }).check();
+  await page.getByRole("radio", { name: "As a file", exact: true }).check();
   await expectAccessible(page, "content-imports");
   await page
-    .getByLabel("XML file", { exact: true })
+    .getByLabel("Product feed (XML file)", { exact: true })
     .setInputFiles(join(root, "fixtures/feeds/heureka-demo.xml"));
-  await page.getByRole("button", { name: "Start dry run", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "Dry-run report", exact: true })).toBeVisible({
+  await page.getByRole("button", { name: "Check the file", exact: true }).click();
+  await expect(
+    page.getByRole("heading", { name: "What the check found", exact: true }),
+  ).toBeVisible({
     timeout: 120_000,
   });
-  const report = page.getByRole("region", { name: "Dry-run report", exact: true });
+  const report = page.getByRole("region", { name: "What the check found", exact: true });
   await expect(
     report
       .locator("dl > div")
-      .filter({ has: page.getByRole("term").filter({ hasText: /^Items$/ }) })
+      .filter({ has: page.getByRole("term").filter({ hasText: /^Products found$/ }) })
       .getByRole("definition"),
-  ).toHaveText("107");
-  await expect(report.getByRole("table", { name: "Collisions", exact: true })).toContainText(
-    "redirect",
-  );
-  await expect(report.getByRole("table", { name: "Collisions", exact: true })).toContainText(
-    "sala-vlna-bordo",
-  );
+  ).toHaveText("46");
+  await expect(report).toContainText("Items in the source: 107.");
+  await report.getByText(/^Show conflicts/).click();
+  const conflicts = report.getByRole("table", { name: "Conflicts", exact: true });
+  await expect(conflicts).toContainText("The old address already leads somewhere else");
+  await expect(conflicts).toContainText("sala-vlna-bordo");
   await expectAccessible(page, "content-import-detail");
-  await page.getByRole("button", { name: "Apply import", exact: true }).click();
+  await page.getByRole("button", { name: "Import these products", exact: true }).click();
   const dialog = page.getByRole("dialog");
-  await expect(dialog).toContainText("Products are created as drafts");
-  await dialog.getByRole("button", { name: "Apply import", exact: true }).click();
-  await expect(page.getByText("Applied", { exact: true })).toBeVisible({ timeout: 120_000 });
-  await expect(page.getByRole("heading", { name: "Import results", exact: true })).toBeVisible();
+  await expect(dialog).toContainText("New products arrive as drafts");
+  await dialog.getByRole("button", { name: "Import these products", exact: true }).click();
+  await expect(page.getByText("Imported", { exact: true })).toBeVisible({ timeout: 120_000 });
+  await expect(page.getByRole("heading", { name: "What was imported", exact: true })).toBeVisible();
+  await openPage(page, "Settings", "Import", "Import from another shop");
+  await expect(
+    page
+      .getByRole("table", { name: "Past imports" })
+      .getByRole("row", { name: /^Heureka/ })
+      .first(),
+  ).toContainText(/46 found\s*\d+ new, \d+ changed/);
 });
 
 test("lists export channels and saves synonyms", async () => {
-  await nav("Export feeds").click();
+  await openPage(page, "Settings", "Integrations", "Export feeds");
   const table = page.getByRole("table", { name: "Export feeds", exact: true });
   for (const channel of ["Google Merchant", "Heureka", "Zboží"])
-    await expect(table.getByRole("cell", { name: channel, exact: true })).toBeVisible();
+    await expect(table.getByRole("button", { name: `Copy address: ${channel}` })).toBeVisible();
   await expectAccessible(page, "content-feeds");
-  await nav("Search synonyms").click();
-  await page.getByLabel("Synonym groups", { exact: true }).fill("boty, obuv");
+  await openPage(page, "Online store", "Search synonyms");
+  await expect(page.getByText("No groups yet")).toBeVisible();
+  await page.getByRole("button", { name: "Add group" }).click();
+  const word = page.getByRole("textbox", { name: "Add a word to group 1" });
+  await expect(word).toBeFocused();
+  await word.fill("boty");
+  await word.press("Enter");
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.getByText("Add at least one more word.")).toBeVisible();
+  await word.fill("obuv");
+  await word.press("Enter");
+  await expect(page.getByText("Add at least one more word.")).toBeHidden();
   await expectAccessible(page, "content-synonyms");
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await saved();
   await page.reload();
-  await expect(page.getByLabel("Synonym groups", { exact: true })).toHaveValue("boty, obuv");
+  const group = page.getByRole("group", { name: "Group 1" });
+  await expect(group.getByRole("button", { name: "Remove: boty" })).toBeVisible();
+  await expect(group.getByRole("button", { name: "Remove: obuv" })).toBeVisible();
 });
 
 test("creates and deletes a redirect", async () => {
-  await nav("Redirects").click();
+  await openPage(page, "Online store", "Redirects");
   await expect(page.getByRole("heading", { name: "Redirects", exact: true })).toBeVisible();
   const form = page.getByRole("form", { name: "New redirect" });
-  await form.getByLabel("From path").fill("/stara-akce");
-  await form.getByLabel("To path").fill("/pages/doprava");
-  await form.getByRole("button", { name: "Create", exact: true }).click();
+  await page.getByRole("button", { name: "New redirect" }).click();
+  await form.getByLabel("Old address").fill("/stara-akce");
+  await form.getByLabel("New address").fill("/pages/doprava");
+  await form.getByRole("button", { name: "Add", exact: true }).click();
   const row = page.getByRole("row").filter({ hasText: "/stara-akce" });
   await expect(row).toContainText("/pages/doprava");
-  await expect(row).toContainText("301");
+  await expect(row).toContainText("Permanent");
   await expectAccessible(page, "redirects");
   // Invalid targets are refused with the API's explanation.
-  await form.getByLabel("From path").fill("/x");
-  await form.getByLabel("To path").fill("https://evil.example");
-  await form.getByRole("button", { name: "Create", exact: true }).click();
+  await page.getByRole("button", { name: "New redirect" }).click();
+  await form.getByLabel("Old address").fill("/x");
+  await form.getByLabel("New address").fill("https://evil.example");
+  await form.getByRole("button", { name: "Add", exact: true }).click();
   await expect(page.getByRole("alert")).toContainText("same shop");
-  await row.getByRole("button", { name: /^Delete\s*: \/stara-akce$/ }).click();
+  await row.getByRole("button", { name: "Actions: /stara-akce" }).click();
+  await page.getByRole("menuitem", { name: "Delete" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Delete", exact: true }).click();
   await expect(row).toHaveCount(0);
 });

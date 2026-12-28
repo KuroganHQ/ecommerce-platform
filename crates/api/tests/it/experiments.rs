@@ -45,16 +45,20 @@ pub(crate) async fn start(runtime: &PgPool, tenant: Uuid) -> Uuid {
     start_with(runtime, tenant, two_empty_arms()).await
 }
 
-async fn start_with(runtime: &PgPool, tenant: Uuid, arms: serde_json::Value) -> Uuid {
-    publish_cookie_page(runtime, tenant).await;
-    let id = draft_with(runtime, tenant, arms).await;
+pub(crate) async fn start_with(runtime: &PgPool, tenant: Uuid, arms: serde_json::Value) -> Uuid {
+    let id = ready_with(runtime, tenant, arms).await;
     let mut tx = tenant_tx(runtime, tenant).await.unwrap();
     experiments::start(&mut tx, "test", id).await.unwrap();
     tx.commit().await.unwrap();
     id
 }
 
-async fn publish_cookie_page(runtime: &PgPool, tenant: Uuid) {
+pub(crate) async fn ready_with(runtime: &PgPool, tenant: Uuid, arms: serde_json::Value) -> Uuid {
+    publish_cookie_page(runtime, tenant).await;
+    draft_with(runtime, tenant, arms).await
+}
+
+pub(crate) async fn publish_cookie_page(runtime: &PgPool, tenant: Uuid) {
     let mut tx = tenant_tx(runtime, tenant).await.unwrap();
     let installed = legal::install(
         &mut tx,
@@ -230,6 +234,14 @@ async fn the_edge_enrols_consenting_visitors_with_its_service_token(db: PgPool) 
     .unwrap();
     tx.commit().await.unwrap();
 
+    let mut existing = body.clone();
+    existing["existing_only"] = json!(true);
+    let existing = async || {
+        let call = Call::post(ENROL, existing.clone()).token(SERVICE_TOKEN);
+        call.send(&s).await.1
+    };
+    assert_eq!(existing().await, json!({"assignment": null}));
+
     let (status, enrolled, _) = Call::post(ENROL, body.clone())
         .token(SERVICE_TOKEN)
         .send(&s)
@@ -243,6 +255,7 @@ async fn the_edge_enrols_consenting_visitors_with_its_service_token(db: PgPool) 
     );
     let (_, again, _) = Call::post(ENROL, body).token(SERVICE_TOKEN).send(&s).await;
     assert_eq!(again, enrolled);
+    assert_eq!(existing().await, enrolled);
 }
 
 #[sqlx::test(migrations = "../../migrations")]
@@ -391,6 +404,9 @@ async fn the_edges_arm_overrides_the_home_hero_in_the_page_model(db: PgPool) {
         }
         let (status, body, _) = call.send(&s).await;
         assert_eq!(status, StatusCode::OK, "{body}");
+        for field in ["title", "subtitle", "cta", "image"] {
+            assert_eq!(body["sections"][0][field], body["hero"][field]);
+        }
         body["hero"].clone()
     };
 
@@ -485,7 +501,7 @@ async fn admins_create_read_stop_and_promote_an_experiment(db: PgPool) {
     let admin = |call| as_owner(call, &owner, shop.tenant);
     let input = json!({
         "name": "homepage",
-        "change": {"kind": "hero", "hero": {"title": {"cs": "Nová kolekce", "sk": "Nová kolekcia"}}},
+        "change": {"kind": "hero", "hero": {"title": {"cs": "Zimní výprodej", "sk": "Zimný výpredaj"}}},
     });
 
     let (status, created, res) = admin(Call::post(EXPERIMENTS, input.clone()).key("exp-1"))
@@ -519,7 +535,7 @@ async fn admins_create_read_stop_and_promote_an_experiment(db: PgPool) {
             &json!("homepage"),
             &json!(1),
             &json!("draft"),
-            &json!({"kind": "hero", "hero": {"title": {"cs": "Nová kolekce", "sk": "Nová kolekcia"}}})
+            &json!({"kind": "hero", "hero": {"title": {"cs": "Zimní výprodej", "sk": "Zimný výpredaj"}}})
         )
     );
     let (status, replayed, res) = admin(Call::post(EXPERIMENTS, input).key("exp-1"))
@@ -533,6 +549,15 @@ async fn admins_create_read_stop_and_promote_an_experiment(db: PgPool) {
         (status, list),
         (StatusCode::OK, json!({"items": [created]}))
     );
+    let estimate = format!("{EXPERIMENTS}/estimate");
+    let (status, estimate, _) = admin(Call::get(&estimate)).send(&s).await;
+    assert_eq!(
+        (status, estimate),
+        (
+            StatusCode::OK,
+            json!({"buyers": 0, "days": 56, "weeks": null, "fits": false, "cookie_page_ready": false})
+        )
+    );
     let id = created["id"].as_str().unwrap();
     let one = format!("{EXPERIMENTS}/{id}");
     let (status, detail, _) = admin(Call::get(&one)).send(&s).await;
@@ -540,7 +565,12 @@ async fn admins_create_read_stop_and_promote_an_experiment(db: PgPool) {
         (status, detail),
         (
             StatusCode::OK,
-            json!({"experiment": created, "readout": null})
+            json!({
+                "experiment": created,
+                "readout": null,
+                "hero_now": {"title": {"cs": "Nová kolekce", "sk": "Nová kolekcia"}},
+                "home_changed": null,
+            })
         )
     );
 
@@ -615,6 +645,83 @@ async fn admins_create_read_stop_and_promote_an_experiment(db: PgPool) {
         (&json!("stopped"), &json!("manual"))
     );
     assert!(promoted["promoted_at"].is_string(), "{promoted}");
+
+    let next = json!({
+        "name": "next",
+        "change": {"kind": "hero", "hero": {
+            "title": {"cs": "Jaro", "sk": "Jar"},
+            "subtitle": {"cs": "Lehké bundy", "sk": "Ľahké bundy"},
+        }},
+    });
+    let (_, next, _) = admin(Call::post(EXPERIMENTS, next).key("exp-2"))
+        .send(&s)
+        .await;
+    let one = format!("{EXPERIMENTS}/{}", next["id"].as_str().unwrap());
+    let (_, detail, _) = admin(Call::get(&one)).send(&s).await;
+    assert_eq!(
+        detail["hero_now"]["title"],
+        json!({"cs": "Zimní výprodej", "sk": "Zimný výpredaj"})
+    );
+    let (_, home, _) = Call::get("/storefront/v1/pages/home")
+        .header("x-storefront-token", shop.token.clone())
+        .header("x-market", shop.cz.to_string())
+        .send(&s)
+        .await;
+    assert_eq!(
+        detail["hero_now"]["subtitle"]["cs"], home["hero"]["subtitle"],
+        "{home}"
+    );
+    assert_eq!(detail["hero_now"]["cta"], Value::Null);
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_language_without_a_home_page_text_of_its_own_has_none_now(db: PgPool) {
+    let jwks = jwks_server(json!([jwk("a", X_A)])).await;
+    let runtime = testkit::runtime_pool(&db, 4).await;
+    let shop = testkit::storefront::shop(&runtime, "exp-now").await;
+    testkit::staff(&runtime, shop.tenant, "boss", "owner").await;
+    let s = state(runtime.clone(), &jwks, Duration::from_secs(30));
+    let owner = sign(&claims("boss"));
+    let mut tx = tenant_tx(&runtime, shop.tenant).await.unwrap();
+    sqlx::query("UPDATE markets SET default_locale = 'sk', locales = '{sk,cs,en}' WHERE id = $1")
+        .bind(shop.cz)
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+    sqlx::query(
+        "INSERT INTO home_versions (tenant_id, number, sections, created_by)
+         VALUES ($1, 1, jsonb_build_array($2::jsonb), 'boss')",
+    )
+    .bind(shop.tenant)
+    .bind(json!({"id": "hero", "type": "hero", "title": {"cs": "Česky", "sk": "Slovensky"}}))
+    .execute(&mut *tx)
+    .await
+    .unwrap();
+    tx.commit().await.unwrap();
+
+    let texts = json!({"cs": "Nově", "sk": "Nové", "en": "New"});
+    let input = json!({
+        "name": "now",
+        "change": {"kind": "hero", "hero": {"title": texts, "cta": texts}},
+    });
+    let (status, created, _) = as_owner(
+        Call::post(EXPERIMENTS, input).key("exp-now"),
+        &owner,
+        shop.tenant,
+    )
+    .send(&s)
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{created}");
+    let one = format!("{EXPERIMENTS}/{}", created["id"].as_str().unwrap());
+    let (_, detail, _) = as_owner(Call::get(&one), &owner, shop.tenant)
+        .send(&s)
+        .await;
+    assert_eq!(
+        detail["hero_now"]["title"],
+        json!({"cs": "Česky", "sk": "Slovensky"}),
+        "English visitors do not see the Czech text"
+    );
+    assert_eq!(detail["hero_now"]["cta"]["en"], "Shop now");
 }
 
 #[sqlx::test(migrations = "../../migrations")]
@@ -632,6 +739,7 @@ async fn only_admins_of_the_tenant_reach_its_experiments(db: PgPool) {
     let routes = [
         ("POST", EXPERIMENTS.to_owned()),
         ("GET", EXPERIMENTS.to_owned()),
+        ("GET", format!("{EXPERIMENTS}/estimate")),
         ("GET", one.clone()),
         ("POST", format!("{one}/start")),
         ("POST", format!("{one}/stop")),
@@ -657,7 +765,7 @@ async fn only_admins_of_the_tenant_reach_its_experiments(db: PgPool) {
             "{method} {uri}"
         );
     }
-    for (method, uri) in &routes[2..] {
+    for (method, uri) in &routes[3..] {
         let (status, _, _) = call(method, uri, &body)
             .token(&rival)
             .tenant(other)

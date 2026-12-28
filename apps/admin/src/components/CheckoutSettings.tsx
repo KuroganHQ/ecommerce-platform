@@ -1,14 +1,19 @@
 import { Alert, EmptyState, SelectField, TextField } from "@platform/ui";
+import { useSearchParams } from "@solidjs/router";
 import { createSignal, For, type JSX, Show } from "solid-js";
 import { errorMessage, LOCALES, t } from "../i18n/index.ts";
 import { ApiError, type Schemas } from "../lib/api.ts";
+import { refundRefusalOf } from "../lib/fulfillment.ts";
 import { tenantKey } from "../lib/me.ts";
+import { plainRefusalOf } from "../lib/order-items.ts";
+import { labelProblemOf } from "../lib/orders.ts";
 import { useMarkets } from "../lib/queries.ts";
 import { QueryState } from "./Page.tsx";
 
 export function MarketSettings(props: { children: (market: Schemas["Market"]) => JSX.Element }) {
   const markets = useMarkets();
-  const [selected, setSelected] = createSignal("");
+  const [params] = useSearchParams();
+  const [selected, setSelected] = createSignal(params.market);
   const market = () =>
     markets.data?.items.find((m) => m.id === selected()) ?? markets.data?.items[0];
   return (
@@ -64,14 +69,23 @@ export function TranslationFields(props: {
   );
 }
 
+export function problemText(error: unknown) {
+  const known = plainRefusalOf(error);
+  if (known) return t(`orderItems.refused.${known}`);
+  if (!(error instanceof ApiError)) return errorMessage(error);
+  const refund = refundRefusalOf(error);
+  if (refund) return t(`errors.${refund}`);
+  const label = labelProblemOf(error);
+  const value = error.field ?? "–";
+  if (label)
+    return t(`errors.${label}`, { parcel: value, limit: value, number: value, point: value });
+  return error.detail ?? errorMessage(error);
+}
+
 export function ApiProblem(props: { error: unknown }) {
   return (
     <Show when={Boolean(props.error)}>
-      <Alert tone="error">
-        {props.error instanceof ApiError && props.error.detail
-          ? props.error.detail
-          : errorMessage(props.error)}
-      </Alert>
+      <Alert tone="error">{problemText(props.error)}</Alert>
     </Show>
   );
 }

@@ -36,6 +36,8 @@ const FETCH: i64 = 1000;
 /// Tables holding live credentials or rate-limit bookkeeping only: never exported.
 pub const SKIPPED_TABLES: &[&str] = &[
     "account_codes",
+    "ai_conversations",
+    "ai_messages",
     "checkout_handoffs",
     "checkout_identities",
     "checkout_placements",
@@ -55,7 +57,7 @@ pub const SKIPPED_TABLES: &[&str] = &[
 
 /// Columns removed besides every `bytea` column (and the bodies and unsubscribe URLs of
 /// `email_messages`, which hold live sign-in links and subscriber capability tokens).
-const SKIPPED_COLUMNS: &[&str] = &["password_hash"];
+const SKIPPED_COLUMNS: &[&str] = &["password_hash", "payment_link"];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "snake_case")]

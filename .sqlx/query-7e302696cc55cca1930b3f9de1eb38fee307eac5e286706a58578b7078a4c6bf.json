@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE ai_messages SET transcript = transcript || $2, turns = turns + 1,\n                        tokens = tokens + $3\n                 WHERE id = $1 AND status = 'pending' AND jsonb_array_length(transcript) = $4",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Jsonb",
+        "Int8",
+        "Int4"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "7e302696cc55cca1930b3f9de1eb38fee307eac5e286706a58578b7078a4c6bf"
+}

@@ -1,0 +1,148 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT version, email, phone, billing_address, shipping_address, shipping_method_id,\n                pickup_point, payment_method, company, vies_check, pickup_country\n         FROM carts WHERE id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "version",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "carts",
+            "name": "version"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "email",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "carts",
+            "name": "email"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "phone",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "carts",
+            "name": "phone"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "billing_address",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "carts",
+            "name": "billing_address"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "shipping_address",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "carts",
+            "name": "shipping_address"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "shipping_method_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "carts",
+            "name": "shipping_method_id"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "pickup_point",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "carts",
+            "name": "pickup_point"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "payment_method",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "carts",
+            "name": "payment_method"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "company",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "carts",
+            "name": "company"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "vies_check",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "carts",
+            "name": "vies_check"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "pickup_country",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "carts",
+            "name": "pickup_country"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true
+    ]
+  },
+  "hash": "572a2452604483fe99e43ae68e23176ea1ad39b04e5e363a77463e92ec45e712"
+}

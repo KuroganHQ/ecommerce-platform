@@ -1,6 +1,7 @@
 import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import { isDeepStrictEqual } from "node:util";
+import { presetProblems } from "./presets.ts";
 import { validateTokens } from "./tokens.ts";
 
 /**
@@ -18,6 +19,15 @@ export const REQUIRED_ROUTES = [
   "src/pages/blog/[slug].astro",
   "src/pages/404.astro",
 ];
+
+export const BASELINE_SECTIONS = [
+  "blog",
+  "categories",
+  "for_you",
+  "hero",
+  "products",
+  "text_picture",
+].map((type) => `src/sections/${type}.astro`);
 
 const RULES: { id: string; re: RegExp; message: string; files?: RegExp }[] = [
   {
@@ -133,6 +143,17 @@ export async function lintTheme(
         message: "required route is missing",
       });
   }
+  if ([...files].some((f) => f.startsWith("src/sections/"))) {
+    for (const section of BASELINE_SECTIONS) {
+      if (!files.has(section))
+        v.push({
+          file: section,
+          line: 0,
+          rule: "required-section",
+          message: "a theme with src/sections/ needs a file for this home page section",
+        });
+    }
+  }
   for (const f of files) {
     const lines = (await readFile(path.join(themeDir, f), "utf8")).split("\n");
     lines.forEach((text, i) => {
@@ -164,6 +185,8 @@ export async function lintTheme(
       message: err instanceof Error ? err.message : String(err),
     });
   }
+  for (const problem of await presetProblems(themeDir))
+    v.push({ ...problem, line: 0, rule: "presets" });
   if (opts.referenceDir) {
     for (const f of PLATFORM_FILES) {
       const mine = await readOptional(path.join(themeDir, f));

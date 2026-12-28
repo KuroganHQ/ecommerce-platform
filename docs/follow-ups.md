@@ -30,7 +30,7 @@
 | WP14 | `SECRETS_KEY` rotation (re-encrypt stored secrets) is a manual, unsupported operation | later |
 | WP14 | A failed local restore leaves database `app` partial (DROP/CREATE DATABASE cannot be transactional); rerun it | accepted (local only) |
 | WP14 | Storefront rate limits are in-process buckets per API replica (N replicas allow N× the rate) | later (scale-out / CDN rate limiting) |
-| WP14 | Dashboard days are UTC, not the merchant's time zone; revenue is placed, non-cancelled order totals (refunds not netted until WP11/WP12 publish them) | later / WP12 |
+| WP14 | Revenue is placed, non-cancelled order totals (refunds not netted until WP11/WP12 publish them) | later / WP12 |
 | WP14 | Top searches come from consented sessions only (A20); zero-result searches are still the API-side log of all visitors (edge-cache misses only, per locale, accepted in WP7) | later |
 | WP14 | Refund analytics: WP11 publishes `order.refunded` (`refunded_minor`, `full`) when an order's payment becomes (partially) refunded; netting it in the dashboard is left | WP12 |
 | WP14 | Every webhook-type outbox event gets a fan-out job even for tenants without subscriptions | later (perf) |
@@ -105,3 +105,6 @@
 | Conversion theme | Real social proof: units sold on the PDP (from the bestseller counts, hidden under a minimum) and a countdown tied to the sale's real end date (no per-visitor reset). No live "N people viewing" | next |
 | Conversion theme | External reviews (Google, Trustpilot, Heureka): a merchant-entered badge (rating, count, as-of date) plus a few hand-picked quotes labelled as selected and unverified, linking to the profile. Platform policy forbids storing Google API reviews; native product reviews stay the verified source | next |
 | Conversion theme | New CMS blocks for landing pages: stats (number + label) and a logo strip. No pricing table | next |
+| SHOP-261 | The product page promises delivery in 1 to 3 working days (`storefront/product.rs`) and the trust strip "within 2 business days" (`trust.delivery`), whatever the shop entered. Read both from the shipping methods' `delivery_days`, else show nothing | next |
+| SHOP-261 | Expected delivery dates skip weekends, not public holidays, and know no order cut-off hour; the admin says so for holidays. A holiday calendar per country would also serve the product page | later (only if merchants ask) |
+| SHOP-261 | A refused discount code with a minimum does not name the missing amount: the problem answer carries a code, not values | later |

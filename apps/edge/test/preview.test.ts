@@ -14,7 +14,10 @@ import { buildArtifact, fakeApi, hostileTheme, site } from "./fixtures.ts";
 
 const TOKEN = `${"a".repeat(32)}.1900000000.${"b".repeat(64)}`;
 const OTHER = `${"c".repeat(32)}.1900000000.${"d".repeat(64)}`;
+const DRAFT_TOKEN = `${"a".repeat(32)}.1900000000.draft.${"e".repeat(64)}`;
+const LIMITS_TOKEN = `${"a".repeat(32)}.1900000000.limits.${"f".repeat(64)}`;
 const HOST = "preview-7--demo.localhost";
+const HOME_HOST = "preview-7-home--demo.localhost";
 let root: string;
 let live: string;
 let draft: string;
@@ -23,14 +26,17 @@ const api = fakeApi();
 const resolveCalls: string[] = [];
 const counters = new Counters();
 
-/** The API's preview resolution: TOKEN is valid for revision 7 of demo, nothing else. */
 const upstream = async (req: Request) => {
   const url = new URL(req.url);
   if (url.pathname === "/internal/v1/previews/resolve") {
     resolveCalls.push(
       `${url.searchParams.get("host")} ${url.searchParams.get("token")?.slice(0, 4)}`,
     );
-    if (url.searchParams.get("host") !== HOST || url.searchParams.get("token") !== TOKEN)
+    const token = url.searchParams.get("token") ?? "";
+    if (
+      ![HOST, HOME_HOST].includes(url.searchParams.get("host") ?? "") ||
+      ![TOKEN, DRAFT_TOKEN, LIMITS_TOKEN].includes(token)
+    )
       return Response.json({ code: "not_found" }, { status: 404 });
     return Response.json({
       site: {
@@ -131,6 +137,30 @@ describe("previews (A21)", () => {
     expect(resolveCalls.filter((c) => c.startsWith(HOST) && c.endsWith("aaaa")).length).toBe(1);
   });
 
+  test("the home page of a token goes to the API with its signature, never one a visitor sends", async () => {
+    const shown = async (token: string, headers: Record<string, string> = {}) => {
+      api.calls.length = 0;
+      const res = await get(`http://${HOST}:8080/`, {
+        cookie: `__Host-preview=${token}`,
+        ...headers,
+      });
+      expect(res.status).toBe(200);
+      return new Set(api.calls.map((c) => c.headers["x-preview-token"] ?? null));
+    };
+    const link = await get(`http://${HOME_HOST}:8080/?preview_token=${DRAFT_TOKEN}`);
+    expect(link.status).toBe(303);
+    const page = await get(`http://${HOME_HOST}:8080/`, {
+      cookie: `__Host-preview=${DRAFT_TOKEN}`,
+    });
+    expect(page.status).toBe(200);
+    expect(link.headers.get("set-cookie")).toContain(`__Host-preview=${DRAFT_TOKEN};`);
+    expect(await shown(DRAFT_TOKEN)).toEqual(new Set([DRAFT_TOKEN]));
+    expect(await shown(LIMITS_TOKEN)).toEqual(new Set([LIMITS_TOKEN]));
+    expect(await shown(TOKEN)).toEqual(new Set([null]));
+    expect(await shown(TOKEN, { "x-preview-token": DRAFT_TOKEN })).toEqual(new Set([null]));
+    expect(await shown(TOKEN, { "x-preview-token": LIMITS_TOKEN })).toEqual(new Set([null]));
+  });
+
   test("no checkout handoff, events or counters from a preview", async () => {
     const headers = { cookie: `__Host-preview=${TOKEN}` };
     const res = await get(
@@ -180,6 +210,7 @@ describe("previews (A21)", () => {
     expect(link.status).toBe(401);
     expect(link.headers.get("set-cookie")).toBeNull();
     expect((await get("http://preview-x--demo.localhost:8080/")).status).toBe(404);
+    expect((await get("http://preview-7-x--demo.localhost:8080/")).status).toBe(404);
   });
 });
 

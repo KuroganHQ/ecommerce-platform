@@ -33,6 +33,7 @@ const hint = "text-xs text-muted-foreground";
 <Checkout
   title={t(m, "review.title")}
   shopName={shop?.name ?? ""}
+  logo={shop?.logo}
   shopUrl={shopUrl(Astro.url)}
   lang={shop?.locale ?? "cs"}
   accountLabel={t(m, "account.nav")}

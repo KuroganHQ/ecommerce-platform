@@ -182,6 +182,20 @@ static TEMPLATES: LazyLock<Environment<'static>> = LazyLock::new(|| {
             "staff_invite.txt",
             include_str!("templates/staff_invite.txt"),
         ),
+        (
+            "staff_footer.mjml",
+            include_str!("templates/staff_footer.mjml"),
+        ),
+        (
+            "staff_order.mjml",
+            include_str!("templates/staff_order.mjml"),
+        ),
+        ("staff_order.txt", include_str!("templates/staff_order.txt")),
+        (
+            "staff_stock.mjml",
+            include_str!("templates/staff_stock.mjml"),
+        ),
+        ("staff_stock.txt", include_str!("templates/staff_stock.txt")),
         ("order.mjml", include_str!("templates/order.mjml")),
         ("order.txt", include_str!("templates/order.txt")),
         (
@@ -199,6 +213,22 @@ static TEMPLATES: LazyLock<Environment<'static>> = LazyLock::new(|| {
         (
             "bank_transfer.txt",
             include_str!("templates/bank_transfer.txt"),
+        ),
+        (
+            "order_changed.mjml",
+            include_str!("templates/order_changed.mjml"),
+        ),
+        (
+            "order_changed.txt",
+            include_str!("templates/order_changed.txt"),
+        ),
+        (
+            "order_change_due.mjml",
+            include_str!("templates/order_change_due.mjml"),
+        ),
+        (
+            "order_change_due.txt",
+            include_str!("templates/order_change_due.txt"),
         ),
         (
             "payment_reminder.mjml",
@@ -321,6 +351,8 @@ pub enum Template {
     MagicLink,
     PasswordChanged,
     StaffInvite,
+    StaffOrder,
+    StaffStock,
     /// The order skeleton (WP10-12 add concrete order emails on top of it).
     Order,
     /// Order placed (WP10): summary, VAT recap, delivery and payment.
@@ -334,6 +366,8 @@ pub enum Template {
     OrderDelivered,
     OrderCancelled,
     OrderRefunded,
+    OrderChanged,
+    OrderChangeDue,
     /// WP12: an invoice / credit note, with its PDF attached.
     Invoice,
     CreditNote,
@@ -369,6 +403,8 @@ impl Template {
             Self::MagicLink => "magic_link",
             Self::PasswordChanged => "password_changed",
             Self::StaffInvite => "staff_invite",
+            Self::StaffOrder => "staff_order",
+            Self::StaffStock => "staff_stock",
             Self::Order => "order",
             Self::OrderConfirmation => "order_confirmation",
             Self::PaymentReminder => "payment_reminder",
@@ -377,6 +413,8 @@ impl Template {
             Self::OrderDelivered => "order_delivered",
             Self::OrderCancelled => "order_cancelled",
             Self::OrderRefunded => "order_refunded",
+            Self::OrderChanged => "order_changed",
+            Self::OrderChangeDue => "order_change_due",
             Self::Invoice => "invoice",
             Self::CreditNote => "credit_note",
             Self::WithdrawalLink => "withdrawal_link",
@@ -416,21 +454,24 @@ pub fn render(
     {
         subject_args.push(("number", number.to_owned()));
     }
-    let subject_key = format!("{name}.subject");
-    let subject = match brand.text(locale, &subject_key) {
-        Some(custom) => fill(custom, &subject_args),
-        None => text(locale, &subject_key, &subject_args),
+    let words = match vars.get("in_person") {
+        Some(Value::Bool(true)) => format!("{name}.pickup_"),
+        _ => format!("{name}."),
     };
-    let intro_key = format!("{name}.intro");
+    let subject = match brand.text(locale, &format!("{name}.subject")) {
+        Some(custom) => fill(custom, &subject_args),
+        None => text(locale, &format!("{words}subject"), &subject_args),
+    };
     let mut overrides = serde_json::Map::new();
-    if let Some(intro) = brand.text(locale, &intro_key) {
-        overrides.insert(intro_key, json!(intro));
+    if let Some(intro) = brand.text(locale, &format!("{name}.intro")) {
+        overrides.insert(format!("{words}intro"), json!(intro));
     }
     let mut ctx = match vars {
         Value::Object(map) => map.clone(),
         _ => serde_json::Map::new(),
     };
     ctx.insert("locale".into(), json!(locale));
+    ctx.insert("words".into(), json!(words));
     ctx.insert("subject".into(), json!(subject));
     ctx.insert("preview".into(), json!(subject));
     ctx.insert("overrides".into(), Value::Object(overrides));
@@ -734,6 +775,9 @@ pub async fn begin_send(
         None if stream == Stream::Marketing => crate::flows::delivery_refusal(&mut tx, id).await?,
         None if m.template == "review_invite" || m.template == "watch_alert" => {
             crate::flows::delivery_refusal(&mut tx, id).await?
+        }
+        None if m.template == "staff_order" || m.template == "staff_stock" => {
+            crate::staff_mail::delivery_refusal(&mut tx, &m.to_email).await?
         }
         _ => None,
     };
@@ -1041,14 +1085,24 @@ mod tests {
                 "url": "http://x/o/abc"
             },
             "vat": [{"rate": "21", "net": "724,79 Kč", "vat": "152,21 Kč"}],
+            "vat_exempt": false,
             "shipping": {"method": "Zásilkovna", "pickup_point": "Z-BOX, Dlouhá 1, 110 00 Praha", "address": null},
-            "payment": {"method": "Dobírka", "bank_transfer": false, "cod": true}
+            "payment": {"method": "Dobírka", "bank_transfer": false, "cod": true},
+            "pay_until": null,
+            "legal": null,
+            "sold_out": [{"name": "Tričko", "detail": "M", "sku": "T-M", "available": 0}],
+            "low": [{"name": "Mikina", "detail": "", "sku": "M-1", "available": 2}],
+            "limit": 5,
+            "more": 3,
+            "settings_url": "http://x/settings"
         });
         for locale in ["cs", "sk", "en"] {
             for t in [
                 Template::MagicLink,
                 Template::PasswordChanged,
                 Template::StaffInvite,
+                Template::StaffOrder,
+                Template::StaffStock,
                 Template::Order,
                 Template::OrderConfirmation,
                 Template::NewsletterConfirm,
@@ -1063,6 +1117,13 @@ mod tests {
                 );
             }
         }
+        let mut exempt = vars.clone();
+        exempt["vat_exempt"] = json!(true);
+        exempt["vat"][0]["rate"] = json!("0");
+        let exempt = render(Template::OrderConfirmation, "sk", &brand(), &exempt).unwrap();
+        for body in [&exempt.html, &exempt.text] {
+            assert!(body.contains("oslobodené") && !body.contains("0 %"));
+        }
         let order = render(Template::Order, "cs", &brand(), &vars).unwrap();
         assert_eq!(order.subject, "Objednávka 2026000123");
         assert!(order.html.contains("Zelená") && order.html.contains("877 Kč"));
@@ -1073,6 +1134,137 @@ mod tests {
             assert!(text.contains("Z-BOX, Dlouhá 1"), "{text}");
             assert!(text.contains("152,21 Kč"));
             assert!(text.contains("Zaplatíte při převzetí"));
+        }
+    }
+
+    #[test]
+    fn only_goods_a_carrier_takes_are_on_their_way() {
+        let vars = |in_person: bool| {
+            json!({
+                "in_person": in_person,
+                "order": {"number": "7", "lines": [], "totals": [], "total": "1 Kč", "url": "u"},
+                "shipment": {"carrier": "X", "tracking_url": null, "pickup_point": null},
+                "withdraw_url": "w"
+            })
+        };
+        let subject = |t, locale, in_person| {
+            let mail = render(t, locale, &brand(), &vars(in_person)).unwrap();
+            assert!(
+                !mail.html.contains(t.name()) && !mail.text.contains(t.name()),
+                "untranslated"
+            );
+            mail.subject
+        };
+        for (locale, shipped, ready, delivered, handed_over) in [
+            (
+                "cs",
+                "Objednávka 7 je na cestě",
+                "Objednávka 7 je připravená k vyzvednutí",
+                "Objednávka 7 byla doručena",
+                "Objednávka 7 byla předána",
+            ),
+            (
+                "sk",
+                "Objednávka 7 je na ceste",
+                "Objednávka 7 je pripravená na vyzdvihnutie",
+                "Objednávka 7 bola doručená",
+                "Objednávka 7 bola odovzdaná",
+            ),
+            (
+                "en",
+                "Your order 7 is on its way",
+                "Your order 7 is ready for pickup",
+                "Order 7 was delivered",
+                "Order 7 was handed over",
+            ),
+        ] {
+            assert_eq!(subject(Template::OrderShipped, locale, false), shipped);
+            assert_eq!(subject(Template::OrderShipped, locale, true), ready);
+            assert_eq!(subject(Template::OrderDelivered, locale, false), delivered);
+            assert_eq!(subject(Template::OrderDelivered, locale, true), handed_over);
+        }
+    }
+
+    #[test]
+    fn a_pickup_order_gets_the_shops_own_texts_first() {
+        let vars = json!({
+            "in_person": true,
+            "order": {"number": "7", "lines": [], "totals": [], "total": "1 Kč", "url": "u"},
+            "shipment": {"carrier": "Prodejna", "tracking_url": null, "pickup_point": null},
+            "withdraw_url": "w"
+        });
+        for (template, words) in [
+            (Template::OrderShipped, "is ready for pickup"),
+            (Template::OrderDelivered, "was handed over"),
+        ] {
+            let mail = |field: &str, own: &str| {
+                let mut brand = brand();
+                let key = format!("en:{}.{field}", template.name());
+                brand.texts.insert(key, own.into());
+                render(template, "en", &brand, &vars).unwrap()
+            };
+            let subject = mail("subject", "Come and get {number}");
+            assert_eq!(subject.subject, "Come and get 7");
+            assert!(subject.text.contains(words), "{}", subject.text);
+
+            let intro = mail("intro", "We are open till six at {shop}.");
+            assert!(intro.subject.contains(words), "{}", intro.subject);
+            for body in [&intro.html, &intro.text] {
+                assert!(body.contains("We are open till six at"), "{body}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_confirmation_can_ask_for_the_payment_and_link_the_terms() {
+        let mut vars = json!({
+            "order": {"number": "100001", "lines": [], "totals": [], "total": "877 Kč",
+                      "url": "http://x/o/abc"},
+            "shipping": {"method": "PPL", "pickup_point": null, "address": "Dlouhá 1"},
+            "payment": {"method": "Karta", "bank_transfer": false, "cod": false},
+            "vat": [],
+            "pay_until": null,
+            "legal": null,
+        });
+        let usual = render(Template::OrderConfirmation, "cs", &brand(), &vars).unwrap();
+        vars["pay_until"] = json!("31. 12. 2026");
+        vars["legal"] = json!({"terms_url": "http://x/pages/terms",
+                               "withdrawal_url": "http://x/pages/withdrawal"});
+        for (locale, button, terms, withdrawal) in [
+            (
+                "cs",
+                "Zaplatit objednávku",
+                "Obchodní podmínky",
+                "Informace o odstoupení od smlouvy",
+            ),
+            (
+                "sk",
+                "Zaplatiť objednávku",
+                "Obchodné podmienky",
+                "Informácie o odstúpení od zmluvy",
+            ),
+            (
+                "en",
+                "Pay for the order",
+                "Terms and conditions",
+                "Right of withdrawal",
+            ),
+        ] {
+            let r = render(Template::OrderConfirmation, locale, &brand(), &vars).unwrap();
+            for body in [&r.html, &r.text] {
+                for part in [
+                    button,
+                    terms,
+                    withdrawal,
+                    "31. 12. 2026",
+                    "http://x/o/abc",
+                    "http://x/pages/terms",
+                    "http://x/pages/withdrawal",
+                ] {
+                    assert!(body.contains(part), "{locale}: {part} in {body}");
+                }
+                assert!(!usual.html.contains(button) && !usual.text.contains(terms));
+            }
         }
     }
 

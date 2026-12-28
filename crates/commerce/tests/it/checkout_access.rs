@@ -455,7 +455,7 @@ async fn queued_behind_rotation<V>(
                     method_id,
                     pickup_point: None,
                 };
-                checkout::set_shipping(&mut tx, &ctx, &c, &pick).await?;
+                checkout::set_shipping(&mut tx, &ctx, &c, &pick, None).await?;
             }
             let view = checkout::view(&mut tx, &ctx, &settings(), &c).await?;
             tx.commit().await?;
@@ -512,6 +512,8 @@ async fn protected_write_queued_before_rotation_fails(db: PgPool) {
         cod_fee_minor: 0,
         active: true,
         position: 0,
+        delivery_days: None,
+        counter_recording_confirmed: false,
     };
     let method = shipping::create(&mut tx, "test", &home).await.unwrap().id;
     tx.commit().await.unwrap();

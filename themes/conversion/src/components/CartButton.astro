@@ -1,0 +1,37 @@
+---
+import type { ShopModel } from "@platform/storefront-sdk/types";
+import MiniCart from "../islands/MiniCart";
+import { i18n } from "../lib/i18n";
+
+interface Props {
+  shop: ShopModel;
+}
+const { shop } = Astro.props;
+const { pick, pluralKeys } = i18n(shop);
+const CART_KEYS = [
+  "cart.title",
+  "cart.cross_sell",
+  "product.price_from",
+  "cart.open",
+  "cart.close",
+  "cart.empty",
+  "cart.continue",
+  "cart.subtotal",
+  "cart.discount",
+  "cart.total",
+  "cart.vat_included",
+  "cart.checkout",
+  "cart.increase",
+  "cart.decrease",
+  "cart.remove",
+  "cart.quantity",
+  "cart.unavailable",
+  "cart.update_failed",
+  "cart.shipping_note",
+  "cart.free_shipping_remaining",
+  "cart.free_shipping_reached",
+  ...pluralKeys("cart.items"),
+];
+---
+
+<MiniCart client:idle locale={shop.locale} base={shop.base_path} threshold={shop.free_shipping_threshold ?? undefined} labels={pick(CART_KEYS)} />

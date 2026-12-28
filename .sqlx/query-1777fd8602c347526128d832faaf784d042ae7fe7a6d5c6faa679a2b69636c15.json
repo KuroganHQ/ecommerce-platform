@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT (l->>'id')::uuid AS \"id!\"\n           FROM order_edits, jsonb_array_elements(before->'lines') l WHERE order_edits.id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id!",
+        "type_info": "Uuid",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "1777fd8602c347526128d832faaf784d042ae7fe7a6d5c6faa679a2b69636c15"
+}

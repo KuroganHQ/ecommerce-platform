@@ -13,6 +13,21 @@ export const BUDGET = {
   maxSubrequests: 10,
 } as const;
 
+export const NEAR_LIMIT = 0.8;
+
+export const nearLimit = (r: Pick<PageResult, "lcpMs" | "tbtMs" | "cls">) =>
+  !(
+    r.lcpMs <= BUDGET.lcpMs * NEAR_LIMIT &&
+    r.tbtMs <= BUDGET.tbtMs * NEAR_LIMIT &&
+    r.cls <= BUDGET.cls * NEAR_LIMIT
+  );
+
+export interface HomeText {
+  section: string;
+  part: "heading" | "text" | "button" | "links";
+  text: string;
+}
+
 export interface PageResult {
   path: string;
   kind: "home" | "category" | "product" | "other";
@@ -28,6 +43,7 @@ export interface PageResult {
   cspViolations: string[];
   /** Page-model calls of an uncached render (`x-edge-subrequests`). */
   subrequests: number;
+  missingTexts: string[];
 }
 
 export function judge(r: PageResult): string[] {
@@ -59,12 +75,13 @@ export function judge(r: PageResult): string[] {
   if (r.cspViolations.length) fails.push(`CSP violations: ${r.cspViolations.length}`);
   if (r.subrequests > BUDGET.maxSubrequests)
     fails.push(`${r.subrequests} storefront calls per render > ${BUDGET.maxSubrequests}`);
+  fails.push(...r.missingTexts);
   return fails;
 }
 
 export const median = (xs: number[]) => {
   if (xs.length === 0) return Number.NaN; // not measured
-  const s = [...xs].sort((a, b) => a - b);
+  const s = Float64Array.from(xs).sort();
   const m = Math.floor(s.length / 2);
   return s.length % 2 ? (s[m] ?? 0) : ((s[m - 1] ?? 0) + (s[m] ?? 0)) / 2;
 };

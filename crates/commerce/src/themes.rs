@@ -6,16 +6,27 @@
 //! revision. M1 ships one shared default artifact: publishing a new default appends a revision
 //! to every tenant that follows the default (`origin = 'default'`) and activates it.
 //!
-//! M3 (WP23): tenants own theme sources (`custom` revisions: fork, token edit, upload, reset).
+//! M3 (WP23): tenants own theme sources (`custom` revisions: fork, upload, reset, AI edit).
 //! The builder turns a source into an artifact in a sandbox and reports gate results; the
 //! staff previews (A21) and publishes or rolls back. See `docs/decisions/theme-builder-sandbox.md`.
 
 pub mod ai_edit;
 pub mod archive;
+mod builder;
+pub mod direct;
 pub mod keys;
+pub(crate) mod look;
+mod presets;
 mod revisions;
+pub mod wish;
 
-pub use keys::{PREVIEW_TTL_SECS, ThemeKeys};
+pub use builder::ThemeBuilder;
+pub use keys::{PREVIEW_TTL_SECS, PreviewGrant, ThemeKeys};
+pub use look::{
+    ContrastPair, LookEditor, LookUsage, LookVersion, NewLook, ThemeTest, live_artifact_and_look,
+    look_editor, look_usage, look_versions, publish_look, restore_look,
+};
+pub use presets::{LeftOut, PresetCard, PresetGallery, preset_gallery, switch_preset};
 pub use revisions::*;
 
 use chrono::{DateTime, Utc};
@@ -24,7 +35,7 @@ use object_store::{ObjectStoreExt, PutPayload};
 use platform::Error;
 use platform::db::{TenantTx, tenant_tx};
 use platform::storage::Storage;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use sqlx::PgPool;
 use utoipa::ToSchema;
@@ -67,6 +78,26 @@ pub fn artifact_path_valid(path: &str) -> bool {
 
 pub fn object_key(id: &str, path: &str) -> Path {
     Path::from(format!("artifacts/{id}/{path}"))
+}
+
+fn manifest_paths(manifest: &Value) -> std::collections::BTreeSet<String> {
+    let mut paths: std::collections::BTreeSet<String> = ["manifest.json".to_owned()].into();
+    for m in manifest["runtime"]["modules"]
+        .as_array()
+        .into_iter()
+        .flatten()
+    {
+        paths.insert(format!("server/{}", m.as_str().unwrap_or_default()));
+    }
+    for p in manifest["assets"]
+        .as_object()
+        .into_iter()
+        .flatten()
+        .map(|(p, _)| p)
+    {
+        paths.insert(format!("client{p}"));
+    }
+    paths
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -125,22 +156,7 @@ pub fn check_artifact(
             "artifact {id}: the entry module must be entry.mjs"
         )));
     }
-    let mut expected: std::collections::BTreeSet<String> = ["manifest.json".to_owned()].into();
-    for m in manifest["runtime"]["modules"]
-        .as_array()
-        .into_iter()
-        .flatten()
-    {
-        expected.insert(format!("server/{}", m.as_str().unwrap_or_default()));
-    }
-    for p in manifest["assets"]
-        .as_object()
-        .into_iter()
-        .flatten()
-        .map(|(p, _)| p)
-    {
-        expected.insert(format!("client{p}"));
-    }
+    let expected = manifest_paths(&manifest);
     let present: std::collections::BTreeSet<String> =
         files.iter().map(|(p, _)| p.clone()).collect();
     if present != expected || present.len() != files.len() {
@@ -153,6 +169,19 @@ pub fn check_artifact(
         archive::validate_tokens(t).map_err(|e| bad(format!("manifest tokens: {e}")))?;
     }
     Ok(tokens)
+}
+
+fn section_types(files: &[(String, Vec<u8>)]) -> Result<Option<Vec<String>>, Error> {
+    #[derive(Deserialize)]
+    struct Manifest {
+        sections: Option<Vec<String>>,
+    }
+    let Some((_, manifest)) = files.iter().find(|(p, _)| p == "manifest.json") else {
+        return Ok(None);
+    };
+    serde_json::from_slice::<Manifest>(manifest)
+        .map(|m| m.sections)
+        .map_err(|e| invalid("invalid_artifact", format!("manifest.json: {e}")))
 }
 
 /// Uploads an unpacked artifact (`(relative path, bytes)` pairs, incl. `manifest.json`) to the
@@ -180,6 +209,7 @@ pub async fn register_artifact(
             format!("unexpected artifact file {path:?}"),
         ));
     }
+    let sections = section_types(&files)?;
     let total: usize = files.iter().map(|(_, b)| b.len()).sum();
     if total > MAX_ARTIFACT_BYTES {
         return Err(invalid("invalid_artifact", "artifact is larger than 50 MB"));
@@ -225,10 +255,12 @@ pub async fn register_artifact(
     }
     // Registered only after every file is stored, so a registered artifact is complete.
     sqlx::query!(
-        "INSERT INTO platform.theme_artifacts (id, kind, tokens) VALUES ($1, $2, $3)",
+        "INSERT INTO platform.theme_artifacts (id, kind, tokens, sections)
+         VALUES ($1, $2, $3, $4)",
         id,
         kind.as_str(),
-        tokens
+        tokens,
+        sections.as_deref()
     )
     .execute(&mut *lock)
     .await?;
@@ -351,6 +383,7 @@ pub async fn activate_default(
         )
         .execute(&mut **tx)
         .await?;
+        look::carry_over(tx, actor, p, rev.id).await?;
     }
     sqlx::query!(
         "INSERT INTO theme_active (tenant_id, revision_id) VALUES ($1, $2)
@@ -428,11 +461,13 @@ pub async fn publish_default(
 pub struct ActiveTheme {
     pub artifact_id: Option<String>,
     pub retained: Vec<String>,
+    #[schema(value_type = Option<Object>)]
+    pub look: Option<Value>,
 }
 
 pub async fn active(tx: &mut TenantTx) -> Result<ActiveTheme, Error> {
     let Some(current) = sqlx::query!(
-        r#"SELECT r.artifact_id AS "artifact_id!", r.number FROM theme_active a
+        r#"SELECT r.id, r.artifact_id AS "artifact_id!", r.number FROM theme_active a
          JOIN theme_revisions r ON r.id = a.revision_id"#
     )
     .fetch_optional(&mut **tx)
@@ -456,19 +491,15 @@ pub async fn active(tx: &mut TenantTx) -> Result<ActiveTheme, Error> {
     Ok(ActiveTheme {
         artifact_id: Some(current.artifact_id),
         retained,
+        look: look::saved(tx, current.id).await?,
     })
 }
 
-/// Design tokens of the tenant's active artifact (for `GET /shop`).
 pub async fn active_tokens(tx: &mut TenantTx) -> Result<Option<Value>, Error> {
-    Ok(sqlx::query_scalar!(
-        "SELECT t.tokens FROM theme_active a
-         JOIN theme_revisions r ON r.id = a.revision_id
-         JOIN platform.theme_artifacts t ON t.id = r.artifact_id"
-    )
-    .fetch_optional(&mut **tx)
-    .await?
-    .flatten())
+    match active_id(tx).await? {
+        Some(id) => look::of(tx, id).await,
+        None => Ok(None),
+    }
 }
 
 #[cfg(test)]

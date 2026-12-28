@@ -5,7 +5,7 @@
  * in parallel never sees it on the home page.
  */
 import { expect, type Page, test } from "@playwright/test";
-import { expectAccessible, magicLink, run, useEnglish } from "./support.ts";
+import { adminApi, expectAccessible, magicLink, openPage, run, useEnglish } from "./support.ts";
 
 async function signIn(page: Page, email: string): Promise<void> {
   await useEnglish(page);
@@ -14,7 +14,7 @@ async function signIn(page: Page, email: string): Promise<void> {
   await page.getByLabel("Email").fill(email);
   await page.getByRole("button", { name: "Email me a sign-in link" }).click();
   await page.goto(await magicLink(email, since));
-  await expect(page.getByRole("heading", { name: "Overview" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Home" })).toBeVisible();
 }
 
 const local = (d: Date) => {
@@ -26,7 +26,7 @@ test("staff curate a seasonal collection, preview it and see why products are re
   page,
 }) => {
   await signIn(page, "owner@lnen.example");
-  await page.getByRole("link", { name: "Collections" }).click();
+  await openPage(page, "Products", "Collections");
   await expect(page.getByRole("heading", { name: "Collections" })).toBeVisible();
 
   const name = `Zima ${run}`;
@@ -48,35 +48,71 @@ test("staff curate a seasonal collection, preview it and see why products are re
   await expect(dialog).toBeHidden();
 
   const row = page.getByRole("row", { name: new RegExp(name) });
-  await expect(row.getByText("Scheduled")).toBeVisible();
-  await row.getByRole("button", { name: new RegExp(`^Preview.*${name}`) }).click();
+  await expect(row.getByRole("cell", { name: "Scheduled", exact: true })).toBeVisible();
+  await expect(row.getByText(/^Starts /).filter({ visible: true })).toBeVisible();
+  await row.getByRole("button", { name: `Actions: ${name}` }).click();
+  await page.getByRole("menuitem", { name: "Preview" }).click();
   const preview = page.getByRole("dialog", { name: `Preview: ${name}` });
   await expect(preview.getByRole("cell", { name: "Čepice Merino" })).toBeVisible();
   await expect(preview.getByRole("cell", { name: "Mikina Merino" })).toBeVisible();
-  await expect(preview.getByText(/Strategies tried: Collection/)).toBeVisible();
+  await expect(preview.getByText(/Tried in this order: Collection/)).toBeVisible();
   await expectAccessible(page, "collection preview");
   await page.keyboard.press("Escape");
 
-  await page.getByRole("link", { name: "Recommendations" }).click();
+  await openPage(page, "Online store", "Recommendations");
   await expect(page.getByRole("heading", { name: "Recommendations", level: 1 })).toBeVisible();
   await expect(page.getByRole("checkbox", { name: /Bought together/ })).toBeChecked();
-  const why = page.getByRole("region", { name: "Why recommended" });
-  await why.getByLabel("Recommend for").selectOption("product");
+  const why = page.getByRole("region", { name: "Try it out" });
+  await why.getByLabel("Where").selectOption("product");
   await why.getByLabel("Find products").fill("Tričko Basic");
   await why.getByText("Tričko Basic", { exact: true }).click();
   await expect(why.getByRole("checkbox", { name: "Tričko Basic", exact: true })).toBeChecked();
-  await why.getByRole("button", { name: "Show" }).click();
+  await why.getByRole("button", { name: "Show products" }).click();
   const results = why.getByRole("table", { name: "Recommended products" });
   await expect(results.getByRole("cell", { name: "Kšiltovka Classic" })).toBeVisible();
   await expect(results.getByText("Bought together").first()).toBeVisible();
   await expectAccessible(page, "recommendations settings");
 
   // Clean up: the collection is deleted again.
-  await page.getByRole("link", { name: "Collections" }).click();
+  await openPage(page, "Products", "Collections");
   await page
     .getByRole("row", { name: new RegExp(name) })
-    .getByRole("button", { name: new RegExp(`^Delete.*${name}`) })
+    .getByRole("button", { name: `Actions: ${name}` })
     .click();
+  await page.getByRole("menuitem", { name: "Delete" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Delete", exact: true }).click();
   await expect(page.getByRole("row", { name: new RegExp(name) })).toHaveCount(0);
+});
+
+test("products never to recommend are shown by name, also when somebody else chose them", async ({
+  page,
+}) => {
+  await page.clock.install();
+  await signIn(page, "owner@lnen.example");
+  type Settings = { excluded_product_ids: string[] };
+  const path = "/recommendations/settings";
+  const before = await adminApi<Settings>(page, "GET", path);
+  const { items } = await adminApi<{ items: { id: string; name: { cs: string } }[] }>(
+    page,
+    "GET",
+    "/products?limit=100",
+  );
+  const [last, other] = items.slice(-2);
+  if (!last || !other) throw new Error("the demo shop has no products");
+  expect(items.length, "not among the first 20 the picker lists").toBeGreaterThan(22);
+  const chosen = (name: string) =>
+    page.getByRole("group", { name: "Never recommend" }).getByRole("checkbox", { name });
+  try {
+    await adminApi(page, "PUT", path, { ...before, excluded_product_ids: [last.id] });
+    await openPage(page, "Online store", "Recommendations");
+    await expect(chosen(last.name.cs)).toBeChecked();
+    await adminApi(page, "PUT", path, { ...before, excluded_product_ids: [last.id, other.id] });
+    await openPage(page, "Online store", "Redirects");
+    await page.clock.fastForward(31_000);
+    await openPage(page, "Online store", "Recommendations");
+    await expect(chosen(other.name.cs)).toBeChecked();
+    await expect(chosen(last.name.cs)).toBeChecked();
+  } finally {
+    await adminApi(page, "PUT", path, before);
+  }
 });

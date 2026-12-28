@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM enabled_carriers WHERE carrier = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "1b9cccd23c9b3946b4e309a463ea758ba2454cbf787712da76cd911a766f9a9d"
+}

@@ -13,13 +13,19 @@ use axum::extract::rejection::PathRejection;
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
+use chrono::Utc;
+use commerce::media::encode;
 use commerce::tenancy::Role;
-use commerce::themes::ai_edit::{self, NewRun, RevisionDiff, RunDetail, RunSummary};
+use commerce::themes::ai_edit::{
+    self, NewRun, RevisionDiff, RunDetail, RunSummary, Uploaded, pictures,
+};
+use commerce::themes::direct::{self, DirectChange, PublishedChange};
+use commerce::themes::wish::{self, NewWish, WishAnswer};
 use commerce::themes::{
-    self, Download, PreviewLink, RevisionDetail, RevisionSummary, ThemeKeys, TokensInput,
+    self, Download, PresetGallery, PreviewLink, RevisionDetail, RevisionSummary, ThemeKeys,
 };
 use platform::Error;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
@@ -35,20 +41,25 @@ pub fn routes() -> OpenApiRouter<AppState> {
         .routes(routes!(get_revision))
         .routes(routes!(fork))
         .routes(routes!(reset))
-        .routes(routes!(edit_tokens))
+        .routes(routes!(list_presets))
+        .routes(routes!(switch_preset))
         .routes(routes!(upload))
         .routes(routes!(source))
         .routes(routes!(preview))
         .routes(routes!(publish))
         .routes(routes!(revision_diff))
         .routes(routes!(list_runs, start_run))
+        .routes(routes!(ask_for_change))
+        .routes(routes!(publish_direct_change))
+        .routes(routes!(undo_direct_change))
+        .routes(routes!(upload_picture))
         .routes(routes!(get_run))
         .routes(routes!(cancel_run))
         .routes(routes!(accept_run))
         .routes(routes!(discard_run))
 }
 
-fn keys(s: &AppState) -> Result<&ThemeKeys, Error> {
+pub(crate) fn keys(s: &AppState) -> Result<&ThemeKeys, Error> {
     s.themes
         .as_ref()
         .ok_or_else(|| Error::Unavailable("theme builder is not configured (THEME_SECRET)".into()))
@@ -98,7 +109,7 @@ async fn get_revision(
     let storage = s.storage.clone();
     Ok(Json(
         in_tx(&s, staff.tenant_id, async |tx| {
-            themes::detail(tx, &storage, id).await
+            themes::detail(tx, &storage, &s.public_urls, id, Utc::now()).await
         })
         .await?,
     ))
@@ -148,32 +159,60 @@ async fn reset(staff: TenantStaff, State(s): State<AppState>) -> Result<Response
     Ok((StatusCode::CREATED, Json(rev)).into_response())
 }
 
-/// A revision that changes only the design tokens (`theme.tokens.json`) of a base revision
-/// (default: the active one). Its build skips the type check, Lighthouse and the smoke test;
-/// the JS/calls budgets and axe still run.
+/// The presets of the live theme, with a picture of each (presigned, 5 minutes).
 #[utoipa::path(
-    post,
-    path = "/admin/v1/themes/revisions/tokens",
+    get,
+    path = "/admin/v1/themes/presets",
     tag = "themes",
     security(("staff_jwt" = [])),
     params(TenantHeader),
-    request_body = TokensInput,
-    responses(
-        (status = 201, body = RevisionSummary),
-        (status = 409, body = platform::Problem, content_type = "application/problem+json"),
-        (status = 422, description = "invalid_tokens", body = platform::Problem, content_type = "application/problem+json"),
-    )
+    responses((status = 200, body = PresetGallery))
 )]
-async fn edit_tokens(
+async fn list_presets(
     staff: TenantStaff,
     State(s): State<AppState>,
-    body: axum::body::Bytes,
+) -> Result<Json<PresetGallery>, Error> {
+    let storage = s.storage.clone();
+    Ok(Json(
+        in_tx(&s, staff.tenant_id, async |tx| {
+            themes::preset_gallery(tx, &storage).await
+        })
+        .await?,
+    ))
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct SwitchPreset {
+    /// `key` of a preset in the gallery.
+    pub preset: String,
+}
+
+/// A new revision of the live theme with another preset. The shop's own look, texts and code
+/// changes stay; `left_out` of the revision names those the preset cannot show.
+#[utoipa::path(
+    post,
+    path = "/admin/v1/themes/revisions/preset",
+    tag = "themes",
+    security(("staff_jwt" = [])),
+    params(TenantHeader),
+    request_body = SwitchPreset,
+    responses(
+        (status = 201, body = RevisionSummary),
+        (status = 404, body = platform::Problem, content_type = "application/problem+json"),
+        (status = 409, description = "builds_in_progress | no_presets | preset_in_use", body = platform::Problem, content_type = "application/problem+json"),
+    )
+)]
+async fn switch_preset(
+    staff: TenantStaff,
+    State(s): State<AppState>,
+    body: Bytes,
 ) -> Result<Response, Error> {
     staff.require(Role::Admin)?;
-    let input: TokensInput = parse_json(&body)?;
+    let input: SwitchPreset = parse_json(&body)?;
     let (storage, actor) = (s.storage.clone(), staff.user.user_id.clone());
     let rev = in_tx(&s, staff.tenant_id, async |tx| {
-        themes::edit_tokens(tx, &storage, &actor, &input).await
+        themes::switch_preset(tx, &storage, &actor, &input.preset).await
     })
     .await?;
     Ok((StatusCode::CREATED, Json(rev)).into_response())
@@ -267,7 +306,7 @@ async fn preview(
     let urls = s.public_urls.clone();
     Ok(Json(
         in_tx(&s, staff.tenant_id, async |tx| {
-            themes::preview_link(tx, &keys, &urls, id, chrono::Utc::now()).await
+            themes::preview_link(tx, &keys, &urls, id, Utc::now()).await
         })
         .await?,
     ))
@@ -287,7 +326,7 @@ async fn preview(
         (status = 401, description = "reauth_required", body = platform::Problem, content_type = "application/problem+json"),
         (status = 403, body = platform::Problem, content_type = "application/problem+json"),
         (status = 404, body = platform::Problem, content_type = "application/problem+json"),
-        (status = 409, description = "not_publishable | ai_run_not_accepted", body = platform::Problem, content_type = "application/problem+json"),
+        (status = 409, description = "not_publishable | ai_run_not_accepted | preset_outdated", body = platform::Problem, content_type = "application/problem+json"),
     )
 )]
 async fn publish(
@@ -361,7 +400,8 @@ async fn list_runs(staff: TenantStaff, State(s): State<AppState>) -> Result<Json
 
 /// Starts an AI theme edit from a prompt (a job): the agent edits a copy of the base revision
 /// (default: the active one), writes a functional check and runs the builder's gates, with at
-/// most 25 turns and 3 repairs. Poll `GET /themes/ai-runs/{id}`.
+/// most 25 turns and 3 repairs. With `continues_run_id` it continues an earlier edit. Poll
+/// `GET /themes/ai-runs/{id}`.
 #[utoipa::path(
     post,
     path = "/admin/v1/themes/ai-runs",
@@ -386,12 +426,139 @@ async fn start_run(
 ) -> Result<Response, Error> {
     staff.require(Role::Admin)?;
     let input: NewRun = parse_json(&body)?;
-    let actor = staff.user.user_id.clone();
+    let (storage, actor) = (s.storage.clone(), staff.user.user_id.clone());
     let run = in_tx(&s, staff.tenant_id, async |tx| {
-        ai_edit::start(tx, &s.ai, &actor, &input).await
+        ai_edit::start(tx, &storage, &s.ai, &actor, &input).await
     })
     .await?;
     Ok((StatusCode::ACCEPTED, Json(run)).into_response())
+}
+
+/// Whether a wish is a colour, a font, corners or a given text of the home page, which need no AI
+/// edit of the theme (Admin). A small model sorts it, which counts towards the monthly allowance.
+/// It changes nothing: publish the answer with `POST /themes/direct-changes`.
+#[utoipa::path(
+    post,
+    path = "/admin/v1/themes/ai-wishes",
+    tag = "themes",
+    security(("staff_jwt" = [])),
+    params(TenantHeader),
+    request_body = NewWish,
+    responses(
+        (status = 200, body = WishAnswer),
+        (status = 402, description = "ai_quota_exceeded", body = platform::Problem, content_type = "application/problem+json"),
+        (status = 403, body = platform::Problem, content_type = "application/problem+json"),
+        (status = 409, description = "shop_changed", body = platform::Problem, content_type = "application/problem+json"),
+        (status = 422, description = "invalid_body | invalid_prompt", body = platform::Problem, content_type = "application/problem+json"),
+        (status = 503, body = platform::Problem, content_type = "application/problem+json"),
+    )
+)]
+async fn ask_for_change(
+    staff: TenantStaff,
+    State(s): State<AppState>,
+    body: Bytes,
+) -> Result<Json<WishAnswer>, Error> {
+    staff.require(Role::Admin)?;
+    let input: NewWish = parse_json(&body)?;
+    let actor = &staff.user.user_id;
+    Ok(Json(
+        wish::answer(&s.db, &s.storage, &s.ai, staff.tenant_id, actor, &input).await?,
+    ))
+}
+
+/// Makes the values and texts live together or not at all, then purges the shop's pages (Admin).
+/// A shop that changed after the change was made refuses it. An unpublished home page stays as
+/// it is.
+#[utoipa::path(
+    post,
+    path = "/admin/v1/themes/direct-changes",
+    tag = "themes",
+    security(("staff_jwt" = [])),
+    params(TenantHeader),
+    request_body = DirectChange,
+    responses(
+        (status = 200, body = PublishedChange),
+        (status = 403, body = platform::Problem, content_type = "application/problem+json"),
+        (status = 409, description = "shop_changed, theme_test_running, hero_test_running, home_test_running, no_look", body = platform::Problem, content_type = "application/problem+json"),
+        (status = 422, description = "invalid_body, invalid_look, unreadable_look, invalid_home, nothing_to_publish", body = platform::Problem, content_type = "application/problem+json"),
+    )
+)]
+async fn publish_direct_change(
+    staff: TenantStaff,
+    State(s): State<AppState>,
+    body: Bytes,
+) -> Result<Json<PublishedChange>, Error> {
+    staff.require(Role::Admin)?;
+    let input: DirectChange = parse_json(&body)?;
+    let actor = &staff.user.user_id;
+    let made = in_tx(&s, staff.tenant_id, async |tx| {
+        direct::publish(tx, actor, &input).await
+    })
+    .await?;
+    s.edge.tenant(staff.tenant_id).await;
+    Ok(Json(made))
+}
+
+/// Takes one published change back, exactly to what was live before it, then purges the shop's
+/// pages (Admin). Refused when another theme, look or home page is live by now.
+#[utoipa::path(
+    post,
+    path = "/admin/v1/themes/direct-changes/undo",
+    tag = "themes",
+    security(("staff_jwt" = [])),
+    params(TenantHeader),
+    request_body = PublishedChange,
+    responses(
+        (status = 204),
+        (status = 403, body = platform::Problem, content_type = "application/problem+json"),
+        (status = 409, description = "shop_changed, theme_test_running, hero_test_running, home_test_running, no_look", body = platform::Problem, content_type = "application/problem+json"),
+        (status = 422, description = "invalid_body", body = platform::Problem, content_type = "application/problem+json"),
+    )
+)]
+async fn undo_direct_change(
+    staff: TenantStaff,
+    State(s): State<AppState>,
+    body: Bytes,
+) -> Result<StatusCode, Error> {
+    staff.require(Role::Admin)?;
+    let made: PublishedChange = parse_json(&body)?;
+    let actor = &staff.user.user_id;
+    in_tx(&s, staff.tenant_id, async |tx| {
+        direct::undo(tx, actor, &made).await
+    })
+    .await?;
+    s.edge.tenant(staff.tenant_id).await;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Uploads a reference picture for an AI theme edit (JPEG, PNG, WebP or GIF, at most 20 MB); a
+/// request then names it by its id. It is stored without metadata, is no media asset, and is
+/// deleted after 7 days.
+#[utoipa::path(
+    post,
+    path = "/admin/v1/themes/ai-pictures",
+    tag = "themes",
+    security(("staff_jwt" = [])),
+    params(TenantHeader),
+    request_body(content = Vec<u8>, content_type = "application/octet-stream"),
+    responses(
+        (status = 201, body = Uploaded),
+        (status = 403, body = platform::Problem, content_type = "application/problem+json"),
+        (status = 413, body = platform::Problem, content_type = "application/problem+json"),
+        (status = 422, description = "unsupported_type | image_too_large | corrupt_image", body = platform::Problem, content_type = "application/problem+json"),
+    )
+)]
+async fn upload_picture(
+    staff: TenantStaff,
+    State(s): State<AppState>,
+    body: Body,
+) -> Result<Response, Error> {
+    staff.require(Role::Admin)?;
+    let bytes = axum::body::to_bytes(body, encode::MAX_BYTES as usize)
+        .await
+        .map_err(|_| Error::PayloadTooLarge)?;
+    let uploaded = pictures::upload(&s.storage, staff.tenant_id, bytes.into()).await?;
+    Ok((StatusCode::CREATED, Json(uploaded)).into_response())
 }
 
 /// One AI theme edit: progress (tool steps, turns, checks), the agent's summary, the diff

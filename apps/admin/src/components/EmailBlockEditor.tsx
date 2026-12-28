@@ -103,7 +103,7 @@ function BlockFields(props: { block: EmailBlock; onChange: (block: EmailBlock) =
           return (
             <>
               <TextField
-                label={t("content.gridTitle")}
+                label={t("marketing.productsTitle")}
                 value={b().title ?? ""}
                 maxLength={200}
                 onChange={(title) => props.onChange({ ...b(), title })}
@@ -128,7 +128,7 @@ function BlockFields(props: { block: EmailBlock; onChange: (block: EmailBlock) =
           return (
             <>
               <TextField
-                label={t("content.gridTitle")}
+                label={t("marketing.productsTitle")}
                 value={b().title ?? ""}
                 maxLength={200}
                 onChange={(title) => props.onChange({ ...b(), title })}
@@ -166,7 +166,7 @@ export function EmailBlockEditor(props: {
               "border-border": props.invalid !== i,
             }}
           >
-            <legend class="float-left flex h-10 w-full items-center border-b border-border bg-subtle pr-28 pl-4 text-sm font-semibold text-heading">
+            <legend class="float-left flex min-h-10 w-full items-center py-2 border-b border-border bg-subtle pr-28 pl-4 text-sm font-semibold text-heading">
               {i + 1}. {t(`marketing.block_${block().type}`)}
             </legend>
             <div class="absolute top-2 right-2 flex gap-1">

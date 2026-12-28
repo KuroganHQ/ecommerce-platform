@@ -1,90 +1,73 @@
 import {
-  Badge,
   Button,
+  buttonClass,
   Card,
   Checkbox,
   EmptyState,
   linkClass,
-  SelectField,
-  type Tone,
+  SearchBox,
+  Tabs,
 } from "@platform/ui";
-import { A, useSearchParams } from "@solidjs/router";
+import { A, useNavigate, useSearchParams } from "@solidjs/router";
 import { createInfiniteQuery } from "@tanstack/solid-query";
-import { createEffect, createSignal, For, Show } from "solid-js";
+import { createEffect, createMemo, createSignal, For, mapArray, Show } from "solid-js";
 import { BulkDocuments } from "../components/order/BulkDocuments.tsx";
+import { Journey } from "../components/order/Journey.tsx";
+import { OrderExport } from "../components/order/OrderExport.tsx";
+import { OrderFilters } from "../components/order/OrderFilters.tsx";
+import { customerName, Picture, viewMoney } from "../components/order/shared.tsx";
 import { PageHeader, QueryState, Th, tableClass, tdClass } from "../components/Page.tsx";
-import { formatDateTime, t } from "../i18n/index.ts";
+import {
+  useSavedViews,
+  ViewButton,
+  ViewDialogs,
+  type ViewTask,
+} from "../components/SavedViews.tsx";
+import { formatDateTime, plural, t } from "../i18n/index.ts";
 import { api, type Schemas, tenantHeader, unwrap } from "../lib/api.ts";
-import { tenantKey } from "../lib/me.ts";
-
-const statuses: Schemas["OrderStatus"][] = [
-  "pending",
-  "confirmed",
-  "processing",
-  "shipped",
-  "delivered",
-  "cancelled",
-  "returned",
-];
-
-export const orderStatusTone: Record<Schemas["OrderStatus"], Tone> = {
-  pending: "neutral",
-  confirmed: "info",
-  processing: "info",
-  shipped: "info",
-  delivered: "success",
-  cancelled: "neutral",
-  returned: "warning",
-};
-
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
-export function OrderException(props: { exception?: string | null }) {
-  return (
-    <Show when={props.exception}>
-      <Badge tone="warning">
-        {props.exception === "late_payment" ? t("orders.latePayment") : props.exception}
-      </Badge>
-    </Show>
-  );
-}
+import { tenantKey, useMembership } from "../lib/me.ts";
+import { orderFilter, VIEWS } from "../lib/order-filter.ts";
+import { isErased } from "../lib/orders.ts";
+import { viewParams, viewQuery } from "../lib/saved-views.ts";
+import { useSearchText } from "../lib/search-text.ts";
 
 export default function Orders() {
-  const [exception, setException] = createSignal(false);
   const [selected, setSelected] = createSignal<Set<string>>(new Set());
-  const [status, setStatus] = createSignal<Schemas["OrderStatus"]>();
-  // `?customer_id=` from the customers list; anything but a UUID is ignored.
-  const [params] = useSearchParams();
-  const customer = () => {
-    const id = params.customer_id;
-    return typeof id === "string" && UUID.test(id) ? id : undefined;
-  };
+  const { can } = useMembership();
+  const [params, setParams] = useSearchParams();
+  const filter = createMemo(() => orderFilter(params));
+  const view = () => VIEWS.find((v) => v !== "all" && filter()[v]) ?? "all";
+  const { text, setText } = useSearchText();
+  const navigate = useNavigate();
+  const views = useSavedViews("orders");
+  const [task, setTask] = createSignal<ViewTask>();
+  const query = createMemo(() => viewQuery(filter()));
+  const saved = createMemo(() =>
+    views().find(
+      (v) => v.id === params.view && viewQuery(orderFilter(viewParams(v.query))) === query(),
+    ),
+  );
   const orders = createInfiniteQuery(() => ({
-    queryKey: tenantKey("orders", status() ?? "", exception(), customer() ?? ""),
+    queryKey: tenantKey("orders", filter()),
     queryFn: ({ pageParam }) =>
       unwrap(
         api.GET("/admin/v1/orders", {
           params: {
             header: tenantHeader(),
-            query: {
-              status: status(),
-              customer_id: customer(),
-              exception: exception() || undefined,
-              cursor: pageParam,
-              limit: 50,
-            },
+            query: { ...filter(), cursor: pageParam, limit: 50 },
           },
         }),
       ),
+    refetchOnMount: "always",
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (last) => last.next_cursor ?? undefined,
   }));
   const rows = () => orders.data?.pages.flatMap((page) => page.items) ?? [];
+  const total = () => orders.data?.pages[0]?.total;
+  const filtered = () => Object.keys(filter()).some((key) => key !== view());
   createEffect(() => {
     tenantKey("orders");
-    status();
-    exception();
-    customer();
+    filter();
     setSelected(new Set<string>());
   });
   const select = (id: string, checked: boolean) =>
@@ -94,49 +77,69 @@ export default function Orders() {
       else next.delete(id);
       return next;
     });
-  return (
+  const picked = () => rows().filter((row) => selected().has(row.id));
+  const show = (value: string) => {
+    const next = VIEWS.find((v) => v === value) ?? "all";
+    const chosen = views().find((v) => v.id === value);
+    if (chosen) return navigate(`/orders?view=${chosen.id}&${chosen.query}`);
+    if (saved()) return navigate(next === "all" ? "/orders" : `/orders?${next}=true`);
+    setParams({
+      view: undefined,
+      ...Object.fromEntries(VIEWS.map((v) => [v, v === next && v !== "all" ? "true" : undefined])),
+    });
+  };
+  const clear = () => {
+    setText("");
+    const others = Object.keys(filter()).filter((key) => key !== view());
+    setParams(Object.fromEntries(["view", ...others].map((key) => [key, undefined])));
+  };
+  const list = () => (
     <>
-      <PageHeader title={t("orders.title")} />
-      <Show when={customer()}>
-        <p class="mb-4 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
-          <span>{t("customers.filtered")}</span>
-          <A class={linkClass} href="/orders">
-            {t("customers.allOrders")}
-          </A>
-        </p>
-      </Show>
-      {/* Filter bar (Pajamas list page). */}
-      <div class="mb-4 flex flex-wrap items-center gap-x-4 gap-y-2">
-        <SelectField
-          class="w-56"
-          hideLabel
-          label={t("orders.status")}
-          value={status() ?? ""}
-          options={[
-            { value: "", label: t("orders.allStatuses") },
-            ...statuses.map((value) => ({ value, label: t(`orderStatuses.${value}`) })),
-          ]}
-          onChange={(value) => setStatus(statuses.find((s) => s === value))}
+      <div class="mb-4 flex flex-wrap items-center gap-2">
+        <SearchBox
+          class="min-w-60 flex-1"
+          label={t("orders.search")}
+          placeholder={t("orders.search")}
+          clearLabel={t("common.clearSearch")}
+          value={text()}
+          onChange={setText}
         />
-        <Checkbox
-          label={t("fulfillment.exceptionOnly")}
-          checked={exception()}
-          onChange={setException}
+        <OrderFilters filter={filter()} onChange={setParams} />
+        <ViewButton
+          open={saved()}
+          query={query() === `${view()}=true` ? "" : query()}
+          onAsk={setTask}
         />
       </div>
-      <Show keyed when={JSON.stringify(tenantKey("bulk-documents"))}>
-        {(_key) => <BulkDocuments orders={rows().filter((row) => selected().has(row.id))} />}
-      </Show>
       <QueryState query={orders}>
         {() => (
           <Show
             when={rows().length}
             fallback={
-              <EmptyState
-                icon="list-task"
-                title={t("orders.empty")}
-                description={t("orders.emptyDesc")}
-              />
+              <Show
+                when={filtered()}
+                fallback={
+                  <EmptyState
+                    icon={view() === "all" ? "list-task" : "check-circle"}
+                    title={t(`orders.none.${view()}`)}
+                    description={t(`orders.noneDesc.${view()}`)}
+                    action={
+                      <Show when={view() === "all"}>
+                        <A class={linkClass} href="/products">
+                          {t("orders.toProducts")}
+                        </A>
+                      </Show>
+                    }
+                  />
+                }
+              >
+                <EmptyState
+                  icon="search"
+                  title={t("orders.empty")}
+                  description={t("orders.emptyDesc")}
+                  action={<Button onClick={clear}>{t("orders.clearFilters")}</Button>}
+                />
+              </Show>
             }
           >
             <Card
@@ -152,85 +155,217 @@ export default function Orders() {
                 ) : undefined
               }
             >
-              <div class="overflow-x-auto">
-                <table class={tableClass}>
-                  <thead>
-                    <tr>
-                      <Th class="w-10">
-                        <Checkbox
-                          label={<span class="sr-only">{t("fulfillment.selectAll")}</span>}
-                          checked={
-                            rows().length > 0 && rows().every((row) => selected().has(row.id))
-                          }
-                          onChange={(checked) =>
-                            setSelected(new Set(checked ? rows().map((row) => row.id) : []))
-                          }
+              <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-b border-border bg-subtle px-3 py-2">
+                <Checkbox
+                  label={plural("orders.selectShown", rows().length)}
+                  checked={rows().every((row) => selected().has(row.id))}
+                  onChange={(checked) =>
+                    setSelected(new Set(checked ? rows().map((row) => row.id) : []))
+                  }
+                />
+                <Show when={total()}>
+                  {(count) => (
+                    <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
+                      <p role="status" class="text-sm text-muted-foreground">
+                        {plural("orders.count", count())}
+                      </p>
+                      <Show when={can("admin")}>
+                        <OrderExport
+                          filter={filter()}
+                          total={count()}
+                          selected={picked().map((row) => row.id)}
                         />
-                      </Th>
-                      <For
-                        each={[
-                          t("orders.number"),
-                          t("orders.date"),
-                          t("orders.email"),
-                          t("orders.status"),
-                          t("orders.paymentStatus"),
-                        ]}
-                      >
-                        {(label) => <Th>{label}</Th>}
-                      </For>
-                      <Th class="text-right">{t("orders.total")}</Th>
-                      <Th>{t("orders.exception")}</Th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    <For each={rows()}>
-                      {(order) => (
-                        <tr class="hover:bg-subtle">
-                          <td class={tdClass}>
-                            <Checkbox
-                              label={
-                                <span class="sr-only">
-                                  {t("fulfillment.selectOrder", { number: order.number })}
-                                </span>
-                              }
-                              checked={selected().has(order.id)}
-                              onChange={(checked) => select(order.id, checked)}
-                            />
-                          </td>
-                          <td class={tdClass}>
-                            <A
-                              class="font-semibold text-heading hover:text-accent-700 hover:underline"
-                              href={`/orders/${order.id}`}
-                            >
-                              {order.number}
-                            </A>
-                          </td>
-                          <td class={`${tdClass} figures whitespace-nowrap text-muted-foreground`}>
-                            {formatDateTime(order.placed_at)}
-                          </td>
-                          <td class={tdClass}>{order.email}</td>
-                          <td class={tdClass}>
-                            <Badge tone={orderStatusTone[order.status]}>
-                              {t(`orderStatuses.${order.status}`)}
-                            </Badge>
-                          </td>
-                          <td class={tdClass}>{t(`paymentStatuses.${order.payment_status}`)}</td>
-                          <td class={`${tdClass} figures whitespace-nowrap text-right`}>
-                            {order.total.formatted}
-                          </td>
-                          <td class={tdClass}>
-                            <OrderException exception={order.exception} />
-                          </td>
-                        </tr>
-                      )}
-                    </For>
-                  </tbody>
-                </table>
+                      </Show>
+                    </div>
+                  )}
+                </Show>
               </div>
+              <OrderTable rows={rows()} selected={selected()} onSelect={select} />
             </Card>
           </Show>
         )}
       </QueryState>
     </>
+  );
+  const fixedTabs = VIEWS.map((value) => ({
+    value,
+    get label() {
+      return t(`orders.views.${value}`);
+    },
+  }));
+  const savedTabs = mapArray(
+    () => views().map((v) => v.id),
+    (value) => ({
+      value,
+      get label() {
+        return <span class="max-w-60 truncate">{views().find((v) => v.id === value)?.name}</span>;
+      },
+    }),
+  );
+  return (
+    <>
+      <PageHeader
+        title={t("orders.title")}
+        actions={
+          <A href="/orders/new" rel="external" class={buttonClass({ variant: "confirm" })}>
+            {t("newOrder.title")}
+          </A>
+        }
+      />
+      <Show when={filter().customer_id}>
+        {(id) => (
+          <p class="mb-4 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
+            <span>{t("customers.filtered")}</span>
+            <A class={linkClass} href={`/customers/${id()}`}>
+              {t("customers.open")}
+            </A>
+            <A class={linkClass} href="/orders">
+              {t("customers.allOrders")}
+            </A>
+          </p>
+        )}
+      </Show>
+      <Tabs
+        label={t("orders.views.label")}
+        value={saved()?.id ?? view()}
+        onChange={show}
+        items={[...fixedTabs, ...savedTabs()]}
+        panel={list}
+      />
+      <ViewDialogs
+        list="orders"
+        task={task()}
+        onSaved={(id) => setParams({ view: id }, { replace: true })}
+        onClose={() => setTask(undefined)}
+      />
+      <Show keyed when={JSON.stringify(tenantKey("bulk-documents"))}>
+        {(_key) => (
+          <BulkDocuments orders={picked()} onClear={() => setSelected(new Set<string>())} />
+        )}
+      </Show>
+    </>
+  );
+}
+
+const MAX_PICTURES = 3;
+
+function Goods(props: { order: Schemas["AdminOrderSummary"] }) {
+  const rest = () => props.order.line_count - MAX_PICTURES;
+  return (
+    <div class="flex w-max shrink-0 items-center gap-1.5">
+      <div class="flex">
+        <For each={props.order.pictures}>
+          {(image, i) => (
+            <span class={`shrink-0 rounded-md ring-2 ring-background ${i() ? "-ml-3" : ""}`}>
+              <Picture image={image} />
+            </span>
+          )}
+        </For>
+      </div>
+      <Show when={rest() > 0}>
+        <span aria-hidden="true" class="figures text-xs font-semibold text-foreground">
+          +{rest()}
+        </span>
+      </Show>
+    </div>
+  );
+}
+
+function OrderTable(props: {
+  rows: Schemas["AdminOrderSummary"][];
+  selected: Set<string>;
+  onSelect: (id: string, checked: boolean) => void;
+}) {
+  const wide = "hidden @3xl:table-cell";
+  const widest = "hidden @5xl:table-cell";
+  return (
+    <table class={tableClass}>
+      <thead>
+        <tr>
+          <Th srOnly class="w-10 @max-3xl:pr-0">
+            {t("orders.selected")}
+          </Th>
+          <Th>{t("orders.order")}</Th>
+          <Th class={wide}>{t("orders.customer")}</Th>
+          <Th class={wide}>{t("orders.goods")}</Th>
+          <Th class={wide}>{t("journey.column")}</Th>
+          <Th class={widest}>{t("orders.payAndShip")}</Th>
+          <Th class="text-right @max-3xl:pl-1">{t("orders.total")}</Th>
+        </tr>
+      </thead>
+      <tbody>
+        <For each={props.rows}>
+          {(order) => {
+            const name = () => (
+              <>
+                <p class="wrap-anywhere">{customerName(order.customer_name, order.email)}</p>
+                <Show when={order.customer_name && !isErased(order.email)}>
+                  <p class="wrap-anywhere text-xs text-muted-foreground">{order.email}</p>
+                </Show>
+              </>
+            );
+            const method = () => t(`paymentKinds.${order.payment_method}`);
+            const carrier = () => t(`carriers.${order.carrier}`);
+            const pieces = () => plural("orders.pieces", order.item_count);
+            return (
+              <tr class="relative hover:bg-subtle">
+                <td class={`${tdClass} relative z-10 align-top @max-3xl:pr-0 @3xl:align-middle`}>
+                  <Checkbox
+                    label={
+                      <span class="sr-only">
+                        {t("fulfillment.selectOrder", { number: order.number })}
+                      </span>
+                    }
+                    checked={props.selected.has(order.id)}
+                    onChange={(checked) => props.onSelect(order.id, checked)}
+                  />
+                </td>
+                <td class={`${tdClass} @max-3xl:w-full @max-3xl:max-w-0 @max-3xl:pr-0`}>
+                  <A
+                    class="font-semibold text-heading after:absolute after:inset-0 hover:text-accent-700 hover:underline"
+                    href={`/orders/${order.id}`}
+                  >
+                    {order.number}
+                  </A>
+                  <p class="figures whitespace-nowrap text-xs text-muted-foreground">
+                    {formatDateTime(order.placed_at)}
+                  </p>
+                  <div class="mt-1 grid grid-cols-1 gap-2 @3xl:hidden">
+                    <div>{name()}</div>
+                    <Journey order={order} />
+                    <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
+                      <Goods order={order} />
+                      <p class="min-w-28 flex-1 text-xs text-muted-foreground">
+                        {method()}, {carrier()}
+                      </p>
+                    </div>
+                  </div>
+                </td>
+                <td class={`${tdClass} ${wide} @min-[66rem]:min-w-48`}>{name()}</td>
+                <td class={`${tdClass} ${wide}`}>
+                  <Goods order={order} />
+                </td>
+                <td class={`${tdClass} ${wide} min-w-48`}>
+                  <Journey order={order} />
+                  <p class="mt-1 text-xs text-muted-foreground @5xl:hidden">
+                    {method()}, {carrier()}
+                  </p>
+                </td>
+                <td class={`${tdClass} ${widest} min-w-44 max-w-52`}>
+                  <p>{method()}</p>
+                  <p class="text-xs text-muted-foreground">{carrier()}</p>
+                </td>
+                <td
+                  class={`${tdClass} figures whitespace-nowrap text-right align-top @max-3xl:pl-1 @3xl:align-middle`}
+                >
+                  <span class="font-semibold text-heading">{viewMoney(order.total)}</span>
+                  <p class="text-xs text-muted-foreground">{pieces()}</p>
+                </td>
+              </tr>
+            );
+          }}
+        </For>
+      </tbody>
+    </table>
   );
 }

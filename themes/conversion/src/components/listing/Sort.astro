@@ -1,0 +1,18 @@
+---
+import type { ListingPage, ShopModel } from "@platform/storefront-sdk/types";
+import { i18n } from "../../lib/i18n";
+
+interface Props {
+  page: ListingPage;
+  shop: ShopModel;
+}
+const { page, shop } = Astro.props;
+const { t } = i18n(shop);
+---
+
+<label for="sort" class="text-muted-foreground">{t("listing.sort")}</label>
+<select id="sort" name="sort" class="h-11 rounded-full border border-input bg-card pr-9 pl-4 font-semibold">
+  {page.sort.map((s) => <option value={s.value} selected={s.selected}>{s.label}</option>)}
+</select>
+{/* Without JS sort needs a submit; with JS it submits on change (no button, no layout shift). */}
+<noscript><button type="submit" class="btn btn-secondary">{t("listing.apply")}</button></noscript>

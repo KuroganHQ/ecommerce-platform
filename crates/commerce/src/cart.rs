@@ -7,7 +7,7 @@
 
 use std::collections::{BTreeMap, HashMap};
 
-use chrono::{Duration, Utc};
+use chrono::{Duration, NaiveDate, Utc};
 use platform::Error;
 use platform::db::TenantTx;
 use serde::{Deserialize, Serialize};
@@ -15,9 +15,10 @@ use utoipa::ToSchema;
 use uuid::Uuid;
 
 use crate::catalog::tax as tax_categories;
+use crate::invoicing::prague;
 use crate::markets::invalid;
 use crate::money::{Currency, MoneyView};
-use crate::pricing::cart::{CartInput, LineInput};
+use crate::pricing::cart::{CartInput, LineInput, PricedCart};
 use crate::pricing::price_cart;
 use crate::promotions::coupons;
 use crate::storefront::Context;
@@ -69,7 +70,7 @@ pub struct CartCoupon {
     pub code: String,
     /// Whether it applies to the cart right now.
     pub applied: bool,
-    /// Why not (`coupon_min_subtotal`, `coupon_not_active`, ...).
+    /// Why not (`coupon_min_subtotal`, `coupon_expired`, ...).
     pub reason: Option<String>,
 }
 
@@ -282,7 +283,7 @@ pub(crate) async fn touch(tx: &mut TenantTx, cart_id: Uuid) -> Result<(), Error>
 }
 
 /// Stock available for sale, `None` when unlimited (untracked or backorder allowed).
-async fn sellable(tx: &mut TenantTx, variant_id: Uuid) -> Result<Option<i32>, Error> {
+pub(crate) async fn sellable(tx: &mut TenantTx, variant_id: Uuid) -> Result<Option<i32>, Error> {
     let l = sqlx::query!(
         "SELECT on_hand, reserved, track, allow_backorder FROM inventory_levels WHERE variant_id = $1",
         variant_id
@@ -296,7 +297,21 @@ async fn sellable(tx: &mut TenantTx, variant_id: Uuid) -> Result<Option<i32>, Er
     })
 }
 
-fn check_quantity(q: i32, allow_zero: bool) -> Result<(), Error> {
+pub(crate) async fn all_on_hand(tx: &mut TenantTx, cart_id: Uuid) -> Result<bool, Error> {
+    Ok(sqlx::query_scalar!(
+        r#"SELECT NOT EXISTS (
+               SELECT FROM cart_lines cl
+               LEFT JOIN inventory_levels l ON l.variant_id = cl.variant_id
+               WHERE cl.cart_id = $1 AND COALESCE(l.track, true)
+                 AND COALESCE(l.on_hand - l.reserved, 0) < cl.quantity
+           ) AS "all!""#,
+        cart_id
+    )
+    .fetch_one(&mut **tx)
+    .await?)
+}
+
+pub(crate) fn check_quantity(q: i32, allow_zero: bool) -> Result<(), Error> {
     let min = i32::from(!allow_zero);
     if (min..=MAX_LINE_QUANTITY).contains(&q) {
         Ok(())
@@ -306,6 +321,10 @@ fn check_quantity(q: i32, allow_zero: bool) -> Result<(), Error> {
             format!("quantity must be {min}-{MAX_LINE_QUANTITY}"),
         ))
     }
+}
+
+pub(crate) fn too_many_lines() -> Error {
+    invalid("too_many_lines", format!("at most {MAX_LINES} lines"))
 }
 
 async fn ensure_stock(tx: &mut TenantTx, variant_id: Uuid, quantity: i32) -> Result<(), Error> {
@@ -362,10 +381,7 @@ pub async fn add_line(
         .fetch_one(&mut **tx)
         .await?;
         if count >= MAX_LINES {
-            return Err(invalid(
-                "too_many_lines",
-                format!("at most {MAX_LINES} lines"),
-            ));
+            return Err(too_many_lines());
         }
     }
     let quantity = (existing.unwrap_or(0) + line.quantity).min(MAX_LINE_QUANTITY);
@@ -437,16 +453,16 @@ fn unknown_line() -> Error {
 }
 
 /// Applies a coupon (replacing any other: one coupon per cart). `422` with the coupon's reason
-/// when it does not apply to the cart as it is.
+/// when it does not apply to the cart as it is. An unpublished coupon that does not apply is
+/// refused like an unknown code, so the answer never confirms that the code exists.
 pub async fn apply_coupon(
     tx: &mut TenantTx,
     ctx: &Context,
     cart: &CartRef,
     code: &str,
 ) -> Result<(), Error> {
-    let coupon = coupons::find_by_code(tx, code)
-        .await?
-        .ok_or_else(|| invalid("coupon_not_found", "this code does not exist"))?;
+    let unknown = || invalid("coupon_not_found", "this code cannot be used");
+    let coupon = coupons::find_by_code(tx, code).await?.ok_or_else(unknown)?;
     let priced = price(tx, ctx, cart.id).await?;
     coupons::evaluate(
         &coupon,
@@ -454,7 +470,8 @@ pub async fn apply_coupon(
         priced.goods_before_coupon,
         0,
         Utc::now(),
-    )?;
+    )
+    .map_err(|e| if coupon.published { e } else { unknown() })?;
     sqlx::query!(
         "INSERT INTO cart_coupons (tenant_id, cart_id, coupon_id) VALUES ($1, $2, $3)
          ON CONFLICT (tenant_id, cart_id) DO UPDATE SET coupon_id = EXCLUDED.coupon_id,
@@ -484,6 +501,13 @@ pub async fn remove_coupon(tx: &mut TenantTx, cart: &CartRef, code: &str) -> Res
             "this coupon is not applied to the cart",
         ));
     }
+    touch(tx, cart.id).await
+}
+
+pub async fn clear_coupon(tx: &mut TenantTx, cart: &CartRef) -> Result<(), Error> {
+    sqlx::query!("DELETE FROM cart_coupons WHERE cart_id = $1", cart.id)
+        .execute(&mut **tx)
+        .await?;
     touch(tx, cart.id).await
 }
 
@@ -525,9 +549,9 @@ async fn rates(
     tx: &mut TenantTx,
     product_ids: &[Uuid],
     ship_to: &str,
+    today: NaiveDate,
 ) -> Result<(bool, HashMap<Uuid, TaxRate>, TaxRate), Error> {
     let profile = tax::require(tx).await?;
-    let today = Utc::now().date_naive();
     let Some(country) = tax::liable_country(&profile, ship_to)?.map(str::to_owned) else {
         return Ok((false, HashMap::new(), TaxRate::ZERO));
     };
@@ -551,6 +575,18 @@ async fn rates(
 }
 
 async fn price(tx: &mut TenantTx, ctx: &Context, cart_id: Uuid) -> Result<Priced, Error> {
+    let changed_currency = sqlx::query!(
+        "UPDATE carts SET currency = $2 WHERE id = $1 AND currency <> $2",
+        cart_id,
+        ctx.market.currency.code()
+    )
+    .execute(&mut **tx)
+    .await?
+    .rows_affected()
+        > 0;
+    if changed_currency {
+        touch(tx, cart_id).await?;
+    }
     let cart = sqlx::query!(
         "SELECT version, ship_to_country FROM carts WHERE id = $1",
         cart_id
@@ -619,7 +655,7 @@ async fn price(tx: &mut TenantTx, ctx: &Context, cart_id: Uuid) -> Result<Priced
     let (vat_payer, product_rates, fallback_rate) = if product_ids.is_empty() {
         (false, HashMap::new(), TaxRate::ZERO)
     } else {
-        rates(tx, &product_ids, &ship_to).await?
+        rates(tx, &product_ids, &ship_to, prague::date(ctx.now)).await?
     };
 
     struct Line {
@@ -786,19 +822,10 @@ async fn price(tx: &mut TenantTx, ctx: &Context, cart_id: Uuid) -> Result<Priced
         subtotal: ctx.money(goods_before_coupon),
         discount: ctx.money(priced.discount_minor),
         total: ctx.money(priced.total_minor),
-        vat: priced
-            .vat_recap
-            .iter()
-            .map(|r| VatRow {
-                rate: r.tax_rate.to_string(),
-                net: ctx.money(r.net_minor),
-                vat: ctx.money(r.vat_minor),
-                gross: ctx.money(r.gross_minor),
-            })
-            .collect(),
+        vat: vat_rows(ctx, &priced),
         vat_total: ctx.money(priced.vat_minor),
         ship_to_country: ship_to,
-        free_shipping_remaining: crate::shipping::lowest_free_threshold(tx, ctx.market.id)
+        free_shipping_remaining: crate::shipping::lowest_free_threshold(tx, &ctx.market)
             .await?
             .map(|t| ctx.money((t - priced.total_minor).max(0))),
     };
@@ -832,6 +859,38 @@ async fn price(tx: &mut TenantTx, ctx: &Context, cart_id: Uuid) -> Result<Priced
         input,
         vat_payer,
     })
+}
+
+pub(crate) fn show_without_vat(ctx: &Context, priced: &mut Priced) -> Result<(), Error> {
+    let net = price_cart(&priced.input)?.without_vat();
+    let view = &mut priced.view;
+    for line in &mut view.lines {
+        if let Some(l) = net.lines.iter().find(|l| l.id == line.id) {
+            line.unit_price = ctx.money(l.unit_price_minor);
+            line.discount = ctx.money(l.discount_minor);
+            line.total = ctx.money(l.gross_minor);
+            line.tax_rate = l.tax_rate.to_string();
+        }
+    }
+    view.subtotal = ctx.money(net.lines.iter().map(|l| l.base_minor).sum());
+    view.discount = ctx.money(net.discount_minor);
+    view.total = ctx.money(net.total_minor);
+    view.vat = vat_rows(ctx, &net);
+    view.vat_total = ctx.money(net.vat_minor);
+    Ok(())
+}
+
+fn vat_rows(ctx: &Context, priced: &PricedCart) -> Vec<VatRow> {
+    priced
+        .vat_recap
+        .iter()
+        .map(|r| VatRow {
+            rate: r.tax_rate.to_string(),
+            net: ctx.money(r.net_minor),
+            vat: ctx.money(r.vat_minor),
+            gross: ctx.money(r.gross_minor),
+        })
+        .collect()
 }
 
 /// The cart priced for checkout (`commerce::checkout`).

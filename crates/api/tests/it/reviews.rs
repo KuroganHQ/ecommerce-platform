@@ -40,6 +40,24 @@ async fn review_link_moderation_and_product_page(db: PgPool) {
     testkit::staff(&runtime, other.tenant, "stranger", "owner").await;
     let s = state(runtime.clone(), &jwks, Duration::from_secs(30));
     let t = token(&runtime, &shop).await;
+    let mut tx = platform::db::tenant_tx(&runtime, shop.tenant)
+        .await
+        .unwrap();
+    sqlx::query(
+        "WITH a AS (INSERT INTO assets (tenant_id, status, key, variants) VALUES ($1, 'ready', 'o/tee', $3)
+                    RETURNING id)
+         INSERT INTO product_media (tenant_id, product_id, asset_id, position)
+         SELECT $1, $2, id, 0 FROM a",
+    )
+    .bind(shop.tenant)
+    .bind(shop.product)
+    .bind(json!([
+        { "key": "p/tee-160.webp", "format": "webp", "width": 160, "height": 160, "bytes": 1 }
+    ]))
+    .execute(&mut *tx)
+    .await
+    .unwrap();
+    tx.commit().await.unwrap();
 
     // Reading the link changes nothing and is never cached.
     let uri = format!("/storefront/v1/reviews/invitation?token={t}");
@@ -94,6 +112,7 @@ async fn review_link_moderation_and_product_page(db: PgPool) {
     assert_eq!(status, StatusCode::OK);
     let item = &body["items"][0];
     assert_eq!(item["body"], "Hezké.", "control characters dropped");
+    assert_eq!(item["product_image"], "p/tee-160.webp");
     assert_eq!(item["verified"], true);
     let id = item["id"].as_str().unwrap().to_owned();
 

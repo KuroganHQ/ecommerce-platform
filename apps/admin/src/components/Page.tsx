@@ -4,10 +4,10 @@ import { type JSX, Match, Show, Switch } from "solid-js";
 import { errorMessage, t } from "../i18n/index.ts";
 import { ApiError } from "../lib/api.ts";
 
-/** Page title row (Pajamas page heading) with an optional back link above the title. */
+/** Page title row with an optional back link above the title. */
 export function PageHeader(props: {
   title: string;
-  description?: string;
+  description?: JSX.Element;
   actions?: JSX.Element;
   back?: { href: string; label: string };
 }) {
@@ -21,7 +21,7 @@ export function PageHeader(props: {
           {(b) => (
             <A
               href={b().href}
-              class="inline-flex w-fit items-center gap-1 text-sm text-muted-foreground hover:text-heading hover:underline"
+              class="inline-flex w-fit items-center gap-1 text-sm text-muted-foreground hover:text-heading hover:underline max-md:-my-2.75 max-md:py-2.75"
             >
               ← {b().label}
             </A>
@@ -30,6 +30,13 @@ export function PageHeader(props: {
       }
     />
   );
+}
+
+export function showSection(headingId: string): void {
+  const heading = document.getElementById(headingId);
+  heading?.setAttribute("tabindex", "-1");
+  heading?.focus({ preventScroll: true });
+  heading?.scrollIntoView({ block: "start" });
 }
 
 export function isForbidden(err: unknown): boolean {

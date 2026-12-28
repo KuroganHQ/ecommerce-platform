@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE payment_attempts SET paid_with = $2, updated_at = now()\n         WHERE method = 'stripe' AND provider_ref = $1 AND paid_with IS NULL",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "6ef2488819a0c516eec50a89a3891bc99efc48f4f3ab924616412aff593f489f"
+}

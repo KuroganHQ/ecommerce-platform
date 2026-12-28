@@ -215,6 +215,48 @@ async fn order_mails_follow_the_origin_the_order_was_placed_on(db: PgPool) {
         );
 }
 
+#[sqlx::test(migrations = "../../migrations")]
+async fn order_mails_of_a_market_with_more_languages_link_to_the_orders_own(db: PgPool) {
+    let rt = testkit::runtime_pool(&db, 2).await;
+    let (s, a) = shop_with_alias(&rt, "lnklang").await;
+    let isolated = order_on(&rt, &s, Some(&s.origin), "delivered").await;
+    let same_origin = order_on(&rt, &s, Some(&a), "delivered").await;
+    let link = |m: &Mail| {
+        m.text.split("/o/").nth(1).unwrap()[64..]
+            .lines()
+            .next()
+            .unwrap()
+            .to_owned()
+    };
+    assert_eq!(link(&order_mail(&rt, &s, isolated, "lang:one").await), "");
+
+    let mut tx = tenant_tx(&rt, s.tenant).await.unwrap();
+    sqlx::query("UPDATE markets SET locales = '{cs,sk}' WHERE id = $1")
+        .bind(s.cz)
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+    assert_eq!(
+        link(&order_mail(&rt, &s, isolated, "lang:main").await),
+        "?lang=cs"
+    );
+
+    let mut tx = tenant_tx(&rt, s.tenant).await.unwrap();
+    sqlx::query("UPDATE orders SET locale = 'sk'")
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+    for (order, key) in [(isolated, "lang:isolated"), (same_origin, "lang:own")] {
+        assert_eq!(
+            link(&order_mail(&rt, &s, order, key).await),
+            "?lang=sk",
+            "{key}"
+        );
+    }
+}
+
 async fn request_mails(rt: &PgPool, s: &Shop, here: &At, order_number: i64, email: &str) {
     here.run(rt, async |tx, ctx| {
         withdrawals::request_link(

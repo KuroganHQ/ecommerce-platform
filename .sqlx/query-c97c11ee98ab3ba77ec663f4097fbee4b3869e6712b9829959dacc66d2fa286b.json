@@ -1,0 +1,21 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT coalesce(max(n), 0)::int AS \"n!\"\n           FROM (SELECT count(*) AS n FROM product_options GROUP BY product_id) o",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "n!",
+        "type_info": "Int4",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "c97c11ee98ab3ba77ec663f4097fbee4b3869e6712b9829959dacc66d2fa286b"
+}

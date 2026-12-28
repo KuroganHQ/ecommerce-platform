@@ -138,8 +138,8 @@ export async function sendMagicLink(email: string, callbackURL = "/"): Promise<S
   return error ? failure(error) : { kind: "ok" };
 }
 
-export async function requestPasswordReset(email: string): Promise<SignInResult> {
-  const redirectTo = `${location.origin}/reset-password`;
+export async function requestPasswordReset(email: string, next?: string): Promise<SignInResult> {
+  const redirectTo = `${location.origin}/reset-password${next ? `?next=${encodeURIComponent(next)}` : ""}`;
   const { error } = await authClient.requestPasswordReset({ email, redirectTo });
   return error ? failure(error) : { kind: "ok" };
 }

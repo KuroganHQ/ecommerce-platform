@@ -1,4 +1,4 @@
-import type { Schemas } from "./api.ts";
+import { ApiError, type Schemas } from "./api.ts";
 
 export interface RefundForm {
   quantities: string[];
@@ -8,8 +8,22 @@ export interface RefundForm {
   iban: string;
 }
 
+const refundRefusals = [
+  "refund_no_balance",
+  "refund_rejected",
+  "refund_too_late",
+  "refund_disputed",
+  "refund_look_there",
+  "refund_not_there",
+  "refund_part_too_early",
+  "refund_sent_just_now",
+] as const;
+
+export const refundRefusalOf = (error: unknown) =>
+  error instanceof ApiError ? refundRefusals.find((code) => code === error.code) : undefined;
+
 export function needsRefundIban(method: string): boolean {
-  return method === "bank_transfer" || method === "cod";
+  return ["bank_transfer", "cod", "tatrapay", "besteron"].includes(method);
 }
 
 export function refundInput(
@@ -36,45 +50,6 @@ export function refundInput(
     reason: form.reason.trim() || null,
     iban: iban || null,
   };
-}
-
-const eventKinds = [
-  "status_changed",
-  "fulfillment_changed",
-  "label_created",
-  "label_cancelled",
-  "invoice_issued",
-  "credit_note_issued",
-  "invoice_delayed",
-  "refunded",
-  "note",
-  "address_changed",
-  "withdrawal_declared",
-  "withdrawal_goods_received",
-  "withdrawal_proof_received",
-  "returned_to_sender",
-  "carrier_exception",
-  "cancelled_by_merchant",
-  "exception",
-  "exception_resolved",
-  "payment_status_changed",
-  "cod_delivered",
-  "cod_collected",
-  "cod_remitted",
-] as const;
-
-export function eventContent(kind: string, data: unknown) {
-  const key: (typeof eventKinds)[number] | "cod_other" | null =
-    eventKinds.find((value) => value === kind) ?? (kind.startsWith("cod_") ? "cod_other" : null);
-  let detail = data == null ? "" : JSON.stringify(data);
-  if (typeof data === "object" && data !== null) {
-    const note: unknown = Reflect.get(data, "note");
-    const from: unknown = Reflect.get(data, "from");
-    const to: unknown = Reflect.get(data, "to");
-    if (kind === "note" && typeof note === "string") detail = note;
-    else if (typeof from === "string" && typeof to === "string") detail = `${from} → ${to}`;
-  }
-  return { kind, key, detail: detail === "{}" ? "" : detail, warning: kind === "invoice_delayed" };
 }
 
 export function safeDownloadUrl(value: string): string | null {

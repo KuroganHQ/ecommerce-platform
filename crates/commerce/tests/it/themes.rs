@@ -2,9 +2,11 @@
 //! → preview → publish → rollback, token edits, uploads, tenant isolation, maintenance.
 
 use chrono::Utc;
+use commerce::home::Shown;
+use commerce::storefront::PublicUrls;
 use commerce::tenancy;
 use commerce::themes::archive::{self, Source};
-use commerce::themes::{self, StatusUpdate, ThemeKeys, TokensInput};
+use commerce::themes::{self, StatusUpdate, ThemeKeys};
 use object_store::path::Path;
 use object_store::{ObjectStoreExt, PutPayload};
 use platform::db::tenant_tx;
@@ -101,7 +103,9 @@ async fn build(
     buy: &str,
 ) -> themes::CheckSpec {
     let mut tx = tenant_tx(runtime, shop.tenant).await.unwrap();
-    let spec = themes::build_spec(&mut tx, &keys(), id).await.unwrap();
+    let spec = themes::build_spec(&mut tx, storage, &keys(), id)
+        .await
+        .unwrap();
     assert_eq!(spec.astro_key_hex.len(), 64);
     themes::builder_status(
         &mut tx,
@@ -149,6 +153,126 @@ async fn active_artifact(runtime: &PgPool, host: &str) -> Option<String> {
         .unwrap()
         .unwrap()
         .theme_artifact
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn an_artifact_keeps_the_sections_its_theme_renders(db: PgPool) {
+    let runtime = testkit::runtime_pool(&db, 3).await;
+    let storage = testkit::memory_storage();
+    let old = "0123456789abcdef0123456789abcdef";
+    let new = "fedcba9876543210fedcba9876543210";
+    let mut files = artifact(new, "#ff8800");
+    let mut manifest: Value = serde_json::from_slice(&files[0].1).unwrap();
+    manifest["sections"] = json!(["blog", "hero"]);
+    files[0].1 = serde_json::to_vec(&manifest).unwrap();
+    for (id, files) in [(old, artifact(old, "#ff8800")), (new, files)] {
+        themes::register_artifact(
+            &runtime,
+            &storage,
+            id,
+            themes::ArtifactKind::Theme,
+            None,
+            files,
+        )
+        .await
+        .unwrap();
+    }
+    let stored: Vec<Option<Vec<String>>> =
+        sqlx::query_scalar("SELECT sections FROM platform.theme_artifacts ORDER BY id")
+            .fetch_all(&runtime)
+            .await
+            .unwrap();
+    assert_eq!(stored, [None, Some(vec!["blog".into(), "hero".into()])]);
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn previews_stay_on_the_platforms_address(db: PgPool) {
+    let runtime = testkit::runtime_pool(&db, 3).await;
+    let storage = testkit::memory_storage();
+    let a = testkit::storefront::shop(&runtime, "alpha").await;
+    publish_default(&runtime, &storage).await;
+    let mut tx = tenant_tx(&runtime, a.tenant).await.unwrap();
+    sqlx::query("UPDATE platform.domains SET is_primary = false WHERE tenant_id = $1")
+        .bind(a.tenant)
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+    sqlx::query(
+        "INSERT INTO platform.domains (hostname, tenant_id, market_id, is_primary, verified_at,
+                                       certificate_at)
+         VALUES ('www.alpha.example', $1, $2, true, now(), now())",
+    )
+    .bind(a.tenant)
+    .bind(a.cz)
+    .execute(&mut *tx)
+    .await
+    .unwrap();
+    let fork = themes::fork(&mut tx, &storage, "owner").await.unwrap();
+    tx.commit().await.unwrap();
+    let built = "a0000000000000000000000000000001";
+    let check = build(&runtime, &storage, &a, fork.id, built, "#ff8800").await;
+    assert_eq!(check.preview_host, "preview-2--alpha.localhost");
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_version_is_checked_for_the_texts_of_the_sections_it_renders(db: PgPool) {
+    let runtime = testkit::runtime_pool(&db, 3).await;
+    let storage = testkit::memory_storage();
+    let shop = testkit::storefront::shop(&runtime, "alpha").await;
+    publish_default(&runtime, &storage).await;
+    for (id, sections, expected) in [
+        ("a0000000000000000000000000000001", json!(null), json!({})),
+        (
+            "a0000000000000000000000000000002",
+            json!(["for_you", "hero", "text_picture"]),
+            json!({
+                "hero heading": 1, "hero text": 1, "hero button": 1,
+                "text_picture heading": 4, "text_picture text": 16, "text_picture button": 4,
+            }),
+        ),
+    ] {
+        let mut tx = tenant_tx(&runtime, shop.tenant).await.unwrap();
+        let fork = themes::fork(&mut tx, &storage, "owner").await.unwrap();
+        let building = StatusUpdate {
+            status: "building".into(),
+            checks: json!({}),
+        };
+        themes::builder_status(&mut tx, fork.id, &building)
+            .await
+            .unwrap();
+        tx.commit().await.unwrap();
+        let mut files = artifact(id, "#ff8800");
+        let mut manifest: Value = serde_json::from_slice(&files[0].1).unwrap();
+        manifest["sections"] = sections;
+        files[0].1 = serde_json::to_vec(&manifest).unwrap();
+        let now = Utc::now();
+        let check = themes::attach_artifact(
+            &runtime,
+            &storage,
+            &keys(),
+            shop.tenant,
+            fork.id,
+            id,
+            files,
+            now,
+        )
+        .await
+        .unwrap();
+
+        let mut counted: std::collections::BTreeMap<String, usize> = Default::default();
+        for text in &check.home_texts {
+            let part = json!(text.part);
+            let name = format!("{} {}", text.section, part.as_str().unwrap());
+            *counted.entry(name).or_default() += 1;
+        }
+        let counted = json!(counted);
+        assert_eq!(counted, expected);
+        let shown = |token| keys().verify_preview(shop.tenant, token, now.timestamp());
+        assert_eq!(shown(&check.home_token).unwrap().home, Shown::Limits);
+        assert_eq!(shown(&check.preview_token).unwrap().home, Shown::Live);
+    }
+    let picture = format!("media/{}/home-limits.avif", shop.tenant);
+    assert!(storage.public.head(&Path::from(picture)).await.is_ok());
 }
 
 #[sqlx::test(migrations = "../../migrations")]
@@ -229,7 +353,15 @@ async fn fork_build_preview_publish_rollback(db: PgPool) {
 
     // Detail: failures, tokens, only allowlisted screenshots (presigned).
     let mut tx = tenant_tx(&runtime, a.tenant).await.unwrap();
-    let detail = themes::detail(&mut tx, &storage, fork.id).await.unwrap();
+    let detail = themes::detail(
+        &mut tx,
+        &storage,
+        &PublicUrls::default(),
+        fork.id,
+        Utc::now(),
+    )
+    .await
+    .unwrap();
     assert_eq!(detail.revision.status, "ready");
     assert_eq!(detail.tokens.unwrap()["colors"]["buy"], "#ff8800");
     assert_eq!(
@@ -307,18 +439,6 @@ async fn fork_build_preview_publish_rollback(db: PgPool) {
     let list = themes::list(&mut tx).await.unwrap();
     let first = list.iter().find(|r| r.number == 1).unwrap();
     assert_eq!(first.status, "superseded");
-    let stale = themes::edit_tokens(
-        &mut tx,
-        &storage,
-        "owner",
-        &TokensInput {
-            base_revision_id: Some(first.id),
-            tokens: tokens("#123456"),
-        },
-    )
-    .await
-    .unwrap_err();
-    assert_eq!(stale.code(), "stale_theme_base");
     let rolled = themes::publish(&mut tx, "owner", first.id).await.unwrap();
     assert_eq!(rolled.status, "published");
     let list = themes::list(&mut tx).await.unwrap();
@@ -358,16 +478,22 @@ async fn fork_build_preview_publish_rollback(db: PgPool) {
             .all(|r| r.id != fork.id)
     );
     assert_eq!(
-        themes::detail(&mut tx, &storage, fork.id)
-            .await
-            .unwrap_err()
-            .code(),
+        themes::detail(
+            &mut tx,
+            &storage,
+            &PublicUrls::default(),
+            fork.id,
+            Utc::now()
+        )
+        .await
+        .unwrap_err()
+        .code(),
         "not_found"
     );
 }
 
 #[sqlx::test(migrations = "../../migrations")]
-async fn token_edits_uploads_and_limits(db: PgPool) {
+async fn uploads_and_limits(db: PgPool) {
     let runtime = testkit::runtime_pool(&db, 3).await;
     let storage = testkit::memory_storage();
     let a = testkit::storefront::shop(&runtime, "alpha").await;
@@ -385,45 +511,7 @@ async fn token_edits_uploads_and_limits(db: PgPool) {
     publish_default(&runtime, &storage).await;
 
     let mut tx = tenant_tx(&runtime, a.tenant).await.unwrap();
-    let edit = themes::edit_tokens(
-        &mut tx,
-        &storage,
-        "o",
-        &TokensInput {
-            base_revision_id: None,
-            tokens: tokens("#00aa00"),
-        },
-    )
-    .await
-    .unwrap();
-    assert_eq!(edit.change, "tokens");
-    let spec = themes::build_spec(&mut tx, &keys(), edit.id).await.unwrap();
-    assert!(spec.tokens_only);
-    // Only theme.tokens.json differs from the default source.
-    let src = archive::read(
-        &themes::source_archive(&mut tx, &storage, edit.id)
-            .await
-            .unwrap(),
-    )
-    .unwrap();
-    let mut expected = default_source();
-    expected.files.insert(
-        "theme.tokens.json".into(),
-        archive::tokens_file(&tokens("#00aa00")),
-    );
-    assert_eq!(src, expected);
-    let bad = themes::edit_tokens(
-        &mut tx,
-        &storage,
-        "o",
-        &TokensInput {
-            base_revision_id: None,
-            tokens: json!({"colors": {"buy": "url(//evil)"}, "fonts": {}, "radius": {}}),
-        },
-    )
-    .await
-    .unwrap_err();
-    assert_eq!(bad.code(), "invalid_tokens");
+    themes::fork(&mut tx, &storage, "o").await.unwrap();
 
     // Uploads: validated at the boundary with reasons.
     let mut evil = default_source();
@@ -437,6 +525,10 @@ async fn token_edits_uploads_and_limits(db: PgPool) {
         .await
         .unwrap();
     assert_eq!(up.change, "upload");
+    let spec = themes::build_spec(&mut tx, &storage, &keys(), up.id)
+        .await
+        .unwrap();
+    assert!(spec.check_stage.is_none() && spec.full_check.is_none());
 
     // At most 3 builds in flight per tenant.
     let _third = themes::fork(&mut tx, &storage, "o").await.unwrap();
@@ -483,21 +575,6 @@ async fn token_edits_uploads_and_limits(db: PgPool) {
         .await
         .unwrap();
     assert_eq!(f.failures, vec!["lint: foreign fetch".to_owned()]);
-    // The token fast path never builds on code that did not pass the gates.
-    for base in [up.id, edit.id] {
-        let err = themes::edit_tokens(
-            &mut tx,
-            &storage,
-            "o",
-            &TokensInput {
-                base_revision_id: Some(base),
-                tokens: tokens("#010203"),
-            },
-        )
-        .await
-        .unwrap_err();
-        assert_eq!(err.code(), "base_not_validated");
-    }
     assert_eq!(
         themes::publish(&mut tx, "o", up.id)
             .await
@@ -506,6 +583,37 @@ async fn token_edits_uploads_and_limits(db: PgPool) {
         "not_publishable"
     );
     tx.commit().await.unwrap();
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_version_made_with_the_old_colour_form_can_still_go_live(db: PgPool) {
+    let runtime = testkit::runtime_pool(&db, 3).await;
+    let storage = testkit::memory_storage();
+    let a = testkit::storefront::shop(&runtime, "alpha").await;
+    publish_default(&runtime, &storage).await;
+
+    let mut tx = tenant_tx(&runtime, a.tenant).await.unwrap();
+    let old = themes::fork(&mut tx, &storage, "o").await.unwrap().id;
+    sqlx::query("UPDATE theme_revisions SET change = 'tokens' WHERE id = $1")
+        .bind(old)
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+    let waiting = themes::build_spec(&mut tx, &storage, &keys(), old)
+        .await
+        .unwrap();
+    assert_eq!(waiting.change, "tokens");
+    sqlx::query("UPDATE theme_revisions SET status = 'ready', artifact_id = $2 WHERE id = $1")
+        .bind(old)
+        .bind(DEFAULT)
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+    let live = themes::publish(&mut tx, "o", old).await.unwrap();
+    assert_eq!(
+        (live.change.as_str(), live.status.as_str()),
+        ("tokens", "published")
+    );
 }
 
 #[sqlx::test(migrations = "../../migrations")]
@@ -592,16 +700,28 @@ async fn maintenance_expires_builds_and_collects_artifacts(db: PgPool) {
             .is_err()
     );
     let mut tx = tenant_tx(&runtime, a.tenant).await.unwrap();
-    let stuck = themes::detail(&mut tx, &storage, stuck.id)
-        .await
-        .unwrap()
-        .revision;
+    let stuck = themes::detail(
+        &mut tx,
+        &storage,
+        &PublicUrls::default(),
+        stuck.id,
+        Utc::now(),
+    )
+    .await
+    .unwrap()
+    .revision;
     assert_eq!(stuck.status, "failed");
     assert!(stuck.failures[0].contains("did not finish"));
-    let dropped = themes::detail(&mut tx, &storage, dropped.id)
-        .await
-        .unwrap()
-        .revision;
+    let dropped = themes::detail(
+        &mut tx,
+        &storage,
+        &PublicUrls::default(),
+        dropped.id,
+        Utc::now(),
+    )
+    .await
+    .unwrap()
+    .revision;
     assert_eq!(dropped.artifact_id, None);
     // Idempotent.
     tx.commit().await.unwrap();

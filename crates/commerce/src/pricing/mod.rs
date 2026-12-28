@@ -20,6 +20,8 @@ pub use intervals::{Cause, EffectivePrice, Interval, effective_prices};
 pub use omnibus::Omnibus;
 
 use crate::audit;
+use crate::catalog::I18n;
+use crate::catalog::products::ProductStatus;
 use crate::markets::{all_bytes, invalid};
 use crate::money::Currency;
 use intervals::Scope;
@@ -220,6 +222,58 @@ pub async fn create_price_list(
     Ok(list)
 }
 
+async fn list_in(tx: &mut TenantTx, currency: &str) -> Result<Option<Uuid>, Error> {
+    let list = sqlx::query_scalar!(
+        "SELECT id FROM price_lists WHERE currency = $1 ORDER BY id LIMIT 1",
+        currency
+    );
+    Ok(list.fetch_optional(&mut **tx).await?)
+}
+
+pub(crate) async fn start_price_list(
+    tx: &mut TenantTx,
+    actor: &str,
+    market: Uuid,
+    currency: &str,
+    locale: &str,
+) -> Result<(), Error> {
+    let Some(currency) = Currency::parse(currency) else {
+        return Ok(());
+    };
+    let code = currency.code();
+    if list_in(tx, code).await?.is_some() {
+        return Ok(());
+    }
+    let key = format!("price_list:{}:{code}", tx.tenant_id());
+    sqlx::query!("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", key)
+        .execute(&mut **tx)
+        .await?;
+    if let Some(made_meanwhile) = list_in(tx, code).await? {
+        let PriceList {
+            name,
+            mut market_ids,
+            ..
+        } = load_list(tx, made_meanwhile).await?;
+        market_ids.push(market);
+        let shared = PriceListUpdate { name, market_ids };
+        update_price_list(tx, actor, made_meanwhile, &shared).await?;
+        return Ok(());
+    }
+    let name = match locale.split('-').next() {
+        Some("cs") => format!("Ceník {code}"),
+        Some("sk") => format!("Cenník {code}"),
+        _ => format!("{code} prices"),
+    };
+    let list = NewPriceList {
+        code: format!("{}-prices", code.to_lowercase()),
+        name,
+        currency,
+        market_ids: vec![market],
+    };
+    create_price_list(tx, actor, &list).await?;
+    Ok(())
+}
+
 pub async fn update_price_list(
     tx: &mut TenantTx,
     actor: &str,
@@ -274,8 +328,14 @@ pub struct VariantPrice {
 pub struct PriceItem {
     pub variant_id: Uuid,
     pub amount_minor: i64,
-    #[serde(default)]
-    pub compare_at_minor: Option<i64>,
+    /// Left out: the stored one stays; `null`: it is taken away.
+    #[serde(
+        default,
+        deserialize_with = "crate::sent",
+        skip_serializing_if = "Option::is_none"
+    )]
+    #[schema(value_type = Option<i64>)]
+    pub compare_at_minor: Option<Option<i64>>,
 }
 
 /// Why the base prices change (recorded on the price intervals).
@@ -325,17 +385,20 @@ impl PriceUpsert {
                     format!("amount_minor must be 0-{}", cart::MAX_AMOUNT),
                 ));
             }
-            if i.compare_at_minor
-                .is_some_and(|c| c <= i.amount_minor || c > cart::MAX_AMOUNT)
-            {
-                return Err(invalid(
-                    "invalid_compare_at",
-                    "compare_at_minor must be above amount_minor",
-                ));
-            }
+            check_compare_at(i.amount_minor, i.compare_at_minor.flatten())?;
         }
         Ok(())
     }
+}
+
+fn check_compare_at(amount_minor: i64, compare_at_minor: Option<i64>) -> Result<(), Error> {
+    if compare_at_minor.is_some_and(|c| c <= amount_minor || c > cart::MAX_AMOUNT) {
+        return Err(invalid(
+            "invalid_compare_at",
+            "compare_at_minor must be above amount_minor",
+        ));
+    }
+    Ok(())
 }
 
 #[derive(Debug, Clone, Serialize, ToSchema)]
@@ -344,6 +407,32 @@ pub struct VariantPricePage {
     pub items: Vec<VariantPrice>,
     /// Pass as `cursor` for the next page; absent on the last page.
     pub next_cursor: Option<Uuid>,
+    /// The page's products with all their variants, priced in this list or not; only when asked
+    /// for by `products`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub products: Option<Vec<PriceListProduct>>,
+    /// All matching products; only on the first page of `products`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub total: Option<i64>,
+}
+
+#[derive(Debug, Clone, Serialize, ToSchema)]
+pub struct PriceListProduct {
+    pub id: Uuid,
+    /// Locale -> name.
+    pub name: I18n,
+    /// Public-bucket key of a small rendition of the picture.
+    pub image: Option<String>,
+    pub status: ProductStatus,
+    pub variants: Vec<PriceListVariant>,
+}
+
+#[derive(Debug, Clone, Serialize, ToSchema)]
+pub struct PriceListVariant {
+    pub id: Uuid,
+    pub sku: String,
+    /// The names of its option values, in option order; empty without options.
+    pub name: Vec<I18n>,
 }
 
 pub async fn list_prices(
@@ -374,6 +463,108 @@ pub async fn list_prices(
         currency: list.currency,
         items,
         next_cursor,
+        products: None,
+        total: None,
+    })
+}
+
+/// The products a price list can sell (archived ones left out), newest first and paged by
+/// product, with the prices it has for them.
+pub async fn list_products(
+    tx: &mut TenantTx,
+    price_list_id: Uuid,
+    q: Option<&str>,
+    unpriced: bool,
+    cursor: Option<Uuid>,
+    limit: i64,
+) -> Result<VariantPricePage, Error> {
+    if !(1..=100).contains(&limit) {
+        return Err(invalid("invalid_limit", "limit must be between 1 and 100"));
+    }
+    if q.is_some_and(|q| q.trim().chars().count() > 100) {
+        return Err(invalid("invalid_query", "q is at most 100 characters"));
+    }
+    let internal = |e: serde_json::Error| Error::Internal(e.to_string());
+    let list = load_list(tx, price_list_id).await?;
+    let rows = sqlx::query!(
+        r#"SELECT p.id, p.status, count(*) OVER () AS "total!",
+                  coalesce((SELECT jsonb_object_agg(t.locale, t.name) FROM product_translations t
+                            WHERE t.product_id = p.id), '{}') AS "name!",
+                  (SELECT a.variants FROM product_media pm
+                       JOIN assets a ON a.id = pm.asset_id AND a.status = 'ready'
+                   WHERE pm.product_id = p.id
+                   ORDER BY pm.variant_id IS NOT NULL, pm.position LIMIT 1) AS picture
+           FROM products p
+           WHERE p.status <> 'archived'
+             AND ($2::uuid IS NULL OR p.id < $2)
+             AND ($3::text IS NULL OR p.id IN (SELECT platform.search_product_ids($3)))
+             AND (NOT $4 OR EXISTS (
+                 SELECT FROM variants v WHERE v.product_id = p.id AND NOT EXISTS (
+                     SELECT FROM variant_prices vp
+                     WHERE vp.variant_id = v.id AND vp.price_list_id = $1)))
+           ORDER BY p.id DESC LIMIT $5"#,
+        price_list_id,
+        cursor,
+        crate::marketing::subscribers::like_pattern(q),
+        unpriced,
+        limit + 1
+    )
+    .fetch_all(&mut **tx)
+    .await?;
+    let total = rows.first().map_or(0, |r| r.total);
+    let limit = usize::try_from(limit).unwrap_or(100);
+    let next_cursor = (rows.len() > limit).then(|| rows[limit - 1].id);
+    let mut products = rows
+        .into_iter()
+        .take(limit)
+        .map(|r| {
+            Ok(PriceListProduct {
+                id: r.id,
+                name: serde_json::from_value(r.name).map_err(internal)?,
+                image: r.picture.and_then(crate::media::thumbnail),
+                status: ProductStatus::parse(&r.status),
+                variants: Vec::new(),
+            })
+        })
+        .collect::<Result<Vec<_>, Error>>()?;
+    let ids: Vec<Uuid> = products.iter().map(|p| p.id).collect();
+    for v in sqlx::query!(
+        r#"SELECT v.id, v.product_id, v.sku,
+                  coalesce((SELECT jsonb_agg(x -> 'name_i18n' ORDER BY o.position)
+                            FROM product_options o
+                                CROSS JOIN LATERAL jsonb_array_elements(o."values") x
+                            WHERE o.product_id = v.product_id
+                              AND x ->> 'code' = v.option_values ->> o.code), '[]') AS "name!"
+           FROM variants v WHERE v.product_id = ANY($1) ORDER BY v.position"#,
+        &ids
+    )
+    .fetch_all(&mut **tx)
+    .await?
+    {
+        if let Some(p) = products.iter_mut().find(|p| p.id == v.product_id) {
+            p.variants.push(PriceListVariant {
+                id: v.id,
+                sku: v.sku,
+                name: serde_json::from_value(v.name).map_err(internal)?,
+            });
+        }
+    }
+    let items = sqlx::query_as!(
+        VariantPrice,
+        "SELECT vp.variant_id, vp.amount_minor, vp.compare_at_minor, vp.updated_at
+         FROM variant_prices vp JOIN variants v ON v.id = vp.variant_id
+         WHERE vp.price_list_id = $1 AND v.product_id = ANY($2)",
+        price_list_id,
+        &ids
+    )
+    .fetch_all(&mut **tx)
+    .await?;
+    Ok(VariantPricePage {
+        currency: list.currency,
+        items,
+        next_cursor,
+        products: Some(products),
+        total: cursor.is_none().then_some(total),
     })
 }
 
@@ -411,7 +602,16 @@ pub async fn upsert_prices(
     .map(|r| (r.variant_id, (r.amount_minor, r.compare_at_minor)))
     .collect();
     let amounts: Vec<i64> = input.items.iter().map(|i| i.amount_minor).collect();
-    let compare: Vec<Option<i64>> = input.items.iter().map(|i| i.compare_at_minor).collect();
+    let compare = input
+        .items
+        .iter()
+        .map(|i| {
+            let stored = before.get(&i.variant_id).and_then(|b| b.1);
+            let compare_at = i.compare_at_minor.unwrap_or(stored);
+            check_compare_at(i.amount_minor, compare_at)?;
+            Ok(compare_at)
+        })
+        .collect::<Result<Vec<Option<i64>>, Error>>()?;
     let saved = sqlx::query_as!(
         VariantPrice,
         "INSERT INTO variant_prices (tenant_id, price_list_id, variant_id, amount_minor,
@@ -447,12 +647,15 @@ pub async fn upsert_prices(
     let changed: Vec<_> = input
         .items
         .iter()
-        .filter(|i| before.get(&i.variant_id) != Some(&(i.amount_minor, i.compare_at_minor)))
-        .map(|i| {
+        .zip(&compare)
+        .filter(|(i, compare_at)| {
+            before.get(&i.variant_id) != Some(&(i.amount_minor, **compare_at))
+        })
+        .map(|(i, compare_at)| {
             json!({
                 "variant_id": i.variant_id,
                 "before": before.get(&i.variant_id).map(|b| json!({"amount_minor": b.0, "compare_at_minor": b.1})),
-                "after": {"amount_minor": i.amount_minor, "compare_at_minor": i.compare_at_minor},
+                "after": {"amount_minor": i.amount_minor, "compare_at_minor": compare_at},
             })
         })
         .collect();
@@ -562,42 +765,56 @@ pub struct VariantPriceHistory {
     pub intervals: Vec<Interval>,
 }
 
-/// Published coupons' windows for the Omnibus reference (fixed ones only in `currency`).
-async fn coupon_windows(tx: &mut TenantTx, currency: Currency) -> Result<Vec<CouponWindow>, Error> {
-    Ok(sqlx::query!(
+struct PublishedCoupon {
+    kind: String,
+    value: Option<i64>,
+    currency: Option<String>,
+    min_subtotal_minor: Option<i64>,
+    from: DateTime<Utc>,
+    ends_at: Option<DateTime<Utc>>,
+}
+
+async fn published_coupons(tx: &mut TenantTx) -> Result<Vec<PublishedCoupon>, Error> {
+    Ok(sqlx::query_as!(
+        PublishedCoupon,
         "SELECT kind, value, currency, min_subtotal_minor, coalesce(starts_at, created_at) AS \"from!\",
                 ends_at
          FROM coupons WHERE published AND kind IN ('percent', 'fixed')"
     )
     .fetch_all(&mut **tx)
-    .await?
-    .into_iter()
-    .filter_map(|r| {
-        let value = r.value?;
-        // Amounts in another currency (fixed value, minimum subtotal) do not apply here.
-        if r.currency.as_deref().is_some_and(|c| c != currency.code()) {
-            return None;
-        }
-        let discount = if r.kind == "percent" {
-            UnitDiscount::Percent {
-                basis_points: u32::try_from(value).ok()?,
+    .await?)
+}
+
+/// Published coupons' windows for the Omnibus reference (fixed ones only in `currency`).
+fn coupon_windows(coupons: &[PublishedCoupon], currency: Currency) -> Vec<CouponWindow> {
+    coupons
+        .iter()
+        .filter_map(|r| {
+            let value = r.value?;
+            // Amounts in another currency (fixed value, minimum subtotal) do not apply here.
+            if r.currency.as_deref().is_some_and(|c| c != currency.code()) {
+                return None;
             }
-        } else {
-            UnitDiscount::Fixed {
-                amount_minor: value,
-            }
-        };
-        let effect = CouponEffect {
-            discount,
-            min_subtotal_minor: r.min_subtotal_minor,
-        };
-        Some(CouponWindow {
-            from: r.from,
-            to: r.ends_at,
-            effect,
+            let discount = if r.kind == "percent" {
+                UnitDiscount::Percent {
+                    basis_points: u32::try_from(value).ok()?,
+                }
+            } else {
+                UnitDiscount::Fixed {
+                    amount_minor: value,
+                }
+            };
+            let effect = CouponEffect {
+                discount,
+                min_subtotal_minor: r.min_subtotal_minor,
+            };
+            Some(CouponWindow {
+                from: r.from,
+                to: r.ends_at,
+                effect,
+            })
         })
-    })
-    .collect())
+        .collect()
 }
 
 /// A variant's selling price in one price list at one instant, with its Omnibus figures.
@@ -651,7 +868,7 @@ pub async fn shelf_prices(
     let coupons = if on_sale.is_empty() {
         Vec::new()
     } else {
-        coupon_windows(tx, currency).await?
+        coupon_windows(&published_coupons(tx).await?, currency)
     };
     Ok(current
         .into_iter()
@@ -702,44 +919,65 @@ pub async fn price_history(
     )
     .fetch_all(&mut **tx)
     .await?;
-    let mut coupons: HashMap<Currency, Vec<CouponWindow>> = HashMap::new();
+    let (variant_ids, price_list_ids): (Vec<Uuid>, Vec<Uuid>) = pairs
+        .iter()
+        .map(|p| (p.variant_id, p.price_list_id))
+        .unzip();
+    let mut histories: HashMap<(Uuid, Uuid), Vec<Interval>> = HashMap::new();
+    for r in sqlx::query!(
+        "SELECT variant_id, price_list_id, id, amount_minor, valid_from, valid_to, cause, sale_id,
+                imported
+         FROM price_intervals WHERE price_list_id = ANY($1) AND variant_id = ANY($2)
+         ORDER BY valid_from",
+        &price_list_ids,
+        &variant_ids
+    )
+    .fetch_all(&mut **tx)
+    .await?
+    {
+        histories
+            .entry((r.variant_id, r.price_list_id))
+            .or_default()
+            .push(Interval {
+                id: r.id,
+                amount_minor: r.amount_minor,
+                valid_from: r.valid_from,
+                valid_to: r.valid_to,
+                cause: Cause::parse(&r.cause),
+                sale_id: r.sale_id,
+                imported: r.imported,
+            });
+    }
+    let mut prices: HashMap<(Uuid, Uuid), VariantPrice> = sqlx::query!(
+        "SELECT price_list_id, variant_id, amount_minor, compare_at_minor, updated_at
+         FROM variant_prices WHERE price_list_id = ANY($1) AND variant_id = ANY($2)",
+        &price_list_ids,
+        &variant_ids
+    )
+    .fetch_all(&mut **tx)
+    .await?
+    .into_iter()
+    .map(|r| {
+        let price = VariantPrice {
+            variant_id: r.variant_id,
+            amount_minor: r.amount_minor,
+            compare_at_minor: r.compare_at_minor,
+            updated_at: r.updated_at,
+        };
+        ((r.variant_id, r.price_list_id), price)
+    })
+    .collect();
+    let coupons = published_coupons(tx).await?;
+    let mut windows: HashMap<Currency, Vec<CouponWindow>> = HashMap::new();
     let mut out = Vec::with_capacity(pairs.len());
     for p in pairs {
         let currency = intervals_currency(&p.currency)?;
-        // ponytail: whole history per pair; bound it to the last N months if it grows large.
-        let history: Vec<Interval> = sqlx::query!(
-            "SELECT id, amount_minor, valid_from, valid_to, cause, sale_id, imported
-             FROM price_intervals WHERE price_list_id = $1 AND variant_id = $2
-             ORDER BY valid_from",
-            p.price_list_id,
-            p.variant_id
-        )
-        .fetch_all(&mut **tx)
-        .await?
-        .into_iter()
-        .map(|r| Interval {
-            id: r.id,
-            amount_minor: r.amount_minor,
-            valid_from: r.valid_from,
-            valid_to: r.valid_to,
-            cause: Cause::parse(&r.cause),
-            sale_id: r.sale_id,
-            imported: r.imported,
-        })
-        .collect();
-        let price = sqlx::query_as!(
-            VariantPrice,
-            "SELECT variant_id, amount_minor, compare_at_minor, updated_at FROM variant_prices
-             WHERE price_list_id = $1 AND variant_id = $2",
-            p.price_list_id,
-            p.variant_id
-        )
-        .fetch_optional(&mut **tx)
-        .await?;
-        if let std::collections::hash_map::Entry::Vacant(e) = coupons.entry(currency) {
-            e.insert(coupon_windows(tx, currency).await?);
-        }
-        let windows = coupons.get(&currency).map_or(&[][..], Vec::as_slice);
+        let pair = (p.variant_id, p.price_list_id);
+        let history = histories.remove(&pair).unwrap_or_default();
+        let price = prices.remove(&pair);
+        let windows = windows
+            .entry(currency)
+            .or_insert_with(|| coupon_windows(&coupons, currency));
         out.push(VariantPriceHistory {
             variant_id: p.variant_id,
             sku: p.sku,

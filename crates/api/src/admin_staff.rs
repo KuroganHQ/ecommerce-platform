@@ -1,7 +1,7 @@
 //! Staff management HTTP boundary; business rules live in commerce::staff.
 use crate::{
     AppState,
-    admin::{TenantHeader, parse_json, path_id},
+    admin::{TenantHeader, in_tx, parse_json, path_id},
     auth::TenantStaff,
 };
 use axum::{
@@ -12,10 +12,11 @@ use axum::{
 };
 use commerce::{
     staff::{self, Invitation, RoleChange, StaffMember},
+    staff_mail::{self, StaffEmailChange, StaffEmailSwitches, StaffEmails},
     tenancy::Role,
 };
 use platform::{Error, db::tenant_tx};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 use utoipa_axum::{router::OpenApiRouter, routes};
 use uuid::Uuid;
@@ -25,6 +26,9 @@ pub fn routes() -> OpenApiRouter<AppState> {
         .routes(routes!(list))
         .routes(routes!(invite))
         .routes(routes!(change_role, remove))
+        .routes(routes!(list_emails))
+        .routes(routes!(set_low_stock_limit))
+        .routes(routes!(change_emails))
 }
 #[derive(Serialize, ToSchema)]
 pub struct StaffList {
@@ -129,4 +133,77 @@ async fn remove(
     staff::remove(&mut tx, &caller.user.user_id, id).await?;
     tx.commit().await?;
     Ok(StatusCode::NO_CONTENT)
+}
+
+/// Which emails the shop's staff get: a new order, and once a day the stock that ran low or out.
+/// Owners and admins see everyone, staff see themselves.
+#[utoipa::path(get, path = "/admin/v1/staff-emails", tag = "staff", security(("staff_jwt" = [])), params(TenantHeader),
+responses((status = 200, body = StaffEmails),
+(status = 401, body = platform::Problem, content_type = "application/problem+json"),
+(status = 403, body = platform::Problem, content_type = "application/problem+json")))]
+async fn list_emails(
+    caller: TenantStaff,
+    State(s): State<AppState>,
+) -> Result<Json<StaffEmails>, Error> {
+    let actor = &caller.user.user_id;
+    Ok(Json(
+        in_tx(&s, caller.tenant_id, async |tx| {
+            staff_mail::get(tx, actor).await
+        })
+        .await?,
+    ))
+}
+
+/// Switches emails of one person: your own, or anyone's as an owner or admin.
+#[utoipa::path(patch, path = "/admin/v1/staff-emails/{id}", tag = "staff", security(("staff_jwt" = [])), params(TenantHeader, ("id" = Uuid, Path, description = "Staff membership id")),
+request_body = StaffEmailChange,
+responses((status = 200, body = StaffEmailSwitches),
+(status = 401, body = platform::Problem, content_type = "application/problem+json"),
+(status = 403, body = platform::Problem, content_type = "application/problem+json"),
+(status = 404, body = platform::Problem, content_type = "application/problem+json"),
+(status = 422, body = platform::Problem, content_type = "application/problem+json")))]
+async fn change_emails(
+    caller: TenantStaff,
+    State(s): State<AppState>,
+    path: Result<Path<Uuid>, PathRejection>,
+    body: Bytes,
+) -> Result<Json<StaffEmailSwitches>, Error> {
+    let id = path_id(path)?;
+    let input: StaffEmailChange = parse_json(&body)?;
+    let actor = &caller.user.user_id;
+    Ok(Json(
+        in_tx(&s, caller.tenant_id, async |tx| {
+            staff_mail::change(tx, actor, id, &input).await
+        })
+        .await?,
+    ))
+}
+
+#[derive(Serialize, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct LowStockLimit {
+    /// The daily email names variants with fewer available than this; `null` = only sold-out ones.
+    pub low_stock_limit: Option<i32>,
+}
+
+/// Sets the shop's low-stock limit. Owner or admin.
+#[utoipa::path(put, path = "/admin/v1/staff-emails/limit", tag = "staff", security(("staff_jwt" = [])), params(TenantHeader),
+request_body = LowStockLimit,
+responses((status = 200, body = LowStockLimit),
+(status = 401, body = platform::Problem, content_type = "application/problem+json"),
+(status = 403, body = platform::Problem, content_type = "application/problem+json"),
+(status = 422, body = platform::Problem, content_type = "application/problem+json")))]
+async fn set_low_stock_limit(
+    caller: TenantStaff,
+    State(s): State<AppState>,
+    body: Bytes,
+) -> Result<Json<LowStockLimit>, Error> {
+    caller.require(Role::Admin)?;
+    let input: LowStockLimit = parse_json(&body)?;
+    let actor = &caller.user.user_id;
+    let low_stock_limit = in_tx(&s, caller.tenant_id, async |tx| {
+        staff_mail::set_low_stock_limit(tx, actor, input.low_stock_limit).await
+    })
+    .await?;
+    Ok(Json(LowStockLimit { low_stock_limit }))
 }

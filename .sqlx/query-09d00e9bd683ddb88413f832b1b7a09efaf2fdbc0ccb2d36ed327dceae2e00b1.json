@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT link_hash FROM link_grants WHERE token_hash = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "link_hash",
+        "type_info": "Bytea",
+        "origin": {
+          "Table": {
+            "table": "link_grants",
+            "name": "link_hash"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Bytea"
+      ]
+    },
+    "nullable": [
+      true
+    ]
+  },
+  "hash": "09d00e9bd683ddb88413f832b1b7a09efaf2fdbc0ccb2d36ed327dceae2e00b1"
+}

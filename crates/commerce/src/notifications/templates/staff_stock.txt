@@ -1,0 +1,16 @@
+{% extends "layout.txt" %}
+{% block content %}{{ t("staff_stock.heading") }}
+
+{{ t("staff_stock.intro", shop=brand.shop_name) }}
+{% for title, rows in [(t("staff_stock.sold_out"), sold_out), (t("staff_stock.low", limit=limit), low)] if rows %}
+{{ title }}
+{%- for row in rows %}
+- {{ row.name }}{% if row.detail %} – {{ row.detail }}{% endif %} ({{ row.sku }}): {{ row.available }}
+{%- endfor %}
+{% endfor %}
+{%- if more %}
+{{ t("staff_stock.more", count=more) }}
+{% endif %}
+{{ t("staff_stock.button") }}: {{ url }}{% endblock %}
+{% block footer_extra %}
+{{ t("staff.footer") }}: {{ settings_url }}{% endblock %}

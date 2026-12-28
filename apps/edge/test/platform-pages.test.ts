@@ -149,6 +149,7 @@ beforeAll(async () => {
     packetaWidgetUrl: "http://mocks.localhost:8280/packeta/library.js",
     pageTokenSecret: SECRET,
     previews: {
+      purge: () => {},
       resolve: async (host, token) =>
         host === "preview-1--fresh.localhost" && token === PREVIEW_TOKEN
           ? { ...fresh, preview: { revision: 1, expiresAt: Date.now() + 60_000 } }
@@ -240,6 +241,34 @@ describe("same-origin platform pages answer top-level navigations only (C1)", ()
     );
     expect(post.status).toBe(405);
     expect(post.headers.get("allow")).toBe("GET, HEAD");
+  });
+
+  describe("/payment-return, where a bank sends the browser back to", () => {
+    const FROM_THE_BANK = { ...NAVIGATE, "sec-fetch-site": "cross-site" };
+
+    test("is a page on the shop's own address and gets no credential", async () => {
+      const back = `${FRESH}/payment-return?paymentId=1`;
+      for (const headers of [{ cookie: COOKIE }, {}] as Record<string, string>[]) {
+        const res = await get(back, { ...FROM_THE_BANK, ...headers });
+        expect(res.status).toBe(200);
+        expectPlatformHeaders(res, back);
+        const html = await res.text();
+        expect(html).toContain('"cart_seen":null');
+        expect(html).not.toContain(TOKEN);
+        expect(html).not.toMatch(/x-platform-(grant-)?page-token/);
+      }
+      const posted = await get(back, FROM_THE_BANK, { method: "POST" });
+      expect(posted.status).toBe(405);
+    });
+
+    test("is reached from the checkout address the shop had before", async () => {
+      const old = await get("http://checkout.fresh.localhost:8280/payment-return?paymentId=1", {
+        ...FROM_THE_BANK,
+      });
+      const location = old.headers.get("location") ?? "";
+      expect(location).toBe(`${FRESH}/payment-return?paymentId=1`);
+      expect((await get(location, FROM_THE_BANK)).status).toBe(200);
+    });
   });
 
   test("POST to /checkout is 405 with the platform headers", async () => {

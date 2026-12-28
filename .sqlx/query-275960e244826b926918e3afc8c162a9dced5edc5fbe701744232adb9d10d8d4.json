@@ -1,0 +1,34 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT w.id FROM withdrawals w\n             WHERE (w.status = 'open' OR ($1 AND NOT $2))\n               AND ($3::uuid[] IS NULL OR w.status <> 'open' OR w.id = ANY($3))\n               AND ($4::timestamptz IS NULL OR w.refund_due_at >= $4)\n               AND ($5::timestamptz IS NULL OR w.refund_due_at < $5) AND ($6::uuid IS NULL OR (w.status <> 'open', w.refund_due_at, w.id) >\n              (SELECT c.status <> 'open', c.refund_due_at, c.id FROM withdrawals c WHERE c.id = $6))\n         ORDER BY w.status <> 'open', w.refund_due_at, w.id LIMIT $7",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "withdrawals",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Bool",
+        "Bool",
+        "UuidArray",
+        "Timestamptz",
+        "Timestamptz",
+        "Uuid",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "275960e244826b926918e3afc8c162a9dced5edc5fbe701744232adb9d10d8d4"
+}

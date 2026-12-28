@@ -257,7 +257,7 @@
         "tags": [
           "storefront"
         ],
-        "summary": "Applies a coupon (one per cart; replaces an earlier one). `422` with the coupon's reason\n(`coupon_not_found`, `coupon_min_subtotal`, ...) when it does not apply.",
+        "summary": "Applies a coupon (one per cart; replaces an earlier one). `422` with the coupon's reason\n(`coupon_not_found`, `coupon_min_subtotal`, ...) when it does not apply; the reason of an\nunpublished coupon is always `coupon_not_found`.",
         "operationId": "apply_coupon",
         "parameters": [
           {
@@ -322,6 +322,16 @@
             }
           },
           "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "rate_limited",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -883,7 +893,7 @@
             }
           },
           "422": {
-            "description": "invalid_address | ship_to_not_allowed",
+            "description": "invalid_address | ship_to_not_allowed | company_name_required | invalid_registration_number | invalid_tax_number | invalid_vat_number",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -975,6 +985,98 @@
           },
           "422": {
             "description": "invalid_email | invalid_phone",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/storefront/v1/checkout/coupon": {
+      "put": {
+        "tags": [
+          "storefront"
+        ],
+        "summary": "Enters a discount code (one per cart; replaces an earlier one) or removes it. The refusal of\nan unpublished coupon is always `coupon_not_found`.",
+        "operationId": "put_coupon",
+        "parameters": [
+          {
+            "name": "X-Storefront-Token",
+            "in": "header",
+            "description": "The tenant's public storefront token.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Market",
+            "in": "header",
+            "description": "Market id resolved from the shop host by the edge.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "X-Locale",
+            "in": "header",
+            "description": "Locale hint (one of the market's locales).",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "X-Cart-Token",
+            "in": "header",
+            "description": "Cart capability from the `cart` cookie (shop) or `__Host-cart` (checkout origin).",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CouponChange"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CheckoutView"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "coupon_not_found | coupon_expired | coupon_not_started | coupon_exhausted | coupon_min_subtotal | coupon_currency_mismatch",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "rate_limited",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -1761,7 +1863,127 @@
             }
           },
           "422": {
-            "description": "unknown_payment_method | cod_not_allowed",
+            "description": "unknown_payment_method | cod_not_allowed | cod_not_at_this_point",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/storefront/v1/checkout/pickup-points": {
+      "get": {
+        "tags": [
+          "storefront"
+        ],
+        "summary": "The pickup points of a method with `has_point_list`, best match first.",
+        "operationId": "get_pickup_points",
+        "parameters": [
+          {
+            "name": "X-Storefront-Token",
+            "in": "header",
+            "description": "The tenant's public storefront token.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Market",
+            "in": "header",
+            "description": "Market id resolved from the shop host by the edge.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "X-Locale",
+            "in": "header",
+            "description": "Locale hint (one of the market's locales).",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "X-Cart-Token",
+            "in": "header",
+            "description": "Cart capability from the `cart` cookie (shop) or `__Host-cart` (checkout origin).",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "method_id",
+            "in": "query",
+            "description": "The shipping method the point is for.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "country",
+            "in": "query",
+            "description": "ISO 3166-1 alpha-2, upper case.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "description": "A town, a street, a name or a postcode; 2-60 characters.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FoundPoints"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No open checkout behind the capability",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "unknown_shipping_method | no_point_list | ship_to_not_allowed | invalid_search",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The list could not be loaded; try again",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -1893,7 +2115,7 @@
             }
           },
           "409": {
-            "description": "order_already_placed | cart_changed | price_changed | insufficient_stock | out_of_stock | cart_unavailable | coupon_* | idempotency_conflict",
+            "description": "order_already_placed | pickup_point_gone | cod_not_at_this_point | cart_changed | price_changed | insufficient_stock | out_of_stock | cart_unavailable | coupon_* | idempotency_conflict",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -1903,7 +2125,7 @@
             }
           },
           "422": {
-            "description": "legal_consent_required | checkout_incomplete | ship_to_not_allowed",
+            "description": "legal_consent_required | checkout_incomplete | ship_to_not_allowed | phone_required | phone_not_polish",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -2013,7 +2235,7 @@
             }
           },
           "409": {
-            "description": "checkout_mode_changed | cart_changed | price_changed | insufficient_stock | out_of_stock | cart_unavailable | coupon_*",
+            "description": "checkout_mode_changed | pickup_point_gone | cod_not_at_this_point | cart_changed | price_changed | insufficient_stock | out_of_stock | cart_unavailable | coupon_*",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -2186,7 +2408,7 @@
             }
           },
           "422": {
-            "description": "unknown_shipping_method | pickup_point_required | invalid_pickup_point",
+            "description": "unknown_shipping_method | pickup_point_required | invalid_pickup_point | pickup_point_gone",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -6573,7 +6795,7 @@
             }
           },
           "409": {
-            "description": "attempt_not_pending | payment_window_closed",
+            "description": "attempt_not_pending | payment_window_closed | payment_at_bank",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -7389,7 +7611,7 @@
           {
             "name": "path",
             "in": "query",
-            "description": "Requested path (`/stary-produkt`); the query string is ignored.",
+            "description": "Requested path (`/stary-produkt`); a query string is kept only when the redirect drops\na language prefix.",
             "required": true,
             "schema": {
               "type": "string"
@@ -8593,6 +8815,17 @@
           "billing": {
             "$ref": "#/components/schemas/CheckoutAddress"
           },
+          "company": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/CompanyInput",
+                "description": "Present when a company buys; the billing address then needs its `company` name."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "shipping": {
             "oneOf": [
               {
@@ -8655,6 +8888,34 @@
             "type": "integer",
             "format": "int32",
             "minimum": 0
+          }
+        }
+      },
+      "AtBank": {
+        "type": "object",
+        "required": [
+          "accepted"
+        ],
+        "properties": {
+          "accepted": {
+            "type": "boolean",
+            "description": "The payment was accepted and the money is on its way."
+          },
+          "again_from": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "From when a customer who left without paying may start a new payment; absent once accepted."
+          },
+          "expected_until": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "Until when the order waits for accepted money; absent before that."
           }
         }
       },
@@ -9029,6 +9290,12 @@
           "packeta_pickup",
           "packeta_home",
           "ppl",
+          "gls_address",
+          "inpost_address",
+          "inpost_point",
+          "dpd_cz_address",
+          "gls_point",
+          "dpd_cz_point",
           "personal_pickup"
         ]
       },
@@ -9067,7 +9334,7 @@
               "string",
               "null"
             ],
-            "description": "Why not (`coupon_min_subtotal`, `coupon_not_active`, ...)."
+            "description": "Why not (`coupon_min_subtotal`, `coupon_expired`, ...)."
           }
         }
       },
@@ -9241,6 +9508,13 @@
           }
         }
       },
+      "CategoryLayout": {
+        "type": "string",
+        "enum": [
+          "large",
+          "small"
+        ]
+      },
       "CategorySuggestion": {
         "type": "object",
         "required": [
@@ -9307,6 +9581,35 @@
           },
           "slug": {
             "type": "string"
+          }
+        }
+      },
+      "ChangedItem": {
+        "type": "object",
+        "description": "Pieces a change adds or removes, with what the customer pays or paid for them.",
+        "required": [
+          "sku",
+          "name",
+          "options_label",
+          "quantity",
+          "total"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "options_label": {
+            "type": "string"
+          },
+          "quantity": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "sku": {
+            "type": "string"
+          },
+          "total": {
+            "$ref": "#/components/schemas/MoneyView"
           }
         }
       },
@@ -9421,6 +9724,7 @@
         "description": "Everything the one-page checkout renders. Recomputed on every read.",
         "required": [
           "cart",
+          "vat_decision",
           "ship_to_countries",
           "shipping_methods",
           "payment_methods",
@@ -9442,6 +9746,17 @@
           "cart": {
             "$ref": "#/components/schemas/CartView"
           },
+          "company": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Company",
+                "description": "The company that buys; `null` for a private buyer."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "email": {
             "type": [
               "string",
@@ -9456,7 +9771,7 @@
             "items": {
               "type": "string"
             },
-            "description": "What is still missing before the order can be placed (`email`, `billing_address`,\n`shipping_method`, `pickup_point`, `payment_method`, `cart_unavailable`)."
+            "description": "What is still missing before the order can be placed (`email`, `billing_address`,\n`shipping_method`, `pickup_point`, `phone`, `payment_method`, `cart_unavailable`)."
           },
           "packeta": {
             "oneOf": [
@@ -9532,6 +9847,10 @@
           },
           "totals": {
             "$ref": "#/components/schemas/Totals"
+          },
+          "vat_decision": {
+            "$ref": "#/components/schemas/VatDecision",
+            "description": "How this checkout is taxed and why. When exempt, the prices, fees and totals are without VAT."
           }
         }
       },
@@ -9579,6 +9898,72 @@
             "type": "string"
           }
         }
+      },
+      "Company": {
+        "type": "object",
+        "description": "The company that buys, as stored on the order and printed on its invoice.",
+        "required": [
+          "country",
+          "name"
+        ],
+        "properties": {
+          "country": {
+            "type": "string",
+            "description": "ISO 3166-1 alpha-2."
+          },
+          "name": {
+            "type": "string"
+          },
+          "registration_number": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "IČO."
+          },
+          "tax_number": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Slovak DIČ."
+          },
+          "vat_number": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Czech DIČ, Slovak IČ DPH, or another EU VAT number, with its country prefix."
+          }
+        }
+      },
+      "CompanyInput": {
+        "type": "object",
+        "description": "The numbers of a company that buys. Its name and country are those of the billing address.",
+        "properties": {
+          "registration_number": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "IČO. Required for Czech and Slovak companies (8 digits)."
+          },
+          "tax_number": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Slovak DIČ (10 digits). Required for Slovak companies, refused for others."
+          },
+          "vat_number": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "VAT identification number with its country prefix: Czech DIČ, Slovak IČ DPH, or the\nnumber of another EU country."
+          }
+        },
+        "additionalProperties": false
       },
       "Confirmation": {
         "type": "object",
@@ -9750,6 +10135,19 @@
               "boolean",
               "null"
             ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "CouponChange": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The code the customer typed; `null` removes the applied one."
           }
         },
         "additionalProperties": false
@@ -10152,6 +10550,31 @@
         },
         "additionalProperties": false
       },
+      "FoundPoints": {
+        "type": "object",
+        "required": [
+          "total",
+          "nearby",
+          "points"
+        ],
+        "properties": {
+          "nearby": {
+            "type": "boolean",
+            "description": "No point has the postcode asked for; these are the nearest ones."
+          },
+          "points": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ListedPoint"
+            }
+          },
+          "total": {
+            "type": "integer",
+            "description": "All points found, of which `points` has the first 20.",
+            "minimum": 0
+          }
+        }
+      },
       "FulfillmentStatus": {
         "type": "string",
         "enum": [
@@ -10426,6 +10849,7 @@
       "HomePage": {
         "type": "object",
         "required": [
+          "sections",
           "hero",
           "categories",
           "featured",
@@ -10440,7 +10864,8 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/CategoryTile"
-            }
+            },
+            "description": "Every main category of the shop."
           },
           "featured": {
             "type": "array",
@@ -10469,12 +10894,241 @@
           },
           "hero": {
             "$ref": "#/components/schemas/Hero",
-            "description": "Placeholder built from the catalog until CMS blocks exist (WP13)."
+            "description": "The hero of `sections`, for themes written before them; so are the next four fields."
+          },
+          "sections": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HomeSectionView"
+            },
+            "description": "What the page shows, in this order."
           },
           "seo": {
             "$ref": "#/components/schemas/Seo"
           }
         }
+      },
+      "HomeSectionContent": {
+        "oneOf": [
+          {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Hero",
+                "description": "Always the first section; the page's only h1."
+              },
+              {
+                "type": "object",
+                "required": [
+                  "type"
+                ],
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "enum": [
+                      "hero"
+                    ]
+                  }
+                }
+              }
+            ],
+            "description": "Always the first section; the page's only h1."
+          },
+          {
+            "type": "object",
+            "required": [
+              "layout",
+              "tiles",
+              "type"
+            ],
+            "properties": {
+              "layout": {
+                "$ref": "#/components/schemas/CategoryLayout"
+              },
+              "product_count": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "format": "int32",
+                "description": "Products in the first category; only with large cards.",
+                "minimum": 0
+              },
+              "tiles": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/CategoryTile"
+                }
+              },
+              "title": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "`None` for large cards without a heading of their own."
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "categories"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "layout",
+              "title",
+              "products",
+              "type"
+            ],
+            "properties": {
+              "layout": {
+                "$ref": "#/components/schemas/ProductLayout"
+              },
+              "more": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/Link",
+                    "description": "Where \"view all\" leads."
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "products": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/ProductCard"
+                }
+              },
+              "title": {
+                "type": "string"
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "products"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "The place of the personal picks (`/_p/recommendations?context=home`).",
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "for_you"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "title",
+              "posts",
+              "more",
+              "type"
+            ],
+            "properties": {
+              "more": {
+                "$ref": "#/components/schemas/Link"
+              },
+              "posts": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/BlogPostSummary"
+                }
+              },
+              "title": {
+                "type": "string"
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "blog"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "title",
+              "paragraphs",
+              "image_side",
+              "type"
+            ],
+            "properties": {
+              "button": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/Link"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "image": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/Image"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "image_side": {
+                "$ref": "#/components/schemas/ImageSide"
+              },
+              "paragraphs": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "Plain text."
+              },
+              "title": {
+                "type": "string"
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "text_picture"
+                ]
+              }
+            }
+          }
+        ]
+      },
+      "HomeSectionView": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/HomeSectionContent"
+          },
+          {
+            "type": "object",
+            "required": [
+              "id"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "description": "Unique on the page; stays the same when the section moves."
+              }
+            }
+          }
+        ],
+        "description": "One section of the home page, ready to render. Sections without content are left out."
       },
       "IdentifyCallback": {
         "type": "object",
@@ -10548,6 +11202,13 @@
             "minimum": 0
           }
         }
+      },
+      "ImageSide": {
+        "type": "string",
+        "enum": [
+          "left",
+          "right"
+        ]
       },
       "Legal": {
         "type": "object",
@@ -10808,6 +11469,36 @@
         },
         "additionalProperties": false
       },
+      "ListedPoint": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/PickupPoint"
+          },
+          {
+            "type": "object",
+            "required": [
+              "kind",
+              "hours",
+              "needs_app"
+            ],
+            "properties": {
+              "hours": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/OpeningHours"
+                }
+              },
+              "kind": {
+                "$ref": "#/components/schemas/PointKind"
+              },
+              "needs_app": {
+                "type": "boolean",
+                "description": "The customer opens this box with the carrier's app only."
+              }
+            }
+          }
+        ]
+      },
       "ListingPage": {
         "type": "object",
         "description": "A category page or search results.",
@@ -11002,6 +11693,11 @@
         "type": "string",
         "enum": [
           "stripe",
+          "payu",
+          "tatrapay",
+          "paypal",
+          "besteron",
+          "gopay",
           "bank_transfer",
           "cod",
           "fake"
@@ -11163,6 +11859,48 @@
           }
         ],
         "description": "What the customer does next."
+      },
+      "OpeningHours": {
+        "type": "object",
+        "required": [
+          "first_day",
+          "last_day",
+          "times"
+        ],
+        "properties": {
+          "first_day": {
+            "type": "integer",
+            "format": "int32",
+            "description": "1 is Monday.",
+            "minimum": 0
+          },
+          "last_day": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "times": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OpeningTime"
+            }
+          }
+        }
+      },
+      "OpeningTime": {
+        "type": "object",
+        "required": [
+          "from",
+          "to"
+        ],
+        "properties": {
+          "from": {
+            "type": "string"
+          },
+          "to": {
+            "type": "string"
+          }
+        }
       },
       "OptionValueView": {
         "type": "object",
@@ -11370,9 +12108,13 @@
           "payment_status",
           "fulfillment_status",
           "payment_method",
-          "total"
+          "total",
+          "carrier"
         ],
         "properties": {
+          "carrier": {
+            "$ref": "#/components/schemas/Carrier"
+          },
           "email": {
             "type": "string"
           },
@@ -11451,6 +12193,17 @@
             "items": {
               "$ref": "#/components/schemas/OrderChargeView"
             }
+          },
+          "company": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Company",
+                "description": "The company that bought; `null` for a private buyer."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "coupon_code": {
             "type": [
@@ -11548,6 +12301,17 @@
             "items": {
               "$ref": "#/components/schemas/VatRow"
             }
+          },
+          "vat_decision": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/VatDecision",
+                "description": "How the order was taxed and why; `null` on orders placed before this was recorded."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "vat_total": {
             "$ref": "#/components/schemas/MoneyView"
@@ -11721,6 +12485,13 @@
           "selectable": {
             "type": "boolean",
             "description": "False when it cannot be chosen with the current shipping method (COD)."
+          },
+          "ways": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The ways to pay behind an online payment, in words: `Card payment, Apple Pay, BLIK`."
           }
         }
       },
@@ -11766,9 +12537,21 @@
           "method",
           "status",
           "can_retry",
-          "can_pay"
+          "can_pay",
+          "pays_by_link"
         ],
         "properties": {
+          "at_bank": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/AtBank",
+                "description": "Set while the latest payment is at the customer's bank: its link no longer works."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "attempt": {
             "oneOf": [
               {
@@ -11793,11 +12576,30 @@
           },
           "can_pay": {
             "type": "boolean",
-            "description": "Whether this viewer may start or continue payments: the order token alone is read-only\n(A4); the browser that placed the order or its signed-in customer may pay."
+            "description": "Whether this viewer may start or continue payments: the order token alone is read-only\n(A4); the browser that placed the order, its signed-in customer or the holder of a link\nthat asked for the payment may pay."
           },
           "can_retry": {
             "type": "boolean",
             "description": "Whether a new attempt can be started now (A10); only for a viewer who may pay."
+          },
+          "change": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/WaitingChange",
+                "description": "A change of a paid order's items that takes effect once the customer pays the difference.\nWhile it waits, `attempt`, `can_retry`, `expires_at`, `checking_until` and\n`bank_transfer` are about it."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "checking_until": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "Set after `expires_at` while the provider is asked about a started payment: no new payment\ncan start, and the order or change expires at this time at the latest."
           },
           "expires_at": {
             "type": [
@@ -11810,6 +12612,17 @@
           "method": {
             "$ref": "#/components/schemas/MethodKind"
           },
+          "paid_with": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What the customer paid with, as the provider calls it (`blik`, `p24`, `card`,\n`apple_pay`, ...); absent until it says so."
+          },
+          "pays_by_link": {
+            "type": "boolean",
+            "description": "Whether the right to pay comes from the emailed link alone."
+          },
           "status": {
             "$ref": "#/components/schemas/PaymentStatus"
           }
@@ -11817,7 +12630,7 @@
       },
       "PickupPoint": {
         "type": "object",
-        "description": "A pickup point as chosen in the carrier's widget (snapshot).",
+        "description": "The chosen pickup point (snapshot).",
         "required": [
           "id",
           "name",
@@ -11843,6 +12656,13 @@
           },
           "street": {
             "type": "string"
+          },
+          "takes_cash": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Whether the point takes cash on delivery; missing where the carrier does not say."
           },
           "zip": {
             "type": "string"
@@ -11945,6 +12765,13 @@
           }
         }
       },
+      "PointKind": {
+        "type": "string",
+        "enum": [
+          "shop",
+          "box"
+        ]
+      },
       "Preferences": {
         "type": "object",
         "description": "The preference page's view of a subscription.",
@@ -12038,6 +12865,13 @@
               "string",
               "null"
             ]
+          },
+          "field": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The refused section or field, where the route names it, e.g. `s-story.text.sk`; for\n`label_lost_at_carrier` and `parcel_left_at_carrier` the carrier's id of the parcel; for\n`payu_open_payments` the time until which a payment may still arrive."
           },
           "status": {
             "type": "integer",
@@ -12192,6 +13026,13 @@
             "description": "Variants sold in this market, in the merchant's order."
           }
         }
+      },
+      "ProductLayout": {
+        "type": "string",
+        "enum": [
+          "row",
+          "grid"
+        ]
       },
       "ProductPage": {
         "type": "object",
@@ -12792,7 +13633,7 @@
             "oneOf": [
               {
                 "$ref": "#/components/schemas/PickupPoint",
-                "description": "Required for pickup-point carriers: the widget's selection."
+                "description": "Required for a method with `needs_pickup_point`."
               },
               {
                 "type": "null"
@@ -12810,7 +13651,8 @@
           "name",
           "cod_allowed",
           "cod_fee",
-          "needs_pickup_point"
+          "needs_pickup_point",
+          "has_point_list"
         ],
         "properties": {
           "carrier": {
@@ -12822,11 +13664,26 @@
           "cod_fee": {
             "$ref": "#/components/schemas/MoneyView"
           },
+          "delivery": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/DeliveryEstimate",
+                "description": "When an order placed now arrives (or is ready to collect). `null` when the shop entered no\ndays for the method, or when an item still has to come from the supplier."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "description": {
             "type": [
               "string",
               "null"
             ]
+          },
+          "has_point_list": {
+            "type": "boolean",
+            "description": "The points are searched with `/checkout/pickup-points`."
           },
           "id": {
             "type": "string",
@@ -12837,7 +13694,7 @@
           },
           "needs_pickup_point": {
             "type": "boolean",
-            "description": "Pickup-point carriers: the widget to choose the point with."
+            "description": "A pickup point has to be chosen: from our list with `has_point_list`, else in the widget."
           },
           "price": {
             "oneOf": [
@@ -12956,6 +13813,17 @@
               "$ref": "#/components/schemas/Alternate"
             },
             "description": "Locales of this market, the default first, each with its home page URL."
+          },
+          "logo": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Image",
+                "description": "Show it instead of the name where a light background carries it; `None` = the name."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "markets": {
             "type": "array",
@@ -13311,6 +14179,48 @@
           }
         ]
       },
+      "VatDecision": {
+        "type": "object",
+        "description": "How a sale is taxed and why. An order keeps the decision it was placed with.",
+        "required": [
+          "treatment",
+          "reason"
+        ],
+        "properties": {
+          "reason": {
+            "$ref": "#/components/schemas/VatReason"
+          },
+          "treatment": {
+            "$ref": "#/components/schemas/VatTreatment"
+          },
+          "vies": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ViesAnswer",
+                "description": "The VIES answer the decision used; `null` when VIES was not asked."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "VatReason": {
+        "type": "string",
+        "enum": [
+          "private_buyer",
+          "seller_not_vat_payer",
+          "no_vat_number",
+          "domestic_number",
+          "domestic_delivery",
+          "personal_pickup",
+          "delivery_country_unconfirmed",
+          "vat_number_invalid",
+          "vies_unavailable",
+          "vat_number_confirmed"
+        ]
+      },
       "VatRow": {
         "type": "object",
         "required": [
@@ -13332,6 +14242,77 @@
           },
           "vat": {
             "$ref": "#/components/schemas/MoneyView"
+          }
+        }
+      },
+      "VatTreatment": {
+        "type": "string",
+        "enum": [
+          "standard",
+          "intra_eu_exempt"
+        ]
+      },
+      "ViesAnswer": {
+        "type": "object",
+        "required": [
+          "status",
+          "checked_at"
+        ],
+        "properties": {
+          "checked_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "status": {
+            "$ref": "#/components/schemas/ViesStatus"
+          }
+        }
+      },
+      "ViesStatus": {
+        "type": "string",
+        "enum": [
+          "valid",
+          "invalid",
+          "unavailable"
+        ]
+      },
+      "WaitingChange": {
+        "type": "object",
+        "description": "A change of a paid order's items that waits until the customer pays the difference.",
+        "required": [
+          "id",
+          "expires_at",
+          "difference",
+          "new_total",
+          "added",
+          "removed"
+        ],
+        "properties": {
+          "added": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ChangedItem"
+            }
+          },
+          "difference": {
+            "$ref": "#/components/schemas/MoneyView"
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "new_total": {
+            "$ref": "#/components/schemas/MoneyView"
+          },
+          "removed": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ChangedItem"
+            }
           }
         }
       },
@@ -13414,6 +14395,7 @@
         "required": [
           "order_number",
           "placed_at",
+          "past_deadline",
           "eligible",
           "needs_iban",
           "lines",
@@ -13426,7 +14408,7 @@
               "null"
             ],
             "format": "date-time",
-            "description": "delivered + 14 days (the statutory period; later declarations are still recorded)."
+            "description": "The last moment of the 14th day after the day of delivery, in Czech/Slovak time (later\ndeclarations are still recorded)."
           },
           "delivered_at": {
             "type": [
@@ -13451,6 +14433,10 @@
           },
           "order_number": {
             "type": "string"
+          },
+          "past_deadline": {
+            "type": "boolean",
+            "description": "The 14-day period is over. The declaration can still be sent for the shop to review."
           },
           "placed_at": {
             "type": "string",

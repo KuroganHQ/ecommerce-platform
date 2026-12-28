@@ -7,6 +7,8 @@
 //! placed orders (same address, or the linked customer's), and affinity conditions only match
 //! customers whose `personalization` consent is granted now (A20).
 
+use std::collections::BTreeMap;
+
 use chrono::{DateTime, Duration, Utc};
 use platform::Error;
 use platform::db::TenantTx;
@@ -16,6 +18,7 @@ use sqlx::{Postgres, QueryBuilder};
 use utoipa::ToSchema;
 use uuid::Uuid;
 
+use super::subscribers;
 use crate::markets::invalid;
 
 pub const MAX_CONDITIONS: usize = 20;
@@ -375,24 +378,35 @@ pub struct SampleMember {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
 pub struct Preview {
-    /// Subscribed members right now.
+    /// Members a campaign would reach right now: subscribed, with consent and not suppressed.
     pub count: i64,
+    /// Those members by the language they asked for.
+    pub by_locale: BTreeMap<String, i64>,
     /// Up to 10 of them.
     pub sample: Vec<SampleMember>,
 }
 
-/// Counts the current members of `rules` and returns a sample.
+/// Counts the members of `rules` a campaign would reach and returns a sample.
 pub async fn preview(
     tx: &mut TenantTx,
     rules: &Rules,
     now: DateTime<Utc>,
 ) -> Result<Preview, Error> {
     let rules = rules.normalized()?;
-    let count: i64 = members("count(*)", &rules, now)
-        .build_query_scalar()
-        .fetch_one(&mut **tx)
-        .await?;
-    let mut qb = members("s.id, s.email, s.locale", &rules, now);
+    let reachable = |columns| {
+        let mut qb = members(columns, &rules, now);
+        qb.push(" AND ").push(subscribers::REACHABLE);
+        qb
+    };
+    let mut counts = reachable("s.locale, count(*)");
+    counts.push(" GROUP BY s.locale");
+    let by_locale: BTreeMap<String, i64> = counts
+        .build_query_as::<(String, i64)>()
+        .fetch_all(&mut **tx)
+        .await?
+        .into_iter()
+        .collect();
+    let mut qb = reachable("s.id, s.email, s.locale");
     qb.push(" ORDER BY s.id LIMIT ").push_bind(SAMPLE);
     let sample = qb
         .build_query_as::<(Uuid, String, String)>()
@@ -401,7 +415,11 @@ pub async fn preview(
         .into_iter()
         .map(|(id, email, locale)| SampleMember { id, email, locale })
         .collect();
-    Ok(Preview { count, sample })
+    Ok(Preview {
+        count: by_locale.values().sum(),
+        by_locale,
+        sample,
+    })
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]

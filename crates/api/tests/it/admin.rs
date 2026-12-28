@@ -265,13 +265,14 @@ async fn idempotency_key_replays_and_rejects_reuse(db: PgPool) {
         (StatusCode::BAD_REQUEST, Some("invalid_idempotency_key"))
     );
 
-    // Only one market and one audit entry were written.
     let (_, log, _) = Call::get("/admin/v1/audit-log")
         .token(&token)
         .tenant(a)
         .send(&s)
         .await;
-    assert_eq!(log["items"].as_array().unwrap().len(), 1);
+    let entries = log["items"].as_array().unwrap().iter();
+    let actions: Vec<_> = entries.map(|e| e["action"].clone()).collect();
+    assert_eq!(actions, ["market.created", "price_list.created"]);
 }
 
 #[sqlx::test(migrations = "../../migrations")]
@@ -379,6 +380,38 @@ async fn jwks_outage_is_throttled_and_known_keys_keep_working() {
     assert_eq!(jwks.hits.load(Ordering::SeqCst), 4);
 }
 
+#[tokio::test]
+async fn a_request_dropped_while_the_keys_load_costs_the_next_one_nothing() {
+    let jwks = jwks_server(json!([jwk("a", X_A)])).await;
+    let auth = StaffAuth::with_timing(
+        reqwest::Client::new(),
+        jwks.url.parse().unwrap(),
+        ISSUER,
+        Duration::from_secs(30),
+        Duration::from_secs(30),
+    );
+    let good = sign(&claims("u"));
+    let unknown = sign_with("zzz", KEY_B, &claims("u"));
+
+    let held = jwks.keys.write().await;
+    let asked = async {
+        while jwks.hits.load(Ordering::SeqCst) == 0 {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+    };
+    tokio::select! {
+        answer = auth.verify(&good) => panic!("answered without keys: {answer:?}"),
+        () = asked => {}
+    }
+    for _ in 0..3 {
+        let _ = tokio::time::timeout(Duration::from_millis(20), auth.verify(&unknown)).await;
+    }
+    drop(held);
+
+    auth.verify(&good).await.unwrap();
+    assert_eq!(jwks.hits.load(Ordering::SeqCst), 1, "one load for them all");
+}
+
 #[sqlx::test(migrations = "../../migrations")]
 async fn cors_allows_only_the_admin_origin(db: PgPool) {
     let jwks = jwks_server(json!([])).await;
@@ -466,4 +499,41 @@ async fn internal_resolve_needs_the_service_token(db: PgPool) {
         .send(&s)
         .await;
     assert_eq!(status, StatusCode::NOT_FOUND);
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn the_market_list_names_the_address_of_the_shop(db: PgPool) {
+    let jwks = jwks_server(json!([jwk("a", X_A)])).await;
+    let runtime = testkit::runtime_pool(&db, 3).await;
+    let (tenant, market) = testkit::tenant(&runtime, "alpha").await;
+    testkit::staff(&runtime, tenant, "owner-a", "owner").await;
+    let s = state(runtime.clone(), &jwks, Duration::from_secs(30));
+    let owner = sign(&claims("owner-a"));
+    let shop_url = async || {
+        let (status, body, _) = Call::get("/admin/v1/markets")
+            .token(&owner)
+            .tenant(tenant)
+            .send(&s)
+            .await;
+        assert_eq!(status, StatusCode::OK);
+        body["shop_url"].clone()
+    };
+
+    assert_eq!(shop_url().await, Value::Null);
+    sqlx::query(
+        "INSERT INTO platform.domains (hostname, tenant_id, market_id, is_primary, verified_at)
+         VALUES ('new.example', $1, $2, true, NULL), ('shop.example', $1, $2, false, now())",
+    )
+    .bind(tenant)
+    .bind(market)
+    .execute(&runtime)
+    .await
+    .unwrap();
+    assert!(
+        shop_url()
+            .await
+            .as_str()
+            .is_some_and(|url| url.contains("://shop.example")),
+        "the verified address of the default market"
+    );
 }

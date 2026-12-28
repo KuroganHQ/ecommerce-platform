@@ -5,8 +5,10 @@ use axum::extract::rejection::{PathRejection, QueryRejection};
 use axum::extract::{Path, Query, State};
 use axum::http::{HeaderMap, HeaderValue, header};
 use axum::response::{IntoResponse, Response};
+use chrono::Utc;
 use commerce::consent::{self, ConsentPurpose, Subject, well_formed_anon};
 use commerce::experiments::{self, Assignment};
+use commerce::home::Shown;
 use commerce::recommendations::engine::{self, Target, Visitor};
 use commerce::redirects::{self, ResolvedRedirect};
 use commerce::storefront::Search;
@@ -28,6 +30,7 @@ use crate::AppState;
 use crate::admin::query_params;
 
 const EXPERIMENT_HEADER: &str = "x-experiment";
+const PREVIEW_HEADER: &str = "x-preview-token";
 
 pub fn routes() -> OpenApiRouter<AppState> {
     OpenApiRouter::new()
@@ -72,18 +75,29 @@ async fn home(
     State(s): State<AppState>,
     headers: HeaderMap,
 ) -> Result<Json<HomePage>, Error> {
+    let shown = shown(&s, &shopper, &headers);
     let arm = header_str(&headers, EXPERIMENT_HEADER).and_then(Assignment::parse);
     with_ctx(&s, &shopper, async |tx, ctx| {
-        let mut page = pages::home(tx, ctx).await?;
-        if let Some(a) = &arm
+        if shown == Shown::Live
+            && let Some(a) = &arm
             && let Some(config) = experiments::arm_config(tx, a).await?
         {
-            config.apply_home(ctx, &mut page);
+            return config.home_page(tx, ctx, Some(engine(&s))).await;
         }
-        Ok(page)
+        pages::home(tx, ctx, Some(engine(&s)), shown).await
     })
     .await
     .map(Json)
+}
+
+fn shown(s: &AppState, shopper: &Shopper, headers: &HeaderMap) -> Shown {
+    s.themes
+        .as_ref()
+        .zip(header_str(headers, PREVIEW_HEADER))
+        .and_then(|(keys, token)| {
+            keys.verify_preview(shopper.tenant_id, token, Utc::now().timestamp())
+        })
+        .map_or(Shown::Live, |grant| grant.home)
 }
 
 /// Listing query: `sort`, `page`; any other key is a facet filter (`?color=red&size=m`).
@@ -291,7 +305,8 @@ async fn recommendations(
 #[derive(Deserialize, IntoParams)]
 #[into_params(parameter_in = Query)]
 pub struct RedirectQuery {
-    /// Requested path (`/stary-produkt`); the query string is ignored.
+    /// Requested path (`/stary-produkt`); a query string is kept only when the redirect drops
+    /// a language prefix.
     pub path: String,
 }
 
@@ -312,8 +327,8 @@ async fn resolve_redirect(
     query: Result<Query<RedirectQuery>, QueryRejection>,
 ) -> Result<Json<ResolvedRedirect>, Error> {
     let path = query_params(query)?.path;
-    with_ctx(&s, &shopper, async |tx, _ctx| {
-        redirects::resolve(tx, &path).await
+    with_ctx(&s, &shopper, async |tx, ctx| {
+        redirects::resolve(tx, &ctx.market, &path).await
     })
     .await?
     .map(Json)

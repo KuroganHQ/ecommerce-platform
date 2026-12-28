@@ -39,6 +39,7 @@ const action = (path: string) => (pageToken ? `/newsletter/${path}` : `/_p/newsl
 <Checkout
   title={t(m, "nl.preferences_title")}
   shopName={shop?.name ?? ""}
+  logo={shop?.logo}
   shopUrl={shopUrl(Astro.url)}
   lang={shop?.locale ?? "cs"}
   accountLabel={t(m, "account.nav")}

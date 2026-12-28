@@ -1,0 +1,19 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO ai_messages (id, tenant_id, conversation_id, position, role, content, context)\n         VALUES ($1, $2, $3, $4, 'user', $5, $6)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Uuid",
+        "Int4",
+        "Text",
+        "Jsonb"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "37184c2cd26222376a54f8e4e54c3f4ec8b18f475918bc20205343fd84dbef35"
+}

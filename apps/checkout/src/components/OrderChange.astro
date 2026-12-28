@@ -1,0 +1,28 @@
+---
+import { t } from "@platform/storefront-sdk/format";
+import type { OrderPayment } from "@platform/storefront-sdk/types";
+
+interface Props {
+  payment: Pick<OrderPayment, "change" | "checking_until">;
+  m: Record<string, string>;
+  due: string | null;
+}
+const { payment, m, due } = Astro.props;
+const change = payment.change;
+---
+
+{
+  change && (
+    <div class="grid gap-1 text-sm" data-testid="order-change">
+      <h3 class="font-display text-base font-bold">{t(m, "order.change_heading")}</h3>
+      {!payment.checking_until && (
+        <p>{t(m, "order.change_note", { amount: change.difference.formatted, date: due ?? "" })}</p>
+      )}
+      <ul>
+        {change.added.map((i) => <li>+ {i.quantity}× {i.name} {i.options_label}</li>)}
+        {change.removed.map((i) => <li>− {i.quantity}× {i.name} {i.options_label}</li>)}
+      </ul>
+      <p>{t(m, "order.change_total")}: <strong>{change.new_total.formatted}</strong></p>
+    </div>
+  )
+}

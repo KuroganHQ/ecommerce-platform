@@ -112,6 +112,11 @@ pub async fn jwks_server(keys: Value) -> Jwks {
     }
 }
 
+pub fn domains() -> platform::config::DomainConfig {
+    let vars = |name: &str| (name == "DOMAIN_CNAME_TARGET").then(|| "shops.platform.test".into());
+    platform::config::DomainConfig::from_lookup(&vars, platform::config::AppEnv::Prod).unwrap()
+}
+
 /// The SES/SNS bounce endpoint password in tests.
 pub const MAIL_EVENTS_SECRET: &str = "test-mail-events-secret-0123456789abcdef";
 
@@ -172,6 +177,11 @@ pub fn state(db: PgPool, jwks: &Jwks, forced_interval: Duration) -> AppState {
                     FAKE_SECRET.as_bytes().to_vec(),
                 )),
                 stripe: Some(stripe),
+                payu: None,
+                tatrapay: None,
+                paypal: None,
+                besteron: None,
+                gopay: None,
                 secrets: None,
             },
             packeta: None,
@@ -189,6 +199,7 @@ pub fn state(db: PgPool, jwks: &Jwks, forced_interval: Duration) -> AppState {
             commerce::storefront::PublicUrls::default(),
         )),
         rate_limit: Arc::new(api::rate_limit::StorefrontLimiter::new(1000, 1000)),
+        coupon_codes: Arc::new(api::rate_limit::StorefrontLimiter::coupon_codes()),
         mail_events: Some(api::MailEvents {
             secret: api::auth::ServiceToken::new(MAIL_EVENTS_SECRET),
             sns: None,
@@ -196,11 +207,13 @@ pub fn state(db: PgPool, jwks: &Jwks, forced_interval: Duration) -> AppState {
         themes: Some(commerce::themes::ThemeKeys::new(THEME_SECRET.as_bytes())),
         builder_token: Some(api::auth::ServiceToken::new(BUILDER_TOKEN)),
         carriers: None,
+        vies: commerce::vies::Vies::new(&"http://127.0.0.1:1".parse().unwrap()).unwrap(),
         experiments: Some(commerce::experiments::ExperimentKey::new(
             EXPERIMENTS_SECRET.as_bytes(),
         )),
         fetch: platform::http::SafeClient::new(["localhost".to_owned()]).unwrap(),
         same_origin_ready: true,
+        domains: domains(),
     }
 }
 
@@ -371,4 +384,23 @@ impl<'a> Call<'a> {
         let text = String::from_utf8_lossy(&bytes).into_owned();
         (status, text, Response::from_parts(parts, Body::empty()))
     }
+}
+
+pub async fn publish_legal_page(
+    runtime: &PgPool,
+    tenant: Uuid,
+    legal_type: &str,
+    locale: &str,
+    slug: &str,
+) {
+    let page = serde_json::from_value(json!({
+        "kind": "legal", "legal_type": legal_type, "status": "published",
+        "translations": [{"locale": locale, "title": slug, "slug": slug, "blocks": []}],
+    }))
+    .unwrap();
+    let mut tx = platform::db::tenant_tx(runtime, tenant).await.unwrap();
+    commerce::content::create(&mut tx, "t", &page)
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
 }

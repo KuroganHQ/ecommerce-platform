@@ -6,40 +6,35 @@
  * only on a claimed reduction. Trust facts repeat in a strip under the header and above the
  * footer. No fake urgency: stock is shown as it is, reductions only with an Omnibus reference.
  * Design source: prototypes/conversion-refresh/ (SHOP-74).
- *
- * Every colour, font and radius comes from theme.tokens.json at runtime
- * (virtual:theme-tokens.css, unlayered :root). `@theme reference` only tells Tailwind which
- * utilities exist (bg-card, text-identity-ink, rounded-lg, ...) without emitting its own copies,
- * so the JSON stays the single source of truth for theme and checkout. The values below are
- * editor hints and must match the token names; they never reach the page.
  */
 @theme reference {
-  --color-background: #fff;
-  --color-foreground: #111317;
-  --color-card: #fff;
-  --color-muted: #f2f3f5;
-  --color-border: #e1e3e8;
-  --color-input: #868b94;
-  --color-muted-foreground: #575b63;
-  --color-subtle: #62666e;
-  --color-identity: #111317;
-  --color-identity-ink: #111317;
-  --color-identity-wash: #f2f3f5;
-  --color-panel: #111317;
-  --color-panel-foreground: #e9eaee;
-  --color-panel-raised: #272a30;
-  --color-panel-deep: #0a0b0d;
-  --color-buy: #2448c9;
-  --color-buy-hover: #1c3aa8;
-  --color-stock-in: #17703e;
-  --color-stock-low: #8a5518;
-  --color-sale: #c22a2f;
-  --color-sale-wash: #fcecea;
-  --color-rating: #a86a00;
-  --color-review-wash: #fbf6e9;
-  --color-guarantee-wash: #eef1fb;
-  --font-display: Figtree, "Figtree Fallback", system-ui, sans-serif;
-  --font-sans: Figtree, "Figtree Fallback", system-ui, sans-serif;
+  --color-background: #000;
+  --color-foreground: #000;
+  --color-card: #000;
+  --color-muted: #000;
+  --color-border: #000;
+  --color-input: #000;
+  --color-muted-foreground: #000;
+  --color-subtle: #000;
+  --color-identity: #000;
+  --color-identity-ink: #000;
+  --color-identity-wash: #000;
+  --color-panel: #000;
+  --color-panel-foreground: #000;
+  --color-panel-ink: #000;
+  --color-panel-raised: #000;
+  --color-panel-deep: #000;
+  --color-buy: #000;
+  --color-buy-hover: #000;
+  --color-stock-in: #000;
+  --color-stock-low: #000;
+  --color-sale: #000;
+  --color-sale-wash: #000;
+  --color-rating: #000;
+  --color-review-wash: #000;
+  --color-guarantee-wash: #000;
+  --font-display: sans-serif;
+  --font-sans: sans-serif;
   --radius-sm: 8px;
   --radius-md: 12px;
   --radius-lg: 16px;
@@ -102,10 +97,12 @@
 
 @layer base {
   html {
+    --buy-label: oklch(from var(--color-buy) clamp(0, (0.6 - l) * 1000, 1) 0 0);
     background: var(--color-background);
     color: var(--color-foreground);
     font-family: var(--font-sans);
     line-height: 1.5;
+    font-synthesis-weight: none;
     -webkit-text-size-adjust: 100%;
     -webkit-tap-highlight-color: transparent;
     scroll-padding-top: 9rem; /* anchors land below the sticky header */
@@ -117,9 +114,12 @@
   h1,
   h2 {
     font-family: var(--font-display);
-    font-weight: 700;
-    letter-spacing: -0.015em;
+    font-weight: var(--heading-weight, 700);
+    letter-spacing: var(--heading-tracking, -0.015em);
     line-height: 1.12;
+    font-variant-numeric: lining-nums;
+    text-transform: var(--heading-case, none);
+    word-spacing: var(--display-space, 0);
     text-wrap: balance;
   }
   /* Dark chrome (header, footer, nav sheet) sets --focus-ring to a light colour. */
@@ -152,6 +152,10 @@
   }
 }
 
+:is(input, select, .bg-sale, dialog .border).rounded-full {
+  border-radius: var(--button-radius, 9999px);
+}
+
 /* --- building blocks (shared by Astro components and Solid islands) ------------------------ */
 
 @utility container-shop {
@@ -166,10 +170,49 @@
 
 /* The price is the loudest type on a card (family rule): display face, tabular figures. */
 @utility price {
-  font-family: var(--font-display);
-  font-weight: 700;
+  font-family: var(--price-font, var(--font-display));
+  font-weight: var(--price-weight, 700);
   font-variant-numeric: tabular-nums;
   letter-spacing: -0.01em;
+  word-spacing: var(--display-space, 0);
+  overflow-wrap: normal;
+}
+
+@utility plate {
+  max-width: var(--plate-width, 36rem);
+  padding: var(--plate-pad, 1.5rem);
+  background: var(--plate-ground, var(--color-card));
+  & :is(.plate-line, .plate-link) {
+    padding: var(--plate-line-gap, 0) var(--plate-line-pad, 0);
+    background: var(--plate-line, transparent);
+    box-decoration-break: clone;
+  }
+  & .plate-line {
+    display: inline;
+    line-height: inherit;
+  }
+  @media (width >= 48rem) {
+    padding: var(--plate-pad, 2.25rem);
+  }
+}
+
+@utility plate-title {
+  font-size: min(2.25rem, 9.5vw);
+  line-height: var(--plate-leading, 1.12);
+  @media (width >= 48rem) {
+    font-size: var(--poster-title, 3.25rem);
+  }
+}
+
+@utility focus-on-photo {
+  &:focus-visible {
+    outline-color: #fff;
+    box-shadow: 0 0 0 6px #000;
+  }
+}
+
+@utility price-fit {
+  font-size: min(1em, 100cqi / (var(--chars) * var(--price-advance, 0.6)));
 }
 
 /* Uppercase micro-label (section eyebrows). 12px is the floor and only here, always bold. */
@@ -189,7 +232,7 @@
   min-height: 2.75rem;
   padding-inline: 1.375rem;
   border: 1px solid transparent;
-  border-radius: 9999px;
+  border-radius: var(--button-radius, 9999px);
   font-size: 0.9375rem;
   font-weight: 600;
   line-height: 1.1;
@@ -212,8 +255,8 @@
  */
 @utility btn-buy {
   background: var(--color-buy);
-  color: oklch(from var(--color-buy) clamp(0, (0.6 - l) * 1000, 1) 0 0);
-  font-family: var(--font-display);
+  color: var(--buy-label);
+  font-family: var(--button-font, var(--font-display));
   font-weight: 700;
   &:hover:not(:disabled) {
     background: var(--color-buy-hover);
@@ -232,17 +275,16 @@
   color: var(--color-card);
   font-weight: 700;
   &:hover {
-    background: var(--color-panel-raised);
+    background: var(--primary-hover, var(--color-panel-raised));
   }
 }
 
-/* Secondary call to action on light grounds (hero), same weight as primary. */
-@utility btn-dark {
-  background: var(--color-panel);
-  color: var(--color-card);
+@utility btn-accent {
+  background: var(--accent, var(--color-identity));
+  color: var(--accent-ink, var(--color-card));
   font-weight: 700;
   &:hover {
-    background: var(--color-panel-raised);
+    background: var(--accent-hover, var(--primary-hover, var(--color-panel-raised)));
   }
 }
 
@@ -394,10 +436,74 @@
   }
 }
 
+@utility mark {
+  border-radius: var(--badge-radius, 9999px);
+}
+
+@utility panel-heading {
+  display: grid;
+  grid-template-columns: var(--heading-columns, 1fr auto);
+  align-items: end;
+  justify-items: var(--heading-align, stretch);
+  column-gap: 1rem;
+  text-align: var(--heading-align, start);
+  @media (width < 22rem) {
+    grid-template-columns: 100%;
+  }
+}
+
+@utility trust-strip {
+  background: var(--strip-ground, var(--color-muted));
+  color: var(--strip-ink, var(--color-foreground));
+  & svg {
+    color: var(--strip-ink, var(--color-identity-ink));
+  }
+}
+
+@utility listing-head {
+  place-content: var(--listing-align, center);
+  justify-items: var(--listing-align, center);
+  text-align: var(--listing-align, center);
+}
+
+@utility card-text {
+  text-align: var(--card-align, start);
+  & > * {
+    justify-content: var(--card-align, start);
+  }
+}
+
+@utility card-box {
+  border-radius: var(--radius-lg);
+  background: var(--card-ground, transparent);
+}
+
+@utility card-body {
+  padding: 0 var(--card-pad, 0) var(--card-pad, 0);
+  @media (width >= 48rem) {
+    padding-inline: var(--card-pad-wide, var(--card-pad, 0));
+  }
+}
+
 @utility card-photos {
+  background: var(--photo-mat, var(--color-muted));
   timeline-scope: --card-1, --card-2, --card-3, --card-4, --card-5;
+  &:has(> .card-rail:focus-visible)::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: 3;
+    border: 2px solid #fff;
+    border-radius: inherit;
+    outline: 2px solid #000;
+    outline-offset: -4px;
+    pointer-events: none;
+  }
 }
 @utility card-rail {
+  &:focus-visible {
+    outline: none;
+  }
   display: flex;
   width: 100%;
   height: 100%;
@@ -440,7 +546,7 @@
     width: 0.375rem;
     height: 0.375rem;
     border-radius: 9999px;
-    background: var(--color-foreground);
+    background: var(--photo-ink, var(--color-foreground));
     opacity: 0.3;
   }
   @supports (animation-timeline: view()) {
@@ -508,6 +614,41 @@
       @starting-style {
         translate: 100% 0;
       }
+    }
+  }
+}
+
+@utility photo-rail {
+  & section,
+  & ul button {
+    border: 1px solid var(--color-border);
+    background: var(--photo-mat, var(--color-card));
+  }
+  & section > img,
+  & ul button > * {
+    aspect-ratio: 1;
+    object-fit: contain;
+  }
+  & astro-island > div > ul {
+    display: flex;
+    gap: 0.5rem;
+  }
+  & ul button {
+    width: 3.5rem;
+  }
+  @media (width >= 48rem) {
+    & astro-island > div {
+      flex-direction: row-reverse;
+    }
+    & astro-island > div > div {
+      flex: 1;
+      min-width: 0;
+    }
+    & astro-island > div > ul {
+      flex-direction: column;
+      flex-shrink: 0;
+      max-height: 34rem;
+      overflow: hidden auto;
     }
   }
 }

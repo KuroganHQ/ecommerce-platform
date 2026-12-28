@@ -103,9 +103,18 @@ fn internal(e: serde_json::Error) -> Error {
     Error::Internal(e.to_string())
 }
 
+/// A parameter in the list.
+#[derive(Debug, Clone, Serialize, ToSchema)]
+pub struct ParameterRow {
+    #[serde(flatten)]
+    pub parameter: Parameter,
+    /// Products with a value for it, on the product or on a variant.
+    pub product_count: i64,
+}
+
 #[derive(Debug, Clone, Serialize, ToSchema)]
 pub struct ParameterPage {
-    pub items: Vec<Parameter>,
+    pub items: Vec<ParameterRow>,
     /// Pass as `cursor` for the next page (the last key); absent on the last page.
     pub next_cursor: Option<String>,
 }
@@ -125,8 +134,10 @@ pub async fn list(
         ));
     }
     let rows = sqlx::query!(
-        "SELECT id, key, name_i18n, kind, unit, filterable, created_at, updated_at
-         FROM parameters WHERE $1::text IS NULL OR key > $1 ORDER BY key LIMIT $2",
+        r#"SELECT id, key, name_i18n, kind, unit, filterable, created_at, updated_at,
+                  (SELECT count(DISTINCT v.product_id) FROM product_parameter_values v
+                   WHERE v.parameter_id = p.id) AS "product_count!"
+           FROM parameters p WHERE $1::text IS NULL OR key > $1 ORDER BY key LIMIT $2"#,
         cursor,
         limit + 1
     )
@@ -135,15 +146,18 @@ pub async fn list(
     let mut items = rows
         .into_iter()
         .map(|r| {
-            Ok(Parameter {
-                id: r.id,
-                key: r.key,
-                name_i18n: serde_json::from_value(r.name_i18n).map_err(internal)?,
-                kind: ParameterKind::parse(&r.kind),
-                unit: r.unit,
-                filterable: r.filterable,
-                created_at: r.created_at,
-                updated_at: r.updated_at,
+            Ok(ParameterRow {
+                parameter: Parameter {
+                    id: r.id,
+                    key: r.key,
+                    name_i18n: serde_json::from_value(r.name_i18n).map_err(internal)?,
+                    kind: ParameterKind::parse(&r.kind),
+                    unit: r.unit,
+                    filterable: r.filterable,
+                    created_at: r.created_at,
+                    updated_at: r.updated_at,
+                },
+                product_count: r.product_count,
             })
         })
         .collect::<Result<Vec<_>, Error>>()?;
@@ -151,7 +165,7 @@ pub async fn list(
     let more = items.len() > limit;
     items.truncate(limit);
     let next_cursor = if more {
-        items.last().map(|p| p.key.clone())
+        items.last().map(|p| p.parameter.key.clone())
     } else {
         None
     };

@@ -87,6 +87,8 @@ impl Ctx {
                 cod_fee_minor: 0,
                 active: true,
                 position: 0,
+                delivery_days: None,
+                counter_recording_confirmed: false,
             },
         )
         .await
@@ -99,10 +101,9 @@ impl Ctx {
             self.shop.cz,
             MethodKind::Fake,
             &PaymentMethodInput {
-                enabled: true,
-                name_i18n: Default::default(),
-                timeout_minutes: None,
-                position: 0,
+                enabled: Some(true),
+                position: Some(0),
+                ..Default::default()
             },
         )
         .await

@@ -22,7 +22,7 @@ async fn staff_list_and_dismiss_their_shops_insights(db: PgPool) {
     let s = state(runtime.clone(), &jwks, Duration::from_secs(30));
     let (clerk, rival) = (sign(&claims("clerk")), sign(&claims("rival")));
 
-    let day = Utc::now().date_naive() - Days::new(1);
+    let day = commerce::invoicing::prague::date(Utc::now()) - Days::new(1);
     let mut tx = platform::db::tenant_tx(&runtime, shop.tenant)
         .await
         .unwrap();

@@ -1,72 +1,90 @@
-import { LoadingState, ToastRegion } from "@platform/ui";
+import { LoadingState, showToast, ToastRegion } from "@platform/ui";
 import { Navigate, Route, Router, type RouteSectionProps, useLocation } from "@solidjs/router";
 import { QueryClientProvider } from "@tanstack/solid-query";
-import { lazy, Match, onMount, Switch } from "solid-js";
+import { Match, onMount, Switch } from "solid-js";
+import { lazyPage } from "./components/lazyPage.tsx";
 import { ReauthDialog } from "./components/ReauthDialog.tsx";
 import { Shell } from "./components/Shell.tsx";
-import { t } from "./i18n/index.ts";
+import { onLocaleFailure, t } from "./i18n/index.ts";
 import { queryClient } from "./lib/api.ts";
+import { openAssistant } from "./lib/assistant.ts";
 import { bootstrapSession, status } from "./lib/session.ts";
 import { Login } from "./pages/Login.tsx";
 import { ResetPassword } from "./pages/ResetPassword.tsx";
 import { Signup } from "./pages/Signup.tsx";
 
-const Dashboard = lazy(() => import("./pages/Dashboard.tsx"));
-const Products = lazy(() => import("./pages/Products.tsx"));
-const ProductEditor = lazy(() => import("./pages/ProductEditor.tsx"));
-const Categories = lazy(() => import("./pages/Categories.tsx"));
-const Parameters = lazy(() => import("./pages/Parameters.tsx"));
-const Markets = lazy(() => import("./pages/Markets.tsx"));
-const Staff = lazy(() => import("./pages/Staff.tsx"));
-const Billing = lazy(() => import("./pages/Billing.tsx"));
-const AuditLog = lazy(() => import("./pages/AuditLog.tsx"));
-const Security = lazy(() => import("./pages/Security.tsx"));
-const PriceLists = lazy(() => import("./pages/PriceLists.tsx"));
-const Sales = lazy(() => import("./pages/Sales.tsx"));
-const Coupons = lazy(() => import("./pages/Coupons.tsx"));
-const Inventory = lazy(() => import("./pages/Inventory.tsx"));
-const TaxProfile = lazy(() => import("./pages/TaxProfile.tsx"));
-const ContentPages = lazy(() => import("./pages/ContentPages.tsx"));
-const ContentEditor = lazy(() => import("./pages/ContentEditor.tsx"));
-const ContentMenus = lazy(() => import("./pages/ContentMenus.tsx"));
-const ContentLegal = lazy(() => import("./pages/ContentLegal.tsx"));
-const Redirects = lazy(() => import("./pages/Redirects.tsx"));
-const Imports = lazy(() => import("./pages/Imports.tsx"));
-const DataImports = lazy(() => import("./pages/DataImports.tsx"));
-const ArchivedOrders = lazy(() => import("./pages/ArchivedOrders.tsx"));
-const DataPrivacy = lazy(() => import("./pages/DataPrivacy.tsx"));
-const ExportFeeds = lazy(() => import("./pages/ExportFeeds.tsx"));
-const SearchSynonyms = lazy(() => import("./pages/SearchSynonyms.tsx"));
-const Collections = lazy(() => import("./pages/Collections.tsx"));
-const Recommendations = lazy(() => import("./pages/Recommendations.tsx"));
-const ShippingMethods = lazy(() => import("./pages/ShippingMethods.tsx"));
-const PaymentMethods = lazy(() => import("./pages/PaymentMethods.tsx"));
-const PaymentExceptions = lazy(() => import("./pages/PaymentExceptions.tsx"));
-const BankTransactions = lazy(() => import("./pages/BankTransactions.tsx"));
-const Orders = lazy(() => import("./pages/Orders.tsx"));
-const Withdrawals = lazy(() => import("./pages/Withdrawals.tsx"));
-const Carriers = lazy(() => import("./pages/Carriers.tsx"));
-const OrderDetail = lazy(() => import("./pages/OrderDetail.tsx"));
-const AiBulkEdit = lazy(() => import("./pages/AiBulkEdit.tsx"));
-const AiSettings = lazy(() => import("./pages/AiSettings.tsx"));
-const Webhooks = lazy(() => import("./pages/Webhooks.tsx"));
-const AdTracking = lazy(() => import("./pages/AdTracking.tsx"));
-const CheckoutOrigins = lazy(() => import("./pages/CheckoutOrigins.tsx"));
-const PlatformJobs = lazy(() => import("./pages/PlatformJobs.tsx"));
-const Subscribers = lazy(() => import("./pages/Subscribers.tsx"));
-const Reviews = lazy(() => import("./pages/Reviews.tsx"));
-const Flows = lazy(() => import("./pages/Flows.tsx"));
-const FlowRun = lazy(() => import("./pages/FlowRun.tsx"));
-const Segments = lazy(() => import("./pages/Segments.tsx"));
-const Campaigns = lazy(() => import("./pages/Campaigns.tsx"));
-const CampaignEditor = lazy(() => import("./pages/CampaignEditor.tsx"));
-const Emails = lazy(() => import("./pages/Emails.tsx"));
-const EmailBranding = lazy(() => import("./pages/EmailBranding.tsx"));
-const Themes = lazy(() => import("./pages/Themes.tsx"));
-const Experiments = lazy(() => import("./pages/Experiments.tsx"));
-const Insights = lazy(() => import("./pages/Insights.tsx"));
-const Customers = lazy(() => import("./pages/Customers.tsx"));
-const NotFound = lazy(() => import("./pages/NotFound.tsx"));
+const Home = lazyPage(() => import("./pages/Home.tsx"));
+const Dashboard = lazyPage(() => import("./pages/Dashboard.tsx"));
+const Products = lazyPage(() => import("./pages/Products.tsx"));
+const Modules = lazyPage(() => import("./pages/Modules.tsx"));
+const NewProduct = lazyPage(() => import("./pages/NewProduct.tsx"));
+const ProductEditor = lazyPage(() => import("./pages/ProductEditor.tsx"));
+const Categories = lazyPage(() => import("./pages/Categories.tsx"));
+const Parameters = lazyPage(() => import("./pages/Parameters.tsx"));
+const Domains = lazyPage(() => import("./pages/Domains.tsx"));
+const Markets = lazyPage(() => import("./pages/Markets.tsx"));
+const Staff = lazyPage(() => import("./pages/Staff.tsx"));
+const StaffEmails = lazyPage(() => import("./pages/StaffEmails.tsx"));
+const Billing = lazyPage(() => import("./pages/Billing.tsx"));
+const AuditLog = lazyPage(() => import("./pages/AuditLog.tsx"));
+const Security = lazyPage(() => import("./pages/Security.tsx"));
+const PriceLists = lazyPage(() => import("./pages/PriceLists.tsx"));
+const PriceListPrices = lazyPage(() => import("./pages/PriceListPrices.tsx"));
+const Sales = lazyPage(() => import("./pages/Sales.tsx"));
+const Coupons = lazyPage(() => import("./pages/Coupons.tsx"));
+const Inventory = lazyPage(() => import("./pages/Inventory.tsx"));
+const TaxProfile = lazyPage(() => import("./pages/TaxProfile.tsx"));
+const ContentPages = lazyPage(() => import("./pages/ContentPages.tsx"));
+const ContentEditor = lazyPage(() => import("./pages/ContentEditor.tsx"));
+const ContentMenus = lazyPage(() => import("./pages/ContentMenus.tsx"));
+const ContentLegal = lazyPage(() => import("./pages/ContentLegal.tsx"));
+const Redirects = lazyPage(() => import("./pages/Redirects.tsx"));
+const Imports = lazyPage(() => import("./pages/Imports.tsx"));
+const DataImports = lazyPage(() => import("./pages/DataImports.tsx"));
+const ArchivedOrders = lazyPage(() => import("./pages/ArchivedOrders.tsx"));
+const DataPrivacy = lazyPage(() => import("./pages/DataPrivacy.tsx"));
+const ExportFeeds = lazyPage(() => import("./pages/ExportFeeds.tsx"));
+const SearchSynonyms = lazyPage(() => import("./pages/SearchSynonyms.tsx"));
+const Collections = lazyPage(() => import("./pages/Collections.tsx"));
+const Recommendations = lazyPage(() => import("./pages/Recommendations.tsx"));
+const ShippingMethods = lazyPage(() => import("./pages/ShippingMethods.tsx"));
+const PaymentMethods = lazyPage(() => import("./pages/PaymentMethods.tsx"));
+const PaymentExceptions = lazyPage(() => import("./pages/PaymentExceptions.tsx"));
+const BankTransactions = lazyPage(() => import("./pages/BankTransactions.tsx"));
+const Orders = lazyPage(() => import("./pages/Orders.tsx"));
+const NewOrder = lazyPage(() => import("./pages/NewOrder.tsx"));
+const Withdrawals = lazyPage(() => import("./pages/Withdrawals.tsx"));
+const OrderDetail = lazyPage(() => import("./pages/OrderDetail.tsx"));
+const AiSettings = lazyPage(() => import("./pages/AiSettings.tsx"));
+const Webhooks = lazyPage(() => import("./pages/Webhooks.tsx"));
+const AdTracking = lazyPage(() => import("./pages/AdTracking.tsx"));
+const CheckoutOrigins = lazyPage(() => import("./pages/CheckoutOrigins.tsx"));
+const PlatformJobs = lazyPage(() => import("./pages/PlatformJobs.tsx"));
+const Subscribers = lazyPage(() => import("./pages/Subscribers.tsx"));
+const Reviews = lazyPage(() => import("./pages/Reviews.tsx"));
+const Flows = lazyPage(() => import("./pages/Flows.tsx"));
+const FlowRun = lazyPage(() => import("./pages/FlowRun.tsx"));
+const Segments = lazyPage(() => import("./pages/Segments.tsx"));
+const Campaigns = lazyPage(() => import("./pages/Campaigns.tsx"));
+const CampaignEditor = lazyPage(() => import("./pages/CampaignEditor.tsx"));
+const Emails = lazyPage(() => import("./pages/Emails.tsx"));
+const Brand = lazyPage(() => import("./pages/Brand.tsx"));
+const EmailBranding = lazyPage(() => import("./pages/EmailBranding.tsx"));
+const Themes = lazyPage(() => import("./pages/Themes.tsx"));
+const ThemeChat = lazyPage(() => import("./pages/ThemeChat.tsx"));
+const Look = lazyPage(() => import("./pages/Look.tsx"));
+const HomePage = lazyPage(() => import("./pages/HomePage.tsx"));
+const Experiments = lazyPage(() => import("./pages/Experiments.tsx"));
+const NewTest = lazyPage(() => import("./pages/NewTest.tsx"));
+const Insights = lazyPage(() => import("./pages/Insights.tsx"));
+const Settings = lazyPage(() => import("./pages/Settings.tsx"));
+const Customers = lazyPage(() => import("./pages/Customers.tsx"));
+const CustomerDetail = lazyPage(() => import("./pages/CustomerDetail.tsx"));
+const NotFound = lazyPage(() => import("./pages/NotFound.tsx"));
+
+onLocaleFailure(() =>
+  showToast({ title: t("errors.network"), tone: "error", closeLabel: t("common.close") }),
+);
 
 function Root(props: RouteSectionProps) {
   return (
@@ -97,6 +115,11 @@ function Protected(props: RouteSectionProps) {
   );
 }
 
+function BulkEditMoved() {
+  onMount(openAssistant);
+  return <Navigate href="/products" />;
+}
+
 export function App() {
   onMount(() => void bootstrapSession());
   return (
@@ -106,16 +129,18 @@ export function App() {
         <Route path="/reset-password" component={ResetPassword} />
         <Route path="/signup" component={Signup} />
         <Route path="/" component={Protected}>
-          <Route path="/" component={Dashboard} />
+          <Route path="/" component={Home} />
+          <Route path="/analytics" component={Dashboard} />
           <Route path="/insights" component={Insights} />
           <Route path="/products" component={Products} />
-          <Route path="/products/new" component={ProductEditor} />
+          <Route path="/products/new" component={NewProduct} />
           <Route path="/products/:id" component={ProductEditor} />
           <Route path="/categories" component={Categories} />
           <Route path="/parameters" component={Parameters} />
           <Route path="/inventory" component={Inventory} />
-          <Route path="/ai/bulk-edit" component={AiBulkEdit} />
+          <Route path="/ai/bulk-edit" component={BulkEditMoved} />
           <Route path="/price-lists" component={PriceLists} />
+          <Route path="/price-lists/:id" component={PriceListPrices} />
           <Route path="/sales" component={Sales} />
           <Route path="/coupons" component={Coupons} />
           <Route path="/markets" component={Markets} />
@@ -129,7 +154,12 @@ export function App() {
           <Route path="/content/legal" component={ContentLegal} />
           <Route path="/content/redirects" component={Redirects} />
           <Route path="/themes" component={Themes} />
+          <Route path="/themes/edit" component={ThemeChat} />
+          <Route path="/themes/look" component={Look} />
+          <Route path="/home-page" component={HomePage} />
           <Route path="/experiments" component={Experiments} />
+          <Route path="/experiments/new" component={NewTest} />
+          <Route path="/experiments/new/:chain" component={NewTest} />
           <Route path="/experiments/:id" component={Experiments} />
           <Route path="/imports" component={Imports} />
           <Route path="/imports/:id" component={Imports} />
@@ -138,14 +168,21 @@ export function App() {
           <Route path="/data/archived-orders" component={ArchivedOrders} />
           <Route path="/data/privacy" component={DataPrivacy} />
           <Route path="/feeds" component={ExportFeeds} />
+          <Route path="/settings" component={Settings} />
           <Route path="/settings/search" component={SearchSynonyms} />
           <Route path="/collections" component={Collections} />
           <Route path="/settings/recommendations" component={Recommendations} />
           <Route path="/settings/ai" component={AiSettings} />
           <Route path="/orders" component={Orders} />
+          <Route path="/orders/new" component={NewOrder} />
           <Route path="/customers" component={Customers} />
+          <Route path="/customers/:id" component={CustomerDetail} />
           <Route path="/withdrawals" component={Withdrawals} />
-          <Route path="/settings/carriers" component={Carriers} />
+          <Route path="/settings/modules" component={Modules} />
+          <Route
+            path="/settings/carriers"
+            component={() => <Navigate href="/settings/modules" />}
+          />
           <Route path="/orders/:id" component={OrderDetail} />
           <Route path="/payments/exceptions" component={PaymentExceptions} />
           <Route path="/payments/bank" component={BankTransactions} />
@@ -157,9 +194,12 @@ export function App() {
           <Route path="/audit-log" component={AuditLog} />
           <Route path="/settings/webhooks" component={Webhooks} />
           <Route path="/settings/ad-tracking" component={AdTracking} />
+          <Route path="/settings/domains" component={Domains} />
           <Route path="/settings/checkout-origins" component={CheckoutOrigins} />
           <Route path="/settings/emails" component={Emails} />
+          <Route path="/settings/brand" component={Brand} />
           <Route path="/settings/email-branding" component={EmailBranding} />
+          <Route path="/settings/staff-emails" component={StaffEmails} />
           <Route path="/marketing/subscribers" component={Subscribers} />
           <Route path="/marketing/reviews" component={Reviews} />
           <Route path="/marketing/flows" component={Flows} />

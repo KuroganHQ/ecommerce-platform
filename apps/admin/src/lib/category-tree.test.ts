@@ -3,10 +3,8 @@ import {
   type CategoryNode,
   categoryName,
   flatten,
-  indent,
   moveDown,
   moveUp,
-  outdent,
   subtreeIds,
 } from "./category-tree.ts";
 
@@ -16,6 +14,7 @@ const node = (id: string, children: CategoryNode[] = []): CategoryNode => ({
   translations: [{ locale: "cs", name: id.toUpperCase(), slug: id }],
   created_at: "",
   updated_at: "",
+  product_count: 0,
   children,
 });
 
@@ -46,14 +45,6 @@ describe("category tree operations", () => {
     expect(moveUp(row("a2"))).toEqual({ parent_id: "a", position: 0 });
     expect(moveDown(row("a1"))).toEqual({ parent_id: "a", position: 1 });
     expect(moveDown(row("b"))).toBeNull();
-  });
-
-  it("indents under the previous sibling and outdents after the parent", () => {
-    expect(indent(rows, row("a"))).toBeNull();
-    expect(indent(rows, row("b"))).toEqual({ parent_id: "a", position: 2 });
-    expect(indent(rows, row("a2"))).toEqual({ parent_id: "a1", position: 0 });
-    expect(outdent(rows, row("a"))).toBeNull();
-    expect(outdent(rows, row("a1"))).toEqual({ parent_id: null, position: 1 });
   });
 
   it("collects a subtree and picks names by locale preference", () => {

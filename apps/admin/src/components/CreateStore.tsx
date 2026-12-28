@@ -1,4 +1,5 @@
 import { Alert, Button, TextField } from "@platform/ui";
+import { useNavigate } from "@solidjs/router";
 import { createMutation, useQueryClient } from "@tanstack/solid-query";
 import { createSignal, Show } from "solid-js";
 import { errorMessage, t } from "../i18n/index.ts";
@@ -6,6 +7,7 @@ import { api, setTenantId, unwrap } from "../lib/api.ts";
 
 export function CreateStore() {
   const qc = useQueryClient();
+  const navigate = useNavigate();
   const [name, setName] = createSignal("");
   const [slug, setSlug] = createSignal("");
   const [error, setError] = createSignal<string>();
@@ -19,6 +21,7 @@ export function CreateStore() {
       ),
     onSuccess: async (store) => {
       setTenantId(store.tenant_id);
+      navigate("/", { replace: true });
       await qc.invalidateQueries({ queryKey: ["me"] });
     },
     onError: (err) => setError(errorMessage(err)),

@@ -29,19 +29,25 @@ pub struct StorefrontLimiter {
 
 impl StorefrontLimiter {
     pub fn new(per_second: u32, burst: u32) -> Self {
-        Self::with_quota(
+        Self::with(
             Quota::per_second(NonZeroU32::new(per_second).unwrap_or(NonZeroU32::MIN))
                 .allow_burst(NonZeroU32::new(burst).unwrap_or(NonZeroU32::MIN)),
         )
     }
 
     pub fn per_hour(n: u32) -> Self {
-        Self::with_quota(Quota::per_hour(
+        Self::with(Quota::per_hour(
             NonZeroU32::new(n).unwrap_or(NonZeroU32::MIN),
         ))
     }
 
-    fn with_quota(quota: Quota) -> Self {
+    /// The limit on entered discount codes: a person tries a few, a guessing script thousands.
+    pub fn coupon_codes() -> Self {
+        const PER_MINUTE: NonZeroU32 = NonZeroU32::new(10).expect("not zero");
+        Self::with(Quota::per_minute(PER_MINUTE))
+    }
+
+    fn with(quota: Quota) -> Self {
         Self {
             limiter: RateLimiter::keyed(quota),
             clock: DefaultClock::default(),

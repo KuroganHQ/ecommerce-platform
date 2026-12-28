@@ -1,0 +1,76 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT s.cod_minor, o.currency, o.total_minor, o.payment_status, o.locale\n         FROM shipments s JOIN orders o ON o.id = s.order_id\n         WHERE o.id = $1 AND o.payment_method = 'cod' AND s.carrier <> 'personal_pickup'\n           AND s.status IN ('creating', 'label_created', 'shipped')\n           AND s.cod_minor IS DISTINCT FROM 0\n           AND (s.status = 'creating' OR NOT EXISTS (\n                SELECT 1 FROM payment_attempts a\n                WHERE a.order_id = o.id AND a.collector = 'carrier'))",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "cod_minor",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "shipments",
+            "name": "cod_minor"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "currency",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "orders",
+            "name": "currency"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "total_minor",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "orders",
+            "name": "total_minor"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "payment_status",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "orders",
+            "name": "payment_status"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "locale",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "orders",
+            "name": "locale"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      true,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "12c93b1c58933454ed40ab3e9412048ebb72fbe009b77178f04fed077cbff7a2"
+}

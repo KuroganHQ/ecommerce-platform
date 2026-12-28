@@ -29,6 +29,9 @@ src/
                          consent banner, RUM
   pages/                 required routes: / · /c/[...slug] · /p/[slug] · /search ·
                          /pages/[slug] · /blog · /blog/[slug] · 404
+  theme/                 the presets and the chosen one (docs/decisions/theme-presets.md)
+  variants/<part>/       the layouts of the header, product card, product page top (`gallery`),
+                         home sections and listing; `lib/theme.ts` says which one is in use
   components/            server-rendered building blocks (no JS):
     Header, Footer         logo, search, account, cart, category nav, popover sheet;
                            newsletter as a plain form (the edge redirects back with the outcome)
@@ -91,7 +94,7 @@ Enforced by `theme-kit lint`, `astro check`, the edge runtime and `make perf`
     everything else `loading="lazy"`;
   - `sizes` from `lib/images.ts`, matching the real slot (a loose value downloads a 2-4×
     heavier file); change the grid → change the `sizes` line;
-  - one web font, Figtree (19 kB, `src/fonts/`), preloaded in `Base.astro` (without the preload
+  - one web font per preset, that of the headings, preloaded in `Base.astro` (without the preload
     it sits one round trip behind the LCP image and the lab LCP flips over budget); the
     Arial-matched "Figtree Fallback" keeps the swap from shifting layout;
   - prefer HTML/CSS (`<details>`, `popover`, `<dialog>`, `:has()`) over an island; an island
@@ -110,11 +113,12 @@ Enforced by `theme-kit lint`, `astro check`, the edge runtime and `make perf`
 | Want to | Where |
 |---|---|
 | Rebrand (colours, fonts, radii) | `theme.tokens.json`; checkout follows automatically |
-| A web font | replace the woff2 under `src/fonts/` (with its licence), its `@font-face` and metric-matched fallback in `global.css`, and the family in `theme.tokens.json`, and its preload in `Base.astro`; one font at most (LCP budget) |
-| Header / navigation | `components/Header.astro` (mobile sheet included) |
-| Home sections | `pages/index.astro` (hero, category promo, category tiles, best-seller carousel, category spotlight, blog) |
-| Card content | `components/ProductCard.astro` (keep the stanza order; adjust `CARD_SIZES` if the grid changes) |
-| Product page layout | `pages/p/[slug].astro`; gallery width ↔ `GALLERY_SIZES` |
+| A web font | `scripts/theme-font.py` makes the woff2, its licence and the CSS for `styles/fonts.css`; then the file in `lib/fonts.ts` and the family in `theme.tokens.json`; one web font per preset (LCP budget) |
+| Another preset | `theme/presets.json` and its picture; steps in `docs/decisions/theme-presets.md` §4 |
+| Header / navigation | `variants/header/`; the menu sheet is `components/NavDrawer.astro` |
+| Home sections | `sections/<type>.astro`, one file per section type (the hero, categories and products pick their layout from `variants/home/`); the shop's data decides which sections show and in what order (`pages/index.astro` loops over them). The file names tell the platform which types the theme supports |
+| Card content | `variants/card/` (keep the stanza order; adjust `CARD_SIZES` if the grid changes) |
+| Product page layout | `pages/p/[slug].astro`, its top in `variants/gallery/`; gallery width ↔ `GALLERY_SIZES` |
 | Buttons / chips / surfaces | utilities `btn`, `btn-buy`, `btn-primary`, `btn-secondary`, `chip`, `surface`, `sheet` in `global.css` |
 | Cross-sell | `RecommendationSlot` renders whatever `sf.recommendations(...)` returns (WP17) |
 | An A/B code arm | keep both components and branch on `experimentArm(Astro.request, "<experiment name>")` from `@platform/storefront-sdk/server`; `null` renders control (SHOP-100) |
@@ -133,13 +137,14 @@ Colour roles: `background` (page ground), `card` (product cards, header, sheets)
 `muted` / `muted-foreground` / `subtle` (secondary surfaces and text), `border` (dividers),
 `input` (borders of inputs, chips and secondary buttons, ≥ 3:1 on `card` and `muted`), `identity` /
 `identity-ink` / `identity-wash` (chrome, links, focus, selection), `panel` /
-`panel-foreground` / `panel-raised` / `panel-deep` (header, footer), `buy` / `buy-hover` (add to
+`panel-foreground` / `panel-ink` / `panel-raised` / `panel-deep` (header, footer; `panel-ink` is the brightest text on them), `buy` / `buy-hover` (add to
 cart and checkout only; the label turns white or black by itself to read on them), `stock-in`, `stock-low`, `sale` /
 `sale-wash`, `rating` (stars, ≥ 3:1 on `card`, `muted` and `review-wash`), `review-wash` (review
 cards), `guarantee-wash` (returns box). Keep text pairs at ≥ 4.5:1 (`identity-ink` on `card`,
 `panel-foreground` on `panel`, `card` on `identity`). Dark chrome sets
-`--focus-ring` to a light colour so focus stays visible. A new token must also be listed in the
-`@theme reference` block of `global.css` so Tailwind generates its utilities.
+`--focus-ring` to `panel-ink` so focus stays visible. A dark `background` turns the browser's own controls dark. A new token must also be listed in the
+`@theme reference` block of `global.css` so Tailwind generates its utilities; the values there are
+placeholders, all alike because Tailwind writes them beside every variable.
 
 The checkout follows the same tokens: `background`, `foreground`, `card`, `muted`, `border`,
 `input`, `muted-foreground`, `identity`, `identity-ink`, `identity-wash`, `buy`, `buy-hover`,

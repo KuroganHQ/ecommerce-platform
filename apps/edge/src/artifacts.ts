@@ -140,6 +140,7 @@ export class ArtifactFetcher {
       assets: m.assets,
       tokens: m.tokens,
       csp: m.csp,
+      sections: m.sections,
     });
     if (computed !== id) throw new Error(`artifact ${id}: content address mismatch`);
 

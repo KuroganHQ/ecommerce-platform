@@ -2,8 +2,8 @@
 //! and retries. The order capability token (90 days) is a **read-only** credential: the page
 //! works from the confirmation email in any browser. Paying (a new attempt, provider init)
 //! additionally needs the checkout cart capability the order was placed with (the same
-//! browser) or the session of the order's customer. The edge maps `/_p/orders/<token>/*` here
-//! and forwards both.
+//! browser), the session of the order's customer, or a link whose email asked for the payment.
+//! The edge maps `/_p/orders/<token>/*` here and forwards both headers.
 
 use axum::Json;
 use axum::body::Bytes;
@@ -17,14 +17,14 @@ use commerce::orders::{self, OrderView, PaymentView};
 use commerce::payments::{self, Outcome, stripe};
 use commerce::storefront::Context;
 use platform::Error;
-use platform::db::TenantTx;
+use platform::db::{TenantTx, tenant_snapshot};
 use serde::Deserialize;
 use utoipa::{IntoParams, ToSchema};
 use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
 use uuid::Uuid;
 
-use super::checkout::{PaymentStart, start_payment};
+use super::checkout::{PaymentStart, init_payment, start_payment};
 use super::customer::{SESSION_HEADER, header_str, no_store};
 use super::link_grants::GRANT_HEADER;
 use super::{CART_HEADER, Shopper, StorefrontHeaders, with_ctx};
@@ -85,8 +85,19 @@ pub(super) async fn may_pay(
 
 pub(super) struct Authorized {
     pub(super) order: Uuid,
-    may_pay: bool,
+    access: Access,
     page: String,
+}
+
+impl Authorized {
+    fn require_payer(&self) -> Result<(), Error> {
+        if self.access == Access::Read {
+            return Err(Error::Forbidden {
+                code: "payment_not_allowed",
+            });
+        }
+        Ok(())
+    }
 }
 
 pub(super) async fn authorize(
@@ -98,9 +109,14 @@ pub(super) async fn authorize(
     match r {
         OrderRef::Token(t) => {
             let order = orders::by_token(tx, t).await?;
+            let access = if may_pay(tx, ctx, headers, order).await? {
+                Access::Pay
+            } else {
+                order_access::link(tx, order, t).await?
+            };
             Ok(Authorized {
                 order,
-                may_pay: may_pay(tx, ctx, headers, order).await?,
+                access,
                 page: format!("/o/{t}"),
             })
         }
@@ -112,7 +128,7 @@ pub(super) async fn authorize(
             let access = order_access::authorize(tx, ctx, *id, credentials).await?;
             Ok(Authorized {
                 order: *id,
-                may_pay: access == Access::Pay,
+                access,
                 page: format!("/o/{id}"),
             })
         }
@@ -120,15 +136,21 @@ pub(super) async fn authorize(
 }
 
 async fn read(
-    tx: &mut TenantTx,
-    ctx: &Context,
+    s: &AppState,
+    shopper: &Shopper,
     headers: &HeaderMap,
     r: &OrderRef,
 ) -> Result<OrderView, Error> {
-    let a = authorize(tx, ctx, headers, r).await?;
-    let mut view = orders::view(tx, a.order).await?;
-    view.payment.can_pay = a.may_pay;
-    view.payment.can_retry &= a.may_pay;
+    let a = with_ctx(s, shopper, async |tx, ctx| {
+        authorize(tx, ctx, headers, r).await
+    })
+    .await?;
+    let mut tx = tenant_snapshot(&s.db, shopper.tenant_id).await?;
+    let mut view = orders::view(&mut tx, a.order).await?;
+    tx.commit().await?;
+    view.payment.can_pay = a.access != Access::Read;
+    view.payment.pays_by_link = a.access == Access::PayByLink;
+    view.payment.can_retry &= view.payment.can_pay;
     Ok(view)
 }
 
@@ -149,10 +171,7 @@ async fn get_order(
     token_path: Result<Path<String>, PathRejection>,
 ) -> Result<Response, Error> {
     let r = order_ref(token_path)?;
-    let view = with_ctx(&s, &shopper, async |tx, ctx| {
-        read(tx, ctx, &headers, &r).await
-    })
-    .await?;
+    let view = read(&s, &shopper, &headers, &r).await?;
     Ok(no_store(Json(view).into_response()))
 }
 
@@ -174,17 +193,8 @@ async fn get_payment(
     token_path: Result<Path<String>, PathRejection>,
 ) -> Result<Response, Error> {
     let r = order_ref(token_path)?;
-    let view = with_ctx(&s, &shopper, async |tx, ctx| {
-        Ok(read(tx, ctx, &headers, &r).await?.payment)
-    })
-    .await?;
+    let view = read(&s, &shopper, &headers, &r).await?.payment;
     Ok(no_store(Json(view).into_response()))
-}
-
-fn not_allowed() -> Error {
-    Error::Forbidden {
-        code: "payment_not_allowed",
-    }
 }
 
 /// A new payment attempt after a failed one, within the order's payment window (A10). Needs
@@ -208,18 +218,19 @@ async fn new_attempt(
     token_path: Result<Path<String>, PathRejection>,
 ) -> Result<Response, Error> {
     let r = order_ref(token_path)?;
-    let (attempt, page) = with_ctx(&s, &shopper, async |tx, ctx| {
+    let cfg = &s.checkout.payments;
+    let (order, page) = with_ctx(&s, &shopper, async |tx, ctx| {
         let a = authorize(tx, ctx, &headers, &r).await?;
-        if !a.may_pay {
-            return Err(not_allowed());
-        }
-        Ok((
-            payments::retry(tx, &s.checkout.payments, a.order).await?,
-            a.page,
-        ))
+        a.require_payer()?;
+        Ok((a.order, a.page))
     })
     .await?;
-    let start = start_payment(&s, shopper.tenant_id, attempt, &page).await;
+    payments::tatrapay::questions::give_up_left(&s.db, cfg, shopper.tenant_id, order).await?;
+    let attempt = with_ctx(&s, &shopper, async |tx, _| {
+        payments::retry(tx, cfg, order).await
+    })
+    .await?;
+    let start = start_payment(&s, &shopper, &headers, attempt, &page).await;
     Ok(no_store((StatusCode::CREATED, Json(start)).into_response()))
 }
 
@@ -240,7 +251,7 @@ async fn new_attempt(
         (status = 200, body = PaymentStart),
         (status = 403, description = "payment_not_allowed", body = platform::Problem, content_type = "application/problem+json"),
         (status = 404, body = platform::Problem, content_type = "application/problem+json"),
-        (status = 409, description = "attempt_not_pending | payment_window_closed", body = platform::Problem, content_type = "application/problem+json"),
+        (status = 409, description = "attempt_not_pending | payment_window_closed | payment_at_bank", body = platform::Problem, content_type = "application/problem+json"),
     )
 )]
 async fn init_attempt(
@@ -256,20 +267,11 @@ async fn init_attempt(
         if payments::attempt(tx, attempt).await?.order_id != a.order {
             return Err(Error::NotFound);
         }
-        if !a.may_pay {
-            return Err(not_allowed());
-        }
+        a.require_payer()?;
         Ok(a.page)
     })
     .await?;
-    let action = payments::init(
-        &s.db,
-        shopper.tenant_id,
-        &s.checkout.payments,
-        attempt,
-        &page,
-    )
-    .await?;
+    let action = init_payment(&s, &shopper, &headers, attempt, &page).await?;
     Ok(no_store(
         Json(PaymentStart {
             attempt_id: attempt,
@@ -331,16 +333,11 @@ async fn simulate_attempt(
         if a.order_id != order.order || a.method != payments::MethodKind::Stripe {
             return Err(Error::NotFound);
         }
-        if !order.may_pay {
-            return Err(not_allowed());
-        }
+        order.require_payer()?;
         Ok(())
     })
     .await?;
     stripe::simulate_payment(&s.db, stripe, shopper.tenant_id, attempt, input.outcome).await?;
-    let view = with_ctx(&s, &shopper, async |tx, ctx| {
-        Ok(read(tx, ctx, &headers, &r).await?.payment)
-    })
-    .await?;
+    let view = read(&s, &shopper, &headers, &r).await?.payment;
     Ok(no_store((StatusCode::ACCEPTED, Json(view)).into_response()))
 }

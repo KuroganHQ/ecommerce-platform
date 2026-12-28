@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE data_imports SET status = 'analyzed', report = $2, error = NULL,\n                updated_at = now()\n         WHERE id = $1 AND status = 'analyzing'",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Jsonb"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "29326b22720138e7c81306249a10ef54c8e2389cc553cd9bc4b0a3ee88445480"
+}

@@ -1,0 +1,65 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT p.id, p.status, count(*) OVER () AS \"total!\",\n                  coalesce((SELECT jsonb_object_agg(t.locale, t.name) FROM product_translations t\n                            WHERE t.product_id = p.id), '{}') AS \"name!\",\n                  (SELECT a.variants FROM product_media pm\n                       JOIN assets a ON a.id = pm.asset_id AND a.status = 'ready'\n                   WHERE pm.product_id = p.id\n                   ORDER BY pm.variant_id IS NOT NULL, pm.position LIMIT 1) AS picture\n           FROM products p\n           WHERE p.status <> 'archived'\n             AND ($2::uuid IS NULL OR p.id < $2)\n             AND ($3::text IS NULL OR p.id IN (SELECT platform.search_product_ids($3)))\n             AND (NOT $4 OR EXISTS (\n                 SELECT FROM variants v WHERE v.product_id = p.id AND NOT EXISTS (\n                     SELECT FROM variant_prices vp\n                     WHERE vp.variant_id = v.id AND vp.price_list_id = $1)))\n           ORDER BY p.id DESC LIMIT $5",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "products",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "status",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "products",
+            "name": "status"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "total!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 3,
+        "name": "name!",
+        "type_info": "Jsonb",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 4,
+        "name": "picture",
+        "type_info": "Jsonb",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Text",
+        "Bool",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "c01b4eee23f90219750571b0159cc113f04ddf573d6b132334ccf73b04253981"
+}

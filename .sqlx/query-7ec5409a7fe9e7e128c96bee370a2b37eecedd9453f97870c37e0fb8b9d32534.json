@@ -1,0 +1,26 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT low_stock_limit FROM email_settings",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "low_stock_limit",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "email_settings",
+            "name": "low_stock_limit"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      true
+    ]
+  },
+  "hash": "7ec5409a7fe9e7e128c96bee370a2b37eecedd9453f97870c37e0fb8b9d32534"
+}

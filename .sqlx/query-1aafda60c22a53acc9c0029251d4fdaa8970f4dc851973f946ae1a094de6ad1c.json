@@ -1,0 +1,19 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE shipments SET status = 'label_created', carrier_ref = $2, tracking_number = $3,\n             tracking_url = $4, label_key = $5, carrier_status = NULL, updated_at = now()\n         WHERE id = $1 AND status = 'creating' AND ($6::timestamptz IS NULL OR updated_at = $6)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Text",
+        "Text",
+        "Text",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "1aafda60c22a53acc9c0029251d4fdaa8970f4dc851973f946ae1a094de6ad1c"
+}

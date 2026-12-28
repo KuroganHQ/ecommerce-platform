@@ -5,10 +5,12 @@
 use axum::Json;
 use axum::body::Bytes;
 use axum::extract::rejection::{PathRejection, QueryRejection};
-use axum::extract::{Path, Query, State};
+use axum::extract::{Path, Query, RawQuery, State};
 use axum::http::StatusCode;
+use axum::response::Response;
+use commerce::notifications::admin::export::MessageExport;
 use commerce::notifications::admin::{
-    self, EmailBranding, MessageDetail, MessageFilter, MessagePage, Suppression, SuppressionFilter,
+    self, MessageDetail, MessageFilter, MessagePage, Suppression, SuppressionFilter,
     SuppressionInput, SuppressionPage, TemplateText, TemplateTextInput,
 };
 use commerce::tenancy::Role;
@@ -20,19 +22,22 @@ use utoipa_axum::routes;
 use uuid::Uuid;
 
 use crate::AppState;
-use crate::admin::{IdParam, TenantHeader, in_tx, parse_json, path_id, query_params};
+use crate::admin::{
+    IdParam, Paging, TenantHeader, csv_file, filter_params, in_tx, parse_json, path_id,
+    query_params,
+};
 use crate::auth::TenantStaff;
 
 pub fn routes() -> OpenApiRouter<AppState> {
     OpenApiRouter::new()
         .routes(routes!(list_messages))
+        .routes(routes!(export_messages))
         .routes(routes!(get_message))
         .routes(routes!(
             list_suppressions,
             add_suppression,
             remove_suppression
         ))
-        .routes(routes!(get_branding, put_branding))
         .routes(routes!(list_texts))
         .routes(routes!(put_text))
 }
@@ -43,25 +48,60 @@ pub fn routes() -> OpenApiRouter<AppState> {
     path = "/admin/v1/emails",
     tag = "email",
     security(("staff_jwt" = [])),
-    params(TenantHeader, MessageFilter),
+    params(TenantHeader, MessageFilter, Paging),
     responses(
         (status = 200, body = MessagePage),
         (status = 403, body = platform::Problem, content_type = "application/problem+json"),
+        (status = 422, body = platform::Problem, content_type = "application/problem+json"),
     )
 )]
 async fn list_messages(
     staff: TenantStaff,
     State(s): State<AppState>,
-    query: Result<Query<MessageFilter>, QueryRejection>,
+    filter: RawQuery,
+    paging: Result<Query<Paging>, QueryRejection>,
 ) -> Result<Json<MessagePage>, Error> {
     staff.require(Role::Admin)?;
-    let f = query_params(query)?;
+    let filter: MessageFilter = filter_params(filter)?;
+    let paging = query_params(paging)?;
     Ok(Json(
         in_tx(&s, staff.tenant_id, async |tx| {
-            admin::list_messages(tx, &f).await
+            admin::list_messages(tx, &filter, paging.cursor, paging.limit).await
         })
         .await?,
     ))
+}
+
+/// Every email the filter matches, without its body, as a CSV file (UTF-8), in the words of the admin in
+/// `locale`. `Content-Disposition` names the file.
+/// Owner or admin, signed in within the last 15 minutes (A9); audited. More than 50 000 rows are refused with
+/// `422 too_many_rows`.
+#[utoipa::path(
+    post,
+    path = "/admin/v1/emails/export",
+    tag = "email",
+    security(("staff_jwt" = [])),
+    params(TenantHeader),
+    request_body = MessageExport,
+    responses(
+        (status = 200, content_type = "text/csv", body = String),
+        (status = 401, description = "reauth_required", body = platform::Problem, content_type = "application/problem+json"),
+        (status = 403, body = platform::Problem, content_type = "application/problem+json"),
+        (status = 422, body = platform::Problem, content_type = "application/problem+json"),
+    )
+)]
+async fn export_messages(
+    staff: TenantStaff,
+    State(s): State<AppState>,
+    body: Bytes,
+) -> Result<Response, Error> {
+    staff.require(Role::Admin)?;
+    staff.require_fresh_auth()?;
+    let request: MessageExport = parse_json(&body)?;
+    let file = admin::export::file_name(request.locale);
+    let actor = &staff.user.user_id;
+    let csv = admin::export::export(&s.db, staff.tenant_id, actor, &request).await?;
+    csv_file(&file, csv)
 }
 
 /// One email; the body only for non-sensitive mail (never sign-in or order links).
@@ -175,54 +215,6 @@ async fn remove_suppression(
     })
     .await?;
     Ok(StatusCode::NO_CONTENT)
-}
-
-/// The logo at the top of every email.
-#[utoipa::path(
-    get,
-    path = "/admin/v1/email-branding",
-    tag = "email",
-    security(("staff_jwt" = [])),
-    params(TenantHeader),
-    responses((status = 200, body = EmailBranding))
-)]
-async fn get_branding(
-    staff: TenantStaff,
-    State(s): State<AppState>,
-) -> Result<Json<EmailBranding>, Error> {
-    Ok(Json(
-        in_tx(&s, staff.tenant_id, async |tx| admin::branding(tx).await).await?,
-    ))
-}
-
-/// Sets the email logo (a processed image asset of the shop) or clears it. Owner or admin.
-#[utoipa::path(
-    put,
-    path = "/admin/v1/email-branding",
-    tag = "email",
-    security(("staff_jwt" = [])),
-    params(TenantHeader),
-    request_body = EmailBranding,
-    responses(
-        (status = 200, body = EmailBranding),
-        (status = 403, body = platform::Problem, content_type = "application/problem+json"),
-        (status = 422, body = platform::Problem, content_type = "application/problem+json"),
-    )
-)]
-async fn put_branding(
-    staff: TenantStaff,
-    State(s): State<AppState>,
-    body: Bytes,
-) -> Result<Json<EmailBranding>, Error> {
-    staff.require(Role::Admin)?;
-    let input: EmailBranding = parse_json(&body)?;
-    let actor = &staff.user.user_id;
-    Ok(Json(
-        in_tx(&s, staff.tenant_id, async |tx| {
-            admin::set_branding(tx, actor, &input).await
-        })
-        .await?,
-    ))
 }
 
 #[derive(Debug, Serialize, ToSchema)]

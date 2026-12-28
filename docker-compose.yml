@@ -22,13 +22,18 @@ x-runtime-db: &runtime-db
   RUST_LOG: ${RUST_LOG:-info}
   # WP14: key for stored integration secrets (webhook signing secrets, AES-256-GCM).
   SECRETS_KEY: ${SECRETS_KEY:-0000000000000000000000000000000000000000000000000000000000000001}
+  DOMAIN_CNAME_TARGET: ${DOMAIN_CNAME_TARGET:-shops.localhost}
+  DOMAIN_APEX_ADDRESSES: ${DOMAIN_APEX_ADDRESSES:-}
+  DNS_QUERY_URL: http://mocks:4010/dns/query
+  CERTIFICATE_CHECK_URL: http://mocks:4010/certificates
 
 # AI helpers (WP22). Without ANTHROPIC_API_KEY the fake provider answers from fixtures (dev);
 # with APP_ENV=prod and no key the helpers are off.
 x-ai: &ai
   ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
-  AI_HELPER_MODEL: ${AI_HELPER_MODEL:-claude-sonnet-5}
-  AI_THEME_MODEL: ${AI_THEME_MODEL:-claude-opus-5-5}
+  AI_HELPER_MODEL: ${AI_HELPER_MODEL:-claude-sonnet-5-6}
+  AI_MODELS: ${AI_MODELS:-}
+  AI_THEME_MODEL: ${AI_THEME_MODEL:-claude-opus-5-6}
   AI_PLAN_QUOTAS: ${AI_PLAN_QUOTAS:-standard=2000000}
 
 services:
@@ -156,6 +161,14 @@ services:
       context: .
       dockerfile: apps/mocks/Dockerfile
     image: ${COMPOSE_PROJECT_NAME:-ecommerce}-mocks:local
+    environment:
+      PAYU_PAGE_URL: http://mocks.localhost:${HTTP_PORT:-8080}/payu
+      TATRAPAY_PAGE_URL: http://mocks.localhost:${HTTP_PORT:-8080}/tatrapay
+      PAYPAL_PAGE_URL: http://mocks.localhost:${HTTP_PORT:-8080}/paypal
+      BESTERON_PAGE_URL: http://mocks.localhost:${HTTP_PORT:-8080}/besteron
+      BESTERON_MESSAGES_TO: http://api:8000
+      GOPAY_PAGE_URL: http://mocks.localhost:${HTTP_PORT:-8080}/gopay
+      GOPAY_MESSAGES_TO: http://api:8000
     healthcheck:
       test: ["CMD", "wget", "-qO-", "http://127.0.0.1:4010/healthz"]
       interval: 2s
@@ -242,6 +255,7 @@ services:
       MEDIA_ORIGIN: http://s3.localhost:${HTTP_PORT:-8080}
       # WP23: the theme preview iframe (`preview-<n>--<shop>` hosts, A21).
       PREVIEW_FRAME_SRC: http://*.localhost:${HTTP_PORT:-8080}
+      PACKETA_FRAME_SRC: ${PACKETA_FRAME_SRC:-http://mocks.localhost:${HTTP_PORT:-8080}}
     healthcheck:
       test: ["CMD", "wget", "-qO-", "http://127.0.0.1/"]
       interval: 2s
@@ -321,7 +335,6 @@ services:
       # Superadmin CLI (`make admin args=...`) only.
       AUTH_INTERNAL_URL: http://auth:3000/
       AUTH_INTERNAL_TOKEN: ${AUTH_INTERNAL_TOKEN:-local-auth-internal-token-0123456789abcdef}
-      DNS_TXT_URL: http://mocks:4010/dns/txt
       # Checkout (WP10): the fake payment gateway (refused with APP_ENV=prod) and the Packeta
       # pickup-point widget, served by the local mock through Caddy (mocks.localhost).
       PAYMENTS_FAKE: ${PAYMENTS_FAKE:-1}
@@ -345,6 +358,23 @@ services:
       PACKETA_API_URL: ${PACKETA_API_URL:-http://mocks:4010/packeta/api/rest}
       PACKETA_VALIDATE_URL: ${PACKETA_VALIDATE_URL:-http://mocks:4010/packeta/pps/api/widget/v1/validate}
       PPL_API_URL: ${PPL_API_URL:-http://mocks:4010/ppl}
+      GLS_API_URL: ${GLS_API_URL:-http://mocks:4010/gls/COUNTRY}
+      INPOST_API_URL: ${INPOST_API_URL:-http://mocks:4010/inpost}
+      DPD_CZ_API_URL: ${DPD_CZ_API_URL:-http://mocks:4010/dpd-cz}
+      PAYU_API_URL: ${PAYU_API_URL:-http://mocks:4010/payu}
+      TATRAPAY_API_URL: ${TATRAPAY_API_URL:-http://mocks:4010/tatrapay}
+      TATRAPAY_RETURN_URL: ${TATRAPAY_RETURN_URL-http://api.localhost:${HTTP_PORT:-8080}/webhooks/tatrapay/return}
+      GOPAY_API_URL: ${GOPAY_API_URL:-http://mocks:4010/gopay}
+      GOPAY_NOTIFY_URL: ${GOPAY_NOTIFY_URL-http://api.localhost:${HTTP_PORT:-8080}/webhooks/gopay}
+      PAYU_NOTIFY_URL: ${PAYU_NOTIFY_URL-http://api:8000/webhooks/payu}
+      BESTERON_API_URL: ${BESTERON_API_URL:-http://mocks:4010/besteron/SERVICE/api/v1}
+      BESTERON_NOTIFY_URL: ${BESTERON_NOTIFY_URL-http://api.localhost:${HTTP_PORT:-8080}/webhooks/besteron}
+      GLS_POINTS_URL: ${GLS_POINTS_URL:-http://mocks:4010/gls-points/COUNTRY.json}
+      DPD_CZ_POINTS_URL: ${DPD_CZ_POINTS_URL:-http://mocks:4010/dpd-cz-points}
+      INPOST_POINTS_URL: ${INPOST_POINTS_URL:-http://mocks:4010/inpost-points}
+      PAYPAL_API_URL: ${PAYPAL_API_URL:-http://mocks:4010/paypal}
+      PAYPAL_NOTIFY_URL: ${PAYPAL_NOTIFY_URL-http://api:8000/webhooks/paypal}
+      VIES_API_URL: ${VIES_API_URL:-http://mocks:4010/vies/rest-api}
       # Dev only (WP20): ad-platform connection tests go to the vendor mocks, reached through
       # the SSRF-safe client's dev allowlist. Both are ignored unless APP_ENV=dev.
       AD_PLATFORMS_BASE_URL: http://mocks:4010/ads
@@ -386,6 +416,7 @@ services:
       # Staff invitation links (outbox → mail pipeline).
       AUTH_INTERNAL_URL: http://auth:3000/
       AUTH_INTERNAL_TOKEN: ${AUTH_INTERNAL_TOKEN:-local-auth-internal-token-0123456789abcdef}
+      ADMIN_ORIGIN: http://admin.localhost:${HTTP_PORT:-8080}
       # Export feed URLs and edge purges after catalog/content changes (WP13a, A2).
       PUBLIC_STOREFRONT_SCHEME: http
       PUBLIC_STOREFRONT_PORT: ${HTTP_PORT:-8080}
@@ -400,6 +431,16 @@ services:
       # WP23: theme builds are handed to the builder.
       THEME_BUILDER_URL: http://theme-builder:4020/
       THEME_BUILDER_TOKEN: ${THEME_BUILDER_TOKEN:-local-theme-builder-token-0123456789abcdef}
+      PAYU_API_URL: ${PAYU_API_URL:-http://mocks:4010/payu}
+      TATRAPAY_API_URL: ${TATRAPAY_API_URL:-http://mocks:4010/tatrapay}
+      TATRAPAY_RETURN_URL: ${TATRAPAY_RETURN_URL-http://api.localhost:${HTTP_PORT:-8080}/webhooks/tatrapay/return}
+      GOPAY_API_URL: ${GOPAY_API_URL:-http://mocks:4010/gopay}
+      GOPAY_NOTIFY_URL: ${GOPAY_NOTIFY_URL-http://api.localhost:${HTTP_PORT:-8080}/webhooks/gopay}
+      PAYU_NOTIFY_URL: ${PAYU_NOTIFY_URL-http://api:8000/webhooks/payu}
+      PAYPAL_API_URL: ${PAYPAL_API_URL:-http://mocks:4010/paypal}
+      PAYPAL_NOTIFY_URL: ${PAYPAL_NOTIFY_URL-http://api:8000/webhooks/paypal}
+      BESTERON_API_URL: ${BESTERON_API_URL:-http://mocks:4010/besteron/SERVICE/api/v1}
+      BESTERON_NOTIFY_URL: ${BESTERON_NOTIFY_URL-http://api.localhost:${HTTP_PORT:-8080}/webhooks/besteron}
       # WP12: Stripe for refunds a crash left unsubmitted (same settings as the api).
       STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY:-}
       STRIPE_PUBLISHABLE_KEY: ${STRIPE_PUBLISHABLE_KEY:-}
@@ -411,6 +452,9 @@ services:
       PACKETA_API_URL: ${PACKETA_API_URL:-http://mocks:4010/packeta/api/rest}
       PACKETA_VALIDATE_URL: ${PACKETA_VALIDATE_URL:-http://mocks:4010/packeta/pps/api/widget/v1/validate}
       PPL_API_URL: ${PPL_API_URL:-http://mocks:4010/ppl}
+      GLS_API_URL: ${GLS_API_URL:-http://mocks:4010/gls/COUNTRY}
+      INPOST_API_URL: ${INPOST_API_URL:-http://mocks:4010/inpost}
+      DPD_CZ_API_URL: ${DPD_CZ_API_URL:-http://mocks:4010/dpd-cz}
       CNB_RATES_URL: ${CNB_RATES_URL:-http://mocks:4010/cnb/denni_kurz.txt}
       # Dev only (WP20): every ad-platform call goes to the vendor mocks (ignored unless
       # APP_ENV=dev).

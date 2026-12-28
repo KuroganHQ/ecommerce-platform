@@ -1,0 +1,31 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH purchases AS NOT MATERIALIZED (\n             SELECT e.at, e.anon_id\n             FROM events e JOIN orders o ON o.id = (e.props ->> 'order_id')::uuid\n             WHERE e.type = 'purchase'\n               AND o.status <> 'cancelled' AND o.payment_status <> 'refunded')\n           SELECT (SELECT at FROM purchases ORDER BY at LIMIT 1) AS first,\n                  count(DISTINCT anon_id) AS \"buyers!\"\n           FROM purchases WHERE at >= $1 AND at < $2",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "first",
+        "type_info": "Timestamptz",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "buyers!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Timestamptz",
+        "Timestamptz"
+      ]
+    },
+    "nullable": [
+      null,
+      null
+    ]
+  },
+  "hash": "cff95e150f625b318a5a48bf217139ee03592bd578ef0069b14bf87d19578f3b"
+}

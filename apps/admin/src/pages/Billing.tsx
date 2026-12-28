@@ -4,7 +4,7 @@ import { createMutation, createQuery } from "@tanstack/solid-query";
 import { createSignal, For, Show } from "solid-js";
 import { PageHeader, QueryState } from "../components/Page.tsx";
 import type { Dictionary } from "../i18n/en.ts";
-import { errorMessage, formatDateTime, t } from "../i18n/index.ts";
+import { errorMessage, formatDate, t } from "../i18n/index.ts";
 import { api, tenantHeader, unwrap } from "../lib/api.ts";
 import { tenantKey, useMembership } from "../lib/me.ts";
 
@@ -13,9 +13,9 @@ type Status = keyof Dictionary["billing"]["statuses"];
 const TONES: Partial<Record<Status, Tone>> = {
   trialing: "info",
   active: "success",
-  past_due: "warning",
-  unpaid: "error",
-  incomplete: "warning",
+  past_due: "turn",
+  unpaid: "turn",
+  incomplete: "turn",
 };
 
 export default function Billing() {
@@ -83,7 +83,7 @@ export default function Billing() {
                 <Alert tone="error">{error()}</Alert>
               </Show>
               <Card title={t("billing.current")}>
-                <dl class="grid grid-cols-1 gap-3 px-4 pb-4 text-sm sm:grid-cols-3">
+                <dl class="grid grid-cols-1 gap-3 text-sm sm:grid-cols-3">
                   <div class="flex flex-col gap-1">
                     <dt class="text-muted-foreground">{t("billing.plan")}</dt>
                     <dd class="font-semibold text-heading">{b.plan}</dd>
@@ -109,7 +109,7 @@ export default function Billing() {
                         <dt class="text-muted-foreground">
                           {b.cancel_at_period_end ? t("billing.endsOn") : t("billing.renewsOn")}
                         </dt>
-                        <dd>{formatDateTime(end())}</dd>
+                        <dd>{formatDate(end())}</dd>
                       </div>
                     )}
                   </Show>
@@ -125,14 +125,14 @@ export default function Billing() {
                   </div>
                 }
               >
-                <Card title={t("billing.plans")}>
+                <Card title={t("billing.plans")} padding="none">
                   <ul class="flex flex-col divide-y divide-border">
                     <For each={b.plans}>
                       {(plan) => (
-                        <li class="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
+                        <li class="flex flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-5">
                           <span class="font-semibold text-heading">{plan}</span>
                           <Button
-                            variant="confirm"
+                            variant={b.plans.length === 1 ? "confirm" : "default"}
                             loading={redirect.isPending && redirect.variables === plan}
                             disabled={redirect.isPending}
                             onClick={() => go(plan)}

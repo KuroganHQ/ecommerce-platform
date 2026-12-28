@@ -134,8 +134,8 @@ export class HtmlCache {
 
   /** Stores `entry` unless a purge happened since `generation` was read (then it is stale). */
   set(key: string, entry: CacheEntry, generation = this.#generation) {
-    this.#delete(key);
     if (generation !== this.#generation) return;
+    this.#delete(key);
     const size = sizeOf(key, entry);
     if (size > this.#maxBytes / 16) return; // do not let one page evict everything
     this.#entries.set(key, entry);

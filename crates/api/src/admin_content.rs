@@ -9,7 +9,9 @@ use axum::http::{HeaderMap, StatusCode};
 use axum::response::Response;
 use chrono::Utc;
 use commerce::content::legal::LegalEntityView;
-use commerce::content::legal::{self, GoLiveReport, InstallInput, InstallResult, LegalEntity};
+use commerce::content::legal::{
+    self, GoLiveReport, InstallInput, InstallResult, LegalEntity, PublishedLegalPages,
+};
 use commerce::content::menus::{self, Menu, MenuInput, MenuList};
 use commerce::content::{self, Page, PageFilter, PageInput, PageList};
 use commerce::tenancy::Role;
@@ -20,10 +22,9 @@ use uuid::Uuid;
 
 use crate::AppState;
 use crate::admin::{
-    IdParam, IdempotencyHeader, TenantHeader, create_idempotent, in_tx, parse_json, path_id,
-    query_params,
+    IdParam, IdempotencyHeader, Paging, TenantHeader, create_idempotent, in_tx, parse_json,
+    path_id, query_params,
 };
-use crate::admin_promotions::PageQuery;
 use crate::auth::TenantStaff;
 
 pub fn routes() -> OpenApiRouter<AppState> {
@@ -34,6 +35,7 @@ pub fn routes() -> OpenApiRouter<AppState> {
         .routes(routes!(put_menu, delete_menu))
         .routes(routes!(get_legal_entity, put_legal_entity))
         .routes(routes!(install_legal_templates))
+        .routes(routes!(publish_legal_pages))
         .routes(routes!(go_live))
 }
 
@@ -43,14 +45,14 @@ pub fn routes() -> OpenApiRouter<AppState> {
     path = "/admin/v1/pages",
     tag = "content",
     security(("staff_jwt" = [])),
-    params(TenantHeader, PageFilter, PageQuery),
+    params(TenantHeader, PageFilter, Paging),
     responses((status = 200, body = PageList))
 )]
 async fn list_pages(
     staff: TenantStaff,
     State(s): State<AppState>,
     filter: Result<Query<PageFilter>, QueryRejection>,
-    page: Result<Query<PageQuery>, QueryRejection>,
+    page: Result<Query<Paging>, QueryRejection>,
 ) -> Result<Json<PageList>, Error> {
     let filter = query_params(filter)?;
     let q = query_params(page)?;
@@ -326,6 +328,31 @@ async fn install_legal_templates(
     Ok(Json(
         in_tx(&s, staff.tenant_id, async |tx| {
             legal::install(tx, actor, &input).await
+        })
+        .await?,
+    ))
+}
+
+/// Publishes every finished legal page that is still a draft, all of them or none.
+#[utoipa::path(
+    post,
+    path = "/admin/v1/legal/publish",
+    tag = "content",
+    security(("staff_jwt" = [])),
+    params(TenantHeader),
+    responses(
+        (status = 200, body = PublishedLegalPages),
+        (status = 422, body = platform::Problem, content_type = "application/problem+json"),
+    )
+)]
+async fn publish_legal_pages(
+    staff: TenantStaff,
+    State(s): State<AppState>,
+) -> Result<Json<PublishedLegalPages>, Error> {
+    let actor = &staff.user.user_id;
+    Ok(Json(
+        in_tx(&s, staff.tenant_id, async |tx| {
+            legal::publish_finished(tx, actor, Utc::now()).await
         })
         .await?,
     ))

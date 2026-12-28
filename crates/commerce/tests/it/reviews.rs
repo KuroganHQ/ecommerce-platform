@@ -339,7 +339,11 @@ async fn moderation_drives_what_the_shop_shows(db: PgPool) {
         let audit = sqlx::query_scalar("SELECT count(*) FROM audit_log WHERE entity = 'review'")
             .fetch_one(&mut **tx)
             .await?;
-        let page = reviews::list(tx, Some(Status::Hidden), None, None, 50).await?;
+        let hidden = reviews::ReviewFilter {
+            status: vec![Status::Hidden],
+            ..Default::default()
+        };
+        let page = reviews::list(tx, &hidden, None, None).await?;
         Ok((page.items.len(), audit))
     })
     .await
@@ -508,4 +512,48 @@ async fn product_page_carries_reviews_json_ld_and_the_disclosure(db: PgPool) {
     assert_eq!(ld["aggregateRating"]["ratingValue"], "4.0");
     assert_eq!(ld["review"][0]["author"]["name"], "Jana N.");
     assert_eq!(ld["review"][0]["reviewRating"]["ratingValue"], 4);
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_review_carries_the_day_of_the_shop(db: PgPool) {
+    let runtime = testkit::runtime_pool(&db, 2).await;
+    let shop = testkit::storefront::shop(&runtime, "review-day").await;
+    let order = raw_order(&runtime, &shop, shop.cz, "CZK", 12_900, 1, "delivered").await;
+    let token = issue(&runtime, &shop, order).await.unwrap().remove(0).token;
+    let id = submit(&runtime, &shop, &input(&token, 5), &[1; 32])
+        .await
+        .unwrap();
+    run(&runtime, shop.tenant, async |tx| {
+        reviews::set_status(tx, "staff", id, Status::Published).await
+    })
+    .await
+    .unwrap();
+    for (published, day) in [
+        ("2026-01-14T22:30:00Z", "2026-01-14"),
+        ("2026-01-14T23:30:00Z", "2026-01-15"),
+        ("2026-07-14T21:30:00Z", "2026-07-14"),
+        ("2026-07-14T22:30:00Z", "2026-07-15"),
+        ("2026-03-28T23:30:00Z", "2026-03-29"),
+        ("2026-03-29T21:30:00Z", "2026-03-29"),
+        ("2026-10-24T22:30:00Z", "2026-10-25"),
+        ("2026-10-25T22:30:00Z", "2026-10-25"),
+    ] {
+        run(&runtime, shop.tenant, async |tx| {
+            sqlx::query("UPDATE reviews SET published_at = $2 WHERE id = $1")
+                .bind(id)
+                .bind(published.parse::<chrono::DateTime<Utc>>().unwrap())
+                .execute(&mut **tx)
+                .await?;
+            Ok(())
+        })
+        .await
+        .unwrap();
+        let shown = run(&runtime, shop.tenant, async |tx| {
+            let c = ctx(tx, &shop).await;
+            reviews::for_product(tx, &c, shop.product).await
+        })
+        .await
+        .unwrap();
+        assert_eq!(shown.items[0].published_on.to_string(), day, "{published}");
+    }
 }

@@ -2,10 +2,12 @@
 //! Any member may edit the catalog (role `staff` and up). Creates honor `Idempotency-Key`;
 //! every mutation is audited and publishes an outbox event (in `commerce::catalog`).
 
+use std::collections::HashSet;
+
 use axum::Json;
 use axum::body::Bytes;
 use axum::extract::rejection::{PathRejection, QueryRejection};
-use axum::extract::{Path, Query, State};
+use axum::extract::{Path, Query, RawQuery, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::Response;
 use chrono::{NaiveDate, Utc};
@@ -13,10 +15,13 @@ use commerce::catalog::categories::{
     self, Category, CategoryMove, CategoryNode, CategoryUpdate, NewCategory,
 };
 use commerce::catalog::parameters::{self, Parameter, ParameterInput, ParameterPage};
+use commerce::catalog::products::export::ProductExport;
 use commerce::catalog::products::{
     self, Product, ProductFilter, ProductInput, ProductPage, ProductStatus,
 };
 use commerce::catalog::tax::{self, TaxCategory};
+use commerce::invoicing::prague;
+use commerce::tenancy::Role;
 use platform::Error;
 use serde::{Deserialize, Serialize};
 use utoipa::{IntoParams, ToSchema};
@@ -26,14 +31,17 @@ use uuid::Uuid;
 
 use crate::AppState;
 use crate::admin::{
-    IdParam, IdempotencyHeader, TenantHeader, create_idempotent, in_tx, parse_json, path_id,
-    query_params,
+    IdParam, IdempotencyHeader, Paging, TenantHeader, create_idempotent, csv_file, filter_params,
+    in_tx, parse_json, path_id, query_params,
 };
 use crate::auth::TenantStaff;
 
 pub fn routes() -> OpenApiRouter<AppState> {
     OpenApiRouter::new()
         .routes(routes!(list_products, create_product))
+        .routes(routes!(list_brands))
+        .routes(routes!(export_listed_products))
+        .routes(routes!(set_product_status))
         .routes(routes!(get_product, replace_product, delete_product))
         .routes(routes!(category_tree, create_category))
         .routes(routes!(get_category, update_category, delete_category))
@@ -46,27 +54,13 @@ pub fn routes() -> OpenApiRouter<AppState> {
 // ---------------------------------------------------------------------------------------
 // Products
 
-#[derive(Deserialize, IntoParams)]
-#[into_params(parameter_in = Query)]
-pub struct ProductQuery {
-    /// `next_cursor` from the previous page.
-    pub cursor: Option<Uuid>,
-    /// Page size, 1-100 (default 50).
-    pub limit: Option<i64>,
-    pub status: Option<ProductStatus>,
-    /// Only products in this category (not its subcategories).
-    pub category_id: Option<Uuid>,
-    /// Case-insensitive substring of a product name (any locale) or a SKU.
-    pub q: Option<String>,
-}
-
 /// Products, newest first, with filters and cursor pagination.
 #[utoipa::path(
     get,
     path = "/admin/v1/products",
     tag = "catalog",
     security(("staff_jwt" = [])),
-    params(TenantHeader, ProductQuery),
+    params(TenantHeader, ProductFilter, Paging),
     responses(
         (status = 200, body = ProductPage),
         (status = 400, body = platform::Problem, content_type = "application/problem+json"),
@@ -78,19 +72,68 @@ pub struct ProductQuery {
 async fn list_products(
     staff: TenantStaff,
     State(s): State<AppState>,
-    query: Result<Query<ProductQuery>, QueryRejection>,
+    filter: RawQuery,
+    paging: Result<Query<Paging>, QueryRejection>,
 ) -> Result<Json<ProductPage>, Error> {
-    let q = query_params(query)?;
-    let filter = ProductFilter {
-        status: q.status,
-        category_id: q.category_id,
-        q: q.q,
-    };
+    let filter: ProductFilter = filter_params(filter)?;
+    let paging = query_params(paging)?;
     let page = in_tx(&s, staff.tenant_id, async |tx| {
-        products::list(tx, &filter, q.cursor, q.limit.unwrap_or(50)).await
+        products::list(tx, &filter, paging.cursor, paging.limit.unwrap_or(50)).await
     })
     .await?;
     Ok(Json(page))
+}
+
+#[derive(Serialize, ToSchema)]
+pub struct BrandList {
+    pub items: Vec<String>,
+}
+
+/// Every brand of the shop's products: the values of the `brand` filter of the product list.
+#[utoipa::path(
+    get,
+    path = "/admin/v1/products/brands",
+    tag = "catalog",
+    security(("staff_jwt" = [])),
+    params(TenantHeader),
+    responses((status = 200, body = BrandList))
+)]
+async fn list_brands(
+    staff: TenantStaff,
+    State(s): State<AppState>,
+) -> Result<Json<BrandList>, Error> {
+    let items = in_tx(&s, staff.tenant_id, products::brands).await?;
+    Ok(Json(BrandList { items }))
+}
+
+/// Every product the filter matches, or the given ones, as a CSV file (UTF-8) to read, one row per
+/// product, in the words of the admin in `locale`. `Content-Disposition` names the file. A product
+/// import does not take it back: that file is `GET /admin/v1/products/export`. Owner or admin;
+/// audited. More than 50 000 rows are refused with `422 too_many_rows`.
+#[utoipa::path(
+    post,
+    path = "/admin/v1/products/export",
+    tag = "catalog",
+    security(("staff_jwt" = [])),
+    params(TenantHeader),
+    request_body = ProductExport,
+    responses(
+        (status = 200, content_type = "text/csv", body = String),
+        (status = 403, body = platform::Problem, content_type = "application/problem+json"),
+        (status = 422, body = platform::Problem, content_type = "application/problem+json"),
+    )
+)]
+async fn export_listed_products(
+    staff: TenantStaff,
+    State(s): State<AppState>,
+    body: Bytes,
+) -> Result<Response, Error> {
+    staff.require(Role::Admin)?;
+    let request: ProductExport = parse_json(&body)?;
+    let file = products::export::file_name(request.locale);
+    let actor = &staff.user.user_id;
+    let csv = products::export::export(&s.db, staff.tenant_id, actor, &request).await?;
+    csv_file(&file, csv)
 }
 
 /// Creates a product document (attributes, translations, options, variants, categories,
@@ -208,6 +251,77 @@ async fn delete_product(
     })
     .await?;
     Ok(StatusCode::NO_CONTENT)
+}
+
+pub const MAX_STATUS_PRODUCTS: usize = 100;
+
+#[derive(Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct ProductStatusChange {
+    /// 1-100 different products.
+    pub ids: Vec<Uuid>,
+    pub status: ProductStatus,
+}
+
+#[derive(Serialize, ToSchema)]
+pub struct ProductStatusResult {
+    /// One entry per product, in the order of the request.
+    pub items: Vec<ProductStatusItem>,
+}
+
+#[derive(Serialize, ToSchema)]
+pub struct ProductStatusItem {
+    pub id: Uuid,
+    /// Why this product stayed as it was; absent when it has the status now.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub error: Option<platform::Problem>,
+}
+
+/// Sets the status of up to 100 products, each like a save of its whole document: the same
+/// checks, history and event. A refused product does not stop the others.
+#[utoipa::path(
+    post,
+    path = "/admin/v1/products/status",
+    tag = "catalog",
+    security(("staff_jwt" = [])),
+    params(TenantHeader),
+    request_body = ProductStatusChange,
+    responses(
+        (status = 200, body = ProductStatusResult),
+        (status = 401, body = platform::Problem, content_type = "application/problem+json"),
+        (status = 403, body = platform::Problem, content_type = "application/problem+json"),
+        (status = 422, body = platform::Problem, content_type = "application/problem+json",
+         description = "`invalid_products`"),
+    )
+)]
+async fn set_product_status(
+    staff: TenantStaff,
+    State(s): State<AppState>,
+    body: Bytes,
+) -> Result<Json<ProductStatusResult>, Error> {
+    let input: ProductStatusChange = parse_json(&body)?;
+    let distinct: HashSet<Uuid> = input.ids.iter().copied().collect();
+    if !(1..=MAX_STATUS_PRODUCTS).contains(&input.ids.len()) || distinct.len() != input.ids.len() {
+        return Err(Error::Validation {
+            code: "invalid_products",
+            detail: format!("ids must be 1-{MAX_STATUS_PRODUCTS} different products"),
+        });
+    }
+    let actor = &staff.user.user_id;
+    let mut items = Vec::with_capacity(input.ids.len());
+    for id in input.ids {
+        let saved = in_tx(&s, staff.tenant_id, async |tx| {
+            products::set_status(tx, actor, id, input.status).await
+        })
+        .await;
+        let error = match saved {
+            Ok(()) => None,
+            Err(e) if e.status().is_client_error() => Some(e.problem()),
+            Err(e) => return Err(e),
+        };
+        items.push(ProductStatusItem { id, error });
+    }
+    Ok(Json(ProductStatusResult { items }))
 }
 
 // ---------------------------------------------------------------------------------------
@@ -573,7 +687,7 @@ async fn list_tax_categories(
     query: Result<Query<TaxQuery>, QueryRejection>,
 ) -> Result<Json<TaxCategoryList>, Error> {
     let q = query_params(query)?;
-    let at = q.at.unwrap_or_else(|| Utc::now().date_naive());
+    let at = q.at.unwrap_or_else(|| prague::date(Utc::now()));
     let items = in_tx(&s, staff.tenant_id, async |tx| {
         tax::list(tx, q.country.as_deref(), at).await
     })

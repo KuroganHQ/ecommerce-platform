@@ -12,6 +12,8 @@
 pub mod cards;
 pub mod content;
 pub mod files;
+pub mod home_limits;
+pub mod home_sections;
 pub mod images;
 pub mod listing;
 pub mod messages;
@@ -189,15 +191,23 @@ pub enum PlatformLink<'a> {
 pub struct PlatformLinks {
     base: String,
     mode: CheckoutMode,
+    language: Option<String>,
 }
 
 impl PlatformLinks {
+    pub fn base(&self) -> &str {
+        &self.base
+    }
+
     pub fn href(&self, link: PlatformLink<'_>) -> String {
         let same = self.mode == CheckoutMode::SameOrigin;
         let path = match link {
             PlatformLink::CheckoutEntry if same => "/_p/checkout/start".to_owned(),
             PlatformLink::CheckoutEntry => String::new(),
-            PlatformLink::Order(t) => format!("/o/{t}"),
+            PlatformLink::Order(t) => match &self.language {
+                Some(language) => format!("/o/{t}?lang={language}"),
+                None => format!("/o/{t}"),
+            },
             PlatformLink::WithdrawalForm => "/withdraw".to_owned(),
             PlatformLink::Withdrawal(t) => format!("/withdraw?t={t}"),
             PlatformLink::Review(t) => format!("/review?token={t}"),
@@ -238,15 +248,18 @@ pub async fn links(tx: &mut TenantTx, ctx: &Context) -> Result<PlatformLinks, Er
     .fetch_optional(&mut **tx)
     .await?
     .is_some();
+    let language = (ctx.market.locales.len() > 1).then(|| ctx.locale.clone());
     Ok(if same_origin {
         PlatformLinks {
             base: origin.to_owned(),
             mode: CheckoutMode::SameOrigin,
+            language,
         }
     } else {
         PlatformLinks {
             base: checkout_base(&ctx.base_url),
             mode: CheckoutMode::Isolated,
+            language,
         }
     })
 }
@@ -307,15 +320,7 @@ impl Context {
     }
 }
 
-/// Loads the storefront context for `market_id` of the tenant in `tx`. `locale` is a hint
-/// (the edge's market locale); anything the market does not offer falls back to its default.
-pub async fn context(
-    tx: &mut TenantTx,
-    urls: &PublicUrls,
-    market_id: Uuid,
-    locale: Option<&str>,
-    now: DateTime<Utc>,
-) -> Result<Context, Error> {
+pub(crate) async fn markets(tx: &mut TenantTx, urls: &PublicUrls) -> Result<Vec<MarketCtx>, Error> {
     let rows = sqlx::query!(
         r#"SELECT m.id, m.code, m.name, m.currency, m.default_locale, m.locales, m.country_codes,
                   m.price_list_id, m.is_default,
@@ -326,7 +331,7 @@ pub async fn context(
     )
     .fetch_all(&mut **tx)
     .await?;
-    let markets: Vec<MarketCtx> = rows
+    Ok(rows
         .into_iter()
         .filter_map(|r| {
             Some(MarketCtx {
@@ -342,7 +347,19 @@ pub async fn context(
                 base_url: r.host.map(|h| urls.base(&h)),
             })
         })
-        .collect();
+        .collect())
+}
+
+/// Loads the storefront context for `market_id` of the tenant in `tx`. `locale` is a hint
+/// (the edge's market locale); anything the market does not offer falls back to its default.
+pub async fn context(
+    tx: &mut TenantTx,
+    urls: &PublicUrls,
+    market_id: Uuid,
+    locale: Option<&str>,
+    now: DateTime<Utc>,
+) -> Result<Context, Error> {
+    let markets = markets(tx, urls).await?;
     let market = markets
         .iter()
         .find(|m| m.id == market_id)

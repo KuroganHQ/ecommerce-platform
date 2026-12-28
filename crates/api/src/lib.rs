@@ -7,17 +7,23 @@ pub mod admin_ad_tracking;
 pub mod admin_ai;
 pub mod admin_analytics;
 pub mod admin_billing;
+pub mod admin_brand;
 pub mod admin_catalog;
 pub mod admin_content;
+pub mod admin_domains;
 pub mod admin_email;
 pub mod admin_experiments;
 pub mod admin_feeds;
 pub mod admin_flows;
 pub mod admin_fulfillment;
+pub mod admin_home;
 pub mod admin_insights;
 pub mod admin_inventory;
+pub mod admin_look;
+pub mod admin_manual_orders;
 pub mod admin_marketing;
 pub mod admin_media;
+pub mod admin_modules;
 pub mod admin_orders;
 pub mod admin_payments;
 pub mod admin_platform;
@@ -26,10 +32,12 @@ pub mod admin_pricing;
 pub mod admin_promotions;
 pub mod admin_recommendations;
 pub mod admin_reviews;
+pub mod admin_saved_views;
 pub mod admin_search;
 pub mod admin_staff;
 pub mod admin_storefront;
 pub mod admin_themes;
+pub mod admin_todo;
 pub mod admin_webhooks;
 pub mod auth;
 pub mod auth_service;
@@ -43,7 +51,7 @@ pub mod storefront;
 pub mod storefront_search;
 pub mod webhooks;
 
-use std::sync::Arc;
+use std::sync::{Arc, LazyLock};
 
 use axum::Router;
 use axum::body::{Bytes, HttpBody};
@@ -102,6 +110,8 @@ pub struct AppState {
     pub ads: Option<commerce::adtracking::AdTracking>,
     /// Storefront API rate limits (§8.1).
     pub rate_limit: Arc<rate_limit::StorefrontLimiter>,
+    /// Discount codes entered in the cart or checkout, on top of `rate_limit`.
+    pub coupon_codes: Arc<rate_limit::StorefrontLimiter>,
     /// The SES/SNS bounce endpoint; `None` (no `MAIL_EVENTS_SECRET`) = it answers 404.
     pub mail_events: Option<MailEvents>,
     /// WP23: preview tokens + per-tenant `ASTRO_KEY` (`THEME_SECRET`); `None` = theme builder
@@ -112,11 +122,13 @@ pub struct AppState {
     pub builder_token: Option<auth::ServiceToken>,
     /// Packeta/PPL (WP12); `None` in tools and tests without carrier endpoints.
     pub carriers: Option<commerce::carriers::Carriers>,
+    pub vies: commerce::vies::Vies,
     pub experiments: Option<commerce::experiments::ExperimentKey>,
     pub fetch: platform::http::SafeClient,
     pub same_origin_ready: bool,
     pub self_signup: Option<Arc<rate_limit::StorefrontLimiter>>,
     pub billing: Option<commerce::billing::Billing>,
+    pub domains: platform::config::DomainConfig,
 }
 
 #[derive(Clone)]
@@ -130,7 +142,7 @@ pub struct MailEvents {
 #[derive(OpenApi)]
 #[openapi(
     info(title = "Commerce Platform API", version = "0.1.0"),
-    components(schemas(platform::Problem)),
+    components(schemas(platform::Problem, commerce::carriers::CarrierKind)),
     modifiers(&SecuritySchemes),
     tags(
         (name = "staff", description = "Admin API: tenant staff management"),
@@ -147,11 +159,14 @@ pub struct MailEvents {
         (name = "themes", description = "Admin API: theme revisions (fork, tokens, upload, reset), previews, publish and rollback"),
         (name = "feeds", description = "Admin API: feed imports (Heureka, Google) and export feeds"),
         (name = "content", description = "Admin API: pages, blog, menus, legal entity and templates, go-live checklist"),
+        (name = "home", description = "Admin API: the home page hero (draft, preview, publish, versions)"),
+        (name = "brand", description = "Admin API: the shop's name and logo"),
         (name = "checkout", description = "Admin API: shipping and payment methods, orders, customers"),
         (name = "ai", description = "Admin API: AI helpers (proposals, glossary, bulk edit by prompt, usage)"),
         (name = "payments", description = "Admin API: bank accounts and statements, payment exceptions, Stripe Connect, cash on delivery"),
         (name = "fulfillment", description = "Admin API: order management, labels and shipments, invoices and credit notes, refunds, withdrawals, carrier accounts"),
         (name = "analytics", description = "Admin API: the analytics dashboard"),
+        (name = "todo", description = "Admin API: what waits for staff, counted for the admin's Home"),
         (name = "webhooks-admin", description = "Admin API: outbound webhook subscriptions and deliveries"),
         (name = "ad-tracking", description = "Admin API: ad-platform forwarders (Meta, GA4, Google Ads, Sklik) and their delivery log"),
         (name = "signup", description = "Merchant self-signup (SELF_SIGNUP): sign-in link, then the first store"),
@@ -159,7 +174,7 @@ pub struct MailEvents {
         (name = "platform", description = "Admin API for platform superadmins: the job queue"),
         (name = "marketing", description = "Admin API: newsletter subscribers, segments, campaigns"),
         (name = "portability", description = "Admin API: CSV imports, archived orders, data exports, GDPR access and erasure"),
-        (name = "email", description = "Admin API: sent emails, suppressions, email logo and texts"),
+        (name = "email", description = "Admin API: sent emails, suppressions, email texts"),
         (name = "reviews", description = "Admin API: review moderation (publish, reject, hide) and replies"),
         (name = "experiments", description = "Admin API: A/B experiments (create, start, stop, read the readout, promote)"),
         (name = "insights", description = "Admin API: ranked findings of the nightly detectors, with optional AI hypotheses"),
@@ -210,6 +225,7 @@ fn documented_routes() -> (Router<AppState>, OpenApiSpec) {
         .routes(routes!(healthz))
         .routes(routes!(readyz))
         .merge(admin::routes())
+        .merge(admin_domains::routes())
         .merge(admin_staff::routes())
         .merge(admin_catalog::routes())
         .merge(admin_media::routes())
@@ -220,13 +236,18 @@ fn documented_routes() -> (Router<AppState>, OpenApiSpec) {
         .merge(admin_search::routes())
         .merge(admin_storefront::routes())
         .merge(admin_themes::routes())
+        .merge(admin_look::routes())
         .merge(admin_content::routes())
         .merge(admin_feeds::routes())
         .merge(admin_orders::routes())
+        .merge(admin_manual_orders::routes())
         .merge(admin_ai::routes())
         .merge(admin_payments::routes())
         .merge(admin_fulfillment::routes())
+        .merge(admin_modules::routes())
         .merge(admin_analytics::routes())
+        .merge(admin_todo::routes())
+        .merge(admin_saved_views::routes())
         .merge(admin_webhooks::routes())
         .merge(admin_ad_tracking::routes())
         .merge(admin_platform::routes())
@@ -236,6 +257,8 @@ fn documented_routes() -> (Router<AppState>, OpenApiSpec) {
         .merge(admin_reviews::routes())
         .merge(admin_insights::routes())
         .merge(admin_experiments::routes())
+        .merge(admin_home::routes())
+        .merge(admin_brand::routes())
         .merge(admin_flows::routes())
         .merge(admin_billing::routes())
         .merge(signup::routes())
@@ -291,12 +314,17 @@ fn admin_cors(origin: HeaderValue) -> CorsLayer {
             HeaderName::from_static(auth::TENANT_HEADER),
             HeaderName::from_static("idempotency-key"),
         ])
-        .expose_headers([REQUEST_ID, admin::REPLAYED])
+        .expose_headers([REQUEST_ID, admin::REPLAYED, header::CONTENT_DISPOSITION])
         .max_age(std::time::Duration::from_secs(600))
 }
 
-/// The full application. `docs` mounts Swagger UI at `/docs` (dev only).
-pub fn app(state: AppState, docs: bool) -> Router {
+fn routes_built_once(docs: bool) -> Router<AppState> {
+    static PLAIN: LazyLock<Router<AppState>> = LazyLock::new(|| build_routes(false));
+    static WITH_DOCS: LazyLock<Router<AppState>> = LazyLock::new(|| build_routes(true));
+    LazyLock::force(if docs { &WITH_DOCS } else { &PLAIN }).clone()
+}
+
+fn build_routes(docs: bool) -> Router<AppState> {
     let (router, spec) = documented_routes();
     let router = if docs {
         router.merge(SwaggerUi::new("/docs").url("/openapi.json", spec))
@@ -344,11 +372,19 @@ pub fn app(state: AppState, docs: bool) -> Router {
                 .layer(map_response(problem_for_body_limit))
                 .layer(from_fn(limit_body)),
         )
-        .layer(from_fn_with_state(state.clone(), rate_limit::storefront))
-        .layer(from_fn(record_latency))
-        .layer(admin_cors(state.admin_origin.clone()))
-        // Outermost, so invalid ids are gone before `SetRequestIdLayer` looks at them.
-        .layer(map_request(drop_invalid_request_id))
+}
+
+/// The full application. `docs` mounts Swagger UI at `/docs` (dev only).
+pub fn app(state: AppState, docs: bool) -> Router {
+    routes_built_once(docs)
+        .layer(
+            ServiceBuilder::new()
+                // Outermost, so invalid ids are gone before `SetRequestIdLayer` looks at them.
+                .layer(map_request(drop_invalid_request_id))
+                .layer(admin_cors(state.admin_origin.clone()))
+                .layer(from_fn(record_latency))
+                .layer(from_fn_with_state(state.clone(), rate_limit::storefront)),
+        )
         .with_state(state)
 }
 
@@ -398,12 +434,15 @@ async fn drop_invalid_request_id(mut req: Request) -> Request {
     req
 }
 
-/// Request body limits (§8.1): 1 MB, except the theme archive upload (20 MB) and the theme
-/// builder's artifact and screenshot uploads, whose handlers read the body with the same cap.
+/// Request body limits (§8.1): 1 MB, except the theme archive and reference picture uploads
+/// (20 MB) and the theme builder's artifact and screenshot uploads, whose handlers read the body
+/// with the same cap.
 pub fn body_limit(path: &str) -> usize {
     let internal_theme = path.strip_prefix("/internal/v1/themes/revisions/");
     if path == "/admin/v1/themes/revisions/upload" {
         commerce::themes::archive::MAX_UPLOAD_BYTES
+    } else if path == "/admin/v1/themes/ai-pictures" {
+        commerce::media::encode::MAX_BYTES as usize
     } else if internal_theme.is_some_and(|p| p.ends_with("/artifact")) {
         commerce::themes::MAX_ARTIFACT_BYTES + 8 * 1024 * 1024
     } else if internal_theme.is_some_and(|p| p.contains("/screenshots/")) {

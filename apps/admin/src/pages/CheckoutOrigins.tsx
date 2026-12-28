@@ -4,14 +4,17 @@ import {
   Button,
   Card,
   Checkbox,
+  Collapse,
   Dialog,
   EmptyState,
+  Icon,
   PermissionDenied,
   showToast,
+  type Tone,
 } from "@platform/ui";
 import { createMutation, createQuery, useQueryClient } from "@tanstack/solid-query";
-import { createSignal, For, Match, Show, Switch } from "solid-js";
-import { PageHeader, QueryState, Th, tableClass, tdClass } from "../components/Page.tsx";
+import { createSignal, For, type JSX, Match, Show, Switch } from "solid-js";
+import { PageHeader, QueryState } from "../components/Page.tsx";
 import { errorMessage, formatDateTime, t } from "../i18n/index.ts";
 import { api, type Schemas, tenantHeader, unwrap } from "../lib/api.ts";
 import { tenantKey, useMembership } from "../lib/me.ts";
@@ -24,6 +27,28 @@ type Action = { kind: "history"; origin: Origin } | { kind: "mode"; origin: Orig
 const ATTESTATION_VERSION = 1;
 
 const otherMode = (m: Mode): Mode => (m === "isolated" ? "same_origin" : "isolated");
+const shopHost = (o: Origin) => new URL(o.origin).host;
+const checkoutAt = (o: Origin, mode: Mode) =>
+  mode === "isolated" ? `checkout.${shopHost(o)}` : shopHost(o);
+
+const STEP = {
+  done: { icon: "check-circle", color: "text-success-600", label: "checkoutOrigins.done" },
+  missing: { icon: "warning", color: "text-warning-600", label: "checkoutOrigins.missing" },
+  later: { icon: "information-o", color: "text-info-600", label: "checkoutOrigins.notYet" },
+} as const;
+
+function Step(props: { is: keyof typeof STEP; children: JSX.Element }) {
+  return (
+    <li class="flex items-start gap-2 text-sm">
+      <Icon
+        name={STEP[props.is].icon}
+        label={t(STEP[props.is].label)}
+        class={`mt-0.5 ${STEP[props.is].color}`}
+      />
+      <span class="min-w-0 wrap-anywhere">{props.children}</span>
+    </li>
+  );
+}
 
 export default function CheckoutOrigins() {
   const qc = useQueryClient();
@@ -62,7 +87,7 @@ export default function CheckoutOrigins() {
           },
         }),
       ),
-    onSuccess: (o) => done(t("checkoutOrigins.historyRecorded", { origin: o.origin })),
+    onSuccess: (o) => done(t("checkoutOrigins.historyRecorded", { host: shopHost(o) })),
     onError: (err) => setError(errorMessage(err)),
   }));
 
@@ -74,7 +99,7 @@ export default function CheckoutOrigins() {
           body: v,
         }),
       ),
-    onSuccess: (o) => done(t(`checkoutOrigins.switched.${o.mode}`, { origin: o.origin })),
+    onSuccess: (o) => done(t("checkoutOrigins.switched", { host: checkoutAt(o, o.mode) })),
     onError: (err) => setError(errorMessage(err)),
   }));
 
@@ -85,6 +110,27 @@ export default function CheckoutOrigins() {
     if (a?.kind === "mode") mode.mutate({ origin: a.origin.origin, mode: a.to });
   };
 
+  const needsHistory = (o: Origin) => o.mode === "isolated" && o.history === "unknown_or_used";
+  const state = (o: Origin): { tone: Tone; label: string } => {
+    if (o.mode === "same_origin")
+      return { tone: "warning", label: t("checkoutOrigins.checkFirst") };
+    if (!origins.data?.same_origin_ready)
+      return { tone: "neutral", label: t("checkoutOrigins.notYet") };
+    return needsHistory(o)
+      ? { tone: "warning", label: t("checkoutOrigins.needsYou") }
+      : { tone: "success", label: t("checkoutOrigins.ready") };
+  };
+
+  const stays = (o: Origin) =>
+    t(
+      origins.data?.same_origin_ready ? "checkoutOrigins.staysReady" : "checkoutOrigins.staysLater",
+      { host: checkoutAt(o, o.mode) },
+    );
+
+  const confirming = () => {
+    const a = action();
+    return a?.kind === "history" ? a.origin : undefined;
+  };
   const switching = () => {
     const a = action();
     return a?.kind === "mode" ? a : undefined;
@@ -94,8 +140,8 @@ export default function CheckoutOrigins() {
     const a = action();
     if (!a) return "";
     return a.kind === "history"
-      ? t("checkoutOrigins.historyTitle", { origin: a.origin.origin })
-      : t(`checkoutOrigins.switchTitle.${a.to}`, { origin: a.origin.origin });
+      ? t("checkoutOrigins.historyTitle", { host: shopHost(a.origin) })
+      : t("checkoutOrigins.switchTitle", { host: checkoutAt(a.origin, a.to) });
   };
 
   return (
@@ -115,87 +161,136 @@ export default function CheckoutOrigins() {
       <QueryState query={origins}>
         {(data) => (
           <>
-            <Card title={t("checkoutOrigins.title")} count={data.items.length} padding="none">
-              <Show
-                when={data.items.length > 0}
-                fallback={
-                  <EmptyState
-                    title={t("checkoutOrigins.empty")}
-                    description={t("checkoutOrigins.emptyDesc")}
-                  />
-                }
-              >
-                <div class="relative overflow-x-auto">
-                  <table class={tableClass}>
-                    <thead>
-                      <tr>
-                        <Th>{t("checkoutOrigins.origin")}</Th>
-                        <Th>{t("checkoutOrigins.mode")}</Th>
-                        <Th class="text-right">{t("checkoutOrigins.generation")}</Th>
-                        <Th>{t("checkoutOrigins.history")}</Th>
-                        <Th>{t("checkoutOrigins.attestation")}</Th>
-                        <Th srOnly>{t("common.actions")}</Th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      <For each={data.items}>
-                        {(o) => (
-                          <tr>
-                            <td class={`${tdClass} font-semibold whitespace-nowrap text-heading`}>
-                              {o.origin}
-                            </td>
-                            <td class={tdClass}>
-                              <Badge tone={o.mode === "same_origin" ? "info" : "neutral"}>
-                                {t(`checkoutOrigins.${o.mode}`)}
-                              </Badge>
-                            </td>
-                            <td class={`${tdClass} figures text-right`}>{o.mode_generation}</td>
-                            <td class={tdClass}>
-                              <Badge tone={o.history === "unknown_or_used" ? "warning" : "success"}>
-                                {t(`checkoutOrigins.histories.${o.history}`)}
-                              </Badge>
-                            </td>
-                            <td class={`${tdClass} text-muted-foreground`}>
-                              <Show when={o.attestation} fallback="—">
-                                {(a) =>
-                                  t("checkoutOrigins.attestedAt", {
-                                    version: a().version,
-                                    at: formatDateTime(a().at),
-                                  })
-                                }
-                              </Show>
-                            </td>
-                            <td class={`${tdClass} text-right whitespace-nowrap`}>
-                              <Button
-                                category="tertiary"
-                                size="small"
-                                disabled={!can("owner")}
-                                onClick={() => open({ kind: "history", origin: o })}
-                              >
-                                {t("checkoutOrigins.recordHistory")}
-                                <span class="sr-only">: {o.origin}</span>
-                              </Button>
-                              <Button
-                                category="secondary"
-                                size="small"
-                                class="ml-1"
-                                disabled={!can("owner")}
-                                onClick={() =>
-                                  open({ kind: "mode", origin: o, to: otherMode(o.mode) })
-                                }
-                              >
-                                {t(`checkoutOrigins.switchTo.${otherMode(o.mode)}`)}
-                                <span class="sr-only">: {o.origin}</span>
-                              </Button>
-                            </td>
-                          </tr>
-                        )}
-                      </For>
-                    </tbody>
-                  </table>
-                </div>
-              </Show>
-            </Card>
+            <Show
+              when={data.items.length > 0}
+              fallback={
+                <EmptyState
+                  icon="earth"
+                  title={t("checkoutOrigins.empty")}
+                  description={t("checkoutOrigins.emptyDesc")}
+                />
+              }
+            >
+              <Card padding="none">
+                <ul class="divide-y divide-border">
+                  <For each={data.items}>
+                    {(o) => (
+                      <li class="flex flex-col gap-3 px-4 sm:px-5 py-4">
+                        <h2 class="text-base font-semibold wrap-anywhere text-heading">
+                          {shopHost(o)}
+                        </h2>
+                        <dl class="grid gap-x-6 gap-y-3 text-sm @2xl:grid-cols-2 [&_dt]:text-muted-foreground">
+                          <div>
+                            <dt>{t("checkoutOrigins.usedNow")}</dt>
+                            <dd class="font-semibold wrap-anywhere text-heading">
+                              {checkoutAt(o, o.mode)}
+                            </dd>
+                          </div>
+                          <div>
+                            <dt>
+                              {t(
+                                o.mode === "isolated" && !data.same_origin_ready
+                                  ? "checkoutOrigins.canMoveLater"
+                                  : "checkoutOrigins.canMove",
+                              )}
+                            </dt>
+                            <dd class="flex flex-wrap items-center gap-x-2 gap-y-1">
+                              <span class="font-semibold wrap-anywhere text-heading">
+                                {checkoutAt(o, otherMode(o.mode))}
+                              </span>
+                              <Badge tone={state(o).tone}>{state(o).label}</Badge>
+                            </dd>
+                          </div>
+                        </dl>
+                        <ul class="flex flex-col gap-1.5">
+                          <Show
+                            when={o.mode === "isolated"}
+                            fallback={
+                              <Step is="missing">
+                                {t("checkoutOrigins.needsDns", { host: checkoutAt(o, "isolated") })}
+                              </Step>
+                            }
+                          >
+                            <Step is={data.same_origin_ready ? "done" : "later"}>
+                              {t(
+                                data.same_origin_ready
+                                  ? "checkoutOrigins.platformReady"
+                                  : "checkoutOrigins.platformNotReady",
+                              )}
+                            </Step>
+                            <Step is={needsHistory(o) ? "missing" : "done"}>
+                              {t(
+                                needsHistory(o)
+                                  ? "checkoutOrigins.historyNeeded"
+                                  : "checkoutOrigins.historyKnown",
+                                { host: shopHost(o) },
+                              )}
+                            </Step>
+                          </Show>
+                        </ul>
+                        <Show when={needsHistory(o)}>
+                          <p class="text-sm text-muted-foreground">{stays(o)}</p>
+                        </Show>
+                        <Show when={can("owner") && needsHistory(o)}>
+                          <Button
+                            class="self-start"
+                            onClick={() => open({ kind: "history", origin: o })}
+                          >
+                            {t("checkoutOrigins.recordHistory")}
+                            <span class="sr-only">: {shopHost(o)}</span>
+                          </Button>
+                        </Show>
+                        <Show
+                          when={
+                            can("owner") &&
+                            (o.mode === "same_origin" ||
+                              (data.same_origin_ready && !needsHistory(o)))
+                          }
+                        >
+                          <Button
+                            class="self-start"
+                            onClick={() => open({ kind: "mode", origin: o, to: otherMode(o.mode) })}
+                          >
+                            {t("checkoutOrigins.move")}
+                            <span class="sr-only">: {checkoutAt(o, otherMode(o.mode))}</span>
+                          </Button>
+                        </Show>
+                        <Collapse
+                          summary={
+                            <span class="font-normal text-muted-foreground">
+                              {t("checkoutOrigins.showDetails")}
+                              <span class="sr-only">: {shopHost(o)}</span>
+                            </span>
+                          }
+                        >
+                          <dl class="grid grid-cols-[max-content_1fr] gap-x-4 gap-y-1 pb-1 text-sm [&_dt]:text-muted-foreground">
+                            <dt>{t("checkoutOrigins.mode")}</dt>
+                            <dd>{t(`checkoutOrigins.${o.mode}`)}</dd>
+                            <dt>{t("checkoutOrigins.generation")}</dt>
+                            <dd class="figures">{o.mode_generation}</dd>
+                            <dt>{t("checkoutOrigins.history")}</dt>
+                            <dd>{t(`checkoutOrigins.histories.${o.history}`)}</dd>
+                            <Show when={o.attestation}>
+                              {(a) => (
+                                <>
+                                  <dt>{t("checkoutOrigins.attestation")}</dt>
+                                  <dd class="figures">
+                                    {t("checkoutOrigins.attestedAt", {
+                                      version: a().version,
+                                      at: formatDateTime(a().at),
+                                    })}
+                                  </dd>
+                                </>
+                              )}
+                            </Show>
+                          </dl>
+                        </Collapse>
+                      </li>
+                    )}
+                  </For>
+                </ul>
+              </Card>
+            </Show>
             <Show when={!can("owner")}>
               <p class="mt-3 text-sm text-muted-foreground">{t("checkoutOrigins.ownerOnly")}</p>
             </Show>
@@ -206,14 +301,32 @@ export default function CheckoutOrigins() {
       <Dialog open={action() !== null} onOpenChange={(o) => !o && close()} title={title()}>
         <form class="flex flex-col gap-4" onSubmit={submit}>
           <Switch>
-            <Match when={action()?.kind === "history"}>
-              <p class="text-sm">{t("checkoutOrigins.historyLead")}</p>
-              <Checkbox
-                label={t("checkoutOrigins.attestationText")}
-                description={t("checkoutOrigins.attestationHint")}
-                checked={attested()}
-                onChange={setAttested}
-              />
+            <Match when={confirming()}>
+              {(o) => (
+                <>
+                  <p class="text-sm">{t("checkoutOrigins.historyWhy")}</p>
+                  <Show
+                    when={o().platform_hostname}
+                    fallback={
+                      <>
+                        <p class="text-sm">
+                          {t("checkoutOrigins.historyOwn", { host: shopHost(o()) })}
+                        </p>
+                        <Checkbox
+                          label={t("checkoutOrigins.attestationText")}
+                          checked={attested()}
+                          onChange={setAttested}
+                        />
+                      </>
+                    }
+                  >
+                    <p class="text-sm">
+                      {t("checkoutOrigins.historyPlatform", { host: shopHost(o()) })}
+                    </p>
+                  </Show>
+                  <p class="text-sm font-semibold text-heading">{stays(o())}</p>
+                </>
+              )}
             </Match>
             <Match when={switching()}>
               {(a) => (
@@ -222,7 +335,8 @@ export default function CheckoutOrigins() {
                   <Show when={a().to === "isolated"}>
                     <Alert tone="warning">
                       {t("checkoutOrigins.rollbackDns", {
-                        host: `checkout.${new URL(a().origin.origin).host}`,
+                        host: checkoutAt(a().origin, "isolated"),
+                        origin: shopHost(a().origin),
                       })}
                     </Alert>
                   </Show>
@@ -243,11 +357,9 @@ export default function CheckoutOrigins() {
                 </Button>
               }
             >
-              {(a) => (
-                <Button type="submit" variant="danger" loading={mode.isPending}>
-                  {t(`checkoutOrigins.switchTo.${a().to}`)}
-                </Button>
-              )}
+              <Button type="submit" variant="danger" loading={mode.isPending}>
+                {t("checkoutOrigins.move")}
+              </Button>
             </Show>
           </div>
         </form>
