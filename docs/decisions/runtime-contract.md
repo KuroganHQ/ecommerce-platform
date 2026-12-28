@@ -11,23 +11,23 @@ Code: `apps/edge`, `packages/theme-kit`, `packages/storefront-sdk`, `themes/conv
 |---|---|---|
 | Node | 24 (image `node:24.21.0-bookworm-slim`) | Debian: workerd needs glibc (Alpine does not work) |
 | astro | 7.3.5 | `output: "server"` |
-| @astrojs/cloudflare | 14.3.3 | pulls `@cloudflare/vite-plugin` 1.58.0 |
-| @astrojs/solid-js / solid-js | 7.0.2 / 1.9.15 | |
+| @astrojs/cloudflare | 14.3.3 | pulls `@cloudflare/vite-plugin` 1.72.1 |
+| @astrojs/solid-js / solid-js | 7.0.2 / 1.9.16 | |
 | tailwindcss / @tailwindcss/vite | 4.3.3 / 4.3.3 | CSS-first `@theme reference` + token CSS |
-| vite | 8.3.0 | (Rolldown) |
-| wrangler | 4.137.0 | same miniflare/workerd as the vite plugin |
-| miniflare | 5.20260921.0-alpha | the edge's runtime API |
-| workerd | 1.20260921.1 | one copy in the lockfile |
+| vite | 8.3.7 | (Rolldown) |
+| wrangler | 4.171.0 | same miniflare/workerd as the vite plugin |
+| miniflare | 5.20261201.0-beta | the edge's runtime API |
+| workerd | 1.20261201.1 | one copy in the lockfile; `RUNTIME.compatibility_date` stays 2026-09-21, a new date would make the edge refuse every published artifact |
 | @astrojs/check | 0.9.10 | |
 | playwright / lighthouse / @axe-core/playwright | 1.63.0 (Chromium 153) / 13.5.0 / 4.13.0 | theme-kit gates |
 | ~~web-vitals~~ | removed in WP8 | RUM uses the SDK's own `vitals.ts` (< 1 kB, §12) |
 | Caddy | 2.11.4 | HTTP + `tls internal` HTTP/2 listener |
 
-Why these exact versions: pnpm's supply-chain release-age policy resolves `@cloudflare/vite-plugin`
-to 1.58.0, which depends on wrangler 4.137.0 / miniflare 5.20260921.0-alpha / workerd
-1.20260921.1. Pinning the catalog to the same set keeps a single workerd in the tree, so
-`astro dev`/wrangler and the edge run the identical runtime. Miniflare 5 is published only with an
-`-alpha` suffix (it is npm `latest` and what wrangler itself uses). Its README still documents the
+Why these exact versions: `@cloudflare/vite-plugin` 1.72.1 is the first release whose undici, ws and
+sharp have the fixes of SHOP-291; it depends on wrangler 4.171.0 / miniflare 5.20261201.0-beta / workerd
+1.20261201.1. Pinning the catalog to the same set keeps a single workerd in the tree, so
+`astro dev`/wrangler and the edge run the identical runtime. This Miniflare 5 release has a
+`-beta` suffix (it is what wrangler itself uses). Its README still documents the
 v3 options; the real v5 API is `workers[].config` (wrangler-shaped: `manifest`, `env` bindings of
 `type: "fetcher"`) plus `workers[].dev.outboundService`. **Upgrade rule:** bump all four together,
 then re-run `pnpm test` (the edge suite starts real workerd) and `make perf`.

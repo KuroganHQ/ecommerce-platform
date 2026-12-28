@@ -27,8 +27,8 @@ catalog:
   hono: 4.13.8
   lighthouse: 13.5.0
   # Pinned to the exact miniflare/workerd that wrangler 4.171.0 and @cloudflare/vite-plugin 1.72.1 (used by the Astro adapter) ship, so dev (wrangler) and
-  # the edge run the same runtime. Miniflare 5 is published under the "latest" tag with a
-  # -beta suffix; it is the version wrangler itself depends on.
+  # the edge run the same runtime. This Miniflare 5 release has a -beta
+  # suffix; it is the version wrangler itself depends on.
   miniflare: 5.20261201.0-beta
   openapi-fetch: 0.17.0
   # openapi-typescript 7 needs the TypeScript 5 compiler API (TS 7 is the native port without it).
