@@ -24,6 +24,7 @@ pub use account::{StripeAccount, account, refresh_account, start_onboarding};
 pub use client::Stripe;
 pub(super) use connection::{Connection, not_ready};
 pub use events::receive;
+pub(crate) use events::receive_for;
 pub(super) use events::{apply, tenant_of};
 pub use hosts::{ALL_HOSTS_JOB, HOSTS_JOB, hosts_job, job_for_event, register_hosts};
 pub use simulator::{simulate_account, simulate_payment};

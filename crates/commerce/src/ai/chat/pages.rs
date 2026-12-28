@@ -77,6 +77,7 @@ admin_pages! {
     EmailBranding "email_branding" "/settings/email-branding" Staff "texts of the emails customers get",
     StaffEmails "staff_emails" "/settings/staff-emails" Staff "who on the team is emailed about new orders and low stock, and the low-stock limit",
     Staff "staff" "/staff" Admin "staff members and their roles",
+    Billing "billing" "/billing" Owner "the shop's own subscription to this platform: plan, status, card and invoices",
     AuditLog "audit_log" "/audit-log" Admin "who changed what",
     Privacy "privacy" "/data/privacy" Admin "data export and customer data erasure",
     Feeds "feeds" "/feeds" Staff "product feeds for Heureka, Google and others",

@@ -6,6 +6,7 @@ mod ai;
 mod alt_texts;
 mod analytics;
 mod audit_actions;
+mod billing;
 
 mod catalog;
 mod checkout;
