@@ -1615,8 +1615,7 @@ export const en = {
     carrier_exception: "The carrier reports a problem",
     returned_to_sender: "Parcel came back undelivered",
     invoice_issued: "Invoice {{number}} issued",
-    invoice_delayed:
-      "ČNB exchange rate not published yet; the invoice will be issued automatically",
+    invoice_delayed: "Exchange rate not available yet; the invoice will be issued automatically",
     credit_note_issued: "Credit note {{number}} issued",
     address_changed: "Delivery address changed",
     items_changed: "Items changed",

@@ -7,8 +7,8 @@
 use chrono::NaiveDate;
 use commerce::company::{Company, VatTreatment};
 use commerce::invoicing::document::{
-    self, BankAccountRef, Customer, Document, Issue, OrderSource, OriginalRef, PaymentInfo, Rate,
-    Reversed, SourceCharge, SourceLine, Supplier, reverse_units, to_credit,
+    self, BankAccountRef, Customer, Document, EurRate, Issue, OrderSource, OriginalRef,
+    PaymentInfo, Rate, Reversed, SourceCharge, SourceLine, Supplier, reverse_units, to_credit,
 };
 use commerce::money::Currency;
 use commerce::pricing::cart::{ChargeKind, ChargePortion};
@@ -39,6 +39,22 @@ fn cz_supplier() -> Supplier {
         sk_ic_dph: None,
         registry: Some("C 12345 vedená u Městského soudu v Praze".into()),
         email: Some("obchod@example.cz".into()),
+        phone: None,
+    }
+}
+
+fn sk_supplier() -> Supplier {
+    Supplier {
+        name: "Demo obchod s.r.o.".into(),
+        street: "Obchodná 1".into(),
+        city: "Bratislava".into(),
+        postal_code: "811 06".into(),
+        country: "SK".into(),
+        company_id: "50123456".into(),
+        vat_id: Some("2120123456".into()),
+        sk_ic_dph: Some("SK2120123456".into()),
+        registry: Some("Obchodný register Mestského súdu Bratislava III, vložka 12345/B".into()),
+        email: None,
         phone: None,
     }
 }
@@ -131,6 +147,7 @@ fn issue(number: &str, duzp: NaiveDate, method: &str, paid: bool, rate: Option<R
             bank_account: bank(),
         },
         rate,
+        eur_rate: None,
     }
 }
 
@@ -255,23 +272,100 @@ fn slovak_supplier_shows_dic_and_ic_dph_and_needs_no_czk_recap() {
         true,
         Some(eur_rate()),
     );
-    i.supplier = Supplier {
-        name: "Demo obchod s.r.o.".into(),
-        street: "Obchodná 1".into(),
-        city: "Bratislava".into(),
-        postal_code: "811 06".into(),
-        country: "SK".into(),
-        company_id: "50123456".into(),
-        vat_id: Some("2120123456".into()),
-        sk_ic_dph: Some("SK2120123456".into()),
-        registry: Some("Obchodný register Mestského súdu Bratislava III, vložka 12345/B".into()),
-        email: None,
-        phone: None,
-    };
+    i.supplier = sk_supplier();
     let doc = document::invoice(&src, i);
     assert!(doc.czk_recap.is_none(), "only CZ VAT payers recap in CZK");
     assert_eq!(doc.supplier.sk_ic_dph.as_deref(), Some("SK2120123456"));
     golden("invoice-sk-supplier", &doc);
+}
+
+fn slovak_issue(number: &str) -> Issue {
+    let mut issue = issue(number, d(2026, 9, 25), "stripe", true, None);
+    issue.supplier = sk_supplier();
+    issue.eur_rate = Some(EurRate {
+        currency: Currency::Czk,
+        fixing_date: d(2026, 9, 24),
+        rate_micro: 24_305_000,
+    });
+    issue
+}
+
+#[test]
+fn a_slovak_vat_payers_koruna_document_has_the_vat_in_euros() {
+    let doc = document::invoice(&cz_order(), slovak_issue("FV202600010"));
+    assert_consistent(&doc);
+    let eur = doc.eur_recap.as_ref().unwrap();
+    let amounts: Vec<_> = eur
+        .rows
+        .iter()
+        .map(|r| (r.net_minor, r.vat_minor, r.gross_minor))
+        .collect();
+    // 21 %: 228.60 CZK / 24.305 = 9.4055 → 9.41 EUR, × 21 % = 1.9761 → 1.98 EUR;
+    // 12 %: 258.38 CZK / 24.305 = 10.6307 → 10.63 EUR, × 12 % = 1.2756 → 1.28 EUR.
+    assert_eq!(amounts, [(941, 198, 1_139), (1_063, 128, 1_191)]);
+    assert_eq!(eur.vat_minor, 326);
+    assert!(doc.czk_recap.is_none());
+    golden("invoice-czk-eur-recap", &doc);
+
+    let shown = document::render_model(&doc);
+    assert_eq!(shown["eur_recap"]["rate"], "24,305");
+    assert_eq!(shown["eur_recap"]["rate_date"], "24. 9. 2026");
+}
+
+#[test]
+fn only_a_slovak_vat_payer_in_another_currency_recaps_in_euros() {
+    let recaps = |change: fn(&mut OrderSource, &mut Issue)| {
+        let (mut src, mut issue) = (cz_order(), slovak_issue("FV202600010"));
+        change(&mut src, &mut issue);
+        document::invoice(&src, issue).eur_recap.is_some()
+    };
+    assert!(recaps(|_, _| {}));
+    assert!(recaps(|s, _| s.currency = Currency::Pln));
+    assert!(!recaps(|s, _| s.currency = Currency::Eur));
+    assert!(!recaps(|s, _| s.vat_payer = false));
+    assert!(!recaps(|_, i| i.supplier = cz_supplier()));
+}
+
+#[test]
+fn partial_credit_notes_add_up_to_the_original_euro_recap() {
+    let src = cz_order();
+    let inv = document::invoice(&src, slovak_issue("FV202600010"));
+    let original = OriginalRef {
+        id: id(9),
+        number: "FV202600010".into(),
+        issued_on: d(2026, 9, 25),
+    };
+    let mut one_back = src.clone();
+    one_back.lines[0].quantity = 1;
+    one_back.lines[0].total_minor = 11_900;
+    one_back.lines[0].tax_minor = 2_065;
+    let mut goods_back = one_back.clone();
+    goods_back.lines.clear();
+    let mut notes: Vec<Document> = Vec::new();
+    for kept in [one_back, goods_back, src.clone().emptied()] {
+        let mut note = document::credit_note(
+            &kept,
+            slovak_issue("DB202600010"),
+            to_credit(&inv, &notes, &kept),
+            original.clone(),
+            None,
+        );
+        document::settle_eur_residual(&inv, &notes, &mut note);
+        notes.push(note);
+    }
+    let of = |doc: &Document, rate: TaxRate| {
+        let rows = &doc.eur_recap.as_ref().unwrap().rows;
+        rows.iter()
+            .find(|r| r.rate == rate)
+            .map_or((0, 0), |r| (r.net_minor, r.vat_minor))
+    };
+    for rate in [rate("21"), rate("12")] {
+        let credited = notes
+            .iter()
+            .map(|n| of(n, rate))
+            .fold((0, 0), |(n, v), r| (n - r.0, v - r.1));
+        assert_eq!(credited, of(&inv, rate));
+    }
 }
 
 #[test]
@@ -428,6 +522,7 @@ async fn invoice_pdf_renders() {
                 Some(eur_rate()),
             ),
         ),
+        document::invoice(&cz_order(), slovak_issue("FV202600010")),
     ] {
         let pdf = typst
             .render(

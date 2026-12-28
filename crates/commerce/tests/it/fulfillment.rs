@@ -58,6 +58,7 @@ fn rates() -> Rates {
     Rates {
         http: reqwest::Client::new(),
         url: "http://127.0.0.1:1/cnb".into(),
+        ecb_url: "http://127.0.0.1:1/ecb".into(),
     }
 }
 
