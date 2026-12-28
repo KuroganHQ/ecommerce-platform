@@ -320,6 +320,11 @@ async fn serve() -> anyhow::Result<()> {
                 fulfillment.dpd_cz_api_url.clone(),
                 checkout.payments.secrets.clone(),
             )?
+            .with_balikovna(&fulfillment.balikovna_api_url)
+            .with_balikovna_points(
+                &fulfillment.balikovna_points_url,
+                commerce::pickup_points::Timing::balikovna(),
+            )
             .with_gls_points(&fulfillment.gls_points_url, Default::default())
             .with_inpost_points(&fulfillment.inpost_points_url)
             .with_dpd_cz_points(

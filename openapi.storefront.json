@@ -9296,6 +9296,7 @@
           "dpd_cz_address",
           "gls_point",
           "dpd_cz_point",
+          "balikovna_point",
           "personal_pickup"
         ]
       },

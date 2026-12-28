@@ -166,6 +166,7 @@ dependencies = [
  "flate2",
  "governor",
  "hex",
+ "hmac",
  "http-body-util",
  "image",
  "jsonwebtoken",

@@ -179,7 +179,8 @@ fn fulfillment(
             c.inpost_api_url.clone(),
             c.dpd_cz_api_url.clone(),
             secrets.clone(),
-        )?,
+        )?
+        .with_balikovna(&c.balikovna_api_url),
         payments: commerce::payments::Payments {
             fake: None,
             stripe: payments

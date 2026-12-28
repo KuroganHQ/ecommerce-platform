@@ -579,6 +579,10 @@ pub struct FulfillmentConfig {
     pub inpost_api_url: String,
     /// `DPD_CZ_API_URL`: DPD Czechia's GeoAPI.
     pub dpd_cz_api_url: String,
+    /// `BALIKOVNA_API_URL`: the B2B-ZSK API of Česká pošta.
+    pub balikovna_api_url: String,
+    /// `BALIKOVNA_POINTS_URL`: the public list of Balíkovna points.
+    pub balikovna_points_url: String,
     pub gls_points_url: String,
     /// `DPD_CZ_POINTS_URL`: the pickup points of DPD Czechia, for both countries.
     pub dpd_cz_points_url: String,
@@ -621,6 +625,11 @@ impl FulfillmentConfig {
                 .unwrap_or_else(|| "https://api-shipx-pl.easypack24.net".into()),
             dpd_cz_api_url: get(lookup, "DPD_CZ_API_URL")
                 .unwrap_or_else(|| "https://geoapi.dpd.cz".into()),
+            balikovna_api_url: get(lookup, "BALIKOVNA_API_URL").unwrap_or_else(|| {
+                "https://b2b.postaonline.cz:444/restservices/ZSKService/v1".into()
+            }),
+            balikovna_points_url: get(lookup, "BALIKOVNA_POINTS_URL")
+                .unwrap_or_else(|| "http://napostu.ceskaposta.cz/vystupy/balikovny.xml".into()),
             inpost_points_url: get(lookup, "INPOST_POINTS_URL")
                 .unwrap_or_else(|| "https://api.inpost.pl".into()),
             dpd_cz_points_url: get(lookup, "DPD_CZ_POINTS_URL")

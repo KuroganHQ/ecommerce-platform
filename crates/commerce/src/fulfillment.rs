@@ -747,7 +747,7 @@ async fn note_on_cancelled(
     note: Option<&str>,
 ) -> Result<(), Error> {
     sqlx::query!(
-        "UPDATE shipments SET carrier_status = $2, carrier_ref = coalesce(carrier_ref, $3)
+        "UPDATE shipments SET carrier_status = $2, carrier_ref = $3
          WHERE id = $1 AND status = 'cancelled'",
         shipment,
         note,

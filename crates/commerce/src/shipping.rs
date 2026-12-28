@@ -40,6 +40,7 @@ pub enum Carrier {
     DpdCzAddress,
     GlsPoint,
     DpdCzPoint,
+    BalikovnaPoint,
     /// The customer collects the parcel at the merchant.
     PersonalPickup,
 }
@@ -57,6 +58,7 @@ pub enum PointList {
     Gls,
     DpdCz,
     Inpost,
+    Balikovna,
 }
 
 impl Carrier {
@@ -71,6 +73,7 @@ impl Carrier {
             Self::DpdCzAddress => "dpd_cz_address",
             Self::GlsPoint => "gls_point",
             Self::DpdCzPoint => "dpd_cz_point",
+            Self::BalikovnaPoint => "balikovna_point",
             Self::PersonalPickup => "personal_pickup",
         }
     }
@@ -86,6 +89,7 @@ impl Carrier {
             "dpd_cz_address" => Self::DpdCzAddress,
             "gls_point" => Self::GlsPoint,
             "dpd_cz_point" => Self::DpdCzPoint,
+            "balikovna_point" => Self::BalikovnaPoint,
             "personal_pickup" => Self::PersonalPickup,
             other => return Err(Error::Internal(format!("unknown carrier {other}"))),
         })
@@ -97,6 +101,7 @@ impl Carrier {
             Self::GlsPoint => Pickup::List(PointList::Gls),
             Self::DpdCzPoint => Pickup::List(PointList::DpdCz),
             Self::InpostPoint => Pickup::List(PointList::Inpost),
+            Self::BalikovnaPoint => Pickup::List(PointList::Balikovna),
             Self::PacketaHome
             | Self::Ppl
             | Self::GlsAddress
@@ -126,6 +131,7 @@ impl Carrier {
             | Self::GlsAddress
             | Self::DpdCzAddress
             | Self::DpdCzPoint
+            | Self::BalikovnaPoint
             | Self::PersonalPickup => false,
         }
     }

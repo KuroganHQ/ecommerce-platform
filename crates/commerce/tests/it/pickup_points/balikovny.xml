@@ -1,0 +1,185 @@
+<?xml version="1.0" encoding="UTF-8"?><zv xmlns="http://www.cpost.cz/schema/aict/zv_2">
+    <generated>2026-12-27T17:52:14</generated>
+    <row>
+        <PSC>10002</PSC>
+        <NAZEV>Praha 10 Květinářství &amp; dárky</NAZEV>
+        <ADRESA>Vzorová 485/63, Vršovice, 10100, Praha 10</ADRESA>
+        <TYP>balíkovna partner</TYP>
+        <OTEV_DOBY>
+            <den name="Pondělí">
+                <od_do>
+                    <od>08:00</od>
+                    <do>12:00</do>
+                </od_do>
+                <od_do>
+                    <od>13:00</od>
+                    <do>18:00</do>
+                </od_do>
+            </den>
+            <den name="Úterý">
+                <od_do>
+                    <od>08:00</od>
+                    <do>12:00</do>
+                </od_do>
+                <od_do>
+                    <od>13:00</od>
+                    <do>18:00</do>
+                </od_do>
+            </den>
+            <den name="Středa">
+                <od_do>
+                    <od>08:00</od>
+                    <do>12:00</do>
+                </od_do>
+                <od_do>
+                    <od>13:00</od>
+                    <do>18:00</do>
+                </od_do>
+            </den>
+            <den name="Čtvrtek">
+                <od_do>
+                    <od>08:00</od>
+                    <do>12:00</do>
+                </od_do>
+                <od_do>
+                    <od>13:00</od>
+                    <do>18:00</do>
+                </od_do>
+            </den>
+            <den name="Pátek">
+                <od_do>
+                    <od>08:00</od>
+                    <do>12:00</do>
+                </od_do>
+                <od_do>
+                    <od>13:00</od>
+                    <do>18:00</do>
+                </od_do>
+            </den>
+            <den name="Sobota">
+                <od_do>
+                    <od>09:00</od>
+                    <do>12:00</do>
+                </od_do>
+                <od_do>
+                    <od>13:00</od>
+                    <do>16:00</do>
+                </od_do>
+                <od_do>
+                    <od>18:00</od>
+                    <do>18:15</do>
+                </od_do>
+            </den>
+            <den name="Neděle"/>
+        </OTEV_DOBY>
+        <SOUR_X>1045227</SOUR_X>
+        <SOUR_Y>740305</SOUR_Y>
+        <OBEC>Praha</OBEC>
+        <C_OBCE>Vršovice</C_OBCE>
+        <STAV/>
+        <POPIS/>
+        <BOX_PROVIDER></BOX_PROVIDER>
+        <PLATBA_KARTOU>N</PLATBA_KARTOU>
+    </row>
+    <row>
+        <PSC>10000</PSC>
+        <NAZEV>Praha 10</NAZEV>
+        <ADRESA>Zkušební 2020/20, Strašnice, 10000, Praha 10</ADRESA>
+        <TYP>pošta</TYP>
+        <OTEV_DOBY>
+            <den name="Pondělí">
+                <od_do>
+                    <od>08:00</od>
+                    <do>19:30</do>
+                </od_do>
+            </den>
+            <den name="Úterý">
+                <od_do>
+                    <od>08:00</od>
+                    <do>19:30</do>
+                </od_do>
+            </den>
+            <den name="Středa">
+                <od_do>
+                    <od>08:00</od>
+                    <do>19:30</do>
+                </od_do>
+            </den>
+            <den name="Čtvrtek"/>
+            <den name="Pátek"/>
+            <den name="Sobota"/>
+            <den name="Neděle"/>
+        </OTEV_DOBY>
+        <SOUR_X>1045227</SOUR_X>
+        <SOUR_Y>740305</SOUR_Y>
+        <OBEC>Praha</OBEC>
+        <C_OBCE>Strašnice</C_OBCE>
+        <STAV/>
+        <POPIS/>
+        <BOX_PROVIDER></BOX_PROVIDER>
+        <PLATBA_KARTOU>N</PLATBA_KARTOU>
+    </row>
+    <row>
+        <PSC>25102</PSC>
+        <NAZEV>Čestlice BOX Obchodní</NAZEV>
+        <ADRESA>Obchodní , 25101, Čestlice</ADRESA>
+        <TYP>balíkovna-BOX</TYP>
+        <OTEV_DOBY>
+            <den name="Pondělí">
+                <od_do>
+                    <od>00:00</od>
+                    <do>23:59</do>
+                </od_do>
+            </den>
+            <den name="Úterý">
+                <od_do>
+                    <od>00:00</od>
+                    <do>23:59</do>
+                </od_do>
+            </den>
+            <den name="Středa">
+                <od_do>
+                    <od>00:00</od>
+                    <do>23:59</do>
+                </od_do>
+            </den>
+            <den name="Čtvrtek">
+                <od_do>
+                    <od>00:00</od>
+                    <do>23:59</do>
+                </od_do>
+            </den>
+            <den name="Pátek">
+                <od_do>
+                    <od>00:00</od>
+                    <do>23:59</do>
+                </od_do>
+            </den>
+            <den name="Sobota">
+                <od_do>
+                    <od>00:00</od>
+                    <do>23:59</do>
+                </od_do>
+            </den>
+            <den name="Neděle">
+                <od_do>
+                    <od>00:00</od>
+                    <do>23:59</do>
+                </od_do>
+            </den>
+        </OTEV_DOBY>
+        <SOUR_X>1045227</SOUR_X>
+        <SOUR_Y>740305</SOUR_Y>
+        <OBEC>Čestlice</OBEC>
+        <C_OBCE>Čestlice</C_OBCE>
+        <STAV/>
+        <POPIS/>
+        <BOX_PROVIDER>AB</BOX_PROVIDER>
+        <PLATBA_KARTOU>N</PLATBA_KARTOU>
+    </row>
+    <row>
+        <PSC>99998</PSC>
+        <NAZEV>Bez adresy</NAZEV>
+        <OBEC>Praha</OBEC>
+    </row>
+</zv>

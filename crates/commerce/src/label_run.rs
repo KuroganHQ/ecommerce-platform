@@ -5,7 +5,9 @@ use platform::Error;
 use platform::db::{TenantTx, tenant_tx};
 use uuid::Uuid;
 
-use crate::carriers::{Account, Announced, Carriers, Label, ShipmentRequest, TIMEOUT, TakenBack};
+use crate::carriers::{
+    Account, Announced, Carriers, Label, MAYBE_SENT, Settled, ShipmentRequest, TIMEOUT, TakenBack,
+};
 use crate::fulfillment::withdrawn;
 use crate::shipping::Carrier;
 
@@ -81,9 +83,25 @@ impl Run<'_> {
         req: &ShipmentRequest,
     ) -> Result<Label, Error> {
         if self.parcel.is_none() {
-            self.renew().await?;
-            let new = self.carriers.announce(self.account, method, req).await?;
-            self.store(Some(new.carrier_ref)).await?;
+            self.store(self.account.carrier.mark_before_sending(req))
+                .await?;
+            match self.carriers.announce(self.account, method, req).await {
+                Ok(new) => self.store(Some(new.carrier_ref)).await?,
+                Err(e) if self.parcel.is_some() && e.code() != MAYBE_SENT => {
+                    self.store(None).await?;
+                    return Err(e);
+                }
+                Err(e) => return Err(e),
+            }
+        }
+        let parcel = self.parcel.clone().unwrap_or_default();
+        match self.carriers.settle(self.account, &parcel, req).await? {
+            Settled::Final => {}
+            Settled::Parcel(number) => self.store(Some(number)).await?,
+            Settled::Refused(e) => {
+                self.store(None).await?;
+                return Err(e);
+            }
         }
         let announced = Announced {
             carrier_ref: self.parcel.clone().unwrap_or_default(),
