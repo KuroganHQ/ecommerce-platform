@@ -45,30 +45,32 @@ without `.git`, writes a `.env` with project `ecommerce-s<slot>` and ports `6<sl
 compose in that copy because it is not a linked worktree of the dev stack; this is what
 `pnpm verify` does too. Slots are 1 to 4. `up` without a slot takes yours, else a free one, else
 one whose owner checkout no longer exists (it tears that stack down first), and prints the number.
-It refuses a slot another live worktree holds and a port a listener holds.
+It refuses a slot another live worktree holds and a port a listener holds. When all four are held
+it names every owner and starts nothing.
 
 ```bash
 cd "$WT"
 S=$WT/.claude/skills/verify-ecommerce-platform/stack.sh
-$S up            # prints "stack: slot 3" ... "stack: up in slot 3, shop http://demo.localhost:63080 ..."
-$S doctor 3
-$S sync 3 api worker     # after Rust edits; also: edge | admin | auth | mocks
-$S sync 3                # after theme or checkout edits: rebuild and publish artifacts
-eval "$($S env 3)"       # COMPOSE_PROJECT_NAME, HTTP(S)_PORT, PG_PORT, MAILPIT_UI_PORT, E2E_RATE_SECRET
-$S down 3
+$S up            # prints "stack: slot N" ... "stack: up in slot N, shop http://demo.localhost:6N080 ..."
+N=3              # the number `up` printed; another one is the stack of another worktree
+$S doctor $N
+$S sync $N api worker    # after Rust edits; also: edge | admin | auth | mocks
+$S sync $N               # after theme or checkout edits: rebuild and publish artifacts
+eval "$($S env $N)"      # COMPOSE_PROJECT_NAME, HTTP(S)_PORT, PG_PORT, MAILPIT_UI_PORT, E2E_RATE_SECRET
+$S down $N
 ```
 
 A setting you add to `~/.cache/ecommerce-stack/ecommerce-s<slot>/.env` (say
 `SAME_ORIGIN_CHECKOUT_READY=1`) survives `sync` and a re-`up`: they rebuild the file from the
 branch's `.env.example` and put your lines back, printing the keys they kept. Recreate the
-services that read it (`$S sync 3 api`).
+services that read it (`$S sync $N api`).
 
 Slot 3 URLs: shop `http://demo.localhost:63080` (CZ), `http://demo-sk.localhost:63080` (SK),
 `https://demo.localhost:63443` (TLS + h2), checkout `http://checkout.demo.localhost:63080`, API
 `http://api.localhost:63080`, admin `http://admin.localhost:63080`, Mailpit
-`http://127.0.0.1:63825`. Slot 4 swaps `63` for `64`. Ports stay above the Linux ephemeral range
+`http://127.0.0.1:63825`. The other slots swap `63` for `61`, `62` or `64`; use your own slot's. Ports stay above the Linux ephemeral range
 (32768-60999), so a local outgoing connection never holds one. The compose log is
-`~/.cache/ecommerce-stack/ecommerce-s<slot>.log`; services: `docker logs ecommerce-s3-api-1`.
+`~/.cache/ecommerce-stack/ecommerce-s<slot>.log`; services: `docker logs ecommerce-s$N-api-1`.
 
 ### C. `pnpm verify <PR#> [--full]`
 
