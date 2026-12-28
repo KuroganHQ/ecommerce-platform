@@ -40,7 +40,7 @@ catalog:
   vitest: 5.0.1
   wrangler: 4.137.0
   xslt3: 2.7.0
-  zod: 4.6.5
+  zod: 4.6.7
 
 minimumReleaseAgeExclude:
   - astro@7.3.5
