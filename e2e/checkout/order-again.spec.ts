@@ -55,6 +55,7 @@ test("a signed-in customer fills the cart from an earlier order by keyboard", as
   await page.waitForURL(/\/order-again\?token=[0-9a-f]{64}$/);
   expect(new URL(page.url()).origin).toBe(checkoutOf(CZ));
   const link = page.url();
+  await expect(page.getByText("Zboží z košíku v obchodě zůstane tam")).toBeVisible();
   await expect(page.getByRole("region", { name: "Přidáme do košíku" })).toContainText("1×");
   const leftOut = page.getByRole("region", { name: "Vynecháme" });
   await expect(leftOut).toContainText("2× Zrušená mikina");
@@ -86,6 +87,7 @@ test("same-origin: the goods join the shop's cart once", async ({ browser }) => 
   await page.goto(link);
   await page.waitForURL(`${FRESH_HTTPS}/_p/order-again`);
   const add = page.getByRole("button", { name: "Přidat a přejít k pokladně" });
+  await expect(page.getByText("Co už v košíku máte, v něm zůstane.")).toBeVisible();
   await expect(page.getByRole("region", { name: "Vynecháme" })).toContainText("Už se neprodává.");
   await expectGrantPage(page, again.token, redirects, add, "same-origin order again");
 
