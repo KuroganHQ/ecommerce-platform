@@ -167,6 +167,39 @@ pub struct CzkRecap {
     pub vat_minor: i64,
 }
 
+/// The ECB reference rate of a [`EurRecap`]: units of `currency` per 1 EUR, × 1 000 000.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+pub struct EurRate {
+    pub currency: Currency,
+    pub fixing_date: NaiveDate,
+    pub rate_micro: i64,
+}
+
+impl EurRate {
+    /// A recap row for a tax base in the document currency. The VAT comes from the unrounded base
+    /// in euros: § 26(3) rounds only the computed tax (Finančná správa, FAQ 9/DPH/2025/IM, 64).
+    fn row(self, rate: TaxRate, base_minor: i64) -> RecapRow {
+        let euros = i128::from(base_minor) * 1_000_000;
+        let per_euro = i128::from(self.rate_micro.max(1));
+        let cents = |n: i128, d: i128| i64::try_from(div_round_half_up(n, d)).unwrap_or(i64::MAX);
+        let net = cents(euros, per_euro);
+        let vat = cents(euros * i128::from(rate.hundredths()), per_euro * 100 * 100);
+        RecapRow {
+            rate,
+            net_minor: net,
+            vat_minor: vat,
+            gross_minor: net + vat,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+pub struct EurRecap {
+    pub rate: EurRate,
+    pub rows: Vec<RecapRow>,
+    pub vat_minor: i64,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 pub struct Totals {
     pub net_minor: i64,
@@ -204,6 +237,9 @@ pub struct Document {
     pub vat_recap: Vec<RecapRow>,
     /// Non-CZK documents of CZ VAT payers: the recap in CZK at the ČNB rate (A17).
     pub czk_recap: Option<CzkRecap>,
+    /// Non-EUR documents of Slovak VAT payers: the recap in EUR, § 74(1)(i) of Act No. 222/2004.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub eur_recap: Option<EurRecap>,
     pub totals: Totals,
     /// Credit notes: the invoice they correct.
     pub original: Option<OriginalRef>,
@@ -271,11 +307,18 @@ pub struct Issue {
     pub payment: PaymentInfo,
     /// Required for non-CZK documents of CZ VAT payers ([`needs_czk_recap`]).
     pub rate: Option<Rate>,
+    /// Required for non-EUR documents of Slovak VAT payers ([`needs_eur_recap`]).
+    pub eur_rate: Option<EurRate>,
 }
 
 /// Whether a document in `currency` from this supplier needs the CZK recap (A17).
 pub fn needs_czk_recap(vat_payer: bool, supplier_country: &str, currency: Currency) -> bool {
     vat_payer && supplier_country == "CZ" && currency != Currency::Czk
+}
+
+/// Whether a document in `currency` from this supplier must state the VAT in euros.
+pub fn needs_eur_recap(vat_payer: bool, supplier_country: &str, currency: Currency) -> bool {
+    vat_payer && supplier_country == "SK" && currency != Currency::Eur
 }
 
 fn locale_key(locale: &str) -> &'static str {
@@ -395,6 +438,15 @@ fn czk_recap(rows: &[RecapRow], rate: Rate) -> CzkRecap {
     }
 }
 
+fn eur_recap(rows: &[RecapRow], rate: EurRate) -> EurRecap {
+    let rows: Vec<RecapRow> = rows.iter().map(|r| rate.row(r.rate, r.net_minor)).collect();
+    EurRecap {
+        vat_minor: rows.iter().map(|r| r.vat_minor).sum(),
+        rows,
+        rate,
+    }
+}
+
 fn assemble(
     kind: DocumentKind,
     src: &OrderSource,
@@ -422,6 +474,10 @@ fn assemble(
         .rate
         .filter(|_| needs_czk_recap(src.vat_payer, &issue.supplier.country, src.currency))
         .map(|r| czk_recap(&vat_recap, r));
+    let eur = issue
+        .eur_rate
+        .filter(|_| needs_eur_recap(src.vat_payer, &issue.supplier.country, src.currency))
+        .map(|r| eur_recap(&vat_recap, r));
     Document {
         kind,
         number: issue.number,
@@ -440,6 +496,7 @@ fn assemble(
         lines,
         vat_recap,
         czk_recap: czk,
+        eur_recap: eur,
         original,
         reason,
     }
@@ -589,6 +646,32 @@ pub fn settle_czk_residual(
     this_czk.vat_minor = this_czk.rows.iter().map(|r| r.vat_minor).sum();
 }
 
+/// Restates the euro recap of a credit note as § 25(3) of the Slovak VAT act defines a correction:
+/// what the `original` and the `prior` credit notes left stated, less the VAT of the base that
+/// remains. All credit notes then sum exactly to the invoice, and none turns the sign of the VAT,
+/// which Peppol refuses (PEPPOL-EN16931-R055).
+pub fn settle_eur(original: &Document, prior: &[Document], this: &mut Document) {
+    let Some(eur) = &mut this.eur_recap else {
+        return;
+    };
+    let stated = |rows: fn(&Document) -> &[RecapRow], rate: TaxRate| -> (i64, i64) {
+        std::iter::once(original)
+            .chain(prior)
+            .flat_map(rows)
+            .filter(|r| r.rate == rate)
+            .fold((0, 0), |(n, v), r| (n + r.net_minor, v + r.vat_minor))
+    };
+    for (row, own) in eur.rows.iter_mut().zip(&this.vat_recap) {
+        let (base, _) = stated(|d| &d.vat_recap, own.rate);
+        let (net, vat) = stated(|d| d.eur_recap.as_ref().map_or(&[], |e| &e.rows), own.rate);
+        let remaining = eur.rate.row(own.rate, base + own.net_minor);
+        row.net_minor = remaining.net_minor - net;
+        row.vat_minor = remaining.vat_minor - vat;
+        row.gross_minor = row.net_minor + row.vat_minor;
+    }
+    eur.vat_minor = eur.rows.iter().map(|r| r.vat_minor).sum();
+}
+
 pub fn to_credit(invoice: &Document, credited: &[Document], kept: &OrderSource) -> Vec<DocLine> {
     let credited: Vec<&DocLine> = credited.iter().flat_map(|d| &d.lines).collect();
     let goods = |l: &DocLine, id: Uuid| {
@@ -646,6 +729,14 @@ fn rate_label(r: TaxRate, locale: &str) -> String {
         "en" => format!("{s}%"),
         _ => format!("{} %", s.replace('.', ",")),
     }
+}
+
+fn rate_per_euro(r: EurRate, locale: &str) -> String {
+    let fraction = format!("{:06}", r.rate_micro % 1_000_000);
+    let separator = if locale_key(locale) == "en" { '.' } else { ',' };
+    let shown = format!("{}{separator}{fraction}", r.rate_micro / 1_000_000);
+    let trimmed = shown.trim_end_matches('0');
+    trimmed.trim_end_matches(separator).to_owned()
 }
 
 /// The exemption an invoice must refer to (Article 226(11) of Directive 2006/112/EC, § 29(2)(a)
@@ -709,6 +800,7 @@ pub fn render_model(d: &Document) -> Value {
     let loc = Locale::from_tag(&d.locale);
     let m = |minor: i64| Money::new(minor, d.currency).format(loc);
     let czk = |minor: i64| Money::new(minor, Currency::Czk).format(loc);
+    let eur = |minor: i64| Money::new(minor, Currency::Eur).format(loc);
     let exempt = !d.vat_treatment.is_standard();
     let rate_text = |r: TaxRate| {
         if exempt {
@@ -792,6 +884,13 @@ pub fn render_model(d: &Document) -> Value {
             "rate_date": date(r.rate.fixing_date, &d.locale),
             "rows": recap_rows(&r.rows, &czk),
             "vat": czk(r.vat_minor),
+        })),
+        "eur_recap": d.eur_recap.as_ref().map(|r| json!({
+            "rate": rate_per_euro(r.rate, &d.locale),
+            "currency": r.rate.currency.code(),
+            "rate_date": date(r.rate.fixing_date, &d.locale),
+            "rows": recap_rows(&r.rows, &eur),
+            "vat": eur(r.vat_minor),
         })),
         "totals": { "net": m(d.totals.net_minor), "vat": m(d.totals.vat_minor),
                     "gross": m(d.totals.gross_minor) },

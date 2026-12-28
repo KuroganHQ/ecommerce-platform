@@ -598,6 +598,8 @@ pub struct FulfillmentConfig {
     pub inpost_points_url: String,
     /// `CNB_RATES_URL`: the ČNB daily fixing (`denni_kurz.txt`).
     pub cnb_rates_url: Url,
+    /// `ECB_RATES_URL`: the ECB Data Portal's exchange rates (`EXR` dataflow).
+    pub ecb_rates_url: Url,
     /// `VIES_API_URL`: the European Commission's VAT number check (REST API base).
     pub vies_api_url: Url,
     /// `TYPST_BIN`: the Typst CLI rendering PDFs (worker).
@@ -642,6 +644,10 @@ impl FulfillmentConfig {
             cnb_rates_url: or(
                 "CNB_RATES_URL",
                 "https://www.cnb.cz/cs/financni-trhy/devizovy-trh/kurzy-devizoveho-trhu/kurzy-devizoveho-trhu/denni_kurz.txt",
+            )?,
+            ecb_rates_url: or(
+                "ECB_RATES_URL",
+                "https://data-api.ecb.europa.eu/service/data/EXR",
             )?,
             vies_api_url: or(
                 "VIES_API_URL",

@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO platform.ecb_rates (currency, fixing_date, rate_micro)\n                 VALUES ($1, $2, $3) ON CONFLICT DO NOTHING",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Date",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "ec560cc0a61f8a23f51264169885fe6ff534634a65c11d57a02bb6d196a9c4d2"
+}

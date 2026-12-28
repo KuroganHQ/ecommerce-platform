@@ -1,8 +1,8 @@
 use chrono::NaiveDate;
 use commerce::company::{Company, VatTreatment};
 use commerce::invoicing::document::{
-    self, Customer, DocLine, Document, Issue, OrderSource, OriginalRef, PaymentInfo, SourceCharge,
-    SourceLine, Supplier, to_credit,
+    self, Customer, DocLine, Document, EurRate, Issue, OrderSource, OriginalRef, PaymentInfo,
+    SourceCharge, SourceLine, Supplier, to_credit,
 };
 use commerce::invoicing::ubl::{self, Missing};
 use commerce::money::Currency;
@@ -114,6 +114,7 @@ fn issue(number: &str, method: &str, paid: bool) -> Issue {
             bank_account: None,
         },
         rate: None,
+        eur_rate: None,
     }
 }
 
@@ -152,16 +153,17 @@ fn euros(minor: i64) -> String {
 
 fn has_the_document_totals_and_matches_golden(name: &str, doc: &Document) {
     let xml = String::from_utf8(ubl::xml(doc).unwrap()).unwrap();
+    let currency = doc.currency;
     let printed = |v: i64| euros(v.abs());
     let vat = printed(doc.totals.vat_minor);
-    assert!(xml.contains(&format!("<cbc:TaxAmount currencyID=\"EUR\">{vat}<")));
+    assert!(xml.contains(&format!("<cbc:TaxAmount currencyID=\"{currency}\">{vat}<")));
     let total = if doc.payment.paid {
         "PrepaidAmount"
     } else {
         "PayableAmount"
     };
     let gross = printed(doc.totals.gross_minor);
-    assert!(xml.contains(&format!("<cbc:{total} currencyID=\"EUR\">{gross}<")));
+    assert!(xml.contains(&format!("<cbc:{total} currencyID=\"{currency}\">{gross}<")));
 
     let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("tests/golden")
@@ -284,8 +286,48 @@ fn what_is_missing_is_named_and_no_file_is_made() {
     assert_eq!(ubl::xml(&doc).unwrap_err().code(), "e_invoice_incomplete");
 }
 
+fn in_koruna(doc: impl FnOnce(&OrderSource, Issue) -> Document) -> Document {
+    let mut src = order();
+    src.currency = Currency::Czk;
+    let mut issue = issue("FV202700003", "stripe", true);
+    issue.eur_rate = Some(EurRate {
+        currency: Currency::Czk,
+        fixing_date: day(1),
+        rate_micro: 24_493_000,
+    });
+    doc(&src, issue)
+}
+
+fn states_the_vat_in_euros(doc: &Document) {
+    let xml = String::from_utf8(ubl::xml(doc).unwrap()).unwrap();
+    let vat = euros(doc.eur_recap.as_ref().unwrap().vat_minor.abs());
+    assert!(xml.contains("<cbc:TaxCurrencyCode>EUR</cbc:TaxCurrencyCode>"));
+    assert_eq!(xml.matches("currencyID=\"EUR\"").count(), 1);
+    assert!(xml.contains(&format!("<cbc:TaxAmount currencyID=\"EUR\">{vat}<")));
+}
+
 #[test]
-fn a_sale_in_another_currency_lacks_the_vat_in_euros() {
+fn a_sale_in_another_currency_states_the_vat_in_euros_too() {
+    let invoice = in_koruna(document::invoice);
+    assert_eq!(ubl::missing(&invoice), vec![]);
+    states_the_vat_in_euros(&invoice);
+    has_the_document_totals_and_matches_golden("czk", &invoice);
+
+    let mut kept = order();
+    kept.charges.clear();
+    let lines = to_credit(&invoice, &[], &kept);
+    let original = OriginalRef {
+        id: Uuid::from_u128(9),
+        number: "FV202700003".into(),
+        issued_on: day(2),
+    };
+    let note = in_koruna(|src, issue| document::credit_note(src, issue, lines, original, None));
+    states_the_vat_in_euros(&note);
+    has_the_document_totals_and_matches_golden("credit-note-czk", &note);
+}
+
+#[test]
+fn an_older_document_in_another_currency_lacks_the_vat_in_euros() {
     let mut src = order();
     src.currency = Currency::Czk;
     let doc = document::invoice(&src, issue("FV202700003", "stripe", true));

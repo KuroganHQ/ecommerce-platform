@@ -217,6 +217,7 @@ fn fulfillment(
         rates: commerce::invoicing::Rates {
             http,
             url: c.cnb_rates_url.to_string(),
+            ecb_url: c.ecb_rates_url.to_string(),
         },
         typst: commerce::documents::Typst {
             bin: c.typst_bin.into(),

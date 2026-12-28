@@ -1602,7 +1602,7 @@ export const cs: Dictionary = {
     carrier_exception: "Dopravce hlásí problém",
     returned_to_sender: "Zásilka se vrátila nedoručená",
     invoice_issued: "Vystavena faktura {{number}}",
-    invoice_delayed: "Kurz ČNB ještě nebyl zveřejněn; faktura bude vystavena automaticky",
+    invoice_delayed: "Směnný kurz ještě není k dispozici; faktura bude vystavena automaticky",
     credit_note_issued: "Vystaven dobropis {{number}}",
     address_changed: "Změněna doručovací adresa",
     items_changed: "Změněny položky objednávky",
