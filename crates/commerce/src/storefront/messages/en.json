@@ -8,7 +8,7 @@
   "account.google_confirm": "One more step: we sent an email to the address of your Google account. Open its link in this browser, and next time Google signs you in right away. The link is valid for 15 minutes.",
   "account.google_connected": "You also sign in to this account with Google.",
   "account.google_failed": "Signing in with Google did not work. Try again, or have a link sent to you by email.",
-  "account.google_first": "The first time, we also send you an email to confirm your address.",
+  "account.google_first": "The first time, we also send a confirmation email to the address of your Google account. If you use a different address in this shop, you get a new account.",
   "account.google_remove": "Remove Google",
   "account.google_remove_hint": "After that, you sign in with the email link. Removing it also signs out your other devices.",
   "account.google_removed": "We removed Google and signed out your other devices.",

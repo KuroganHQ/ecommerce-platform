@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "UPDATE customer_google_attempts a SET finished_at = now(), email = NULL\n           FROM (SELECT state_hash, email FROM customer_google_attempts\n                 WHERE browser_hash = $1 FOR UPDATE) was\n           WHERE a.state_hash = was.state_hash AND a.code_hash = $2 AND a.code_expires_at > now()\n             AND a.finished_at IS NULL\n           RETURNING a.issuer AS \"issuer!\", a.subject AS \"subject!\", was.email AS \"email?\"",
+  "query": "UPDATE customer_google_attempts a\n           SET code_hash = NULL, issuer = NULL, subject = NULL, email = NULL\n           FROM (SELECT state_hash, issuer, subject, email FROM customer_google_attempts\n                 WHERE browser_hash = $1 AND code_hash = $2 AND code_expires_at > now()\n                   AND market_id = $3 AND account_origin = $4 FOR UPDATE) was\n           WHERE a.state_hash = was.state_hash\n           RETURNING was.issuer AS \"issuer!\", was.subject AS \"subject!\", was.email AS \"email?\"",
   "describe": {
     "columns": [
       {
@@ -40,7 +40,9 @@
     "parameters": {
       "Left": [
         "Bytea",
-        "Bytea"
+        "Bytea",
+        "Uuid",
+        "Text"
       ]
     },
     "nullable": [
@@ -49,5 +51,5 @@
       true
     ]
   },
-  "hash": "843475aac9b1e3730f84049a762faffed969d00eb71a7b1d2ddfa182eddb57e1"
+  "hash": "400e9838ef148503900a70dbdbf9fdb12389e24e0be6d0fd6ffdc8af0bf5055a"
 }

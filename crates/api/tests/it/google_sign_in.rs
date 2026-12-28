@@ -106,6 +106,22 @@ impl Ctx {
             .await
     }
 
+    /// Tables of any shop that hold Google's number of Jana.
+    async fn tables_naming_jana(&self) -> Vec<String> {
+        sqlx::query_scalar(
+            "SELECT t.table_name::text FROM information_schema.tables t
+             WHERE t.table_schema IN ('public', 'queue') AND t.table_type = 'BASE TABLE'
+               AND query_to_xml(format('SELECT 1 FROM %I.%I x WHERE x::text LIKE %L',
+                                       t.table_schema, t.table_name, '%' || $1 || '%'),
+                                true, true, '')::text LIKE '%<row%'
+             ORDER BY 1",
+        )
+        .bind(JANA.sub)
+        .fetch_all(&self.owner)
+        .await
+        .unwrap()
+    }
+
     async fn connections(&self) -> i64 {
         self.count("SELECT count(*) FROM customer_identities").await
     }
@@ -245,6 +261,11 @@ impl Browser<'_> {
         assert_eq!(self.signs_in_as(person).await.outcome, "confirm");
         let body = self.confirms(person.email).await;
         body["customer"]["id"].as_str().unwrap().to_owned()
+    }
+
+    async fn is_signed_in(&self) -> bool {
+        let me = Call::get("/storefront/v1/customer/me");
+        self.call(me).await.0 == StatusCode::OK
     }
 
     async fn me(&self) -> Value {
@@ -627,10 +648,24 @@ async fn a_connection_means_nothing_at_another_shop(db: PgPool) {
 #[sqlx::test(migrations = "../../migrations")]
 async fn a_new_google_account_with_the_address_replaces_the_old_one(db: PgPool) {
     let c = setup(db).await;
+    let mut by_mail = c.browser();
+    by_mail.signs_in_by_mail(JANA.email).await;
     let mut browser = c.browser();
     let account = browser.connects(&JANA).await;
+    assert!(by_mail.is_signed_in().await, "a first one ends nothing");
+    let mut by_google = c.browser();
+    assert_eq!(by_google.signs_in_as(&JANA).await.outcome, "signed_in");
+    let mut neighbour = c.browser();
+    neighbour.signs_in_by_mail("neighbour@example.test").await;
+    c.sql("DELETE FROM customer_auth_attempts").await;
+
     let successor = Person { sub: "2", ..JANA };
-    assert_eq!(c.browser().connects(&successor).await, account);
+    let mut new_owner = c.browser();
+    assert_eq!(new_owner.connects(&successor).await, account);
+    for before in [&by_mail, &browser, &by_google] {
+        assert!(!before.is_signed_in().await, "opened before the change");
+    }
+    assert!(new_owner.is_signed_in().await && neighbour.is_signed_in().await);
     assert_eq!(c.connections().await, 1);
     assert_eq!(c.browser().signs_in_as(&JANA).await.outcome, "confirm");
 
@@ -686,10 +721,24 @@ async fn the_customer_removes_the_connection_and_the_email_link_stays(db: PgPool
 #[sqlx::test(migrations = "../../migrations")]
 async fn the_export_names_the_connection_and_erasure_removes_it(db: PgPool) {
     let c = setup(db).await;
+    let elsewhere = Person {
+        email: "jana.novakova@example.test",
+        ..JANA
+    };
+    assert_eq!(c.browser().signs_in_as(&elsewhere).await.outcome, "confirm");
     let mut browser = c.browser();
     browser.connects(&JANA).await;
-    let url = browser.starts().await;
-    c.returns(&c.google.agrees(&url, &JANA).path()).await;
+    assert_eq!(browser.signs_in_as(&JANA).await.outcome, "signed_in");
+    assert!(
+        !c.tables_naming_jana()
+            .await
+            .contains(&"customer_google_attempts".to_owned()),
+        "a finished attempt keeps no identity"
+    );
+    for pending in [&JANA, &elsewhere] {
+        let url = browser.starts().await;
+        c.returns(&c.google.agrees(&url, pending).path()).await;
+    }
 
     let access = json!({ "email": JANA.email });
     let (status, doc) = c
@@ -704,9 +753,66 @@ async fn the_export_names_the_connection_and_erasure_removes_it(db: PgPool) {
         .staff("boss", Call::post("/admin/v1/privacy/erasure", erase))
         .await;
     assert_eq!(status, StatusCode::OK, "{report}");
+    assert_eq!(c.tables_naming_jana().await, Vec::<String>::new());
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_confirmation_opened_after_google_was_switched_off_only_signs_in(db: PgPool) {
+    let mut c = setup(db).await;
+    let mut browser = c.browser();
+    assert_eq!(browser.signs_in_as(&JANA).await.outcome, "confirm");
+    let switch = |on: bool| Call::put(SWITCH, json!({ "google_enabled": on }));
+    assert_eq!(c.staff("boss", switch(false)).await.0, StatusCode::OK);
+    let body = browser.confirms(JANA.email).await;
+    assert_eq!(body["customer"]["google_connected"], false, "the merchant");
+
+    assert_eq!(c.staff("boss", switch(true)).await.0, StatusCode::OK);
+    let mut browser = c.browser();
+    assert_eq!(browser.signs_in_as(&JANA).await.outcome, "confirm");
+    let mark = browser.google.take();
+    c.s.google = None;
+    let mut browser = c.browser();
+    browser.google = mark;
+    let body = browser.confirms(JANA.email).await;
+    assert_eq!(body["customer"]["google_connected"], false, "the platform");
     assert_eq!(c.connections().await, 0);
-    let left = "SELECT count(*) FROM customer_google_attempts WHERE email IS NOT NULL";
-    assert_eq!(c.count(left).await, 0);
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn asking_google_again_spoils_no_attempt_of_the_same_browser(db: PgPool) {
+    let c = setup(db).await;
+    let mut browser = c.browser();
+    assert_eq!(browser.signs_in_as(&JANA).await.outcome, "confirm");
+    let mark = browser.google.clone();
+    let url = browser.starts_for(Some("/account/security")).await;
+    assert_eq!(browser.google, mark);
+    let body = browser.confirms(JANA.email).await;
+    assert_eq!(body["customer"]["google_connected"], true);
+
+    let second = c.returns(&c.google.agrees(&url, &JANA).path()).await;
+    let url = browser.starts().await;
+    let third = c.returns(&c.google.agrees(&url, &JANA).path()).await;
+    let mut other = c.browser();
+    other.starts().await;
+    assert_ne!(other.google, mark);
+    for (back, redirect) in [(&second, "/account/security"), (&third, "/account")] {
+        assert_eq!(other.finishes(back).await.outcome, "failed");
+        let done = browser.finishes(back).await;
+        assert_eq!(
+            (done.outcome.as_str(), done.redirect.as_str()),
+            ("signed_in", redirect)
+        );
+        assert_eq!(browser.finishes(back).await.outcome, "failed", "once");
+    }
+
+    let mut made_up = c.browser();
+    made_up.google = Some("0".repeat(64));
+    made_up.starts().await;
+    assert_ne!(made_up.google, Some("0".repeat(64)), "only marks we gave");
+    c.sql("UPDATE customer_google_attempts SET created_at = now() - interval '31 minutes'")
+        .await;
+    browser.starts().await;
+    assert_ne!(browser.google, mark, "as long as the cookie");
 }
 
 #[sqlx::test(migrations = "../../migrations")]

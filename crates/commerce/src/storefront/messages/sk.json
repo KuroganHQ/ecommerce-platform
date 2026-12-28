@@ -8,7 +8,7 @@
   "account.google_confirm": "Ešte jeden krok: poslali sme e-mail na adresu vášho účtu Google. Otvorte odkaz z neho v tomto prehliadači a nabudúce vás Google prihlási rovno. Odkaz platí 15 minút.",
   "account.google_connected": "Do tohto účtu sa prihlasujete aj cez Google.",
   "account.google_failed": "Prihlásenie cez Google sa nepodarilo. Skúste to znova alebo si nechajte poslať odkaz e-mailom.",
-  "account.google_first": "Prvýkrát vám ešte pošleme e-mail, ktorým potvrdíte svoju adresu.",
+  "account.google_first": "Prvýkrát vám ešte pošleme potvrdzovací e-mail na adresu vášho účtu Google. Ak v tomto obchode používate inú adresu, vznikne vám nový účet.",
   "account.google_remove": "Odobrať Google",
   "account.google_remove_hint": "Po odobratí sa prihlásite odkazom z e-mailu. Ostatné zariadenia pri tom odhlásime.",
   "account.google_removed": "Google sme odobrali a ostatné zariadenia odhlásili.",

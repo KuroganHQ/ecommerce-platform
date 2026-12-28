@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM customer_google_attempts\n         WHERE email = $1 OR (issuer, subject) IN\n             (SELECT issuer, subject FROM customer_identities WHERE customer_id = $2)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "d067ac3795eed2489362f1b35646050b5cbeb65adfb4fd0b5b44f57b4a057eba"
+}

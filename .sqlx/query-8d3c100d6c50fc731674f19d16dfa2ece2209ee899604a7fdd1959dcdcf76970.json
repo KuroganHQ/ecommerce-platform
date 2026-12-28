@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT redirect FROM customer_google_attempts\n         WHERE browser_hash = $1 AND market_id = $2 AND account_origin = $3",
+  "query": "SELECT redirect FROM customer_google_attempts\n         WHERE browser_hash = $1 AND market_id = $2 AND account_origin = $3\n         ORDER BY coalesce(code_hash = $4, false) DESC, created_at DESC LIMIT 1",
   "describe": {
     "columns": [
       {
@@ -19,12 +19,13 @@
       "Left": [
         "Bytea",
         "Uuid",
-        "Text"
+        "Text",
+        "Bytea"
       ]
     },
     "nullable": [
       false
     ]
   },
-  "hash": "43498c17bf34acb168d96f775662e99421a30b284badc58ca6980880f18d40d0"
+  "hash": "8d3c100d6c50fc731674f19d16dfa2ece2209ee899604a7fdd1959dcdcf76970"
 }

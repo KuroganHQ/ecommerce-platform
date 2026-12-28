@@ -521,16 +521,16 @@ pub async fn consume_magic_link(
         &json!({ "customer_id": c.id }),
     )
     .await?;
-    if let (Some(issuer), Some(subject), Some(browser_hash)) =
-        (link.google_issuer, link.google_subject, link.browser_hash)
-        && browser.is_some_and(|b| capability::hash(b) == browser_hash)
-    {
-        google::connect(tx, c.id, &issuer, &subject).await?;
-    }
     let session_token = create_session(tx, c.id, true).await?;
     let session = authenticate(tx, &session_token)
         .await?
         .ok_or_else(|| Error::Internal("new session not found".into()))?;
+    if let (Some(issuer), Some(subject), Some(browser_hash)) =
+        (link.google_issuer, link.google_subject, link.browser_hash)
+        && browser.is_some_and(|b| capability::hash(b) == browser_hash)
+    {
+        google::connect(tx, &session, &issuer, &subject).await?;
+    }
     Ok(SignedIn {
         customer: me(tx, &session).await?,
         session_token,

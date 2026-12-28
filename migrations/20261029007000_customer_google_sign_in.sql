@@ -29,13 +29,12 @@ CREATE TABLE customer_google_attempts (
     issuer          text,
     subject         text,
     email           text CHECK (length(email) <= 254),
-    finished_at     timestamptz,
     PRIMARY KEY (tenant_id, state_hash),
-    UNIQUE (tenant_id, browser_hash),
     FOREIGN KEY (tenant_id, market_id) REFERENCES markets (tenant_id, id),
     CHECK (code_hash IS NULL OR (code_expires_at IS NOT NULL AND issuer IS NOT NULL
                                  AND subject IS NOT NULL AND returned_at IS NOT NULL))
 );
+CREATE INDEX customer_google_attempts_browser ON customer_google_attempts (tenant_id, browser_hash);
 CREATE INDEX customer_google_attempts_expiry ON customer_google_attempts (expires_at);
 
 ALTER TABLE customer_magic_links

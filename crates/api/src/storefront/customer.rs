@@ -179,7 +179,7 @@ async fn consume_magic_link(
     body: Bytes,
 ) -> Result<Response, Error> {
     let input: MagicLinkToken = parse_json(&body)?;
-    let browser = header_str(&headers, GOOGLE_BROWSER_HEADER);
+    let browser = header_str(&headers, GOOGLE_BROWSER_HEADER).filter(|_| s.google.is_some());
     let signed = with_ctx(&s, &shopper, async |tx, ctx| {
         customers::consume_magic_link(tx, ctx, &input.token, browser).await
     })
@@ -671,9 +671,11 @@ async fn start_google(
 ) -> Result<Response, Error> {
     let client = s.google.clone().ok_or(Error::NotFound)?;
     let input: GoogleStart = parse_json(&body)?;
+    let browser = header_str(&headers, GOOGLE_BROWSER_HEADER);
     let (started, locale) = with_ctx(&s, &shopper, async |tx, ctx| {
         let ip = ip_hash(tx, &headers).await?;
-        let started = google::start(tx, ctx, input.redirect.as_deref(), ip.as_deref()).await?;
+        let started =
+            google::start(tx, ctx, input.redirect.as_deref(), browser, ip.as_deref()).await?;
         Ok((started, ctx.locale.clone()))
     })
     .await?;
@@ -724,13 +726,15 @@ async fn finish_google(
         Finished::NotYet { outcome, redirect } => Ok(no_store(
             Json(GoogleResult { outcome, redirect }).into_response(),
         )),
-        Finished::SignedIn(signed) => {
+        Finished::SignedIn {
+            session_token,
+            redirect,
+        } => {
             let body = Json(GoogleResult {
                 outcome: Outcome::SignedIn,
-                redirect: signed.redirect,
+                redirect,
             });
-            let token = &signed.session_token;
-            with_token(body.into_response(), SESSION_TOKEN_HEADER, token)
+            with_token(body.into_response(), SESSION_TOKEN_HEADER, &session_token)
         }
     }
 }

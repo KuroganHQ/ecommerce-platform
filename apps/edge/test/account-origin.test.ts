@@ -338,6 +338,9 @@ describe("signing in with Google (SHOP-289)", () => {
     expect(res.headers.has("x-google-browser")).toBe(false);
     expect(await res.text()).not.toContain(BROWSER);
     expect(api.calls.at(-1)?.headers["x-google-browser"]).toBeUndefined();
+
+    await post("/_p/account/google/start", { ...sameOrigin, cookie: GOOGLE }, "{}");
+    expect(api.calls.at(-1)?.headers["x-google-browser"]).toBe(BROWSER);
   });
 
   test("the browser that asked is signed in on a clean address", async () => {

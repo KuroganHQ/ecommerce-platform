@@ -378,8 +378,8 @@ pub async fn access(tx: &mut TenantTx, actor: &str, raw_email: &str) -> Result<V
 ///
 /// Deleted: the customer account (addresses, sessions, sign-in connections, affinity cascade), the
 /// newsletter subscriber (its campaign sends cascade), analytics and ad-forwarding rows, what was
-/// sent to Heureka with the buyer's choice, suppressions,
-/// sign-in links and rate-limit rows, delivered webhook payloads naming the subject, and (by
+/// sent to Heureka with the buyer's choice, suppressions, sign-in links, attempts with Google and
+/// rate-limit rows, delivered webhook payloads naming the subject, and (by
 /// a queued job, retried until done) label PDFs, packing-slip/label sheets, previous data
 /// exports and the files of imports not yet applied. Anonymized: orders and their addresses,
 /// notes and address-change events, archived orders, carts, withdrawals, the mail log, import
@@ -673,12 +673,21 @@ pub async fn erase(
     )
     .execute(&mut **tx)
     .await?;
-    sqlx::query!("DELETE FROM customer_magic_links WHERE email = $1", s.email)
-        .execute(&mut **tx)
-        .await?;
     sqlx::query!(
-        "DELETE FROM customer_google_attempts WHERE email = $1",
-        s.email
+        "DELETE FROM customer_magic_links
+         WHERE email = $1 OR (google_issuer, google_subject) IN
+             (SELECT issuer, subject FROM customer_identities WHERE customer_id = $2)",
+        s.email,
+        s.customer_id
+    )
+    .execute(&mut **tx)
+    .await?;
+    sqlx::query!(
+        "DELETE FROM customer_google_attempts
+         WHERE email = $1 OR (issuer, subject) IN
+             (SELECT issuer, subject FROM customer_identities WHERE customer_id = $2)",
+        s.email,
+        s.customer_id
     )
     .execute(&mut **tx)
     .await?;

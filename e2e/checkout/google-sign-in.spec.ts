@@ -57,7 +57,7 @@ test("a new customer connects Google once and then signs in with it, also after 
   const email = `google-new-${run}@example.test`;
   const page = await fresh(browser);
   await page.goto(`${ACCOUNT}/account?next=/account/security`);
-  await expect(button(page)).toHaveAccessibleDescription(/Poprvé vám ještě pošleme e-mail/);
+  await expect(button(page)).toHaveAccessibleDescription(/na adresu vašeho účtu Google/);
   await expectAccessible(page, "sign-in with Google");
   await tabTo(page, button(page));
   await page.keyboard.press("Enter");

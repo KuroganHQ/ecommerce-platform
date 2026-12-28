@@ -13,9 +13,7 @@ use sha2::{Digest, Sha256};
 use utoipa::ToSchema;
 use uuid::Uuid;
 
-use super::{
-    Session, SignedIn, authenticate, create_session, me, safe_redirect, send_link, too_many,
-};
+use super::{Session, create_session, safe_redirect, send_link, too_many};
 use crate::staff::normalize_email;
 use crate::storefront::Context;
 use crate::{audit, capability};
@@ -23,6 +21,8 @@ use crate::{audit, capability};
 pub const RETURN_PATH: &str = "/google/return";
 const ATTEMPT_MINUTES: i32 = 10;
 const CODE_SECONDS: f64 = 60.0;
+/// As long as the cookie at the edge: an attempt, its code and its e-mail link end before.
+const BROWSER_MINUTES: i32 = 30;
 const STARTS_PER_IP: i64 = 20;
 
 /// The merchant's switch; on unless switched off.
@@ -65,11 +65,14 @@ pub struct Started {
     pub browser: String,
 }
 
-/// `404` when the merchant switched it off, `429` when the IP started too often.
+/// `404` when the merchant switched it off, `429` when the IP started too often. `browser` is the
+/// token of an earlier attempt: a browser keeps it, so that its open attempts and e-mail links
+/// stay good. One this account origin did not give out lately is replaced.
 pub async fn start(
     tx: &mut TenantTx,
     ctx: &Context,
     redirect: Option<&str>,
+    browser: Option<&str>,
     ip_hash: Option<&[u8]>,
 ) -> Result<Started, Error> {
     if !enabled(tx).await? {
@@ -78,7 +81,11 @@ pub async fn start(
     if let Some(ip) = ip_hash {
         count_start(tx, ip).await?;
     }
-    let [state, browser] = [capability::mint(), capability::mint()];
+    let state = capability::mint();
+    let browser = match browser {
+        Some(token) if gave_out(tx, ctx, token).await? => token.to_owned(),
+        _ => capability::mint().token,
+    };
     let [nonce, code_verifier] = [capability::mint().token, capability::mint().token];
     sqlx::query!(
         "INSERT INTO customer_google_attempts
@@ -87,7 +94,7 @@ pub async fn start(
          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, now() + make_interval(mins => $9))",
         tx.tenant_id(),
         state.hash,
-        browser.hash,
+        capability::hash(&browser),
         ctx.market.id,
         ctx.account_base,
         safe_redirect(redirect),
@@ -101,8 +108,21 @@ pub async fn start(
         state: format!("{}{}", tx.tenant_id().simple(), state.token),
         nonce,
         code_challenge: URL_SAFE_NO_PAD.encode(Sha256::digest(code_verifier.as_bytes())),
-        browser: browser.token,
+        browser,
     })
+}
+
+async fn gave_out(tx: &mut TenantTx, ctx: &Context, browser: &str) -> Result<bool, Error> {
+    Ok(sqlx::query_scalar!(
+        r#"SELECT EXISTS (SELECT 1 FROM customer_google_attempts
+                          WHERE browser_hash = $1 AND account_origin = $2
+                            AND created_at > now() - make_interval(mins => $3)) AS "known!""#,
+        capability::hash(browser),
+        ctx.account_base,
+        BROWSER_MINUTES
+    )
+    .fetch_one(&mut **tx)
+    .await?)
 }
 
 async fn count_start(tx: &mut TenantTx, ip: &[u8]) -> Result<(), Error> {
@@ -234,8 +254,14 @@ pub enum Outcome {
 }
 
 pub enum Finished {
-    SignedIn(SignedIn),
-    NotYet { outcome: Outcome, redirect: String },
+    SignedIn {
+        session_token: String,
+        redirect: String,
+    },
+    NotYet {
+        outcome: Outcome,
+        redirect: String,
+    },
 }
 
 pub(super) struct Connects {
@@ -253,13 +279,15 @@ pub async fn finish(
     code: Option<&str>,
     ip_hash: Option<&[u8]>,
 ) -> Result<Finished, Error> {
-    let browser_hash = browser.map(capability::hash);
+    let [browser_hash, code_hash] = [browser, code].map(|token| token.map(capability::hash));
     let redirect = sqlx::query_scalar!(
         "SELECT redirect FROM customer_google_attempts
-         WHERE browser_hash = $1 AND market_id = $2 AND account_origin = $3",
+         WHERE browser_hash = $1 AND market_id = $2 AND account_origin = $3
+         ORDER BY coalesce(code_hash = $4, false) DESC, created_at DESC LIMIT 1",
         browser_hash,
         ctx.market.id,
-        ctx.account_base
+        ctx.account_base,
+        code_hash
     )
     .fetch_optional(&mut **tx)
     .await?;
@@ -267,18 +295,23 @@ pub async fn finish(
         outcome,
         redirect: safe_redirect(redirect.as_deref()),
     };
-    let (Some(redirect), Some(browser_hash), Some(code)) = (&redirect, browser_hash, code) else {
+    let (Some(redirect), Some(browser_hash), Some(code_hash)) =
+        (&redirect, browser_hash, code_hash)
+    else {
         return Ok(not_yet(Outcome::Failed));
     };
     let answer = sqlx::query!(
-        r#"UPDATE customer_google_attempts a SET finished_at = now(), email = NULL
-           FROM (SELECT state_hash, email FROM customer_google_attempts
-                 WHERE browser_hash = $1 FOR UPDATE) was
-           WHERE a.state_hash = was.state_hash AND a.code_hash = $2 AND a.code_expires_at > now()
-             AND a.finished_at IS NULL
-           RETURNING a.issuer AS "issuer!", a.subject AS "subject!", was.email AS "email?""#,
+        r#"UPDATE customer_google_attempts a
+           SET code_hash = NULL, issuer = NULL, subject = NULL, email = NULL
+           FROM (SELECT state_hash, issuer, subject, email FROM customer_google_attempts
+                 WHERE browser_hash = $1 AND code_hash = $2 AND code_expires_at > now()
+                   AND market_id = $3 AND account_origin = $4 FOR UPDATE) was
+           WHERE a.state_hash = was.state_hash
+           RETURNING was.issuer AS "issuer!", was.subject AS "subject!", was.email AS "email?""#,
         browser_hash,
-        capability::hash(code)
+        code_hash,
+        ctx.market.id,
+        ctx.account_base
     )
     .fetch_optional(&mut **tx)
     .await?;
@@ -297,15 +330,10 @@ pub async fn finish(
     .fetch_optional(&mut **tx)
     .await?;
     if let Some(customer_id) = connected {
-        let session_token = create_session(tx, customer_id, false).await?;
-        let session = authenticate(tx, &session_token)
-            .await?
-            .ok_or_else(|| Error::Internal("new session not found".into()))?;
-        return Ok(Finished::SignedIn(SignedIn {
-            customer: me(tx, &session).await?,
-            session_token,
+        return Ok(Finished::SignedIn {
+            session_token: create_session(tx, customer_id, false).await?,
             redirect: safe_redirect(Some(redirect)),
-        }));
+        });
     }
     let Some(email) = answer.email else {
         return Ok(not_yet(Outcome::Failed));
@@ -322,34 +350,38 @@ pub async fn finish(
     }
 }
 
-/// The mailbox agreed. A customer has one Google account: a newly confirmed one takes the place
-/// of the old. One that already opens another customer stays there.
+/// The mailbox agreed in `session`. A customer has one Google account: a newly confirmed one takes
+/// the place of the old, which ends every other session. One that already opens another customer
+/// stays there, and none is connected when the merchant has switched Google off since.
 pub(super) async fn connect(
     tx: &mut TenantTx,
-    customer_id: Uuid,
+    session: &Session,
     issuer: &str,
     subject: &str,
 ) -> Result<(), Error> {
-    let taken = sqlx::query_scalar!(
+    let known = sqlx::query!(
         r#"SELECT EXISTS (SELECT 1 FROM customer_identities
-                          WHERE issuer = $1 AND subject = $2) AS "taken!""#,
+                          WHERE issuer = $1 AND subject = $2) AS "taken!",
+                  EXISTS (SELECT 1 FROM customer_identities WHERE customer_id = $3) AS "replaces!""#,
         issuer,
-        subject
+        subject,
+        session.customer_id
     )
     .fetch_one(&mut **tx)
     .await?;
-    if taken {
+    if known.taken || !enabled(tx).await? {
         return Ok(());
+    }
+    if known.replaces {
+        disconnect(tx, session).await?;
     }
     sqlx::query!(
         "INSERT INTO customer_identities (tenant_id, issuer, subject, customer_id)
-         VALUES ($1, $2, $3, $4)
-         ON CONFLICT (tenant_id, customer_id, issuer)
-             DO UPDATE SET subject = excluded.subject, created_at = now(), last_used_at = NULL",
+         VALUES ($1, $2, $3, $4)",
         tx.tenant_id(),
         issuer,
         subject,
-        customer_id
+        session.customer_id
     )
     .execute(&mut **tx)
     .await?;
