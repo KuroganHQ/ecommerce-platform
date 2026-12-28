@@ -64,7 +64,7 @@ export function FilterBar(
           overflowPadding={16}
           fitViewport
         >
-          <Popover.Trigger as={Button} icon="filter" ref={trigger}>
+          <Popover.Trigger as={Button} icon="filter" title={props.addLabel} ref={trigger}>
             <span class="max-md:sr-only">{props.addLabel}</span>
           </Popover.Trigger>
           <Popover.Portal>
@@ -76,7 +76,8 @@ export function FilterBar(
                 onChange={setShown}
                 class="grid flex-1 grid-cols-[minmax(0,2fr)_minmax(0,3fr)] overflow-y-auto"
                 classList={{
-                  "min-h-84": props.fields.length > 3,
+                  "min-h-[min(21rem,calc(var(--kb-popper-content-available-height)-4.5rem))]":
+                    props.fields.length > 3,
                   "min-h-44": props.fields.length <= 3,
                 }}
               >

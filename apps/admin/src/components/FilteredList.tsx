@@ -138,43 +138,45 @@ export function FilteredList<F extends object, P extends Page>(props: {
         }
         aside={<ViewButton open={saved()} query={narrowed() ? address() : ""} onAsk={setTask} />}
       />
-      <QueryState query={list.query}>
-        {() => (
-          <Show
-            when={list.rows().length}
-            fallback={
-              <Show when={narrowed() || "q" in list.filter()} fallback={props.empty}>
-                <EmptyState
-                  icon="search"
-                  title={props.noMatch.title}
-                  description={props.noMatch.description}
-                  action={
-                    <Button onClick={() => show(shown()?.value ?? "")}>{t("lists.clear")}</Button>
+      <div inert={list.query.isPlaceholderData}>
+        <QueryState query={list.query}>
+          {() => (
+            <Show
+              when={list.rows().length}
+              fallback={
+                <Show when={narrowed() || "q" in list.filter()} fallback={props.empty}>
+                  <EmptyState
+                    icon="search"
+                    title={props.noMatch.title}
+                    description={props.noMatch.description}
+                    action={
+                      <Button onClick={() => show(shown()?.value ?? "")}>{t("lists.clear")}</Button>
+                    }
+                  />
+                </Show>
+              }
+            >
+              <Show when={!props.cards} fallback={<div class="grid gap-4">{props.children}</div>}>
+                <Card
+                  padding="none"
+                  footer={
+                    list.query.hasNextPage ? (
+                      <Button
+                        loading={list.query.isFetchingNextPage}
+                        onClick={() => void list.query.fetchNextPage()}
+                      >
+                        {t("common.loadMore")}
+                      </Button>
+                    ) : undefined
                   }
-                />
+                >
+                  {props.children}
+                </Card>
               </Show>
-            }
-          >
-            <Show when={!props.cards} fallback={<div class="grid gap-4">{props.children}</div>}>
-              <Card
-                padding="none"
-                footer={
-                  list.query.hasNextPage ? (
-                    <Button
-                      loading={list.query.isFetchingNextPage}
-                      onClick={() => void list.query.fetchNextPage()}
-                    >
-                      {t("common.loadMore")}
-                    </Button>
-                  ) : undefined
-                }
-              >
-                {props.children}
-              </Card>
             </Show>
-          </Show>
-        )}
-      </QueryState>
+          )}
+        </QueryState>
+      </div>
     </>
   );
   const fixedTabs = fixed.map(({ value, label }) => ({

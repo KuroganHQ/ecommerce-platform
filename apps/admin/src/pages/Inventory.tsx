@@ -228,206 +228,214 @@ export default function Inventory() {
           </button>
         </p>
       </Show>
-      <QueryState query={levels}>
-        {() => (
-          <Show
-            when={rows().length > 0}
-            fallback={
-              <Show
-                when={filtered()}
-                fallback={
+      <div inert={levels.isPlaceholderData}>
+        <QueryState query={levels}>
+          {() => (
+            <Show
+              when={rows().length > 0}
+              fallback={
+                <Show
+                  when={filtered()}
+                  fallback={
+                    <EmptyState
+                      icon="package"
+                      title={t("inventory.emptyTitle")}
+                      description={t("inventory.emptyDesc")}
+                      action={
+                        <A href="/products/new" class={buttonClass({ variant: "confirm" })}>
+                          <Icon name="plus" />
+                          {t("products.new")}
+                        </A>
+                      }
+                    />
+                  }
+                >
                   <EmptyState
-                    icon="package"
-                    title={t("inventory.emptyTitle")}
-                    description={t("inventory.emptyDesc")}
-                    action={
-                      <A href="/products/new" class={buttonClass({ variant: "confirm" })}>
-                        <Icon name="plus" />
-                        {t("products.new")}
-                      </A>
-                    }
+                    icon="search"
+                    title={onlyLow() ? t("inventory.nothingLow") : t("products.noMatches")}
+                    action={<Button onClick={clear}>{t("products.clearFilters")}</Button>}
                   />
-                }
-              >
-                <EmptyState
-                  icon="search"
-                  title={onlyLow() ? t("inventory.nothingLow") : t("products.noMatches")}
-                  action={<Button onClick={clear}>{t("products.clearFilters")}</Button>}
-                />
-              </Show>
-            }
-          >
-            <Card
-              padding="none"
-              footer={
-                levels.hasNextPage ? (
-                  <Button
-                    loading={levels.isFetchingNextPage}
-                    onClick={() => void levels.fetchNextPage()}
-                  >
-                    {t("common.loadMore")}
-                  </Button>
-                ) : undefined
+                </Show>
               }
             >
-              <div class="@max-2xl:overflow-x-auto">
-                <table class={listTableClass}>
-                  <thead>
-                    <tr>
-                      <Th class="hidden w-10 pr-0 @2xl:table-cell">
-                        <SelectAll
-                          label={t(
-                            levels.hasNextPage ? "products.selectShown" : "products.selectAll",
-                            { n: String(rows().length) },
-                          )}
-                          rows={rows().length}
-                          chosen={picked().length}
-                          onChange={(on) =>
-                            select(
-                              rows().map((r) => r.variant_id),
-                              on,
-                            )
-                          }
-                        />
-                      </Th>
-                      <Th>{t("inventory.product")}</Th>
-                      <Th class="hidden text-right @2xl:table-cell">{t("inventory.reserved")}</Th>
-                      <Th class="hidden text-right @2xl:table-cell">{t("inventory.available")}</Th>
-                      <Th class="text-right">{t("inventory.onHand")}</Th>
-                      <Th srOnly>{t("common.actions")}</Th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    <For each={rows()}>
-                      {(r) => (
-                        <>
-                          <tr class="hover:bg-subtle">
-                            <td class={`${tdClass} hidden w-10 pr-0 @2xl:table-cell`}>
-                              <Checkbox
-                                label={
-                                  <span class="sr-only">
-                                    {t("products.select", { name: rowName(r) })}
-                                  </span>
-                                }
-                                checked={selected().has(r.variant_id)}
-                                onChange={(on) => select([r.variant_id], on)}
-                              />
-                            </td>
-                            <th scope="row" class={`${tdClass} text-left font-normal @2xl:pl-2`}>
-                              <div class="flex items-center gap-3">
-                                <ProductThumb image={r.image} />
-                                <div class="min-w-0">
-                                  <A
-                                    href={`/products/${r.product_id}`}
-                                    class="line-clamp-2 font-semibold text-heading hover:text-accent-700 hover:underline"
-                                  >
-                                    {productName(r.name)}
-                                  </A>
-                                  <span class="block text-sm text-muted-foreground">
-                                    <Show when={variantName(r)}>
-                                      {variantName(r)}
-                                      <span class="hidden @2xl:inline"> · </span>
-                                    </Show>
-                                    <span class="block font-mono text-xs @2xl:inline">{r.sku}</span>
-                                  </span>
-                                  <Show when={r.allow_backorder}>
+              <Card
+                padding="none"
+                footer={
+                  levels.hasNextPage ? (
+                    <Button
+                      loading={levels.isFetchingNextPage}
+                      onClick={() => void levels.fetchNextPage()}
+                    >
+                      {t("common.loadMore")}
+                    </Button>
+                  ) : undefined
+                }
+              >
+                <div class="@max-2xl:overflow-x-auto">
+                  <table class={listTableClass}>
+                    <thead>
+                      <tr>
+                        <Th class="hidden w-10 pr-0 @2xl:table-cell">
+                          <SelectAll
+                            label={t(
+                              levels.hasNextPage ? "products.selectShown" : "products.selectAll",
+                              { n: String(rows().length) },
+                            )}
+                            rows={rows().length}
+                            chosen={picked().length}
+                            onChange={(on) =>
+                              select(
+                                rows().map((r) => r.variant_id),
+                                on,
+                              )
+                            }
+                          />
+                        </Th>
+                        <Th>{t("inventory.product")}</Th>
+                        <Th class="hidden text-right @2xl:table-cell">{t("inventory.reserved")}</Th>
+                        <Th class="hidden text-right @2xl:table-cell">
+                          {t("inventory.available")}
+                        </Th>
+                        <Th class="text-right">{t("inventory.onHand")}</Th>
+                        <Th srOnly>{t("common.actions")}</Th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      <For each={rows()}>
+                        {(r) => (
+                          <>
+                            <tr class="hover:bg-subtle">
+                              <td class={`${tdClass} hidden w-10 pr-0 @2xl:table-cell`}>
+                                <Checkbox
+                                  label={
+                                    <span class="sr-only">
+                                      {t("products.select", { name: rowName(r) })}
+                                    </span>
+                                  }
+                                  checked={selected().has(r.variant_id)}
+                                  onChange={(on) => select([r.variant_id], on)}
+                                />
+                              </td>
+                              <th scope="row" class={`${tdClass} text-left font-normal @2xl:pl-2`}>
+                                <div class="flex items-center gap-3">
+                                  <ProductThumb image={r.image} />
+                                  <div class="min-w-0">
+                                    <A
+                                      href={`/products/${r.product_id}`}
+                                      class="line-clamp-2 font-semibold text-heading hover:text-accent-700 hover:underline"
+                                    >
+                                      {productName(r.name)}
+                                    </A>
                                     <span class="block text-sm text-muted-foreground">
-                                      {t("inventory.backorderOn")}
-                                    </span>
-                                  </Show>
-                                  <Show when={r.track}>
-                                    <span class="figures mt-1 flex flex-wrap items-center gap-x-2 text-sm text-muted-foreground @2xl:hidden">
-                                      <Show
-                                        when={r.available > 0}
-                                        fallback={
-                                          <Badge tone="warning">{t("inventory.soldOut")}</Badge>
-                                        }
-                                      >
-                                        <span>
-                                          {t("inventory.availableShort", {
-                                            n: String(r.available),
-                                          })}
-                                        </span>
+                                      <Show when={variantName(r)}>
+                                        {variantName(r)}
+                                        <span class="hidden @2xl:inline"> · </span>
                                       </Show>
-                                      <Show when={r.reserved > 0}>
-                                        <span>
-                                          {t("inventory.reservedShort", { n: String(r.reserved) })}
-                                        </span>
-                                      </Show>
+                                      <span class="block font-mono text-xs @2xl:inline">
+                                        {r.sku}
+                                      </span>
                                     </span>
-                                  </Show>
+                                    <Show when={r.allow_backorder}>
+                                      <span class="block text-sm text-muted-foreground">
+                                        {t("inventory.backorderOn")}
+                                      </span>
+                                    </Show>
+                                    <Show when={r.track}>
+                                      <span class="figures mt-1 flex flex-wrap items-center gap-x-2 text-sm text-muted-foreground @2xl:hidden">
+                                        <Show
+                                          when={r.available > 0}
+                                          fallback={
+                                            <Badge tone="warning">{t("inventory.soldOut")}</Badge>
+                                          }
+                                        >
+                                          <span>
+                                            {t("inventory.availableShort", {
+                                              n: String(r.available),
+                                            })}
+                                          </span>
+                                        </Show>
+                                        <Show when={r.reserved > 0}>
+                                          <span>
+                                            {t("inventory.reservedShort", {
+                                              n: String(r.reserved),
+                                            })}
+                                          </span>
+                                        </Show>
+                                      </span>
+                                    </Show>
+                                  </div>
                                 </div>
-                              </div>
-                            </th>
-                            <td class={`${tdClass} figures hidden text-right @2xl:table-cell`}>
-                              {r.reserved}
-                            </td>
-                            <td
-                              class={`${tdClass} figures hidden text-right font-semibold @2xl:table-cell`}
-                            >
-                              {available(r)}
-                            </td>
-                            <td class={`${tdClass} text-right`}>
-                              <StockInput stock={stock} level={r} name={rowName(r)} />
-                            </td>
-                            <td class={`${tdClass} w-10 pl-0 text-right`}>
-                              <Menu
-                                triggerLabel={`${t("common.actions")}: ${rowName(r)}`}
-                                trigger={<Icon name="ellipsis_v" />}
-                                triggerClass={buttonClass({
-                                  category: "tertiary",
-                                  size: "small",
-                                  iconOnly: true,
-                                })}
-                                items={[
-                                  {
-                                    label: t("inventory.movements"),
-                                    icon: "history",
-                                    onSelect: () => setViewing(r),
-                                  },
-                                  {
-                                    label: t("inventory.openProduct"),
-                                    icon: "package",
-                                    onSelect: () => navigate(`/products/${r.product_id}`),
-                                  },
-                                  {
-                                    label: r.track
-                                      ? t("inventory.trackOff")
-                                      : t("inventory.trackOn"),
-                                    separatorBefore: true,
-                                    onSelect: () =>
-                                      settings.mutate({
-                                        row: r,
-                                        track: !r.track,
-                                        allow_backorder: r.allow_backorder,
-                                      }),
-                                  },
-                                  {
-                                    label: r.allow_backorder
-                                      ? t("inventory.backorderDisable")
-                                      : t("inventory.backorderEnable"),
-                                    onSelect: () =>
-                                      settings.mutate({
-                                        row: r,
-                                        track: r.track,
-                                        allow_backorder: !r.allow_backorder,
-                                      }),
-                                  },
-                                ]}
-                              />
-                            </td>
-                          </tr>
-                          <StockChangeRow stock={stock} level={r} name={rowName(r)} columns={6} />
-                        </>
-                      )}
-                    </For>
-                  </tbody>
-                </table>
-              </div>
-            </Card>
-          </Show>
-        )}
-      </QueryState>
+                              </th>
+                              <td class={`${tdClass} figures hidden text-right @2xl:table-cell`}>
+                                {r.reserved}
+                              </td>
+                              <td
+                                class={`${tdClass} figures hidden text-right font-semibold @2xl:table-cell`}
+                              >
+                                {available(r)}
+                              </td>
+                              <td class={`${tdClass} text-right`}>
+                                <StockInput stock={stock} level={r} name={rowName(r)} />
+                              </td>
+                              <td class={`${tdClass} w-10 pl-0 text-right`}>
+                                <Menu
+                                  triggerLabel={`${t("common.actions")}: ${rowName(r)}`}
+                                  trigger={<Icon name="ellipsis_v" />}
+                                  triggerClass={buttonClass({
+                                    category: "tertiary",
+                                    size: "small",
+                                    iconOnly: true,
+                                  })}
+                                  items={[
+                                    {
+                                      label: t("inventory.movements"),
+                                      icon: "history",
+                                      onSelect: () => setViewing(r),
+                                    },
+                                    {
+                                      label: t("inventory.openProduct"),
+                                      icon: "package",
+                                      onSelect: () => navigate(`/products/${r.product_id}`),
+                                    },
+                                    {
+                                      label: r.track
+                                        ? t("inventory.trackOff")
+                                        : t("inventory.trackOn"),
+                                      separatorBefore: true,
+                                      onSelect: () =>
+                                        settings.mutate({
+                                          row: r,
+                                          track: !r.track,
+                                          allow_backorder: r.allow_backorder,
+                                        }),
+                                    },
+                                    {
+                                      label: r.allow_backorder
+                                        ? t("inventory.backorderDisable")
+                                        : t("inventory.backorderEnable"),
+                                      onSelect: () =>
+                                        settings.mutate({
+                                          row: r,
+                                          track: r.track,
+                                          allow_backorder: !r.allow_backorder,
+                                        }),
+                                    },
+                                  ]}
+                                />
+                              </td>
+                            </tr>
+                            <StockChangeRow stock={stock} level={r} name={rowName(r)} columns={6} />
+                          </>
+                        )}
+                      </For>
+                    </tbody>
+                  </table>
+                </div>
+              </Card>
+            </Show>
+          )}
+        </QueryState>
+      </div>
 
       <Dialog
         open={viewing() !== null}

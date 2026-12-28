@@ -227,175 +227,177 @@ export default function Products() {
           </ul>
         </Alert>
       </Show>
-      <QueryState query={products}>
-        {() => (
-          <Show
-            when={rows().length > 0}
-            fallback={
-              <Show
-                when={ownFilters().length > 0}
-                fallback={
+      <div inert={products.isPlaceholderData}>
+        <QueryState query={products}>
+          {() => (
+            <Show
+              when={rows().length > 0}
+              fallback={
+                <Show
+                  when={ownFilters().length > 0}
+                  fallback={
+                    <EmptyState
+                      icon={view() === "all" ? "package" : "check-circle"}
+                      title={t(`products.none.${view()}`)}
+                      description={t(`products.noneDesc.${view()}`)}
+                      action={
+                        <Show when={view() === "all"}>
+                          <A href="/products/new" class={buttonClass({ variant: "confirm" })}>
+                            <Icon name="plus" />
+                            {t("products.new")}
+                          </A>
+                        </Show>
+                      }
+                    />
+                  }
+                >
                   <EmptyState
-                    icon={view() === "all" ? "package" : "check-circle"}
-                    title={t(`products.none.${view()}`)}
-                    description={t(`products.noneDesc.${view()}`)}
-                    action={
-                      <Show when={view() === "all"}>
-                        <A href="/products/new" class={buttonClass({ variant: "confirm" })}>
-                          <Icon name="plus" />
-                          {t("products.new")}
-                        </A>
-                      </Show>
-                    }
+                    icon="search"
+                    title={t("products.noMatches")}
+                    action={<Button onClick={clear}>{t("products.clearFilters")}</Button>}
                   />
-                }
-              >
-                <EmptyState
-                  icon="search"
-                  title={t("products.noMatches")}
-                  action={<Button onClick={clear}>{t("products.clearFilters")}</Button>}
-                />
-              </Show>
-            }
-          >
-            <Card
-              padding="none"
-              footer={
-                products.hasNextPage ? (
-                  <>
-                    <p class="mr-2 text-sm text-muted-foreground">
-                      {t("products.shown", { n: String(rows().length) })}
-                    </p>
-                    <Button
-                      loading={products.isFetchingNextPage}
-                      onClick={() => void products.fetchNextPage()}
-                    >
-                      {t("common.loadMore")}
-                    </Button>
-                  </>
-                ) : undefined
+                </Show>
               }
             >
-              <div class="@max-2xl:overflow-x-auto">
-                <table class={listTableClass}>
-                  <thead>
-                    <tr>
-                      <Th class="w-10 pr-0">
-                        <SelectAll
-                          label={t(
-                            products.hasNextPage ? "products.selectShown" : "products.selectAll",
-                            { n: String(rows().length) },
-                          )}
-                          rows={rows().length}
-                          chosen={selectedRows().length}
-                          onChange={(on) =>
-                            select(
-                              rows().map((p) => p.id),
-                              on,
-                            )
-                          }
-                        />
-                      </Th>
-                      <Th>{t("products.colName")}</Th>
-                      <Th class="hidden @2xl:table-cell">{t("products.colStatus")}</Th>
-                      <Th class="hidden text-right @2xl:table-cell">{t("prices.current")}</Th>
-                      <Th class="text-right">{t("products.colStock")}</Th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    <For each={rows()}>
-                      {(p) => (
-                        <tr class="hover:bg-subtle">
-                          <td class={`${tdClass} w-10 pr-0`}>
-                            <Checkbox
-                              label={
-                                <span class="sr-only">
-                                  {t("products.select", { name: productName(p.name) })}
-                                </span>
-                              }
-                              checked={selected().has(p.id)}
-                              onChange={(on) => select([p.id], on)}
-                            />
-                          </td>
-                          <td class={`${tdClass} pl-2 @max-2xl:pr-0 @2xl:max-w-md`}>
-                            <div class="flex items-center gap-2 @2xl:gap-3">
-                              <ProductThumb image={p.image} />
-                              <div class="min-w-0">
-                                <A
-                                  href={`/products/${p.id}`}
-                                  class="line-clamp-2 font-semibold text-heading hover:text-accent-700 hover:underline"
-                                >
-                                  {productName(p.name)}
-                                </A>
-                                <div class="flex flex-wrap items-center gap-x-1.5 text-muted-foreground">
-                                  <span
-                                    classList={{
-                                      "font-mono text-xs": p.variant_count === 1,
-                                      "text-sm": p.variant_count !== 1,
-                                    }}
-                                  >
-                                    {secondLine(p)}
+              <Card
+                padding="none"
+                footer={
+                  products.hasNextPage ? (
+                    <>
+                      <p class="mr-2 text-sm text-muted-foreground">
+                        {t("products.shown", { n: String(rows().length) })}
+                      </p>
+                      <Button
+                        loading={products.isFetchingNextPage}
+                        onClick={() => void products.fetchNextPage()}
+                      >
+                        {t("common.loadMore")}
+                      </Button>
+                    </>
+                  ) : undefined
+                }
+              >
+                <div class="@max-2xl:overflow-x-auto">
+                  <table class={listTableClass}>
+                    <thead>
+                      <tr>
+                        <Th class="w-10 pr-0">
+                          <SelectAll
+                            label={t(
+                              products.hasNextPage ? "products.selectShown" : "products.selectAll",
+                              { n: String(rows().length) },
+                            )}
+                            rows={rows().length}
+                            chosen={selectedRows().length}
+                            onChange={(on) =>
+                              select(
+                                rows().map((p) => p.id),
+                                on,
+                              )
+                            }
+                          />
+                        </Th>
+                        <Th>{t("products.colName")}</Th>
+                        <Th class="hidden @2xl:table-cell">{t("products.colStatus")}</Th>
+                        <Th class="hidden text-right @2xl:table-cell">{t("prices.current")}</Th>
+                        <Th class="text-right">{t("products.colStock")}</Th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      <For each={rows()}>
+                        {(p) => (
+                          <tr class="hover:bg-subtle">
+                            <td class={`${tdClass} w-10 pr-0`}>
+                              <Checkbox
+                                label={
+                                  <span class="sr-only">
+                                    {t("products.select", { name: productName(p.name) })}
                                   </span>
-                                  <span class="@2xl:hidden">
-                                    <Badge tone={statusTone[p.status]}>
-                                      {t(`status.${p.status}`)}
-                                    </Badge>
+                                }
+                                checked={selected().has(p.id)}
+                                onChange={(on) => select([p.id], on)}
+                              />
+                            </td>
+                            <td class={`${tdClass} pl-2 @max-2xl:pr-0 @2xl:max-w-md`}>
+                              <div class="flex items-center gap-2 @2xl:gap-3">
+                                <ProductThumb image={p.image} />
+                                <div class="min-w-0">
+                                  <A
+                                    href={`/products/${p.id}`}
+                                    class="line-clamp-2 font-semibold text-heading hover:text-accent-700 hover:underline"
+                                  >
+                                    {productName(p.name)}
+                                  </A>
+                                  <div class="flex flex-wrap items-center gap-x-1.5 text-muted-foreground">
+                                    <span
+                                      classList={{
+                                        "font-mono text-xs": p.variant_count === 1,
+                                        "text-sm": p.variant_count !== 1,
+                                      }}
+                                    >
+                                      {secondLine(p)}
+                                    </span>
+                                    <span class="@2xl:hidden">
+                                      <Badge tone={statusTone[p.status]}>
+                                        {t(`status.${p.status}`)}
+                                      </Badge>
+                                    </span>
+                                  </div>
+                                  <span class="figures mt-1 block text-sm text-muted-foreground @2xl:hidden">
+                                    {p.regular_from == null
+                                      ? price(p)
+                                      : t("products.priceNow", { price: price(p) })}
+                                    <Show when={regularPrice(p)}>
+                                      {(text) => <span class="block text-xs">{text()}</span>}
+                                    </Show>
                                   </span>
                                 </div>
-                                <span class="figures mt-1 block text-sm text-muted-foreground @2xl:hidden">
-                                  {p.regular_from == null
-                                    ? price(p)
-                                    : t("products.priceNow", { price: price(p) })}
-                                  <Show when={regularPrice(p)}>
-                                    {(text) => <span class="block text-xs">{text()}</span>}
-                                  </Show>
-                                </span>
                               </div>
-                            </div>
-                          </td>
-                          <td class={`${tdClass} hidden @2xl:table-cell`}>
-                            <Badge tone={statusTone[p.status]}>{t(`status.${p.status}`)}</Badge>
-                          </td>
-                          <td
-                            class={`${tdClass} figures hidden text-right whitespace-nowrap @2xl:table-cell`}
-                            classList={{ "text-muted-foreground": p.price_from == null }}
-                          >
-                            {price(p)}
-                            <Show when={regularPrice(p)}>
-                              {(text) => (
-                                <span class="block text-xs text-muted-foreground">{text()}</span>
-                              )}
-                            </Show>
-                          </td>
-                          <td class={`${tdClass} figures text-right`}>
-                            <ProductStock product={p} />
-                          </td>
-                        </tr>
-                      )}
-                    </For>
-                  </tbody>
-                </table>
-              </div>
-            </Card>
-            <Show when={selectedRows().length > 0}>
-              <section
-                aria-label={t("products.selection")}
-                class="sticky bottom-[calc(var(--bottom-bar)+0.75rem)] z-20 mt-4 flex flex-wrap items-center gap-2 rounded-lg border border-border-strong bg-card p-3 shadow-overlay"
-              >
-                <p class="mr-auto text-sm font-semibold text-heading" aria-live="polite">
-                  {t("products.selected", { n: String(selectedRows().length) })}
-                </p>
-                {statusButton("active", t("products.activate"))}
-                {statusButton("draft", t("products.toDraft"))}
-                {statusButton("archived", t("products.archive"))}
-                <Button category="tertiary" onClick={() => setSelected(new Set())}>
-                  {t("products.clearSelection")}
-                </Button>
-              </section>
+                            </td>
+                            <td class={`${tdClass} hidden @2xl:table-cell`}>
+                              <Badge tone={statusTone[p.status]}>{t(`status.${p.status}`)}</Badge>
+                            </td>
+                            <td
+                              class={`${tdClass} figures hidden text-right whitespace-nowrap @2xl:table-cell`}
+                              classList={{ "text-muted-foreground": p.price_from == null }}
+                            >
+                              {price(p)}
+                              <Show when={regularPrice(p)}>
+                                {(text) => (
+                                  <span class="block text-xs text-muted-foreground">{text()}</span>
+                                )}
+                              </Show>
+                            </td>
+                            <td class={`${tdClass} figures text-right`}>
+                              <ProductStock product={p} />
+                            </td>
+                          </tr>
+                        )}
+                      </For>
+                    </tbody>
+                  </table>
+                </div>
+              </Card>
+              <Show when={selectedRows().length > 0}>
+                <section
+                  aria-label={t("products.selection")}
+                  class="sticky bottom-[calc(var(--bottom-bar)+0.75rem)] z-20 mt-4 flex flex-wrap items-center gap-2 rounded-lg border border-border-strong bg-card p-3 shadow-overlay"
+                >
+                  <p class="mr-auto text-sm font-semibold text-heading" aria-live="polite">
+                    {t("products.selected", { n: String(selectedRows().length) })}
+                  </p>
+                  {statusButton("active", t("products.activate"))}
+                  {statusButton("draft", t("products.toDraft"))}
+                  {statusButton("archived", t("products.archive"))}
+                  <Button category="tertiary" onClick={() => setSelected(new Set())}>
+                    {t("products.clearSelection")}
+                  </Button>
+                </section>
+              </Show>
             </Show>
-          </Show>
-        )}
-      </QueryState>
+          )}
+        </QueryState>
+      </div>
     </>
   );
   const tabs = PRODUCT_VIEWS.map((value) => ({

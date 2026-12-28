@@ -134,60 +134,64 @@ export default function Orders() {
           />
         }
       />
-      <QueryState query={orders}>
-        {() => (
-          <Show
-            when={rows().length}
-            fallback={
-              <Show
-                when={filtered()}
-                fallback={
+      <div inert={orders.isPlaceholderData}>
+        <QueryState query={orders}>
+          {() => (
+            <Show
+              when={rows().length}
+              fallback={
+                <Show
+                  when={filtered()}
+                  fallback={
+                    <EmptyState
+                      icon={view() === "all" ? "list-task" : "check-circle"}
+                      title={t(`orders.none.${view()}`)}
+                      description={t(`orders.noneDesc.${view()}`)}
+                      action={
+                        <Show when={view() === "all"}>
+                          <A class={linkClass} href="/products">
+                            {t("orders.toProducts")}
+                          </A>
+                        </Show>
+                      }
+                    />
+                  }
+                >
                   <EmptyState
-                    icon={view() === "all" ? "list-task" : "check-circle"}
-                    title={t(`orders.none.${view()}`)}
-                    description={t(`orders.noneDesc.${view()}`)}
-                    action={
-                      <Show when={view() === "all"}>
-                        <A class={linkClass} href="/products">
-                          {t("orders.toProducts")}
-                        </A>
-                      </Show>
-                    }
+                    icon="search"
+                    title={t("orders.empty")}
+                    description={t("orders.emptyDesc")}
+                    action={<Button onClick={clear}>{t("orders.clearFilters")}</Button>}
                   />
-                }
-              >
-                <EmptyState
-                  icon="search"
-                  title={t("orders.empty")}
-                  description={t("orders.emptyDesc")}
-                  action={<Button onClick={clear}>{t("orders.clearFilters")}</Button>}
-                />
-              </Show>
-            }
-          >
-            <Card
-              padding="none"
-              footer={
-                orders.hasNextPage ? (
-                  <Button
-                    loading={orders.isFetchingNextPage}
-                    onClick={() => void orders.fetchNextPage()}
-                  >
-                    {t("common.loadMore")}
-                  </Button>
-                ) : undefined
+                </Show>
               }
             >
-              <OrderTable
-                rows={rows()}
-                selected={selected()}
-                onSelect={select}
-                onSelectAll={(all) => setSelected(new Set(all ? rows().map((row) => row.id) : []))}
-              />
-            </Card>
-          </Show>
-        )}
-      </QueryState>
+              <Card
+                padding="none"
+                footer={
+                  orders.hasNextPage ? (
+                    <Button
+                      loading={orders.isFetchingNextPage}
+                      onClick={() => void orders.fetchNextPage()}
+                    >
+                      {t("common.loadMore")}
+                    </Button>
+                  ) : undefined
+                }
+              >
+                <OrderTable
+                  rows={rows()}
+                  selected={selected()}
+                  onSelect={select}
+                  onSelectAll={(all) =>
+                    setSelected(new Set(all ? rows().map((row) => row.id) : []))
+                  }
+                />
+              </Card>
+            </Show>
+          )}
+        </QueryState>
+      </div>
     </>
   );
   const fixedTabs = VIEWS.map((value) => ({

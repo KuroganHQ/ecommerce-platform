@@ -384,6 +384,7 @@ export function Menu(props: {
     <DropdownMenu modal={false} placement={props.placement ?? "bottom-end"} gutter={4}>
       <DropdownMenu.Trigger
         aria-label={props.triggerLabel}
+        title={props.triggerLabel}
         class={
           props.triggerClass ??
           "inline-flex h-control max-w-full items-center gap-2 rounded-md px-2.5 text-sm font-semibold text-foreground hover:bg-muted"
