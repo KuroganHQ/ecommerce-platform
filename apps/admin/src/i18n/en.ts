@@ -2894,6 +2894,7 @@ export const en = {
     segment_in_use: "A campaign still uses this segment.",
     name_taken: "This name is already used.",
     invalid_name: "Enter a name of 1–200 characters.",
+    invalid_returns: "Enter a whole number from 14 to 365, or leave the field empty.",
     invalid_href: "Links must be a shop path /… or an https:, mailto: or tel: address.",
     unknown_reference: "A chosen image or product no longer exists.",
     unknown_segment: "The segment no longer exists.",
@@ -3843,6 +3844,14 @@ export const en = {
       "Texts in the removed language stay saved. Its links will lead to the same page in the main language.",
     checkBankAccount:
       "Check that the bank account of this market takes payments in the new currency. The shop cannot know that.",
+    returns: "Returns",
+    returnsDays: "Days customers have to return goods",
+    returnsHint:
+      "The shop's website and its withdrawal page promise exactly this many days. Empty: the website states only the 14 days to withdraw that the law gives.",
+    returnsFree: "The shop pays the postage for returns",
+    returnsLaw: "Only the 14 days to withdraw that the law gives",
+    returnsWithin: "Within {{days}} days, the customer pays the postage",
+    returnsFreeWithin: "Within {{days}} days, free",
   },
   staff: {
     title: "Staff",

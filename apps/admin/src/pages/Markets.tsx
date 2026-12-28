@@ -46,10 +46,25 @@ const blank = () => ({
   locales: ["cs"],
   tax_mode: "gross" as TaxMode,
   is_default: false,
+  returns_days: "",
+  returns_free: false,
 });
 
 const changed = <T,>(now: T, before: T) =>
   JSON.stringify(now) === JSON.stringify(before) ? undefined : now;
+const returnsOf = (f: ReturnType<typeof blank>): Market["returns"] | undefined => {
+  const typed = f.returns_days.trim();
+  if (!typed) return { days: null, free: false };
+  const days = Number(typed);
+  return /^\d{2,3}$/.test(typed) && days >= 14 && days <= 365
+    ? { days, free: f.returns_free }
+    : undefined;
+};
+const returnsText = (m: Market) => {
+  const { days, free } = m.returns;
+  if (!days) return t("markets.returnsLaw");
+  return t(free ? "markets.returnsFreeWithin" : "markets.returnsWithin", { days });
+};
 const nameId = (id: string) => `market-${id}`;
 const countries = (m: Market) => m.country_codes.map(countryName).join(", ");
 const languages = (m: Market) =>
@@ -69,6 +84,7 @@ export default function Markets() {
   const [open, setOpen] = createSignal(false);
   const [form, setForm] = createSignal(blank());
   const [error, setError] = createSignal<string>();
+  const [returnsWrong, setReturnsWrong] = createSignal(false);
   const [shown, setShown] = createSignal<Market>();
   const [editId, setEditId] = createSignal<string>();
   const [opened, setOpened] = createSignal(blank());
@@ -136,6 +152,7 @@ export default function Markets() {
             locales: changed(f.locales, o.locales),
             country_codes: locked() ? undefined : changed(f.countries, o.countries),
             currency: locked() ? undefined : changed(f.currency, o.currency),
+            returns: changed(returnsOf(f), returnsOf(o)),
           },
         }),
       );
@@ -164,11 +181,15 @@ export default function Markets() {
       currency: m.currency,
       default_locale: m.default_locale,
       locales: m.locales,
+      returns_days: String(m.returns.days ?? ""),
+      returns_free: m.returns.free,
     });
     setForm(opened());
+    setReturnsWrong(false);
     setError(undefined);
     setOpen(true);
   };
+  let returnsField: HTMLInputElement | undefined;
   const saving = () => create.isPending || update.isPending;
   const changeOpen = (o: boolean) => {
     if (saving()) return;
@@ -294,6 +315,8 @@ export default function Markets() {
                 <dd>{m().currency}</dd>
                 <dt>{t("markets.taxMode")}</dt>
                 <dd>{t(`markets.${m().tax_mode}`)}</dd>
+                <dt>{t("markets.returns")}</dt>
+                <dd>{returnsText(m())}</dd>
                 <dt>{t("markets.code")}</dt>
                 <dd class="font-mono text-xs leading-5">{m().code}</dd>
               </dl>
@@ -321,7 +344,9 @@ export default function Markets() {
           onSubmit={(e) => {
             e.preventDefault();
             const id = editId();
-            if (id) update.mutate(id);
+            setReturnsWrong(!returnsOf(form()));
+            if (returnsWrong()) returnsField?.focus();
+            else if (id) update.mutate(id);
             else create.mutate();
           }}
         >
@@ -423,6 +448,26 @@ export default function Markets() {
                 value={form().default_locale}
                 options={form().locales.map((l) => ({ value: l, label: languageName(l) }))}
                 onChange={(default_locale) => set({ default_locale })}
+              />
+            </Show>
+            <Show when={editId()}>
+              <TextField
+                ref={(el) => {
+                  returnsField = el;
+                }}
+                label={t("markets.returnsDays")}
+                description={t("markets.returnsHint")}
+                error={returnsWrong() && t("errors.invalid_returns")}
+                value={form().returns_days}
+                inputMode="numeric"
+                maxLength={3}
+                onChange={(returns_days) => set({ returns_days })}
+              />
+              <Checkbox
+                label={t("markets.returnsFree")}
+                checked={form().returns_days.trim() !== "" && form().returns_free}
+                disabled={form().returns_days.trim() === ""}
+                onChange={(returns_free) => set({ returns_free })}
               />
             </Show>
             <Show when={!editId()}>

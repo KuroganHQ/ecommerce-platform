@@ -27,7 +27,7 @@ use crate::checkout::i18n_text;
 use crate::experiments;
 use crate::home::sections::MAX_PRODUCTS;
 use crate::home::{self, HeroLimits, HomeHero, HomeSection, Shown};
-use crate::markets::invalid;
+use crate::markets::{ReturnsOffer, invalid};
 use crate::media::AssetVariant;
 use crate::money::MoneyView;
 use crate::recommendations::Strategy;
@@ -336,7 +336,7 @@ pub async fn shop(
         },
         trust: Trust {
             delivery,
-            returns: t(ctx, "trust.returns"),
+            returns: returns_line(ctx),
             payments: payment_methods.iter().map(|m| m.label.clone()).collect(),
             payment_methods,
             carriers,
@@ -359,6 +359,19 @@ pub async fn shop(
         cache: CacheHints::public(300, vec!["shop".into()])
             .until(dated.map(|_| calendar.dates_hold_until(ctx.now))),
     })
+}
+
+fn returns_line(ctx: &Context) -> String {
+    let ReturnsOffer { days, free } = ctx.market.returns;
+    let Some(days) = days else {
+        return t(ctx, "trust.returns");
+    };
+    let key = if free {
+        "trust.returns.days_free"
+    } else {
+        "trust.returns.days"
+    };
+    messages::format(&ctx.locale, key, &[("days", &days.to_string())])
 }
 
 // ---------------------------------------------------------------------------------------
@@ -638,7 +651,7 @@ pub(crate) async fn render_home(
         featured_title: recommended.title,
         seo: Seo {
             title: ctx.shop_name.clone(),
-            description: t(ctx, "trust.returns"),
+            description: ctx.shop_name.clone(),
             canonical: ctx.page_url("/"),
             alternates: alternates(ctx, |_, _| Some("/".into())),
             json_ld: vec![serde_json::json!({
@@ -664,6 +677,7 @@ pub(crate) async fn render_home(
         return Ok((page, Vec::new()));
     }
     hero.copy().apply(ctx, &mut page);
+    page.seo.description.clone_from(&page.hero.subtitle);
     let own = match &hero.image {
         Some(own) => {
             let alt = i18n_text(ctx, &own.alt).unwrap_or_default();

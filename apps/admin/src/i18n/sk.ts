@@ -2883,6 +2883,7 @@ export const sk: Dictionary = {
     segment_in_use: "Tento segment ešte používa niektorá kampaň.",
     name_taken: "Tento názov sa už používa.",
     invalid_name: "Zadajte názov s dĺžkou 1–200 znakov.",
+    invalid_returns: "Zadajte celé číslo od 14 do 365, alebo nechajte pole prázdne.",
     invalid_href: "Odkaz musí byť cesta v obchode /… alebo adresa https:, mailto: či tel:.",
     unknown_reference: "Vybraný obrázok alebo produkt už neexistuje.",
     unknown_segment: "Segment už neexistuje.",
@@ -3827,6 +3828,14 @@ export const sk: Dictionary = {
       "Texty v odobratom jazyku zostanú uložené. Jeho odkazy povedú na rovnakú stránku v hlavnom jazyku.",
     checkBankAccount:
       "Overte, že bankový účet tohto trhu prijíma platby v novej mene. Obchod to sám nezistí.",
+    returns: "Vrátenie tovaru",
+    returnsDays: "Koľko dní majú zákazníci na vrátenie tovaru",
+    returnsHint:
+      "Presne toľko dní sľúbi web obchodu aj stránka o odstúpení od zmluvy. Prázdne: web uvedie len zákonných 14 dní na odstúpenie.",
+    returnsFree: "Poštovné za vrátenie platí obchod",
+    returnsLaw: "Len zákonných 14 dní na odstúpenie",
+    returnsWithin: "Do {{days}} dní, poštovné platí zákazník",
+    returnsFreeWithin: "Do {{days}} dní zadarmo",
   },
   staff: {
     title: "Tím",

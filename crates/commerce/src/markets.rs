@@ -21,9 +21,38 @@ pub struct Market {
     pub locales: Vec<String>,
     pub tax_mode: TaxMode,
     pub is_default: bool,
+    pub returns: ReturnsOffer,
     /// The market has an order in any state, so its currency and countries are fixed.
     pub has_orders: bool,
     pub created_at: DateTime<Utc>,
+}
+
+/// What the shop offers for returned goods beyond the law, as its website says it.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+#[schema(as = MarketReturns)]
+pub struct ReturnsOffer {
+    /// Days from receiving the goods, 14-365. Null: the website states only the 14 days the law
+    /// gives.
+    #[schema(minimum = 14, maximum = 365)]
+    pub days: Option<i16>,
+    /// The shop pays for sending the goods back; only together with `days`.
+    pub free: bool,
+}
+
+impl ReturnsOffer {
+    fn validate(self) -> Result<(), Error> {
+        const CODE: &str = "invalid_returns";
+        match self.days {
+            Some(days) if !(14..=365).contains(&days) => {
+                Err(invalid(CODE, "days must be 14-365").in_field("returns.days"))
+            }
+            None if self.free => {
+                Err(invalid(CODE, "a free return needs days").in_field("returns.days"))
+            }
+            _ => Ok(()),
+        }
+    }
 }
 
 /// Whether prices are entered gross (B2C, default) or net.
@@ -87,6 +116,7 @@ pub struct MarketUpdate {
     pub default_locale: Option<String>,
     /// Texts of a language that is left out stay stored.
     pub locales: Option<Vec<String>>,
+    pub returns: Option<ReturnsOffer>,
 }
 
 pub(crate) fn invalid(code: &'static str, detail: impl Into<String>) -> Error {
@@ -168,7 +198,7 @@ impl NewMarket {
 pub async fn list(tx: &mut TenantTx) -> Result<Vec<Market>, Error> {
     let rows = sqlx::query!(
         r#"SELECT id, code, name, country_codes, currency, default_locale, locales, tax_mode,
-                  is_default, created_at,
+                  is_default, returns_days, returns_free, created_at,
                   EXISTS (SELECT 1 FROM orders o WHERE o.market_id = m.id) AS "has_orders!"
            FROM markets m ORDER BY is_default DESC, code"#
     )
@@ -186,6 +216,10 @@ pub async fn list(tx: &mut TenantTx) -> Result<Vec<Market>, Error> {
             locales: r.locales,
             tax_mode: TaxMode::parse(&r.tax_mode),
             is_default: r.is_default,
+            returns: ReturnsOffer {
+                days: r.returns_days,
+                free: r.returns_free,
+            },
             has_orders: r.has_orders,
             created_at: r.created_at,
         })
@@ -255,6 +289,7 @@ pub async fn create(tx: &mut TenantTx, actor: &str, m: &NewMarket) -> Result<Mar
         locales: m.locales.clone(),
         tax_mode: m.tax_mode,
         is_default: m.is_default,
+        returns: ReturnsOffer::default(),
         has_orders: false,
         created_at: row.created_at,
     };
@@ -302,6 +337,7 @@ pub async fn update(
             .default_locale
             .unwrap_or_else(|| before.default_locale.clone()),
         locales: input.locales.unwrap_or_else(|| before.locales.clone()),
+        returns: input.returns.unwrap_or(before.returns),
         ..before.clone()
     };
     NewMarket {
@@ -315,6 +351,7 @@ pub async fn update(
         is_default: after.is_default,
     }
     .validate()?;
+    after.returns.validate()?;
     let new_currency = after.currency != before.currency;
     if before.has_orders && (new_currency || after.country_codes != before.country_codes) {
         return Err(Error::Conflict {
@@ -327,7 +364,7 @@ pub async fn update(
     }
     sqlx::query!(
         "UPDATE markets SET name = $2, country_codes = $3, currency = $4, default_locale = $5,
-                            locales = $6,
+                            locales = $6, returns_days = $7, returns_free = $8,
                             price_list_id = CASE WHEN currency = $4 THEN price_list_id END
          WHERE id = $1",
         id,
@@ -335,7 +372,9 @@ pub async fn update(
         &after.country_codes,
         after.currency,
         after.default_locale,
-        &after.locales
+        &after.locales,
+        after.returns.days,
+        after.returns.free
     )
     .execute(&mut **tx)
     .await?;

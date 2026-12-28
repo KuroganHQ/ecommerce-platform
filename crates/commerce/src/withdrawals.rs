@@ -81,6 +81,9 @@ pub struct WithdrawalForm {
     pub deadline: Option<DateTime<Utc>>,
     /// The 14-day period is over. The declaration can still be sent for the shop to review.
     pub past_deadline: bool,
+    /// The 14-day period is over, but the market still takes goods back: within this many days of
+    /// the delivery. Null otherwise.
+    pub offered_days: Option<i16>,
     /// The order has left the warehouse (before that it is cancelled, not withdrawn).
     pub eligible: bool,
     /// Bank transfer and cash on delivery are refunded to a bank account: the form asks for it.
@@ -131,10 +134,10 @@ async fn delivered_at(tx: &mut TenantTx, order_id: Uuid) -> Result<Option<DateTi
     .await?)
 }
 
-/// The last moment of the 14th day after the day of `event`. The day of the event does not count
+/// The last moment of the last of `days` after the day of `event`. The day of the event does not count
 /// (Regulation 1182/71 art. 3(1), Czech Civil Code § 605).
-fn period_end(event: DateTime<Utc>) -> DateTime<Utc> {
-    prague::midnight(prague::date(event) + Days::new(PERIOD_DAYS + 1)) - Duration::milliseconds(1)
+fn period_end(event: DateTime<Utc>, days: u64) -> DateTime<Utc> {
+    prague::midnight(prague::date(event) + Days::new(days + 1)) - Duration::milliseconds(1)
 }
 
 fn is_late(delivered: DateTime<Utc>, declared: DateTime<Utc>) -> bool {
@@ -156,7 +159,8 @@ async fn receipts(tx: &mut TenantTx, order_id: Uuid) -> Result<Vec<WithdrawalRec
 /// The form for an order.
 pub async fn form(tx: &mut TenantTx, order_id: Uuid) -> Result<WithdrawalForm, Error> {
     let o = sqlx::query!(
-        "SELECT number, placed_at, status, payment_method FROM orders WHERE id = $1",
+        "SELECT o.number, o.placed_at, o.status, o.payment_method, m.returns_days
+         FROM orders o JOIN markets m ON m.id = o.market_id WHERE o.id = $1",
         order_id
     )
     .fetch_optional(&mut **tx)
@@ -183,12 +187,17 @@ pub async fn form(tx: &mut TenantTx, order_id: Uuid) -> Result<WithdrawalForm, E
     })
     .collect();
     let delivered = delivered_at(tx, order_id).await?;
+    let over = |days: u64| delivered.is_some_and(|d| Utc::now() > period_end(d, days));
+    let past_deadline = over(PERIOD_DAYS);
     Ok(WithdrawalForm {
         order_number: o.number.to_string(),
         placed_at: o.placed_at,
         delivered_at: delivered,
-        deadline: delivered.map(period_end),
-        past_deadline: delivered.is_some_and(|d| Utc::now() > period_end(d)),
+        deadline: delivered.map(|d| period_end(d, PERIOD_DAYS)),
+        past_deadline,
+        offered_days: o
+            .returns_days
+            .filter(|days| past_deadline && !over(u64::from(days.unsigned_abs()))),
         eligible: matches!(o.status.as_str(), "shipped" | "delivered"),
         needs_iban: MethodKind::parse(&o.payment_method)?.needs_iban(),
         lines,
@@ -557,7 +566,7 @@ pub async fn declare(
         lb.channel
     ));
     let id = crate::id::new_id();
-    let due = period_end(now);
+    let due = period_end(now, PERIOD_DAYS);
     sqlx::query!(
         "INSERT INTO withdrawals (id, tenant_id, order_id, email, locale, channel, declaration,
              iban, note, delivered_at, declared_at, refund_due_at)

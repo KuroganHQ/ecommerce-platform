@@ -85,9 +85,9 @@ const COLUMNS: &[Column<Withdrawal>] = &[
     ),
     (
         words(
-            "Oznámeno po lhůtě",
-            "Oznámené po lehote",
-            "Declared too late",
+            "Oznámeno po 14denní lhůtě",
+            "Oznámené po 14-dňovej lehote",
+            "Declared after the 14-day period",
         ),
         Word(|w| Ok(yes_no(w.late))),
     ),

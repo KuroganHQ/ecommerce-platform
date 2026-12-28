@@ -86,6 +86,7 @@ export const market = {
   is_default: true,
   has_orders: true,
   tax_mode: "inclusive",
+  returns: { days: null, free: false },
   created_at: at(-9999),
 };
 

@@ -130,7 +130,11 @@ export default function WithdrawalForm(props: {
               </Show>
             </dl>
             <Show when={props.form.past_deadline}>
-              <p class="text-sm text-muted-foreground">{t(m, "withdraw.past_deadline")}</p>
+              <p class="text-sm text-muted-foreground">
+                {props.form.offered_days
+                  ? t(m, "withdraw.past_deadline_offer", { days: props.form.offered_days })
+                  : t(m, "withdraw.past_deadline")}
+              </p>
             </Show>
             <Show when={props.form.eligible} fallback={<p>{t(m, "withdraw.not_eligible")}</p>}>
               <Show
