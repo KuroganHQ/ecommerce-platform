@@ -62,7 +62,6 @@ pub struct Extra {
     pub webhooks: Option<commerce::webhooks::Webhooks>,
     /// Ad-platform forwarding (WP20); `None` without `SECRETS_KEY`.
     pub ads: Option<commerce::adtracking::AdTracking>,
-    /// `None` without `SECRETS_KEY`.
     pub heureka: Option<commerce::heureka::Heureka>,
     /// WP11: the Fio API poller (token key, API base URL).
     pub fio: Option<Fio>,

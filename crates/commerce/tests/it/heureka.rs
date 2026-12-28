@@ -42,7 +42,6 @@ impl StandIn {
     }
 }
 
-/// Records every order, then answers with `status`; `0` closes the connection without an answer.
 async fn stand_in() -> (Heureka, StandIn) {
     async fn log(
         State(s): State<StandIn>,

@@ -107,7 +107,6 @@ pub struct AppState {
     pub ai: commerce::ai::Ai,
     /// Webhook secrets + SSRF-safe client; `None` without `SECRETS_KEY` (webhooks answer 503).
     pub webhooks: Option<commerce::webhooks::Webhooks>,
-    /// Seals the merchants' Heureka keys; `None` without `SECRETS_KEY`.
     pub secrets: Option<platform::crypto::SecretBox>,
     /// Ad-platform forwarding (WP20); `None` without `SECRETS_KEY` (its admin routes answer 503).
     pub ads: Option<commerce::adtracking::AdTracking>,
