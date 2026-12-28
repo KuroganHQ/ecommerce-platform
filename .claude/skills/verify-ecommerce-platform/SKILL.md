@@ -43,7 +43,7 @@ After a code change: `wtdev stop`, then start it again. Teardown: `wtdev stop`.
 without `.git`, writes a `.env` with project `ecommerce-s<slot>` and ports `6<slot>xxx`, then runs
 `make up`, `make seed`, the review fixture seed and the e2e fixture setup there. The Makefile allows
 compose in that copy because it is not a linked worktree of the dev stack; this is what
-`pnpm verify` does too. Slots are 3 and 4. `up` without a slot takes yours, else a free one, else
+`pnpm verify` does too. Slots are 1 to 4. `up` without a slot takes yours, else a free one, else
 one whose owner checkout no longer exists (it tears that stack down first), and prints the number.
 It refuses a slot another live worktree holds and a port a listener holds.
 
