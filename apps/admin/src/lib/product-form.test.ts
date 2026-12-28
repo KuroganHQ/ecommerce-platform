@@ -614,6 +614,15 @@ describe("keepBulkChanges", () => {
     expect(saved.translations.cs).toMatchObject({ name: "Tričko Basic", seo_title: "Nové SEO" });
   });
 
+  it("sends the size guide, or none, and takes over one given in bulk", () => {
+    const given = { ...emptyDraft(), size_guide_id: "guide" };
+    expect(draftToInput(emptyDraft()).size_guide_id).toBeNull();
+    expect(draftToInput(given).size_guide_id).toBe("guide");
+    const d = { ...loaded(), size_guide_id: "guide" };
+    expect(changedParts(loaded(), d)).toEqual(["guide"]);
+    expect(keepBulkChanges(loaded(), loaded(), d).size_guide_id).toBe("guide");
+  });
+
   it("saves a field the person edited as they typed it", () => {
     const stored = loaded();
     stored.brand = "Nová značka";

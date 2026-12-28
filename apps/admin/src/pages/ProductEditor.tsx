@@ -44,6 +44,7 @@ import {
 } from "../components/ProductPrices.tsx";
 import { RemoveVariants } from "../components/RemoveVariants.tsx";
 import { RichText } from "../components/RichText.tsx";
+import { SizeGuideSelect } from "../components/SizeGuideSelect.tsx";
 import { createStockEdit } from "../components/StockEdit.tsx";
 import {
   eanWrong,
@@ -55,6 +56,8 @@ import { contentLocales, errorMessage, locale, plural, t } from "../i18n/index.t
 import { ApiError, api, type Schemas, tenantHeader, unwrap } from "../lib/api.ts";
 import { endedPlans, useOpenRecord } from "../lib/assistant.ts";
 import { categoryName, flatten } from "../lib/category-tree.ts";
+import { firstContent, useContentPages } from "../lib/content-api.ts";
+import { pageState } from "../lib/content-form.ts";
 import { tenantKey } from "../lib/me.ts";
 import { formatMoney } from "../lib/money.ts";
 import { leftover, setLeftover } from "../lib/new-product.ts";
@@ -260,6 +263,30 @@ function Editor(props: { id: string }) {
       ),
   }));
   const categories = useCategoryTree();
+  const pages = useContentPages();
+  const categoryGuide = createQuery(() => {
+    const category_id = [...draft.category_ids].sort();
+    return {
+      queryKey: tenantKey("categories", "size-guide", category_id),
+      queryFn: () =>
+        unwrap(
+          api.GET("/admin/v1/categories/size-guide", {
+            params: { header: tenantHeader(), query: { category_id } },
+          }),
+        ),
+    };
+  });
+  const inheritedGuide = () => {
+    const from = categoryGuide.data?.size_guide;
+    if (!categoryGuide.data) return "";
+    const page = pages.data?.items.find((p) => p.id === from?.page_id);
+    const row = flatten(categories.data?.items ?? []).find((r) => r.node.id === from?.category_id);
+    if (!page || !row) return t("sizeGuide.none");
+    return t(pageState(page) === "published" ? "sizeGuide.fromCategory" : "sizeGuide.fromHidden", {
+      guide: firstContent(page.title),
+      category: categoryName(row.node, contentLocales()),
+    });
+  };
   const parameters = useParameters();
   const taxCategories = useTaxCategories();
   const markets = useMarkets();
@@ -965,6 +992,14 @@ function Editor(props: { id: string }) {
               onChange={(v) => setDraft("brand", v)}
               maxLength={200}
             />
+            <div class="mt-4">
+              <SizeGuideSelect
+                value={draft.size_guide_id}
+                onChange={(id) => setDraft("size_guide_id", id)}
+                none={t("sizeGuide.byCategory")}
+                noneHint={inheritedGuide()}
+              />
+            </div>
           </Section>
         </aside>
 

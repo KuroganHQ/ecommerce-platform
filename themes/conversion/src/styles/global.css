@@ -156,6 +156,35 @@
   border-radius: var(--button-radius, 9999px);
 }
 
+/* A table of a page (the platform writes its markup): it scrolls inside its own box. */
+.table-scroll {
+  overflow-x: auto;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  & table {
+    width: 100%;
+    font-size: 0.9375rem;
+    line-height: 1.4;
+  }
+  & caption {
+    padding: 0.75rem 0.875rem;
+    font-weight: 700;
+    text-align: left;
+  }
+  & :is(th, td) {
+    min-width: 5rem;
+    padding: 0.625rem 0.875rem;
+    border-top: 1px solid var(--color-border);
+    text-align: left;
+  }
+  & th {
+    font-weight: 600;
+  }
+  & thead :is(th, td) {
+    background: var(--color-muted);
+  }
+}
+
 /* --- building blocks (shared by Astro components and Solid islands) ------------------------ */
 
 @utility container-shop {

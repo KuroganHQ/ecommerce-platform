@@ -69,3 +69,20 @@ test("names an unavailable swatch for screen readers", () => {
 
   expect(textOf(labels(html)[1] ?? "")).toBe("Popelavá (product.unavailable)");
 });
+
+test("links the size guide below the choice of variants, by its own address", () => {
+  const guide = { href: "/pages/velikosti", label: "Průvodce velikostmi" };
+  const one = { ...variant("ONE", "", ""), options: {} };
+  const html = (options: ProductOption[], variants: Variant[], shown?: typeof guide) =>
+    renderToString(() => (
+      <BuyBox options={options} variants={variants} labels={{}} guide={shown} />
+    ));
+
+  const shoes = html(options, [variant("CIHLA-M", "cihla", "m")], guide);
+  const link = shoes.match(/<a\b[^>]*href="\/pages\/velikosti"[^>]*>.*?<\/a>/)?.[0] ?? "";
+  expect(textOf(link)).toBe("Průvodce velikostmi");
+  expect(shoes.indexOf(link)).toBeGreaterThan(shoes.lastIndexOf("</fieldset>"));
+  expect(shoes.indexOf(link)).toBeLessThan(shoes.indexOf("btn-buy"));
+  expect(html([], [one], guide)).toContain('href="/pages/velikosti"');
+  expect(html(options, [variant("CIHLA-M", "cihla", "m")])).not.toContain("<a");
+});

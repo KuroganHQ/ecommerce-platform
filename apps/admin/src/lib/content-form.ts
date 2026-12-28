@@ -10,6 +10,7 @@ export const BLOCK_TYPES = [
   "button",
   "product_grid",
   "faq",
+  "table",
 ] as const;
 export function blankBlock(type: Block["type"]): Block {
   switch (type) {
@@ -25,7 +26,36 @@ export function blankBlock(type: Block["type"]): Block {
       return { type, title: "", product_ids: [] };
     case "faq":
       return { type, items: [] };
+    case "table":
+      return { type, caption: "", columns: ["", ""], rows: [["", ""]] };
   }
+}
+
+export type Table = Extract<Block, { type: "table" }>;
+export const MAX_COLUMNS = 12;
+export const MAX_ROWS = 100;
+
+/** Row -1 is the header. */
+type TableChange =
+  | { row: number; column: number; text: string }
+  | { addRow: true }
+  | { addColumn: true }
+  | { removeRow: number }
+  | { removeColumn: number };
+
+export function changeTable(table: Table, change: TableChange): Table {
+  if ("addRow" in change) return { ...table, rows: [...table.rows, table.columns.map(() => "")] };
+  if ("removeRow" in change) return { ...table, rows: removeItem(table.rows, change.removeRow) };
+  const each = (edit: (cells: string[], row: number) => string[]): Table => ({
+    ...table,
+    columns: edit(table.columns, -1),
+    rows: table.rows.map(edit),
+  });
+  if ("addColumn" in change) return each((cells) => [...cells, ""]);
+  if ("removeColumn" in change) return each((cells) => removeItem(cells, change.removeColumn));
+  return each((cells, row) =>
+    row === change.row ? cells.map((c, i) => (i === change.column ? change.text : c)) : cells,
+  );
 }
 export function moveItem<T>(items: readonly T[], index: number, delta: number): T[] {
   const next = [...items],

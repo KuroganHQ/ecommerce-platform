@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   addWords,
   blankBlock,
+  changeTable,
   inState,
   lacksLegalPage,
   legalInput,
@@ -104,6 +105,32 @@ describe("content forms", () => {
       b = blankBlock("faq");
     expect(a).not.toBe(b);
     expect(blankBlock("heading")).toEqual({ type: "heading", text: "", level: 2 });
+  });
+  it("keeps every row of a table as long as its header", () => {
+    const table = blankBlock("table");
+    if (table.type !== "table") throw new Error("not a table");
+    expect(table).toMatchObject({ columns: ["", ""], rows: [["", ""]] });
+    const filled = { ...table, columns: ["Velikost", "Pas"], rows: [["S", "70"]] };
+    const wider = changeTable(filled, { addColumn: true });
+    expect(wider.columns).toEqual(["Velikost", "Pas", ""]);
+    expect(wider.rows).toEqual([["S", "70", ""]]);
+    const longer = changeTable(wider, { addRow: true });
+    expect(longer.rows).toEqual([
+      ["S", "70", ""],
+      ["", "", ""],
+    ]);
+    const typed = changeTable(longer, { row: 1, column: 0, text: "M" });
+    expect(typed.rows[1]).toEqual(["M", "", ""]);
+    expect(changeTable(typed, { row: -1, column: 2, text: "Boky" }).columns[2]).toBe("Boky");
+    expect(changeTable(typed, { removeColumn: 1 })).toMatchObject({
+      columns: ["Velikost", ""],
+      rows: [
+        ["S", ""],
+        ["M", ""],
+      ],
+    });
+    expect(changeTable(typed, { removeRow: 0 }).rows).toEqual([["M", "", ""]]);
+    expect(filled.rows).toEqual([["S", "70"]]);
   });
   it("adds typed words to a synonym group, split at commas and without repeats", () => {
     expect(addWords(["boty"], " obuv, Boty,, tenisky ")).toEqual(["boty", "obuv", "tenisky"]);

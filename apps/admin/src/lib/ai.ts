@@ -205,6 +205,11 @@ function blockTexts(blocks: unknown[]): string[] {
         }
       }
     }
+    const rows = Array.isArray(b.rows) ? b.rows : [];
+    for (const row of [b.columns, ...rows]) {
+      const cells = Array.isArray(row) ? row.filter(Boolean) : [];
+      if (cells.length) out.push(cells.join(" | "));
+    }
   }
   return out;
 }

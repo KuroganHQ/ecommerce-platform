@@ -10,8 +10,9 @@ describe("AI preview helpers", () => {
         { type: "heading", text: "A <b>", level: 2 },
         { type: "rich_text", html: "<p>B</p>" },
         { type: "faq", items: [{ question: "Q?", answer_html: "<p>A.</p>" }] },
+        { type: "table", caption: "T", columns: ["", "Pas"], rows: [["S", "70"]] },
       ]),
-    ).toBe("<p>A &lt;b&gt;</p><p>B</p><p>Q?</p><p>A.</p>");
+    ).toBe("<p>A &lt;b&gt;</p><p>B</p><p>Q?</p><p>A.</p><p>T</p><p>Pas</p><p>S | 70</p>");
     expect(displayValue("labels", [{ path: "0", label: "Akce & více" }])).toBe(
       "<p>Akce &amp; více</p>",
     );

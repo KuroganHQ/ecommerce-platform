@@ -39,6 +39,7 @@ src/
     ProductCard, ProductGrid, StockLine
     Listing, Facets        category + search pages: one GET form with the filter sidebar (sheet on
                            phones), sort, progress + pagination
+    SizeGuide              the page with sizes as a <dialog>; BuyBox has the link that opens it
     ProductDetails, TrustRow, Breadcrumbs, RecommendationSlot, Prose, Icon
   islands/               Solid islands (the only JavaScript on the page)
     SearchBox              typeahead (ARIA combobox) over a plain GET form

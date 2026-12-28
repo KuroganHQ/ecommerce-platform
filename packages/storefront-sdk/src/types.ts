@@ -18,6 +18,7 @@ export type Link = S["Link"];
 export type Alternate = S["Alternate"];
 export type MarketLink = S["MarketLink"];
 export type DeliveryEstimate = S["DeliveryEstimate"];
+export type SizeGuide = S["SizeGuide"];
 /** General Product Safety Regulation information (EU 2023/988, art. 19). */
 export type Gpsr = S["GpsrView"];
 export type Parameter = S["ParameterView"];

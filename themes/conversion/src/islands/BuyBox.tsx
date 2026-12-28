@@ -12,6 +12,8 @@ type Props = {
   labels: Messages;
   /** SKU from `?variant=` (feed links land on their offer). */
   selected?: string | null;
+  /** The size guide as a page; SizeGuide.astro holds it as a dialog. */
+  guide?: { href: string; label: string };
 };
 
 const STOCK_CLASS: Record<StockState, string> = {
@@ -66,6 +68,13 @@ export default function BuyBox(props: Props) {
     setSelected({ ...selected(), [code]: value });
     const index = variant()?.image_index;
     if (index !== null && index !== undefined) setImageIndex(index);
+  }
+
+  function openGuide(e: MouseEvent) {
+    const dialog = document.getElementById("size-guide");
+    if (e.ctrlKey || e.metaKey || e.shiftKey || !(dialog instanceof HTMLDialogElement)) return;
+    e.preventDefault();
+    dialog.showModal();
   }
 
   let reset: ReturnType<typeof setTimeout> | undefined;
@@ -227,6 +236,19 @@ export default function BuyBox(props: Props) {
           </fieldset>
         )}
       </For>
+
+      {/* After every option: which of them is the size, or whether there is one, is not known. */}
+      <Show when={props.guide}>
+        {(guide) => (
+          <a
+            href={guide().href}
+            onClick={openGuide}
+            class="-my-2 inline-flex min-h-11 items-center self-start text-[15px] font-semibold text-identity-ink underline underline-offset-4"
+          >
+            {guide().label}
+          </a>
+        )}
+      </Show>
 
       <div aria-live="polite" class="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
         <Show
