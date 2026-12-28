@@ -1386,6 +1386,24 @@ export const en = {
       refund_return: "The customer withdrew from the contract and sent the goods back.",
     },
   },
+  pohoda: {
+    title: "Documents for POHODA",
+    intro:
+      "The invoices and credit notes issued in a period, in one file that the accountant loads into POHODA.",
+    from: "Issued from",
+    to: "Issued until",
+    again: "POHODA does not take over a document it already has, so periods may overlap.",
+    settings:
+      "Before the first import, set the tolerance of the VAT calculation in POHODA's global settings, under taxes, to at least CZK 1 (EUR 0.02 in the Slovak edition). For sales with the VAT of another EU country, turn on historical rates and OSS there.",
+    currency:
+      "For a document in another currency, POHODA computes the VAT in your home currency itself. It can differ from the PDF by a few cents.",
+    download: "Download file",
+    documents: {
+      one: "{{count}} document",
+      few: "{{count}} documents",
+      other: "{{count}} documents",
+    },
+  },
   orders: {
     title: "Orders",
     search: "Search by order number, email or name",
@@ -2596,6 +2614,12 @@ export const en = {
       "That is more than 50,000 orders. Filter them, for example by order date, and export them in parts.",
     too_many_subscribers:
       "That is more than 100,000 subscribers. Filter the list and export it in parts.",
+    invalid_period: "The period ends before it starts.",
+    no_invoices_in_period: "No document was issued in this period.",
+    too_many_invoices: "That is more than 5,000 documents. Choose a shorter period.",
+    pohoda_several_companies:
+      "Different companies issued documents in this period. Choose a period in which the shop had one company ID.",
+    pohoda_other_country: "POHODA is only for Czech and Slovak companies.",
     too_many_rows: "That is more than 50,000 rows. Filter the list and export it in parts.",
     export_busy: "An export is already being prepared.",
     erasure_blocked: "Some orders are still in progress.",
@@ -4012,6 +4036,7 @@ export const en = {
         restored: "Put back earlier colours, fonts and corners",
       },
       payment_exception: { exported: "Downloaded a table of payment exceptions" },
+      invoice: { exported: "Downloaded documents for POHODA" },
       archived_order: { exported: "Downloaded a table of archived orders" },
       email: { exported: "Downloaded a table of emails" },
       activity: { exported: "Downloaded the activity log" },
@@ -6145,6 +6170,8 @@ export const en = {
       shipping_unavailable: "The shipping method of this order cannot carry the new items.",
       currency_changed:
         "The shop now sells in another currency, so nothing can be added to this order.",
+      vat_country_changed:
+        "The shop now charges the VAT of another country than this order has. Sell the added item in a new order.",
       charge_not_supported: "The order was rounded for cash, so its items cannot be changed.",
       too_many_lines: "Too many different items were added.",
       iban_required: "Enter the account the money goes back to.",

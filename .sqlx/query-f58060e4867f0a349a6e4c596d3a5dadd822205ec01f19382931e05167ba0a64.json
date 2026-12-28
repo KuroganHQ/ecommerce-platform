@@ -1,0 +1,65 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT i.id, i.document, o.ship_to_country,\n                  original.taxable_supply_date AS \"original_taxed_on?\"\n           FROM invoices i\n           JOIN orders o ON o.id = i.order_id\n           LEFT JOIN invoices original ON original.id = i.original_id\n           WHERE i.issued_on BETWEEN $1 AND $2\n           ORDER BY i.issued_on, i.kind DESC, i.number",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "invoices",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "document",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "invoices",
+            "name": "document"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "ship_to_country",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "orders",
+            "name": "ship_to_country"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "original_taxed_on?",
+        "type_info": "Date",
+        "origin": {
+          "Table": {
+            "table": "invoices",
+            "name": "taxable_supply_date"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Date",
+        "Date"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "f58060e4867f0a349a6e4c596d3a5dadd822205ec01f19382931e05167ba0a64"
+}

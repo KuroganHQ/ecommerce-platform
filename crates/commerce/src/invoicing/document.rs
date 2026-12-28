@@ -229,6 +229,9 @@ pub struct Document {
     pub vat_payer: bool,
     #[serde(default, skip_serializing_if = "VatTreatment::is_standard")]
     pub vat_treatment: VatTreatment,
+    /// The country whose VAT the document carries. Missing on documents issued before it was kept.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub vat_country: Option<String>,
     pub supplier: Supplier,
     pub customer: Customer,
     pub payment: PaymentInfo,
@@ -280,6 +283,7 @@ pub struct OrderSource {
     pub currency: Currency,
     pub vat_payer: bool,
     pub vat_treatment: VatTreatment,
+    pub vat_country: Option<String>,
     pub lines: Vec<SourceLine>,
     pub charges: Vec<SourceCharge>,
     pub customer: Customer,
@@ -489,6 +493,7 @@ fn assemble(
         currency: src.currency,
         vat_payer: src.vat_payer,
         vat_treatment: src.vat_treatment,
+        vat_country: src.vat_country.clone(),
         supplier: issue.supplier,
         customer: src.customer.clone(),
         payment: issue.payment,
