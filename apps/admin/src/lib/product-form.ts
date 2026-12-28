@@ -92,6 +92,7 @@ export interface ProductDraft {
   tax_categories: Record<string, string>;
   google_category: string;
   heureka_category: string;
+  size_guide_id: string;
 }
 
 const emptyTranslation = (): TranslationDraft => ({
@@ -130,6 +131,7 @@ export function emptyDraft(): ProductDraft {
     tax_categories: {},
     google_category: "",
     heureka_category: "",
+    size_guide_id: "",
   };
 }
 
@@ -188,6 +190,7 @@ export function draftFromProduct(p: Product): ProductDraft {
     tax_categories: p.tax_categories,
     google_category: p.google_category ?? "",
     heureka_category: p.heureka_category ?? "",
+    size_guide_id: p.size_guide_id ?? "",
   };
 }
 
@@ -359,6 +362,7 @@ export function draftToInput(d: ProductDraft, stored?: Pick<Product, "options">)
     tax_categories: d.tax_categories,
     google_category: opt(d.google_category),
     heureka_category: opt(d.heureka_category),
+    size_guide_id: opt(d.size_guide_id),
   };
 }
 
@@ -499,6 +503,7 @@ const CHANGE_PARTS = {
   status: ["status"],
   categories: ["category_ids"],
   brand: ["brand"],
+  guide: ["size_guide_id"],
   parameters: ["parameters"],
   pricing: ["unit_measure", "unit_quantity", "tax_categories"],
   compliance: ["manufacturer", "eu_responsible_person", "safety_info", "warnings"],
@@ -607,6 +612,7 @@ export function keepBulkChanges(
     ...mine,
     status: keep(loaded.status, mine.status, stored.status),
     brand: keep(loaded.brand, mine.brand, stored.brand),
+    size_guide_id: keep(loaded.size_guide_id, mine.size_guide_id, stored.size_guide_id),
     translations: perLocale((l) => ({
       ...mine.translations[l],
       ...keep(

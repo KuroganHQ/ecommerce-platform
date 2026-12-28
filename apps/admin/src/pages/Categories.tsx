@@ -19,6 +19,7 @@ import { createSignal, createUniqueId, For, Show } from "solid-js";
 import { AiMarks } from "../components/AiMarks.tsx";
 import { AssistantLink } from "../components/AssistantLink.tsx";
 import { PageHeader, QueryState } from "../components/Page.tsx";
+import { SizeGuideSelect } from "../components/SizeGuideSelect.tsx";
 import { contentLocales, errorMessage, plural, t } from "../i18n/index.ts";
 import { api, idempotencyKey, type Schemas, tenantHeader, unwrap } from "../lib/api.ts";
 import { useOpenRecord } from "../lib/assistant.ts";
@@ -107,6 +108,7 @@ export default function Categories() {
   const [editing, setEditing] = createSignal<Editing | null>(null);
   const [names, setNames] = createSignal<Names>(emptyNames());
   const [parent, setParent] = createSignal("");
+  const [guide, setGuide] = createSignal("");
   const [formError, setFormError] = createSignal<string>();
   const [askedAbout, setAskedAbout] = createSignal<CategoryNode>();
   const [ordering, setOrdering] = createSignal(false);
@@ -121,7 +123,9 @@ export default function Categories() {
     const ed = editing();
     return ed?.kind === "edit" ? ed.node : undefined;
   };
-  const unsaved = () => JSON.stringify(names()) !== JSON.stringify(namesOf(edited()));
+  const unsaved = () =>
+    JSON.stringify(names()) !== JSON.stringify(namesOf(edited())) ||
+    guide() !== (edited()?.size_guide_id ?? "");
   useOpenRecord(() => {
     const node = edited() ?? askedAbout();
     return node && { page: "categories", id: node.id, label: name(node) };
@@ -134,7 +138,11 @@ export default function Categories() {
       unwrap(
         api.POST("/admin/v1/categories", {
           params: { header: idempotencyKey() },
-          body: { parent_id: parent() || null, translations: translationsOf(names()) },
+          body: {
+            parent_id: parent() || null,
+            size_guide_id: guide() || null,
+            translations: translationsOf(names()),
+          },
         }),
       ),
     onSuccess: async () => {
@@ -153,6 +161,7 @@ export default function Categories() {
           body: {
             translations: translationsOf(names(), node.translations),
             image_asset_id: node.image_asset_id ?? null,
+            size_guide_id: guide() || null,
           },
         }),
       ),
@@ -224,12 +233,14 @@ export default function Categories() {
   const openCreate = (parentId = "") => {
     setNames(emptyNames());
     setParent(parentId);
+    setGuide("");
     setFormError(undefined);
     setEditing({ kind: "create", parentId });
   };
 
   const openEdit = (node: CategoryNode) => {
     setNames(namesOf(node));
+    setGuide(node.size_guide_id ?? "");
     setFormError(undefined);
     setEditing({ kind: "edit", node });
   };
@@ -438,6 +449,12 @@ export default function Categories() {
             />
           </Show>
           <NamesFields names={names()} onChange={setNames} />
+          <SizeGuideSelect
+            value={guide()}
+            onChange={setGuide}
+            none={t("sizeGuide.noneHere")}
+            noneHint={t("sizeGuide.categoryHint")}
+          />
           <Show when={edited()}>
             {(node) => {
               const link = (name: string, request: string, verb?: "translate") => (

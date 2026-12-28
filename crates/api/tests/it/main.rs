@@ -78,6 +78,7 @@ mod saved_views;
 mod search;
 mod shop_start;
 mod signup_billing;
+mod size_guides;
 mod staff;
 mod storefront;
 mod stripe_methods;

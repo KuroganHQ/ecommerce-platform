@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT id, parent_id, position, image_asset_id, created_at, updated_at FROM categories\n         WHERE $1::uuid IS NULL OR id = $1 ORDER BY parent_id NULLS FIRST, position, id",
+  "query": "SELECT id, parent_id, position, image_asset_id, size_guide_id, created_at, updated_at\n         FROM categories WHERE $1::uuid IS NULL OR id = $1 ORDER BY parent_id NULLS FIRST, position, id",
   "describe": {
     "columns": [
       {
@@ -49,6 +49,17 @@
       },
       {
         "ordinal": 4,
+        "name": "size_guide_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "categories",
+            "name": "size_guide_id"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
         "name": "created_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -59,7 +70,7 @@
         }
       },
       {
-        "ordinal": 5,
+        "ordinal": 6,
         "name": "updated_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -80,9 +91,10 @@
       true,
       false,
       true,
+      true,
       false,
       false
     ]
   },
-  "hash": "07a6026e80dcffa574871a8aae03d21d6fedf4af423407631a4e54d690133377"
+  "hash": "c29c6959f99089005be7d28cad0ad6ffd7704fe086c50d91a3e7aee62d575192"
 }

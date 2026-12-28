@@ -1,0 +1,35 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT page_id, CASE WHEN locale = $1 THEN slug ELSE locale || '/' || slug END AS \"address!\"\n           FROM page_translations ORDER BY page_id, (locale = $1) DESC, locale",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "page_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "page_translations",
+            "name": "page_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "address!",
+        "type_info": "Text",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      null
+    ]
+  },
+  "hash": "7acafa706427b63cad84de3fea5b060a7d434b3368a293236c88ffa12c70e272"
+}

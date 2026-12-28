@@ -96,6 +96,7 @@ fn tshirt(prefix: &str, slug: &str) -> ProductInput {
         media: vec![],
         parameters: vec![],
         tax_categories: BTreeMap::new(),
+        size_guide_id: None,
     }
 }
 
@@ -103,6 +104,7 @@ fn cat(name: &str, slug: &str, parent: Option<Uuid>) -> NewCategory {
     NewCategory {
         parent_id: parent,
         image_asset_id: None,
+        size_guide_id: None,
         translations: vec![CategoryTranslation {
             locale: "cs".into(),
             name: name.into(),
@@ -597,6 +599,7 @@ async fn category_tree_moves_and_cycles(db: PgPool) {
         a1.id,
         &CategoryUpdate {
             image_asset_id: None,
+            size_guide_id: None,
             translations: cat("A1 new", "a1-new", None).translations,
         },
     )

@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT p.brand, p.gpsr, p.unit_measure, p.unit_quantity::float8 AS unit_quantity,\n                  p.created_at, t.name AS \"name!\", t.slug AS \"slug!\",\n                  t.description_html AS \"description_html!\",\n                  t.short_description AS \"short_description!\", t.seo_title, t.seo_description\n           FROM products p CROSS JOIN LATERAL (\n               SELECT * FROM product_translations pt WHERE pt.product_id = p.id\n               ORDER BY (pt.locale = $2) DESC, (pt.locale = $3) DESC, pt.locale LIMIT 1\n           ) t\n           WHERE p.id = $1",
+  "query": "SELECT p.brand, p.gpsr, p.unit_measure, p.unit_quantity::float8 AS unit_quantity,\n                  p.created_at, p.size_guide_id, t.name AS \"name!\", t.slug AS \"slug!\",\n                  ARRAY(SELECT c.category_id FROM product_categories c WHERE c.product_id = p.id\n                        ORDER BY c.position, c.category_id) AS \"category_ids!\",\n                  t.description_html AS \"description_html!\",\n                  t.short_description AS \"short_description!\", t.seo_title, t.seo_description\n           FROM products p CROSS JOIN LATERAL (\n               SELECT * FROM product_translations pt WHERE pt.product_id = p.id\n               ORDER BY (pt.locale = $2) DESC, (pt.locale = $3) DESC, pt.locale LIMIT 1\n           ) t\n           WHERE p.id = $1",
   "describe": {
     "columns": [
       {
@@ -55,6 +55,17 @@
       },
       {
         "ordinal": 5,
+        "name": "size_guide_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "products",
+            "name": "size_guide_id"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
         "name": "name!",
         "type_info": "Text",
         "origin": {
@@ -65,7 +76,7 @@
         }
       },
       {
-        "ordinal": 6,
+        "ordinal": 7,
         "name": "slug!",
         "type_info": "Text",
         "origin": {
@@ -76,7 +87,13 @@
         }
       },
       {
-        "ordinal": 7,
+        "ordinal": 8,
+        "name": "category_ids!",
+        "type_info": "UuidArray",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 9,
         "name": "description_html!",
         "type_info": "Text",
         "origin": {
@@ -87,7 +104,7 @@
         }
       },
       {
-        "ordinal": 8,
+        "ordinal": 10,
         "name": "short_description!",
         "type_info": "Text",
         "origin": {
@@ -98,7 +115,7 @@
         }
       },
       {
-        "ordinal": 9,
+        "ordinal": 11,
         "name": "seo_title",
         "type_info": "Text",
         "origin": {
@@ -109,7 +126,7 @@
         }
       },
       {
-        "ordinal": 10,
+        "ordinal": 12,
         "name": "seo_description",
         "type_info": "Text",
         "origin": {
@@ -133,13 +150,15 @@
       true,
       null,
       false,
+      true,
       false,
       false,
+      null,
       false,
       false,
       true,
       true
     ]
   },
-  "hash": "33894ff094e0c41fc84502ffb7aed88f8866529a50557c76e709a893c4feeff0"
+  "hash": "cc298db9bbda78fbc3e52ba6b6b62b8986147212f194afed5f11609eefa08b3b"
 }
