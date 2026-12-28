@@ -180,7 +180,6 @@ impl Ecomail {
             _ => return Err(No::ContactRefused),
         };
         if contact.status == UNSUBSCRIBED {
-            // The contact's own page has no date of leaving; the search has.
             let body = json!({ "query": email });
             let search = self.call(key, Method::POST, &["search"], &[], Some(&body));
             let (status, found) = search.await?;

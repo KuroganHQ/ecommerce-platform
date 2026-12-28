@@ -299,7 +299,9 @@ function ByHand(props: { state: State; editable: boolean }) {
           {(person) => (
             <li class="flex flex-wrap items-center justify-between gap-2 py-2">
               <div class="min-w-0 flex-1 basis-64 wrap-anywhere">
-                <p class="font-medium">{t(`ecomail.byHand_${person.what}`, { email: person.email })}</p>
+                <p class="font-medium">
+                  {t(`ecomail.byHand_${person.what}`, { email: person.email })}
+                </p>
                 <p>{whereByHand(person)}</p>
               </div>
               <Show when={props.editable}>
