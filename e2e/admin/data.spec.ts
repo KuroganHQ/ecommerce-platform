@@ -93,6 +93,50 @@ test("a product file goes out, comes back with a new price, and then changes not
   await expectAccessible(page, "a long list of mistakes");
 });
 
+test("a WooCommerce export arrives with its variants for the market the merchant chose", async ({
+  page,
+}) => {
+  const [mug, tee] = [`WOO-${run}`.slice(0, 60), `Tričko Woo ${run}`];
+  const csv = [
+    "ID,Type,SKU,Name,Published,In stock?,Stock,Regular price,Categories,Parent,Attribute 1 name,Attribute 1 value(s)",
+    `1,simple,${mug},"Hrnek ""Woo"" ${run}",1,1,3,"9,50",,,,`,
+    `2,variable,${mug}-T,${tee},1,1,,,,,Velikost,"S, M"`,
+    `3,variation,${mug}-S,${tee} - S,1,1,4,"19,90",,${mug}-T,Velikost,S`,
+    `4,variation,,${tee},1,1,,"19,90",,${mug}-T,Velikost,`,
+    `5,grouped,,Sada ${run},1,1,,,,,,`,
+  ].join("\n");
+  await signIn(page, "owner@lnen.example");
+  const market = page.getByLabel("Market of the prices in the file");
+  const choose = async () => {
+    await openPage(page, "Settings", "Import", "CSV import");
+    await page.getByLabel("What to import").selectOption({ label: "Products" });
+    await expect(market).toHaveCount(0);
+    await page.getByLabel("CSV file (at most 20 MB)").setInputFiles({
+      name: "wc-product-export.csv",
+      mimeType: "text/csv",
+      buffer: Buffer.from(csv),
+    });
+    await market.selectOption({ label: "Slovensko" });
+  };
+  await choose();
+  await expectAccessible(page, "WooCommerce import form");
+  await page.getByRole("button", { name: "Upload and check" }).click();
+  await expect(page.getByText("Its prices belong to the market Slovensko")).toContainText("EUR");
+  await expect(page.getByText("The import creates 2 new products")).toBeVisible();
+  const mistakes = page.getByRole("table", { name: "Rows with errors" });
+  await expect(mistakes.getByRole("row", { name: /^5 / })).toContainText("for any value");
+  await expect(mistakes.getByRole("row", { name: /^6 / })).toContainText("Only simple products");
+  await expectAccessible(page, "WooCommerce import report");
+  await apply(page, "Imported, 2 rows with errors");
+
+  await choose();
+  await page.getByRole("button", { name: "Upload and check" }).click();
+  await expect(page.getByRole("status").getByText("Checked", { exact: true })).toBeVisible({
+    timeout: 30_000,
+  });
+  await expect(page.getByRole("button", { name: /^Import \d+ / })).toHaveCount(0);
+});
+
 test("the sample files pass the check as they are", async ({ page }) => {
   await signIn(page, "owner@lnen.example");
   for (const kind of ["Customers", "Old orders", "Newsletter subscribers"]) {

@@ -54,6 +54,13 @@ const PROBLEMS = [
   "missing_option_name",
   "invalid_variants",
   "gift_card",
+  "unsupported_type",
+  "any_value",
+  "missing_parent",
+  "too_many_options",
+  "no_variants",
+  "disabled_variant",
+  "shared_stock",
   ...PICTURE_PROBLEMS,
 ] as const;
 
@@ -153,6 +160,7 @@ export function ProductExport() {
       </div>
       <p class="text-sm text-muted-foreground">{t("data.products.notInFile")}</p>
       <p class="text-sm text-muted-foreground">{t("data.products.shopifyHint")}</p>
+      <p class="text-sm text-muted-foreground">{t("data.products.woocommerceHint")}</p>
     </div>
   );
 }
@@ -168,13 +176,28 @@ export function ProductNotes(props: { report: Report }) {
         {(file) => (
           <Alert tone="info" title={t("data.products.shopifyTitle")}>
             <p>
-              {t("data.products.shopifyPrices", {
+              {t("data.products.foreignPrices", {
                 market: file().price_market,
                 currency: file().currency,
               })}
             </p>
             <Show when={untracked()}>
               <p class="mt-2">{plural("data.products.untracked", untracked())}</p>
+            </Show>
+          </Alert>
+        )}
+      </Show>
+      <Show when={props.report.woocommerce}>
+        {(file) => (
+          <Alert tone="info" title={t("data.products.woocommerceTitle")}>
+            <p>
+              {t("data.products.foreignPrices", {
+                market: file().price_market,
+                currency: file().currency,
+              })}
+            </p>
+            <Show when={untracked()}>
+              <p class="mt-2">{plural("data.products.woocommerceUntracked", untracked())}</p>
             </Show>
           </Alert>
         )}

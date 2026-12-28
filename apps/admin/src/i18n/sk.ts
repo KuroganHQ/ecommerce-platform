@@ -2508,20 +2508,45 @@ export const sk: Dictionary = {
       error_image_failed: "Obrázok sa nepodarilo stiahnuť. Zvyšku produktu sa to netýka.",
       error_too_many_images: "Produkt môže mať najviac 100 obrázkov. Tento sa vynechá.",
       error_gift_card: "Darčekové karty sa neimportujú.",
+      error_unsupported_type:
+        "Importujú sa len jednoduché produkty a produkty s variantmi, nie zoskupené, externé, virtuálne ani na stiahnutie.",
+      error_any_value:
+        "Tento variant platí vo WooCommerce pre akúkoľvek hodnotu vlastnosti. Vyberte mu tam jednu hodnotu, alebo ho tu pridajte ručne.",
+      error_missing_parent:
+        "Produkt, ku ktorému variant patrí, v súbore nie je. Exportujte všetky produkty do jedného súboru.",
+      error_too_many_options:
+        "Produkt môže mať najviac 5 vlastností, napríklad veľkosť alebo farbu.",
+      error_no_variants:
+        "V súbore nie je žiadny variant tohto produktu. Pri exporte vyberte aj varianty.",
+      error_disabled_variant: "Variant je vo WooCommerce vypnutý.",
+      error_shared_stock:
+        "Varianty tohto produktu majú vo WooCommerce spoločný sklad. Prídu bez kusov na sklade, doplňte ich pri každom variante.",
       noPriceList:
-        "Hlavný trh zatiaľ nemá cenník, takže ceny zo súboru nie je kam uložiť. Vytvorte cenník, zaškrtnite v ňom hlavný trh a potom tento súbor skontrolujte znova.",
+        "Trh, ktorému ceny patria, zatiaľ nemá cenník, takže ich nie je kam uložiť. Vytvorte cenník, zaškrtnite v ňom tento trh a potom súbor skontrolujte znova.",
       goesOn:
         "Import pobeží ďalej, aj keď túto stránku opustíte. S mnohými obrázkami môže trvať niekoľko minút.",
       shopifyHint:
         "Prechádzate zo Shopify? Nahrajte súbor s produktmi tak, ako ste ho tam exportovali. Nové produkty prídu ako koncepty aj s obrázkami. Neprevezmú sa: štítky, daňová kategória Shopify, metafields, voľba „predávať aj po vypredaní“, darčekové karty, presmerovania zo starých adries, ďalšie jazyky, texty pre vyhľadávače, pôvodné ceny, ceny iných trhov a čiarové kódy, ktoré nie sú EAN. Ak má váš obchod v Shopify viac pobočiek, sklad v súbore nie je.",
       shopifyTitle: "Súbor s produktmi zo Shopify",
-      shopifyPrices:
+      foreignPrices:
         "Súbor neuvádza menu. Jeho ceny patria trhu {{market}} a počítajú sa v mene {{currency}}.",
       untracked: {
         one: "{{count}} nový variant nemá v Shopify sledovaný sklad. Zostane v predaji bez počítania kusov.",
         few: "{{count}} nové varianty nemajú v Shopify sledovaný sklad. Zostanú v predaji bez počítania kusov.",
         other:
           "{{count}} nových variantov nemá v Shopify sledovaný sklad. Zostanú v predaji bez počítania kusov.",
+      },
+      unknownLanguage:
+        "Stĺpce tohto súboru z WooCommerce sú v jazyku, ktorý nepoznáme. Prepnite vo WordPresse jazyk svojho profilu na slovenčinu, češtinu alebo angličtinu a exportujte produkty znova so všetkými stĺpcami.",
+      woocommerceHint:
+        "Prechádzate z WooCommerce? Nahrajte súbor z Produkty → Exportovať, so všetkými stĺpcami a všetkými typmi produktov. Nové produkty prídu ako koncepty aj s obrázkami. Ceny sa prevezmú tak, ako sú v súbore, a počítajú sa ako ceny s DPH. Neprevezmú sa: akciové ceny, štítky, vlastnosti, ktoré netvoria varianty, texty pre vyhľadávače, recenzie a presmerovania zo starých adries. Krátky popis sa použije, len keď produkt nemá dlhý.",
+      woocommerceTitle: "Súbor s produktmi z WooCommerce",
+      woocommerceMarket: "Trh, ktorému patria ceny v súbore",
+      woocommerceUntracked: {
+        one: "{{count}} nový variant nemá vo WooCommerce sledovaný sklad. Zostane v predaji bez počítania kusov.",
+        few: "{{count}} nové varianty nemajú vo WooCommerce sledovaný sklad. Zostanú v predaji bez počítania kusov.",
+        other:
+          "{{count}} nových variantov nemá vo WooCommerce sledovaný sklad. Zostanú v predaji bez počítania kusov.",
       },
     },
   },

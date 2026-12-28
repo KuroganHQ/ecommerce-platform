@@ -8887,9 +8887,10 @@ export interface components {
              * @description Data rows in the file.
              */
             rows: number;
-            shopify?: components["schemas"]["ShopifyFile"] | null;
+            shopify?: components["schemas"]["PriceMarket"] | null;
             /** @description More errors than listed (200). */
             truncated: boolean;
+            woocommerce?: components["schemas"]["PriceMarket"] | null;
         };
         /** @enum {string} */
         DataImportStatus: "pending" | "analyzing" | "analyzed" | "applying" | "applied" | "failed";
@@ -11050,7 +11051,8 @@ export interface components {
             mapping?: components["schemas"]["BTreeMap"];
             /**
              * Format: uuid
-             * @description Customers without a `locale` get this market's default locale; subscribers join it.
+             * @description Customers without a `locale` get this market's default locale; subscribers join it; the
+             *     prices of a WooCommerce product file belong to it.
              */
             market_id: string;
             /**
@@ -12167,6 +12169,12 @@ export interface components {
             /** @description The names of its option values, in option order; empty without options. */
             name: components["schemas"]["BTreeMap"][];
             sku: string;
+        };
+        /** @description Where the prices of another platform's file go: it names no currency. */
+        PriceMarket: {
+            currency: string;
+            /** @description The name of the market. */
+            price_market: string;
         };
         PriceRange: {
             /** Format: int64 */
@@ -13635,12 +13643,6 @@ export interface components {
              * @description The live theme revision.
              */
             theme: string;
-        };
-        /** @description Where the prices of a Shopify file go: it names no currency. */
-        ShopifyFile: {
-            currency: string;
-            /** @description The name of the shop's main market. */
-            price_market: string;
         };
         /** @description A line the stock does not cover. */
         ShortLine: {

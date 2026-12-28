@@ -118,7 +118,8 @@ pub type Mapping = BTreeMap<String, String>;
 #[serde(deny_unknown_fields)]
 pub struct NewDataImport {
     pub kind: DataImportKind,
-    /// Customers without a `locale` get this market's default locale; subscribers join it.
+    /// Customers without a `locale` get this market's default locale; subscribers join it; the
+    /// prices of a WooCommerce product file belong to it.
     pub market_id: Uuid,
     /// Bytes of the CSV (at most 20 MB) to upload with the returned presigned PUT.
     pub upload_size: u64,
@@ -184,13 +185,16 @@ pub struct DataImportReport {
     pub new_products: Vec<NewProduct>,
     /// Products: set when the file is Shopify's product export.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub shopify: Option<ShopifyFile>,
+    pub shopify: Option<PriceMarket>,
+    /// Products: set when the file is WooCommerce's product export.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub woocommerce: Option<PriceMarket>,
 }
 
-/// Where the prices of a Shopify file go: it names no currency.
+/// Where the prices of another platform's file go: it names no currency.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
-pub struct ShopifyFile {
-    /// The name of the shop's main market.
+pub struct PriceMarket {
+    /// The name of the market.
     pub price_market: String,
     pub currency: String,
 }
