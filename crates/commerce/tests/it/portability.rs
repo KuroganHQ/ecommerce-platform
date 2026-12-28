@@ -584,7 +584,10 @@ async fn tenant_export_zips_every_table_without_secrets(db: PgPool) {
         .unwrap();
     assert_eq!(done.size_bytes, Some(bytes.len() as i64));
     let mut zip = zip::ZipArchive::new(std::io::Cursor::new(bytes.to_vec())).unwrap();
-    let names: Vec<String> = zip.file_names().map(|name| name.unwrap().into_owned()).collect();
+    let names: Vec<String> = zip
+        .file_names()
+        .map(|name| name.unwrap().into_owned())
+        .collect();
     for want in [
         "customers.jsonl",
         "orders.jsonl",
