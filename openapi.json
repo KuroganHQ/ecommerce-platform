@@ -9682,6 +9682,82 @@
         ]
       }
     },
+    "/admin/v1/invoices/pohoda": {
+      "post": {
+        "tags": [
+          "fulfillment"
+        ],
+        "summary": "The invoices and credit notes issued in a period as one POHODA XML file, for the Czech or the\nSlovak edition by the seller's country. `Content-Disposition` names the file.\nOwner or admin, signed in within the last 15 minutes (A9); audited.",
+        "operationId": "export_for_pohoda",
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "The tenant to act in; the caller must be a member.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PohodaExport"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/xml": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "reauth_required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "invalid_period | no_invoices_in_period | too_many_invoices | pohoda_several_companies | pohoda_other_country",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "staff_jwt": []
+          }
+        ]
+      }
+    },
     "/admin/v1/invoices/{id}/e-invoice": {
       "get": {
         "tags": [
@@ -12274,7 +12350,7 @@
             }
           },
           "409": {
-            "description": "change_waiting | cash_collected | order_refunded | payment_on_its_way | already_refunded | invoice_pending | refund_pending | refund_part_failed | order_shipped | order_cancelled | payment_exception | payment_window_closed | label_exists | last_item | order_changed | out_of_stock | insufficient_stock | shipping_unavailable | currency_changed | charge_not_supported",
+            "description": "change_waiting | cash_collected | order_refunded | payment_on_its_way | already_refunded | invoice_pending | refund_pending | refund_part_failed | order_shipped | order_cancelled | payment_exception | payment_window_closed | label_exists | last_item | order_changed | out_of_stock | insufficient_stock | shipping_unavailable | currency_changed | vat_country_changed | charge_not_supported",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -34352,6 +34428,7 @@
               "bank_transaction.exported",
               "payment_exception.exported",
               "archived_order.exported",
+              "invoice.exported",
               "product.created",
               "product.updated",
               "product.deleted",
@@ -49181,6 +49258,26 @@
           }
         }
       },
+      "PohodaExport": {
+        "type": "object",
+        "required": [
+          "from",
+          "to"
+        ],
+        "properties": {
+          "from": {
+            "type": "string",
+            "format": "date",
+            "description": "The first day of issue, in Prague time."
+          },
+          "to": {
+            "type": "string",
+            "format": "date",
+            "description": "The last day of issue."
+          }
+        },
+        "additionalProperties": false
+      },
       "PointKind": {
         "type": "string",
         "enum": [
@@ -56283,6 +56380,13 @@
           "reason"
         ],
         "properties": {
+          "country": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The country whose VAT the prices carry. Missing without VAT, and on older orders."
+          },
           "reason": {
             "$ref": "#/components/schemas/VatReason"
           },

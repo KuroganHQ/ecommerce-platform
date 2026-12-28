@@ -1,0 +1,158 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<dat:dataPack xmlns:dat="http://www.stormware.cz/schema/version_2/data.xsd" xmlns:inv="http://www.stormware.cz/schema/version_2/invoice.xsd" xmlns:typ="http://www.stormware.cz/schema/version_2/type.xsd" version="2.0" id="00000000-0000-0000-0000-000000000007" ico="12345678" application="E-shop" note="2027-01-01 - 2027-01-31">
+  <dat:dataPackItem version="2.0" id="FV202700001">
+    <inv:invoice version="2.0">
+      <inv:invoiceHeader>
+        <inv:invoiceType>issuedInvoice</inv:invoiceType>
+        <inv:number>
+          <typ:numberRequested checkDuplicity="true">FV202700001</typ:numberRequested>
+        </inv:number>
+        <inv:symVar>100001</inv:symVar>
+        <inv:date>2027-01-05</inv:date>
+        <inv:dateDue>2027-01-19</inv:dateDue>
+        <inv:classificationVAT>
+          <typ:classificationVATType>nonSubsume</typ:classificationVATType>
+        </inv:classificationVAT>
+        <inv:text>Objednávka 100001</inv:text>
+        <inv:partnerIdentity>
+          <typ:address>
+            <typ:name>Jana Nováková</typ:name>
+            <typ:city>Brno</typ:city>
+            <typ:street>Krátká 8</typ:street>
+            <typ:zip>602 00</typ:zip>
+            <typ:country>
+              <typ:ids>CZ</typ:ids>
+            </typ:country>
+            <typ:email>jana@example.test</typ:email>
+          </typ:address>
+        </inv:partnerIdentity>
+        <inv:numberOrder>100001</inv:numberOrder>
+        <inv:paymentType>
+          <typ:paymentType>creditcard</typ:paymentType>
+        </inv:paymentType>
+      </inv:invoiceHeader>
+      <inv:invoiceDetail>
+        <inv:invoiceItem>
+          <inv:text>3 × Tričko &lt;M&gt; &amp; ponožky</inv:text>
+          <inv:quantity>1</inv:quantity>
+          <inv:payVAT>true</inv:payVAT>
+          <inv:rateVAT>none</inv:rateVAT>
+          <inv:homeCurrency>
+            <typ:unitPrice>386.99</typ:unitPrice>
+            <typ:price>386.99</typ:price>
+            <typ:priceVAT>0.00</typ:priceVAT>
+          </inv:homeCurrency>
+          <inv:code>SKU-1</inv:code>
+        </inv:invoiceItem>
+        <inv:invoiceItem>
+          <inv:text>Káva</inv:text>
+          <inv:quantity>2</inv:quantity>
+          <inv:payVAT>true</inv:payVAT>
+          <inv:rateVAT>none</inv:rateVAT>
+          <inv:homeCurrency>
+            <typ:unitPrice>124.50</typ:unitPrice>
+            <typ:price>249.00</typ:price>
+            <typ:priceVAT>0.00</typ:priceVAT>
+          </inv:homeCurrency>
+          <inv:code>SKU-2</inv:code>
+        </inv:invoiceItem>
+        <inv:invoiceItem>
+          <inv:text>Zásilkovna</inv:text>
+          <inv:quantity>1</inv:quantity>
+          <inv:payVAT>true</inv:payVAT>
+          <inv:rateVAT>none</inv:rateVAT>
+          <inv:homeCurrency>
+            <typ:unitPrice>79.00</typ:unitPrice>
+            <typ:price>79.00</typ:price>
+            <typ:priceVAT>0.00</typ:priceVAT>
+          </inv:homeCurrency>
+        </inv:invoiceItem>
+      </inv:invoiceDetail>
+      <inv:invoiceSummary>
+        <inv:roundingDocument>none</inv:roundingDocument>
+        <inv:roundingVAT>none</inv:roundingVAT>
+        <inv:homeCurrency>
+          <typ:priceNone>714.99</typ:priceNone>
+          <typ:priceLow>0.00</typ:priceLow>
+          <typ:priceLowVAT>0.00</typ:priceLowVAT>
+          <typ:priceLowSum>0.00</typ:priceLowSum>
+          <typ:priceHigh>0.00</typ:priceHigh>
+          <typ:priceHighVAT>0.00</typ:priceHighVAT>
+          <typ:priceHighSum>0.00</typ:priceHighSum>
+          <typ:price3>0.00</typ:price3>
+          <typ:price3VAT>0.00</typ:price3VAT>
+          <typ:price3Sum>0.00</typ:price3Sum>
+          <typ:round>
+            <typ:priceRound>0.00</typ:priceRound>
+          </typ:round>
+        </inv:homeCurrency>
+      </inv:invoiceSummary>
+    </inv:invoice>
+  </dat:dataPackItem>
+  <dat:dataPackItem version="2.0" id="DB202700001">
+    <inv:invoice version="2.0">
+      <inv:invoiceHeader>
+        <inv:invoiceType>issuedCorrectiveTax</inv:invoiceType>
+        <inv:number>
+          <typ:numberRequested checkDuplicity="true">DB202700001</typ:numberRequested>
+        </inv:number>
+        <inv:symVar>100001</inv:symVar>
+        <inv:date>2027-01-20</inv:date>
+        <inv:dateDue>2027-01-20</inv:dateDue>
+        <inv:classificationVAT>
+          <typ:classificationVATType>nonSubsume</typ:classificationVATType>
+        </inv:classificationVAT>
+        <inv:text>Opravný daňový doklad k faktuře FV202700001</inv:text>
+        <inv:partnerIdentity>
+          <typ:address>
+            <typ:name>Jana Nováková</typ:name>
+            <typ:city>Brno</typ:city>
+            <typ:street>Krátká 8</typ:street>
+            <typ:zip>602 00</typ:zip>
+            <typ:country>
+              <typ:ids>CZ</typ:ids>
+            </typ:country>
+            <typ:email>jana@example.test</typ:email>
+          </typ:address>
+        </inv:partnerIdentity>
+        <inv:numberOrder>100001</inv:numberOrder>
+        <inv:paymentType>
+          <typ:paymentType>creditcard</typ:paymentType>
+        </inv:paymentType>
+      </inv:invoiceHeader>
+      <inv:invoiceDetail>
+        <inv:invoiceItem>
+          <inv:text>Tričko &lt;M&gt; &amp; ponožky</inv:text>
+          <inv:quantity>1</inv:quantity>
+          <inv:payVAT>true</inv:payVAT>
+          <inv:rateVAT>none</inv:rateVAT>
+          <inv:homeCurrency>
+            <typ:unitPrice>-128.99</typ:unitPrice>
+            <typ:price>-128.99</typ:price>
+            <typ:priceVAT>0.00</typ:priceVAT>
+          </inv:homeCurrency>
+          <inv:code>SKU-1</inv:code>
+        </inv:invoiceItem>
+      </inv:invoiceDetail>
+      <inv:invoiceSummary>
+        <inv:roundingDocument>none</inv:roundingDocument>
+        <inv:roundingVAT>none</inv:roundingVAT>
+        <inv:homeCurrency>
+          <typ:priceNone>-128.99</typ:priceNone>
+          <typ:priceLow>0.00</typ:priceLow>
+          <typ:priceLowVAT>0.00</typ:priceLowVAT>
+          <typ:priceLowSum>0.00</typ:priceLowSum>
+          <typ:priceHigh>0.00</typ:priceHigh>
+          <typ:priceHighVAT>0.00</typ:priceHighVAT>
+          <typ:priceHighSum>0.00</typ:priceHighSum>
+          <typ:price3>0.00</typ:price3>
+          <typ:price3VAT>0.00</typ:price3VAT>
+          <typ:price3Sum>0.00</typ:price3Sum>
+          <typ:round>
+            <typ:priceRound>0.00</typ:priceRound>
+          </typ:round>
+        </inv:homeCurrency>
+      </inv:invoiceSummary>
+    </inv:invoice>
+  </dat:dataPackItem>
+</dat:dataPack>

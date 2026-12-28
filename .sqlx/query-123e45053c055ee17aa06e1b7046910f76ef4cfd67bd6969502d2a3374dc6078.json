@@ -1,0 +1,30 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT ARRAY(SELECT (l->>'id')::uuid FROM jsonb_array_elements(before->'lines') l)\n                      AS \"before!\",\n                  after->>'added_vat_country' AS vat_country\n           FROM order_edits WHERE id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "before!",
+        "type_info": "UuidArray",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "vat_country",
+        "type_info": "Text",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null,
+      null
+    ]
+  },
+  "hash": "123e45053c055ee17aa06e1b7046910f76ef4cfd67bd6969502d2a3374dc6078"
+}
