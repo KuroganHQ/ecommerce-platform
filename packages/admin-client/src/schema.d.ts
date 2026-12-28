@@ -11521,6 +11521,7 @@ export interface components {
             is_default: boolean;
             locales: string[];
             name: string;
+            returns: components["schemas"]["MarketReturns"];
             tax_mode: components["schemas"]["TaxMode"];
         };
         MarketLink: {
@@ -11538,6 +11539,17 @@ export interface components {
             /** @description Address of the default market's shop; absent without a verified domain. */
             shop_url?: string | null;
         };
+        /** @description What the shop offers for returned goods beyond the law, as its website says it. */
+        MarketReturns: {
+            /**
+             * Format: int32
+             * @description Days from receiving the goods, 14-365. Null: the website states only the 14 days the law
+             *     gives.
+             */
+            days?: number | null;
+            /** @description The shop pays for sending the goods back; only together with `days`. */
+            free: boolean;
+        };
         /** @description The fields to change; an absent field keeps its value. */
         MarketUpdate: {
             /** @description `409 market_has_orders` once the market has an order. */
@@ -11552,6 +11564,7 @@ export interface components {
             /** @description Texts of a language that is left out stay stored. */
             locales?: string[] | null;
             name?: string | null;
+            returns?: components["schemas"]["MarketReturns"] | null;
         };
         /** @enum {string} */
         Match: "all" | "any";

@@ -1134,3 +1134,171 @@ async fn page_model_has_account_url(db: PgPool) {
     assert_eq!(status, StatusCode::OK, "{sk}");
     assert_eq!(sk["account_url"], "http://sk--shop.accounts.localhost:8080");
 }
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_shop_promises_about_returns_only_what_its_merchant_set(db: PgPool) {
+    use commerce::content::LegalType;
+    use commerce::content::legal::{self, InstallInput};
+
+    let c = setup(db).await;
+    let mut tx = platform::db::tenant_tx(&c.runtime, c.shop.tenant)
+        .await
+        .unwrap();
+    legal::install(
+        &mut tx,
+        "boss",
+        &InstallInput {
+            locales: vec!["cs".into(), "sk".into(), "en".into()],
+            types: vec![LegalType::Withdrawal],
+        },
+    )
+    .await
+    .unwrap();
+    sqlx::query("UPDATE pages SET status = 'published', published_at = now()")
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+    let change = async |market: Uuid, body: Value| {
+        let uri = format!("/admin/v1/markets/{market}");
+        let (status, body, _) = Call::patch(&uri, body)
+            .token(&c.owner)
+            .tenant(c.shop.tenant)
+            .send(&c.s)
+            .await;
+        (status.as_u16(), body)
+    };
+    let returns = async |days: Value, free: bool| {
+        let body = json!({ "returns": { "days": days, "free": free } });
+        change(c.shop.cz, body).await
+    };
+    let get = async |uri: &str, market: Uuid, locale: &str| {
+        let (status, body, _) = sf(Call::get(uri), &c.shop, market)
+            .header("x-locale", locale)
+            .send(&c.s)
+            .await;
+        assert_eq!(status, StatusCode::OK, "{uri}: {body}");
+        body
+    };
+    let line = async |market: Uuid, locale: &str| {
+        let shop = get("/storefront/v1/shop", market, locale).await;
+        shop["trust"]["returns"].as_str().unwrap().to_owned()
+    };
+    let first_block = async |market: Uuid, locale: &str, slug: &str| {
+        let page = get(&format!("/storefront/v1/pages/cms/{slug}"), market, locale).await;
+        assert!(
+            page["seo"]["description"].as_str().unwrap().contains("14"),
+            "{page}"
+        );
+        page["blocks"][0].clone()
+    };
+    let (cz, sk) = (c.shop.cz, c.shop.sk);
+    let (status, market) = change(cz, json!({ "locales": ["cs", "sk", "en"] })).await;
+    assert_eq!(status, 200, "{market}");
+    assert_eq!(market["returns"], json!({ "days": null, "free": false }));
+
+    let law = [
+        ("cs", "Odstoupení od smlouvy do 14 dnů od převzetí zboží"),
+        ("sk", "Odstúpenie od zmluvy do 14 dní od prevzatia tovaru"),
+        (
+            "en",
+            "Right to withdraw within 14 days of receiving the goods",
+        ),
+    ];
+    for (locale, text) in law {
+        assert_eq!(line(cz, locale).await, text);
+        let home = get("/storefront/v1/pages/home", cz, locale).await;
+        assert_eq!(home["seo"]["description"], "shop", "{locale}");
+    }
+    let heading = json!({ "type": "heading", "level": 2, "text": "Poučení o právu na odstoupení" });
+    assert_eq!(
+        first_block(cz, "cs", "odstoupeni-od-smlouvy").await,
+        heading
+    );
+
+    for (days, free, texts) in [
+        (
+            30,
+            true,
+            [
+                "Vrácení do 30 dnů zdarma",
+                "Vrátenie do 30 dní zadarmo",
+                "Free returns within 30 days",
+            ],
+        ),
+        (
+            60,
+            false,
+            [
+                "Vrácení do 60 dnů",
+                "Vrátenie do 60 dní",
+                "Returns within 60 days",
+            ],
+        ),
+    ] {
+        let (status, market) = returns(json!(days), free).await;
+        assert_eq!(status, 200, "{market}");
+        assert_eq!(market["returns"], json!({ "days": days, "free": free }));
+        for (locale, text) in ["cs", "sk", "en"].into_iter().zip(texts) {
+            assert_eq!(line(cz, locale).await, text);
+        }
+        for (locale, slug, who_pays) in [
+            (
+                "cs",
+                "odstoupeni-od-smlouvy",
+                ["hradíme my, ne vy", "nesete vy"],
+            ),
+            (
+                "sk",
+                "odstupenie-od-zmluvy",
+                ["hradíme my, nie vy", "znášate vy"],
+            ),
+            ("en", "withdrawal", ["we pay", "you bear"]),
+        ] {
+            let html = first_block(cz, locale, slug).await["html"].to_string();
+            assert!(html.contains(&days.to_string()), "{html}");
+            assert!(html.contains(who_pays[usize::from(!free)]), "{html}");
+        }
+        assert_eq!(line(sk, "sk").await, law[1].1, "another market of the shop");
+    }
+
+    assert_eq!(returns(json!(14), false).await.0, 200);
+    assert_eq!(line(cz, "cs").await, "Vrácení do 14 dnů");
+    assert_eq!(
+        first_block(cz, "cs", "odstoupeni-od-smlouvy").await,
+        heading,
+        "nothing beyond the law"
+    );
+    assert_eq!(change(cz, json!({ "name": "Česko" })).await.0, 200);
+    assert_eq!(
+        line(cz, "cs").await,
+        "Vrácení do 14 dnů",
+        "another field changed"
+    );
+    for (days, free) in [(json!(13), false), (json!(366), false), (Value::Null, true)] {
+        let (status, refused) = returns(days, free).await;
+        assert_eq!(
+            (status, refused["code"].as_str()),
+            (422, Some("invalid_returns"))
+        );
+    }
+    assert_eq!(returns(Value::Null, false).await.0, 200);
+    assert_eq!(line(cz, "cs").await, law[0].1);
+
+    let subtitle = json!({ "cs": "Trička z merina." });
+    let mut tx = platform::db::tenant_tx(&c.runtime, c.shop.tenant)
+        .await
+        .unwrap();
+    sqlx::query(
+        "INSERT INTO home_versions (tenant_id, number, sections, created_by)
+         VALUES ($1, 1, $2, 'boss')",
+    )
+    .bind(c.shop.tenant)
+    .bind(json!([{ "id": "hero", "type": "hero", "subtitle": subtitle }]))
+    .execute(&mut *tx)
+    .await
+    .unwrap();
+    tx.commit().await.unwrap();
+    let home = get("/storefront/v1/pages/home", cz, "cs").await;
+    assert_eq!(home["seo"]["description"], "Trička z merina.");
+}

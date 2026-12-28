@@ -47225,6 +47225,7 @@
           "locales",
           "tax_mode",
           "is_default",
+          "returns",
           "has_orders",
           "created_at"
         ],
@@ -47267,6 +47268,9 @@
           },
           "name": {
             "type": "string"
+          },
+          "returns": {
+            "$ref": "#/components/schemas/MarketReturns"
           },
           "tax_mode": {
             "$ref": "#/components/schemas/TaxMode"
@@ -47327,6 +47331,30 @@
           }
         }
       },
+      "MarketReturns": {
+        "type": "object",
+        "description": "What the shop offers for returned goods beyond the law, as its website says it.",
+        "required": [
+          "free"
+        ],
+        "properties": {
+          "days": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Days from receiving the goods, 14-365. Null: the website states only the 14 days the law\ngives.",
+            "maximum": 365,
+            "minimum": 14
+          },
+          "free": {
+            "type": "boolean",
+            "description": "The shop pays for sending the goods back; only together with `days`."
+          }
+        },
+        "additionalProperties": false
+      },
       "MarketUpdate": {
         "type": "object",
         "description": "The fields to change; an absent field keeps its value.",
@@ -47368,6 +47396,16 @@
             "type": [
               "string",
               "null"
+            ]
+          },
+          "returns": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/MarketReturns"
+              },
+              {
+                "type": "null"
+              }
             ]
           }
         },
