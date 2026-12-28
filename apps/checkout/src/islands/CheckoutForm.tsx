@@ -4,7 +4,6 @@ import type {
   CheckoutView,
   PaymentMethodKind,
   PickupPoint,
-  PlaceOrderInput,
   ShippingOption,
 } from "@platform/storefront-sdk/types";
 import { createSignal, For, type JSX, onMount, Show } from "solid-js";
@@ -15,6 +14,7 @@ import {
   missingFields,
   numberKeypad,
   phoneProblem,
+  placementBody,
   type RequiredField,
   type ReviewChoices,
   regionName,
@@ -383,7 +383,7 @@ export default function CheckoutForm(
       return;
     }
     setPlacing(true);
-    const shown = view().totals.total.formatted;
+    const shown = view();
     const ok =
       (await put("contact", { email: email().trim(), phone: phone().trim() || null })) &&
       (await put("addresses", {
@@ -406,22 +406,20 @@ export default function CheckoutForm(
       return setError(gone);
     }
     // The delivery country sets the VAT (A3): a different total must be seen before ordering.
-    if (now.totals.total.formatted !== shown) {
+    if (now.totals.total.formatted !== shown.totals.total.formatted) {
       setPlacing(false);
       return setNotice(t(m, "checkout.price_updated"));
     }
-    await submit({ key: newKey(), at: Date.now(), body: placement(now) });
+    await submit({ key: newKey(), at: Date.now(), body: placementBody(now, shown, ticks()) });
   }
 
-  const placement = (v: CheckoutView): PlaceOrderInput => ({
-    version: v.cart.version,
-    total_minor: v.totals.total.amount_minor,
-    accept_terms: true,
-    accept_withdrawal: true,
-    email_marketing: marketing(),
-    review_invites: !v.heureka && reviews(),
-    heureka_refused: v.heureka ? noSurvey() : null,
-    notes: note().trim() || null,
+  const ticks = (): ReviewChoices => ({
+    acceptTerms: terms(),
+    acceptWithdrawal: withdrawal(),
+    emailMarketing: marketing(),
+    reviewInvites: reviews(),
+    heurekaRefused: noSurvey(),
+    notes: note(),
   });
 
   const section = sectionClass;

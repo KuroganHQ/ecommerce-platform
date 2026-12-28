@@ -10,6 +10,7 @@ import {
   companyInput,
   companyLine,
   phoneProblem,
+  placementBody,
   regionName,
   reviewFacts,
   vatNote,
@@ -598,5 +599,43 @@ describe("buying for a company", () => {
     expect(decided("vies_unavailable")).toBe("checkout.vies_unavailable");
     expect(decided("domestic_number")).toBeNull();
     expect(vatNote(NOTHING)).toBeNull();
+  });
+});
+
+describe("the answer about Heureka's questionnaire is the one the buyer saw", () => {
+  const view = (heureka: "cz" | null) =>
+    ({ cart: { version: 4 }, totals: { total: money(20800) }, heureka }) as unknown as CheckoutView;
+  const ticks = {
+    acceptTerms: true,
+    acceptWithdrawal: true,
+    emailMarketing: false,
+    reviewInvites: true,
+    heurekaRefused: false,
+    notes: " ",
+  };
+  const base = {
+    version: 4,
+    total_minor: 20800,
+    accept_terms: true,
+    accept_withdrawal: true,
+    email_marketing: false,
+    notes: null,
+  };
+
+  test("switched on after the button was pressed: no answer, and the box shown instead counts", () => {
+    expect(placementBody(view("cz"), view(null), ticks)).toEqual({
+      ...base,
+      review_invites: true,
+      heureka_refused: null,
+    });
+  });
+
+  test("offered: the refusal or its absence, and never the box Heureka replaced", () => {
+    for (const heurekaRefused of [false, true])
+      expect(placementBody(view("cz"), view("cz"), { ...ticks, heurekaRefused })).toEqual({
+        ...base,
+        review_invites: false,
+        heureka_refused: heurekaRefused,
+      });
   });
 });

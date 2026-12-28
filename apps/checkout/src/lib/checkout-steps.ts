@@ -1,5 +1,10 @@
 import { t } from "@platform/storefront-sdk/format";
-import type { CheckoutAddress, CheckoutView, Company } from "@platform/storefront-sdk/types";
+import type {
+  CheckoutAddress,
+  CheckoutView,
+  Company,
+  PlaceOrderInput,
+} from "@platform/storefront-sdk/types";
 
 const DIGITS_ONLY: ReadonlySet<string> = new Set(["CZ", "SK"]);
 
@@ -139,6 +144,21 @@ export interface ReviewChoices {
   readonly heurekaRefused: boolean;
   readonly notes: string;
 }
+
+export const placementBody = (
+  now: CheckoutView,
+  shownAtPress: CheckoutView,
+  choices: ReviewChoices,
+): PlaceOrderInput => ({
+  version: now.cart.version,
+  total_minor: now.totals.total.amount_minor,
+  accept_terms: choices.acceptTerms,
+  accept_withdrawal: choices.acceptWithdrawal,
+  email_marketing: choices.emailMarketing,
+  review_invites: !shownAtPress.heureka && choices.reviewInvites,
+  heureka_refused: shownAtPress.heureka ? choices.heurekaRefused : null,
+  notes: choices.notes.trim() || null,
+});
 
 export type CheckoutPage =
   | { kind: "contact"; values: ContactValues; problem: Problem | null; canCancel: boolean }
