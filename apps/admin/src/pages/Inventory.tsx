@@ -195,7 +195,7 @@ export default function Inventory() {
       <StockFilters
         filter={filter()}
         onChange={setParams}
-        busy={levels.isPlaceholderData}
+        busy={levels.isPlaceholderData && t("common.loading")}
         search={
           <SearchBox
             label={t("products.search")}

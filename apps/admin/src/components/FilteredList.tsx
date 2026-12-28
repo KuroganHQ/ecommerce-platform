@@ -104,7 +104,7 @@ export function FilteredList<F extends object, P extends Page>(props: {
         doneLabel={t("orders.filter.done")}
         removeLabel={(name) => t("orders.filter.remove", { name })}
         fields={props.fields}
-        busy={list.query.isPlaceholderData}
+        busy={list.query.isPlaceholderData && t("common.loading")}
         search={
           <Show when={props.search}>
             {(label) => (

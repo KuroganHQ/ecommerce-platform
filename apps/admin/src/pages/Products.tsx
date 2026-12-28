@@ -179,7 +179,7 @@ export default function Products() {
         filter={filter()}
         inView={view() !== "all"}
         onChange={(change) => setParams(productParams(change))}
-        busy={products.isPlaceholderData}
+        busy={products.isPlaceholderData && t("common.loading")}
         search={
           <SearchBox
             label={t("products.search")}
@@ -227,38 +227,38 @@ export default function Products() {
           </ul>
         </Alert>
       </Show>
-      <div inert={products.isPlaceholderData}>
-        <QueryState query={products}>
-          {() => (
-            <Show
-              when={rows().length > 0}
-              fallback={
-                <Show
-                  when={ownFilters().length > 0}
-                  fallback={
-                    <EmptyState
-                      icon={view() === "all" ? "package" : "check-circle"}
-                      title={t(`products.none.${view()}`)}
-                      description={t(`products.noneDesc.${view()}`)}
-                      action={
-                        <Show when={view() === "all"}>
-                          <A href="/products/new" class={buttonClass({ variant: "confirm" })}>
-                            <Icon name="plus" />
-                            {t("products.new")}
-                          </A>
-                        </Show>
-                      }
-                    />
-                  }
-                >
+      <QueryState query={products}>
+        {() => (
+          <Show
+            when={rows().length > 0}
+            fallback={
+              <Show
+                when={ownFilters().length > 0}
+                fallback={
                   <EmptyState
-                    icon="search"
-                    title={t("products.noMatches")}
-                    action={<Button onClick={clear}>{t("products.clearFilters")}</Button>}
+                    icon={view() === "all" ? "package" : "check-circle"}
+                    title={t(`products.none.${view()}`)}
+                    description={t(`products.noneDesc.${view()}`)}
+                    action={
+                      <Show when={view() === "all"}>
+                        <A href="/products/new" class={buttonClass({ variant: "confirm" })}>
+                          <Icon name="plus" />
+                          {t("products.new")}
+                        </A>
+                      </Show>
+                    }
                   />
-                </Show>
-              }
-            >
+                }
+              >
+                <EmptyState
+                  icon="search"
+                  title={t("products.noMatches")}
+                  action={<Button onClick={clear}>{t("products.clearFilters")}</Button>}
+                />
+              </Show>
+            }
+          >
+            <div inert={products.isPlaceholderData}>
               <Card
                 padding="none"
                 footer={
@@ -378,26 +378,26 @@ export default function Products() {
                   </table>
                 </div>
               </Card>
-              <Show when={selectedRows().length > 0}>
-                <section
-                  aria-label={t("products.selection")}
-                  class="sticky bottom-[calc(var(--bottom-bar)+0.75rem)] z-20 mt-4 flex flex-wrap items-center gap-2 rounded-lg border border-border-strong bg-card p-3 shadow-overlay"
-                >
-                  <p class="mr-auto text-sm font-semibold text-heading" aria-live="polite">
-                    {t("products.selected", { n: String(selectedRows().length) })}
-                  </p>
-                  {statusButton("active", t("products.activate"))}
-                  {statusButton("draft", t("products.toDraft"))}
-                  {statusButton("archived", t("products.archive"))}
-                  <Button category="tertiary" onClick={() => setSelected(new Set())}>
-                    {t("products.clearSelection")}
-                  </Button>
-                </section>
-              </Show>
+            </div>
+            <Show when={selectedRows().length > 0}>
+              <section
+                aria-label={t("products.selection")}
+                class="sticky bottom-[calc(var(--bottom-bar)+0.75rem)] z-20 mt-4 flex flex-wrap items-center gap-2 rounded-lg border border-border-strong bg-card p-3 shadow-overlay"
+              >
+                <p class="mr-auto text-sm font-semibold text-heading" aria-live="polite">
+                  {t("products.selected", { n: String(selectedRows().length) })}
+                </p>
+                {statusButton("active", t("products.activate"))}
+                {statusButton("draft", t("products.toDraft"))}
+                {statusButton("archived", t("products.archive"))}
+                <Button category="tertiary" onClick={() => setSelected(new Set())}>
+                  {t("products.clearSelection")}
+                </Button>
+              </section>
             </Show>
-          )}
-        </QueryState>
-      </div>
+          </Show>
+        )}
+      </QueryState>
     </>
   );
   const tabs = PRODUCT_VIEWS.map((value) => ({

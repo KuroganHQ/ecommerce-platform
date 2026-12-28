@@ -25,8 +25,8 @@ export interface FilterBarSlots {
   summary?: JSX.Element;
   /** What can be done with the chosen filters, such as saving them. */
   aside?: JSX.Element;
-  /** New rows are on their way. */
-  busy?: boolean;
+  /** What to announce while new rows are on their way. */
+  busy?: string | false;
 }
 
 /**
@@ -74,12 +74,8 @@ export function FilterBar(
                 orientation="vertical"
                 value={shown()}
                 onChange={setShown}
-                class="grid flex-1 grid-cols-[minmax(0,2fr)_minmax(0,3fr)] overflow-y-auto"
-                classList={{
-                  "min-h-[min(21rem,calc(var(--kb-popper-content-available-height)-4.5rem))]":
-                    props.fields.length > 3,
-                  "min-h-44": props.fields.length <= 3,
-                }}
+                class="grid min-h-[min(var(--panel),calc(var(--kb-popper-content-available-height)-4.5rem))] flex-1 grid-cols-[minmax(0,2fr)_minmax(0,3fr)] overflow-y-auto"
+                style={{ "--panel": props.fields.length > 3 ? "21rem" : "11rem" }}
               >
                 <KTabs.List
                   aria-label={props.label}
@@ -125,6 +121,9 @@ export function FilterBar(
             <Show when={props.busy}>
               <Spinner size="sm" />
             </Show>
+            <span aria-live="polite" class="sr-only">
+              {props.busy}
+            </span>
           </div>
           <Show when={active().length}>
             <ul aria-label={props.label} class="flex min-w-0 flex-wrap items-center gap-2">

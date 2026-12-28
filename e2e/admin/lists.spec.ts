@@ -55,24 +55,24 @@ test("the rows stay on the page while the next ones load", async () => {
   const orders = await hold(page, "**/admin/v1/orders?*", "GET");
   await panel().getByText("Cash on delivery").click();
   await orders.asked();
+  await expect(main().getByText("Loading", { exact: false }).first()).toBeAttached();
   await panel().getByRole("button", { name: "Done" }).click();
   await expect(main().locator("table")).toBeVisible();
   await box().click({ force: true });
   await expect(main().getByText(/^\d+ selected/)).toHaveCount(0);
 
   orders.answer();
-  await expect(main().getByRole("status").first()).toContainText("orders");
+  await expect(main().locator("[inert]")).toHaveCount(0);
   await box().click({ force: true });
   await expect(main().getByText(/^1 selected/)).toBeVisible();
   await page.unrouteAll({ behavior: "wait" });
 });
 
 test("on a phone held sideways the whole filter panel is on the screen", async () => {
-  await page.setViewportSize({ width: 844, height: 390 });
-  await page.goto("/orders");
-  await add().click();
-  for (const name of ["Order date", "Total"]) {
-    await panel().getByRole("tab", { name, exact: true }).click();
+  await page.setViewportSize({ width: 568, height: 320 });
+  for (const path of ["/orders", "/inventory"]) {
+    await page.goto(path);
+    await add().click();
     await expect(panel().getByRole("button", { name: "Done" })).toBeInViewport({ ratio: 1 });
   }
   await page.setViewportSize({ width: 1280, height: 860 });

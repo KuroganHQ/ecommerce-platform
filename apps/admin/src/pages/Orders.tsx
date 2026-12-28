@@ -102,7 +102,7 @@ export default function Orders() {
       <OrderFilters
         filter={filter()}
         onChange={setParams}
-        busy={orders.isPlaceholderData}
+        busy={orders.isPlaceholderData && t("common.loading")}
         search={
           <SearchBox
             label={t("orders.search")}
