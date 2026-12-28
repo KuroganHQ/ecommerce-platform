@@ -588,6 +588,11 @@ export const labelProblems = [
   "paid_label_left_at_carrier",
   "cancelled_label_maybe_paid",
   "cancelled_label_still_valid",
+  "cancelled_label_at_post",
+  "parcel_maybe_sent",
+  "post_recipient_refused",
+  "post_sender_refused",
+  "cod_not_in_contract",
   "dpd_name_refused",
   "dpd_street_refused",
   "dpd_city_refused",
@@ -600,6 +605,7 @@ export const labelProblems = [
   "carrier_payment_due",
   "carrier_bank_account_missing",
   "parcel_too_heavy",
+  "parcel_too_valuable",
 ] as const;
 
 type Noted = Pick<
@@ -611,14 +617,25 @@ const problemNoted = (code: string, field: string | null | undefined) =>
   new ApiError(0, code, undefined, field ?? undefined);
 
 const isDpd = (carrier: string) => carrier.startsWith("dpd_cz_");
+const isBalikovna = (carrier: string) => carrier === "balikovna_point";
 
-export const lockOf = (carrier: string) =>
-  isDpd(carrier) ? "cancelled_label_still_valid" : "cancelled_label_maybe_paid";
+export const lockOf = (carrier: string) => {
+  if (isDpd(carrier)) return "cancelled_label_still_valid";
+  return isBalikovna(carrier) ? "cancelled_label_at_post" : "cancelled_label_maybe_paid";
+};
+
+export const LOOKED_AT = {
+  cancelled_label_still_valid: "fulfillment.dpdLabelDestroyed",
+  cancelled_label_at_post: "fulfillment.postParcelCancelled",
+  cancelled_label_maybe_paid: "fulfillment.lookedAtInPost",
+} as const;
 
 export const labelTask = (shipment: Noted) => {
   const [code = "", ...value] = (shipment.carrier_status ?? "").split(":");
   const task = problemNoted(code, value.join(":") || shipment.carrier_ref);
-  const createAgain = code === "label_not_loaded" || code === "carrier_state_unknown";
+  const createAgain = ["label_not_loaded", "carrier_state_unknown", "parcel_maybe_sent"].includes(
+    code,
+  );
   if (labelProblemOf(task) && !(createAgain && shipment.status !== "creating")) return task;
   return shipment.blocks_new_label
     ? problemNoted(lockOf(shipment.carrier), shipment.carrier_ref)
@@ -652,9 +669,18 @@ export type ParcelSize = (typeof PARCEL_SIZES)[number];
 
 type LiveLabel = Pick<Schemas["ShipmentView"], "carrier" | "status" | "carrier_ref">;
 
-export const dpdLabel = (shipments: LiveLabel[]) =>
-  shipments.find((s) => isDpd(s.carrier) && ["creating", "label_created"].includes(s.status))
-    ?.carrier_ref ?? undefined;
+export function lastingLabel(shipments: LiveLabel[]) {
+  const label = shipments.find(
+    (s) =>
+      (isDpd(s.carrier) || isBalikovna(s.carrier)) &&
+      ["creating", "label_created"].includes(s.status),
+  );
+  if (!label?.carrier_ref) return undefined;
+  const words = isDpd(label.carrier)
+    ? ("fulfillment.dpdLabelStays" as const)
+    : ("fulfillment.postParcelStays" as const);
+  return { parcel: label.carrier_ref, words };
+}
 
 export function paidLabel(shipments: LiveLabel[]) {
   const label = shipments.find(

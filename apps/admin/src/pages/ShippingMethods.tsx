@@ -45,6 +45,7 @@ const carriers = Object.keys({
   dpd_cz_address: true,
   gls_point: true,
   dpd_cz_point: true,
+  balikovna_point: true,
   personal_pickup: true,
 } satisfies Record<Schemas["Carrier"], true>) as Schemas["Carrier"][];
 type Market = Schemas["Market"];

@@ -838,6 +838,17 @@ async fn a_point_closed_after_the_order_is_named_before_the_label(db: PgPool) {
 }
 
 #[sqlx::test(migrations = "../../migrations")]
+async fn a_label_cancelled_while_its_point_is_checked_never_reaches_dpd(db: PgPool) {
+    let (mut c, _, _) = Ctx::ready(db).await;
+    let (points, _, path) = c.order_to_a_point().await;
+    let cancel = c.admin(Call::delete(&path));
+    let (made, cancelled) = points.gate.while_asked(c.label(&path), cancel).await;
+    assert_eq!(cancelled.0, StatusCode::NO_CONTENT, "{}", cancelled.1);
+    assert_eq!(code(&made), (409, "label_cancelled"));
+    assert!(c.sent("create").is_empty());
+}
+
+#[sqlx::test(migrations = "../../migrations")]
 async fn a_parcel_of_dpd_keeps_cash_paid_meanwhile_only_until_staff_replace_it(db: PgPool) {
     let (c, _, _) = Ctx::ready(db).await;
     let mut order = c.order().await;

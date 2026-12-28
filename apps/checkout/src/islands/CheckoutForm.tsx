@@ -43,6 +43,7 @@ import SummaryBar from "./SummaryBar";
 type M = Record<string, string>;
 
 const PAID_ONLINE: M = {
+  balikovna_point: "checkout.cod_balikovna_box",
   dpd_cz_point: "checkout.cod_dpd_box",
   inpost_point: "checkout.cod_inpost_point",
 };

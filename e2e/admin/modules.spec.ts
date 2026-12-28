@@ -6,7 +6,7 @@ type Result = "passed" | "refused" | "unreachable";
 type Field = {
   key: string;
   group?: string;
-  kind: "text" | "password" | "country" | "parcel_size" | "payment_methods";
+  kind: "text" | "password" | "country" | "parcel_size" | "cod_service" | "payment_methods";
   secret: boolean;
   required: boolean;
   min_length: number;
@@ -149,6 +149,19 @@ const newShop = () => ({
       secret("api_key", "password", 1, 500),
       { ...sender, key: "customer_number", min_length: 11, max_length: 12 },
       { ...sender, key: "address_id", max_length: 18 },
+    ],
+  }),
+  balikovna: carrier("balikovna", {
+    services: ["balikovna_point"],
+    fields: [
+      secret("api_token", "password", 1, 500),
+      secret("secret_key", "password", 1, 500),
+      { ...sender, key: "contract_id", max_length: 12 },
+      { ...sender, key: "customer_id", max_length: 6 },
+      { ...sender, key: "post_code", min_length: 5, max_length: 6 },
+      { ...sender, key: "location_number", max_length: 9 },
+      { ...sender, key: "cod_service", kind: "cod_service", min_length: 2, max_length: 4 },
+      { ...sender, key: "cod_account", required: false, min_length: 7, max_length: 25 },
     ],
   }),
   stripe: payment("stripe", true, true),
@@ -522,6 +535,48 @@ test("DPD is set up by keyboard and says which contract it is for", async ({ pag
     shop: "a",
     call: "PUT account dpd_cz",
     body: { settings: { api_key: "secret", customer_number: "12345678901", address_id: "2001" } },
+  });
+});
+
+test("Balíkovna is set up by keyboard and says what the check does not prove", async ({ page }) => {
+  const server = await open(page);
+  const post = row(page, "Balíkovna");
+  await expect(post).toContainText("not tried it with a real account");
+  await button(page, "Set up", "Balíkovna").press("Enter");
+  await expect(post.getByLabel("Api-Token")).toBeFocused();
+  await expect(post).toContainText("a mistake shows with the first label");
+  for (const value of [
+    "token",
+    "secret",
+    "1112223334",
+    "U219",
+    "28002",
+    "1",
+    "Dob",
+    "2000145399/0800",
+  ]) {
+    await page.keyboard.type(value);
+    await page.keyboard.press("Tab");
+  }
+  await expect(post.getByLabel("Cash on delivery in your contract")).toHaveValue("DU");
+  await expectAccessible(page, "form of Balíkovna");
+  await saveAndCheck(page, "Balíkovna");
+  await expect(button(page, "Switch on", "Balíkovna")).toBeFocused();
+  expect(server.calls.at(-2)).toEqual({
+    shop: "a",
+    call: "PUT account balikovna",
+    body: {
+      settings: {
+        api_token: "token",
+        secret_key: "secret",
+        contract_id: "1112223334",
+        customer_id: "U219",
+        post_code: "28002",
+        location_number: "1",
+        cod_service: "DU",
+        cod_account: "2000145399/0800",
+      },
+    },
   });
 });
 

@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE platform.tenants\n         SET settings = settings || jsonb_build_object('assistant_access', $2::boolean)\n         WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Bool"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "fc21d0f54ec97f9aa62aa842a31e8829fab02d36143012be8dd498464945aeed"
+}

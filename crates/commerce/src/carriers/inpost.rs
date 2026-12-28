@@ -16,6 +16,7 @@ use super::{
     ShipmentRequest, TIMEOUT, TakenBack, Tracked,
 };
 use crate::money::Currency;
+use crate::orders::PickupPoint;
 use crate::shipping::Carrier;
 
 const NAME: &str = "InPost";
@@ -266,6 +267,28 @@ struct Created {
     id: i64,
 }
 
+pub(crate) async fn refuse_closed(
+    c: &Carriers,
+    s: &Settings,
+    req: &ShipmentRequest,
+    point: &PickupPoint,
+) -> Result<(), Error> {
+    let Some(points) = &c.inpost_points else {
+        return Ok(());
+    };
+    match points.open(s, &point.id).await {
+        Ok(None) => Err(super::point_closed(NAME, point)),
+        Ok(Some(now)) if req.cod_minor.is_some() && now.place.takes_cash == Some(false) => {
+            Err(Error::Field {
+                code: "point_takes_no_payment",
+                detail: "InPost: this point no longer takes payment on delivery".into(),
+                field: super::point_named(point),
+            })
+        }
+        Ok(Some(_)) | Err(_) => Ok(()),
+    }
+}
+
 pub(crate) async fn announce(
     c: &Carriers,
     s: &Settings,
@@ -317,19 +340,6 @@ pub(crate) async fn announce(
         },
     });
     if let Some(point) = point {
-        if let Some(points) = &c.inpost_points {
-            match points.open(s, &point.id).await {
-                Ok(None) => return Err(super::point_closed(NAME, point)),
-                Ok(Some(now)) if cash.is_some() && now.place.takes_cash == Some(false) => {
-                    return Err(Error::Field {
-                        code: "point_takes_no_payment",
-                        detail: "InPost: this point no longer takes payment on delivery".into(),
-                        field: super::point_named(point),
-                    });
-                }
-                Ok(Some(_)) | Err(_) => {}
-            }
-        }
         body["service"] = json!("inpost_locker_standard");
         body["custom_attributes"] = json!({ "target_point": point.id });
         body["parcels"] = json!([{ "id": "1", "template": template(size) }]);

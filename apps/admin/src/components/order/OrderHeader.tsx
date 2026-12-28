@@ -18,9 +18,10 @@ import { useMembership } from "../../lib/me.ts";
 import { journeyFacts, nextAction } from "../../lib/order-journey.ts";
 import {
   type CashStep,
-  dpdLabel,
   inPerson,
+  LOOKED_AT,
   labelProblemOf,
+  lastingLabel,
   lockOf,
   type OrderStep,
   orderSteps,
@@ -133,7 +134,7 @@ export function OrderHeader(props: { data: Schemas["AdminOrder"]; onRefresh: () 
   }));
   const start = (step: Exclude<OrderStep, CashStep>) => {
     run.reset();
-    const ask = step === "cancel_label" && !paid() && !dpd() ? undefined : question(step);
+    const ask = step === "cancel_label" && !paid() && !lasting() ? undefined : question(step);
     if (step === "refund") setRefunding(true);
     else if (!ask) run.mutate(step);
     else {
@@ -157,13 +158,13 @@ export function OrderHeader(props: { data: Schemas["AdminOrder"]; onRefresh: () 
     return asked() === "cancel_label" ? t("orders.keepLabel") : t("common.cancel");
   };
   const paid = () => paidLabel(props.data.shipments);
-  const dpd = () => dpdLabel(props.data.shipments);
+  const lasting = () => lastingLabel(props.data.shipments);
   const mayCreate = () => validWeight() && lookedAt() === blocking();
   const confirmation = (): string | undefined => {
     const label = paid();
-    const parcel = dpd();
-    const maybe = parcel
-      ? t("fulfillment.dpdLabelStays", { parcel })
+    const stays = lasting();
+    const maybe = stays
+      ? t(stays.words, { parcel: stays.parcel })
       : label && t("fulfillment.maybePaidLabel", { parcel: label.parcel });
     switch (asked()) {
       case "create_label":
@@ -346,12 +347,7 @@ export function OrderHeader(props: { data: Schemas["AdminOrder"]; onRefresh: () 
             <Show when={blocking()}>
               {(parcel) => (
                 <Checkbox
-                  label={t(
-                    lock() === "cancelled_label_still_valid"
-                      ? "fulfillment.dpdLabelDestroyed"
-                      : "fulfillment.lookedAtInPost",
-                    { parcel: parcel() },
-                  )}
+                  label={t(LOOKED_AT[lock()], { parcel: parcel() })}
                   checked={lookedAt() === parcel()}
                   onChange={(yes) => setLookedAt(yes ? parcel() : undefined)}
                 />
