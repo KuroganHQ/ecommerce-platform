@@ -138,6 +138,16 @@ describe("the menu a role sees", () => {
     expect(outline("shop", staff).analytics).toEqual(["/analytics", "/insights"]);
   });
 
+  it("shows Google searches only where the installation can read them", () => {
+    const access: Access = { role: "staff", superadmin: false, searchConsole: true };
+    expect(outline("shop", access).analytics).toEqual([
+      "/analytics",
+      "/insights",
+      "/insights/google",
+    ]);
+    expect(outline("shop", owner).analytics).not.toContain("/insights/google");
+  });
+
   it("opens a section on the first page the role may see", () => {
     const first = (access: Access) =>
       visibleSections("settings", access).find((s) => s.id === "emails")?.pages[0].href;
@@ -155,7 +165,7 @@ describe("the menu a role sees", () => {
 
 it("keeps every page of the old menu but AI bulk edit, with its role", () => {
   const old = {
-    staff: `/ /analytics /insights /orders /customers /withdrawals /payments/exceptions /payments/bank /products
+    staff: `/ /analytics /insights /insights/google /orders /customers /withdrawals /payments/exceptions /payments/bank /products
       /categories /parameters /inventory /collections /price-lists /sales /coupons
       /marketing/campaigns /marketing/segments /marketing/subscribers /marketing/reviews
       /marketing/flows /content/pages /content/blog /content/menus /content/legal
@@ -187,7 +197,7 @@ describe("finding a page by typing", () => {
   });
 
   it("finds every page and section by its name in each language", () => {
-    const access: Access = { role: "owner", superadmin: true };
+    const access: Access = { role: "owner", superadmin: true, searchConsole: true };
     const pages = [settingsOverview, accountSecurity, ...sections.flatMap((s) => s.pages)];
     for (const names of [cs, sk, en].map((d) => flatten(d))) {
       for (const page of pages) expect(found(names[page.label], access)).toContain(page.href);

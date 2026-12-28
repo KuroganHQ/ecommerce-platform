@@ -149,7 +149,9 @@ fn name_in_change(entry: &AuditEntry, locale: Locale) -> Option<String> {
                     .replace("{{number}}", &number.to_string()),
             );
         }
-        "domain" | "checkout_origin" | "email_suppression" => return id.map(str::to_owned),
+        "domain" | "checkout_origin" | "email_suppression" | "search_console" => {
+            return id.map(str::to_owned);
+        }
         _ => {}
     }
     let change = |side| diff.get(side).filter(|v: &&Json| v.is_object());

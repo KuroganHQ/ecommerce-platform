@@ -24,6 +24,7 @@ md-5.workspace = true
 html5ever.workspace = true
 image.workspace = true
 infer.workspace = true
+jsonwebtoken.workspace = true
 object_store.workspace = true
 platform.workspace = true
 psl.workspace = true

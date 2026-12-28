@@ -204,6 +204,19 @@ answers `503` and `/readyz` reports `degraded`; everything else works.
 | Key | Sealed with `SECRETS_KEY`; without it the admin answers 503 and orders wait. |
 | Local | `HEUREKA_BASE_URL=http://mocks:4010/heureka` (dev only). `GET http://mocks.localhost:<port>/heureka/orders` shows what arrived. The key of 32 zeros is unknown, the key of 32 `f` loses the answer. |
 
+### Google Search Console (SHOP-290)
+
+| Aspect | Behaviour |
+|---|---|
+| Access | One service account of the platform. Each merchant adds its address as a user with the permission Restricted to their own property (Admin → Analytics → Google searches). Scope `webmasters.readonly` only. Without `SEARCH_CONSOLE_EMAIL` and `SEARCH_CONSOLE_PRIVATE_KEY` the feature does not exist: no menu entry, 404. |
+| Whose property | The account can read the properties of many shops, so the server ties a property to a shop when it is connected, at every read and every time the page opens. During a read it looks again before each request and before it stores a day, and an AI proposal looks again before it takes searches: only addresses that are verified at that moment count, also for rows stored earlier. The property must cover a verified domain of the shop, or be exactly the shop's address on the platform. One property belongs to one shop (unique in the database). Google is asked only for pages on the shop's own hosts, and other pages are dropped again before they are stored. |
+| Reading | The job `search_console.due` (every 15 minutes) queues `search_console.read` for shops whose `next_read_at` has come, which is once a day. It reads finished days only: up to the day before Google's `first_incomplete_date`, or, when the answer has no such mark, up to the last date in it. Google leaves out days without numbers, so "numbers up to" can stand still for a shop nobody searched for. It reads day by day, at most 50,000 rows a day, 28 days the first time. A stored day is replaced as a whole. `reading_until` keeps a second run away. |
+| Failures | A quota refusal waits for `Retry-After`, or 15 minutes, counted from the refusal, and goes on with the next missing day; after four failures in a row, or a refusal a person has to solve, the next try is a day later. Staff see the problem on the page. `platform_key` is yours: the key, the account or the API in the Google project. Google's status and reason are in the worker's log, never a search. |
+| Data | `search_console_rows` (day, page, search, impressions, clicks, position). Searches with an `@` or nine digits in a row are never stored. The page shows searches with at least 10 impressions in the last 28 finished days, and only those count for "enough data". Older days are kept only for searches that are not rare in those 28 days; everything goes after 90 days (`maintenance.cleanup`), and all of it on disconnecting. Not in the data export: a copy would outlive that, and the merchant has the original at Google. |
+| AI | A proposal stores the address of the page, not the list of searches; the job looks them up and passes them as data. Its texts and warnings can hold words of them, so a proposal nobody approved is deleted on disconnecting, on connecting another property, and once its oldest search is older than 90 days (`ai_proposals.searches_from`), and it is not in the data export. An approved proposal stays, with the texts that were not chosen and its warnings. |
+| A leaked key | It reads every connected property until it is revoked: delete the key in Google Cloud (IAM → Service accounts → Keys), create a new one, replace `SEARCH_CONSOLE_PRIVATE_KEY`, restart the API and the worker. Merchants do nothing. |
+| Local | `apps/mocks` stands in for Google. `PUT http://mocks.localhost:<port>/google/test/sites/<encoded property>` with `{"rows": [{"page", "query", "clicks", "impressions", "position"}], "days": 90}` lets our account in and sets the numbers of each day; `refuse: {"status", "reason", "retryAfter", "times"}` refuses; `DELETE` takes the access away. |
+
 ## 6b. Email marketing (WP18)
 
 | Topic | Operations |
@@ -356,6 +369,25 @@ M1 is verified locally against mocks (spec §17). Before a real shop launches:
       before a shop launches: whether the merchant's keys work with v4, one payment by card, one by
       bank and one by QR code, an untouched payment that has to end after an hour, a part of a card
       payment returned on the same day and some days later.
+- [ ] **Google Search Console** (optional): built from Google's public documents and only tried
+      against `apps/mocks`. To switch it on:
+      1. In Google Cloud create a project (or take the platform's) and enable the
+         **Google Search Console API** in it.
+      2. Create a service account in the project, without any role in the project, and a JSON key
+         for it. An organisation policy may forbid keys
+         (`iam.disableServiceAccountKeyCreation`); allow it for this project.
+      3. Set `SEARCH_CONSOLE_EMAIL` to `client_email` and `SEARCH_CONSOLE_PRIVATE_KEY` to
+         `private_key` of the JSON file, on one line with its `\n`, for the API and the worker.
+         Then destroy the file. With `docker-compose.yml` two empty values keep the feature off;
+         left out, they fall back to the stand-in and the API does not start in production.
+      4. With `docker-compose.yml` set `SEARCH_CONSOLE_API_URL` to
+         `https://www.googleapis.com/webmasters/v3` and `SEARCH_CONSOLE_TOKEN_URL` to
+         `https://oauth2.googleapis.com/token`: empty or left out they fall back to the stand-in and
+         the API does not start in production. Without compose these two are the defaults.
+      Verify with one real property: adding the account as a restricted user, a refused property,
+      the first read of 28 days and the numbers of one day against Search Console itself. Look at
+      the quota page of the project after the first shops: page and search together are Google's
+      most expensive question.
 - [ ] **Ecomail**: set `ECOMAIL_NOTIFY_URL` to the public https address of the API plus
       `/webhooks/ecomail`. With `docker-compose.yml` an empty value leaves the webhook out (changes at
       Ecomail then arrive with the hourly read); left out, `ECOMAIL_API_URL` and it fall back to local

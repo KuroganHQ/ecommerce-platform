@@ -1,0 +1,41 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH searches AS (\n               SELECT query, sum(impressions)::bigint AS impressions, min(day) AS oldest,\n                      sum(r.position * impressions) / sum(impressions) AS place\n               FROM search_console_rows r, search_console_connections c\n               WHERE page = $1 AND day > c.read_through - $2::integer\n               GROUP BY query HAVING sum(impressions)::bigint >= $3\n           )\n           SELECT query, oldest AS \"oldest!\" FROM searches\n           ORDER BY place BETWEEN $4 AND $5 AND impressions >= $6 DESC, impressions DESC, query\n           LIMIT $7",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "query",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "search_console_rows",
+            "name": "query"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "oldest!",
+        "type_info": "Date",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Int4",
+        "Int8",
+        "Float8",
+        "Float8",
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      null
+    ]
+  },
+  "hash": "1afe5403ae1becb9d52707a228e350eea2255fd78974f1c4985632942671f105"
+}

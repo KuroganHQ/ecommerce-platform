@@ -888,9 +888,10 @@ fn facet_views(
         .collect()
 }
 
-struct CategoryHit {
-    id: Uuid,
-    name: String,
+pub(crate) struct CategoryHit {
+    pub id: Uuid,
+    pub locale: String,
+    pub name: String,
     slug: String,
     description_html: String,
     seo_title: Option<String>,
@@ -976,14 +977,12 @@ async fn listing_page(
     Ok((page, found))
 }
 
-/// `GET /pages/category/{slug}`: `None` for an unknown slug.
-pub async fn category(
+/// The category at `slug` (in the request locale, else any locale) in its best translation.
+pub(crate) async fn find_category(
     tx: &mut TenantTx,
     ctx: &Context,
-    search: Option<Search<'_>>,
     slug: &str,
-    params: &ListingParams,
-) -> Result<Option<ListingPage>, Error> {
+) -> Result<Option<CategoryHit>, Error> {
     let Some(id) = sqlx::query_scalar!(
         "SELECT category_id FROM category_translations WHERE slug = $1
          ORDER BY (locale = $2) DESC LIMIT 1",
@@ -995,9 +994,9 @@ pub async fn category(
     else {
         return Ok(None);
     };
-    let Some(cat) = sqlx::query_as!(
+    Ok(sqlx::query_as!(
         CategoryHit,
-        r#"SELECT ct.category_id AS id, ct.name, ct.slug, ct.description_html, ct.seo_title,
+        r#"SELECT ct.category_id AS id, ct.locale, ct.name, ct.slug, ct.description_html, ct.seo_title,
                   ct.seo_description
            FROM category_translations ct WHERE ct.category_id = $1
            ORDER BY (ct.locale = $2) DESC, (ct.locale = $3) DESC, ct.locale LIMIT 1"#,
@@ -1006,8 +1005,18 @@ pub async fn category(
         ctx.market.default_locale
     )
     .fetch_optional(&mut **tx)
-    .await?
-    else {
+    .await?)
+}
+
+/// `GET /pages/category/{slug}`: `None` for an unknown slug.
+pub async fn category(
+    tx: &mut TenantTx,
+    ctx: &Context,
+    search: Option<Search<'_>>,
+    slug: &str,
+    params: &ListingParams,
+) -> Result<Option<ListingPage>, Error> {
+    let Some(cat) = find_category(tx, ctx, slug).await? else {
         return Ok(None);
     };
     let path = ctx.path(&format!("/c/{}", cat.slug));

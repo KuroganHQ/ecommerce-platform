@@ -958,6 +958,22 @@ pub(super) const DEEDS: &[(&str, Words)] = &[
         ),
     ),
     (
+        "search_console.connected",
+        words(
+            "Připojen Google Search Console",
+            "Pripojený Google Search Console",
+            "Connected Google Search Console",
+        ),
+    ),
+    (
+        "search_console.disconnected",
+        words(
+            "Odpojen Google Search Console",
+            "Odpojený Google Search Console",
+            "Disconnected Google Search Console",
+        ),
+    ),
+    (
         "webhook.created",
         words("Vytvořen webhook", "Vytvorený webhook", "Created webhook"),
     ),

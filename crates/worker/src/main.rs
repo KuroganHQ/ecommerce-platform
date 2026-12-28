@@ -129,6 +129,9 @@ async fn main() -> anyhow::Result<()> {
         fio: fio_poller(env, &ops)?,
         theme_builder: theme_builder()?,
         billing: billing(&fulfillment.payments)?,
+        search_console: platform::config::SearchConsoleConfig::from_env(env)?
+            .map(|c| commerce::search_console::SearchConsole::new(&c))
+            .transpose()?,
         fulfillment: Some(fulfillment),
         ads,
         ecomail,

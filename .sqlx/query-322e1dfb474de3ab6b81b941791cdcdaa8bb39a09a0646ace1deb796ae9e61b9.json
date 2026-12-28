@@ -1,0 +1,44 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT greatest(c.read_from, c.read_through - $1::integer + 1) AS \"from?\",\n                  c.read_through AS \"through?\",\n                  coalesce((SELECT sum(shown) FROM (\n                      SELECT sum(impressions) AS shown FROM search_console_rows\n                      WHERE day > c.read_through - $1::integer AND page ~ $2\n                      GROUP BY page, query HAVING sum(impressions)::bigint >= $3\n                  ) looked_at), 0)::bigint AS \"impressions!\"\n           FROM search_console_connections c",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "from?",
+        "type_info": "Date",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "through?",
+        "type_info": "Date",
+        "origin": {
+          "Table": {
+            "table": "search_console_connections",
+            "name": "read_through"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "impressions!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int4",
+        "Text",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      null,
+      true,
+      null
+    ]
+  },
+  "hash": "322e1dfb474de3ab6b81b941791cdcdaa8bb39a09a0646ace1deb796ae9e61b9"
+}

@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO search_console_connections (tenant_id, property) VALUES ($1, $2)\n         ON CONFLICT (tenant_id) DO UPDATE\n         SET next_read_at = now(), failures = 0, problem = NULL, problem_at = NULL",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "2cad4412d53a3004617b8ef3779399a37e3bb5109370347eaedbb76ae88553c4"
+}

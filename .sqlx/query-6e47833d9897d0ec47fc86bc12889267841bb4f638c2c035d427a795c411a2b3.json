@@ -1,0 +1,65 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE search_console_connections\n         SET reading_until = $1::timestamptz + make_interval(mins => $2)\n         WHERE next_read_at <= $1 AND (reading_until IS NULL OR reading_until < $1)\n         RETURNING property, connected_at, read_through, failures",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "property",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "search_console_connections",
+            "name": "property"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "connected_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "search_console_connections",
+            "name": "connected_at"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "read_through",
+        "type_info": "Date",
+        "origin": {
+          "Table": {
+            "table": "search_console_connections",
+            "name": "read_through"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "failures",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "search_console_connections",
+            "name": "failures"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Timestamptz",
+        "Int4"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      true,
+      false
+    ]
+  },
+  "hash": "6e47833d9897d0ec47fc86bc12889267841bb4f638c2c035d427a795c411a2b3"
+}

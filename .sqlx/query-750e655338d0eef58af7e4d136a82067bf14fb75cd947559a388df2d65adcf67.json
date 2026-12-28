@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM search_console_connections WHERE property IS DISTINCT FROM $1\n         RETURNING property",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "property",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "search_console_connections",
+            "name": "property"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "750e655338d0eef58af7e4d136a82067bf14fb75cd947559a388df2d65adcf67"
+}

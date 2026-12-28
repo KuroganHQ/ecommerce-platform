@@ -2191,6 +2191,7 @@ export const sk: Dictionary = {
     taxProfile: "Dane",
     main: "Hlavná navigácia",
     insights: "Postrehy",
+    googleSearches: "Vyhľadávanie na Googli",
     products: "Produkty",
     categories: "Kategórie",
     parameters: "Parametre",
@@ -2620,6 +2621,20 @@ export const sk: Dictionary = {
     },
   },
   errors: {
+    invalid_search_console_property:
+      "Zadajte službu tak, ako ju ukazuje Google, napríklad https://www.obchod.sk/ alebo obchod.sk.",
+    search_console_not_covered:
+      "Táto služba nepatrí k overenej adrese tohto obchodu. Zadajte službu vlastnej domény obchodu alebo jeho adresy na našej platforme.",
+    search_console_no_access:
+      "Google nám túto službu nedovolí čítať. Skontrolujte, že ste našu adresu pridali medzi jej používateľov a že je služba napísaná presne tak, ako ju ukazuje Google. Pri novom používateľovi to môže trvať pár minút.",
+    search_console_property_taken: "Túto službu už číta iný obchod na tejto platforme.",
+    search_console_changed:
+      "Niekto medzitým toto prepojenie zrušil alebo zmenil. Načítajte stránku znova.",
+    search_console_busy: "Google nás požiadal, aby sme počkali. Skúste to znova o 15 minút.",
+    search_console_unreachable: "Google neodpovedal. Skúste to o chvíľu znova.",
+    search_console_platform_key:
+      "Google odmieta prístup tejto platformy. Opraviť to musí prevádzkovateľ platformy.",
+    search_page_mismatch: "Adresa tejto stránky sa zmenila. Načítajte stránku znova.",
     store_limit_reached: "S týmto účtom ste už obchod založili.",
     subscription_exists: "Tento obchod už má predplatné. Zmeňte ho tlačidlom Spravovať predplatné.",
     no_billing_account: "Najprv vyberte tarif.",
@@ -4120,6 +4135,10 @@ export const sk: Dictionary = {
       },
       heureka_account: {
         updated: "Upravené dotazníky spokojnosti pre",
+      },
+      search_console: {
+        connected: "Pripojený Google Search Console",
+        disconnected: "Odpojený Google Search Console",
       },
       ad_platform: {
         updated: "Upravené reklamné meranie pre",
@@ -5633,6 +5652,90 @@ export const sk: Dictionary = {
       other: "Skúšalo sa {{count}}-krát, skúsi sa znova",
     },
     stillGoes: "Odíde aj tak, hoci skorší e-mail nedorazil.",
+  },
+  searchConsole: {
+    title: "Vyhľadávanie na Googli",
+    description:
+      "Stránky, ktoré Google ukazuje často, ale tesne pod prvými výsledkami. Lepší titulok a popis ich môžu posunúť vyššie.",
+    connectTitle: "Pripojiť Google Search Console",
+    connectHint:
+      "Zaberie to asi päť minút. Google ukazuje vaše stránky pri vyhľadávaní a tu uvidíte, ktorým chýba len kúsok.",
+    step1:
+      "Otvorte Google Search Console a vyberte službu svojho obchodu. Ak ju ešte nemáte, najprv ju tam pridajte a overte.",
+    step2: "Prejdite do Nastavení, potom na Používatelia a povolenia a zvoľte Pridať používateľa.",
+    step3: "Pridajte túto adresu s povolením Obmedzené:",
+    step4: "Nižšie zadajte službu a skontrolujte pripojenie.",
+    openGoogle: "Otvoriť Google Search Console",
+    newWindow: "otvorí sa v novom okne",
+    copy: "Kopírovať adresu",
+    copied: "Adresa skopírovaná",
+    property: "Služba v Search Console",
+    propertyHelp:
+      "Presne tak, ako ju ukazuje Google, napríklad {{example}}. Pri službe typu Doména zadajte len doménu, napríklad {{domain}}.",
+    connect: "Skontrolovať a pripojiť",
+    promise:
+      "Môžeme len čítať, na Googli nikdy nič nezmeníme. Hľadané výrazy zostávajú vo vašom obchode, nikto iný ich nevidí a zmažú sa po 90 dňoch alebo pri odpojení.",
+    askAdmin: "Google Search Console nie je pripojený",
+    askAdminHint: "Pripojiť ho na tejto stránke môže majiteľ alebo administrátor obchodu.",
+    working: "Funguje",
+    waiting: "Čítame prvýkrát",
+    broken: "Nefunguje",
+    delayed: "Oneskorené",
+    lastRead: "Naposledy načítané",
+    never: "Zatiaľ nie",
+    through: "Čísla do",
+    nextRead: "Ďalšie čítanie",
+    checkAgain: "Skontrolovať znova",
+    checked: "Pripojenie funguje. Čísla sa práve načítavajú.",
+    disconnect: "Odpojiť",
+    disconnectTitle: "Odpojiť Google Search Console?",
+    disconnectHint:
+      "Zmažú sa tu všetky doteraz načítané výrazy a čísla. Na Googli sa nič nezmení; našu adresu tam môžete z používateľov odobrať sami.",
+    disconnected: "Google Search Console je odpojený a jeho čísla sú zmazané",
+    problem: {
+      not_covered:
+        "Pripojená služba už nezodpovedá overenej adrese tohto obchodu, preto z nej nič nečítame. Overte doménu znova, alebo pripojenie zrušte a pripojte inú službu.",
+      no_access:
+        "Google nám túto službu nedovolí čítať. Pridajte {{account}} medzi jej používateľov s povolením Obmedzené a skontrolujte pripojenie znova.",
+      busy: "Google nás požiadal, aby sme počkali. Skúsime to sami znova.",
+      unreachable: "Google neodpovedal. Skúsime to sami znova.",
+      platform_key:
+        "Google odmieta prístup tejto platformy. Nemusíte nič robiť, opraviť to musí prevádzkovateľ platformy.",
+    },
+    reading: "Načítavame prvé čísla. Stránka sa obnoví sama.",
+    early: "Zatiaľ nie je nič vidieť",
+    earlyHint: {
+      one: "Zatiaľ máme {{count}} uzavretý deň. Potrebujeme aspoň 7 a k tomu 200 zobrazení na Googli z vyhľadávaní, z ktorých sa každé ukázalo aspoň 10-krát. Vráťte sa neskôr.",
+      few: "Zatiaľ máme {{count}} uzavreté dni. Potrebujeme aspoň 7 a k tomu 200 zobrazení na Googli z vyhľadávaní, z ktorých sa každé ukázalo aspoň 10-krát. Vráťte sa neskôr.",
+      other:
+        "Zatiaľ máme {{count}} uzavretých dní. Potrebujeme aspoň 7 a k tomu 200 zobrazení na Googli z vyhľadávaní, z ktorých sa každé ukázalo aspoň 10-krát. Vráťte sa neskôr.",
+    },
+    none: "Žiadna stránka nie je tesne pod prvými výsledkami",
+    noneHint: "Nič medzi 8. a 20. pozíciou sa v tomto období neukázalo aspoň 50-krát.",
+    pages: {
+      one: "{{count}} stránka tesne pod prvými výsledkami",
+      few: "{{count}} stránky tesne pod prvými výsledkami",
+      other: "{{count}} stránok tesne pod prvými výsledkami",
+    },
+    period: "{{from}} až {{to}}, priemerná pozícia 8 až 20",
+    kind_product: "Produkt",
+    kind_category: "Kategória",
+    kind_page: "Stránka",
+    searches: "Hľadané výrazy: {{name}}",
+    search: "Hľadaný výraz",
+    shown: "Zobrazenia",
+    clicks: "Kliknutia",
+    position: "Priemerná pozícia",
+    justBelow: "tesne pod",
+    rareNote:
+      "Výrazy s menej ako 10 zobrazeniami a výrazy s e-mailom alebo telefónnym číslom vynechávame.",
+    noRecord:
+      "Túto adresu nemá žiadny produkt, kategória ani stránka vášho obchodu, takže nie je aký text zlepšiť.",
+    propose: "Navrhnúť titulok a popis",
+    proposeFor: "Navrhnúť titulok a popis: {{name}}",
+    proposal: "Návrh pre {{name}}",
+    notOnPage:
+      "„{{word}}“ je v hľadaných výrazoch, ale nie v texte stránky. Schváľte to, len ak je to pravda.",
   },
   insights: {
     title: "Postrehy",

@@ -249,6 +249,8 @@ pub const ACTIONS: &[(AuditArea, &[&str])] = &[
             "ecomail.removed",
             "ecomail.done_by_hand",
             "heureka_account.updated",
+            "search_console.connected",
+            "search_console.disconnected",
             "webhook.created",
             "webhook.updated",
             "webhook.deleted",

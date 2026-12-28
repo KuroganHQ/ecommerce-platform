@@ -36,7 +36,8 @@ use crate::runner::{Ctx, Handlers, JobError};
 pub const EVENTS_LOG: &str = queue::JOB_OF_EVERY_EVENT;
 /// Hourly retention: finished jobs, dispatched events, expired idempotency keys (A12),
 /// zero-result search queries older than 90 days (A20), expired customer sessions and sign-in
-/// links, day-old rate-limit rows and IP salts (§14), day-old processed SNS message ids.
+/// links, day-old rate-limit rows and IP salts (§14), day-old processed SNS message ids,
+/// searches from Google older than 90 days.
 pub const MAINTENANCE_CLEANUP: &str = "maintenance.cleanup";
 
 const JOB_RETENTION: Duration = Duration::from_secs(7 * 86_400);
@@ -72,6 +73,7 @@ pub struct Extra {
     /// WP12: carriers (tracking), the ČNB client and the Typst renderer.
     pub fulfillment: Option<Fulfillment>,
     pub billing: Option<commerce::billing::Billing>,
+    pub search_console: Option<commerce::search_console::SearchConsole>,
     pub admin_origin: String,
     pub domains: Option<domain_checks::Checker>,
 }
@@ -111,6 +113,7 @@ impl Extra {
             ecomail: None,
             heureka: None,
             billing: None,
+            search_console: None,
             admin_origin: "http://admin.localhost".into(),
             domains: None,
         })
@@ -192,6 +195,7 @@ pub fn all(
     let domains = e4.domains.clone();
     let flow_tick_urls = campaign_urls.clone();
     let billing = e4.billing.clone();
+    let search_console = e4.search_console.clone();
     Handlers::default()
         .register(EDGE_PURGE, move |_ctx, job| {
             edge_purge(job, e1.edge.clone())
@@ -301,6 +305,10 @@ pub fn all(
             payments_remind(ctx, job, urls.clone())
         })
         .register(stripe::ALL_HOSTS_JOB, stripe_hosts_all)
+        .register(commerce::search_console::DUE_JOB, search_console_due)
+        .register(commerce::search_console::READ_JOB, move |ctx, job| {
+            search_console_read(ctx, job, search_console.clone())
+        })
         .register(stripe::HOSTS_JOB, move |ctx, job| {
             stripe_hosts(ctx, job, hosts_stripe.clone())
         })
@@ -919,6 +927,35 @@ async fn stripe_hosts_all(ctx: Ctx, _job: Job) -> Result<(), JobError> {
     Ok(())
 }
 
+async fn search_console_due(ctx: Ctx, job: Job) -> Result<(), JobError> {
+    let failed = |e: platform::Error| JobError::Retry(e.to_string());
+    for tenant in commerce::search_console::due(&ctx.db)
+        .await
+        .map_err(failed)?
+    {
+        let mut read = commerce::search_console::read_job(tenant);
+        read.idempotency_key = Some(format!("{}:{tenant}:{}", read.kind, job.id));
+        queue::enqueue(&ctx.db, &read).await?;
+    }
+    Ok(())
+}
+
+async fn search_console_read(
+    ctx: Ctx,
+    job: Job,
+    google: Option<commerce::search_console::SearchConsole>,
+) -> Result<(), JobError> {
+    let tenant = job
+        .tenant_id
+        .ok_or_else(|| JobError::Permanent("search console read without tenant".into()))?;
+    let Some(google) = google else {
+        return Ok(());
+    };
+    commerce::search_console::read(&ctx.db, &google, tenant, chrono::Utc::now())
+        .await
+        .map_err(|e| JobError::Retry(e.to_string()))
+}
+
 async fn stripe_hosts(ctx: Ctx, job: Job, client: Option<stripe::Stripe>) -> Result<(), JobError> {
     let tenant = job
         .tenant_id
@@ -1119,6 +1156,9 @@ async fn maintenance_cleanup(ctx: Ctx, _job: Job) -> Result<(), JobError> {
     let ad_deliveries = sqlx::query_scalar!(r#"SELECT platform.purge_ad_deliveries() AS "n!""#)
         .fetch_one(&ctx.db)
         .await?;
+    let searches = sqlx::query_scalar!(r#"SELECT platform.purge_search_console_rows() AS "n!""#)
+        .fetch_one(&ctx.db)
+        .await?;
     let sns_messages = sqlx::query!(
         "DELETE FROM platform.sns_messages WHERE received_at < now() - interval '1 day'"
     )
@@ -1140,6 +1180,7 @@ async fn maintenance_cleanup(ctx: Ctx, _job: Job) -> Result<(), JobError> {
         customer_auth,
         flow_watch_quotas,
         ad_deliveries,
+        searches,
         sns_messages,
         "cleanup done"
     );

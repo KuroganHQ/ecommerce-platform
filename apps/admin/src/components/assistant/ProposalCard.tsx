@@ -15,6 +15,7 @@ import { ApiError, api, tenantHeader, unwrap } from "../../lib/api.ts";
 import { announce, openForm } from "../../lib/assistant.ts";
 import { menuName } from "../../lib/content-api.ts";
 import { tenantKey } from "../../lib/me.ts";
+import { tickedAtFirst, wordNotOnPage } from "../../lib/search-console.ts";
 import { fieldLabel } from "../AiMarks.tsx";
 import { sanitizeHtml } from "../RichText.tsx";
 import { announceOutcome, ChangeCard, Failure, failureReason } from "./parts.tsx";
@@ -37,6 +38,15 @@ function Value(props: { field: string; value: unknown; muted?: boolean }) {
     </div>
   );
 }
+
+const warningTexts = (warnings: string[]) => [
+  ...new Set(
+    warnings.map((warning) => {
+      const word = wordNotOnPage(warning)?.word;
+      return word ? t("searchConsole.notOnPage", { word }) : warning;
+    }),
+  ),
+];
 
 const key = (c: Change) => `${c.locale}:${c.field}`;
 
@@ -72,7 +82,8 @@ export function ProposalCard(props: { id: string; awaited: boolean; onAgain?: ()
   };
 
   createEffect(() => {
-    if (proposal.data?.status === "ready") setChosen(new Set(proposal.data.changes.map(key)));
+    if (proposal.data?.status === "ready")
+      setChosen(new Set(tickedAtFirst(proposal.data).map(key)));
   });
   const failedBecause = (reason: string) => t("ai.failed", { reason });
   const failureCode = () => proposal.data?.error ?? "unknown";
@@ -192,7 +203,7 @@ export function ProposalCard(props: { id: string; awaited: boolean; onAgain?: ()
               <Show when={p().warnings.length > 0}>
                 <Alert tone="warning" title={t("ai.warnings")}>
                   <ul class="ml-4 list-disc">
-                    <For each={p().warnings}>{(w) => <li>{w}</li>}</For>
+                    <For each={warningTexts(p().warnings)}>{(text) => <li>{text}</li>}</For>
                   </ul>
                 </Alert>
               </Show>

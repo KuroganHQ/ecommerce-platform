@@ -82,6 +82,7 @@ const HomePage = lazyPage(() => import("./pages/HomePage.tsx"));
 const Experiments = lazyPage(() => import("./pages/Experiments.tsx"));
 const NewTest = lazyPage(() => import("./pages/NewTest.tsx"));
 const Insights = lazyPage(() => import("./pages/Insights.tsx"));
+const GoogleSearches = lazyPage(() => import("./pages/GoogleSearches.tsx"));
 const Settings = lazyPage(() => import("./pages/Settings.tsx"));
 const Customers = lazyPage(() => import("./pages/Customers.tsx"));
 const CustomerDetail = lazyPage(() => import("./pages/CustomerDetail.tsx"));
@@ -138,6 +139,7 @@ export function App() {
           <Route path="/start" component={ShopStart} />
           <Route path="/analytics" component={Dashboard} />
           <Route path="/insights" component={Insights} />
+          <Route path="/insights/google" component={GoogleSearches} />
           <Route path="/products" component={Products} />
           <Route path="/products/new" component={NewProduct} />
           <Route path="/products/:id" component={ProductEditor} />

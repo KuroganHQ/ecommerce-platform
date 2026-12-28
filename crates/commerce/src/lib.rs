@@ -64,6 +64,7 @@ pub mod refunds;
 pub mod reviews;
 pub mod saved_views;
 pub mod search;
+pub mod search_console;
 pub mod shipping;
 pub mod staff;
 pub mod staff_mail;

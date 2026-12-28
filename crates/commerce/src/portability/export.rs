@@ -33,7 +33,8 @@ pub const JOB: &str = "data.export";
 /// Rows fetched from a table cursor at a time.
 const FETCH: i64 = 1000;
 
-/// Tables holding live credentials or rate-limit bookkeeping only: never exported.
+/// Tables holding live credentials or rate-limit bookkeeping only, and searches from Google that
+/// must go after 90 days or with the connection: never exported.
 pub const SKIPPED_TABLES: &[&str] = &[
     "account_codes",
     "ai_conversations",
@@ -54,6 +55,7 @@ pub const SKIPPED_TABLES: &[&str] = &[
     "link_grants",
     "order_tokens",
     "review_tokens",
+    "search_console_rows",
     "withdrawal_tokens",
 ];
 
@@ -322,9 +324,13 @@ async fn write_tables(
             .map(|c| format!("'{c}'"))
             .collect::<Vec<_>>()
             .join(",");
+        let without_searches = match t.name.as_str() {
+            "ai_proposals" => "WHERE t.status = 'accepted' OR NOT t.params ? 'search_page'",
+            _ => "",
+        };
         sqlx::query(sqlx::AssertSqlSafe(format!(
             "DECLARE export_rows NO SCROLL CURSOR FOR
-             SELECT (to_jsonb(t) - ARRAY[{dropped}]::text[])::text FROM \"{}\" t",
+             SELECT (to_jsonb(t) - ARRAY[{dropped}]::text[])::text FROM \"{}\" t {without_searches}",
             t.name
         )))
         .execute(&mut **tx)
