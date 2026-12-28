@@ -2188,6 +2188,7 @@ export const en = {
     collections: "Collections",
     recommendations: "Recommendations",
     shoppingAssistants: "Shopping assistants",
+    customerSignIn: "Customer sign-in",
     exceptions: "Payment exceptions",
     bank: "Bank transactions",
     priceLists: "Price lists",
@@ -4053,6 +4054,9 @@ export const en = {
       assistant_access: {
         updated: "Changed the access of shopping assistants",
       },
+      google_sign_in: {
+        updated: "Changed customers' sign-in with Google",
+      },
       recommendations: {
         settings_updated: "Changed the product recommendations",
       },
@@ -5030,6 +5034,16 @@ export const en = {
     },
     notOnHome: "not on the home page now",
     leftOut: "{{count}} left out: {{reason}}",
+  },
+  customerSignIn: {
+    description:
+      "The email link and a password always work. Here you decide whether to offer customers their Google account too.",
+    google: "Offer sign-in with Google",
+    googleHint:
+      "The first time, the customer also confirms their address by email. If you switch this off, connected accounts stay saved and customers sign in with the email link.",
+    adminOnly: "Only the owner or an administrator can change this.",
+    notSetUp:
+      "Sign-in with Google is not set up on the platform yet, so customers are not offered it.",
   },
   shoppingAssistants: {
     description:

@@ -39,6 +39,7 @@ const RUN_PAGES: Record<string, string> = {
 const LIST_PAGES: Record<string, string> = {
   ad_platform: "/settings/ad-tracking",
   assistant_access: "/settings/shopping-assistants",
+  google_sign_in: "/settings/customer-sign-in",
   ai_glossary: "/settings/ai",
   ai_settings: "/settings/ai",
   ai_theme_run: "/themes",

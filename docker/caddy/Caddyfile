@@ -79,6 +79,9 @@ http://mocks.localhost {
 	handle /gopay/gw/* {
 		reverse_proxy mocks:4010
 	}
+	handle /google/o/* {
+		reverse_proxy mocks:4010
+	}
 	respond "not found" 404
 }
 

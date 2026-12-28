@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM customer_magic_links\n         WHERE email = $1 OR (google_issuer, google_subject) IN\n             (SELECT issuer, subject FROM customer_identities WHERE customer_id = $2)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "7cbe53de128e28f9d8e7bc19286189a6e10086c64e79cb8bd80e0707735e7045"
+}

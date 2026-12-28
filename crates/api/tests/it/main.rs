@@ -32,6 +32,8 @@ mod first_steps;
 mod flows;
 mod gls;
 mod gls_points;
+mod google_sign_in;
+mod google_stand_in;
 mod gopay_module;
 mod gopay_payments;
 mod gopay_refunds;

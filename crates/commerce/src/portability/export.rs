@@ -42,6 +42,8 @@ pub const SKIPPED_TABLES: &[&str] = &[
     "checkout_identities",
     "checkout_placements",
     "customer_auth_attempts",
+    "customer_google_attempts",
+    "customer_identities",
     "customer_magic_links",
     "customer_sessions",
     "data_exports",

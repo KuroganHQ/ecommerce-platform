@@ -7,6 +7,7 @@ The shop {{shop_name}} ({{company_name}}) uses cookies. Necessary cookies are st
 
 - **cart**: identifies your shopping cart (30 days).
 - **__Host-cart**, **__Host-sid**: cart and sign-in on the checkout and account pages (up to 30 days).
+- **__Host-Http-google**: finishing a sign-in with Google in the browser it began in (30 minutes).
 - **consent**, **__Secure-consent_id**: your cookie choice (up to 13 months).
 
 ## Cookies with consent

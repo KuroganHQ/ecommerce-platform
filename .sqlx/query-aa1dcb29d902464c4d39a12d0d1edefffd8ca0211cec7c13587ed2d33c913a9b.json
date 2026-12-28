@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT id, email, name, phone, locale, email_verified_at, password_hash IS NOT NULL AS \"has_password!\"\n         FROM customers WHERE id = $1",
+  "query": "SELECT id, email, name, phone, locale, email_verified_at,\n                  password_hash IS NOT NULL AS \"has_password!\",\n                  EXISTS (SELECT 1 FROM customer_identities i WHERE i.customer_id = c.id)\n                      AS \"google_connected!\"\n           FROM customers c WHERE id = $1",
   "describe": {
     "columns": [
       {
@@ -74,6 +74,12 @@
         "name": "has_password!",
         "type_info": "Bool",
         "origin": "Expression"
+      },
+      {
+        "ordinal": 7,
+        "name": "google_connected!",
+        "type_info": "Bool",
+        "origin": "Expression"
       }
     ],
     "parameters": {
@@ -88,8 +94,9 @@
       true,
       false,
       true,
+      null,
       null
     ]
   },
-  "hash": "2c78da67e9cc67e3c1811456709534f171d223b93c5a706c12ad9223f23fc110"
+  "hash": "aa1dcb29d902464c4d39a12d0d1edefffd8ca0211cec7c13587ed2d33c913a9b"
 }

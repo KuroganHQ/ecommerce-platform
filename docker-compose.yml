@@ -169,6 +169,7 @@ services:
       BESTERON_MESSAGES_TO: http://api:8000
       GOPAY_PAGE_URL: http://mocks.localhost:${HTTP_PORT:-8080}/gopay
       GOPAY_MESSAGES_TO: http://api:8000
+      GOOGLE_PAGE_URL: http://mocks.localhost:${HTTP_PORT:-8080}/google
     healthcheck:
       test: ["CMD", "wget", "-qO-", "http://127.0.0.1:4010/healthz"]
       interval: 2s
@@ -379,6 +380,10 @@ services:
       ECOMAIL_API_URL: ${ECOMAIL_API_URL:-http://mocks:4010/ecomail}
       ECOMAIL_NOTIFY_URL: ${ECOMAIL_NOTIFY_URL-http://api:8000/webhooks/ecomail}
       VIES_API_URL: ${VIES_API_URL:-http://mocks:4010/vies/rest-api}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID-local-google-client}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET-local-google-secret}
+      GOOGLE_RETURN_URL: ${GOOGLE_RETURN_URL-http://api.localhost:${HTTP_PORT:-8080}/sign-in/google/return}
+      GOOGLE_ISSUER_URL: ${GOOGLE_ISSUER_URL-http://mocks:4010/google}
       # Dev only (WP20): ad-platform connection tests go to the vendor mocks, reached through
       # the SSRF-safe client's dev allowlist. Both are ignored unless APP_ENV=dev.
       AD_PLATFORMS_BASE_URL: http://mocks:4010/ads

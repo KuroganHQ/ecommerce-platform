@@ -1,0 +1,40 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE customer_google_attempts SET returned_at = now()\n         WHERE state_hash = $1 AND returned_at IS NULL AND expires_at > now()\n         RETURNING nonce, code_verifier",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "nonce",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "customer_google_attempts",
+            "name": "nonce"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "code_verifier",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "customer_google_attempts",
+            "name": "code_verifier"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Bytea"
+      ]
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "8bd2ceb8c7cf45ca87b0f0481aedb2db77f7489094bb170208aba21aacccb9c9"
+}

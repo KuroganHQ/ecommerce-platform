@@ -32,6 +32,7 @@ export function checkoutApi(request: Request) {
     shop: () => get<ShopModel>("/shop"),
     cart: () => get<Cart>("/cart"),
     me: () => get<Customer>("/customer/me"),
+    google: async () => (await get<{ available: boolean }>("/customer/google"))?.available ?? false,
     addresses: async () => (await get<{ items: Address[] }>("/customer/addresses"))?.items ?? [],
     consent: () => get<ConsentState>("/consent"),
     accountConsent: () => get<ConsentState>("/customer/consent"),

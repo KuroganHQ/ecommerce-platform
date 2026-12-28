@@ -1,0 +1,22 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO customer_google_attempts\n             (tenant_id, state_hash, browser_hash, market_id, account_origin, redirect, nonce,\n              code_verifier, expires_at)\n         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, now() + make_interval(mins => $9))",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Bytea",
+        "Bytea",
+        "Uuid",
+        "Text",
+        "Text",
+        "Text",
+        "Text",
+        "Int4"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "52e3c76173d3802f7ef04e3ff0edac5f8f45ec72808f25b629cb8ff019766178"
+}
