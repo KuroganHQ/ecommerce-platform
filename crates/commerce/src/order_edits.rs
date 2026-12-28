@@ -917,6 +917,15 @@ async fn prepare(
     let settlement = if is_paid(&order) {
         Some(settle(tx, &order, &edit).await?)
     } else {
+        let sold_from = agreed.vat_decision.as_ref().map(|d| &d["country"]);
+        if let (Some(Value::String(old)), Some(new)) = (sold_from, &added_vat_country)
+            && old != new
+        {
+            return Err(conflict(
+                "vat_country_changed",
+                "the shop now charges another country's VAT than this order has",
+            ));
+        }
         None
     };
     let prepared = Prepared {
@@ -1140,25 +1149,12 @@ async fn take_effect(
     let refunds = match p.settlement.take() {
         Some(s) => settle_paid(tx, p, s, id, actor, iban, now).await?,
         None => {
-            forget_unshared_vat_country(tx, p).await?;
             ask_for_payment(tx, p, actor).await?;
             Vec::new()
         }
     };
     record(tx, p.order.id, "order.items_changed", &summary, actor).await?;
     Ok(refunds)
-}
-
-async fn forget_unshared_vat_country(tx: &mut TenantTx, p: &Prepared) -> Result<(), Error> {
-    sqlx::query!(
-        "UPDATE orders SET vat_decision = vat_decision - 'country'
-         WHERE id = $1 AND vat_decision->>'country' <> $2",
-        p.order.id,
-        p.added_vat_country
-    )
-    .execute(&mut **tx)
-    .await?;
-    Ok(())
 }
 
 async fn record(

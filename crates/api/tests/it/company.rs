@@ -1268,7 +1268,7 @@ async fn a_document_keeps_the_country_whose_vat_the_pieces_were_sold_with(db: Pg
 }
 
 #[sqlx::test(migrations = "../../migrations")]
-async fn an_unpaid_order_with_vat_of_two_countries_names_neither(db: PgPool) {
+async fn an_unpaid_order_takes_no_item_with_the_vat_of_another_country(db: PgPool) {
     use commerce::tax::DistanceSalesMode::{Destination, OriginThreshold};
     let (c, _) = setup(db).await.with_card_payouts().await;
     c.distance_sales(OriginThreshold).await;
@@ -1288,8 +1288,14 @@ async fn an_unpaid_order_with_vat_of_two_countries_names_neither(db: PgPool) {
     placed.owner_changes(add.clone()).await;
     assert_eq!(c.vat_country(order).await.as_deref(), Some("CZ"));
     c.distance_sales(Destination).await;
-    placed.owner_changes(add).await;
-    assert_eq!(c.vat_country(order).await, None);
+    let preview = format!("/admin/v1/orders/{order}/edits/preview");
+    let call = Call::post(&preview, add).tenant(c.shop.tenant);
+    let (status, refused, _) = call.token(&sign(&claims("owner"))).send(&c.s).await;
+    assert_eq!(status, StatusCode::CONFLICT, "{refused}");
+    assert_eq!(refused["code"], "vat_country_changed");
+    let fewer = json!({"lines": [{"order_line_id": line, "quantity": 1}]});
+    placed.owner_changes(fewer).await;
+    assert_eq!(c.vat_country(order).await.as_deref(), Some("CZ"));
 }
 
 #[sqlx::test(migrations = "../../migrations")]

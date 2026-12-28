@@ -6170,6 +6170,8 @@ export const en = {
       shipping_unavailable: "The shipping method of this order cannot carry the new items.",
       currency_changed:
         "The shop now sells in another currency, so nothing can be added to this order.",
+      vat_country_changed:
+        "The shop now charges the VAT of another country than this order has. Sell the added item in a new order.",
       charge_not_supported: "The order was rounded for cash, so its items cannot be changed.",
       too_many_lines: "Too many different items were added.",
       iban_required: "Enter the account the money goes back to.",

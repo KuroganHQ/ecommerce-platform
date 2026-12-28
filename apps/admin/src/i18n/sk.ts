@@ -6149,6 +6149,8 @@ export const sk: Dictionary = {
       payment_in_progress: "Zákazník práve platí. Skúste to o pár minút.",
       shipping_unavailable: "Spôsob dopravy tejto objednávky nové položky neunesie.",
       currency_changed: "Obchod teraz predáva v inej mene, do objednávky sa preto nedá nič pridať.",
+      vat_country_changed:
+        "Obchod teraz účtuje DPH inej krajiny, než má táto objednávka. Pridaný tovar predajte v novej objednávke.",
       charge_not_supported:
         "Objednávka je zaokrúhlená kvôli hotovosti, jej položky sa preto nedajú zmeniť.",
       too_many_lines: "Pridali ste príliš veľa rôznych položiek.",
