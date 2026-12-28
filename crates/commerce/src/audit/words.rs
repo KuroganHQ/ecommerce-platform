@@ -1280,6 +1280,7 @@ pub(super) const CONNECTIONS: &[(&str, Words)] = &[
     ("gls", words("GLS", "GLS", "GLS")),
     ("inpost", words("InPost", "InPost", "InPost")),
     ("dpd_cz", words("DPD", "DPD", "DPD")),
+    ("balikovna", words("Balíkovna", "Balíkovna", "Balíkovna")),
     ("payu", words("PayU", "PayU", "PayU")),
     ("tatrapay", words("TatraPay", "TatraPay", "TatraPay")),
     ("paypal", words("PayPal", "PayPal", "PayPal")),

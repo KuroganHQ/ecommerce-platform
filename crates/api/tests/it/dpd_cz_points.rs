@@ -19,6 +19,7 @@ const NO_CASH: &str = "CZ90003";
 
 pub(crate) struct Points {
     pub(crate) url: String,
+    pub(crate) gate: gls_points::Gate,
     closed: Arc<Mutex<Vec<&'static str>>>,
     down: Arc<Mutex<bool>>,
 }
@@ -43,6 +44,8 @@ fn listed(id: &str) -> Value {
 
 impl Points {
     pub(crate) async fn start() -> Self {
+        let gate = gls_points::Gate::default();
+        let held = gate.clone();
         let closed = Arc::new(Mutex::new(Vec::new()));
         let down = Arc::new(Mutex::new(false));
         let (shut, off) = (closed.clone(), down.clone());
@@ -65,6 +68,7 @@ impl Points {
             Ok::<_, StatusCode>(axum::Json(json!({"code": 200, "data": {"items": items}})))
         };
         let single = |Query(q): Query<HashMap<String, String>>| async move {
+            held.pass().await;
             let mut items = one()?;
             let abroad = q.get("crossboarder").is_some_and(|c| c == "1");
             items.retain(|p| abroad || p["country_id"] == 203);
@@ -80,7 +84,12 @@ impl Points {
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let url = format!("http://{}", listener.local_addr().unwrap());
         tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
-        Self { url, closed, down }
+        Self {
+            url,
+            gate,
+            closed,
+            down,
+        }
     }
 
     pub(crate) fn listed_in(&self, carriers: Carriers) -> Carriers {

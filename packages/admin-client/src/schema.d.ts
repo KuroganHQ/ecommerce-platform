@@ -8104,9 +8104,9 @@ export interface components {
             refund?: components["schemas"]["RefundOutcome"] | null;
         };
         /** @enum {string} */
-        Carrier: "packeta_pickup" | "packeta_home" | "ppl" | "gls_address" | "inpost_address" | "inpost_point" | "dpd_cz_address" | "gls_point" | "dpd_cz_point" | "personal_pickup";
+        Carrier: "packeta_pickup" | "packeta_home" | "ppl" | "gls_address" | "inpost_address" | "inpost_point" | "dpd_cz_address" | "gls_point" | "dpd_cz_point" | "balikovna_point" | "personal_pickup";
         /** @enum {string} */
-        CarrierKind: "packeta" | "ppl" | "gls" | "inpost" | "dpd_cz";
+        CarrierKind: "packeta" | "ppl" | "gls" | "inpost" | "dpd_cz" | "balikovna";
         CarrierMark: {
             carrier: components["schemas"]["Carrier"];
             /** @description The merchant's name of the shipping method. */
@@ -9680,7 +9680,7 @@ export interface components {
             old: string;
         };
         /** @enum {string} */
-        FieldKind: "text" | "password" | "country" | "parcel_size" | "payment_methods";
+        FieldKind: "text" | "password" | "country" | "parcel_size" | "payment_methods" | "cod_service";
         FieldRef: {
             field: string;
             locale: string;
@@ -13680,6 +13680,7 @@ export interface components {
              */
             blocks_new_label: boolean;
             carrier: components["schemas"]["Carrier"];
+            /** @description What staff find the parcel by at the carrier. */
             carrier_ref?: string | null;
             /** @description The carrier's last reported state. */
             carrier_status?: string | null;

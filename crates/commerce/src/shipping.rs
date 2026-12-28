@@ -44,6 +44,7 @@ pub enum Carrier {
     DpdCzAddress,
     GlsPoint,
     DpdCzPoint,
+    BalikovnaPoint,
     /// The customer collects the parcel at the merchant.
     PersonalPickup,
 }
@@ -61,6 +62,7 @@ pub enum PointList {
     Gls,
     DpdCz,
     Inpost,
+    Balikovna,
 }
 
 impl Carrier {
@@ -75,6 +77,7 @@ impl Carrier {
             Self::DpdCzAddress => "dpd_cz_address",
             Self::GlsPoint => "gls_point",
             Self::DpdCzPoint => "dpd_cz_point",
+            Self::BalikovnaPoint => "balikovna_point",
             Self::PersonalPickup => "personal_pickup",
         }
     }
@@ -90,6 +93,7 @@ impl Carrier {
             "dpd_cz_address" => Self::DpdCzAddress,
             "gls_point" => Self::GlsPoint,
             "dpd_cz_point" => Self::DpdCzPoint,
+            "balikovna_point" => Self::BalikovnaPoint,
             "personal_pickup" => Self::PersonalPickup,
             other => return Err(Error::Internal(format!("unknown carrier {other}"))),
         })
@@ -101,6 +105,7 @@ impl Carrier {
             Self::GlsPoint => Pickup::List(PointList::Gls),
             Self::DpdCzPoint => Pickup::List(PointList::DpdCz),
             Self::InpostPoint => Pickup::List(PointList::Inpost),
+            Self::BalikovnaPoint => Pickup::List(PointList::Balikovna),
             Self::PacketaHome
             | Self::Ppl
             | Self::GlsAddress
@@ -130,6 +135,7 @@ impl Carrier {
             | Self::GlsAddress
             | Self::DpdCzAddress
             | Self::DpdCzPoint
+            | Self::BalikovnaPoint
             | Self::PersonalPickup => false,
         }
     }
@@ -257,6 +263,12 @@ impl ShippingMethod {
             && self.carrier_is_on(on)
             && CarrierKind::of(self.carrier)
                 .is_none_or(|c| c.sells_in(currency) && country.is_none_or(|to| c.delivers_to(to)))
+    }
+
+    pub(crate) fn with_cash_of_contracts(mut self, without: &[ModuleKind]) -> Self {
+        self.cod_allowed &=
+            CarrierKind::of(self.carrier).is_none_or(|c| !without.contains(&c.into()));
+        self
     }
 
     pub(crate) fn with_cash_in(mut self, currency: Currency, country: Option<&str>) -> Self {
@@ -476,10 +488,12 @@ pub async fn offered(
     country: Option<&str>,
 ) -> Result<Vec<ShippingMethod>, Error> {
     let on = accounts::enabled(tx).await?;
+    let without_cash = accounts::without_cash(tx).await?;
     Ok(list(tx, Some(market.id))
         .await?
         .into_iter()
         .filter(|m| m.is_offered(&on, market.currency, country))
+        .map(|m| m.with_cash_of_contracts(&without_cash))
         .collect())
 }
 

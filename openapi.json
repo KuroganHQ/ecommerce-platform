@@ -35759,6 +35759,7 @@
           "dpd_cz_address",
           "gls_point",
           "dpd_cz_point",
+          "balikovna_point",
           "personal_pickup"
         ]
       },
@@ -35769,7 +35770,8 @@
           "ppl",
           "gls",
           "inpost",
-          "dpd_cz"
+          "dpd_cz",
+          "balikovna"
         ]
       },
       "CarrierMark": {
@@ -40697,7 +40699,8 @@
           "password",
           "country",
           "parcel_size",
-          "payment_methods"
+          "payment_methods",
+          "cod_service"
         ]
       },
       "FieldRef": {
@@ -52905,7 +52908,8 @@
             "type": [
               "string",
               "null"
-            ]
+            ],
+            "description": "What staff find the parcel by at the carrier."
           },
           "carrier_status": {
             "type": [

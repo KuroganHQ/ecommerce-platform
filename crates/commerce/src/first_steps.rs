@@ -319,7 +319,12 @@ async fn market_gaps(
         Some(StepGap::PriceList)
     };
 
-    let methods = shipping::list(tx, Some(market.id)).await?;
+    let without_cash = accounts::without_cash(tx).await?;
+    let methods: Vec<ShippingMethod> = shipping::list(tx, Some(market.id))
+        .await?
+        .into_iter()
+        .map(|m| m.with_cash_of_contracts(&without_cash))
+        .collect();
     let countries = profile.map_or_else(
         || market.country_codes.clone(),
         |p| tax::destinations(p, &market.country_codes),
