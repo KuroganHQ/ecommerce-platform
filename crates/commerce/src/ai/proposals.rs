@@ -1059,11 +1059,22 @@ impl Gen<'_> {
         let mut warnings = vec![];
         let mut blocks = None::<Value>;
         let mut labels = vec![];
+        let source = self
+            .doc
+            .get(&self.p.locale, "blocks")
+            .unwrap_or(Value::Null);
+        let in_a_table = |key: &str| {
+            let block = key
+                .strip_prefix("blocks.")
+                .and_then(|k| k.split('.').next());
+            let block = block.and_then(|i| i.parse::<usize>().ok());
+            block.is_some_and(|i| source[i]["type"] == "table")
+        };
         for u in units {
             let raw = out.get(&u.key).map(String::as_str).unwrap_or_default();
             let leaf = if u.key.starts_with("labels.") {
                 "label"
-            } else if u.key.contains(".columns.") || u.key.contains(".rows.") {
+            } else if in_a_table(&u.key) {
                 "cell"
             } else {
                 u.key.rsplit('.').next().unwrap_or(&u.key)
@@ -1073,7 +1084,7 @@ impl Gen<'_> {
                     &sanitize_translated(raw, &u.text),
                     max_len("description_html"),
                 )
-            } else if matches!(leaf, "cell" | "caption") {
+            } else if leaf == "cell" {
                 let words: Vec<&str> = raw.split_whitespace().collect();
                 clip(&words.join(" "), max_len(leaf))
             } else {
@@ -1094,11 +1105,7 @@ impl Gen<'_> {
                 ));
             }
             if let Some(rest) = u.key.strip_prefix("blocks.") {
-                let b = blocks.get_or_insert_with(|| {
-                    self.doc
-                        .get(&self.p.locale, "blocks")
-                        .unwrap_or(Value::Null)
-                });
+                let b = blocks.get_or_insert_with(|| source.clone());
                 let pointer = format!("/{}", rest.replace('.', "/"));
                 if let Some(slot) = b.pointer_mut(&pointer) {
                     *slot = json!(text);

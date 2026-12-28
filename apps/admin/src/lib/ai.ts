@@ -198,32 +198,30 @@ function isRecord(v: unknown): v is Record<string, unknown> {
 
 const TEXT_KEYS = ["text", "html", "alt", "caption", "label", "title"] as const;
 
-/** The texts of a page's blocks (translation previews). */
-function blockTexts(blocks: unknown[]): string[] {
+const paragraph = (text: string) => `<p>${escapeHtml(text)}</p>`;
+
+/** The texts of a page's blocks as HTML (translation previews). */
+function blocksHtml(blocks: unknown[]): string {
   const out: string[] = [];
+  const add = (from: Record<string, unknown>, keys: readonly string[]) => {
+    for (const k of keys) {
+      const v = from[k];
+      if (typeof v === "string" && v.trim()) out.push(k.endsWith("html") ? v : paragraph(v));
+    }
+  };
   for (const b of blocks) {
     if (!isRecord(b)) continue;
-    for (const k of TEXT_KEYS) {
-      const v = b[k];
-      if (typeof v === "string" && v.trim()) out.push(v);
-    }
-    const items = b.items;
-    if (Array.isArray(items)) {
-      for (const item of items) {
-        if (!isRecord(item)) continue;
-        for (const k of ["question", "answer_html"]) {
-          const v = item[k];
-          if (typeof v === "string" && v.trim()) out.push(v);
-        }
-      }
+    add(b, TEXT_KEYS);
+    for (const item of Array.isArray(b.items) ? b.items : []) {
+      if (isRecord(item)) add(item, ["question", "answer_html"]);
     }
     const rows = Array.isArray(b.rows) ? b.rows : [];
     for (const row of [b.columns, ...rows]) {
       const cells = Array.isArray(row) ? row.filter(Boolean) : [];
-      if (cells.length) out.push(cells.join(" | "));
+      if (cells.length) out.push(paragraph(cells.join(" | ")));
     }
   }
-  return out;
+  return out.join("");
 }
 
 /** A proposed value as displayable text (HTML stays HTML; lists become paragraphs). */
@@ -233,14 +231,10 @@ export function displayValue(field: string, value: unknown): string {
   if (Array.isArray(value)) {
     if (field === "labels") {
       return value
-        .map((l) =>
-          isRecord(l) && typeof l.label === "string" ? `<p>${escapeHtml(l.label)}</p>` : "",
-        )
+        .map((l) => (isRecord(l) && typeof l.label === "string" ? paragraph(l.label) : ""))
         .join("");
     }
-    return blockTexts(value)
-      .map((s) => (s.trimStart().startsWith("<") ? s : `<p>${escapeHtml(s)}</p>`))
-      .join("");
+    return blocksHtml(value);
   }
   return escapeHtml(JSON.stringify(value));
 }

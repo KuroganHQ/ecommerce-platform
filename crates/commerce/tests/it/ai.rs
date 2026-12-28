@@ -666,6 +666,14 @@ async fn pages_and_menus_translate_as_whole_units(db: PgPool) {
     use commerce::content::{self, PageInput};
     let (runtime, shop, ai) = setup(&db).await;
     let mut tx = tenant_tx(&runtime, shop.tenant).await.unwrap();
+    let picture: uuid::Uuid = sqlx::query_scalar(
+        "INSERT INTO assets (tenant_id, status, key) VALUES ($1, 'ready', 'originals/x') RETURNING id",
+    )
+    .bind(shop.tenant)
+    .fetch_one(&mut *tx)
+    .await
+    .unwrap();
+    let long = "a".repeat(198);
     let page: PageInput = serde_json::from_value(json!({
         "kind": "page", "legal_type": null, "published_at": null, "image_asset_id": null,
         "translations": [{
@@ -675,7 +683,9 @@ async fn pages_and_menus_translate_as_whole_units(db: PgPool) {
                 {"type": "heading", "text": "Doručení", "level": 2},
                 {"type": "rich_text", "html": "<p>Viz <a href=\"https://shop.example/x\">tabulka</a>.</p>"},
                 {"type": "faq", "items": [{"question": "Kdy?", "answer_html": "<p>Zítra.</p>"}]},
-                {"type": "table", "caption": "Rozměry", "columns": ["", "Hrudník"], "rows": [["Malá", "88-92"], ["< 70 cm", "> 70 cm"]]}
+                {"type": "table", "caption": "Rozměry", "columns": ["", "Hrudník"], "rows": [["Malá", "88-92"], ["< 70 cm", "> 70 cm"]]},
+                {"type": "image", "asset_id": picture, "alt": "", "caption": "<em>Vpředu</em>"},
+                {"type": "table", "caption": long, "columns": ["Pas"], "rows": [["1"]]}
             ]
         }]
     }))
@@ -712,6 +722,8 @@ async fn pages_and_menus_translate_as_whole_units(db: PgPool) {
                 "rows": [["Malá [en]", "88-92"], ["< 70 cm [en]", "> 70 cm [en]"]] }),
         "words are translated, numbers and signs stay"
     );
+    assert_eq!(blocks[4]["caption"], "Vpředu [en]");
+    assert_eq!(blocks[5]["caption"].as_str().unwrap().len(), 200);
     accept(&runtime, shop.tenant, id, &[("en", "blocks")])
         .await
         .unwrap();
@@ -740,7 +752,7 @@ async fn pages_and_menus_translate_as_whole_units(db: PgPool) {
         (en.title.as_str(), en.slug.as_str()),
         ("Doprava [en]", "doprava-en")
     );
-    assert_eq!(en.blocks.len(), 4);
+    assert_eq!(en.blocks.len(), 6);
     let entries = menus::entries(&mut tx, "main").await.unwrap().unwrap();
     assert_eq!(entries[0].label_i18n["sk"], "Akce [sk]");
     let labelled = marks::list(&mut tx, EntityType::Menu, "main")
