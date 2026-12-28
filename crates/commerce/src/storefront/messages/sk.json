@@ -576,6 +576,7 @@
   "withdraw.note": "Správa pre obchod (nepovinné)",
   "withdraw.order_number": "Číslo objednávky",
   "withdraw.past_deadline": "Bežná lehota na odstúpenie už uplynula. Vyhlásenie môžete napriek tomu odoslať obchodu na posúdenie.",
+  "withdraw.past_deadline_offer": "Zákonná lehota na odstúpenie už uplynula, obchod však prijíma tovar späť do {days} dní od prevzatia. Formulár môžete odoslať.",
   "withdraw.placed_at": "Objednané dňa",
   "withdraw.quantity": "Počet kusov",
   "withdraw.received": "Odstúpenie prijaté",

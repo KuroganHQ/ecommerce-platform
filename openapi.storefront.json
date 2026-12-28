@@ -15234,6 +15234,14 @@
             "type": "boolean",
             "description": "Bank transfer and cash on delivery are refunded to a bank account: the form asks for it."
           },
+          "offered_days": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "The 14-day period is over, but the market still takes goods back: within this many days of\nthe delivery. Null otherwise."
+          },
           "order_number": {
             "type": "string"
           },

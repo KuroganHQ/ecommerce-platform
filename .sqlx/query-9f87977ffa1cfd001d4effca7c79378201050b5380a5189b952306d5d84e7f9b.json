@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT number, placed_at, status, payment_method FROM orders WHERE id = $1",
+  "query": "SELECT o.number, o.placed_at, o.status, o.payment_method, m.returns_days\n         FROM orders o JOIN markets m ON m.id = o.market_id WHERE o.id = $1",
   "describe": {
     "columns": [
       {
@@ -46,6 +46,17 @@
             "name": "payment_method"
           }
         }
+      },
+      {
+        "ordinal": 4,
+        "name": "returns_days",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "markets",
+            "name": "returns_days"
+          }
+        }
       }
     ],
     "parameters": {
@@ -57,8 +68,9 @@
       false,
       false,
       false,
-      false
+      false,
+      true
     ]
   },
-  "hash": "ea4ff3358e1239db9ce9fe9607baaac1d83667f2970397c40b0d7d94853f9410"
+  "hash": "9f87977ffa1cfd001d4effca7c79378201050b5380a5189b952306d5d84e7f9b"
 }

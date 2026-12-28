@@ -3451,6 +3451,12 @@ export interface components {
             lines: components["schemas"]["WithdrawableLine"][];
             /** @description Bank transfer and cash on delivery are refunded to a bank account: the form asks for it. */
             needs_iban: boolean;
+            /**
+             * Format: int32
+             * @description The 14-day period is over, but the market still takes goods back: within this many days of
+             *     the delivery. Null otherwise.
+             */
+            offered_days?: number | null;
             order_number: string;
             /** @description The 14-day period is over. The declaration can still be sent for the shop to review. */
             past_deadline: boolean;

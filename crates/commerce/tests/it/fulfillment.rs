@@ -990,6 +990,29 @@ async fn the_withdrawal_period_is_the_whole_14th_day_after_the_delivery_day(db: 
     let ago = |days| Utc::now() - chrono::Duration::days(days);
     assert!(!form(ago(14)).await.past_deadline, "the last day");
     assert!(form(ago(15)).await.past_deadline, "the day after");
+
+    let offers = async |days: Option<i16>| {
+        run(&runtime, t, async |tx| {
+            sqlx::query("UPDATE markets SET returns_days = $2 WHERE id = $1")
+                .bind(s.shop.cz)
+                .bind(days)
+                .execute(&mut **tx)
+                .await?;
+            Ok(())
+        })
+        .await
+        .unwrap();
+    };
+    let offered = async |delivered| json!(form(delivered).await)["offered_days"].clone();
+    assert_eq!(offered(ago(20)).await, json!(null), "nothing offered");
+    offers(Some(14)).await;
+    assert_eq!(offered(ago(15)).await, json!(null), "not more than the law");
+    offers(Some(60)).await;
+    assert_eq!(offered(ago(14)).await, json!(null), "the law still holds");
+    assert_eq!(offered(ago(15)).await, json!(60));
+    assert_eq!(offered(ago(60)).await, json!(60), "the last day offered");
+    assert_eq!(offered(ago(61)).await, json!(null), "the day after it");
+    assert!(form(ago(20)).await.past_deadline, "the period of the law");
 }
 
 #[sqlx::test(migrations = "../../migrations")]

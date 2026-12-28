@@ -576,6 +576,7 @@
   "withdraw.note": "Message to the shop (optional)",
   "withdraw.order_number": "Order number",
   "withdraw.past_deadline": "The usual withdrawal period has passed. You can still submit your declaration for the shop to review.",
+  "withdraw.past_deadline_offer": "The statutory withdrawal period has passed, but the shop takes goods back within {days} days of receipt. You can send the form.",
   "withdraw.placed_at": "Ordered on",
   "withdraw.quantity": "Quantity",
   "withdraw.received": "Withdrawal received",
