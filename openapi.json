@@ -48890,7 +48890,7 @@
             "oneOf": [
               {
                 "$ref": "#/components/schemas/HomeRevision",
-                "description": "The `revision` the editor has read or saved last; if there is another draft by now, or a\nnewer live version where there was no draft, nothing is saved. The draft keeps what it says\nabout the live page. Left out = no check."
+                "description": "The `revision` the editor has read or saved last; if there is another draft by now, nothing\nis saved. The draft keeps what it says about the live page. Left out = no check."
               },
               {
                 "type": "null"
@@ -55446,7 +55446,7 @@
             "oneOf": [
               {
                 "$ref": "#/components/schemas/HomeRevision",
-                "description": "The `revision` the editor has read or saved last; if there is another draft by now, or a\nnewer live version where there was no draft, nothing is saved. The draft keeps what it says\nabout the live page. Left out = no check."
+                "description": "The `revision` the editor has read or saved last; if there is another draft by now, nothing\nis saved. The draft keeps what it says about the live page. Left out = no check."
               },
               {
                 "type": "null"

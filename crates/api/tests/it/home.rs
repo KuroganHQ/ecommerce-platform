@@ -666,6 +666,10 @@ async fn a_page_somebody_else_changed_is_not_saved_over(db: PgPool) {
     c.admin(Call::delete(DRAFT)).await;
     c.refused(based_on(&before_discard, "Moje 4"), "home_draft_changed")
         .await;
+    let began = json!({ "live": mine["id"], "draft": null });
+    let (status, body) = c.admin(based_on(&began, "Moje 5")).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(c.editor().await["draft"]["live_changed"], true);
     c.save(&title("without a revision nothing is checked"))
         .await;
 }

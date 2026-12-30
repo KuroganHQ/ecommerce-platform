@@ -669,7 +669,7 @@ async fn a_page_taken_out_of_the_shop_keeps_its_text_and_its_draft(db: PgPool) {
 }
 
 #[sqlx::test(migrations = "../../migrations")]
-async fn a_page_nobody_edited_here_also_notices_a_newer_text(db: PgPool) {
+async fn a_first_change_beside_a_newer_text_is_kept_and_asks(db: PgPool) {
     let c = setup(&db, "page-first").await;
     let mut whole = input("page", "o-nas", "published", json!([rich("Dřív")]));
     let page = c.page_of(&whole).await;
@@ -677,11 +677,21 @@ async fn a_page_nobody_edited_here_also_notices_a_newer_text(db: PgPool) {
     whole["translations"][0]["blocks"] = json!([rich("Kolegyně")]);
     c.ok(Call::put(&page, whole), StatusCode::OK).await;
 
-    let (status, body) = c.save_page(&page, &seen, json!([text("Moje")])).await;
-    assert_eq!(
-        (status, body["code"].as_str()),
-        (StatusCode::CONFLICT, Some("home_draft_changed"))
-    );
+    for what in ["the first change", "my text after the draft was discarded"] {
+        let (status, saved) = c.save_page(&page, &seen, json!([text("Moje")])).await;
+        assert_eq!(status, StatusCode::OK, "{what}: {saved}");
+        let read = c.sections(&page).await;
+        assert_eq!(read["draft"]["live_changed"], true, "{what}");
+        let refused = c.try_publish(&page, &read["revision"], Value::Null).await;
+        assert_eq!(refused.unwrap_err(), "home_live_changed", "{what}");
+        assert_eq!(
+            c.live_page("o-nas").await["blocks"],
+            json!([rich("Kolegyně")])
+        );
+        let draft = saved["id"].as_str().unwrap();
+        let discard = format!("{page}/sections/draft?draft={draft}");
+        c.ok(Call::delete(&discard), StatusCode::NO_CONTENT).await;
+    }
 }
 
 #[sqlx::test(migrations = "../../migrations")]

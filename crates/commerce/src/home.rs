@@ -681,11 +681,10 @@ async fn made_from(
     let Some(read) = read else {
         return Ok(revisions.to_edit);
     };
-    let now = revisions.current;
-    if read.draft != now.draft || (read.draft.is_none() && read.live != now.live) {
+    if read.draft != revisions.current.draft {
         return Err(Error::Conflict {
             code: "home_draft_changed",
-            detail: "somebody else changed the page after the editor read it".into(),
+            detail: "somebody else saved or dropped the draft after the editor read it".into(),
         });
     }
     Ok(read)
