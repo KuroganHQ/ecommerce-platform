@@ -164,7 +164,7 @@ function Choose(props: Sections & { onMake: () => void }) {
               <li>
                 <button
                   type="button"
-                  class="group flex h-full w-full flex-col overflow-hidden rounded-lg border border-border bg-card text-left enabled:hover:border-control enabled:hover:shadow-raised disabled:opacity-60"
+                  class="flex h-full w-full flex-col overflow-hidden rounded-lg border border-border bg-card text-left enabled:hover:border-input enabled:hover:shadow-raised disabled:opacity-60"
                   aria-label={nameOf(item)}
                   aria-describedby={about}
                   disabled={full() || usedUp()}

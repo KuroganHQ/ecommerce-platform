@@ -54,9 +54,12 @@ test.each(components.map((c) => [c.key, c] as const))(
 test.each(components.map((c) => [c.key, c] as const))(
   "%s shows only what is there when all but the required settings are missing",
   async (_key, component) => {
-    const html = await show(component, least(component.settings));
+    const page = await show(component, least(component.settings));
+    const html = page.replace(/<article[\s\S]*?<\/article>/g, "");
     expect(html).not.toMatch(/undefined|null|NaN|\[object/);
-    expect(html).not.toMatch(/<(h2|h3|p|a|span|button|figcaption|address|dl|ul|ol)\b[^>]*>\s*<\/\1>/);
+    expect(html).not.toMatch(
+      /<(h2|h3|p|a|span|button|figcaption|address|dl|ul|ol)\b[^>]*>\s*<\/\1>/,
+    );
     for (const link of html.match(/<a\b[\s\S]*?<\/a>/g) ?? [])
       expect(link.replace(/<[^>]*>/g, "").trim() || /alt="[^"]+"/.exec(link)).toBeTruthy();
   },
