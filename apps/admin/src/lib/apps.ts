@@ -43,7 +43,6 @@ export const BUILT_IN_PAGES: Record<Schemas["BuiltInKey"], string> = {
   sklik: "/settings/ad-tracking",
 };
 
-/** One card of the catalog, whoever makes what it stands for. */
 export interface CatalogEntry {
   key: string;
   href: string;
@@ -124,11 +123,9 @@ export function findEntries(
 export interface Permission {
   text: string;
   personal: boolean;
-  /** The shop has not agreed to it yet. */
   isNew: boolean;
 }
 
-/** What scopes mean for the person who agrees to them. `write` includes `read`. */
 export function permissions(
   scopes: readonly string[],
   agreed?: readonly string[],
@@ -145,7 +142,6 @@ export function permissions(
   return { see: asked("read"), change: asked("write") };
 }
 
-/** The servers that get data of the shop. */
 export const hostsOf = (revision: Pick<AppRevision, "install_url" | "webhook_url">): string[] => [
   ...new Set([revision.install_url, revision.webhook_url].map((url) => new URL(url).host)),
 ];

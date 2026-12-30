@@ -1,11 +1,8 @@
-//! Apps through the HTTP API: registering, the review, consent, the code exchange, webhooks
-//! signed for the app, a new version, uninstalling and suspending.
-
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use axum::http::{HeaderMap, StatusCode};
-use commerce::apps::installs::{NOTICE_JOB, send_notice};
+use commerce::apps::installs::{UNINSTALL_NOTICE_JOB, send_notice};
 use commerce::webhooks::{self, Attempt, signature};
 use platform::db::tenant_tx;
 use serde_json::{Value, json};
@@ -445,7 +442,7 @@ impl Ctx {
 
     async fn notices(&self) -> Vec<Value> {
         sqlx::query_scalar("SELECT payload FROM queue.jobs WHERE kind = $1 ORDER BY id")
-            .bind(NOTICE_JOB)
+            .bind(UNINSTALL_NOTICE_JOB)
             .fetch_all(&self.owner_db)
             .await
             .unwrap()

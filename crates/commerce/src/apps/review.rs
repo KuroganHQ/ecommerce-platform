@@ -1,8 +1,6 @@
-//! The platform operator's side: what may be in the catalog, and stopping an app everywhere.
-
 use chrono::{DateTime, Utc};
 use platform::Error;
-use platform::db::TenantTx;
+use platform::db::tenant_tx;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use sqlx::PgPool;
@@ -83,20 +81,21 @@ pub async fn list(db: &PgPool) -> Result<PlatformAppList, Error> {
     Ok(PlatformAppList { items })
 }
 
-pub async fn home(db: &PgPool, app: Uuid) -> Result<Uuid, Error> {
+async fn home(db: &PgPool, app: Uuid) -> Result<Uuid, Error> {
     sqlx::query_scalar!("SELECT tenant_id FROM platform.apps WHERE id = $1", app)
         .fetch_optional(db)
         .await?
         .ok_or(Error::NotFound)
 }
 
-/// `tx` is a transaction of the app's home shop, whose activity log tells its developer.
 pub async fn decide(
-    tx: &mut TenantTx,
+    db: &PgPool,
     operator: &str,
     id: Uuid,
     decision: &AppDecision,
 ) -> Result<(), Error> {
+    let mut home = tenant_tx(db, home(db, id).await?).await?;
+    let tx = &mut home;
     lock_mine(tx, id).await?;
     let reason = match (decision.list, decision.reason.as_deref()) {
         (true, _) => None,
@@ -138,10 +137,14 @@ pub async fn decide(
         id,
         &change,
     )
-    .await
+    .await?;
+    home.commit().await?;
+    Ok(())
 }
 
-pub async fn suspend(tx: &mut TenantTx, id: Uuid, input: &AppSuspension) -> Result<(), Error> {
+pub async fn suspend(db: &PgPool, id: Uuid, input: &AppSuspension) -> Result<(), Error> {
+    let mut home = tenant_tx(db, home(db, id).await?).await?;
+    let tx = &mut home;
     lock_mine(tx, id).await?;
     let reason = match input.reason.as_deref() {
         Some(reason) => Some(line(reason, "reason", (1, 500))?),
@@ -170,5 +173,7 @@ pub async fn suspend(tx: &mut TenantTx, id: Uuid, input: &AppSuspension) -> Resu
         id,
         &change,
     )
-    .await
+    .await?;
+    home.commit().await?;
+    Ok(())
 }

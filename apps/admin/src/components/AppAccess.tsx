@@ -32,7 +32,6 @@ function Rows(props: { title: string; icon: IconName; rows: Permission[] }) {
   );
 }
 
-/** What an app may see and do, in the words of a shop owner. `agreed` marks what is new. */
 export function AppAccess(props: { asks: AppRevision; agreed?: AppRevision }) {
   const access = () => permissions(props.asks.scopes, props.agreed?.scopes);
   const events = () =>

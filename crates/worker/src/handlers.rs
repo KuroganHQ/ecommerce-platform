@@ -322,9 +322,10 @@ pub fn all(
         .register(DELIVER_JOB, move |ctx, job| {
             webhooks_deliver(ctx, job, webhooks.clone())
         })
-        .register(commerce::apps::installs::NOTICE_JOB, move |ctx, job| {
-            app_uninstalled(ctx, job, app_webhooks.clone())
-        })
+        .register(
+            commerce::apps::installs::UNINSTALL_NOTICE_JOB,
+            move |ctx, job| app_uninstalled(ctx, job, app_webhooks.clone()),
+        )
         .register(AD_DELIVER_JOB, move |ctx, job| {
             ad_deliver(ctx, job, ads.clone())
         })
@@ -1508,7 +1509,6 @@ async fn webhooks_deliver(
     Ok(())
 }
 
-/// Tells an app that a shop uninstalled it; the queue retries until the app answers.
 async fn app_uninstalled(
     ctx: Ctx,
     job: Job,

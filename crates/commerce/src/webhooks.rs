@@ -257,8 +257,7 @@ async fn get(tx: &mut TenantTx, id: Uuid) -> Result<Subscription, Error> {
     .ok_or(Error::NotFound)
 }
 
-/// A subscription staff may change: not the one of an app.
-async fn get_own(tx: &mut TenantTx, id: Uuid) -> Result<Subscription, Error> {
+async fn editable(tx: &mut TenantTx, id: Uuid) -> Result<Subscription, Error> {
     let found = get(tx, id).await?;
     if found.app.is_some() {
         return Err(Error::Conflict {
@@ -347,7 +346,7 @@ pub async fn update(
     id: Uuid,
     input: &SubscriptionUpdate,
 ) -> Result<Subscription, Error> {
-    let before = get_own(tx, id).await?;
+    let before = editable(tx, id).await?;
     let url = match &input.url {
         Some(u) => check_url(u, hooks.require_https)?,
         None => before.url.clone(),
@@ -386,7 +385,7 @@ pub async fn update(
 }
 
 pub async fn delete(tx: &mut TenantTx, actor: &str, id: Uuid) -> Result<(), Error> {
-    let before = get_own(tx, id).await?;
+    let before = editable(tx, id).await?;
     sqlx::query!("DELETE FROM webhook_subscriptions WHERE id = $1", id)
         .execute(&mut **tx)
         .await?;
@@ -409,7 +408,7 @@ pub async fn rotate_secret(
     actor: &str,
     id: Uuid,
 ) -> Result<SubscriptionWithSecret, Error> {
-    get_own(tx, id).await?;
+    editable(tx, id).await?;
     let secret = new_secret();
     sqlx::query!(
         "UPDATE webhook_subscriptions
@@ -436,7 +435,6 @@ pub async fn rotate_secret(
     })
 }
 
-/// The one subscription of an installation, signed with the app's secret. No events = none.
 pub(crate) async fn subscribe_app(
     tx: &mut TenantTx,
     installation: Uuid,
@@ -683,7 +681,6 @@ pub fn after_failure(
     Some((now + delay).min(end))
 }
 
-/// Signs and POSTs one message: the 2xx answer, or the refusing one and why it failed.
 pub(crate) async fn send(
     hooks: &Webhooks,
     url: &str,

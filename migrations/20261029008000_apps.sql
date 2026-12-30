@@ -46,7 +46,6 @@ CREATE UNIQUE INDEX app_revisions_one_in_review ON platform.app_revisions (app_i
 ALTER TABLE platform.apps ADD FOREIGN KEY (id, listed_revision_id)
     REFERENCES platform.app_revisions (app_id, id);
 
--- What a revision asks for never changes: an installation points at what the shop agreed to.
 GRANT SELECT, INSERT,
     UPDATE (client_secret_digest, signing_secret, listed_revision_id, suspended_at, suspended_reason)
     ON platform.apps TO app_runtime;
@@ -86,7 +85,6 @@ ALTER TABLE api_keys
 CREATE UNIQUE INDEX api_keys_one_per_installation ON api_keys (installation_id)
     WHERE revoked_at IS NULL;
 
--- The subscription of an app is signed with the app's secret, not with one of its own.
 ALTER TABLE webhook_subscriptions
     ADD COLUMN installation_id uuid,
     ADD FOREIGN KEY (tenant_id, installation_id) REFERENCES app_installations (tenant_id, id),
@@ -94,7 +92,6 @@ ALTER TABLE webhook_subscriptions
     ALTER COLUMN secret_ciphertext DROP NOT NULL,
     ADD CHECK ((secret_ciphertext IS NULL) = (installation_id IS NOT NULL));
 
--- Both look-ups run before any tenant context exists.
 CREATE POLICY app_lookup ON app_installations FOR SELECT TO app_owner USING (uninstalled_at IS NULL);
 
 CREATE FUNCTION platform.install_code_shop(p_app_id uuid, p_code_digest bytea) RETURNS uuid

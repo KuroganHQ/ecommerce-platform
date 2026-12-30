@@ -1,7 +1,3 @@
-//! Apps: services of third parties that work with a shop over the Admin API and webhooks.
-//! Their code never runs here. An app belongs to the shop that registered it; what it asks for
-//! is an immutable revision, and an installation points at the revision its shop agreed to.
-
 pub mod installs;
 pub mod review;
 
@@ -168,7 +164,6 @@ fn random(prefix: &str) -> String {
     format!("{prefix}{}", hex::encode(rand::random::<[u8; 32]>()))
 }
 
-/// What a new app is known by. The seed of the local stack brings its own.
 pub struct AppKeys {
     pub id: Uuid,
     pub client_secret: String,
@@ -189,7 +184,6 @@ fn aad(app: Uuid) -> Vec<u8> {
     format!("app:{app}").into_bytes()
 }
 
-/// The secret that signs what the app gets, as stored in `platform.apps`.
 pub(crate) fn open_signing_secret(
     secrets: &SecretBox,
     app: Uuid,
@@ -359,7 +353,6 @@ async fn my_app(tx: &mut TenantTx, id: Uuid) -> Result<MyApp, Error> {
     mine(tx, Some(id)).await?.pop().ok_or(Error::NotFound)
 }
 
-/// Locks an app of this shop, so that an edit, a submission and a decision about it take turns.
 async fn lock_mine(tx: &mut TenantTx, id: Uuid) -> Result<(), Error> {
     sqlx::query_scalar!(
         "SELECT id FROM platform.apps WHERE id = $1 AND tenant_id = $2 FOR UPDATE",
@@ -446,7 +439,6 @@ pub async fn register(
     })
 }
 
-/// Saves a new revision. One that waited for a decision goes back to a draft.
 pub async fn edit(
     tx: &mut TenantTx,
     hooks: &Webhooks,
@@ -497,7 +489,6 @@ pub async fn submit(tx: &mut TenantTx, actor: &str, id: Uuid) -> Result<MyApp, E
     my_app(tx, id).await
 }
 
-/// A new secret; the old one stops working at once.
 pub async fn replace_secret(
     tx: &mut TenantTx,
     hooks: &Webhooks,

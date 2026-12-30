@@ -344,7 +344,7 @@ async fn seed_demo(db: &PgPool, env: &CliEnv, owner_email: &str) -> anyhow::Resu
     .await?;
     edge_purge()?.tenant(tenant_id).await;
     if let Ok(address) = std::env::var("SAMPLE_APP_URL") {
-        let slug = crate::seed::DEVELOPER;
+        let slug = crate::seed::SAMPLE_APP_HOME;
         let home = sqlx::query_scalar!("SELECT id FROM platform.tenants WHERE slug = $1", slug)
             .fetch_optional(db)
             .await?;

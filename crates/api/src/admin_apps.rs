@@ -1,6 +1,3 @@
-//! Apps: the catalog and installing (staff), registering an app (its developer), the review
-//! (platform operator) and the code exchange that gives an installed app its key.
-
 use axum::Json;
 use axum::body::Bytes;
 use axum::extract::rejection::PathRejection;
@@ -352,11 +349,7 @@ async fn decide_app(
     admin.0.require_fresh_auth()?;
     let id = path_id(path)?;
     let decision: AppDecision = parse_json(&body)?;
-    let home = review::home(&s.db, id).await?;
-    in_tx(&s, home, async |tx| {
-        review::decide(tx, &admin.0.user_id, id, &decision).await
-    })
-    .await?;
+    review::decide(&s.db, &admin.0.user_id, id, &decision).await?;
     tracing::info!(app = %id, list = decision.list, user = %admin.0.user_id, "app decided");
     Ok(StatusCode::NO_CONTENT)
 }
@@ -387,8 +380,7 @@ async fn suspend_app(
     admin.0.require_fresh_auth()?;
     let id = path_id(path)?;
     let input: AppSuspension = parse_json(&body)?;
-    let home = review::home(&s.db, id).await?;
-    in_tx(&s, home, async |tx| review::suspend(tx, id, &input).await).await?;
+    review::suspend(&s.db, id, &input).await?;
     let suspended = input.reason.is_some();
     tracing::info!(app = %id, suspended, user = %admin.0.user_id, "app suspension changed");
     Ok(StatusCode::NO_CONTENT)

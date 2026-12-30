@@ -230,8 +230,6 @@ async fn insert(
     Ok((api_key, key))
 }
 
-/// The key of an installed app; the installation has no other. The consent that led to it is
-/// in the log, so the key itself is not.
 pub(crate) async fn create_for_installation(
     tx: &mut TenantTx,
     installation: Uuid,

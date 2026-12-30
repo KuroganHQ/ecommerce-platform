@@ -3,9 +3,7 @@ import { createServer } from "node:http";
 
 const { API_URL, CLIENT_ID, CLIENT_SECRET, SIGNING_SECRET, PORT = "8070" } = process.env;
 
-/** Shop id -> { name, key, notes }. A real app keeps this in a database and the key encrypted. */
 const shops = new Map();
-/** Ids of webhooks that were handled: the platform sends one again when it got no answer. */
 const handled = new Set();
 
 /** `X-Signature: t=<unix seconds>,v1=<hex HMAC-SHA256(secret, "<t>.<raw body>")>` */
@@ -16,7 +14,6 @@ export function isSigned(header, body, secret, now = Date.now() / 1000) {
   return timingSafeEqual(expected, Buffer.from(hex, "hex"));
 }
 
-/** The shop owner agreed and the browser is here with a code: swap it for the shop's API key. */
 async function install(code) {
   const answer = await fetch(`${API_URL}/oauth/token`, {
     method: "POST",

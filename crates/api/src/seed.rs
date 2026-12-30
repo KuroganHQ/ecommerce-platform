@@ -40,8 +40,7 @@ use sqlx::PgPool;
 use uuid::Uuid;
 
 pub const TENANT: &str = "demo";
-/// The home shop of the sample app.
-pub const DEVELOPER: &str = "order-notes";
+pub const SAMPLE_APP_HOME: &str = "order-notes";
 const ACTOR: &str = "seed";
 const SK_HOST: &str = "demo-sk.localhost";
 
@@ -364,7 +363,6 @@ pub struct Seeder<'a> {
     pub storage: &'a Storage,
 }
 
-/// `examples/app-order-notes` in the catalog, with the keys the local stack gives that service.
 pub async fn sample_app(db: &PgPool, home: Uuid, address: &str) -> anyhow::Result<()> {
     use commerce::apps::{self, AppCategory, AppDraft, AppKeys, review};
     let given = |name: &str| std::env::var(name).with_context(|| format!("{name} is not set"));
@@ -409,13 +407,13 @@ pub async fn sample_app(db: &PgPool, home: Uuid, address: &str) -> anyhow::Resul
     };
     apps::register(&mut tx, &hooks, ACTOR, &draft, keys).await?;
     let sent = apps::submit(&mut tx, ACTOR, id).await?;
+    tx.commit().await?;
     let decision = review::AppDecision {
         revision_id: sent.latest.id,
         list: true,
         reason: None,
     };
-    review::decide(&mut tx, ACTOR, id, &decision).await?;
-    tx.commit().await?;
+    review::decide(db, ACTOR, id, &decision).await?;
     Ok(())
 }
 

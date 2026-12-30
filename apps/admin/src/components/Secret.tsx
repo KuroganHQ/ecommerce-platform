@@ -13,7 +13,6 @@ export async function copyText(text: string) {
   });
 }
 
-/** A value to take elsewhere: read only, with a button that copies it. */
 export const CopyField = (props: { label: string; value: string; description?: string }) => (
   <div class="flex flex-col gap-1">
     <div class="flex items-end gap-2">

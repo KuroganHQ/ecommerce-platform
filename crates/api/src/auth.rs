@@ -148,7 +148,6 @@ impl FromRequestParts<AppState> for StaffUser {
 }
 
 impl StaffUser {
-    /// See [`TenantStaff::require_fresh_auth`].
     pub fn require_fresh_auth(&self) -> Result<(), Error> {
         require_fresh(self.auth_time, now_unix())
     }

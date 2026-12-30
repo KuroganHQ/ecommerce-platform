@@ -1,8 +1,3 @@
-//! A shop's side of an app: the catalog, the consent, the code exchange and uninstalling.
-//!
-//! The consent makes a one-time code, and the browser takes it to the app's own address. The
-//! app exchanges it with its client secret for an API key that belongs to the installation.
-
 use std::time::Duration;
 
 use chrono::{DateTime, Utc};
@@ -22,8 +17,7 @@ use crate::api_keys;
 use crate::webhooks::{self, Webhooks};
 
 pub const CODE_TTL: Duration = Duration::from_secs(10 * 60);
-/// Tells an app that a shop uninstalled it.
-pub const NOTICE_JOB: &str = "apps.uninstalled";
+pub const UNINSTALL_NOTICE_JOB: &str = "apps.uninstalled";
 const UNINSTALLED: &str = "app.uninstalled";
 const CATALOG_MAX: i64 = 500;
 
@@ -123,7 +117,6 @@ struct Installed {
     last_used_at: Option<DateTime<Utc>>,
 }
 
-/// The apps this shop can see: installed, its own, and the catalog.
 async fn visible(tx: &mut TenantTx, slug: Option<&str>) -> Result<Vec<Found>, Error> {
     let rows = sqlx::query!(
         r#"SELECT a.id, a.slug, a.listed_revision_id IS NOT NULL AS "listed!",
@@ -271,8 +264,6 @@ pub async fn page(tx: &mut TenantTx, slug: &str) -> Result<AppPage, Error> {
     Ok(find(tx, slug).await?.2)
 }
 
-/// The shop agrees to `consent.revision_id`. An installed app gets what is new, and its old key
-/// ends: the exchange of the new code gives it another one.
 pub async fn install(
     tx: &mut TenantTx,
     actor: &str,
@@ -356,7 +347,7 @@ pub async fn uninstall(tx: &mut TenantTx, actor: &str, slug: &str) -> Result<(),
         "data": {},
     });
     let mut notice = NewJob::new(
-        NOTICE_JOB,
+        UNINSTALL_NOTICE_JOB,
         json!({ "app_id": app, "installation_id": id, "url": address, "body": body }),
     );
     notice.tenant_id = Some(tx.tenant_id());
@@ -374,8 +365,6 @@ struct Notice {
     body: Value,
 }
 
-/// Worker step for [`NOTICE_JOB`]. The subscription is gone by now, so the notice carries what
-/// it needs; only the app's secret is read when it is sent.
 pub async fn send_notice(db: &PgPool, hooks: &Webhooks, payload: &Value) -> Result<(), Error> {
     let notice =
         Notice::deserialize(payload).map_err(|e| Error::Internal(format!("notice: {e}")))?;

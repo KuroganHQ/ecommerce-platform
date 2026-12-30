@@ -193,7 +193,6 @@ function Decide(props: { app: PlatformApp; deed: Deed; onDone: () => void; onClo
   );
 }
 
-/** Superadmin: which apps may be in the catalog of every shop. */
 export default function PlatformApps() {
   const qc = useQueryClient();
   const me = useMe();

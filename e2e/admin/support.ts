@@ -41,7 +41,6 @@ export function dockerExec(service: "api" | "postgres" | "mocks", args: string[]
   });
 }
 
-/** What a service of the stack has printed so far. */
 export function dockerLogs(service: string): string {
   const project = env("COMPOSE_PROJECT_NAME", "ecommerce");
   return execFileSync("docker", ["logs", `${project}-${service}-1`], {

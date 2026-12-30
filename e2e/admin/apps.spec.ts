@@ -1,9 +1,3 @@
-/**
- * Apps, the whole way: a developer registers one, tries it, sends it for approval and the
- * platform operator lists it; a shop installs the sample app from the catalog, the app writes
- * down an order it was told about, asks for nothing after uninstalling.
- */
-
 import { type BrowserContext, expect, type Page, test } from "@playwright/test";
 import {
   acceptAndPlace,
@@ -40,7 +34,6 @@ let page: Page;
 let clientId = "";
 let clientSecret = "";
 
-/** The app's own server: the browser arrives with a code, which the test then exchanges. */
 async function installCode(at: Page, start: () => Promise<void>): Promise<string> {
   const arrived = at.waitForURL(`${address}/install?code=*`);
   await start();
@@ -108,7 +101,9 @@ test("a developer registers an app and sees its secrets once", async () => {
   clientId = await shown.getByRole("textbox", { name: "Client ID" }).inputValue();
   clientSecret = await shown.getByRole("textbox", { name: "Client secret" }).inputValue();
   expect(clientSecret).toMatch(/^ecs_[0-9a-f]{64}$/);
-  await expect(shown.getByRole("textbox", { name: "Signing secret" })).toHaveValue(/^whsec_[0-9a-f]{64}$/);
+  await expect(shown.getByRole("textbox", { name: "Signing secret" })).toHaveValue(
+    /^whsec_[0-9a-f]{64}$/,
+  );
   await expectAccessible(page, "secrets of a new app");
   await shown.getByRole("button", { name: "I have stored it" }).click();
   await expect(page.getByRole("heading", { name, level: 1 })).toBeVisible();
