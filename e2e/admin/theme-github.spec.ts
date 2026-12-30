@@ -107,17 +107,17 @@ test("an owner connects an empty repository, and it gets the live theme", async 
   await main().getByRole("button", { name: "Continue to GitHub" }).press("Enter");
   await page.getByRole("button", { name: "Install & Authorize" }).click();
 
-  const repository = main().getByLabel("Repository");
+  const repository = main().getByLabel("Repository", { exact: true });
   await expect(repository).toBeVisible();
   expect(new URL(page.url()).search, "no code stays in the address").toBe("");
   await expect(repository.locator("option")).toHaveText(["acme-studio/second-theme", NAME]);
   await expectAccessible(page, "github, choose");
   await screenshot(page, "theme-github-choose");
   await repository.selectOption(NAME);
-  await main().getByLabel("Branch").fill("nowhere");
+  await main().getByRole("textbox", { name: "Branch" }).fill("nowhere");
   await main().getByRole("button", { name: "Connect", exact: true }).click();
   await expect(main().getByRole("alert")).toContainText("no branch with this name");
-  await main().getByLabel("Branch").fill("main");
+  await main().getByRole("textbox", { name: "Branch" }).fill("main");
   await main().getByRole("button", { name: "Connect", exact: true }).click();
 
   await expect(card().getByText("Connected", { exact: true })).toBeVisible({ timeout: 30_000 });

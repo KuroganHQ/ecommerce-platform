@@ -5704,7 +5704,7 @@ export const en = {
     connectTitle: "Connect a repository",
     how1: "Every change your developer sends to the repository becomes a new version here. We check it like any other.",
     how2: "Customers see it only after you publish it. A change on GitHub never publishes anything.",
-    how3: "A version you publish here goes to the repository too, so both stay the same.",
+    how3: "A version you publish here goes to the repository too, and never overwrites your developer's work.",
     connect: "Continue to GitHub",
     connectNote:
       "You sign in at GitHub and choose which repositories we may see. We never see your password.",
@@ -5741,7 +5741,7 @@ export const en = {
     },
     proposedTitle: "Version {{ number }} went to GitHub as a proposal",
     proposedText:
-      "The repository had other changes in the meantime, so we overwrote nothing. Your developer can put both together in the pull request.",
+      "The repository holds other changes than this version, so we overwrote nothing. Your developer can put both together in the pull request.",
     openProposal: "Open the pull request",
     problem: {
       no_access:

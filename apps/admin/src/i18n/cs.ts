@@ -5660,7 +5660,7 @@ export const cs: Dictionary = {
     connectTitle: "Připojte repozitář",
     how1: "Z každé změny, kterou vývojář pošle do repozitáře, tu vznikne nová verze. Zkontrolujeme ji jako každou jinou.",
     how2: "Zákazníci ji uvidí, až když ji zveřejníte. Změna na GitHubu nikdy nic nezveřejní.",
-    how3: "Verze, kterou zveřejníte tady, se pošle i do repozitáře, takže obojí zůstane stejné.",
+    how3: "Verze, kterou zveřejníte tady, se pošle i do repozitáře a nikdy nepřepíše práci vývojáře.",
     connect: "Pokračovat na GitHub",
     connectNote:
       "Na GitHubu se přihlásíte a vyberete, které repozitáře smíme vidět. Vaše heslo nikdy neuvidíme.",
@@ -5697,7 +5697,7 @@ export const cs: Dictionary = {
     },
     proposedTitle: "Verze {{ number }} odešla na GitHub jako návrh",
     proposedText:
-      "V repozitáři mezitím přibyly jiné změny, a tak jsme nic nepřepsali. Vývojář může obojí spojit v pull requestu.",
+      "V repozitáři jsou jiné změny než v této verzi, a tak jsme nic nepřepsali. Vývojář může obojí spojit v pull requestu.",
     openProposal: "Otevřít pull request",
     problem: {
       no_access:

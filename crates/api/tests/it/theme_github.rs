@@ -825,8 +825,19 @@ async fn a_published_version_goes_to_the_branch_or_to_a_pull_request(db: PgPool)
     );
     assert_eq!(head.files["public/font.woff2"], font);
     let count = c.versions().await.len();
+    let mut tx = tenant_tx(&c.s.db, c.shop.tenant).await.unwrap();
+    sqlx::query("UPDATE theme_github_connections SET synced_commit = $1")
+        .bind(&head.parents[0])
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
     c.sync().await;
-    assert_eq!(c.versions().await.len(), count, "our own commit came back");
+    assert_eq!(
+        c.versions().await.len(),
+        count,
+        "our own commit came back before we noted that the branch moved"
+    );
     let view = c.view().await;
     assert_eq!(view["version"]["github"]["sha"], sha);
     assert_eq!(view["version"]["id"], id.to_string());

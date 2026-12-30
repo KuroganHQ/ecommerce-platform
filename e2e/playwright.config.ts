@@ -5,7 +5,11 @@ import { defineConfig, devices } from "@playwright/test";
 const port = process.env.HTTP_PORT ?? "8080";
 // These suites mutate/read the demo tenant's flow clock, flow definitions or
 // newsletter confirmation template. File-local serial mode cannot isolate them.
-const publishesThemes = ["admin/theme-ai.spec.ts", "admin/theme-github.spec.ts", "admin/themes.spec.ts"];
+const publishesThemes = [
+  "admin/theme-ai.spec.ts",
+  "admin/theme-github.spec.ts",
+  "admin/themes.spec.ts",
+];
 const sharedState = [
   "admin/flows.spec.ts",
   "checkout/flows.spec.ts",
