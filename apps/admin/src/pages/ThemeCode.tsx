@@ -49,7 +49,7 @@ import { PublishDialog } from "../components/theme/PublishDialog.tsx";
 import { ChecksDialog, NewVersion } from "../components/theme/Versions.tsx";
 import { errorMessage, plural, t } from "../i18n/index.ts";
 import { ApiError, api, type Schemas, submission, tenantHeader, unwrap } from "../lib/api.ts";
-import { draftKeeper, storedDraft } from "../lib/code-draft.ts";
+import { openDraftStore } from "../lib/code-draft.ts";
 import { tenantKey, useMembership } from "../lib/me.ts";
 import { useThemeAiRuns, useThemeVersions } from "../lib/queries.ts";
 import { claims } from "../lib/session.ts";
@@ -146,15 +146,20 @@ function Editor(props: { draftKey: string }) {
 
   const [kept, setKept] = createSignal(true);
   const [draft, setDraft] = createSignal<Draft>();
+  let store: Awaited<ReturnType<typeof openDraftStore>> | undefined;
+  onCleanup(() => store?.close());
   const [restored] = createResource(async () => {
-    const stored = await storedDraft(props.draftKey).catch(() => void setKept(false));
-    setDraft(stored);
+    try {
+      store = await openDraftStore(props.draftKey, () => setKept(false));
+      setDraft(await store.load());
+    } catch {
+      setKept(false);
+    }
     return true;
   });
-  const keep = draftKeeper(props.draftKey, () => setKept(false));
   const put = (next: Draft | undefined) => {
     setDraft(next);
-    void keep(next);
+    store?.keep(next);
   };
   const wanted = () => params.version;
   const base = createMemo(() =>

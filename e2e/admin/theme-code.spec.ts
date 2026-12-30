@@ -109,6 +109,16 @@ test("unsaved changes survive a reload and the check names the line", async () =
   await changed("You have changed the files since this check.");
 });
 
+test("not even the last keys before a reload are lost", async () => {
+  for (const mark of ["one", "two", "three", "four", "five", "six"]) {
+    await editor(CARD).focus();
+    await page.keyboard.press("ControlOrMeta+End");
+    await page.keyboard.type(`<i>${mark}</i>`);
+    await page.reload();
+    await expect(editor(CARD)).toContainText(`<i>${mark}</i>`);
+  }
+});
+
 test("a component, a picture and a changed file become a version of their own", async () => {
   await button("New").click();
   await page.getByRole("menuitem", { name: "New component" }).click();
