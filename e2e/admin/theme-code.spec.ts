@@ -73,6 +73,10 @@ test.afterAll(async () => {
 
 test("the tree opens files by keyboard and platform files are locked", async () => {
   await openPage(page, "Online store", "Theme code");
+  await expect(page.getByRole("link", { name: "Developer documentation" })).toHaveAttribute(
+    "href",
+    `http://developers.localhost:${process.env.HTTP_PORT ?? "8080"}/themes/code-editor/`,
+  );
   await expect(editor("src/pages/index.astro")).toBeVisible();
   await row("src/pages/index.astro").focus();
   await page.keyboard.press("ArrowLeft");

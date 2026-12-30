@@ -31,7 +31,7 @@ for (const colorScheme of ["light", "dark"] as const)
   test(`the pages fit a phone and can be read by everybody, ${colorScheme}`, async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.emulateMedia({ colorScheme });
-    for (const path of ["/", "/api/errors/", "/webhooks/signature/", "/reference/products/"]) {
+    for (const path of ["/", "/api/errors/", "/themes/components/", "/themes/checks/"]) {
       await page.goto(`${SITE}${path}`);
       const beyond = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
       expect(beyond, path).toBeLessThanOrEqual(0);

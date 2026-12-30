@@ -65,7 +65,7 @@ make down
 |---|---|
 | http://admin.localhost:8080 | Admin SPA; Better Auth is also served here under `/api/auth/*` (first-party session cookie) |
 | http://api.localhost:8080 | Rust API (`/healthz`, `/readyz`, `/openapi.json`, `/docs` Swagger UI, `/admin/v1`) |
-| http://developers.localhost:8080 | Site for developers (`apps/docs`): API, webhooks, reference, `/llms.txt` |
+| http://developers.localhost:8080 | Site for developers (`apps/docs`): themes, API, webhooks, apps, reference, `/llms.txt` |
 | http://auth.localhost:8080 | Better Auth directly (JWKS at `/api/auth/jwks`) |
 | http://mail.localhost:8080 | Mailpit UI (also http://localhost:58025) |
 | http://s3.localhost:8080 | MinIO S3 API (`public` bucket is anonymously readable) |

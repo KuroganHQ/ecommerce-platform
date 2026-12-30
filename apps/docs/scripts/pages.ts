@@ -5,17 +5,26 @@ import { type Page, referencePages } from "./reference.ts";
 import { chapters } from "./sidebar.ts";
 import {
   bodyTable,
+  budgetTable,
+  categoryList,
   errorTable,
   eventTable,
   exchangeErrorTable,
+  mediaList,
   personalList,
   repeatableList,
+  requiredRoutes,
+  requiredSections,
+  ruleTable,
   scopeTable,
+  settingTable,
 } from "./tables.ts";
 
 const APP = path.join(import.meta.dirname, "..");
 const PAGES = path.join(APP, "pages");
 const LANGUAGES: Record<string, string> = {
+  ".astro": "astro",
+  ".json": "json",
   ".mjs": "js",
   ".php": "php",
   ".py": "python",
@@ -30,6 +39,13 @@ const parts: Record<string, () => string> = {
   bodies: bodyTable,
   exchangeErrors: exchangeErrorTable,
   personal: personalList,
+  settings: settingTable,
+  categories: categoryList,
+  media: mediaList,
+  requiredRoutes,
+  requiredSections,
+  rules: ruleTable,
+  budget: budgetTable,
 };
 
 function fill(name: string, page: string): string {
@@ -81,7 +97,7 @@ export function llms(all: Page[], origin: string): string {
   ];
   return [
     "# EU Commerce Platform for developers",
-    "> How to work with a shop of the platform from your own program: the Admin API, webhooks and apps.",
+    "> How to work with a shop of the platform from your own program: themes, the Admin API, webhooks and apps.",
     "Every page is also a Markdown file: put .md in place of the last slash of its address.",
     ...groups.map((g) => `## ${g.label}\n\n${g.ids.map(line).join("\n")}`),
   ].join("\n\n");

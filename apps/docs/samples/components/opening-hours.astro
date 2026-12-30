@@ -1,0 +1,14 @@
+---
+import type { ComponentProps } from "theme:components";
+import SectionHeading from "../../components/SectionHeading.astro";
+
+type Props = ComponentProps<"opening-hours">;
+const { id, settings } = Astro.props;
+---
+
+<div class="container-shop">
+  {settings.heading && <SectionHeading id={`${id}-title`} title={settings.heading} />}
+  <dl class="grid max-w-md grid-cols-2 gap-x-8 gap-y-2">
+    {settings.days.map(({ day, hours }) => <><dt>{day}</dt><dd>{hours}</dd></>)}
+  </dl>
+</div>

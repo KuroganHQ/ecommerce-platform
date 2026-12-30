@@ -4,8 +4,16 @@ import path from "node:path";
 export const COMPONENTS_DIR = "src/sections/custom";
 export const COMPONENT_TYPES_FILE = "src/custom-sections.d.ts";
 
-const CATEGORIES = ["banner", "text", "media", "products", "trust", "contact", "other"] as const;
-const TYPES = [
+export const CATEGORIES = [
+  "banner",
+  "text",
+  "media",
+  "products",
+  "trust",
+  "contact",
+  "other",
+] as const;
+export const TYPES = [
   "text",
   "multiline",
   "rich_text",
@@ -19,25 +27,25 @@ const TYPES = [
   "category",
   "list",
 ] as const;
-type SettingType = (typeof TYPES)[number];
+export type SettingType = (typeof TYPES)[number];
 
 const KEY = /^[a-z][a-z0-9-]{1,39}$/;
 const ID = /^[a-z][a-z0-9_]{0,31}$/;
 const LOCALE = /^[a-z]{2}(-[A-Z]{2})?$/;
 const OPTION = /^[a-z0-9][a-z0-9_-]{0,31}$/;
-const MAX_COMPONENTS = 40;
-const MAX_SETTINGS = 24;
-const MAX_ITEM_SETTINGS = 8;
-const MAX_OPTIONS = 12;
-const MAX_NUMBER = 1_000_000;
-const MAX_FILE_BYTES = 32 * 1024;
-const MOST: Partial<Record<SettingType, number>> = {
+export const MAX_COMPONENTS = 40;
+export const MAX_SETTINGS = 24;
+export const MAX_ITEM_SETTINGS = 8;
+export const MAX_OPTIONS = 12;
+export const MAX_NUMBER = 1_000_000;
+export const MAX_FILE_BYTES = 32 * 1024;
+export const MOST: Partial<Record<SettingType, number>> = {
   text: 200,
   multiline: 2000,
   products: 8,
   list: 12,
 };
-const FIELDS: Record<SettingType, string[]> = {
+export const FIELDS: Record<SettingType, string[]> = {
   text: ["required", "max"],
   multiline: ["required", "max"],
   rich_text: ["required"],
@@ -221,7 +229,7 @@ export async function readComponents(
 
 const quoted = (s: string) => JSON.stringify(s);
 
-const TS_TYPE: Record<Exclude<SettingType, "select" | "list">, string> = {
+export const TS_TYPE: Record<Exclude<SettingType, "select" | "list">, string> = {
   text: "string",
   multiline: "string[]",
   rich_text: "{ content_html: string }",
