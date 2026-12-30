@@ -4,7 +4,7 @@ use platform::db::{TenantTx, tenant_tx};
 use platform::queue;
 use platform::storage::Storage;
 use serde_json::json;
-use sqlx::{PgConnection, PgPool};
+use sqlx::PgPool;
 use uuid::Uuid;
 
 use super::client::{Commit, Files, Github, Head, Refusal, Session};
@@ -45,7 +45,11 @@ impl From<sqlx::Error> for Stop {
     }
 }
 
-async fn turn(db: &PgPool, tenant: Uuid) -> Result<PgConnection, Error> {
+async fn in_turn(
+    db: &PgPool,
+    tenant: Uuid,
+    work: impl Future<Output = Result<(), Error>>,
+) -> Result<(), Error> {
     let mut held = db.acquire().await?.detach();
     let free = sqlx::query_scalar!(
         r#"SELECT pg_try_advisory_lock(hashtextextended('theme_github:' || $1::text, 0)) AS "ok!""#,
@@ -53,13 +57,19 @@ async fn turn(db: &PgPool, tenant: Uuid) -> Result<PgConnection, Error> {
     )
     .fetch_one(&mut held)
     .await?;
-    if free {
-        Ok(held)
-    } else {
-        Err(Error::Unavailable(
+    if !free {
+        return Err(Error::Unavailable(
             "another job works with this repository".into(),
-        ))
+        ));
     }
+    let done = work.await;
+    sqlx::query!(
+        "SELECT pg_advisory_unlock(hashtextextended('theme_github:' || $1::text, 0))",
+        tenant.to_string()
+    )
+    .fetch_one(&mut held)
+    .await?;
+    done
 }
 
 pub async fn sync(
@@ -68,7 +78,15 @@ pub async fn sync(
     storage: &Storage,
     tenant: Uuid,
 ) -> Result<(), Error> {
-    let _turn = turn(db, tenant).await?;
+    in_turn(db, tenant, read_branch(db, github, storage, tenant)).await
+}
+
+async fn read_branch(
+    db: &PgPool,
+    github: &Github,
+    storage: &Storage,
+    tenant: Uuid,
+) -> Result<(), Error> {
     for _ in 0..TURNS {
         let mut tx = tenant_tx(db, tenant).await?;
         let Some(c) = connection(&mut tx).await? else {
@@ -561,7 +579,18 @@ pub async fn send(
     revision: Uuid,
     replaced: Option<Uuid>,
 ) -> Result<(), Error> {
-    let _turn = turn(db, tenant).await?;
+    let work = send_version(db, github, storage, tenant, revision, replaced);
+    in_turn(db, tenant, work).await
+}
+
+async fn send_version(
+    db: &PgPool,
+    github: &Github,
+    storage: &Storage,
+    tenant: Uuid,
+    revision: Uuid,
+    replaced: Option<Uuid>,
+) -> Result<(), Error> {
     let mut tx = tenant_tx(db, tenant).await?;
     let Some(out) = outgoing(&mut tx, storage, revision, replaced).await? else {
         return Ok(());
