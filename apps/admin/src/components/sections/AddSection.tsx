@@ -14,7 +14,7 @@ import {
 } from "@platform/ui";
 import { A, useNavigate } from "@solidjs/router";
 import { createMutation, createQuery, useQueryClient } from "@tanstack/solid-query";
-import { createEffect, createMemo, createSignal, For, Show } from "solid-js";
+import { createEffect, createMemo, createSignal, createUniqueId, For, Show } from "solid-js";
 import { errorMessage, locale, plural, t } from "../../i18n/index.ts";
 import {
   type Addable,
@@ -154,7 +154,7 @@ function Choose(props: Sections & { onMake: () => void }) {
       <ul class="grid grid-cols-2 gap-3 md:grid-cols-3 md:gap-4">
         <For each={found()}>
           {(item) => {
-            const about = `add-${keyOf(item)}`;
+            const about = createUniqueId();
             const usedUp = () => isUsedUp(item, props.used);
             return (
               <li>

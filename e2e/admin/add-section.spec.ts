@@ -47,7 +47,7 @@ const contentPage =
       return {
         status: 200,
         json: {
-          ...home(ready, sections),
+          ...home([...ready, { ...team, key: "hero" }], sections),
           hero: undefined,
           supported_sections: [...home([]).supported_sections, "page_text"],
         },
@@ -136,6 +136,7 @@ test("a page has one text and one main banner, and the dialog says so", async ({
   await expect(text).toBeDisabled();
   await expect(text).toHaveAccessibleDescription("At most 1 on the page.");
   await expect(dialog(page).locator("li img")).toHaveCount(ready.length + 7);
+  await expect(choice(page, "Our team")).toHaveAccessibleDescription(/^Yours The people/);
   await expectAccessible(page, "add a section to a page");
   await choice(page, "Main banner").click();
   await expect(dialog(page)).toHaveCount(0);
