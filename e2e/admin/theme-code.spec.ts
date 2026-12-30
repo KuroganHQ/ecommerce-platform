@@ -36,6 +36,18 @@ const failBuild = (number: number) =>
   sql(`UPDATE theme_revisions SET status = 'failed', status_changed_at = now()
        WHERE tenant_id = ${TENANT} AND number = ${number}`);
 
+async function hold(url: string): Promise<() => void> {
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route(url, async (route) => {
+    if (route.request().method() === "POST") await held;
+    await route.continue();
+  });
+  return release;
+}
+
 async function openFile(path: string) {
   await page.getByRole("searchbox", { name: "Search in files" }).fill(path);
   await page.getByRole("button", { name: path, exact: true }).click();
@@ -189,14 +201,7 @@ test("what is added while a save runs is still there after it", async () => {
   await page.keyboard.type("<p>Saved</p>");
   await button("Save as a version").click();
   const dialog = page.getByRole("dialog");
-  let release!: () => void;
-  const held = new Promise<void>((resolve) => {
-    release = resolve;
-  });
-  await page.route("**/themes/revisions/*/code", async (route) => {
-    await held;
-    await route.continue();
-  });
+  const answer = await hold("**/themes/revisions/*/code");
   await dialog.getByRole("button", { name: "Save as a version" }).click();
   await expect(dialog.getByRole("button", { name: "Cancel" })).toBeDisabled();
   await page.keyboard.press("Escape");
@@ -207,9 +212,8 @@ test("what is added while a save runs is still there after it", async () => {
     buffer: pngFixture(4, 4),
   });
   await expect(page.locator("main")).toContainText("2 files changed.");
-  release();
+  answer();
   await expect(dialog).toBeHidden();
-  await page.unroute("**/themes/revisions/*/code");
   failBuild(5);
   await changed("2 files changed.");
   await page.reload();
@@ -250,6 +254,75 @@ test("a check belongs to the version and the changes it was made of", async () =
     .selectOption({ label: "Version 3 · in your shop" });
   await expect(page).toHaveURL(/version=/);
   await expect(problems()).toBeHidden();
+});
+
+test("two tabs with different versions never mix their files", async () => {
+  const pick = "Version 1 · Standard theme";
+  const second = await page.context().newPage();
+  await useEnglish(second);
+  await second.goto("/themes/code");
+  await page.goto("/themes/code");
+  await page.getByLabel("Version", { exact: true }).selectOption({ label: pick });
+  await expect(page).toHaveURL(/version=/);
+  await expect(second.getByLabel("Version", { exact: true })).toBeVisible();
+  for (const [tab, file] of [
+    [page, CARD],
+    [second, "src/pages/index.astro"],
+  ] as const) {
+    await tab.getByRole("searchbox", { name: "Search in files" }).fill(file);
+    await tab.getByRole("button", { name: file, exact: true }).click();
+    await tab.getByRole("textbox", { name: file, exact: true }).focus();
+    await tab.keyboard.press("ControlOrMeta+End");
+    await tab.keyboard.type("<b>tab</b>");
+    await expect(tab.locator("main")).toContainText("1 file changed.");
+  }
+  await second.close();
+  await page.goto("/themes/code");
+  await changed("1 file changed.");
+  await expect(editor("src/pages/index.astro")).toBeVisible();
+  await expect(page.getByLabel("Version", { exact: true }).locator("option:checked")).toHaveText(
+    "Version 3 · in your shop",
+  );
+  await page.getByLabel("Version", { exact: true }).selectOption({ label: pick });
+  await button("Throw them away").click();
+  await expect(button("Save as a version")).toBeDisabled();
+});
+
+test("a refused check does not speak about another version", async () => {
+  await button("New").click();
+  await page.getByRole("menuitem", { name: "New file" }).click();
+  await page.getByLabel("Path of the file").fill("src/a name.ts");
+  await button("Create").click();
+  const answer = await hold("**/themes/revisions/*/code/check");
+  await button("Check").click();
+  await page
+    .getByLabel("Version", { exact: true })
+    .selectOption({ label: "Version 3 · in your shop" });
+  await button("Throw them away").click();
+  await expect(editor("src/pages/index.astro")).toBeVisible();
+  answer();
+  await changed("Some files cannot be saved.");
+  await expect(problems()).toBeHidden();
+});
+
+test("a save that ends after the page was left takes its draft with it", async () => {
+  await openPage(page, "Online store", "Theme");
+  await openPage(page, "Online store", "Theme code");
+  await openFile(CARD);
+  await editor(CARD).focus();
+  await page.keyboard.type("x");
+  const answer = await hold("**/themes/revisions/*/code");
+  await button("Save as a version").click();
+  await page.getByRole("dialog").getByRole("button", { name: "Save as a version" }).click();
+  await page.goBack();
+  await expect(page.getByRole("heading", { name: "Theme", exact: true })).toBeVisible();
+  answer();
+  await expect(page.getByText("Version 7 is being built and checked.")).toBeVisible();
+  failBuild(7);
+  await expect(page).toHaveURL(/\/themes$/);
+  await openPage(page, "Online store", "Theme code");
+  await expect(editor("src/pages/index.astro")).toBeVisible();
+  await expect(button("Save as a version")).toBeDisabled();
 });
 
 test("on a phone the code can be read", async () => {
