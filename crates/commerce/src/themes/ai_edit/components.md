@@ -1,38 +1,38 @@
-A component is a section the theme brings itself, for content that the sections of the platform cannot show. Staff add it under Online store > Home page and fill in a form that the platform makes from its settings. Write one when the merchant asks for a new kind of section. It is two files with the same name, 2 to 40 of a-z, 0-9 and -:
+A component is a section the theme brings itself, for content that the sections of the platform cannot show. Staff add it under Online store > Home page and fill in a form that the platform makes from its settings. Write one when the merchant asks for a new kind of section. First list `src/sections/custom/`: the platform ships ready-made ones there (a banner, a gallery, questions and answers, opening hours and more). When one of them fits, say its name instead of writing another. A new one needs a name of its own, because the same name replaces the component that has it. It is two files with the same name, 2 to 40 of a-z, 0-9 and -:
 
-`src/sections/custom/opening-hours.json`
+`src/sections/custom/our-team.json`
 
 ```json
 {
-  "name": { "en": "Opening hours", "cs": "Otevírací doba", "sk": "Otváracie hodiny" },
-  "description": { "en": "When your shop is open" },
-  "category": "contact",
+  "name": { "en": "Our team", "cs": "Náš tým", "sk": "Náš tím" },
+  "description": { "en": "The people behind the shop" },
+  "category": "trust",
   "settings": [
     { "id": "heading", "type": "text", "label": { "en": "Heading", "cs": "Nadpis" }, "max": 60 },
-    { "id": "days", "type": "list", "label": { "en": "Days", "cs": "Dny" }, "required": true, "max": 7, "item": [
-      { "id": "day", "type": "text", "label": { "en": "Day", "cs": "Den" }, "required": true, "max": 40 },
-      { "id": "hours", "type": "text", "label": { "en": "Hours", "cs": "Hodiny" }, "required": true, "max": 40 }
+    { "id": "people", "type": "list", "label": { "en": "People", "cs": "Lidé" }, "required": true, "max": 12, "item": [
+      { "id": "name", "type": "text", "label": { "en": "Name", "cs": "Jméno" }, "required": true, "max": 60 },
+      { "id": "job", "type": "text", "label": { "en": "Job", "cs": "Pozice" }, "max": 60 }
     ] }
   ]
 }
 ```
 
-`src/sections/custom/opening-hours.astro`
+`src/sections/custom/our-team.astro`
 
 ```astro
 ---
 import type { ComponentProps } from "theme:components";
 import SectionHeading from "../../components/SectionHeading.astro";
 
-type Props = ComponentProps<"opening-hours">;
+type Props = ComponentProps<"our-team">;
 const { id, settings } = Astro.props;
 ---
 
 <div class="container-shop">
   {settings.heading && <SectionHeading id={`${id}-title`} title={settings.heading} />}
-  <dl class="mx-auto grid max-w-md grid-cols-2 gap-x-8 gap-y-2">
-    {settings.days.map(({ day, hours }) => <><dt>{day}</dt><dd>{hours}</dd></>)}
-  </dl>
+  <ul class="grid grid-cols-2 gap-6 [text-align:var(--heading-align,start)] md:grid-cols-4">
+    {settings.people.map(({ name, job }) => <li><p class="font-semibold">{name}</p>{job && <p class="text-muted-foreground">{job}</p>}</li>)}
+  </ul>
 </div>
 ```
 
@@ -46,7 +46,7 @@ const { id, settings } = Astro.props;
 - An `id` has a-z, 0-9 and _, and is longer than two letters.
 - `"required": true` on all but select, toggle and number: without a value the section, or the item of a list, does not show, and the type has no `?`. Every other setting can be missing: leave its markup out.
 - Every text comes from a setting. Never write one into the `.astro` file and never make up a fact as a default.
-- Show every setting: the checks render each component with all of them at their limits and name what is missing. The platform puts it into a `<section>` with the distance to the others; start with `container-shop`, use an `h2` for the heading (`SectionHeading`) and `h3` inside.
+- Show every setting: the checks render each component with all of them at their limits and name what is missing. The platform puts it into a `<section>` with the distance to the others; start with `container-shop` (it takes the width of the preset), let short texts follow `var(--heading-align,start)` as the headings do, use an `h2` for the heading (`SectionHeading`) and `h3` inside.
 - `src/sections/component.astro` shows the components; do not change how it finds them, nor its `data-component`.
-- A new component is not on any page until staff add it, so it needs no functional check and `run_checks` has no picture of it. Tell the merchant to add it under Online store > Home page > Add section, by its name.
+- A new component is not on any page until staff add it, so it needs no functional check and `run_checks` has no picture of it. Tell the merchant that it is under Online store > Home page > Add section > Yours, by its name, after they accept and publish this version.
 - Changing a component keeps its `id`s: a renamed setting loses what the shop filled in.

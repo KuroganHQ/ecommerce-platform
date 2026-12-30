@@ -147,7 +147,7 @@ mod tests {
         let (_, rest) = guide.split_once("```json\n").unwrap();
         let (example, _) = rest.split_once("```").unwrap();
         let example = serde_json::from_str(example).unwrap();
-        crate::components::parse("opening-hours", &example).unwrap();
+        crate::components::parse("our-team", &example).unwrap();
     }
 
     const SDK: &str = include_str!("../../../../../packages/storefront-sdk/src/server.ts");
