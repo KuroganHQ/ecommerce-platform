@@ -34,6 +34,7 @@ const inShop = async (path: string) => {
 };
 const body = () => section("page-text").getByRole("textbox", { name: "Body text", exact: true });
 const publish = async (name = "Publish changes") => {
+  await expect(page.getByText("The page is published.")).toHaveCount(0);
   await button(name).click();
   await expect(page.getByText("The page is published.")).toBeVisible();
 };
@@ -63,9 +64,9 @@ test("a new page starts from a template and nobody else sees it", async () => {
   await expectAccessible(page, "list of pages");
   await page.getByRole("link", { name: "New page", exact: true }).first().click();
   await expect(page.getByRole("radio", { name: /^About us/ })).toBeChecked();
-  await expect(page.getByLabel("Title", { exact: true })).toHaveValue("O nás");
+  await expect(page.getByRole("textbox", { name: "Title" })).toHaveValue("O nás");
   await expectAccessible(page, "new page");
-  await page.getByLabel("Title", { exact: true }).fill("Naše dílna");
+  await page.getByRole("textbox", { name: "Title" }).fill("Naše dílna");
   await button("Create page").click();
 
   await expect(page.getByRole("heading", { name: "Naše dílna", level: 1 })).toBeVisible();
