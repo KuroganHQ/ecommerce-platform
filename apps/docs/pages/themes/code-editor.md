@@ -31,7 +31,7 @@ You cannot delete `theme.tokens.json`, the [sections that have to stay](/themes/
 
 Somebody can publish another version, or change colours and fonts, after you opened the files. When your files do not have what is new, the editor does not save. It asks you:
 
-- **Move my changes to version ...** puts your files into the version that is in the shop now. It moves whole files. Where both of you changed the same file, yours replaces theirs, and the editor names the file. Before you save, put their part back. For a file that you edited, copy your edits, choose **Undo my changes** and write them into the current text. For a file that you deleted, choose **Bring back** and look at the current copy.
+- **Move my changes to version ...** puts your files into the version that is in the shop now. It moves whole files. Where both of you changed the same file, yours replaces theirs, and the editor names the file. Before you save, put their part back. For a file that you edited, copy your edits, choose **Undo my changes** and write them into the current text. For a file that you deleted, choose **Bring back** and look at the current copy. If the other person deleted a file you edited, it appears as a new file after the move. Choose **Delete** to keep their deletion.
 - **Save without what is new** makes a version from the one you started with. When it is published, what the others changed is gone from the shop.
 
 When the version you work in already contains the one in the shop, the editor saves without asking. It stops only when the same file changed on both sides.
