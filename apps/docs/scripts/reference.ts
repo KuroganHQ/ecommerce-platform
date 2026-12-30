@@ -355,7 +355,6 @@ export function command(route: Route): string {
   return `curl ${flags}${lines.join(" \\\n  ")}`;
 }
 
-/** The answer that a schema alone would get wrong: values that belong together. */
 export function sampleAnswer({ operation }: Route, schema: Schema): unknown {
   const made = sample(schema, "");
   const known = answers[operation.operationId];
