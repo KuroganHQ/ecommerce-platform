@@ -1278,6 +1278,8 @@ pub struct OrderEventView {
     pub kind: String,
     pub data: Value,
     pub actor: String,
+    /// The name of the API key behind `actor`.
+    pub actor_key: Option<String>,
     pub at: DateTime<Utc>,
 }
 
@@ -1320,7 +1322,9 @@ pub async fn admin_detail(tx: &mut TenantTx, id: Uuid) -> Result<AdminOrder, Err
     .await?;
     let events = sqlx::query_as!(
         OrderEventView,
-        "SELECT kind, data, actor, at FROM order_events WHERE order_id = $1 ORDER BY at, id",
+        r#"SELECT e.kind, e.data, e.actor, k.name AS "actor_key?", e.at
+           FROM order_events e LEFT JOIN api_keys k ON 'key:' || k.id = e.actor
+           WHERE e.order_id = $1 ORDER BY e.at, e.id"#,
         id
     )
     .fetch_all(&mut **tx)

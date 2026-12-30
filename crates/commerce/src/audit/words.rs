@@ -1018,6 +1018,14 @@ pub(super) const DEEDS: &[(&str, Words)] = &[
         ),
     ),
     (
+        "api_key.created",
+        words("Vytvořen API klíč", "Vytvorený API kľúč", "Created API key"),
+    ),
+    (
+        "api_key.revoked",
+        words("Zrušen API klíč", "Zrušený API kľúč", "Revoked API key"),
+    ),
+    (
         "staff.invited",
         words(
             "Pozván člen týmu",

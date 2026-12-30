@@ -30,6 +30,7 @@ const NAMED_BY_SERVER = [
   "staff_member",
   "variant",
   "webhook_subscription",
+  "api_key",
 ];
 const RUN_PAGES: Record<string, string> = {
   import_run: "/imports",
@@ -40,6 +41,7 @@ const LIST_PAGES: Record<string, string> = {
   ad_platform: "/settings/ad-tracking",
   assistant_access: "/settings/shopping-assistants",
   google_sign_in: "/settings/customer-sign-in",
+  api_key: "/settings/developers",
   ai_glossary: "/settings/ai",
   ai_settings: "/settings/ai",
   ai_theme_run: "/themes",
@@ -281,9 +283,13 @@ export function sentence(e: Entry): Sentence {
 
 const isAutomatic = (actor: string) => actor === "seed" || actor.startsWith("system");
 
-export function actorName(e: Pick<Entry, "actor" | "actor_email">, me: string | undefined): string {
+export function actorName(
+  e: Pick<Entry, "actor" | "actor_email" | "actor_key">,
+  me: string | undefined,
+): string {
   if (e.actor === me) return t("audit.you");
   if (e.actor_email) return e.actor_email;
+  if (e.actor_key) return t("audit.apiKey", { name: e.actor_key });
   if (e.actor === "platform") return t("audit.platform");
   if (e.actor === "stripe") return "Stripe";
   if (e.actor === "payu") return "PayU";

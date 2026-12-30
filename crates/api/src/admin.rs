@@ -21,7 +21,7 @@ use utoipa_axum::routes;
 use uuid::Uuid;
 
 use crate::AppState;
-use crate::auth::{StaffUser, TenantStaff};
+use crate::auth::{Caller, StaffUser, TenantStaff};
 
 const IDEMPOTENCY_KEY: HeaderName = HeaderName::from_static("idempotency-key");
 pub const REPLAYED: HeaderName = HeaderName::from_static("idempotent-replayed");
@@ -84,7 +84,7 @@ pub struct MarketList {
     get,
     path = "/admin/v1/markets",
     tag = "admin",
-    security(("staff_jwt" = [])),
+    security(("staff_jwt" = []), ("api_key" = ["products:read"]), ("api_key" = ["inventory:read"]), ("api_key" = ["orders:read"]), ("api_key" = ["customers:read"]), ("api_key" = ["discounts:read"]), ("api_key" = ["content:read"]), ("api_key" = ["themes:read"])),
     params(TenantHeader),
     responses(
         (status = 200, body = MarketList),
@@ -93,10 +93,10 @@ pub struct MarketList {
     )
 )]
 async fn list_markets(
-    staff: TenantStaff,
+    caller: Caller,
     State(s): State<AppState>,
 ) -> Result<Json<MarketList>, Error> {
-    let mut tx = tenant_tx(&s.db, staff.tenant_id).await?;
+    let mut tx = tenant_tx(&s.db, caller.tenant_id).await?;
     let items = markets::list(&mut tx).await?;
     let shop_url = markets::shop_host(&mut tx)
         .await?
@@ -137,9 +137,14 @@ async fn create_market(
     staff.require_fresh_auth()?;
     let input: NewMarket = parse_json(&body)?;
     let actor = staff.user.user_id.clone();
-    create_idempotent(&s, &staff, &headers, CREATE_MARKET, &input, async |tx| {
-        markets::create(tx, &actor, &input).await
-    })
+    create_idempotent(
+        &s,
+        staff.tenant_id,
+        &headers,
+        CREATE_MARKET,
+        &input,
+        async |tx| markets::create(tx, &actor, &input).await,
+    )
     .await
 }
 
@@ -250,7 +255,7 @@ async fn export_audit_log(
     csv_file(&file, csv)
 }
 
-/// `X-Tenant-Id` (documentation only; `TenantStaff` reads it).
+/// `X-Tenant-Id` (documentation only; the extractors in [`crate::auth`] read it).
 #[derive(IntoParams)]
 #[into_params(parameter_in = Header)]
 #[allow(dead_code)]
@@ -321,7 +326,7 @@ pub(crate) async fn in_tx<T>(
 /// with `Idempotent-Replayed: true`; the same key with another body is `409`.
 pub(crate) async fn create_idempotent<I, O>(
     s: &AppState,
-    staff: &TenantStaff,
+    tenant_id: Uuid,
     headers: &HeaderMap,
     operation: &str,
     input: &I,
@@ -333,7 +338,7 @@ where
 {
     idempotent(
         s,
-        staff,
+        tenant_id,
         headers,
         operation,
         input,
@@ -346,7 +351,7 @@ where
 /// Like [`create_idempotent`], answering `status` (e.g. `202` for a queued action).
 pub(crate) async fn idempotent<I, O>(
     s: &AppState,
-    staff: &TenantStaff,
+    tenant_id: Uuid,
     headers: &HeaderMap,
     operation: &str,
     input: &I,
@@ -358,7 +363,7 @@ where
     O: Serialize,
 {
     let key = idempotency_key(headers)?;
-    let mut tx = tenant_tx(&s.db, staff.tenant_id).await?;
+    let mut tx = tenant_tx(&s.db, tenant_id).await?;
     if let Some(key) = &key {
         let hash = idempotency::request_hash(&serde_json::to_vec(input).map_err(internal)?);
         if let Some(stored) = idempotency::begin(&mut tx, operation, key, &hash).await? {

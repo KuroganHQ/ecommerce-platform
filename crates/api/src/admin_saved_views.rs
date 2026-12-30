@@ -80,7 +80,7 @@ async fn create_view(
     let user = &staff.user.user_id;
     create_idempotent(
         &s,
-        &staff,
+        staff.tenant_id,
         &headers,
         "saved_views.create",
         &(user, &input),

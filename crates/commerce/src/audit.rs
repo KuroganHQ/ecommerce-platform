@@ -258,6 +258,8 @@ pub const ACTIONS: &[(AuditArea, &[&str])] = &[
             "webhook.deleted",
             "webhook.secret_rotated",
             "webhook.redelivered",
+            "api_key.created",
+            "api_key.revoked",
         ],
     ),
     (
@@ -319,10 +321,12 @@ pub struct AuditRecord {
 #[derive(Debug, Clone, Serialize, ToSchema)]
 pub struct AuditEntry {
     pub id: Uuid,
-    /// Better Auth user id, or `platform` for superadmin operations.
+    /// Better Auth user id, `key:<id>` for an API key, or `platform` for superadmin operations.
     pub actor: String,
-    /// Absent for the platform, automatic changes and people who left the team.
+    /// Absent for the platform, automatic changes, API keys and people who left the team.
     pub actor_email: Option<String>,
+    /// The name of the API key that made the change.
+    pub actor_key: Option<String>,
     #[schema(schema_with = action_schema)]
     pub action: String,
     pub entity: String,
@@ -338,6 +342,7 @@ pub struct AuditPerson {
     pub actor: String,
     /// Absent as in [`AuditEntry`].
     pub actor_email: Option<String>,
+    pub actor_key: Option<String>,
     pub last_at: DateTime<Utc>,
 }
 
@@ -450,6 +455,7 @@ macro_rules! matching_entries {
                     UNION ALL SELECT id FROM experiments WHERE name ILIKE $5
                     UNION ALL SELECT id FROM staff_members WHERE email ILIKE $5
                     UNION ALL SELECT id FROM webhook_subscriptions WHERE url ILIKE $5
+                    UNION ALL SELECT id FROM api_keys WHERE name ILIKE $5
                     UNION ALL SELECT page_id FROM page_translations WHERE title ILIKE $5
                     UNION ALL SELECT category_id FROM category_translations
                               WHERE name ILIKE $5) named)) "#
@@ -484,6 +490,7 @@ struct Row {
     id: Uuid,
     actor: String,
     email: Option<String>,
+    key: Option<String>,
     action: String,
     entity: String,
     entity_id: Option<String>,
@@ -499,8 +506,10 @@ async fn entries(
 ) -> Result<Vec<AuditEntry>, Error> {
     let rows = matching_entries!(
         Row,
-        r#"SELECT a.id, a.actor, s.email AS "email?", a.action, a.entity, a.entity_id, a.diff, a.at
-           FROM audit_log a LEFT JOIN staff_members s ON s.user_id = a.actor"#,
+        r#"SELECT a.id, a.actor, s.email AS "email?", k.name AS "key?", a.action, a.entity,
+                  a.entity_id, a.diff, a.at
+           FROM audit_log a LEFT JOIN staff_members s ON s.user_id = a.actor
+           LEFT JOIN api_keys k ON 'key:' || k.id = a.actor"#,
         matching,
         "AND ($8::uuid IS NULL OR a.id < $8) ORDER BY a.id DESC LIMIT $9",
         cursor,
@@ -524,6 +533,7 @@ async fn entries(
             id: r.id,
             actor: r.actor,
             actor_email: r.email,
+            actor_key: r.key,
             action: r.action,
             entity: r.entity,
             entity_id: r.entity_id,
@@ -565,9 +575,10 @@ pub async fn list(
 async fn people(tx: &mut TenantTx) -> Result<Vec<AuditPerson>, sqlx::Error> {
     sqlx::query_as!(
         AuditPerson,
-        r#"SELECT a.actor, s.email AS "actor_email?", max(a.at) AS "last_at!"
+        r#"SELECT a.actor, s.email AS "actor_email?", k.name AS "actor_key?", max(a.at) AS "last_at!"
          FROM audit_log a LEFT JOIN staff_members s ON s.user_id = a.actor
-         GROUP BY a.actor, s.email ORDER BY s.email NULLS LAST, max(a.at) DESC"#
+         LEFT JOIN api_keys k ON 'key:' || k.id = a.actor
+         GROUP BY a.actor, s.email, k.name ORDER BY s.email NULLS LAST, max(a.at) DESC"#
     )
     .fetch_all(&mut **tx)
     .await
@@ -591,6 +602,7 @@ async fn records(
                UNION ALL SELECT id, name, NULL FROM experiments WHERE id = ANY($1)
                UNION ALL SELECT id, email, NULL FROM staff_members WHERE id = ANY($1)
                UNION ALL SELECT id, url, NULL FROM webhook_subscriptions WHERE id = ANY($1)
+               UNION ALL SELECT id, name, NULL FROM api_keys WHERE id = ANY($1)
                UNION ALL
                SELECT g.id, n.title, NULL FROM pages g CROSS JOIN LATERAL (
                    SELECT title FROM page_translations WHERE page_id = g.id

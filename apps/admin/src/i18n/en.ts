@@ -2208,6 +2208,7 @@ export const en = {
     auditLog: "Activity log",
     security: "Account security",
     webhooks: "Webhooks",
+    developers: "Developers",
     adTracking: "Ad tracking",
     ecomail: "Ecomail",
     heureka: "Heureka questionnaires",
@@ -2923,6 +2924,8 @@ export const en = {
     attestation_required: "Tick the statement: your own domain cannot be confirmed without it.",
     unsupported_attestation_version: "The current attestation is version 1.",
     invalid_origin: "Origin must be an exact browser origin such as https://shop.example.",
+    too_many_api_keys:
+      "The shop has 20 keys, which is the most it can have. Revoke one you no longer use.",
     insufficient_role: "Your role does not allow this action.",
     not_a_member: "You are not a member of this shop.",
     not_found: "It no longer exists.",
@@ -3918,6 +3921,7 @@ export const en = {
     platform: "Platform operator",
     you: "You",
     automatic: "Automatic",
+    apiKey: "{{name}} (API key)",
     former: "A former team member",
     other: "Made a change",
     deleted: "(deleted since)",
@@ -4192,6 +4196,10 @@ export const en = {
         deleted: "Deleted webhook",
         secret_rotated: "Replaced the secret of webhook",
         redelivered: "Asked to send a webhook message again",
+      },
+      api_key: {
+        created: "Created API key",
+        revoked: "Revoked API key",
       },
       staff: {
         invited: "Invited team member",
@@ -4572,6 +4580,89 @@ export const en = {
       "Not saved. There are {{stock}} in stock now and {{reserved}} of them reserved for orders, so it cannot go that low.",
     savedNow: "Saved. In stock {{stock}}, available {{available}}",
     savedNowUntracked: "Saved. In stock {{stock}}",
+  },
+  developers: {
+    title: "Developers",
+    lead: "Connect your own program to the shop, for example a warehouse, an accounting system or a price robot. Each program gets a key that allows only what you choose.",
+    new: "New key",
+    keys: "API keys",
+    emptyTitle: "No keys yet",
+    emptyDesc:
+      "A key lets one program work with your shop. Give each program its own, so that you can switch it off alone.",
+    name: "What is the key for?",
+    nameHint:
+      "The name of the program, for example Warehouse. The activity log shows it beside every change the program makes.",
+    access: "What may the program do?",
+    accessHint:
+      "Choose only what it needs. Payments, refunds, staff and shop settings are never available to a key.",
+    personal: "Personal data",
+    create: "Create the key",
+    createdTitle: "Copy the key",
+    createdDesc: "This is the only time the whole key is shown. Store it in the program now.",
+    key: "API key",
+    keepSecret:
+      "Whoever has the key can do everything you allowed it. Do not send it by email and do not put it into a web page. If it gets out, revoke it here and create a new one.",
+    stored: "I have stored it",
+    copy: "Copy",
+    copied: "Copied",
+    copyFailed: "Copying failed. Select the text and copy it manually.",
+    createdOn: "created {{date}}",
+    usedAt: "last used {{at}}",
+    neverUsed: "not used yet",
+    revoke: "Revoke",
+    revokeTitle: "Revoke the key “{{name}}”?",
+    revokeDesc:
+      "The program that uses it loses access to the shop at once. This cannot be undone; you can create a new key.",
+    revoked: "Key revoked",
+    first: "First request",
+    firstText:
+      "This request reads five products. Put your key in place of ecp_... and run it in a terminal. The key has to be allowed to read products.",
+    address: "Address of the API",
+    copyExample: "Copy the example",
+    more: "More for developers",
+    webhooksDesc:
+      "Let the shop tell your program about a new order or a change of stock at once, so it does not have to keep asking.",
+    docs: "Developer documentation",
+    docsDesc: "Every request with examples, errors and limits.",
+    levels: {
+      none: "No access",
+      read: "Can read",
+      write: "Can read and change",
+    },
+    allowed: {
+      read: "can read",
+      write: "can read and change",
+    },
+    areas: {
+      products: {
+        name: "Products",
+        desc: "Products, categories, parameters, collections, prices and pictures.",
+      },
+      inventory: {
+        name: "Stock",
+        desc: "How many pieces you have and every change of stock.",
+      },
+      orders: {
+        name: "Orders",
+        desc: "Orders, shipments, returns and invoices, with the names, addresses, phone numbers and emails of customers. With changes also new orders and shipments, never refunds.",
+      },
+      customers: {
+        name: "Customers",
+        desc: "Names, emails, phone numbers and addresses of customers, and what they bought.",
+      },
+      discounts: {
+        name: "Discounts",
+        desc: "Sales and coupons.",
+      },
+      content: {
+        name: "Content",
+        desc: "Pages, blog posts and legal pages, menus and redirects. Changes are visible in the shop at once.",
+      },
+      themes: {
+        name: "Theme",
+        desc: "Versions of the theme and their code. Only a person can publish a version.",
+      },
+    },
   },
   webhooks: {
     title: "Webhooks",

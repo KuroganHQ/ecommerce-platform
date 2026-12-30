@@ -86,7 +86,7 @@ async fn create_import(
     let fetch = s.fetch.clone();
     create_idempotent(
         &s,
-        &staff,
+        staff.tenant_id,
         &headers,
         "POST /admin/v1/imports",
         &input,

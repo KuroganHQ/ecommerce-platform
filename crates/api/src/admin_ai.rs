@@ -444,7 +444,7 @@ async fn apply_plan(
     let actor = staff.user.user_id.clone();
     idempotent(
         &s,
-        &staff,
+        staff.tenant_id,
         &headers,
         APPLY_PLAN,
         &id,
@@ -537,7 +537,7 @@ async fn start_conversation(
     let subject = staff.user.user_id.clone();
     idempotent(
         &s,
-        &staff,
+        staff.tenant_id,
         &headers,
         START_CONVERSATION,
         &(&subject, &input),
@@ -575,7 +575,7 @@ async fn send_message(
     let subject = staff.user.user_id.clone();
     idempotent(
         &s,
-        &staff,
+        staff.tenant_id,
         &headers,
         SEND_MESSAGE,
         &(&subject, id, &input),
@@ -644,7 +644,7 @@ async fn create_shop_start(
     let input: NewShopStart = parse_json(&body)?;
     idempotent(
         &s,
-        &staff,
+        staff.tenant_id,
         &headers,
         CREATE_SHOP_START,
         &input,

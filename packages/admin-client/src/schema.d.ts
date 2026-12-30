@@ -447,6 +447,41 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/v1/api-keys": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The keys that work, never the keys themselves. */
+        get: operations["list_api_keys"];
+        put?: never;
+        /** Creates a key. The key itself is in this response only. At most 20 keys work at a time. */
+        post: operations["create_api_key"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/api-keys/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Revokes a key: its next request is refused. */
+        delete: operations["revoke_api_key"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/admin/v1/archived-orders": {
         parameters: {
             query?: never;
@@ -7536,7 +7571,7 @@ export interface components {
             score: number;
         };
         /** @enum {string} */
-        AiAdminPage: "Home" | "Dashboard" | "Insights" | "SearchConsole" | "Orders" | "Withdrawals" | "PaymentExceptions" | "BankTransactions" | "ArchivedOrders" | "Products" | "Categories" | "Collections" | "Inventory" | "Parameters" | "Customers" | "Segments" | "Subscribers" | "Campaigns" | "Flows" | "Reviews" | "Sales" | "Coupons" | "PriceLists" | "Theme" | "Look" | "HomePage" | "ContentPages" | "Blog" | "Menus" | "Redirects" | "SearchSynonyms" | "Recommendations" | "CustomerSignIn" | "ShoppingAssistants" | "Experiments" | "Brand" | "Markets" | "Domains" | "CheckoutOrigins" | "Legal" | "PaymentMethods" | "Tax" | "ShippingMethods" | "Carriers" | "Emails" | "EmailBranding" | "StaffEmails" | "Staff" | "Billing" | "AuditLog" | "Privacy" | "Feeds" | "AdTracking" | "Ecomail" | "Heureka" | "Webhooks" | "ShopImport" | "DataImport" | "AiSettings";
+        AiAdminPage: "Home" | "Dashboard" | "Insights" | "SearchConsole" | "Orders" | "Withdrawals" | "PaymentExceptions" | "BankTransactions" | "ArchivedOrders" | "Products" | "Categories" | "Collections" | "Inventory" | "Parameters" | "Customers" | "Segments" | "Subscribers" | "Campaigns" | "Flows" | "Reviews" | "Sales" | "Coupons" | "PriceLists" | "Theme" | "Look" | "HomePage" | "ContentPages" | "Blog" | "Menus" | "Redirects" | "SearchSynonyms" | "Recommendations" | "CustomerSignIn" | "ShoppingAssistants" | "Experiments" | "Brand" | "Markets" | "Domains" | "CheckoutOrigins" | "Legal" | "PaymentMethods" | "Tax" | "ShippingMethods" | "Carriers" | "Emails" | "EmailBranding" | "StaffEmails" | "Staff" | "Billing" | "AuditLog" | "Privacy" | "Feeds" | "AdTracking" | "Ecomail" | "Heureka" | "Webhooks" | "Developers" | "ShopImport" | "DataImport" | "AiSettings";
         AiChatContext: {
             page: components["schemas"]["AiAdminPage"];
             record?: components["schemas"]["AiChatRecord"] | null;
@@ -7822,6 +7857,30 @@ export interface components {
         AnalyzeInput: {
             mapping?: components["schemas"]["BTreeMap"] | null;
         };
+        ApiKey: {
+            /** Format: date-time */
+            created_at: string;
+            /** @description The key's last characters, to tell keys apart. */
+            hint: string;
+            /** Format: uuid */
+            id: string;
+            /**
+             * Format: date-time
+             * @description To the minute; absent until the first request.
+             */
+            last_used_at?: string | null;
+            name: string;
+            scopes: string[];
+        };
+        ApiKeyList: {
+            /** @description Keys that work, newest first. */
+            items: components["schemas"]["ApiKey"][];
+        };
+        /**
+         * @description What a key may do. `write` includes `read`.
+         * @enum {string}
+         */
+        ApiScope: "products:read" | "products:write" | "inventory:read" | "inventory:write" | "orders:read" | "orders:write" | "customers:read" | "discounts:read" | "discounts:write" | "content:read" | "content:write" | "themes:read" | "themes:write";
         AppliedSizeGuide: {
             size_guide?: components["schemas"]["CategorySizeGuide"] | null;
         };
@@ -8116,11 +8175,13 @@ export interface components {
         AuditArea: "orders" | "products" | "customers" | "marketing" | "discounts" | "store" | "analytics" | "settings" | "team" | "data" | "assistant";
         AuditEntry: {
             /** @enum {string} */
-            action: "order.address_changed" | "order.cancelled" | "order.change_dropped" | "order.change_expired" | "order.change_waiting" | "order.cod_collected" | "order.cod_delivered" | "order.cod_remitted" | "order.created" | "order.exception_resolved" | "order.exported" | "order.items_changed" | "refund.created" | "withdrawal.goods_received" | "withdrawal.exported" | "cod_report.imported" | "bank_statement.imported" | "bank_transaction.assigned" | "bank_transaction.resolved" | "bank_transaction.exported" | "payment_exception.exported" | "archived_order.exported" | "invoice.exported" | "product.created" | "product.updated" | "product.deleted" | "product.exported" | "category.created" | "category.updated" | "category.moved" | "category.deleted" | "collection.created" | "collection.updated" | "collection.deleted" | "parameter.created" | "parameter.updated" | "parameter.deleted" | "inventory.adjusted" | "inventory.settings_updated" | "inventory.exported" | "asset.created" | "asset.completed" | "asset.imported" | "asset.retried" | "asset.deleted" | "customer.exported" | "segment.create" | "segment.update" | "segment.delete" | "subscriber.unsubscribe" | "subscriber.export" | "privacy.accessed" | "privacy.erased" | "campaign.create" | "campaign.update" | "campaign.delete" | "campaign.schedule" | "campaign.cancel" | "campaign.test_send" | "flows.configured" | "flows.run_cancelled" | "review.moderated" | "review.exported" | "review.replied" | "review.reply_removed" | "coupon.created" | "coupon.exported" | "coupon.updated" | "coupon.deleted" | "sale.created" | "sale.exported" | "sale.updated" | "sale.deleted" | "price_list.created" | "price_list.updated" | "variant_prices.upserted" | "variant_price.deleted" | "theme.published" | "theme.rolled_back" | "theme.revision_created" | "theme.github_connected" | "theme.github_disconnected" | "look.published" | "look.restored" | "theme.ai_run_started" | "theme.ai_run_accepted" | "theme.ai_run_cancelled" | "theme.ai_run_discarded" | "page.created" | "page.updated" | "page.deleted" | "menu.saved" | "menu.deleted" | "home.published" | "home.restored" | "redirect.created" | "redirect.updated" | "redirect.deleted" | "search.synonyms_updated" | "search.rebuild_requested" | "recommendations.settings_updated" | "experiment.created" | "experiment.started" | "experiment.stopped" | "experiment.promoted" | "insight.dismissed" | "insight.reopened" | "tenant.created" | "market.created" | "market.updated" | "domain.added" | "domain.verified" | "domain.made_main" | "domain.removed" | "checkout_origin.history_recorded" | "checkout_origin.mode_switched" | "storefront_token.rotated" | "legal_entity.updated" | "tax_profile.updated" | "payment_method.configured" | "bank_account.configured" | "stripe_account.created" | "stripe_account.updated" | "shipping_method.created" | "shipping_method.updated" | "shipping_method.deleted" | "shipping_method.counter_recording_confirmed" | "dispatch_calendar.updated" | "carrier_account.updated" | "carrier_account.removed" | "carrier_account.switched_on" | "carrier_account.switched_off" | "brand.name_updated" | "assistant_access.updated" | "google_sign_in.updated" | "email_branding.update" | "email_text.update" | "email_suppression.add" | "email_suppression.remove" | "ad_platform.updated" | "ecomail.updated" | "ecomail.removed" | "ecomail.done_by_hand" | "heureka_account.updated" | "search_console.connected" | "search_console.disconnected" | "webhook.created" | "webhook.updated" | "webhook.deleted" | "webhook.secret_rotated" | "webhook.redelivered" | "staff.invited" | "staff.role_changed" | "staff.removed" | "staff.emails_changed" | "staff.low_stock_limit_changed" | "import.created" | "import.analyze" | "import.apply" | "import.brand_applied" | "data_import.created" | "data_import.analyze" | "data_import.apply" | "data_export.created" | "activity.exported" | "email.exported" | "data_export.downloaded" | "ai.proposal.accepted" | "ai.bulk_plan.confirmed" | "ai.bulk_plan.applied" | "ai.settings_updated" | "ai.glossary.updated" | "ai.quota.set";
-            /** @description Better Auth user id, or `platform` for superadmin operations. */
+            action: "order.address_changed" | "order.cancelled" | "order.change_dropped" | "order.change_expired" | "order.change_waiting" | "order.cod_collected" | "order.cod_delivered" | "order.cod_remitted" | "order.created" | "order.exception_resolved" | "order.exported" | "order.items_changed" | "refund.created" | "withdrawal.goods_received" | "withdrawal.exported" | "cod_report.imported" | "bank_statement.imported" | "bank_transaction.assigned" | "bank_transaction.resolved" | "bank_transaction.exported" | "payment_exception.exported" | "archived_order.exported" | "invoice.exported" | "product.created" | "product.updated" | "product.deleted" | "product.exported" | "category.created" | "category.updated" | "category.moved" | "category.deleted" | "collection.created" | "collection.updated" | "collection.deleted" | "parameter.created" | "parameter.updated" | "parameter.deleted" | "inventory.adjusted" | "inventory.settings_updated" | "inventory.exported" | "asset.created" | "asset.completed" | "asset.imported" | "asset.retried" | "asset.deleted" | "customer.exported" | "segment.create" | "segment.update" | "segment.delete" | "subscriber.unsubscribe" | "subscriber.export" | "privacy.accessed" | "privacy.erased" | "campaign.create" | "campaign.update" | "campaign.delete" | "campaign.schedule" | "campaign.cancel" | "campaign.test_send" | "flows.configured" | "flows.run_cancelled" | "review.moderated" | "review.exported" | "review.replied" | "review.reply_removed" | "coupon.created" | "coupon.exported" | "coupon.updated" | "coupon.deleted" | "sale.created" | "sale.exported" | "sale.updated" | "sale.deleted" | "price_list.created" | "price_list.updated" | "variant_prices.upserted" | "variant_price.deleted" | "theme.published" | "theme.rolled_back" | "theme.revision_created" | "theme.github_connected" | "theme.github_disconnected" | "look.published" | "look.restored" | "theme.ai_run_started" | "theme.ai_run_accepted" | "theme.ai_run_cancelled" | "theme.ai_run_discarded" | "page.created" | "page.updated" | "page.deleted" | "menu.saved" | "menu.deleted" | "home.published" | "home.restored" | "redirect.created" | "redirect.updated" | "redirect.deleted" | "search.synonyms_updated" | "search.rebuild_requested" | "recommendations.settings_updated" | "experiment.created" | "experiment.started" | "experiment.stopped" | "experiment.promoted" | "insight.dismissed" | "insight.reopened" | "tenant.created" | "market.created" | "market.updated" | "domain.added" | "domain.verified" | "domain.made_main" | "domain.removed" | "checkout_origin.history_recorded" | "checkout_origin.mode_switched" | "storefront_token.rotated" | "legal_entity.updated" | "tax_profile.updated" | "payment_method.configured" | "bank_account.configured" | "stripe_account.created" | "stripe_account.updated" | "shipping_method.created" | "shipping_method.updated" | "shipping_method.deleted" | "shipping_method.counter_recording_confirmed" | "dispatch_calendar.updated" | "carrier_account.updated" | "carrier_account.removed" | "carrier_account.switched_on" | "carrier_account.switched_off" | "brand.name_updated" | "assistant_access.updated" | "google_sign_in.updated" | "email_branding.update" | "email_text.update" | "email_suppression.add" | "email_suppression.remove" | "ad_platform.updated" | "ecomail.updated" | "ecomail.removed" | "ecomail.done_by_hand" | "heureka_account.updated" | "search_console.connected" | "search_console.disconnected" | "webhook.created" | "webhook.updated" | "webhook.deleted" | "webhook.secret_rotated" | "webhook.redelivered" | "api_key.created" | "api_key.revoked" | "staff.invited" | "staff.role_changed" | "staff.removed" | "staff.emails_changed" | "staff.low_stock_limit_changed" | "import.created" | "import.analyze" | "import.apply" | "import.brand_applied" | "data_import.created" | "data_import.analyze" | "data_import.apply" | "data_export.created" | "activity.exported" | "email.exported" | "data_export.downloaded" | "ai.proposal.accepted" | "ai.bulk_plan.confirmed" | "ai.bulk_plan.applied" | "ai.settings_updated" | "ai.glossary.updated" | "ai.quota.set";
+            /** @description Better Auth user id, `key:<id>` for an API key, or `platform` for superadmin operations. */
             actor: string;
-            /** @description Absent for the platform, automatic changes and people who left the team. */
+            /** @description Absent for the platform, automatic changes, API keys and people who left the team. */
             actor_email?: string | null;
+            /** @description The name of the API key that made the change. */
+            actor_key?: string | null;
             /** Format: date-time */
             at: string;
             diff: unknown;
@@ -8174,6 +8235,7 @@ export interface components {
             actor: string;
             /** @description Absent as in [`AuditEntry`]. */
             actor_email?: string | null;
+            actor_key?: string | null;
             /** Format: date-time */
             last_at: string;
         };
@@ -9324,6 +9386,12 @@ export interface components {
              * @description Matching coupons in total (all pages).
              */
             total: number;
+        };
+        /** @description Returned by create only: the key is never shown again. */
+        CreatedApiKey: {
+            api_key: components["schemas"]["ApiKey"];
+            /** @description Send it as `Authorization: Bearer <key>`. */
+            key: string;
         };
         CreatedDataImport: {
             import: components["schemas"]["DataImport"];
@@ -11979,6 +12047,11 @@ export interface components {
          * @enum {string}
          */
         Need: "time" | "converters" | "evidence";
+        NewApiKey: {
+            /** @description 1-80 characters: which program uses the key. */
+            name: string;
+            scopes: components["schemas"]["ApiScope"][];
+        };
         NewCategory: {
             /** Format: uuid */
             image_asset_id?: string | null;
@@ -12459,6 +12532,8 @@ export interface components {
         /** @description One `order_events` row. */
         OrderEventView: {
             actor: string;
+            /** @description The name of the API key behind `actor`. */
+            actor_key?: string | null;
             /** Format: date-time */
             at: string;
             data: unknown;
@@ -17164,6 +17239,135 @@ export interface operations {
             };
         };
     };
+    list_api_keys: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The tenant to act in; the caller must be a member. */
+                "X-Tenant-Id": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiKeyList"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    create_api_key: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The tenant to act in; the caller must be a member. */
+                "X-Tenant-Id": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewApiKey"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CreatedApiKey"];
+                };
+            };
+            /** @description reauth_required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description too_many_api_keys */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    revoke_api_key: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The tenant to act in; the caller must be a member. */
+                "X-Tenant-Id": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Revoked */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     list_archived_orders: {
         parameters: {
             query?: {
@@ -17186,9 +17390,9 @@ export interface operations {
                 /** @description Page size, 1-100 (default 50). */
                 limit?: number;
             };
-            header: {
-                /** @description The tenant to act in; the caller must be a member. */
-                "X-Tenant-Id": string;
+            header?: {
+                /** @description The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop. */
+                "X-Tenant-Id"?: string;
             };
             path?: never;
             cookie?: never;
@@ -17272,9 +17476,9 @@ export interface operations {
                 limit?: number;
                 status?: components["schemas"]["AssetStatus"];
             };
-            header: {
-                /** @description The tenant to act in; the caller must be a member. */
-                "X-Tenant-Id": string;
+            header?: {
+                /** @description The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop. */
+                "X-Tenant-Id"?: string;
             };
             path?: never;
             cookie?: never;
@@ -17302,9 +17506,9 @@ export interface operations {
     create_upload: {
         parameters: {
             query?: never;
-            header: {
-                /** @description The tenant to act in; the caller must be a member. */
-                "X-Tenant-Id": string;
+            header?: {
+                /** @description The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop. */
+                "X-Tenant-Id"?: string;
                 /** @description 1-255 visible ASCII characters; kept for 24 hours. */
                 "Idempotency-Key"?: string | null;
             };
@@ -17339,9 +17543,9 @@ export interface operations {
     get_asset: {
         parameters: {
             query?: never;
-            header: {
-                /** @description The tenant to act in; the caller must be a member. */
-                "X-Tenant-Id": string;
+            header?: {
+                /** @description The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop. */
+                "X-Tenant-Id"?: string;
             };
             path: {
                 id: string;
@@ -17410,9 +17614,9 @@ export interface operations {
     complete_upload: {
         parameters: {
             query?: never;
-            header: {
-                /** @description The tenant to act in; the caller must be a member. */
-                "X-Tenant-Id": string;
+            header?: {
+                /** @description The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop. */
+                "X-Tenant-Id"?: string;
             };
             path: {
                 id: string;
@@ -18524,9 +18728,9 @@ export interface operations {
     category_tree: {
         parameters: {
             query?: never;
-            header: {
-                /** @description The tenant to act in; the caller must be a member. */
-                "X-Tenant-Id": string;
+            header?: {
+                /** @description The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop. */
+                "X-Tenant-Id"?: string;
             };
             path?: never;
             cookie?: never;
@@ -18546,9 +18750,9 @@ export interface operations {
     create_category: {
         parameters: {
             query?: never;
-            header: {
-                /** @description The tenant to act in; the caller must be a member. */
-                "X-Tenant-Id": string;
+            header?: {
+                /** @description The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop. */
+                "X-Tenant-Id"?: string;
                 /** @description 1-255 visible ASCII characters; kept for 24 hours. */
                 "Idempotency-Key"?: string | null;
             };
@@ -18593,9 +18797,9 @@ export interface operations {
                 /** @description In the query, repeat the key for each category. */
                 category_id?: string[];
             };
-            header: {
-                /** @description The tenant to act in; the caller must be a member. */
-                "X-Tenant-Id": string;
+            header?: {
+                /** @description The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop. */
+                "X-Tenant-Id"?: string;
             };
             path?: never;
             cookie?: never;
@@ -18615,9 +18819,9 @@ export interface operations {
     get_category: {
         parameters: {
             query?: never;
-            header: {
-                /** @description The tenant to act in; the caller must be a member. */
-                "X-Tenant-Id": string;
+            header?: {
+                /** @description The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop. */
+                "X-Tenant-Id"?: string;
             };
             path: {
                 id: string;
@@ -18647,9 +18851,9 @@ export interface operations {
     update_category: {
         parameters: {
             query?: never;
-            header: {
-                /** @description The tenant to act in; the caller must be a member. */
-                "X-Tenant-Id": string;
+            header?: {
+                /** @description The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop. */
+                "X-Tenant-Id"?: string;
             };
             path: {
                 id: string;
@@ -18699,9 +18903,9 @@ export interface operations {
     delete_category: {
         parameters: {
             query?: never;
-            header: {
-                /** @description The tenant to act in; the caller must be a member. */
-                "X-Tenant-Id": string;
+            header?: {
+                /** @description The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop. */
+                "X-Tenant-Id"?: string;
             };
             path: {
                 id: string;
@@ -18738,9 +18942,9 @@ export interface operations {
     move_category: {
         parameters: {
             query?: never;
-            header: {
-                /** @description The tenant to act in; the caller must be a member. */
-                "X-Tenant-Id": string;
+            header?: {
+                /** @description The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop. */
+                "X-Tenant-Id"?: string;
             };
             path: {
                 id: string;
@@ -18990,9 +19194,9 @@ export interface operations {
     list_collections: {
         parameters: {
             query?: never;
-            header: {
-                /** @description The tenant to act in; the caller must be a member. */
-                "X-Tenant-Id": string;
+            header?: {
+                /** @description The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop. */
+                "X-Tenant-Id"?: string;
             };
             path?: never;
             cookie?: never;
@@ -19012,9 +19216,9 @@ export interface operations {
     create_collection: {
         parameters: {
             query?: never;
-            header: {
-                /** @description The tenant to act in; the caller must be a member. */
-                "X-Tenant-Id": string;
+            header?: {
+                /** @description The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop. */
+                "X-Tenant-Id"?: string;
                 /** @description 1-255 visible ASCII characters; kept for 24 hours. */
                 "Idempotency-Key"?: string | null;
             };
@@ -19048,9 +19252,9 @@ export interface operations {
     get_collection: {
         parameters: {
             query?: never;
-            header: {
-                /** @description The tenant to act in; the caller must be a member. */
-                "X-Tenant-Id": string;
+            header?: {
+                /** @description The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop. */
+                "X-Tenant-Id"?: string;
             };
             path: {
                 id: string;
@@ -19080,9 +19284,9 @@ export interface operations {
     update_collection: {
         parameters: {
             query?: never;
-            header: {
-                /** @description The tenant to act in; the caller must be a member. */
-                "X-Tenant-Id": string;
+            header?: {
+                /** @description The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop. */
+                "X-Tenant-Id"?: string;
             };
             path: {
                 id: string;
@@ -19124,9 +19328,9 @@ export interface operations {
     delete_collection: {
         parameters: {
             query?: never;
-            header: {
-                /** @description The tenant to act in; the caller must be a member. */
-                "X-Tenant-Id": string;
+            header?: {
+                /** @description The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop. */
+                "X-Tenant-Id"?: string;
             };
             path: {
                 id: string;
@@ -19166,9 +19370,9 @@ export interface operations {
                 /** @description Page size, 1-100 (default 50). */
                 limit?: number;
             };
-            header: {
-                /** @description The tenant to act in; the caller must be a member. */
-                "X-Tenant-Id": string;
+            header?: {
+                /** @description The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop. */
+                "X-Tenant-Id"?: string;
             };
             path?: never;
             cookie?: never;
@@ -19196,9 +19400,9 @@ export interface operations {
     create_coupon: {
         parameters: {
             query?: never;
-            header: {
-                /** @description The tenant to act in; the caller must be a member. */
-                "X-Tenant-Id": string;
+            header?: {
+                /** @description The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop. */
+                "X-Tenant-Id"?: string;
                 /** @description 1-255 visible ASCII characters; kept for 24 hours. */
                 "Idempotency-Key"?: string | null;
             };
@@ -19283,9 +19487,9 @@ export interface operations {
     get_coupon: {
         parameters: {
             query?: never;
-            header: {
-                /** @description The tenant to act in; the caller must be a member. */
-                "X-Tenant-Id": string;
+            header?: {
+                /** @description The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop. */
+                "X-Tenant-Id"?: string;
             };
             path: {
                 id: string;
@@ -19315,9 +19519,9 @@ export interface operations {
     update_coupon: {
         parameters: {
             query?: never;
-            header: {
-                /** @description The tenant to act in; the caller must be a member. */
-                "X-Tenant-Id": string;
+            header?: {
+                /** @description The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop. */
+                "X-Tenant-Id"?: string;
             };
             path: {
                 id: string;
@@ -19367,9 +19571,9 @@ export interface operations {
     delete_coupon: {
         parameters: {
             query?: never;
-            header: {
-                /** @description The tenant to act in; the caller must be a member. */
-                "X-Tenant-Id": string;
+            header?: {
+                /** @description The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop. */
+                "X-Tenant-Id"?: string;
             };
             path: {
                 id: string;
@@ -19498,9 +19702,9 @@ export interface operations {
                 /** @description Page size, 1-100 (default 50). */
                 limit?: number;
             };
-            header: {
-                /** @description The tenant to act in; the caller must be a member. */
-                "X-Tenant-Id": string;
+            header?: {
+                /** @description The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop. */
+                "X-Tenant-Id"?: string;
             };
             path?: never;
             cookie?: never;
@@ -19579,9 +19783,9 @@ export interface operations {
     get_customer: {
         parameters: {
             query?: never;
-            header: {
-                /** @description The tenant to act in; the caller must be a member. */
-                "X-Tenant-Id": string;
+            header?: {
+                /** @description The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop. */
+                "X-Tenant-Id"?: string;
             };
             path: {
                 id: string;
@@ -19984,9 +20188,9 @@ export interface operations {
     create_document: {
         parameters: {
             query?: never;
-            header: {
-                /** @description The tenant to act in; the caller must be a member. */
-                "X-Tenant-Id": string;
+            header?: {
+                /** @description The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop. */
+                "X-Tenant-Id"?: string;
             };
             path?: never;
             cookie?: never;
@@ -20026,9 +20230,9 @@ export interface operations {
     get_document: {
         parameters: {
             query?: never;
-            header: {
-                /** @description The tenant to act in; the caller must be a member. */
-                "X-Tenant-Id": string;
+            header?: {
+                /** @description The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop. */
+                "X-Tenant-Id"?: string;
             };
             path: {
                 id: string;
@@ -22116,9 +22320,9 @@ export interface operations {
                 /** @description Page size, 1-100 (default 50). */
                 limit?: number;
             };
-            header: {
-                /** @description The tenant to act in; the caller must be a member. */
-                "X-Tenant-Id": string;
+            header?: {
+                /** @description The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop. */
+                "X-Tenant-Id"?: string;
             };
             path?: never;
             cookie?: never;
@@ -22196,9 +22400,9 @@ export interface operations {
     update_settings: {
         parameters: {
             query?: never;
-            header: {
-                /** @description The tenant to act in; the caller must be a member. */
-                "X-Tenant-Id": string;
+            header?: {
+                /** @description The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop. */
+                "X-Tenant-Id"?: string;
             };
             path: {
                 variant_id: string;
@@ -22241,9 +22445,9 @@ export interface operations {
     adjust: {
         parameters: {
             query?: never;
-            header: {
-                /** @description The tenant to act in; the caller must be a member. */
-                "X-Tenant-Id": string;
+            header?: {
+                /** @description The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop. */
+                "X-Tenant-Id"?: string;
                 /** @description 1-255 visible ASCII characters; kept for 24 hours. */
                 "Idempotency-Key"?: string | null;
             };
@@ -22301,9 +22505,9 @@ export interface operations {
                 /** @description Page size, 1-100 (default 50). */
                 limit?: number;
             };
-            header: {
-                /** @description The tenant to act in; the caller must be a member. */
-                "X-Tenant-Id": string;
+            header?: {
+                /** @description The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop. */
+                "X-Tenant-Id"?: string;
             };
             path: {
                 variant_id: string;
@@ -22385,9 +22589,9 @@ export interface operations {
     e_invoice: {
         parameters: {
             query?: never;
-            header: {
-                /** @description The tenant to act in; the caller must be a member. */
-                "X-Tenant-Id": string;
+            header?: {
+                /** @description The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop. */
+                "X-Tenant-Id"?: string;
             };
             path: {
                 id: string;
@@ -22427,9 +22631,9 @@ export interface operations {
     invoice_url: {
         parameters: {
             query?: never;
-            header: {
-                /** @description The tenant to act in; the caller must be a member. */
-                "X-Tenant-Id": string;
+            header?: {
+                /** @description The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop. */
+                "X-Tenant-Id"?: string;
             };
             path: {
                 id: string;
@@ -22595,9 +22799,9 @@ export interface operations {
     list_markets: {
         parameters: {
             query?: never;
-            header: {
-                /** @description The tenant to act in; the caller must be a member. */
-                "X-Tenant-Id": string;
+            header?: {
+                /** @description The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop. */
+                "X-Tenant-Id"?: string;
             };
             path?: never;
             cookie?: never;
@@ -22984,9 +23188,9 @@ export interface operations {
     list_menus: {
         parameters: {
             query?: never;
-            header: {
-                /** @description The tenant to act in; the caller must be a member. */
-                "X-Tenant-Id": string;
+            header?: {
+                /** @description The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop. */
+                "X-Tenant-Id"?: string;
             };
             path?: never;
             cookie?: never;
@@ -23006,9 +23210,9 @@ export interface operations {
     put_menu: {
         parameters: {
             query?: never;
-            header: {
-                /** @description The tenant to act in; the caller must be a member. */
-                "X-Tenant-Id": string;
+            header?: {
+                /** @description The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop. */
+                "X-Tenant-Id"?: string;
             };
             path: {
                 /** @example main */
@@ -23043,9 +23247,9 @@ export interface operations {
     delete_menu: {
         parameters: {
             query?: never;
-            header: {
-                /** @description The tenant to act in; the caller must be a member. */
-                "X-Tenant-Id": string;
+            header?: {
+                /** @description The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop. */
+                "X-Tenant-Id"?: string;
             };
             path: {
                 handle: string;
@@ -23385,9 +23589,9 @@ export interface operations {
                 /** @description Page size, 1-100 (default 50). */
                 limit?: number;
             };
-            header: {
-                /** @description The tenant to act in; the caller must be a member. */
-                "X-Tenant-Id": string;
+            header?: {
+                /** @description The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop. */
+                "X-Tenant-Id"?: string;
             };
             path?: never;
             cookie?: never;
@@ -23415,9 +23619,9 @@ export interface operations {
     create_order: {
         parameters: {
             query?: never;
-            header: {
-                /** @description The tenant to act in; the caller must be a member. */
-                "X-Tenant-Id": string;
+            header?: {
+                /** @description The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop. */
+                "X-Tenant-Id"?: string;
                 /** @description 1-255 visible ASCII characters; kept for 24 hours. */
                 "Idempotency-Key"?: string | null;
             };
@@ -23538,9 +23742,9 @@ export interface operations {
                 /** @description A town, a street, a name or a postcode; 2-60 characters. */
                 q: string;
             };
-            header: {
-                /** @description The tenant to act in; the caller must be a member. */
-                "X-Tenant-Id": string;
+            header?: {
+                /** @description The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop. */
+                "X-Tenant-Id"?: string;
             };
             path?: never;
             cookie?: never;
@@ -23587,9 +23791,9 @@ export interface operations {
     preview_order: {
         parameters: {
             query?: never;
-            header: {
-                /** @description The tenant to act in; the caller must be a member. */
-                "X-Tenant-Id": string;
+            header?: {
+                /** @description The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop. */
+                "X-Tenant-Id"?: string;
             };
             path?: never;
             cookie?: never;
@@ -23631,9 +23835,9 @@ export interface operations {
     get_order: {
         parameters: {
             query?: never;
-            header: {
-                /** @description The tenant to act in; the caller must be a member. */
-                "X-Tenant-Id": string;
+            header?: {
+                /** @description The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop. */
+                "X-Tenant-Id"?: string;
             };
             path: {
                 id: string;
@@ -23872,9 +24076,9 @@ export interface operations {
     deliver: {
         parameters: {
             query?: never;
-            header: {
-                /** @description The tenant to act in; the caller must be a member. */
-                "X-Tenant-Id": string;
+            header?: {
+                /** @description The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop. */
+                "X-Tenant-Id"?: string;
             };
             path: {
                 id: string;
@@ -24130,9 +24334,9 @@ export interface operations {
     add_note: {
         parameters: {
             query?: never;
-            header: {
-                /** @description The tenant to act in; the caller must be a member. */
-                "X-Tenant-Id": string;
+            header?: {
+                /** @description The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop. */
+                "X-Tenant-Id"?: string;
             };
             path: {
                 id: string;
@@ -24164,9 +24368,9 @@ export interface operations {
     start_processing: {
         parameters: {
             query?: never;
-            header: {
-                /** @description The tenant to act in; the caller must be a member. */
-                "X-Tenant-Id": string;
+            header?: {
+                /** @description The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop. */
+                "X-Tenant-Id"?: string;
             };
             path: {
                 id: string;
@@ -24296,9 +24500,9 @@ export interface operations {
     returned_to_sender: {
         parameters: {
             query?: never;
-            header: {
-                /** @description The tenant to act in; the caller must be a member. */
-                "X-Tenant-Id": string;
+            header?: {
+                /** @description The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop. */
+                "X-Tenant-Id"?: string;
             };
             path: {
                 id: string;
@@ -24327,9 +24531,9 @@ export interface operations {
     ship: {
         parameters: {
             query?: never;
-            header: {
-                /** @description The tenant to act in; the caller must be a member. */
-                "X-Tenant-Id": string;
+            header?: {
+                /** @description The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop. */
+                "X-Tenant-Id"?: string;
             };
             path: {
                 id: string;
@@ -24358,9 +24562,9 @@ export interface operations {
     create_label: {
         parameters: {
             query?: never;
-            header: {
-                /** @description The tenant to act in; the caller must be a member. */
-                "X-Tenant-Id": string;
+            header?: {
+                /** @description The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop. */
+                "X-Tenant-Id"?: string;
             };
             path: {
                 id: string;
@@ -24421,9 +24625,9 @@ export interface operations {
     cancel_label: {
         parameters: {
             query?: never;
-            header: {
-                /** @description The tenant to act in; the caller must be a member. */
-                "X-Tenant-Id": string;
+            header?: {
+                /** @description The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop. */
+                "X-Tenant-Id"?: string;
             };
             path: {
                 id: string;
@@ -24452,9 +24656,9 @@ export interface operations {
     label_url: {
         parameters: {
             query?: never;
-            header: {
-                /** @description The tenant to act in; the caller must be a member. */
-                "X-Tenant-Id": string;
+            header?: {
+                /** @description The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop. */
+                "X-Tenant-Id"?: string;
             };
             path: {
                 id: string;
@@ -24484,9 +24688,9 @@ export interface operations {
     update_address: {
         parameters: {
             query?: never;
-            header: {
-                /** @description The tenant to act in; the caller must be a member. */
-                "X-Tenant-Id": string;
+            header?: {
+                /** @description The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop. */
+                "X-Tenant-Id"?: string;
             };
             path: {
                 id: string;
@@ -24533,9 +24737,9 @@ export interface operations {
                 /** @description Page size, 1-100 (default 50). */
                 limit?: number;
             };
-            header: {
-                /** @description The tenant to act in; the caller must be a member. */
-                "X-Tenant-Id": string;
+            header?: {
+                /** @description The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop. */
+                "X-Tenant-Id"?: string;
             };
             path?: never;
             cookie?: never;
@@ -24555,9 +24759,9 @@ export interface operations {
     create_page: {
         parameters: {
             query?: never;
-            header: {
-                /** @description The tenant to act in; the caller must be a member. */
-                "X-Tenant-Id": string;
+            header?: {
+                /** @description The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop. */
+                "X-Tenant-Id"?: string;
                 /** @description 1-255 visible ASCII characters; kept for 24 hours. */
                 "Idempotency-Key"?: string | null;
             };
@@ -24599,9 +24803,9 @@ export interface operations {
     get_page: {
         parameters: {
             query?: never;
-            header: {
-                /** @description The tenant to act in; the caller must be a member. */
-                "X-Tenant-Id": string;
+            header?: {
+                /** @description The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop. */
+                "X-Tenant-Id"?: string;
             };
             path: {
                 id: string;
@@ -24631,9 +24835,9 @@ export interface operations {
     update_page: {
         parameters: {
             query?: never;
-            header: {
-                /** @description The tenant to act in; the caller must be a member. */
-                "X-Tenant-Id": string;
+            header?: {
+                /** @description The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop. */
+                "X-Tenant-Id"?: string;
             };
             path: {
                 id: string;
@@ -24683,9 +24887,9 @@ export interface operations {
     delete_page: {
         parameters: {
             query?: never;
-            header: {
-                /** @description The tenant to act in; the caller must be a member. */
-                "X-Tenant-Id": string;
+            header?: {
+                /** @description The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop. */
+                "X-Tenant-Id"?: string;
             };
             path: {
                 id: string;
@@ -24719,9 +24923,9 @@ export interface operations {
                 /** @description Page size, 1-100 (default 100). */
                 limit?: number;
             };
-            header: {
-                /** @description The tenant to act in; the caller must be a member. */
-                "X-Tenant-Id": string;
+            header?: {
+                /** @description The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop. */
+                "X-Tenant-Id"?: string;
             };
             path?: never;
             cookie?: never;
@@ -24749,9 +24953,9 @@ export interface operations {
     create_parameter: {
         parameters: {
             query?: never;
-            header: {
-                /** @description The tenant to act in; the caller must be a member. */
-                "X-Tenant-Id": string;
+            header?: {
+                /** @description The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop. */
+                "X-Tenant-Id"?: string;
                 /** @description 1-255 visible ASCII characters; kept for 24 hours. */
                 "Idempotency-Key"?: string | null;
             };
@@ -24793,9 +24997,9 @@ export interface operations {
     get_parameter: {
         parameters: {
             query?: never;
-            header: {
-                /** @description The tenant to act in; the caller must be a member. */
-                "X-Tenant-Id": string;
+            header?: {
+                /** @description The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop. */
+                "X-Tenant-Id"?: string;
             };
             path: {
                 id: string;
@@ -24825,9 +25029,9 @@ export interface operations {
     update_parameter: {
         parameters: {
             query?: never;
-            header: {
-                /** @description The tenant to act in; the caller must be a member. */
-                "X-Tenant-Id": string;
+            header?: {
+                /** @description The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop. */
+                "X-Tenant-Id"?: string;
             };
             path: {
                 id: string;
@@ -24877,9 +25081,9 @@ export interface operations {
     delete_parameter: {
         parameters: {
             query?: never;
-            header: {
-                /** @description The tenant to act in; the caller must be a member. */
-                "X-Tenant-Id": string;
+            header?: {
+                /** @description The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop. */
+                "X-Tenant-Id"?: string;
             };
             path: {
                 id: string;
@@ -25217,9 +25421,9 @@ export interface operations {
     list_price_lists: {
         parameters: {
             query?: never;
-            header: {
-                /** @description The tenant to act in; the caller must be a member. */
-                "X-Tenant-Id": string;
+            header?: {
+                /** @description The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop. */
+                "X-Tenant-Id"?: string;
             };
             path?: never;
             cookie?: never;
@@ -25239,9 +25443,9 @@ export interface operations {
     create_price_list: {
         parameters: {
             query?: never;
-            header: {
-                /** @description The tenant to act in; the caller must be a member. */
-                "X-Tenant-Id": string;
+            header?: {
+                /** @description The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop. */
+                "X-Tenant-Id"?: string;
                 /** @description 1-255 visible ASCII characters; kept for 24 hours. */
                 "Idempotency-Key"?: string | null;
             };
@@ -25292,9 +25496,9 @@ export interface operations {
     get_price_list: {
         parameters: {
             query?: never;
-            header: {
-                /** @description The tenant to act in; the caller must be a member. */
-                "X-Tenant-Id": string;
+            header?: {
+                /** @description The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop. */
+                "X-Tenant-Id"?: string;
             };
             path: {
                 id: string;
@@ -25324,9 +25528,9 @@ export interface operations {
     update_price_list: {
         parameters: {
             query?: never;
-            header: {
-                /** @description The tenant to act in; the caller must be a member. */
-                "X-Tenant-Id": string;
+            header?: {
+                /** @description The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop. */
+                "X-Tenant-Id"?: string;
             };
             path: {
                 id: string;
@@ -25382,9 +25586,9 @@ export interface operations {
                 /** @description With `products`: only products with a variant this list has no price for. */
                 unpriced?: boolean;
             };
-            header: {
-                /** @description The tenant to act in; the caller must be a member. */
-                "X-Tenant-Id": string;
+            header?: {
+                /** @description The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop. */
+                "X-Tenant-Id"?: string;
             };
             path: {
                 id: string;
@@ -25414,9 +25618,9 @@ export interface operations {
     upsert_prices: {
         parameters: {
             query?: never;
-            header: {
-                /** @description The tenant to act in; the caller must be a member. */
-                "X-Tenant-Id": string;
+            header?: {
+                /** @description The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop. */
+                "X-Tenant-Id"?: string;
             };
             path: {
                 id: string;
@@ -25458,9 +25662,9 @@ export interface operations {
     delete_price: {
         parameters: {
             query?: never;
-            header: {
-                /** @description The tenant to act in; the caller must be a member. */
-                "X-Tenant-Id": string;
+            header?: {
+                /** @description The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop. */
+                "X-Tenant-Id"?: string;
             };
             path: {
                 id: string;
@@ -25625,9 +25829,9 @@ export interface operations {
                 /** @description Page size, 1-100 (default 50). */
                 limit?: number;
             };
-            header: {
-                /** @description The tenant to act in; the caller must be a member. */
-                "X-Tenant-Id": string;
+            header?: {
+                /** @description The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop. */
+                "X-Tenant-Id"?: string;
             };
             path?: never;
             cookie?: never;
@@ -25679,9 +25883,9 @@ export interface operations {
     create_product: {
         parameters: {
             query?: never;
-            header: {
-                /** @description The tenant to act in; the caller must be a member. */
-                "X-Tenant-Id": string;
+            header?: {
+                /** @description The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop. */
+                "X-Tenant-Id"?: string;
                 /** @description 1-255 visible ASCII characters; kept for 24 hours. */
                 "Idempotency-Key"?: string | null;
             };
@@ -25740,9 +25944,9 @@ export interface operations {
     list_brands: {
         parameters: {
             query?: never;
-            header: {
-                /** @description The tenant to act in; the caller must be a member. */
-                "X-Tenant-Id": string;
+            header?: {
+                /** @description The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop. */
+                "X-Tenant-Id"?: string;
             };
             path?: never;
             cookie?: never;
@@ -25837,9 +26041,9 @@ export interface operations {
     set_product_size_guide: {
         parameters: {
             query?: never;
-            header: {
-                /** @description The tenant to act in; the caller must be a member. */
-                "X-Tenant-Id": string;
+            header?: {
+                /** @description The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop. */
+                "X-Tenant-Id"?: string;
             };
             path?: never;
             cookie?: never;
@@ -25888,9 +26092,9 @@ export interface operations {
     set_product_status: {
         parameters: {
             query?: never;
-            header: {
-                /** @description The tenant to act in; the caller must be a member. */
-                "X-Tenant-Id": string;
+            header?: {
+                /** @description The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop. */
+                "X-Tenant-Id"?: string;
             };
             path?: never;
             cookie?: never;
@@ -25939,9 +26143,9 @@ export interface operations {
     get_product: {
         parameters: {
             query?: never;
-            header: {
-                /** @description The tenant to act in; the caller must be a member. */
-                "X-Tenant-Id": string;
+            header?: {
+                /** @description The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop. */
+                "X-Tenant-Id"?: string;
             };
             path: {
                 id: string;
@@ -25971,9 +26175,9 @@ export interface operations {
     replace_product: {
         parameters: {
             query?: never;
-            header: {
-                /** @description The tenant to act in; the caller must be a member. */
-                "X-Tenant-Id": string;
+            header?: {
+                /** @description The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop. */
+                "X-Tenant-Id"?: string;
             };
             path: {
                 id: string;
@@ -26023,9 +26227,9 @@ export interface operations {
     delete_product: {
         parameters: {
             query?: never;
-            header: {
-                /** @description The tenant to act in; the caller must be a member. */
-                "X-Tenant-Id": string;
+            header?: {
+                /** @description The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop. */
+                "X-Tenant-Id"?: string;
             };
             path: {
                 id: string;
@@ -26062,9 +26266,9 @@ export interface operations {
                  */
                 at?: string;
             };
-            header: {
-                /** @description The tenant to act in; the caller must be a member. */
-                "X-Tenant-Id": string;
+            header?: {
+                /** @description The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop. */
+                "X-Tenant-Id"?: string;
             };
             path: {
                 id: string;
@@ -26212,9 +26416,9 @@ export interface operations {
                 /** @description Page size, 1-100 (default 50). */
                 limit?: number;
             };
-            header: {
-                /** @description The tenant to act in; the caller must be a member. */
-                "X-Tenant-Id": string;
+            header?: {
+                /** @description The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop. */
+                "X-Tenant-Id"?: string;
             };
             path?: never;
             cookie?: never;
@@ -26234,9 +26438,9 @@ export interface operations {
     create_redirect: {
         parameters: {
             query?: never;
-            header: {
-                /** @description The tenant to act in; the caller must be a member. */
-                "X-Tenant-Id": string;
+            header?: {
+                /** @description The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop. */
+                "X-Tenant-Id"?: string;
                 /** @description 1-255 visible ASCII characters; kept for 24 hours. */
                 "Idempotency-Key"?: string | null;
             };
@@ -26278,9 +26482,9 @@ export interface operations {
     get_redirect: {
         parameters: {
             query?: never;
-            header: {
-                /** @description The tenant to act in; the caller must be a member. */
-                "X-Tenant-Id": string;
+            header?: {
+                /** @description The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop. */
+                "X-Tenant-Id"?: string;
             };
             path: {
                 id: string;
@@ -26310,9 +26514,9 @@ export interface operations {
     update_redirect: {
         parameters: {
             query?: never;
-            header: {
-                /** @description The tenant to act in; the caller must be a member. */
-                "X-Tenant-Id": string;
+            header?: {
+                /** @description The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop. */
+                "X-Tenant-Id"?: string;
             };
             path: {
                 id: string;
@@ -26362,9 +26566,9 @@ export interface operations {
     delete_redirect: {
         parameters: {
             query?: never;
-            header: {
-                /** @description The tenant to act in; the caller must be a member. */
-                "X-Tenant-Id": string;
+            header?: {
+                /** @description The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop. */
+                "X-Tenant-Id"?: string;
             };
             path: {
                 id: string;
@@ -26639,9 +26843,9 @@ export interface operations {
                 /** @description Page size, 1-100 (default 50). */
                 limit?: number;
             };
-            header: {
-                /** @description The tenant to act in; the caller must be a member. */
-                "X-Tenant-Id": string;
+            header?: {
+                /** @description The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop. */
+                "X-Tenant-Id"?: string;
             };
             path?: never;
             cookie?: never;
@@ -26669,9 +26873,9 @@ export interface operations {
     create_sale: {
         parameters: {
             query?: never;
-            header: {
-                /** @description The tenant to act in; the caller must be a member. */
-                "X-Tenant-Id": string;
+            header?: {
+                /** @description The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop. */
+                "X-Tenant-Id"?: string;
                 /** @description 1-255 visible ASCII characters; kept for 24 hours. */
                 "Idempotency-Key"?: string | null;
             };
@@ -26747,9 +26951,9 @@ export interface operations {
     get_sale: {
         parameters: {
             query?: never;
-            header: {
-                /** @description The tenant to act in; the caller must be a member. */
-                "X-Tenant-Id": string;
+            header?: {
+                /** @description The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop. */
+                "X-Tenant-Id"?: string;
             };
             path: {
                 id: string;
@@ -26779,9 +26983,9 @@ export interface operations {
     update_sale: {
         parameters: {
             query?: never;
-            header: {
-                /** @description The tenant to act in; the caller must be a member. */
-                "X-Tenant-Id": string;
+            header?: {
+                /** @description The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop. */
+                "X-Tenant-Id"?: string;
             };
             path: {
                 id: string;
@@ -26823,9 +27027,9 @@ export interface operations {
     delete_sale: {
         parameters: {
             query?: never;
-            header: {
-                /** @description The tenant to act in; the caller must be a member. */
-                "X-Tenant-Id": string;
+            header?: {
+                /** @description The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop. */
+                "X-Tenant-Id"?: string;
             };
             path: {
                 id: string;
@@ -27471,9 +27675,9 @@ export interface operations {
                 /** @description Only this market's methods. */
                 market_id?: string;
             };
-            header: {
-                /** @description The tenant to act in; the caller must be a member. */
-                "X-Tenant-Id": string;
+            header?: {
+                /** @description The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop. */
+                "X-Tenant-Id"?: string;
             };
             path?: never;
             cookie?: never;
@@ -27537,9 +27741,9 @@ export interface operations {
     get_shipping: {
         parameters: {
             query?: never;
-            header: {
-                /** @description The tenant to act in; the caller must be a member. */
-                "X-Tenant-Id": string;
+            header?: {
+                /** @description The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop. */
+                "X-Tenant-Id"?: string;
             };
             path: {
                 id: string;
@@ -28361,9 +28565,9 @@ export interface operations {
                 /** @description Rates in force on this date (default today). */
                 at?: string;
             };
-            header: {
-                /** @description The tenant to act in; the caller must be a member. */
-                "X-Tenant-Id": string;
+            header?: {
+                /** @description The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop. */
+                "X-Tenant-Id"?: string;
             };
             path?: never;
             cookie?: never;
@@ -29229,9 +29433,9 @@ export interface operations {
     get_look: {
         parameters: {
             query?: never;
-            header: {
-                /** @description The tenant to act in; the caller must be a member. */
-                "X-Tenant-Id": string;
+            header?: {
+                /** @description The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop. */
+                "X-Tenant-Id"?: string;
             };
             path?: never;
             cookie?: never;
@@ -29410,9 +29614,9 @@ export interface operations {
     list_presets: {
         parameters: {
             query?: never;
-            header: {
-                /** @description The tenant to act in; the caller must be a member. */
-                "X-Tenant-Id": string;
+            header?: {
+                /** @description The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop. */
+                "X-Tenant-Id"?: string;
             };
             path?: never;
             cookie?: never;
@@ -29432,9 +29636,9 @@ export interface operations {
     list_revisions: {
         parameters: {
             query?: never;
-            header: {
-                /** @description The tenant to act in; the caller must be a member. */
-                "X-Tenant-Id": string;
+            header?: {
+                /** @description The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop. */
+                "X-Tenant-Id"?: string;
             };
             path?: never;
             cookie?: never;
@@ -29454,9 +29658,9 @@ export interface operations {
     fork: {
         parameters: {
             query?: never;
-            header: {
-                /** @description The tenant to act in; the caller must be a member. */
-                "X-Tenant-Id": string;
+            header?: {
+                /** @description The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop. */
+                "X-Tenant-Id"?: string;
             };
             path?: never;
             cookie?: never;
@@ -29485,9 +29689,9 @@ export interface operations {
     switch_preset: {
         parameters: {
             query?: never;
-            header: {
-                /** @description The tenant to act in; the caller must be a member. */
-                "X-Tenant-Id": string;
+            header?: {
+                /** @description The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop. */
+                "X-Tenant-Id"?: string;
             };
             path?: never;
             cookie?: never;
@@ -29528,9 +29732,9 @@ export interface operations {
     reset: {
         parameters: {
             query?: never;
-            header: {
-                /** @description The tenant to act in; the caller must be a member. */
-                "X-Tenant-Id": string;
+            header?: {
+                /** @description The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop. */
+                "X-Tenant-Id"?: string;
             };
             path?: never;
             cookie?: never;
@@ -29559,9 +29763,9 @@ export interface operations {
     upload: {
         parameters: {
             query?: never;
-            header: {
-                /** @description The tenant to act in; the caller must be a member. */
-                "X-Tenant-Id": string;
+            header?: {
+                /** @description The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop. */
+                "X-Tenant-Id"?: string;
             };
             path?: never;
             cookie?: never;
@@ -29610,9 +29814,9 @@ export interface operations {
     get_revision: {
         parameters: {
             query?: never;
-            header: {
-                /** @description The tenant to act in; the caller must be a member. */
-                "X-Tenant-Id": string;
+            header?: {
+                /** @description The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop. */
+                "X-Tenant-Id"?: string;
             };
             path: {
                 id: string;
@@ -29642,9 +29846,9 @@ export interface operations {
     revision_diff: {
         parameters: {
             query?: never;
-            header: {
-                /** @description The tenant to act in; the caller must be a member. */
-                "X-Tenant-Id": string;
+            header?: {
+                /** @description The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop. */
+                "X-Tenant-Id"?: string;
             };
             path: {
                 id: string;
@@ -29674,9 +29878,9 @@ export interface operations {
     preview: {
         parameters: {
             query?: never;
-            header: {
-                /** @description The tenant to act in; the caller must be a member. */
-                "X-Tenant-Id": string;
+            header?: {
+                /** @description The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop. */
+                "X-Tenant-Id"?: string;
             };
             path: {
                 id: string;
@@ -29781,9 +29985,9 @@ export interface operations {
     source: {
         parameters: {
             query?: never;
-            header: {
-                /** @description The tenant to act in; the caller must be a member. */
-                "X-Tenant-Id": string;
+            header?: {
+                /** @description The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop. */
+                "X-Tenant-Id"?: string;
             };
             path: {
                 id: string;
@@ -30141,9 +30345,9 @@ export interface operations {
                 /** @description Page size, 1-100 (default 50). */
                 limit?: number;
             };
-            header: {
-                /** @description The tenant to act in; the caller must be a member. */
-                "X-Tenant-Id": string;
+            header?: {
+                /** @description The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop. */
+                "X-Tenant-Id"?: string;
             };
             path?: never;
             cookie?: never;
@@ -30222,9 +30426,9 @@ export interface operations {
     get_withdrawal: {
         parameters: {
             query?: never;
-            header: {
-                /** @description The tenant to act in; the caller must be a member. */
-                "X-Tenant-Id": string;
+            header?: {
+                /** @description The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop. */
+                "X-Tenant-Id"?: string;
             };
             path: {
                 id: string;
@@ -30254,9 +30458,9 @@ export interface operations {
     withdrawal_proof: {
         parameters: {
             query?: never;
-            header: {
-                /** @description The tenant to act in; the caller must be a member. */
-                "X-Tenant-Id": string;
+            header?: {
+                /** @description The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop. */
+                "X-Tenant-Id"?: string;
             };
             path: {
                 id: string;
@@ -30278,9 +30482,9 @@ export interface operations {
     receive_withdrawal: {
         parameters: {
             query?: never;
-            header: {
-                /** @description The tenant to act in; the caller must be a member. */
-                "X-Tenant-Id": string;
+            header?: {
+                /** @description The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop. */
+                "X-Tenant-Id"?: string;
             };
             path: {
                 id: string;

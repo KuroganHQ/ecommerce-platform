@@ -33,7 +33,8 @@ pub struct ActivityExport {
 const FILE: Words = words("historie-zmen", "historia-zmien", "activity-log");
 const OTHER: Words = words("Provedena změna", "Vykonaná zmena", "Made a change");
 const PROVIDER_IDS: [&str; 5] = ["payu", "tatrapay", "paypal", "besteron", "gopay"];
-const RECORDS: [&str; 12] = [
+const RECORDS: [&str; 13] = [
+    "api_key",
     "order",
     "product",
     "price_list",
@@ -177,6 +178,8 @@ fn subject(entry: &AuditEntry, locale: Locale) -> Option<String> {
         })
 }
 
+const API_KEY: Words = words("API klíč", "API kľúč", "API key");
+
 fn person(entry: &AuditEntry) -> Words {
     match entry.actor.as_str() {
         "platform" => words(
@@ -252,8 +255,10 @@ pub async fn export(
         let last = batch.len() < BATCH;
         for entry in batch {
             let automatic = || person(&entry).text(request.locale).to_owned();
+            let key = entry.actor_key.as_ref();
+            let key = key.map(|name| format!("{name} ({})", API_KEY.text(request.locale)));
             sheet.push(&Line {
-                person: entry.actor_email.clone().unwrap_or_else(automatic),
+                person: entry.actor_email.clone().or(key).unwrap_or_else(automatic),
                 subject: subject(&entry, request.locale),
                 entry,
             })?;
@@ -317,6 +322,7 @@ mod tests {
             id: Uuid::nil(),
             actor: "boss".to_owned(),
             actor_email: None,
+            actor_key: None,
             action: action.to_owned(),
             entity: entity.to_owned(),
             entity_id: id.map(str::to_owned),
