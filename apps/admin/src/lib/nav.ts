@@ -186,12 +186,26 @@ export const sections: readonly NavSection[] = [
     ],
   },
   {
+    id: "apps",
+    area: "shop",
+    icon: "apps",
+    label: "nav.apps",
+    pages: [{ href: "/apps", chatPage: "apps", label: "nav.apps", min: "staff" }],
+  },
+  {
     id: "platform",
     area: "shop",
     icon: "admin",
     label: "nav.platform",
     pages: [
       { href: "/platform/jobs", chatPage: null, label: "nav.jobs", min: "staff", superadmin: true },
+      {
+        href: "/platform/apps",
+        chatPage: null,
+        label: "nav.platformApps",
+        min: "staff",
+        superadmin: true,
+      },
     ],
   },
   {
