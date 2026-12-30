@@ -9,18 +9,24 @@ interface ComponentFile {
 const files = import.meta.glob<ComponentFile>("./custom/*.astro", { eager: true });
 const { section, shop } = Astro.props as SectionProps<"component">;
 const Component = files[`./custom/${section.component}.astro`]?.default;
-const wide = "[&>.container-shop]:max-w-[96rem] md:[&>.container-shop]:px-8";
-const place = {
+const gap = {
   panels: "mt-12 md:mt-20",
-  editorial: `mt-[var(--section-gap,3.5rem)] [--heading-align:center] md:mt-24 ${wide}`,
+  editorial: "mt-[var(--section-gap,3.5rem)] md:mt-24",
   shelves: "mt-8 md:mt-12",
-  poster: `mt-12 md:mt-24 ${wide}`,
+  poster: "mt-12 md:mt-24",
+}[variants.home];
+const wide = "--shop-width:96rem;--shop-edge:2rem";
+const place = {
+  panels: undefined,
+  editorial: `${wide};--heading-align:center`,
+  shelves: undefined,
+  poster: wide,
 }[variants.home];
 ---
 
 {
   Component && (
-    <section id={section.id} data-component={section.component} class:list={["scroll-mt-32 last:mb-12 md:last:mb-20", place]}>
+    <section id={section.id} data-component={section.component} class:list={["scroll-mt-32 last:mb-16", gap]} style={place}>
       <Component id={section.id} settings={section.settings} shop={shop} />
     </section>
   )

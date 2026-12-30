@@ -11,13 +11,14 @@ const { heading, questions } = settings;
 <div class="container-shop">
   {heading && <SectionHeading id={`${id}-title`} title={heading} />}
   <div class="grid [justify-items:var(--heading-align,start)]">
-    <div class="w-full max-w-4xl divide-y divide-border border-y border-border text-start">
+    <div class="w-full max-w-4xl divide-y divide-border border-y border-border">
       {
         questions.map(({ question, answer }) => (
           <details class="group">
-            <summary class="flex min-h-14 cursor-pointer list-none items-center justify-between gap-4 py-3 font-semibold [&::-webkit-details-marker]:hidden">
+            <summary class="flex min-h-11 cursor-pointer list-none items-center justify-between gap-4 py-3 font-semibold [&::-webkit-details-marker]:hidden">
               {question}
-              <Icon name="chevronDown" class="size-5 transition-transform group-open:rotate-180" />
+              <Icon name="plus" class="size-5 group-open:hidden" />
+              <Icon name="minus" class="hidden size-5 group-open:block" />
             </summary>
             <div class="grid max-w-prose gap-3 pb-5 leading-relaxed text-muted-foreground">
               {answer.map((line) => <p>{line}</p>)}

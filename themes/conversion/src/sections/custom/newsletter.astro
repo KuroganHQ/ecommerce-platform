@@ -12,7 +12,7 @@ const dark = tone === "dark";
 ---
 
 <div class="container-shop">
-  <div class:list={["grid justify-items-center gap-4 rounded-xl px-5 py-10 text-center md:py-16", dark ? "bg-panel text-panel-foreground [--focus-ring:var(--color-panel-ink)]" : "bg-muted"]}>
+  <div class:list={["grid justify-items-center gap-4 rounded-xl p-5 text-center md:p-10", dark ? "bg-panel text-panel-foreground [--focus-ring:var(--color-panel-ink)]" : "bg-muted"]}>
     <h2 class:list={["text-[1.75rem] md:text-[2.5rem]", dark && "text-panel-ink"]}>{heading}</h2>
     {text.map((line) => <p class:list={["max-w-lg leading-relaxed", !dark && "text-muted-foreground"]}>{line}</p>)}
     {

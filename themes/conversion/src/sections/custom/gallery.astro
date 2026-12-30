@@ -24,7 +24,7 @@ const whole = "(min-width: 80rem) 77rem, calc(100vw - 2rem)";
         return (
           <li class:list={[first && "col-span-2 md:row-span-2"]}>
             <figure class="flex h-full flex-col gap-2">
-              <img {...imageAttrs(image, { sizes: alone ? whole : first ? big : small, width: first || alone ? 720 : 480 })} class:list={["w-full rounded-lg bg-muted object-cover", first && "min-h-0 flex-1", alone ? "aspect-[4/3] md:aspect-[2/1]" : "aspect-square"]} />
+              <img {...imageAttrs(image, { sizes: alone ? whole : first ? big : small, width: first || alone ? 720 : 480 })} class:list={["w-full rounded-lg bg-muted object-cover", first && "min-h-0 flex-1", alone ? "aspect-video" : "aspect-square"]} />
               {caption && <figcaption class="text-sm text-muted-foreground">{caption}</figcaption>}
             </figure>
           </li>

@@ -20,7 +20,7 @@ const StepHeading = heading ? "h3" : "h2";
     {
       steps.map(({ heading: title, text }, i) => (
         <li class="flex gap-4 border-t border-border pt-5 md:flex-col md:gap-3">
-          <span class="w-8 shrink-0 font-display lining-nums text-[2rem] leading-none font-[number:var(--heading-weight,700)] text-identity-ink md:text-[2.75rem]">{i + 1}</span>
+          <span class="w-8 shrink-0 font-display [font-variant-numeric:lining-nums] text-[2rem] leading-none font-[number:var(--heading-weight,700)] text-identity-ink">{i + 1}</span>
           <div class="grid min-w-0 content-start gap-2">
             <StepHeading class="text-lg leading-snug font-bold md:text-xl">{title}</StepHeading>
             {text.map((line) => <p class="leading-relaxed text-muted-foreground">{line}</p>)}
