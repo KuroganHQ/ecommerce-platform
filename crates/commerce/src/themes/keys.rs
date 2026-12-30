@@ -20,11 +20,19 @@ pub struct PreviewGrant {
     pub home: Shown,
 }
 
+const PAGES_OF_COMPONENTS: [&str; 4] = [
+    "components-0",
+    "components-1",
+    "components-2",
+    "components-3",
+];
+
 fn home_label(home: Shown) -> Option<&'static str> {
     match home {
         Shown::Live => None,
         Shown::DraftOrLive => Some("draft"),
         Shown::Limits => Some("limits"),
+        Shown::Components(page) => PAGES_OF_COMPONENTS.get(usize::from(page)).copied(),
     }
 }
 
@@ -90,6 +98,7 @@ impl ThemeKeys {
             [rev, exp, label, tag] => {
                 let home = [Shown::DraftOrLive, Shown::Limits]
                     .into_iter()
+                    .chain((0..4).map(Shown::Components))
                     .find(|home| home_label(*home) == Some(label))?;
                 (rev, exp, tag, home)
             }

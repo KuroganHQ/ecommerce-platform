@@ -34,9 +34,11 @@ use super::look;
 use super::presets::{self, LeftOut};
 use super::{ArtifactKind, DEFAULT_THEME, check_artifact, object_key, register_artifact};
 use crate::audit;
+use crate::components::Component;
+use crate::home::sections::HomeSectionKind;
 use crate::home::{self, HomeSection, Shown};
 use crate::markets::invalid;
-use crate::storefront::home_limits::{self, SectionText};
+use crate::storefront::home_limits::{self, ComponentTexts, SectionText};
 use crate::storefront::{PublicUrls, locale_path};
 use crate::tenancy::{self, Resolved};
 
@@ -799,20 +801,50 @@ pub async fn preview_link(
     })
 }
 
-pub(crate) async fn supported_sections(
-    tx: &mut TenantTx,
-    revision: Option<Uuid>,
-) -> Result<Vec<String>, Error> {
-    let supported = sqlx::query_scalar!(
-        "SELECT a.sections FROM theme_revisions r
-         JOIN platform.theme_artifacts a ON a.id = r.artifact_id
-         WHERE r.id = coalesce($1, (SELECT revision_id FROM theme_active))",
+#[derive(Debug, Clone, Copy)]
+pub(crate) enum Version<'a> {
+    Live,
+    Revision(Uuid),
+    Artifact(&'a str),
+}
+
+/// The sections of a page that a version of the theme shows.
+pub(crate) struct Shows {
+    pub types: Vec<String>,
+    pub components: Vec<Component>,
+}
+
+impl Shows {
+    pub fn section(&self, kind: &HomeSectionKind) -> bool {
+        self.types.iter().any(|name| name == kind.name())
+            && (!matches!(kind, HomeSectionKind::Component { .. })
+                || kind.component(&self.components).is_some())
+    }
+}
+
+pub(crate) async fn shows(tx: &mut TenantTx, version: Version<'_>) -> Result<Shows, Error> {
+    let (revision, artifact) = match version {
+        Version::Live => (None, None),
+        Version::Revision(id) => (Some(id), None),
+        Version::Artifact(id) => (None, Some(id)),
+    };
+    let row = sqlx::query!(
+        "SELECT sections, components FROM platform.theme_artifacts
+         WHERE id = coalesce($1, (SELECT artifact_id FROM theme_revisions
+                                  WHERE id = coalesce($2, (SELECT revision_id FROM theme_active))))",
+        artifact,
         revision
     )
     .fetch_optional(&mut **tx)
-    .await?
-    .flatten();
-    Ok(supported.unwrap_or_else(|| vec!["hero".into()]))
+    .await?;
+    let (types, components) = row.map_or((None, None), |r| (r.sections, r.components));
+    let components = components.map(serde_json::from_value).transpose();
+    Ok(Shows {
+        types: types.unwrap_or_else(|| vec!["hero".into()]),
+        components: components
+            .map_err(|e| Error::Internal(format!("theme_artifacts.components: {e}")))?
+            .unwrap_or_default(),
+    })
 }
 
 pub async fn home_link(
@@ -1080,10 +1112,21 @@ pub struct CheckSpec {
     pub home_token: String,
     /// What that page has to show; empty for a theme without section files.
     pub home_texts: Vec<SectionText>,
+    /// The components of the theme at their limits, on as many pages as they need.
+    pub components: Vec<ComponentsPage>,
     /// Pages the budgets are measured on: home, a category, a product.
     pub pages: Vec<String>,
     /// Without an active product with a price there is no purchase to try.
     pub nothing_for_sale: bool,
+}
+
+/// A home page with components of the theme at their limits.
+#[derive(Debug, Clone, Serialize, ToSchema)]
+pub struct ComponentsPage {
+    /// Shows it, as `home_token` does.
+    pub token: String,
+    /// What it has to show.
+    pub texts: Vec<ComponentTexts>,
 }
 
 async fn check_spec(
@@ -1096,13 +1139,17 @@ async fn check_spec(
 ) -> Result<CheckSpec, Error> {
     home_limits::store_picture(storage, tx.tenant_id()).await?;
     let expires = now.timestamp() + PREVIEW_TTL_SECS;
-    let supported = sqlx::query_scalar!(
-        "SELECT sections FROM platform.theme_artifacts WHERE id = $1",
-        artifact_id
-    )
-    .fetch_optional(&mut **tx)
-    .await?
-    .flatten();
+    let theme = shows(tx, Version::Artifact(artifact_id)).await?;
+    let token = |home| keys.home_token(tx.tenant_id(), r.id, expires, home);
+    let components = home_limits::component_texts(&theme)
+        .into_iter()
+        .zip(0..)
+        .map(|(texts, page)| ComponentsPage {
+            token: token(Shown::Components(page)),
+            texts,
+        })
+        .collect();
+    let home_token = token(Shown::Limits);
     let nothing_for_sale = sqlx::query_scalar!(
         r#"SELECT NOT EXISTS (
                SELECT FROM products p
@@ -1118,8 +1165,9 @@ async fn check_spec(
         artifact_id: artifact_id.to_owned(),
         preview_host: preview_host(r.number, &primary_host(tx).await?),
         preview_token: keys.preview_token(tx.tenant_id(), r.id, expires),
-        home_token: keys.home_token(tx.tenant_id(), r.id, expires, Shown::Limits),
-        home_texts: home_limits::required_texts(&supported.unwrap_or_default()),
+        home_token,
+        home_texts: home_limits::required_texts(&theme.types),
+        components,
         pages: if nothing_for_sale {
             vec!["/".to_owned()]
         } else {

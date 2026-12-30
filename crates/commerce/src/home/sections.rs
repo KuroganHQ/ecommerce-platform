@@ -9,9 +9,11 @@ use utoipa::ToSchema;
 use uuid::Uuid;
 
 use super::{CODE, HomeHero, HomeImage};
+use crate::components::{self, Component, Settings};
 use crate::catalog::{I18n, check_i18n, check_text};
 use crate::content::blocks::href_ok;
 use crate::markets::invalid;
+use crate::themes;
 
 const MAX_SECTIONS: usize = 12;
 pub(crate) const MAX_HEADING: usize = 60;
@@ -77,6 +79,17 @@ pub enum HomeSectionKind {
         image_side: ImageSide,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         button: Option<HomeButton>,
+    },
+    /// A section that the theme brings itself.
+    Component {
+        /// The key of the component.
+        component: String,
+        /// The values by setting, checked against the component of the live theme. Values it does
+        /// not know are kept, but not shown. A picture has the fields of `HomeImage`, a button
+        /// those of `HomeButton`, a list holds an object of values per item.
+        #[serde(default)]
+        #[schema(value_type = std::collections::HashMap<String, serde_json::Value>)]
+        settings: Settings,
     },
 }
 
@@ -245,6 +258,7 @@ impl HomeSectionKind {
             Self::ForYou {} => ("for_you", 1),
             Self::Blog { .. } => ("blog", 1),
             Self::TextPicture { .. } => ("text_picture", 4),
+            Self::Component { .. } => ("component", MAX_SECTIONS),
         }
     }
 
@@ -255,7 +269,24 @@ impl HomeSectionKind {
         }
     }
 
-    pub(super) fn texts(&self) -> Vec<&I18n> {
+    pub(crate) fn component<'a>(
+        &'a self,
+        known: &'a [Component],
+    ) -> Option<(&'a Component, &'a Settings)> {
+        let Self::Component {
+            component,
+            settings,
+        } = self
+        else {
+            return None;
+        };
+        Some((known.iter().find(|c| c.key == *component)?, settings))
+    }
+
+    pub(super) fn texts(&self, components: &[Component]) -> Vec<I18n> {
+        if let Some((component, settings)) = self.component(components) {
+            return component.texts(settings);
+        }
         let texts = match self {
             Self::Hero(hero) => vec![
                 hero.title.as_ref(),
@@ -265,11 +296,11 @@ impl HomeSectionKind {
             Self::Categories { heading, .. }
             | Self::Products { heading, .. }
             | Self::Blog { heading } => vec![heading.as_ref()],
-            Self::ForYou {} => Vec::new(),
+            Self::ForYou {} | Self::Component { .. } => Vec::new(),
             Self::TextPicture { heading, .. } => vec![Some(heading)],
         };
         let alt = self.image().map(|i| &i.alt).filter(|alt| !alt.is_empty());
-        texts.into_iter().flatten().chain(alt).collect()
+        texts.into_iter().flatten().chain(alt).cloned().collect()
     }
 
     pub(crate) fn check(&self) -> Result<(), Error> {
@@ -283,6 +314,14 @@ impl HomeSectionKind {
                 }
             }
             Self::ForYou {} => {}
+            Self::Component { component, .. } => {
+                if !components::is_key(component) {
+                    return Err(
+                        refuse("a component is named like its file in the theme")
+                            .in_field("component"),
+                    );
+                }
+            }
             Self::TextPicture {
                 heading,
                 text,
@@ -330,13 +369,7 @@ impl HomeSectionKind {
             }
         }
         if let Some(image) = self.image() {
-            check_i18n("picture description", CODE, &image.alt, 300, false)
-                .map_err(|e| e.in_field("alt"))?;
-            if image.decorative && !image.alt.is_empty() {
-                return Err(
-                    refuse("a picture that is only decoration has no description").in_field("alt"),
-                );
-            }
+            image.check()?;
         }
         match self {
             Self::Categories {
@@ -366,6 +399,7 @@ pub(super) async fn validate(tx: &mut TenantTx, sections: &[HomeSection]) -> Res
             "a home page has at most {MAX_SECTIONS} sections"
         )));
     }
+    let theme = themes::shows(tx, themes::Version::Live).await?;
     let mut ids = BTreeSet::new();
     let mut used: BTreeMap<&str, usize> = BTreeMap::new();
     for section in sections {
@@ -384,8 +418,12 @@ pub(super) async fn validate(tx: &mut TenantTx, sections: &[HomeSection]) -> Res
             );
         }
         section.kind.check().map_err(|e| e.in_field(&section.id))?;
+        if let Some((component, settings)) = section.kind.component(&theme.components) {
+            let checked = component.check(settings);
+            checked.map_err(|e| e.in_field(&section.id))?;
+        }
     }
-    check_references(tx, sections).await?;
+    check_references(tx, sections, &theme.components).await?;
     check_for_you(tx, sections).await
 }
 
@@ -423,11 +461,20 @@ pub(super) async fn check_publishable(
     tx: &mut TenantTx,
     sections: &[HomeSection],
 ) -> Result<(), Error> {
-    let undescribed = sections.iter().filter(|s| !s.hidden).find(|s| {
-        matches!(&s.kind, HomeSectionKind::TextPicture { image: Some(image), .. }
-            if image.alt.is_empty() && !image.decorative)
+    let theme = themes::shows(tx, themes::Version::Live).await?;
+    let undescribed = sections.iter().filter(|s| !s.hidden).find_map(|s| {
+        let place = match &s.kind {
+            HomeSectionKind::TextPicture {
+                image: Some(image), ..
+            } => (image.alt.is_empty() && !image.decorative).then(|| "alt".to_owned()),
+            kind => {
+                let (component, settings) = kind.component(&theme.components)?;
+                Some(format!("{}.alt", component.undescribed(settings)?))
+            }
+        };
+        Some((s, place?))
     });
-    if let Some(section) = undescribed {
+    if let Some((section, place)) = undescribed {
         return Err(invalid(
             "home_picture_undescribed",
             format!(
@@ -435,15 +482,33 @@ pub(super) async fn check_publishable(
                 section.id
             ),
         )
-        .in_field("alt")
+        .in_field(&place)
         .in_field(&section.id));
     }
     check_for_you(tx, sections).await
 }
 
-async fn check_references(tx: &mut TenantTx, sections: &[HomeSection]) -> Result<(), Error> {
+fn unknown_image() -> Error {
+    invalid(
+        "invalid_home_image",
+        "the picture must be a processed image of this shop",
+    )
+}
+
+fn unknown(what: &str) -> Error {
+    invalid(
+        "unknown_reference",
+        format!("a section names a {what} the shop does not have"),
+    )
+}
+
+async fn check_references(
+    tx: &mut TenantTx,
+    sections: &[HomeSection],
+    components: &[Component],
+) -> Result<(), Error> {
     let markets: BTreeSet<Uuid> = sections.iter().flat_map(|s| s.markets.clone()).collect();
-    let images: BTreeSet<Uuid> = sections
+    let mut images: BTreeSet<Uuid> = sections
         .iter()
         .filter_map(|s| s.kind.image().map(|i| i.asset_id))
         .collect();
@@ -451,6 +516,12 @@ async fn check_references(tx: &mut TenantTx, sections: &[HomeSection]) -> Result
     let mut collections = BTreeSet::new();
     let mut products = BTreeSet::new();
     for section in sections {
+        if let Some((component, settings)) = section.kind.component(components) {
+            let named = component.named(settings);
+            images.extend(named.images);
+            categories.extend(named.categories);
+            products.extend(named.products);
+        }
         match &section.kind {
             HomeSectionKind::Categories { category_ids, .. } => categories.extend(category_ids),
             HomeSectionKind::Products { source, .. } => match source {
@@ -482,14 +553,24 @@ async fn check_references(tx: &mut TenantTx, sections: &[HomeSection]) -> Result
     .fetch_one(&mut **tx)
     .await?;
     for section in sections {
+        if let Some((component, settings)) = section.kind.component(components) {
+            let place = |id: Option<&Uuid>| component.place_of(settings, *id?);
+            let named = component.named(settings);
+            let lost = |ids: &BTreeSet<Uuid>, known: &[Uuid]| {
+                place(ids.iter().find(|id| !known.contains(id)))
+            };
+            if let Some(at) = lost(&named.images, &known.images) {
+                return Err(unknown_image().in_field(&at).in_field(&section.id));
+            }
+            let gone = lost(&named.categories, &known.categories)
+                .or_else(|| lost(&named.products, &known.products));
+            if let Some(at) = gone {
+                return Err(unknown("record").in_field(&at).in_field(&section.id));
+            }
+        }
         let image = section.kind.image().map(|i| &i.asset_id);
         if image.is_some_and(|id| !known.images.contains(id)) {
-            return Err(invalid(
-                "invalid_home_image",
-                "the picture must be a processed image of this shop",
-            )
-            .in_field("image")
-            .in_field(&section.id));
+            return Err(unknown_image().in_field("image").in_field(&section.id));
         }
         let named: (_, _, &[Uuid], _) = match &section.kind {
             HomeSectionKind::Categories { category_ids, .. } => {
@@ -516,12 +597,7 @@ async fn check_references(tx: &mut TenantTx, sections: &[HomeSection]) -> Result
             named,
         ] {
             if ids.iter().any(|id| !known.contains(id)) {
-                return Err(invalid(
-                    "unknown_reference",
-                    format!("a section names a {what} the shop does not have"),
-                )
-                .in_field(field)
-                .in_field(&section.id));
+                return Err(unknown(what).in_field(field).in_field(&section.id));
             }
         }
     }

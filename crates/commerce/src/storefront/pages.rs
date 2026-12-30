@@ -11,7 +11,7 @@ use utoipa::ToSchema;
 use uuid::Uuid;
 
 use super::cards::{self, ProductCard};
-use super::home_limits;
+use super::home_limits::{self, Limits};
 use super::home_sections::{
     self, Category, EmptyReason, HomeSectionContent, HomeSectionView, Resolver,
 };
@@ -514,7 +514,7 @@ fn image_from(variants: &Value, alt: &str) -> Option<Image> {
     images::from_variants(&v, alt.to_owned())
 }
 
-fn home_picture(variants: &Value, alt: &str) -> Option<Image> {
+pub(crate) fn home_picture(variants: &Value, alt: &str) -> Option<Image> {
     let v: Vec<AssetVariant> = serde_json::from_value(variants.clone()).ok()?;
     images::from_variants(&images::without_heavy(v), alt.to_owned())
 }
@@ -594,7 +594,12 @@ pub(crate) async fn render_home(
     shown: Shown,
     (hero, sections): (HomeHero, Vec<HomeSection>),
 ) -> Result<(HomePage, Vec<(String, EmptyReason)>), Error> {
-    let picked = home_sections::picked_categories(&sections);
+    let version = match &ctx.artifact {
+        Some(id) => themes::Version::Artifact(id),
+        None => themes::Version::Live,
+    };
+    let components = themes::shows(tx, version).await?.components;
+    let picked = home_sections::picked_categories(&sections, &components);
     let mut found = Vec::new();
     for c in category_tree(tx, ctx, &picked).await? {
         let main = c.parent_id.is_none();
@@ -622,7 +627,7 @@ pub(crate) async fn render_home(
         .collect();
     let most = match shown {
         Shown::Limits => 3 * MAX_PRODUCTS,
-        Shown::Live | Shown::DraftOrLive => MAX_PRODUCTS,
+        Shown::Live | Shown::DraftOrLive | Shown::Components(_) => MAX_PRODUCTS,
     };
     let recommended =
         recommendations(tx, ctx, &Target::Home, &Visitor::default(), most, false).await?;
@@ -669,11 +674,16 @@ pub(crate) async fn render_home(
         },
         cache: match shown {
             Shown::Live => CacheHints::public(60, tags),
-            Shown::DraftOrLive | Shown::Limits => CacheHints::private(),
+            Shown::DraftOrLive | Shown::Limits | Shown::Components(_) => CacheHints::private(),
         },
     };
-    if shown == Shown::Limits {
-        home_limits::fill(tx, ctx, &mut page).await?;
+    let limits = match shown {
+        Shown::Limits => Some(Limits::Sections),
+        Shown::Components(n) => Some(Limits::Components(&components, n)),
+        Shown::Live | Shown::DraftOrLive => None,
+    };
+    if let Some(limits) = limits {
+        home_limits::fill(tx, ctx, &mut page, limits).await?;
         return Ok((page, Vec::new()));
     }
     hero.copy().apply(ctx, &mut page);
@@ -690,7 +700,7 @@ pub(crate) async fn render_home(
         (None, Some(product)) => product_picture(tx, product).await?,
         (None, None) => None,
     };
-    let gaps = Resolver::new(ctx, search, &found)
+    let gaps = Resolver::new(ctx, search, &found, &components)
         .fill(tx, &mut page, &sections)
         .await?;
     Ok((page, gaps))

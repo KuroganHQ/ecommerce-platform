@@ -21,6 +21,7 @@ docker-compose.override.yml
 
 # Astro / Wrangler / theme builds
 .astro/
+/themes/*/src/custom-sections.d.ts
 .wrangler/
 /.artifacts/
 .vitest/

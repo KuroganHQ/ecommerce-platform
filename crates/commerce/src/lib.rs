@@ -20,6 +20,7 @@ pub mod checkout;
 pub mod checkout_access;
 pub mod checkout_identity;
 pub mod company;
+pub mod components;
 pub mod consent;
 pub mod content;
 pub mod customers;

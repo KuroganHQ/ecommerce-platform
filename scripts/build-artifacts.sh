@@ -23,6 +23,6 @@ node packages/theme-kit/src/cli.ts pack --dist apps/checkout/dist --kind checkou
   --out "$root" --channel checkout
 
 (cd "$theme" && tar --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner \
-  --format=gnu -cf - src public theme.tokens.json package.json astro.config.mjs tsconfig.json \
+  --format=gnu --exclude=src/custom-sections.d.ts -cf - src public theme.tokens.json package.json astro.config.mjs tsconfig.json \
   README.md) | gzip -n -9 > "$root/sources/default-theme.tar.gz.tmp"
 mv "$root/sources/default-theme.tar.gz.tmp" "$root/sources/default-theme.tar.gz"

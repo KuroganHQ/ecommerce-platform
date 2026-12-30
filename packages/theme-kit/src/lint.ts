@@ -1,6 +1,7 @@
 import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import { isDeepStrictEqual } from "node:util";
+import { COMPONENTS_DIR, readComponents } from "./components.ts";
 import { presetProblems } from "./presets.ts";
 import { validateTokens } from "./tokens.ts";
 
@@ -28,6 +29,9 @@ export const BASELINE_SECTIONS = [
   "products",
   "text_picture",
 ].map((type) => `src/sections/${type}.astro`);
+
+/** The section file that shows the theme's own components. */
+export const COMPONENT_SECTION = "src/sections/component.astro";
 
 const RULES: { id: string; re: RegExp; message: string; files?: RegExp }[] = [
   {
@@ -154,6 +158,13 @@ export async function lintTheme(
         });
     }
   }
+  if ([...files].some((f) => f.startsWith(`${COMPONENTS_DIR}/`)) && !files.has(COMPONENT_SECTION))
+    v.push({
+      file: COMPONENT_SECTION,
+      line: 0,
+      rule: "required-section",
+      message: `a theme with ${COMPONENTS_DIR}/ needs this file to show its components`,
+    });
   for (const f of files) {
     const lines = (await readFile(path.join(themeDir, f), "utf8")).split("\n");
     lines.forEach((text, i) => {
@@ -185,6 +196,8 @@ export async function lintTheme(
       message: err instanceof Error ? err.message : String(err),
     });
   }
+  for (const problem of (await readComponents(themeDir)).problems)
+    v.push({ ...problem, line: 0, rule: "component" });
   for (const problem of await presetProblems(themeDir))
     v.push({ ...problem, line: 0, rule: "presets" });
   if (opts.referenceDir) {
