@@ -8,6 +8,7 @@ import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { lstat, mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
+import { stripVTControlCharacters } from "node:util";
 import { verifyArtifact } from "@platform/theme-kit";
 import { advise, BUDGET, type HomeText, judge, type PageResult } from "@platform/theme-kit/budget";
 import type { Docker, SandboxSpec, StepResult } from "./docker.ts";
@@ -197,9 +198,31 @@ const staticSpec = (job: string): Omit<SandboxSpec, "job" | "cmd"> => ({
   timeoutMs: 240_000,
 });
 
+export interface Problem {
+  file?: string;
+  line?: number;
+  column?: number;
+  message: string;
+}
+
+const TYPE_ERROR = /^(\S+):(\d+):(\d+) - error (.+)$/;
+
+/** The errors in an `astro check` log, or the log itself when it names none. */
+function typeProblems(log: string): Problem[] {
+  const plain = stripVTControlCharacters(log);
+  const found = plain.split("\n").flatMap((line): Problem[] => {
+    const [, file, row, column, message] = TYPE_ERROR.exec(line) ?? [];
+    return file && message
+      ? [{ file, line: Number(row), column: Number(column), message: message.trim() }]
+      : [];
+  });
+  return found.length ? found : [{ message: plain.trim().slice(-800) }];
+}
+
 function readStatic(st: StepResult) {
   const steps: StepReport[] = [];
   const failures: string[] = [];
+  const problems: Problem[] = [];
   const sr = parseResult(st.stdout);
   const violations = (Array.isArray(sr?.violations) ? sr.violations : []) as {
     file: string;
@@ -213,10 +236,15 @@ function readStatic(st: StepResult) {
     ms: st.ms,
     violations,
   });
-  for (const v of violations)
+  for (const v of violations) {
     failures.push(`lint: ${v.file}${v.line ? `:${v.line}` : ""} ${v.rule}: ${v.message}`);
-  if (!sr || sr.error || st.timedOut)
-    failures.push(`static checks: ${st.timedOut ? "timed out" : String(sr?.error ?? tail(st))}`);
+    problems.push({ file: v.file, line: v.line || undefined, message: v.message });
+  }
+  if (!sr || sr.error || st.timedOut) {
+    const message = st.timedOut ? "timed out" : String(sr?.error ?? tail(st));
+    failures.push(`static checks: ${message}`);
+    problems.push({ message });
+  }
   const tc = sr?.typecheck as { ok: boolean; ms: number; log: string } | null | undefined;
   steps.push(
     tc
@@ -224,24 +252,38 @@ function readStatic(st: StepResult) {
           name: "typecheck",
           status: tc.ok ? "passed" : "failed",
           ms: tc.ms,
-          log: tc.ok ? "" : tc.log,
+          log: tc.ok ? "" : tc.log.slice(-3000),
         }
       : { name: "typecheck", status: "skipped" },
   );
-  if (tc && !tc.ok) failures.push(`types (astro check): ${tc.log.slice(-800)}`);
-  return { steps, failures, functional: (Array.isArray(sr?.checks) ? sr.checks : []) as string[] };
+  if (tc && !tc.ok) {
+    failures.push(`types (astro check): ${tc.log.slice(-800)}`);
+    problems.push(...typeProblems(tc.log));
+  }
+  return {
+    steps,
+    failures,
+    problems,
+    functional: (Array.isArray(sr?.checks) ? sr.checks : []) as string[],
+  };
+}
+
+export interface QuickCheck {
+  failures: string[];
+  problems: Problem[];
 }
 
 export async function quickCheck(
   cfg: Pick<PipelineConfig, "docker" | "workDir">,
   source: Buffer,
-): Promise<string[]> {
+): Promise<QuickCheck> {
   const job = randomUUID();
   const dir = path.join(cfg.workDir, job);
   try {
     await mkdir(path.join(dir, "in"), { recursive: true });
     await writeFile(path.join(dir, "in/source.tar.gz"), source);
-    return readStatic(await sandboxStep(cfg.docker, job)(staticSpec(job))).failures;
+    const { failures, problems } = readStatic(await sandboxStep(cfg.docker, job)(staticSpec(job)));
+    return { failures, problems };
   } finally {
     await rm(dir, { recursive: true, force: true }).catch(() => {});
   }

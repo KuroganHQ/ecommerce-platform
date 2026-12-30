@@ -115,7 +115,7 @@ test("quick checks run one at a time, beside the build queue", async () => {
       await new Promise((r) => setTimeout(r, 5));
       lane.push(`end ${source}`);
       if (`${source}` === "b") throw new Error("docker is down");
-      return [`lint: ${source}`];
+      return { failures: [`lint: ${source}`], problems: [] };
     },
   });
   const post = (path: string, body: string, auth = `Bearer ${TOKEN}`) =>
@@ -127,7 +127,7 @@ test("quick checks run one at a time, beside the build queue", async () => {
   expect((await post("/quick-checks", "a", "Bearer wrong")).status).toBe(401);
   const answers = await Promise.all(["a", "b", "c"].map((s) => post("/quick-checks", s)));
   expect(answers.map((a) => a.status)).toEqual([200, 500, 200]);
-  expect(await answers[2]?.json()).toEqual({ failures: ["lint: c"] });
+  expect(await answers[2]?.json()).toEqual({ failures: ["lint: c"], problems: [] });
   expect(lane).toEqual(["start a", "end a", "start b", "end b", "start c", "end c"]);
 });
 
@@ -147,7 +147,7 @@ test("a quick check whose caller has gone never starts", async () => {
       quickCheck: async (source) => {
         lane.push(`${source}`);
         await gate;
-        return [];
+        return { failures: [], problems: [] };
       },
     }),
   });
@@ -181,7 +181,7 @@ test("POST /builds needs the builder token and UUIDs", async () => {
       typeof createQueue
     >,
     ready: async () => false,
-    quickCheck: async () => [],
+    quickCheck: async () => ({ failures: [], problems: [] }),
   });
   const body = JSON.stringify({
     tenant_id: "0192f000-0000-7000-8000-000000000001",
@@ -640,7 +640,7 @@ describe("pipeline", () => {
     await h.run();
     const specs: SandboxSpec[] = [];
     let source = "";
-    const failures = await quickCheck(
+    const checked = await quickCheck(
       {
         workDir: h.workDir,
         docker: {
@@ -653,13 +653,71 @@ describe("pipeline", () => {
       },
       Buffer.from("gz"),
     );
-    expect([failures, source]).toEqual([[], "gz"]);
+    expect([checked, source]).toEqual([{ failures: [], problems: [] }, "gz"]);
     const rules = ({ job, mounts, ...rest }: SandboxSpec) => rest;
     expect(specs.map(rules)).toEqual(h.specs.filter((s) => s.step === "static").map(rules));
     expect(specs[0]?.mounts).toEqual([{ target: "/in", subpath: `${specs[0]?.job}/in` }]);
     await expect(readFile(path.join(h.workDir, specs[0]?.job ?? "", "in"))).rejects.toThrow(
       "ENOENT",
     );
+  });
+
+  const problemsOf = async (outcome: object) => {
+    const h = await harness({ static: passedStatic });
+    const docker = {
+      run: async () => ({
+        stdout: `@@result ${JSON.stringify(outcome)}`,
+        exitCode: 0,
+        timedOut: false,
+        stderr: "",
+        ms: 1,
+      }),
+    };
+    return (await quickCheck({ workDir: h.workDir, docker }, Buffer.from("gz"))).problems;
+  };
+
+  test("the quick check names the file and the line of a problem", async () => {
+    const color = (text: string) => `\u001b[96m${text}\u001b[0m`;
+    const log = [
+      "01:44:45 [check] Getting diagnostics for Astro files in /work/theme...",
+      `${color("src/components/TrustRow.astro")}:${color("56")}:${color("2")} - ${color("error")}${color(" ts(2304): ")}Cannot find name 'x'.`,
+      "",
+      "56 {x}",
+      `${color("src/lib/zz.ts")}:${color("1")}:${color("7")} - ${color("error")}${color(" ts(2322): ")}Type 'string' is not assignable to type 'number'.`,
+      "Result (110 files): ",
+      "- 2 errors",
+    ].join("\n");
+    expect(
+      await problemsOf({ violations: [], typecheck: { ok: false, ms: 1, log }, checks: [] }),
+    ).toEqual([
+      {
+        file: "src/components/TrustRow.astro",
+        line: 56,
+        column: 2,
+        message: "ts(2304): Cannot find name 'x'.",
+      },
+      {
+        file: "src/lib/zz.ts",
+        line: 1,
+        column: 7,
+        message: "ts(2322): Type 'string' is not assignable to type 'number'.",
+      },
+    ]);
+    const violations = [
+      { file: "src/x.astro", line: 2, rule: "foreign-fetch", message: "no fetch" },
+      { file: "src/pages/404.astro", line: 0, rule: "route", message: "required route is missing" },
+    ];
+    expect(await problemsOf({ violations, typecheck: null, checks: [] })).toEqual([
+      { file: "src/x.astro", line: 2, message: "no fetch" },
+      { file: "src/pages/404.astro", message: "required route is missing" },
+    ]);
+  });
+
+  test("a check that fails without naming a file still says why", async () => {
+    const crashed = { ok: false, ms: 1, log: "Error: out of memory" };
+    expect(await problemsOf({ violations: [], typecheck: crashed, checks: [] })).toEqual([
+      { message: "Error: out of memory" },
+    ]);
   });
 
   test("uploads, forks and versions from the old colour form get one run of every gate", async () => {
