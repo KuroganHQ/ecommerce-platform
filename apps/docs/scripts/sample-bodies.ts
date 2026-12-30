@@ -44,8 +44,8 @@ export const order = {
   payment: { method: "bank_transfer" },
 };
 
-const codeFiles = [
-  { path: "src/components/Note.astro", text: "<p>Orders before noon leave today.</p>\n" },
+export const changedFiles = [
+  { path: "src/components/Note.astro", text: "<p>Handmade in Brno</p>\n" },
 ];
 
 export const bodies: Record<string, unknown> = {
@@ -82,7 +82,6 @@ export const bodies: Record<string, unknown> = {
   update_redirect: { ...redirect, code: 302 },
   create_sale: sale,
   update_sale: { ...sale, name: "Summer sale, second week" },
+  check_theme_code: { files: changedFiles },
   switch_preset: { preset: "PRESET" },
-  check_theme_code: { files: codeFiles },
-  save_theme_code: { files: codeFiles, note: "A note above the footer", state: "STATE" },
 };

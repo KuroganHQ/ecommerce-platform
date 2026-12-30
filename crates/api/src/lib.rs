@@ -527,7 +527,7 @@ pub fn body_limit(path: &str) -> usize {
         commerce::themes::MAX_ARTIFACT_BYTES + 8 * 1024 * 1024
     } else if internal_theme.is_some_and(|p| p.contains("/screenshots/")) {
         6 * 1024 * 1024
-    } else if path == webhooks::GITHUB {
+    } else if path == "/webhooks/github" {
         webhooks::GITHUB_BYTES
     } else {
         BODY_LIMIT_BYTES

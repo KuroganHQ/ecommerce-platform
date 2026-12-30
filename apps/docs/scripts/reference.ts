@@ -1,5 +1,5 @@
 import { source } from "./facts.ts";
-import { bodies, order } from "./sample-bodies.ts";
+import { bodies, changedFiles, order } from "./sample-bodies.ts";
 
 const TITLES: Record<string, string> = {
   category_tree: "List categories",
@@ -34,10 +34,10 @@ const TITLES: Record<string, string> = {
   revision_diff: "Compare a version with its parent",
   preview: "Get a preview link",
   source: "Download the source of a version",
-  theme_code: "Get the files of a version",
-  theme_code_file: "Get one file of a version",
-  check_theme_code: "Check changed files",
-  save_theme_code: "Save changed files as a version",
+  theme_code: "Read the files of a version",
+  theme_code_file: "Read one file as base64",
+  check_theme_code: "Check changed files without saving them",
+  save_theme_code: "Save changed files as a new version",
   receive_withdrawal: "Receive the returned goods",
   withdrawal_proof: "Accept the proof of sending",
 };
@@ -149,7 +149,6 @@ const NUMBERS: Record<string, number> = {
 };
 const ID = "0199f3a2-7c1e-7d40-9b5a-3f2e8c6d1a70";
 const WORDS: Record<string, string> = {
-  path: "public/favicon.svg",
   currency: "CZK",
   country: "CZ",
   locale: "cs",
@@ -174,6 +173,7 @@ const WORDS: Record<string, string> = {
   formatted: "1 290,00 Kč",
   text: "Hello",
   q: "Praha",
+  path: "public/favicon.svg",
   image: "https://media.example.com/shirt-640.avif",
   actor: "key:0199f3a2-7c1e-7d40-9b5a-3f2e8c6d1a70",
   detail: "one line is out of stock",
@@ -263,7 +263,7 @@ function fields(input: Schema, prefix = "", seen: string[] = []): Field[] {
         name: at,
         type: typeName(value),
         required: schema.required?.includes(name) ?? false,
-        description: line(own.description),
+        description: line(own.description ?? (list ? resolve(own.items ?? {}).description : "")),
       },
       ...fields(list ? (own.items ?? {}) : value, `${at}.`, inside),
     ];
@@ -315,6 +315,10 @@ NEW=$(curl -s "$API/admin/v1/orders/preview" \\
     total_minor: .checkout.totals.total.amount_minor,
     currency: .checkout.totals.total.currency
   }')`,
+  save_theme_code: `FILES='${JSON.stringify(changedFiles, null, 2)}'
+NEW=$(curl -s "$API/admin/v1/themes/revisions/REVISION_ID/code" \\
+  -H "Authorization: Bearer $KEY" |
+  jq --argjson files "$FILES" '{ state: .state, note: "A note about us", files: $files }')`,
 };
 
 export function preparation(route: Route): string | undefined {
