@@ -79,7 +79,7 @@ export default function ThemeChat() {
 function Workspace(props: { versions: readonly Version[]; canEdit: boolean }) {
   const qc = useQueryClient();
   const navigate = useNavigate();
-  const location = useLocation<{ aiPrompt?: unknown; insightId?: unknown }>();
+  const location = useLocation<{ aiPrompt?: unknown; insightId?: unknown; separate?: unknown }>();
   const direct = useDirectChange();
   const runs = useThemeAiRuns();
   const { presence } = direct;
@@ -91,7 +91,9 @@ function Workspace(props: { versions: readonly Version[]; canEdit: boolean }) {
   const [draft, setDraft] = createSignal<Draft>(
     emptyDraft(typeof asked?.aiPrompt === "string" ? asked.aiPrompt : ""),
   );
-  const [picked, setPicked] = createSignal<string | null | undefined>(insight() ? null : undefined);
+  const [picked, setPicked] = createSignal<string | null | undefined>(
+    insight() || asked?.separate === true ? null : undefined,
+  );
   const [view, setView] = createSignal<"chat" | "preview">("chat");
   const [listing, setListing] = createSignal(false);
   const [error, setError] = createSignal<unknown>();

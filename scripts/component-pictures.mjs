@@ -29,19 +29,19 @@ try {
     const page = await browser.newPage({ viewport: SIZE, reducedMotion: "reduce" });
     const answer = await page.goto(`${server.url}?only=${key}`, { waitUntil: "networkidle" });
     if (!answer.ok()) throw new Error(`${key}: ${await page.title()}`);
-    await page.addStyleTag({
-      content: `main { display: grid; align-content: safe center; height: 600px; overflow: hidden }
-        main > section { margin: 0 }`,
-    });
-    const png = (await page.screenshot()).toString("base64");
+    const png = (await page.locator("main > section").screenshot()).toString("base64");
     const webp = await page.evaluate(async (data) => {
       const img = new Image();
       img.src = `data:image/png;base64,${data}`;
       await img.decode();
       const canvas = Object.assign(document.createElement("canvas"), { width: 480, height: 300 });
       const paint = canvas.getContext("2d");
+      paint.fillStyle = "#fff";
+      paint.fillRect(0, 0, 480, 300);
       paint.imageSmoothingQuality = "high";
-      paint.drawImage(img, 0, 0, 480, 300);
+      const scale = Math.min(480 / img.width, 284 / img.height);
+      const [width, height] = [img.width * scale, img.height * scale];
+      paint.drawImage(img, (480 - width) / 2, (300 - height) / 2, width, height);
       return canvas.toDataURL("image/webp", 0.85).split(",")[1];
     }, png);
     await page.close();

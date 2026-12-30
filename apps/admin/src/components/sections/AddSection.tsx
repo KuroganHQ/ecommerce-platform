@@ -168,7 +168,7 @@ function Choose(props: Sections & { onMake: () => void }) {
                   type="button"
                   class="flex h-full w-full flex-col overflow-hidden rounded-lg border border-border bg-card text-left enabled:hover:border-input enabled:hover:shadow-raised disabled:opacity-60"
                   aria-label={nameOf(item)}
-                  aria-describedby={about}
+                  aria-describedby={isOwn(item) ? `${about}-own ${about}` : about}
                   disabled={full() || usedUp()}
                   onClick={() => add(item)}
                 >
@@ -195,7 +195,9 @@ function Choose(props: Sections & { onMake: () => void }) {
                     <span class="flex flex-wrap items-center gap-x-2 gap-y-1 font-semibold text-heading">
                       {nameOf(item)}
                       <Show when={isOwn(item)}>
-                        <Badge tone="info">{t("addSection.own")}</Badge>
+                        <span id={`${about}-own`}>
+                          <Badge tone="info">{t("addSection.own")}</Badge>
+                        </span>
                       </Show>
                     </span>
                     <span id={about} class="text-sm text-muted-foreground">
@@ -305,7 +307,7 @@ function MakeOwn(props: { onBack: () => void }) {
     e.preventDefault();
     if (!wish().trim()) return;
     navigate("/themes/edit", {
-      state: { aiPrompt: t("addSection.request", { wish: wish().trim() }) },
+      state: { aiPrompt: t("addSection.request", { wish: wish().trim() }), separate: true },
     });
   };
   return (

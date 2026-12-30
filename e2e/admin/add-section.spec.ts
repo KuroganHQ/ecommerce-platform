@@ -1,6 +1,6 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { expect, type Page, test } from "@playwright/test";
-import { admin, emptyHome, id, type Shop, version } from "./mock-shop.ts";
+import { admin, emptyHome, id, live, run, type Shop, version } from "./mock-shop.ts";
 import { expectAccessible, root } from "./support.ts";
 
 const folder = `${root}/themes/conversion/src/sections/custom`;
@@ -13,6 +13,7 @@ const ready = readdirSync(folder)
 const team = {
   key: "team",
   name: { en: "Our team", cs: "Náš tým" },
+  description: { en: "The people behind the shop" },
   category: "trust",
   settings: [],
 };
@@ -68,7 +69,7 @@ test("sections are found by kind, by word and by picture", async ({ page }) => {
   await expect(dialog(page).locator("li")).toHaveCount(4);
   await dialog(page).getByRole("tab", { name: "Yours" }).click();
   await expect(dialog(page).locator("li")).toHaveCount(1);
-  await expect(dialog(page).locator("li")).toContainText("Our team");
+  await expect(choice(page, "Our team")).toHaveAccessibleDescription(/^Yours The people/);
   await dialog(page).getByRole("tab", { name: "All" }).click();
   const search = dialog(page).getByRole("searchbox", { name: "Find a section" });
   await search.fill("answers QUESTIONS");
@@ -159,4 +160,24 @@ test("a section of one's own starts as a wish for the AI", async ({ page }) => {
   await expect(page.locator("textarea")).toHaveValue(
     "Vytvoř novou sekci pro moje stránky: Náš tým s kulatými fotkami",
   );
+});
+
+test("a new section does not carry on a change that waits for its review", async ({ page }) => {
+  const waiting = version(2, { status: "ready" });
+  const s = await open(page, {
+    home: home(ready),
+    versions: [live, waiting],
+    runs: [run(1, { revision_id: waiting.id, test_goal: null })],
+    answer: library({}),
+  });
+  await dialog(page).getByRole("button", { name: "Make your own" }).click();
+  await dialog(page)
+    .getByRole("textbox", { name: "What should the section show?" })
+    .fill("Our team");
+  await dialog(page).getByRole("button", { name: "Continue with AI" }).click();
+  await expect(page.locator("textarea")).toHaveValue("Make a new section for my pages: Our team");
+  await expect(page.getByRole("article").filter({ hasText: "Request 1" })).toHaveCount(0);
+  await page.getByRole("button", { name: "Send" }).click();
+  await expect.poll(() => s.sent.length).toBe(1);
+  expect(s.sent[0]?.body).not.toHaveProperty("continues_run_id");
 });
