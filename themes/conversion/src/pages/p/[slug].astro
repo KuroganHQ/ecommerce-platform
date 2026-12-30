@@ -95,7 +95,7 @@ const BUY_KEYS = [
 
     <!-- Sticky on phones right under the header (56px bar + 44px category row + 2 hairlines,
          sharing its bottom one), so nothing in it is ever covered. -->
-    <nav aria-label={t("product.sections")} class="sticky top-[var(--header-on-phones,101px)] z-20 -mx-4 mt-12 border-y border-border bg-card/95 px-4 backdrop-blur-sm md:static md:bg-transparent md:mx-0 md:mt-16 md:px-0">
+    <nav aria-label={t("product.sections")} class="sticky top-[var(--header-on-phones,101px)] z-20 -mx-4 mt-12 border-y border-border bg-card/95 px-4 [backdrop-filter:blur(8px)] md:static md:bg-transparent md:mx-0 md:mt-16 md:px-0">
       <ul class="flex gap-7 overflow-x-auto text-[15px] font-semibold [scrollbar-width:none]">
         <li><a href="#pd-description" class="flex min-h-12 items-center border-b-2 border-transparent hover:border-foreground">{t("product.description")}</a></li>
         {p.parameters.length > 0 && <li><a href="#pd-parameters" class="flex min-h-12 items-center border-b-2 border-transparent hover:border-foreground">{t("product.parameters")}</a></li>}

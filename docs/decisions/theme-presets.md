@@ -265,6 +265,11 @@ beside the photo. Champagne is the money button alone, other buttons are ivory.
   needs one more round trip than at 12.1. Values of `style` that belong together now share one class, and
   the colours in `@theme reference` are one placeholder, because Tailwind writes them beside every variable
   (0.14 kB in every theme).
+- The ready-made components (SHOP-296) first added 0.34 to 0.66 kB to the stylesheet. That alone took Dielňa from
+  1803 to 1955 ms, with two of five runs over the limit. The room came from rules nobody used: the fonts of other
+  presets, `backdrop-blur-sm` and `tabular-nums` (each brings a family of Tailwind variables; the property written
+  directly costs a tenth), and `filter`, which Tailwind made from the word in the code. Measure Dielňa after
+  anything that adds a class: `.filter()` in a script counts too.
 - `content-visibility: auto` on the photos of a text with a picture brought every theme to 1353 ms, but a
   photo then loads only when its box is already on the screen. A visitor on a slow phone would scroll into
   an empty box, so it is not used.
