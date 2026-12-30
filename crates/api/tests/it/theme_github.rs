@@ -866,6 +866,26 @@ async fn a_published_version_goes_to_the_branch_or_to_a_pull_request(db: PgPool)
         .unwrap();
     assert_eq!(c.hub.hub.lock().unwrap().pulls.len(), 1, "a second try");
 
+    let first: Uuid = from_branch["id"].as_str().unwrap().parse().unwrap();
+    let mut tx = tenant_tx(&c.s.db, c.shop.tenant).await.unwrap();
+    sqlx::query("UPDATE theme_revisions SET github_connection = NULL, github_commit = NULL, github_url = NULL WHERE id = $1")
+        .bind(first)
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+    c.sync().await;
+    c.publish(first).await;
+    c.send().await;
+    let view = c.view().await;
+    assert_eq!(
+        view["proposed"]["id"],
+        first.to_string(),
+        "an older version"
+    );
+    c.sync().await;
+    assert_eq!(c.view().await["proposed"]["id"], first.to_string());
+
     let merged = c.head().1.files;
     c.push("Merge pull request #1", merged);
     c.sync().await;

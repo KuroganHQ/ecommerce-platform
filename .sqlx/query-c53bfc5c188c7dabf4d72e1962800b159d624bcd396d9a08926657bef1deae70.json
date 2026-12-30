@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT id, installation_id AS installation, repository_id, repository, branch,\n                  connected_at, asked_at, checked_at, synced_commit, left_out, problem,\n                  problem_details, clock_timestamp() AS \"now!\"\n           FROM theme_github_connections",
+  "query": "SELECT id, installation_id AS installation, repository_id, repository, branch,\n                  connected_at, asked_at, checked_at, synced_commit, proposed, left_out,\n                  problem, problem_details, clock_timestamp() AS \"now!\"\n           FROM theme_github_connections",
   "describe": {
     "columns": [
       {
@@ -104,6 +104,17 @@
       },
       {
         "ordinal": 9,
+        "name": "proposed",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "theme_github_connections",
+            "name": "proposed"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
         "name": "left_out",
         "type_info": "Int4",
         "origin": {
@@ -114,7 +125,7 @@
         }
       },
       {
-        "ordinal": 10,
+        "ordinal": 11,
         "name": "problem",
         "type_info": "Text",
         "origin": {
@@ -125,7 +136,7 @@
         }
       },
       {
-        "ordinal": 11,
+        "ordinal": 12,
         "name": "problem_details",
         "type_info": "Jsonb",
         "origin": {
@@ -136,7 +147,7 @@
         }
       },
       {
-        "ordinal": 12,
+        "ordinal": 13,
         "name": "now!",
         "type_info": "Timestamptz",
         "origin": "Expression"
@@ -155,11 +166,12 @@
       false,
       true,
       true,
+      true,
       false,
       true,
       false,
       null
     ]
   },
-  "hash": "0cdb20585f2ab5d892348ee2d7be959bb90b418954da6df4957f73dab8e225ca"
+  "hash": "c53bfc5c188c7dabf4d72e1962800b159d624bcd396d9a08926657bef1deae70"
 }

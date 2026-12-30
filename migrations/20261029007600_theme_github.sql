@@ -9,6 +9,7 @@ CREATE TABLE theme_github_connections (
     asked_at        timestamptz NOT NULL DEFAULT now(),
     checked_at      timestamptz,
     synced_commit   text,
+    proposed        uuid,
     left_out        integer NOT NULL DEFAULT 0,
     problem         text CHECK (problem IN ('no_access', 'no_branch', 'bad_files', 'waiting', 'busy',
                                             'unreachable', 'platform_key')),

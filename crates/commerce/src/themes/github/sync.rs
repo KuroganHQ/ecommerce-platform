@@ -123,6 +123,8 @@ async fn note(
         "UPDATE theme_github_connections
          SET checked_at = $3, synced_commit = coalesce($4, synced_commit), problem = $5,
              problem_details = $6,
+             proposed = CASE WHEN coalesce($4, synced_commit) IS NOT DISTINCT FROM synced_commit
+                             THEN proposed END,
              left_out = CASE WHEN $4::text IS NULL THEN left_out ELSE $7 END
          WHERE id = $1 AND synced_commit IS NOT DISTINCT FROM $2",
         c.id,
@@ -602,6 +604,13 @@ async fn deliver(
     )
     .execute(&mut *tx)
     .await?;
+    sqlx::query!(
+        "UPDATE theme_github_connections SET proposed = $2 WHERE id = $1",
+        c.id,
+        revision
+    )
+    .execute(&mut *tx)
+    .await?;
     tx.commit().await?;
     Ok(())
 }
@@ -611,7 +620,7 @@ async fn note_sent(tx: &mut TenantTx, c: &Row, parent: &str, sha: &str) -> Resul
     sqlx::query!(
         "UPDATE theme_github_connections
          SET synced_commit = $3, checked_at = greatest(checked_at, $4), problem = NULL,
-             problem_details = '[]'
+             problem_details = '[]', proposed = NULL
          WHERE id = $1 AND synced_commit = $2",
         c.id,
         parent,

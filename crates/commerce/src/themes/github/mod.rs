@@ -134,8 +134,8 @@ pub struct Connection {
     pub checked_at: Option<DateTime<Utc>>,
     /// The version of the newest commit of the branch that was read.
     pub version: Option<RevisionSummary>,
-    /// The newest version that went to the repository as a pull request, until the branch brings a
-    /// later one.
+    /// The version that went to the repository as a pull request, until the branch gets another
+    /// commit.
     pub proposed: Option<RevisionSummary>,
     /// Files of the repository that are no part of a theme.
     pub left_out: i32,
@@ -159,6 +159,7 @@ struct Row {
     asked_at: DateTime<Utc>,
     checked_at: Option<DateTime<Utc>>,
     synced_commit: Option<String>,
+    proposed: Option<Uuid>,
     left_out: i32,
     problem: Option<String>,
     problem_details: serde_json::Value,
@@ -176,8 +177,8 @@ async fn connection(tx: &mut TenantTx) -> Result<Option<Row>, Error> {
     Ok(sqlx::query_as!(
         Row,
         r#"SELECT id, installation_id AS installation, repository_id, repository, branch,
-                  connected_at, asked_at, checked_at, synced_commit, left_out, problem,
-                  problem_details, clock_timestamp() AS "now!"
+                  connected_at, asked_at, checked_at, synced_commit, proposed, left_out,
+                  problem, problem_details, clock_timestamp() AS "now!"
            FROM theme_github_connections"#
     )
     .fetch_optional(&mut **tx)
@@ -188,25 +189,18 @@ pub async fn view(tx: &mut TenantTx, github: &Github) -> Result<State, Error> {
     let Some(c) = connection(tx).await? else {
         return Ok(State { connection: None });
     };
-    let known = sqlx::query!(
-        r#"SELECT (SELECT id FROM theme_revisions
-                   WHERE github_connection = $1 AND github_commit = $2) AS head,
-                  (SELECT p.id FROM theme_revisions p
-                   WHERE p.github_connection = $1 AND p.github_pull_request IS NOT NULL
-                     AND NOT EXISTS (SELECT FROM theme_revisions h
-                                     WHERE h.github_connection = $1 AND h.github_commit = $2
-                                       AND h.number > p.number)
-                   ORDER BY p.number DESC LIMIT 1) AS proposed"#,
+    let head = sqlx::query_scalar!(
+        "SELECT id FROM theme_revisions WHERE github_connection = $1 AND github_commit = $2",
         c.id,
         c.synced_commit
     )
-    .fetch_one(&mut **tx)
+    .fetch_optional(&mut **tx)
     .await?;
-    let version = match known.head {
+    let version = match head {
         Some(id) => Some(revisions::summary(tx, id).await?),
         None => None,
     };
-    let proposed = match known.proposed {
+    let proposed = match c.proposed {
         Some(id) => Some(revisions::summary(tx, id).await?),
         None => None,
     };
@@ -391,7 +385,7 @@ pub async fn connect(
          SET id = EXCLUDED.id, installation_id = EXCLUDED.installation_id,
              repository_id = EXCLUDED.repository_id, repository = EXCLUDED.repository,
              branch = EXCLUDED.branch, connected_at = now(), asked_at = now(), checked_at = NULL,
-             synced_commit = NULL, left_out = 0, problem = NULL, problem_details = '[]'",
+             synced_commit = NULL, proposed = NULL, left_out = 0, problem = NULL, problem_details = '[]'",
         tenant,
         Uuid::now_v7(),
         chosen.installation,
