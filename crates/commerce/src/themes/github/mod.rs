@@ -147,7 +147,8 @@ pub struct Connection {
     pub checked_at: Option<DateTime<Utc>>,
     /// The version of the newest commit of the branch that was read.
     pub version: Option<RevisionSummary>,
-    /// The newest version that went to the repository as a pull request.
+    /// The newest version that went to the repository as a pull request, until the branch brings a
+    /// later one.
     pub proposed: Option<RevisionSummary>,
     /// Files of the repository that are no part of a theme.
     pub left_out: i32,
@@ -203,9 +204,12 @@ pub async fn view(tx: &mut TenantTx, github: &Github) -> Result<State, Error> {
     let known = sqlx::query!(
         r#"SELECT (SELECT id FROM theme_revisions
                    WHERE github_connection = $1 AND github_commit = $2) AS head,
-                  (SELECT id FROM theme_revisions
-                   WHERE github_connection = $1 AND github_pull_request IS NOT NULL
-                   ORDER BY number DESC LIMIT 1) AS proposed"#,
+                  (SELECT p.id FROM theme_revisions p
+                   WHERE p.github_connection = $1 AND p.github_pull_request IS NOT NULL
+                     AND NOT EXISTS (SELECT FROM theme_revisions h
+                                     WHERE h.github_connection = $1 AND h.github_commit = $2
+                                       AND h.number > p.number)
+                   ORDER BY p.number DESC LIMIT 1) AS proposed"#,
         c.id,
         c.synced_commit
     )
@@ -421,29 +425,18 @@ pub async fn connect(
     .execute(&mut *tx)
     .await?;
     queue::enqueue(&mut *tx, &sync_job(tenant)).await?;
-    recorded(
+    audit::record(
         &mut tx,
         staff,
         "theme.github_connected",
-        &session.repository,
-        branch,
+        "theme_github",
+        Some(&session.repository),
+        &json!({ "branch": branch }),
     )
     .await?;
     let state = view(&mut tx, github).await?;
     tx.commit().await?;
     Ok(state)
-}
-
-async fn recorded(
-    tx: &mut TenantTx,
-    actor: &str,
-    action: &str,
-    repository: &str,
-    branch: &str,
-) -> Result<(), Error> {
-    let diff = json!({ "branch": branch });
-    audit::record(tx, actor, action, "theme_github", Some(repository), &diff).await?;
-    Ok(())
 }
 
 fn sync_job(tenant: Uuid) -> NewJob<'static> {
@@ -478,8 +471,15 @@ pub async fn disconnect(tx: &mut TenantTx, actor: &str) -> Result<(), Error> {
         .fetch_optional(&mut **tx)
         .await?;
     if let Some(c) = gone {
-        let action = "theme.github_disconnected";
-        recorded(tx, actor, action, &c.repository, &c.branch).await?;
+        audit::record(
+            tx,
+            actor,
+            "theme.github_disconnected",
+            "theme_github",
+            Some(&c.repository),
+            &json!({ "branch": c.branch }),
+        )
+        .await?;
     }
     Ok(())
 }

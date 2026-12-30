@@ -362,12 +362,13 @@ export function githubRoutes(app: Hono) {
     r.branches.set(branch, sha);
     return c.json({ sha, webhook: await announce(r, branch, sha) });
   });
+  /** What the repository holds; files in base64. */
   app.get("/github/test/repos/:owner/:repo", (c) => {
     const r = of(c);
     if (!r) return no(c, 404, "Not Found");
     const branches = [...r.branches].map(([name, sha]) => {
       const commit = r.commits.get(sha);
-      const files = [...(commit?.files ?? [])].map(([p, b]) => [p, b.toString()]);
+      const files = [...(commit?.files ?? [])].map(([p, b]) => [p, b.toString("base64")]);
       return [name, { sha, message: commit?.message, files: Object.fromEntries(files) }];
     });
     const { statuses, pulls } = r;

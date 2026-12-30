@@ -538,7 +538,7 @@ pub(super) const DEEDS: &[(&str, Words)] = &[
         words(
             "Vzhled obchodu propojen s repozitářem na GitHubu",
             "Vzhľad obchodu prepojený s repozitárom na GitHube",
-            "Connected the look of the shop to the GitHub repository",
+            "Connected the shop's look to the GitHub repository",
         ),
     ),
     (
@@ -546,7 +546,7 @@ pub(super) const DEEDS: &[(&str, Words)] = &[
         words(
             "Vzhled obchodu odpojen od repozitáře na GitHubu",
             "Vzhľad obchodu odpojený od repozitára na GitHube",
-            "Disconnected the look of the shop from the GitHub repository",
+            "Disconnected the shop's look from the GitHub repository",
         ),
     ),
     (

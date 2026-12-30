@@ -854,6 +854,13 @@ async fn a_published_version_goes_to_the_branch_or_to_a_pull_request(db: PgPool)
         .await
         .unwrap();
     assert_eq!(c.hub.hub.lock().unwrap().pulls.len(), 1, "a second try");
+
+    let merged = c.head().1.files;
+    c.push("Merge pull request #1", merged);
+    c.sync().await;
+    let view = c.view().await;
+    assert_eq!(view["version"]["change"], "github");
+    assert_eq!(view["proposed"], Value::Null, "the branch has gone on");
 }
 
 #[sqlx::test(migrations = "../../migrations")]
