@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { parseComponent } from "../../../packages/theme-kit/src/components.ts";
@@ -80,9 +80,17 @@ describe("the pages", () => {
 
 describe("the sample component", () => {
   it("is one the platform takes", () => {
-    const file = path.join(import.meta.dirname, "../samples/components/opening-hours.json");
-    const { settings } = parseComponent("opening-hours", JSON.parse(readFileSync(file, "utf8")));
+    const file = path.join(import.meta.dirname, "../samples/components/pickup-times.json");
+    const { settings } = parseComponent("pickup-times", JSON.parse(readFileSync(file, "utf8")));
     expect(settings.map((s) => s.id)).toEqual(["heading", "days"]);
+  });
+
+  it("has a name that is free in a theme with the ready-made ones", () => {
+    const names = (folder: string) =>
+      readdirSync(path.join(import.meta.dirname, folder)).filter((f) => f.endsWith(".json"));
+    const taken = names("../../../themes/conversion/src/sections/custom");
+    expect(taken).toContain("banner.json");
+    expect(names("../samples/components").filter((name) => taken.includes(name))).toEqual([]);
   });
 });
 
