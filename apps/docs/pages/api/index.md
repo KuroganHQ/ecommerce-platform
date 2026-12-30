@@ -32,7 +32,7 @@ curl "$API/admin/v1/orders?limit=5" \
   -H "Authorization: Bearer $KEY"
 ```
 
-The answer has the newest orders first:
+The answer has the newest orders first. `total` counts all of them and comes with the first page only:
 
 ```json
 {

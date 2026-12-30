@@ -30,8 +30,10 @@ The data is short on purpose: it says what changed. Ask the API for the rest, fo
 | Event | Also |
 |---|---|
 | `order.created`, `order.paid`, `order.cancelled` | `total_minor`, `currency` |
-| `order.shipped` | `shipment_id`, `carrier`, `tracking_number` |
+| `order.shipped` | `shipment_id`, `carrier`, `tracking_number` (`null` when there is none) |
 | `order.refunded` | `total_minor`, `currency`, `refunded_minor`, `full` |
+
+`refunded_minor` is the sum of all refunds of the order so far, not of the last one. `full` says whether everything went back. For the exact refunds read the order.
 
 **Products**: `product_id`.
 

@@ -36,6 +36,7 @@ docker/           Dockerfiles, Caddyfile, Postgres init script
   worktrees
 - bash 4.4+ for `pnpm verify` and the worktree cleanup commands (`worktree:teardown`, `worktree:tidy`,
   `scripts/worktree.sh sweep`); macOS ships 3.2, so `brew install bash`
+- PHP 8 and Python 3, optional: the tests of `apps/docs` run its webhook samples and skip a language that is missing
 - `cargo install --locked cargo-nextest sccache cargo-sweep cargo-hakari`: nextest runs
   `make test-rust` and `make test-search`; sccache caches worktree builds; cargo-sweep bounds
   `pnpm verify`'s target dir; cargo-hakari regenerates

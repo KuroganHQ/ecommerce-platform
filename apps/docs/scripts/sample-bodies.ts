@@ -35,7 +35,7 @@ const address = {
   country: "CZ",
   phone: "+420601123456",
 };
-const order = {
+export const order = {
   market_id: "MARKET_ID",
   lines: [{ variant_id: "VARIANT_ID", quantity: 1 }],
   contact: { email: "jana@example.com", phone: "+420601123456" },
@@ -59,7 +59,6 @@ export const bodies: Record<string, unknown> = {
   put_menu: {
     items: [{ label_i18n: { cs: "Trička" }, link: { type: "category", id: "CATEGORY_ID" } }],
   },
-  create_order: { order, total_minor: 57900, currency: "CZK" },
   preview_order: order,
   add_note: { note: "Handed to the warehouse" },
   create_label: { weight_g: 450 },

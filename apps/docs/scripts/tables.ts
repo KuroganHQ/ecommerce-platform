@@ -1,5 +1,5 @@
-import { events, sharedErrors } from "./facts.ts";
-import { scopes } from "./reference.ts";
+import { events, largerBodies, limits, sharedErrors } from "./facts.ts";
+import { repeatable, routes, scopes } from "./reference.ts";
 
 function rows(names: string[], words: Record<string, string>, what: string): [string, string][] {
   const stale = Object.keys(words).find((name) => !names.includes(name));
@@ -32,15 +32,17 @@ export function scopeTable(): string {
 
 const EVENTS: Record<string, string> = {
   "order.created": "A customer placed an order, or staff took one. It may not be paid yet",
-  "order.paid": "The payment of an order arrived",
+  "order.paid":
+    "The payment of an order arrived online or by bank transfer. Cash on delivery does not send it, nor does money for an order that was already cancelled",
   "order.cancelled": "An order was cancelled, by a person or because nobody paid in time",
-  "order.shipped": "The carrier took the parcel",
-  "order.refunded": "Money went back to the customer. `full` says whether it was all of it",
+  "order.shipped": "The parcel left: the carrier took it, or somebody marked the order as shipped",
+  "order.refunded":
+    "The order became partly or fully refunded. A second partial refund does not send it again",
   "product.created": "A product was created",
-  "product.updated": "A product was saved",
+  "product.updated": "A product was saved. A new price or a change of stock does not send it",
   "product.deleted": "A product was deleted",
   "inventory.changed": "The stock of a variant moved, or the way it is kept changed",
-  "customer.created": "A customer made an account",
+  "customer.created": "A customer made an account. Customers imported from a file do not send it",
 };
 
 export function eventTable(): string {
@@ -69,7 +71,8 @@ const ERRORS: Record<string, string> = {
   idempotency_conflict: "The same `Idempotency-Key` came with a different body",
   idempotency_in_progress:
     "The first request with this `Idempotency-Key` is still running. Wait and repeat it",
-  payload_too_large: "The body is over the limit",
+  payload_too_large:
+    "The body is over the [limit](/api/requests/#limits) of this request. Waiting does not help: send less",
   invalid_body: "The body is not the JSON this request takes. `detail` says where",
   invalid_query: "A parameter in the address is wrong. `detail` says which",
   rate_limited: "Too many requests. Wait as many seconds as `Retry-After` says",
@@ -86,4 +89,23 @@ export function errorTable(): string {
     .sort((a, b) => a.status - b.status)
     .map(({ code, text, status }) => `| ${status} | \`${code}\` | ${text} |`);
   return ["| Status | `code` | What it means |", "|---|---|---|", ...body].join("\n");
+}
+
+export const repeatableList = () =>
+  routes
+    .filter(repeatable)
+    .map((r) => `- \`${r.method} ${r.path}\``)
+    .join("\n");
+
+export function bodyTable(): string {
+  const larger = [...largerBodies()].flatMap(([path, size]) =>
+    routes.filter((r) => r.path === path).map((r) => `| \`${r.method} ${path}\` | ${size} |`),
+  );
+  return [
+    "| Body of | At most |",
+    "|---|---|",
+    ...larger,
+    `| a picture, sent to the address from \`POST /admin/v1/assets/uploads\` | ${limits["requests.picture"]} |`,
+    `| any other request | ${limits["requests.body"]} |`,
+  ].join("\n");
 }

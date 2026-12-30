@@ -3,7 +3,7 @@ title: Receive a webhook
 description: Start a receiver, add it to a shop and see the first event arrive, in ten minutes.
 ---
 
-A webhook is a request that the shop sends to you when something happens. At the end of this page your program prints a line for every change of a product.
+A webhook is a request that the shop sends to you when something happens. At the end of this page your program prints a line each time somebody saves a product.
 
 ## 1. Start a receiver
 
@@ -42,18 +42,18 @@ Open a product in the admin and save it. The receiver prints the id of the deliv
 0199f3a2-7c1e-7d40-9b5a-3f2e8c6d1a70 product.updated { product_id: '0199f3a2-…' }
 ```
 
-If nothing arrives, look at **Settings → Integrations → Webhooks → Delivery log**. It shows every attempt, what your server answered, and the button **Send again**.
+If nothing arrives, look at **Settings → Integrations → Webhooks → Delivery log**. For each delivery it shows how many times the shop tried and what your server answered last. **Send again** is there too.
 
 ## What your receiver has to do
 
 - **Check the signature** before you read the body. Anybody can send a request to your address.
 - **Answer with 2xx within {{webhooks.timeout}} seconds.** Put long work into a queue and answer first.
-- **Expect the same event twice.** Remember `X-Webhook-Id` and skip one you have seen.
+- **Expect the same event twice.** Remember the `X-Webhook-Id` of what you have handled and skip it. **Send again** uses the same id.
 - **Do not rely on the order.** A repeated delivery can arrive after a newer one.
 
 ## If your server is down
 
-Any answer other than 2xx counts as a failure, and so does no answer. The shop tries again after {{webhooks.firstRetry}} seconds, then waits twice as long each time, at most {{webhooks.longestRetryHours}} hours. After {{webhooks.windowHours}} hours it stops. The delivery stays in the log, and a person can send it again.
+Any answer other than 2xx counts as a failure, a redirect too, and so does no answer. The shop tries again after {{webhooks.firstRetry}} seconds, then waits twice as long each time, at most {{webhooks.longestRetryHours}} hours. After {{webhooks.windowHours}} hours it stops. The delivery stays in the log until somebody deletes the webhook, and a person can send it again.
 
 ## Next
 

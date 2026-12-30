@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 
 const ROOT = path.join(import.meta.dirname, "../../..");
@@ -14,6 +14,10 @@ const FILES = {
   repeats: "crates/commerce/src/idempotency.rs",
   rates: "crates/api/src/rate_limit.rs",
   server: "crates/api/src/lib.rs",
+  pictures: "crates/commerce/src/media/encode.rs",
+  points: "crates/commerce/src/pickup_points.rs",
+  collections: "crates/commerce/src/recommendations/collections.rs",
+  versions: "crates/commerce/src/themes/revisions.rs",
 } as const;
 
 function find(file: string, pattern: RegExp): string[] {
@@ -48,13 +52,36 @@ const [webhookTimeout] = find(
   FILES.webhooks,
   /RESPONSE_LIMITS[^;]*?timeout: Duration::from_secs\((\d+)\)/,
 );
-const [repeatHours] = find(FILES.requests, /visible ASCII characters; kept for (\d+) hours/);
+const PURGE = /FUNCTION platform\.purge_idempotency_keys\(\) RETURNS[^;]*?interval '(\d+) hours'/;
+const purges = readdirSync(path.join(ROOT, "migrations"))
+  .sort()
+  .map((name) => `migrations/${name}`)
+  .filter((file) => /FUNCTION platform\.purge_idempotency_keys\(\) RETURNS/.test(source(file)));
+const [repeatHours] = find(purges.at(-1) ?? "migrations", PURGE);
+
+export function largerBodies(): Map<string, string> {
+  const [body = ""] = find(FILES.server, /pub fn body_limit\(path: &str\) -> usize \{(.*?)\n\}/s);
+  const branches = body.matchAll(/path == "([^"]+)" \{\s*commerce::([\w:]+)::(\w+)/g);
+  return new Map(
+    [...branches].map(([, route = "", module = "", name = ""]) => [
+      route,
+      megabytes(whole(`crates/commerce/src/${module.replaceAll("::", "/")}.rs`, name)),
+    ]),
+  );
+}
+
+const [collections] = find(FILES.collections, /FROM collections ORDER BY id DESC LIMIT (\d+)/);
+const [versions] = find(FILES.versions, /ORDER BY r\.number DESC LIMIT (\d+)/);
 
 export const limits: Record<string, string> = {
   "keys.active": String(whole(FILES.keys, "MAX_ACTIVE")),
   "keys.perSecond": String(perSecond),
   "keys.burst": String(burst),
   "requests.body": megabytes(whole(FILES.server, "BODY_LIMIT_BYTES")),
+  "requests.picture": megabytes(whole(FILES.pictures, "MAX_BYTES")),
+  "lists.points": String(whole(FILES.points, "SHOWN")),
+  "lists.collections": String(collections),
+  "lists.versions": String(versions),
   "requests.repeatHours": String(repeatHours),
   "webhooks.subscriptions": String(whole(FILES.webhooks, "MAX_SUBSCRIPTIONS")),
   "webhooks.windowHours": String(windowHours),

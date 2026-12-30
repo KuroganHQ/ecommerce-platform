@@ -29,4 +29,9 @@ A key without the scope gets `403 missing_scope`. A request that no key can make
 
 Go to **Settings → Integrations → Developers** and click **Revoke** next to the key. Its next request gets `401 invalid_api_key`.
 
-The activity log of the shop shows the name of the key next to every change it made. Reading is not logged. If the key could read orders or customers, treat it as a leak of personal data.
+Then look for what it changed, in two places. Both name the key.
+
+- The **activity log** of the shop, filtered by the key.
+- The **history of each order** it could have worked on. Some work on an order, such as a note or a cancelled label, is only there.
+
+Reading is not in either of them. If the key could read orders or customers, treat it as a leak of personal data.

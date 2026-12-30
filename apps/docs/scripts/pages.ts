@@ -3,7 +3,7 @@ import path from "node:path";
 import { limits } from "./facts.ts";
 import { type Page, referencePages } from "./reference.ts";
 import { chapters } from "./sidebar.ts";
-import { errorTable, eventTable, scopeTable } from "./tables.ts";
+import { bodyTable, errorTable, eventTable, repeatableList, scopeTable } from "./tables.ts";
 
 const APP = path.join(import.meta.dirname, "..");
 const PAGES = path.join(APP, "pages");
@@ -17,6 +17,8 @@ const parts: Record<string, () => string> = {
   scopes: scopeTable,
   events: eventTable,
   errors: errorTable,
+  repeatable: repeatableList,
+  bodies: bodyTable,
 };
 
 function fill(name: string, page: string): string {

@@ -11,11 +11,17 @@ COPY --parents \
   crates/commerce/src/api_keys.rs \
   crates/commerce/src/webhooks.rs \
   crates/commerce/src/idempotency.rs \
+  crates/commerce/src/media/encode.rs \
+  crates/commerce/src/pickup_points.rs \
+  crates/commerce/src/recommendations/collections.rs \
+  crates/commerce/src/themes/archive.rs \
+  crates/commerce/src/themes/revisions.rs \
   crates/api/src/auth.rs \
   crates/api/src/admin.rs \
   crates/api/src/rate_limit.rs \
   crates/api/src/lib.rs \
   crates/platform/src/error.rs \
+  migrations \
   ./
 COPY apps/docs apps/docs
 ARG DOCS_ORIGIN

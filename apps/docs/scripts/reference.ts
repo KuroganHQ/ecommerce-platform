@@ -1,5 +1,5 @@
 import { source } from "./facts.ts";
-import { bodies } from "./sample-bodies.ts";
+import { bodies, order } from "./sample-bodies.ts";
 
 const TITLES: Record<string, string> = {
   category_tree: "List categories",
@@ -166,6 +166,7 @@ const WORDS: Record<string, string> = {
   brand: "Lnen",
   formatted: "1 290,00 Kč",
   text: "Hello",
+  q: "Praha",
   image: "https://media.example.com/shirt-640.avif",
   actor: "key:0199f3a2-7c1e-7d40-9b5a-3f2e8c6d1a70",
   detail: "one line is out of stock",
@@ -293,8 +294,23 @@ const withPlaceholders = (path: string) =>
     return `${before}/${(name === "id" ? `${one}_id` : name).toUpperCase()}`;
   });
 
+export const repeatable = ({ operation }: Route) =>
+  operation.parameters?.some((p) => p.name === "Idempotency-Key") ?? false;
+
+const newOrder = `ORDER='${JSON.stringify(order, null, 2)}'
+TOTAL=$(curl -s "$API/admin/v1/orders/preview" \\
+  -H "Authorization: Bearer $KEY" \\
+  -H "Content-Type: application/json" \\
+  -d "$ORDER" | jq .checkout.totals.total.amount_minor)
+curl "$API/admin/v1/orders" \\
+  -H "Authorization: Bearer $KEY" \\
+  -H "Idempotency-Key: $ONCE" \\
+  -H "Content-Type: application/json" \\
+  -d "{ \\"order\\": $ORDER, \\"total_minor\\": $TOTAL, \\"currency\\": \\"CZK\\" }"`;
+
 export function command(route: Route): string {
   const { method, path, operation } = route;
+  if (operation.operationId === "create_order") return newOrder;
   const body = bodyOf(route);
   const asked = (operation.parameters ?? [])
     .filter((p) => p.in === "query" && p.required)
@@ -303,8 +319,7 @@ export function command(route: Route): string {
     );
   const query = asked.length > 0 ? `?${asked.join("&")}` : "";
   const lines = [`"$API${withPlaceholders(path)}${query}"`, '-H "Authorization: Bearer $KEY"'];
-  if (operation.parameters?.some((p) => p.name === "Idempotency-Key"))
-    lines.push('-H "Idempotency-Key: $(uuidgen)"');
+  if (repeatable(route)) lines.push('-H "Idempotency-Key: $ONCE"');
   if (body?.type === "application/json") {
     const value = bodies[operation.operationId];
     if (value === undefined) throw new Error(`sample-bodies.ts has no ${operation.operationId}`);
@@ -362,6 +377,7 @@ function section(route: Route): string {
     text,
     parameters.length > 0 && `**Parameters**\n\n${table(parameters)}`,
     inBody.length > 0 && `**Body**\n\n${table(inBody)}`,
+    repeatable(route) && REPEAT,
     `\`\`\`bash\n${command(route)}\n\`\`\``,
     answer(route),
     refusals(route),
@@ -390,6 +406,14 @@ export const resources: Resource[] = [...new Set(routes.map((r) => resourceOf(r.
     };
   },
 );
+
+const REPEAT = `**Safe to repeat.** Choose a key once:
+
+\`\`\`bash
+ONCE=$(uuidgen)
+\`\`\`
+
+Then send the request. If you get no answer, send it again with the same \`$ONCE\`. See [Repeat a request safely](/api/requests/#repeat-a-request-safely).`;
 
 const INTRO =
   "The samples use `$API` and `$KEY` from [First request](/api/). Words in capitals, such as `PRODUCT_ID`, stand for something of your shop.";

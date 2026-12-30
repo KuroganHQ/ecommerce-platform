@@ -1,4 +1,4 @@
-import { type ChildProcess, spawn } from "node:child_process";
+import { type ChildProcess, spawn, spawnSync } from "node:child_process";
 import { createHmac } from "node:crypto";
 import { once } from "node:events";
 import { type AddressInfo, createServer } from "node:net";
@@ -30,7 +30,14 @@ function sign(time: number, body: string) {
   return `t=${time},v1=${signature}`;
 }
 
-describe.each(LANGUAGES)("the $name receiver", ({ run }) => {
+const missing = LANGUAGES.filter(
+  ({ run }) => !process.env.CI && spawnSync(run(0)[0] ?? "", ["--version"]).status !== 0,
+);
+describe.each(missing)("the $name receiver", ({ run }) => {
+  it.skip(`needs ${run(0)[0]}, which is not installed here`, () => undefined);
+});
+
+describe.each(LANGUAGES.filter((l) => !missing.includes(l)))("the $name receiver", ({ run }) => {
   let server: ChildProcess;
   let port: number;
   const send = (signature: string | undefined, body = BODY) =>

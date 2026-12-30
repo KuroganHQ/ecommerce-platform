@@ -16,7 +16,7 @@ An error has a status of 400 or more and a JSON body:
 
 - Decide by `code`. It does not change.
 - `title` and `detail` are for people and may change. `detail` is there when there is more to say.
-- `field` is there when one field is to blame.
+- `field` names the field to blame, where the platform can say which. A few codes about parcels put the number of the parcel there.
 
 ## Codes of every request
 
@@ -29,6 +29,7 @@ A request can have codes of its own, such as `sku_taken`. The reference names th
 | Status | Repeat? |
 |---|---|
 | 429 | Yes, after `Retry-After` seconds. |
-| 500, 503, no answer | Yes, after a pause that grows. Send the same [`Idempotency-Key`](/api/requests/#repeat-a-request-safely) if you create something. |
+| 500, 503, no answer | Yes, after a pause that grows. If the request takes an [`Idempotency-Key`](/api/requests/#repeat-a-request-safely), send the same one. If it does not, read first whether it was done. |
 | 409 `idempotency_in_progress` | Yes, after a second. |
-| any other | No. The same request gets the same answer. |
+| another 409 | Not at once. Something is in the way: read the state again and decide. Some pass by themselves, such as `builds_in_progress`. |
+| any other | No. Change the request first. |

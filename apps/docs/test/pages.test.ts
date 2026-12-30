@@ -3,8 +3,15 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { events, limits, sharedErrors, source } from "../scripts/facts.ts";
 import { llms, pages } from "../scripts/pages.ts";
-import { bodyOf, referencePages, routes, type Schema, scopes } from "../scripts/reference.ts";
-import { bodies } from "../scripts/sample-bodies.ts";
+import {
+  bodyOf,
+  command,
+  referencePages,
+  routes,
+  type Schema,
+  scopes,
+} from "../scripts/reference.ts";
+import { bodies, order } from "../scripts/sample-bodies.ts";
 
 const all = pages();
 const page = (id: string) => all.find((p) => p.id === id)?.markdown ?? "";
@@ -35,6 +42,11 @@ describe("the pages", () => {
     expect(sharedErrors().get("missing_scope")).toBe(403);
     expect(page("api/errors")).toContain("| 429 | `rate_limited` |");
     expect(page("api/requests")).toContain(`${limits["keys.perSecond"]} a second`);
+  });
+
+  it("name the size limit of every kind of request and how long a repeat is remembered", () => {
+    expect(page("api/requests")).toContain("| `POST /admin/v1/themes/revisions/upload` | 20 MB |");
+    expect(page("api/requests")).toContain("at least 24 hours");
   });
 
   it("give the signature that the platform computes in its own test", () => {
@@ -100,17 +112,52 @@ describe("the reference", () => {
   });
 
   it("sends bodies that fit openapi.json", () => {
+    const sent: Record<string, unknown> = {
+      ...bodies,
+      create_order: { order, total_minor: 1, currency: "CZK" },
+    };
     const used = routes.filter((r) => bodyOf(r)?.type === "application/json");
     const problems = used.flatMap((r) =>
       schemaProblems(
         bodyOf(r)?.schema ?? {},
-        bodies[r.operation.operationId],
+        sent[r.operation.operationId],
         r.operation.operationId,
       ),
     );
     expect(problems).toEqual([]);
     const names = used.map((r) => r.operation.operationId);
-    expect(Object.keys(bodies).filter((name) => !names.includes(name))).toEqual([]);
+    expect(Object.keys(sent).filter((name) => !names.includes(name))).toEqual([]);
+  });
+
+  it("prints commands without a gap to fill in", () => {
+    for (const route of routes) expect(command(route), route.path).not.toContain("…");
+  });
+
+  it("sends the same Idempotency-Key when a command runs again", () => {
+    for (const route of routes)
+      expect(command(route), route.path).not.toMatch(/Idempotency-Key: \$\(/);
+  });
+
+  it("takes the total of a new order from the preview", () => {
+    const create = routes.find((r) => r.operation.operationId === "create_order");
+    expect(create && command(create)).toContain("/orders/preview");
+    expect(create && command(create)).not.toMatch(/"total_minor": \d/);
+  });
+
+  it("marks the requests that can be repeated, and no other", () => {
+    const marked = referencePages().flatMap(({ markdown }) =>
+      markdown
+        .split(/^## /m)
+        .filter((section) => section.includes("Safe to repeat"))
+        .map((section) => /^`([A-Z]+ \S+)`$/m.exec(section)?.[1]),
+    );
+    const takeIt = routes.filter((r) =>
+      r.operation.parameters?.some((p) => p.name === "Idempotency-Key"),
+    );
+    expect(marked).toHaveLength(12);
+    expect(marked.toSorted()).toEqual(takeIt.map((r) => `${r.method} ${r.path}`).toSorted());
+    for (const { method, path: at } of takeIt)
+      expect(page("api/requests")).toContain(`\`${method} ${at}\``);
   });
 
   it("keeps the internal decision numbers of the code to itself", () => {
