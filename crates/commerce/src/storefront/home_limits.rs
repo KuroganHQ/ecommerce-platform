@@ -1,3 +1,5 @@
+use std::collections::BTreeMap;
+
 use object_store::path::Path;
 use object_store::{Attribute, Attributes, PutOptions, PutPayload};
 use platform::Error;
@@ -13,13 +15,18 @@ use super::home_sections::{BLOG_POSTS, HomeSectionContent, HomeSectionView};
 use super::images::Image;
 use super::pages::{CategoryTile, Hero, HomePage};
 use super::{Context, Link};
+use crate::components::Component;
+use crate::components::limits::Samples;
 use crate::home::HERO_LIMITS;
 use crate::home::sections::{
     CategoryLayout, ImageSide, MAX_BUTTON, MAX_HEADING, MAX_LARGE_CATEGORIES, MAX_PARAGRAPHS,
-    MAX_PRODUCTS, MAX_SMALL_CATEGORIES, MAX_TEXT, ProductLayout,
+    MAX_PRODUCTS, MAX_SECTIONS, MAX_SMALL_CATEGORIES, MAX_TEXT, ProductLayout,
 };
+use crate::themes::Shows;
 
 const PICTURE: &[u8] = include_bytes!("home_limits.avif");
+const SMALL_PICTURE: &[u8] = include_bytes!("home_limits_small.avif");
+const SMALL_PICTURE_WIDTH: u32 = 320;
 const PICTURE_WIDTH: u32 = 1280;
 const PICTURE_HEIGHT: u32 = 960;
 
@@ -31,19 +38,24 @@ fn picture_path(tenant: Uuid) -> String {
     format!("media/{tenant}/home-limits.avif")
 }
 
+fn small_picture_path(tenant: Uuid) -> String {
+    format!("media/{tenant}/home-limits-small.avif")
+}
+
 pub(crate) async fn store_picture(storage: &Storage, tenant: Uuid) -> Result<(), Error> {
     let attributes = Attributes::from_iter([(Attribute::ContentType, "image/avif")]);
-    storage
-        .public
-        .put_opts(
-            &Path::from(picture_path(tenant)),
-            PutPayload::from_static(PICTURE),
-            PutOptions {
-                attributes,
-                ..Default::default()
-            },
-        )
-        .await?;
+    for (path, picture) in [
+        (picture_path(tenant), PICTURE),
+        (small_picture_path(tenant), SMALL_PICTURE),
+    ] {
+        let options = PutOptions {
+            attributes: attributes.clone(),
+            ..Default::default()
+        };
+        let payload = PutPayload::from_static(picture);
+        let path = Path::from(path);
+        storage.public.put_opts(&path, payload, options).await?;
+    }
     Ok(())
 }
 
@@ -66,22 +78,24 @@ pub struct SectionText {
     pub text: String,
 }
 
-struct Filler {
+pub(crate) struct Filler {
     tenant: Uuid,
     texts: usize,
     pictures: usize,
+    small_pictures: bool,
 }
 
 impl Filler {
-    fn new(tenant: Uuid) -> Self {
+    pub(crate) fn new(tenant: Uuid) -> Self {
         Self {
             tenant,
             texts: 0,
             pictures: 0,
+            small_pictures: false,
         }
     }
 
-    fn text(&mut self, chars: usize) -> String {
+    pub(crate) fn text(&mut self, chars: usize) -> String {
         self.texts += 1;
         let text: String = format!("{:02} ", self.texts)
             .chars()
@@ -94,10 +108,17 @@ impl Filler {
         }
     }
 
-    fn picture(&mut self) -> Image {
+    pub(crate) fn picture(&mut self) -> Image {
         self.pictures += 1;
         let src = format!("/{}?{}", picture_path(self.tenant), self.pictures);
-        let candidate = format!("{src} {PICTURE_WIDTH}w");
+        let mut candidate = format!("{src} {PICTURE_WIDTH}w");
+        if self.small_pictures {
+            let small = small_picture_path(self.tenant);
+            candidate = format!(
+                "/{small}?{} {SMALL_PICTURE_WIDTH}w, {candidate}",
+                self.pictures
+            );
+        }
         Image {
             alt: String::new(),
             width: PICTURE_WIDTH,
@@ -109,7 +130,12 @@ impl Filler {
         }
     }
 
-    fn button(&mut self, chars: usize) -> Link {
+    pub(crate) fn address(&mut self) -> String {
+        self.texts += 1;
+        format!("{LINK}?limits={}", self.texts)
+    }
+
+    pub(crate) fn button(&mut self, chars: usize) -> Link {
         Link {
             label: self.text(chars),
             href: LINK.into(),
@@ -225,10 +251,74 @@ fn view_all() -> Link {
     }
 }
 
+pub(super) enum Limits<'a> {
+    Sections,
+    Components { all: &'a [Component], page: u8 },
+}
+
+pub(crate) const COMPONENTS_ON_A_PAGE: usize = MAX_SECTIONS - 1;
+
+fn components_page(
+    tenant: Uuid,
+    components: &[Component],
+    samples: &Samples<'_>,
+) -> (Vec<HomeSectionView>, Vec<ComponentTexts>) {
+    let mut filler = Filler {
+        texts: 1000,
+        small_pictures: true,
+        ..Filler::new(tenant)
+    };
+    let mut views = vec![HomeSectionView {
+        id: "hero".into(),
+        content: filler.hero(),
+    }];
+    let mut texts = Vec::new();
+    for component in components {
+        let filled = component.at_limits(&mut filler, samples);
+        views.push(HomeSectionView {
+            id: format!("s-{}", views.len()),
+            content: HomeSectionContent::Component {
+                component: component.key.clone(),
+                settings: filled.settings,
+            },
+        });
+        texts.push(ComponentTexts {
+            component: component.key.clone(),
+            texts: filled.texts,
+            buttons: filled.buttons,
+        });
+    }
+    (views, texts)
+}
+
+/// What the page has to contain when it shows a component with everything set.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
+pub struct ComponentTexts {
+    pub component: String,
+    /// The start of a text, a name or a description of a picture, or an address, by the place of its
+    /// setting.
+    pub texts: BTreeMap<String, String>,
+    /// The start of the label of each button; it has to be on a link.
+    pub buttons: BTreeMap<String, String>,
+}
+
+pub(crate) fn component_texts(theme: &Shows) -> Vec<Vec<ComponentTexts>> {
+    let samples = Samples {
+        products: &[],
+        tiles: &[],
+    };
+    theme
+        .components
+        .chunks(COMPONENTS_ON_A_PAGE)
+        .map(|page| components_page(Uuid::nil(), page, &samples).1)
+        .collect()
+}
+
 pub(super) async fn fill(
     tx: &mut TenantTx,
     ctx: &Context,
     page: &mut HomePage,
+    limits: Limits<'_>,
 ) -> Result<(), Error> {
     let mut filler = Filler::new(ctx.tenant_id);
     let mut products = page.featured.clone();
@@ -269,7 +359,18 @@ pub(super) async fn fill(
             image: Some(filler.picture()),
         });
     }
-    page.sections = filler.sections(&products, &tiles, &posts);
+    page.sections = match limits {
+        Limits::Sections => filler.sections(&products, &tiles, &posts),
+        Limits::Components { all, page } => {
+            let samples = Samples {
+                products: &products,
+                tiles: &tiles,
+            };
+            let mut pages = all.chunks(COMPONENTS_ON_A_PAGE);
+            let shown = pages.nth(page.into()).unwrap_or_default();
+            components_page(ctx.tenant_id, shown, &samples).0
+        }
+    };
     if let Some(HomeSectionContent::Hero(hero)) = page.sections.first().map(|s| &s.content) {
         page.hero = hero.clone();
     }
@@ -304,7 +405,7 @@ pub(crate) fn required_texts(supported: &[String]) -> Vec<SectionText> {
                     .collect(),
             ),
             HomeSectionContent::Products { title, .. } => ("products", vec![(Heading, title)]),
-            HomeSectionContent::ForYou {} => continue,
+            HomeSectionContent::ForYou {} | HomeSectionContent::Component { .. } => continue,
             HomeSectionContent::Blog { title, .. } => ("blog", vec![(Heading, title)]),
             HomeSectionContent::TextPicture {
                 title,

@@ -239,9 +239,11 @@ test("forking the default theme builds and passes every gate", async () => {
   ])
     await expect(report.getByRole("row", { name: new RegExp(`^${step} Passed`) })).toBeVisible();
   await report.locator("summary").filter({ hasText: "Show measured values" }).click();
+  const measured = report.getByRole("table", { name: "Show measured values" });
+  await expect(measured.getByRole("row")).toHaveCount(5);
   await expect(
-    report.getByRole("table", { name: "Show measured values" }).getByRole("row"),
-  ).toHaveCount(4);
+    measured.getByRole("row", { name: /^Sections of the theme with everything filled in, page 1/ }),
+  ).toBeVisible();
   await expect(report.getByRole("link", { name: "Home page on a phone" })).toBeVisible();
   await expectAccessible(page, "theme checks");
   const [sandbox] = sql(

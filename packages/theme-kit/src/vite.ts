@@ -1,5 +1,6 @@
-import { readFile } from "node:fs/promises";
+import { readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
+import { COMPONENT_TYPES_FILE, componentTypes, readComponents } from "./components.ts";
 import { otherVariants } from "./presets.ts";
 import { type ThemeTokens, tokensToCss, validateTokens } from "./tokens.ts";
 
@@ -16,6 +17,16 @@ function namedFonts(css: string, tokens: ThemeTokens): string {
   );
 }
 
+async function writeComponentTypes(root: string) {
+  const { components, problems } = await readComponents(root);
+  const [first] = problems;
+  if (first) throw new Error(`${first.file}: ${first.message}`);
+  if (!components.length) return;
+  const file = path.join(root, COMPONENT_TYPES_FILE);
+  const types = componentTypes(components);
+  if ((await readFile(file, "utf8").catch(() => "")) !== types) await writeFile(file, types);
+}
+
 /**
  * Vite plugin: `import "virtual:theme-tokens.css"` yields the validated `theme.tokens.json` as
  * CSS custom properties, so the JSON file is the single source of truth for theme and checkout.
@@ -29,8 +40,9 @@ export function themeTokens(file = "theme.tokens.json") {
     validateTokens(JSON.parse(await readFile(path.resolve(root, file), "utf8")));
   return {
     name: "platform-theme-tokens",
-    configResolved(config: { root: string }) {
+    async configResolved(config: { root: string }) {
       root = config.root;
+      await writeComponentTypes(root);
     },
     configEnvironment(name: string) {
       if (name !== "client") return undefined;

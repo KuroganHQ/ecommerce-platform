@@ -1,7 +1,9 @@
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
 import { expect, type Locator, type Page, type Route, test } from "@playwright/test";
 import { lookPreviewScript } from "../../apps/edge/src/look-preview.ts";
 import { tabTo } from "../keyboard";
-import { expectAccessible, openPage, tooWide } from "./support.ts";
+import { expectAccessible, openPage, root, tooWide } from "./support.ts";
 
 const SHOPS = ["0193d1f0-0000-7000-8000-000000000001", "0193d1f0-0000-7000-8000-000000000002"];
 const [CZ, SK] = ["0193d1f0-0000-7000-8000-0000000000c1", "0193d1f0-0000-7000-8000-0000000000c2"];
@@ -42,6 +44,7 @@ interface Shop {
   liveChanged?: boolean;
   changedBy?: string;
   supported: string[];
+  components?: object[];
   test?: { id: string; name: string };
   pageTest?: { id: string; name: string };
   made?: Record<string, unknown>;
@@ -226,6 +229,7 @@ async function open(page: Page, shops: Shop[], language = "en", at = "/home-page
           revision: s.revision,
           changed_by: s.changedBy ?? null,
           supported_sections: s.supported,
+          components: s.components ?? [],
           missing_translations: s.missing?.(s.draft ?? s.live) ?? [],
           empty_sections: [{ section: "home-blog", market: SK, reason: "no_posts" }],
           standard: {
@@ -2844,3 +2848,167 @@ for (const [locale, ask, sentence] of [
     await expect(page.locator("textarea").first()).toBeFocused();
     await context.close();
   });
+
+const { good } = JSON.parse(
+  await readFile(join(root, "fixtures/components/schemas.json"), "utf8"),
+) as { good: { stored: { key: string } }[] };
+const withComponents = (name: string): Shop => ({
+  ...shop(name),
+  supported: [...TYPES, "component"],
+  components: good.map(({ stored }) => stored),
+  picture: "ready",
+  categories: [{ id: nextId(), name: "Tašky" }],
+  products: [nextId()],
+});
+
+test("a component is filled in through a form made from its settings", async ({ page }) => {
+  test.setTimeout(90_000);
+  const s = withComponents("Demo");
+  await page.setViewportSize({ width: 390, height: 844 });
+  await open(page, [s]);
+  await button(page, "Add section").click();
+  await page.getByRole("menuitem", { name: "Logo strip", exact: true }).click();
+  const form = page.locator("#home-list > li").last();
+  await expect(form.getByRole("heading", { level: 3 })).toHaveText(/^Logo strip/);
+  await expect(form.locator("button[aria-expanded]").first()).toBeFocused();
+
+  const type = async (name: string, text: string) => {
+    const box = form.getByRole("textbox", { name, exact: true }).first();
+    await box.focus();
+    await page.keyboard.type(text);
+    await expect(box, name).toBeFocused();
+  };
+  await type("Heading", "Značky");
+  await expect(form.getByRole("heading", { level: 3 })).toHaveText("Logo strip Značky");
+  const story = form.getByRole("textbox", { name: "Story" });
+  await expect(story).toHaveAccessibleDescription(
+    /^Needed: the section does not show without it\./,
+  );
+  await type("Story", "První.");
+  await expect(story).toHaveAccessibleDescription(
+    /^Each line is a paragraph, at most 20\. 6 of at most 2000/,
+  );
+  await type("Body", "Tučně");
+  await type("Link", "/c/tricka");
+  await type("Button text", "Víc");
+  await type("Button link", "/blog");
+  await form.getByRole("group", { name: "Photo" }).first().getByRole("combobox").selectOption(CZ);
+  await type("Picture description", "Dílna");
+  await form.getByRole("radio", { name: "Plain" }).check();
+  await form.getByRole("checkbox", { name: "Dark" }).press("Space");
+  await form.getByRole("spinbutton", { name: "Columns" }).fill("9");
+  await expect(form.getByRole("spinbutton", { name: "Columns" })).toHaveAccessibleDescription(
+    "A whole number from -2 to 6.",
+  );
+  await form.getByRole("spinbutton", { name: "Columns" }).fill("4");
+  await form.getByRole("checkbox", { name: "Product 1" }).press("Space");
+  await form.getByLabel("Category", { exact: true }).selectOption({ label: "Tašky" });
+
+  await form.getByRole("tab", { name: "Slovak" }).click();
+  await expect(form.getByRole("textbox", { name: "Heading", exact: true })).toHaveValue("");
+  await type("Heading", "Značky SK");
+
+  await button(page, "Add another: Logos").click();
+  await expect(button(page, "1. Not filled in yet")).toBeFocused();
+  await expect(form.getByText("Needed: this item does not show without it.")).toHaveCount(1);
+  await form.getByRole("textbox", { name: "Name" }).fill("Bobor");
+  await button(page, "Add another: Logos").click();
+  await form.getByRole("textbox", { name: "Name" }).fill("Vydra");
+  await button(page, "Move up: 2. Vydra").press("Enter");
+  await expect(button(page, "Move down: 1. Vydra")).toBeFocused();
+  await expect(form.getByText("1. Vydra: moved. 2 in the list.")).toBeAttached();
+
+  await expect(saved(page)).toHaveText(SAVED);
+  expect(last(s)?.sections.at(-1)).toMatchObject({
+    type: "component",
+    component: "logo-strip",
+    settings: {
+      heading: { cs: "Značky", sk: "Značky SK" },
+      story: { cs: "První." },
+      body: { cs: expect.stringContaining("Tučně") },
+      photo: { asset_id: CZ, alt: { cs: "Dílna" } },
+      link: "/c/tricka",
+      more: { label: { cs: "Víc" }, href: "/blog" },
+      look: "plain",
+      dark: false,
+      columns: 4,
+      goods: s.products,
+      shelf: s.categories?.[0]?.id,
+      logos: [{ heading: { sk: "Vydra" } }, { heading: { sk: "Bobor" } }],
+    },
+  });
+  expect(await tooWide(page)).toEqual([]);
+  await expectAccessible(page, "a component");
+
+  await button(page, "Remove: 2. Bobor").click();
+  await expect(button(page, "Add another: Logos")).toBeFocused();
+  await expect
+    .poll(() => last(s)?.sections.at(-1))
+    .toMatchObject({ settings: { logos: [{ heading: { sk: "Vydra" } }] } });
+});
+
+test("a refusal inside a list opens the item it is about", async ({ page }) => {
+  const s = withComponents("Demo");
+  s.live.sections.push({
+    id: "s-logos",
+    type: "component",
+    component: "logo-strip",
+    settings: { logos: [{ heading: { cs: "Bobr" } }, { heading: { cs: "Vydra" } }] },
+  });
+  s.refuse = () => ({
+    status: 422,
+    code: "home_picture_undescribed",
+    field: "s-logos.logos.1.image",
+  });
+  await open(page, [s]);
+  const form = page.locator('[data-section="s-logos"]');
+  await form.locator("button[aria-expanded]").first().click();
+  await form.getByRole("textbox", { name: "Note" }).fill("x");
+  await expect(saved(page)).toHaveText(/^Not saved\. Logo strip: x:/);
+  await button(page, "Go to the field").click();
+  await expect(button(page, "2. Vydra")).toHaveAttribute("aria-expanded", "true");
+  await expect(form.getByRole("group", { name: "Logo" }).getByRole("combobox")).toBeFocused();
+});
+
+test("a picture that is a link asks for a description, not for decoration", async ({ page }) => {
+  const s = withComponents("Demo");
+  s.live.sections = [
+    {
+      id: "s-l",
+      type: "component",
+      component: "logo-strip",
+      settings: { photo: { asset_id: CZ } },
+    },
+  ];
+  await open(page, [s]);
+  const form = page.locator('[data-section="s-l"]');
+  await form.locator("button[aria-expanded]").first().click();
+  const decoration = form.getByRole("checkbox", { name: "Only decoration" });
+  await decoration.press("Space");
+  await expect(form.getByRole("textbox", { name: "Picture description" })).toHaveCount(0);
+  await form.getByRole("textbox", { name: "Link", exact: true }).fill("/blog");
+  await expect(decoration).toHaveCount(0);
+  const description = form.getByRole("textbox", { name: "Picture description" });
+  await expect(description).toHaveAccessibleDescription(/^Needed, because the picture is a link/);
+  await description.fill("Bobr");
+  await expect(saved(page)).toHaveText(SAVED);
+  expect(last(s)?.sections[0]).toMatchObject({
+    settings: { photo: { asset_id: CZ, alt: { cs: "Bobr" } }, link: "/blog" },
+  });
+  await form.getByRole("textbox", { name: "Heading", exact: true }).fill("Značky");
+  await expect(decoration).toHaveCount(1);
+});
+
+test("a component that the theme lacks keeps its values and says so", async ({ page }) => {
+  const s = withComponents("Demo");
+  const gone = { type: "component", component: "opening-hours", settings: { a: 1 } };
+  s.live.sections = [{ id: "s-gone", ...gone }];
+  await open(page, [s]);
+  const row = page.locator('[data-section="s-gone"]');
+  await expect(row.getByRole("heading", { level: 3 })).toHaveText("Opening hours");
+  await expect(row).toContainText(NOT_SHOWN);
+  await button(page, "Add section").click();
+  await page.getByRole("menuitem", { name: "Nothing to set" }).click();
+  await expect(saved(page)).toHaveText(SAVED);
+  expect(last(s)?.sections[0]).toEqual({ id: "s-gone", ...gone });
+});

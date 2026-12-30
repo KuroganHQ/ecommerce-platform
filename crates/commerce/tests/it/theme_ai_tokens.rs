@@ -22,6 +22,9 @@ pub fn shipped_theme() -> Source {
         for entry in std::fs::read_dir(dir).unwrap() {
             let path = entry.unwrap().path();
             let name = path.strip_prefix(root).unwrap().to_str().unwrap();
+            if FILES_ADDED_AFTER_BEFORE.contains(&name) {
+                continue;
+            }
             if [
                 "node_modules",
                 "dist",
@@ -75,6 +78,12 @@ const COLOUR: &str = "a full edit of the buy colour";
 const HEADLINE: &str = "a full edit of the headline";
 const REVIEWS_UP: &str = "reviews above the description";
 const FOLLOW_UP: &str = "a larger product name after it";
+
+const FILES_ADDED_AFTER_BEFORE: [&str; 3] = [
+    "src/custom-sections.d.ts",
+    "src/sections/component.astro",
+    "src/sections/custom",
+];
 
 const BEFORE: [(&str, &[(i64, i64)]); 4] = [
     (

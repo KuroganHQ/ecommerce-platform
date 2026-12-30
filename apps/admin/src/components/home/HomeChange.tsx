@@ -13,7 +13,6 @@ type Section = HomeContent["sections"][number];
 
 const heroName = (hero: HomeContent["hero"]) =>
   [typeName("hero"), headingOf(hero.title ?? {}, contentLocales())].filter(Boolean).join(": ");
-const nameOfSection = (s: Section) => nameOf(sectionForm(s), contentLocales());
 
 export function HomeChange(props: { tested: HomeContent; promoted: boolean }) {
   const live = createQuery(() => ({
@@ -21,6 +20,8 @@ export function HomeChange(props: { tested: HomeContent; promoted: boolean }) {
     enabled: !props.promoted,
     queryFn: () => unwrap(api.GET("/admin/v1/home", { params: { header: tenantHeader() } })),
   }));
+  const nameOfSection = (s: Section) =>
+    nameOf(sectionForm(s), contentLocales(), live.data?.components);
   const rows = createMemo(() => {
     if (props.promoted || !live.data) return undefined;
     const { hero, sections } = homeDifferences(props.tested, live.data);

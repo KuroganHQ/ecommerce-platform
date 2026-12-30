@@ -23,6 +23,7 @@ const home: Home = {
       button: { label: { cs: "Více", sk: "Viac" }, href: "/pages/o-nas" },
     },
   ],
+  components: [],
   supported_sections: ["hero", "products", "text_picture"],
   missing_translations: [],
   empty_sections: [],

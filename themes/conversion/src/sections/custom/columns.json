@@ -1,0 +1,59 @@
+{
+  "name": { "en": "Columns", "cs": "Sloupce", "sk": "Stĺpce" },
+  "description": {
+    "en": "Pictures with short texts side by side",
+    "cs": "Obrázky s krátkými texty vedle sebe",
+    "sk": "Obrázky s krátkymi textami vedľa seba"
+  },
+  "category": "text",
+  "settings": [
+    {
+      "id": "heading",
+      "type": "text",
+      "label": { "en": "Heading", "cs": "Nadpis", "sk": "Nadpis" },
+      "max": 60
+    },
+    {
+      "id": "per_row",
+      "type": "select",
+      "label": { "en": "Columns in a row", "cs": "Sloupců v řadě", "sk": "Stĺpcov v rade" },
+      "options": [
+        { "value": "2", "label": { "en": "Two", "cs": "Dva", "sk": "Dva" } },
+        { "value": "3", "label": { "en": "Three", "cs": "Tři", "sk": "Tri" } },
+        { "value": "4", "label": { "en": "Four", "cs": "Čtyři", "sk": "Štyri" } }
+      ],
+      "default": "3"
+    },
+    {
+      "id": "columns",
+      "type": "list",
+      "label": { "en": "Columns", "cs": "Sloupce", "sk": "Stĺpce" },
+      "required": true,
+      "max": 8,
+      "item": [
+        {
+          "id": "image",
+          "type": "image",
+          "label": { "en": "Picture", "cs": "Obrázek", "sk": "Obrázok" }
+        },
+        {
+          "id": "heading",
+          "type": "text",
+          "label": { "en": "Heading", "cs": "Nadpis", "sk": "Nadpis" },
+          "max": 60
+        },
+        {
+          "id": "text",
+          "type": "multiline",
+          "label": { "en": "Text", "cs": "Text", "sk": "Text" },
+          "max": 400
+        },
+        {
+          "id": "button",
+          "type": "button",
+          "label": { "en": "Button", "cs": "Tlačítko", "sk": "Tlačidlo" }
+        }
+      ]
+    }
+  ]
+}

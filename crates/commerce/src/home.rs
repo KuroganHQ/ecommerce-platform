@@ -10,7 +10,8 @@ use utoipa::ToSchema;
 use uuid::Uuid;
 
 use crate::audit;
-use crate::catalog::I18n;
+use crate::catalog::{I18n, check_i18n};
+use crate::components::Component;
 use crate::experiments;
 use crate::markets::invalid;
 use crate::storefront::home_sections::EmptyReason;
@@ -26,7 +27,8 @@ use sections::HomeSectionKind;
 pub use texts::{HomeText, TextPart};
 
 pub const CHANGED_EVENT: &str = "home.changed";
-const CODE: &str = "invalid_home";
+pub(crate) const CODE: &str = "invalid_home";
+pub(crate) const MAX_ALT: usize = 300;
 const SYSTEM: &str = "system";
 
 /// The first section of the home page. A field without a text in
@@ -60,6 +62,20 @@ pub struct HomeImage {
     /// Only decoration, without a description.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub decorative: bool,
+}
+
+impl HomeImage {
+    pub(crate) fn check(&self) -> Result<(), Error> {
+        check_i18n("picture description", CODE, &self.alt, MAX_ALT, false)
+            .map_err(|e| e.in_field("alt"))?;
+        if self.decorative && !self.alt.is_empty() {
+            return Err(
+                invalid(CODE, "a picture that is only decoration has no description")
+                    .in_field("alt"),
+            );
+        }
+        Ok(())
+    }
 }
 
 #[derive(Clone, Copy)]
@@ -171,6 +187,7 @@ pub enum Shown {
     Live,
     DraftOrLive,
     Limits,
+    Components { page: u8 },
 }
 
 async fn stored(tx: &mut TenantTx, shown: Shown) -> Result<Content, Error> {
@@ -302,6 +319,8 @@ pub struct HomeEditor {
     pub draft: Option<StoredDraft>,
     /// The section types the live theme shows.
     pub supported_sections: Vec<String>,
+    /// The components of the live theme.
+    pub components: Vec<Component>,
     /// Of the draft, else of the live page; hidden sections are left out. Shoppers see another
     /// language there.
     pub missing_translations: Vec<MissingTranslation>,
@@ -368,6 +387,7 @@ async fn draft(tx: &mut TenantTx) -> Result<Option<StoredDraft>, Error> {
 async fn missing_translations(
     tx: &mut TenantTx,
     sections: &[HomeSection],
+    components: &[Component],
 ) -> Result<Vec<MissingTranslation>, Error> {
     let markets = sqlx::query!("SELECT id, locales FROM markets")
         .fetch_all(&mut **tx)
@@ -379,7 +399,7 @@ async fn missing_translations(
             .filter(|m| section.shows_in(m.id))
             .flat_map(|m| &m.locales)
             .collect();
-        let texts = section.kind.texts();
+        let texts = section.kind.texts(components);
         let lacking = shown
             .into_iter()
             .filter(|locale| texts.iter().any(|t| !t.contains_key(*locale)));
@@ -435,13 +455,13 @@ async fn seen_ids(
 }
 
 async fn seen_by_somebody(tx: &mut TenantTx, shown: Shown) -> Result<Vec<HomeSection>, Error> {
-    let supported = themes::supported_sections(tx, None).await?;
+    let theme = themes::shows(tx, themes::Version::Live).await?;
     let seen = seen_ids(tx, &PublicUrls::default(), Utc::now(), shown, true).await?;
     let (hero, sections) = page(tx, shown).await?;
     Ok([HomeSection::hero(hero)]
         .into_iter()
         .chain(sections)
-        .filter(|s| seen.contains(&s.id) && supported.iter().any(|name| name == s.kind.name()))
+        .filter(|s| seen.contains(&s.id) && theme.section(&s.kind))
         .collect())
 }
 
@@ -470,20 +490,21 @@ pub(crate) async fn lost_sections(
     urls: &PublicUrls,
     now: DateTime<Utc>,
     theme: Uuid,
-) -> Result<Vec<HomeSection>, Error> {
-    let shows = themes::supported_sections(tx, None).await?;
-    let would_show = themes::supported_sections(tx, Some(theme)).await?;
+) -> Result<(Vec<HomeSection>, Vec<Component>), Error> {
+    let live = themes::shows(tx, themes::Version::Live).await?;
+    let new = themes::shows(tx, themes::Version::Revision(theme)).await?;
     let (_, mut lost) = page(tx, Shown::Live).await?;
-    lost.retain(|s| {
-        let name = s.kind.name();
-        shows.iter().any(|x| x == name) && !would_show.iter().any(|x| x == name)
-    });
-    if lost.is_empty() {
-        return Ok(lost);
+    lost.retain(|s| live.section(&s.kind) && !new.section(&s.kind));
+    if !lost.is_empty() {
+        let seen = seen_ids(tx, urls, now, Shown::Live, false).await?;
+        lost.retain(|s| seen.contains(&s.id));
     }
-    let seen = seen_ids(tx, urls, now, Shown::Live, false).await?;
-    lost.retain(|s| seen.contains(&s.id));
-    Ok(lost)
+    let mut components = live.components;
+    components.retain(|c| {
+        lost.iter()
+            .any(|s| s.kind.component(std::slice::from_ref(c)).is_some())
+    });
+    Ok((lost, components))
 }
 
 pub async fn editor(
@@ -501,12 +522,14 @@ pub async fn editor(
         .map_or((&hero, &sections), |d| (&d.hero, &d.sections));
     let mut whole = vec![HomeSection::hero(edited_hero.clone())];
     whole.extend(edited.iter().cloned());
+    let theme = themes::shows(tx, themes::Version::Live).await?;
     Ok(HomeEditor {
         revision,
         changed_by: changed_by(tx).await?,
-        missing_translations: missing_translations(tx, &whole).await?,
+        missing_translations: missing_translations(tx, &whole, &theme.components).await?,
         empty_sections: empty_sections(tx, urls, now).await?,
-        supported_sections: themes::supported_sections(tx, None).await?,
+        supported_sections: theme.types(),
+        components: theme.components,
         hero,
         sections,
         draft,
