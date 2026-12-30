@@ -419,6 +419,63 @@ test("a date chosen while a colleague moves the page is not sent over hers", asy
   await expect(page.getByText(CHANGED)).toHaveCount(0);
 });
 
+const holds = (s: Server, what: string) => {
+  let release = () => {};
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  s.before = (call) => (call === what ? held : undefined);
+  return release;
+};
+const typesOn = async (page: Page) => {
+  await blockText(page).focus();
+  await page.keyboard.type(" a víc");
+};
+
+test("nothing typed while the saved version loads is saved over a colleague's draft", async ({
+  page,
+}) => {
+  const s = server({ published_at: LATER });
+  await open(page, s);
+  await expect(blockText(page)).toHaveValue("Dřív");
+  colleague.moves(s);
+  await comesBack(page);
+  await expect(page.getByText(CHANGED)).toBeVisible();
+  colleague.savesDraft(s);
+  const release = holds(s, "GET /pages/id/sections");
+  const read = page.waitForRequest((r) => r.url().endsWith("/sections"));
+  await button(page, "Load the saved version").click();
+  await read;
+  await typesOn(page);
+  release();
+  await expect(page.getByTestId("save-state")).toHaveText(
+    "Draft saved. Shoppers do not see it yet.",
+  );
+  await page.waitForTimeout(1200);
+  expect(s.draft?.sections, "her draft is still there").toEqual([text("Její rozepsané")]);
+  await expect(blockText(page)).toHaveValue("Její rozepsané");
+  await typesOn(page);
+  await expect(blockText(page), "then it can be edited again").toHaveValue("Její rozepsané a víc");
+});
+
+test("nothing can be typed while a colleague's version replaces mine", async ({ page }) => {
+  const s = server({ draft: [text("Moje")] });
+  await open(page, s);
+  await expect(blockText(page)).toHaveValue("Moje");
+  colleague.savesDraft(s);
+  await comesBack(page);
+  await expect(page.getByText("Somebody else changed this page")).toBeVisible();
+  const release = holds(s, "PUT /pages/id/sections/draft");
+  await blockText(page).fill("Moje 2");
+  await expect.poll(() => s.calls.some(({ call }) => call.endsWith("/draft"))).toBe(true);
+  await button(page, "Load the saved version").click();
+  await typesOn(page);
+  await expect(blockText(page)).toHaveValue("Moje 2");
+  release();
+  await expect(blockText(page)).toHaveValue("Její rozepsané");
+  expect(s.draft?.sections).toEqual([text("Její rozepsané")]);
+});
+
 test("discarding my draft does not answer for the day a colleague chose", async ({ page }) => {
   const s = server({ published_at: LATER, draft: [text("Moje")] });
   await open(page, s);

@@ -236,10 +236,6 @@ function Editor(props: { doc: SectionDocument; start: Loaded } & Slots) {
   };
   const notDrawn = () => liveChanges({ ...server().current, ...drawn() }, server().current);
   const news = () => [...new Set([...liveChanges(revision(), server().current), ...notDrawn()])];
-  const drawAgain = () => {
-    void saver.afterSaving(async () => load(await doc.read())).catch(failed);
-    jumpTo("home-sections");
-  };
   const whatChanged = () => {
     const { published_at: at } = server().current;
     const date = at ? formatDateTime(at) : "";
@@ -603,6 +599,13 @@ function Editor(props: { doc: SectionDocument; start: Loaded } & Slots) {
     },
     onError: failed,
   }));
+  const loading = createMutation(() => ({
+    mutationFn: async (home: Loaded | undefined) => {
+      if (home) await saver.discardingUnsaved(async () => load(home));
+      else await saver.afterSaving(async () => load(await doc.read()));
+    },
+    onError: failed,
+  }));
   const [asking, setAsking] = createSignal(false);
   const [question, setQuestion] = createSignal<{
     when?: PublishWhen;
@@ -610,8 +613,8 @@ function Editor(props: { doc: SectionDocument; start: Loaded } & Slots) {
     now: Revision;
   }>();
   const [lookingBack, setLookingBack] = createSignal(false);
-  const replacing = () => discard.isPending || restore.isPending;
-  const busy = () => publish.isPending || discard.isPending || restore.isPending || test.isPending;
+  const replacing = () => discard.isPending || restore.isPending || loading.isPending;
+  const busy = () => replacing() || publish.isPending || test.isPending;
   const blocked = () => busy() || Boolean(theirs() || server().home_test);
   const ready = () => (changed() || doc.notInShop?.() === true) && !blocked();
   const mine = () => state().at !== "saved";
@@ -620,8 +623,8 @@ function Editor(props: { doc: SectionDocument; start: Loaded } & Slots) {
   const winnerIsLive = (home: Loaded) => (home.winner_since ?? null) !== (winnerSince ?? null);
   const discarded = (home: Loaded) =>
     !home.draft && (home.current.live ?? null) === (server().current.live ?? null);
-  const takeTheirs = (home: Loaded) => {
-    void saver.discardingUnsaved(async () => load(home));
+  const loadSaved = (home?: Loaded) => {
+    loading.mutate(home);
     jumpTo("home-sections");
   };
   const keepMine = (home: Loaded) => {
@@ -911,9 +914,13 @@ function Editor(props: { doc: SectionDocument; start: Loaded } & Slots) {
                   }
                   actions={
                     <>
-                      <Button onClick={() => takeTheirs(home())}>{t("homePage.takeTheirs")}</Button>
+                      <Button loading={loading.isPending} onClick={() => loadSaved(home())}>
+                        {t("homePage.takeTheirs")}
+                      </Button>
                       <Show when={mine()}>
-                        <Button onClick={() => keepMine(home())}>{t("homePage.keepMine")}</Button>
+                        <Button disabled={loading.isPending} onClick={() => keepMine(home())}>
+                          {t("homePage.keepMine")}
+                        </Button>
                       </Show>
                     </>
                   }
@@ -934,7 +941,9 @@ function Editor(props: { doc: SectionDocument; start: Loaded } & Slots) {
                 title={t("homePage.oldDraftTitle")}
                 actions={
                   <Show when={notDrawn().length > 0 && !mine()}>
-                    <Button onClick={drawAgain}>{t("homePage.takeTheirs")}</Button>
+                    <Button loading={loading.isPending} onClick={() => loadSaved()}>
+                      {t("homePage.takeTheirs")}
+                    </Button>
                   </Show>
                 }
               >
