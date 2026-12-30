@@ -23,7 +23,7 @@ The shop must reach the receiver from the internet, over `https`. An address in 
 
 ## 3. Add the webhook to the shop
 
-1. In the admin go to **Settings → Webhooks** and click **New webhook**.
+1. In the admin go to **Settings → Integrations → Webhooks** and click **New webhook**.
 2. Enter the address of the receiver.
 3. Choose the event `product.updated` and save.
 4. Copy the signing secret. The admin shows it only once.
@@ -42,7 +42,7 @@ Open a product in the admin and save it. The receiver prints the id of the deliv
 0199f3a2-7c1e-7d40-9b5a-3f2e8c6d1a70 product.updated { product_id: '0199f3a2-…' }
 ```
 
-If nothing arrives, look at **Settings → Webhooks → Delivery log**. It shows every attempt, what your server answered, and the button **Send again**.
+If nothing arrives, look at **Settings → Integrations → Webhooks → Delivery log**. It shows every attempt, what your server answered, and the button **Send again**.
 
 ## What your receiver has to do
 

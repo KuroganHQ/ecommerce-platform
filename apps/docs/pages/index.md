@@ -3,17 +3,18 @@ title: Build for a shop
 description: What you can build for a shop on the platform, and which chapter to open.
 ---
 
-A shop on this platform has two doors for developers. Programs come in through the **API** and hear about changes through **webhooks**. The look of the shop is a **theme**: source code that you can change.
+A program works with a shop of this platform through the **API**. It hears about changes through **webhooks**.
 
 | You want to | Open |
 |---|---|
 | read or change products, stock and orders from your program | [First request](/api/) |
 | hear about a new order at once | [Receive a webhook](/webhooks/) |
-| know exactly what a request takes and answers | the Reference in the menu |
+
+Each takes about ten minutes. For what a request takes and answers, open **Reference** in the menu.
 
 ## What you need
 
-- A shop, and a person in it who is an owner or an admin. Only they can create keys and webhooks.
+- A person in the shop who is an owner or an admin. Only they can create keys and webhooks.
 - For the API: any language that can send an HTTPS request. The samples use `curl`.
 
 ## What a program cannot do

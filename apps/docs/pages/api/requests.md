@@ -11,12 +11,13 @@ description: How to read long lists, repeat a request safely, and stay within th
 
 ## Read a long list
 
-A list answers with one page and `next_cursor`. Send it back as `cursor` to get the next page. On the last page `next_cursor` is missing or `null`.
+A list answers with one page and `next_cursor`. Send it back as `cursor` to get the next page. Leave `cursor` out for the first one. On the last page `next_cursor` is missing or `null`.
 
 ```bash
 cursor=""
 while :; do
-  page=$(curl -s "$API/admin/v1/orders?limit=100&cursor=$cursor" -H "Authorization: Bearer $KEY")
+  page=$(curl -s "$API/admin/v1/orders?limit=100${cursor:+&cursor=$cursor}" \
+    -H "Authorization: Bearer $KEY")
   echo "$page" | jq -r '.items[].number'
   cursor=$(echo "$page" | jq -r '.next_cursor // empty')
   [ -n "$cursor" ] || break

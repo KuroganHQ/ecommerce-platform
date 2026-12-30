@@ -15,7 +15,6 @@ const FILES = {
   repeats: "crates/commerce/src/idempotency.rs",
   rates: "crates/api/src/rate_limit.rs",
   server: "crates/api/src/lib.rs",
-  archive: "crates/commerce/src/themes/archive.rs",
 } as const;
 
 function find(file: string, pattern: RegExp): string[] {

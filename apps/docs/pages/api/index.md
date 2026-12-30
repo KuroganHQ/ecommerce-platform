@@ -7,7 +7,7 @@ At the end of this page your terminal shows the latest orders of a shop.
 
 ## 1. Create a key
 
-1. Open the admin and go to **Settings → Developers**.
+1. Open the admin and go to **Settings → Integrations → Developers**.
 2. Click **New key**. Name it after your program, for example `Warehouse`.
 3. At **Orders** choose **Can read**. Leave the rest at **No access**.
 4. Click **Create the key** and copy it. The admin shows it only once.

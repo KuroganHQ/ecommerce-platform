@@ -19,6 +19,7 @@ packages/         shared TS config, generated API clients, storefront SDK, theme
 apps/auth         Better Auth (Hono): staff sign-in, magic links, TOTP, EdDSA JWTs + JWKS
 apps/mocks        third-party API stand-ins (incl. a DNS TXT stub)
 apps/edge         storefront edge: Node + Miniflare gateway (tenancy, cache, headers, checkout handoff)
+apps/docs         site for developers (Starlight), made from the code and openapi.json
 apps/theme-builder disposable theme build/check pipeline and Docker policy proxy
 apps/checkout     platform checkout app (Astro + Solid) served on checkout.<shop>
 themes/conversion default Astro + Solid theme, "high click-conversion" (the template merchants fork)
@@ -62,6 +63,7 @@ make down
 |---|---|
 | http://admin.localhost:8080 | Admin SPA; Better Auth is also served here under `/api/auth/*` (first-party session cookie) |
 | http://api.localhost:8080 | Rust API (`/healthz`, `/readyz`, `/openapi.json`, `/docs` Swagger UI, `/admin/v1`) |
+| http://developers.localhost:8080 | Site for developers (`apps/docs`): API, webhooks, reference, `/llms.txt` |
 | http://auth.localhost:8080 | Better Auth directly (JWKS at `/api/auth/jwks`) |
 | http://mail.localhost:8080 | Mailpit UI (also http://localhost:58025) |
 | http://s3.localhost:8080 | MinIO S3 API (`public` bucket is anonymously readable) |

@@ -12,7 +12,6 @@ COPY --parents \
   crates/commerce/src/api_keys.rs \
   crates/commerce/src/webhooks.rs \
   crates/commerce/src/idempotency.rs \
-  crates/commerce/src/themes/archive.rs \
   crates/api/src/auth.rs \
   crates/api/src/admin.rs \
   crates/api/src/rate_limit.rs \

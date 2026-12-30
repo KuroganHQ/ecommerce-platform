@@ -300,7 +300,13 @@ const withPlaceholders = (path: string) =>
 export function command(route: Route): string {
   const { method, path, operation } = route;
   const body = bodyOf(route);
-  const lines = [`"$API${withPlaceholders(path)}"`, '-H "Authorization: Bearer $KEY"'];
+  const asked = (operation.parameters ?? [])
+    .filter((p) => p.in === "query" && p.required)
+    .map(
+      (p) => `${p.name}=${/_id$/.test(p.name) ? p.name.toUpperCase() : sample(p.schema, p.name)}`,
+    );
+  const query = asked.length > 0 ? `?${asked.join("&")}` : "";
+  const lines = [`"$API${withPlaceholders(path)}${query}"`, '-H "Authorization: Bearer $KEY"'];
   if (operation.parameters?.some((p) => p.name === "Idempotency-Key"))
     lines.push('-H "Idempotency-Key: $(uuidgen)"');
   if (body?.type === "application/json") {

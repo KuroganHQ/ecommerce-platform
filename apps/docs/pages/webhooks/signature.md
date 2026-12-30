@@ -47,4 +47,4 @@ Run it with `WEBHOOK_SECRET=whsec_... python3 receiver.py`.
 
 ## Change the secret
 
-Go to **Settings → Webhooks**, open the webhook and choose **Replace the secret**. The old secret stops working at once. Deliveries that fail in between are repeated.
+Go to **Settings → Integrations → Webhooks**, open the webhook and choose **Replace the secret**. The old secret stops working at once. Deliveries that fail in between are repeated.
