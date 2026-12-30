@@ -257,8 +257,7 @@ async fn export_audit_log(
 #[into_params(parameter_in = Header)]
 #[allow(dead_code)]
 pub(crate) struct TenantHeader {
-    /// The tenant to act in; the caller must be a member. Not needed with an API key, which
-    /// belongs to one tenant.
+    /// The tenant to act in; the caller must be a member.
     #[param(rename = "X-Tenant-Id")]
     x_tenant_id: Uuid,
 }

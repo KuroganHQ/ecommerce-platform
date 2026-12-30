@@ -184,7 +184,7 @@ answers `503` and `/readyz` reports `degraded`; everything else works.
 | Shop | The key decides it. Another `X-Tenant-Id` answers `403 key_of_another_shop`. Keys of a suspended shop do not work. |
 | Limits | 10 requests a second with bursts of 50 for each key, then `429 rate_limited` with `Retry-After` (`StorefrontLimiter::api_keys`, in the memory of each API process). Requests with an unknown key are not counted: limit them by address at the proxy if somebody floods the API. |
 | Stored | `api_keys` keeps the SHA-256 and the last four characters. A lost key cannot be shown again. Revoked rows stay, because the activity log and the history of orders name the key. |
-| A leaked key | Admin → Settings → Developers → Revoke; its next request gets `401 invalid_api_key`. The activity log, filtered by the key, shows what it changed. Reading is not in that log: with `orders` or `customers` treat it as a leak of personal data. |
+| A leaked key | Admin → Settings → Developers → Revoke; its next request gets `401 invalid_api_key`. The activity log, filtered by the key, shows what it changed, except notes on orders and proofs that returned goods were sent: those name the key only in the history of the order. Reading is not in that log: with `orders` or `customers` treat it as a leak of personal data. |
 
 `DEVELOPER_DOCS_URL` (build argument `VITE_DEVELOPER_DOCS_URL` of the admin image) is the address of the
 site for developers. Empty hides the link.

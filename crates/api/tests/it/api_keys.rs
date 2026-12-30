@@ -341,6 +341,24 @@ fn every_admin_route_names_a_scope_or_is_listed_as_staff_only() {
 }
 
 #[test]
+fn only_staff_have_to_send_the_shop() {
+    let spec = serde_json::to_value(api::openapi()).unwrap();
+    let scoped = scoped_routes();
+    let mut wrong = Vec::new();
+    for route in admin_routes() {
+        let (method, path) = route.split_once(' ').unwrap();
+        let operation = &spec["paths"][path][method.to_lowercase()];
+        let mut parameters = operation["parameters"].as_array().into_iter().flatten();
+        let shop = parameters.find(|p| p["name"] == "X-Tenant-Id");
+        let open = scoped.contains(&route);
+        if open && shop.is_none() || shop.is_some_and(|s| s["required"] != json!(!open)) {
+            wrong.push(route);
+        }
+    }
+    assert_eq!(wrong, [""; 0]);
+}
+
+#[test]
 fn every_scope_a_route_names_exists_and_every_scope_opens_a_route() {
     let spec = serde_json::to_value(api::openapi()).unwrap();
     let mut named = BTreeSet::new();

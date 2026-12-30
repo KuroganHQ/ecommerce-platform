@@ -21,7 +21,7 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
+            "description": "The tenant to act in; the caller must be a member.",
             "required": true,
             "schema": {
               "type": "string",
@@ -67,7 +67,7 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
+            "description": "The tenant to act in; the caller must be a member.",
             "required": true,
             "schema": {
               "type": "string",
@@ -148,7 +148,7 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
+            "description": "The tenant to act in; the caller must be a member.",
             "required": true,
             "schema": {
               "type": "string",
@@ -249,7 +249,7 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
+            "description": "The tenant to act in; the caller must be a member.",
             "required": true,
             "schema": {
               "type": "string",
@@ -313,7 +313,7 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
+            "description": "The tenant to act in; the caller must be a member.",
             "required": true,
             "schema": {
               "type": "string",
@@ -377,7 +377,7 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
+            "description": "The tenant to act in; the caller must be a member.",
             "required": true,
             "schema": {
               "type": "string",
@@ -450,7 +450,7 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
+            "description": "The tenant to act in; the caller must be a member.",
             "required": true,
             "schema": {
               "type": "string",
@@ -505,7 +505,7 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
+            "description": "The tenant to act in; the caller must be a member.",
             "required": true,
             "schema": {
               "type": "string",
@@ -590,7 +590,7 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
+            "description": "The tenant to act in; the caller must be a member.",
             "required": true,
             "schema": {
               "type": "string",
@@ -654,7 +654,7 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
+            "description": "The tenant to act in; the caller must be a member.",
             "required": true,
             "schema": {
               "type": "string",
@@ -689,7 +689,7 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
+            "description": "The tenant to act in; the caller must be a member.",
             "required": true,
             "schema": {
               "type": "string",
@@ -766,7 +766,7 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
+            "description": "The tenant to act in; the caller must be a member.",
             "required": true,
             "schema": {
               "type": "string",
@@ -821,7 +821,7 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
+            "description": "The tenant to act in; the caller must be a member.",
             "required": true,
             "schema": {
               "type": "string",
@@ -916,7 +916,7 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
+            "description": "The tenant to act in; the caller must be a member.",
             "required": true,
             "schema": {
               "type": "string",
@@ -951,7 +951,7 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
+            "description": "The tenant to act in; the caller must be a member.",
             "required": true,
             "schema": {
               "type": "string",
@@ -1007,7 +1007,7 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
+            "description": "The tenant to act in; the caller must be a member.",
             "required": true,
             "schema": {
               "type": "string",
@@ -1070,7 +1070,7 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
+            "description": "The tenant to act in; the caller must be a member.",
             "required": true,
             "schema": {
               "type": "string",
@@ -1152,7 +1152,7 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
+            "description": "The tenant to act in; the caller must be a member.",
             "required": true,
             "schema": {
               "type": "string",
@@ -1207,7 +1207,7 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
+            "description": "The tenant to act in; the caller must be a member.",
             "required": true,
             "schema": {
               "type": "string",
@@ -1289,7 +1289,7 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
+            "description": "The tenant to act in; the caller must be a member.",
             "required": true,
             "schema": {
               "type": "string",
@@ -1353,7 +1353,7 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
+            "description": "The tenant to act in; the caller must be a member.",
             "required": true,
             "schema": {
               "type": "string",
@@ -1388,7 +1388,7 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
+            "description": "The tenant to act in; the caller must be a member.",
             "required": true,
             "schema": {
               "type": "string",
@@ -1453,7 +1453,7 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
+            "description": "The tenant to act in; the caller must be a member.",
             "required": true,
             "schema": {
               "type": "string",
@@ -1497,7 +1497,7 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
+            "description": "The tenant to act in; the caller must be a member.",
             "required": true,
             "schema": {
               "type": "string",
@@ -1603,7 +1603,7 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
+            "description": "The tenant to act in; the caller must be a member.",
             "required": true,
             "schema": {
               "type": "string",
@@ -1696,7 +1696,7 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
+            "description": "The tenant to act in; the caller must be a member.",
             "required": true,
             "schema": {
               "type": "string",
@@ -1733,7 +1733,7 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
+            "description": "The tenant to act in; the caller must be a member.",
             "required": true,
             "schema": {
               "type": "string",
@@ -1827,7 +1827,7 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
+            "description": "The tenant to act in; the caller must be a member.",
             "required": true,
             "schema": {
               "type": "string",
@@ -1871,7 +1871,7 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
+            "description": "The tenant to act in; the caller must be a member.",
             "required": true,
             "schema": {
               "type": "string",
@@ -1956,7 +1956,7 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
+            "description": "The tenant to act in; the caller must be a member.",
             "required": true,
             "schema": {
               "type": "string",
@@ -2014,8 +2014,8 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
-            "required": true,
+            "description": "The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop.",
+            "required": false,
             "schema": {
               "type": "string",
               "format": "uuid"
@@ -2142,7 +2142,7 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
+            "description": "The tenant to act in; the caller must be a member.",
             "required": true,
             "schema": {
               "type": "string",
@@ -2217,8 +2217,8 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
-            "required": true,
+            "description": "The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop.",
+            "required": false,
             "schema": {
               "type": "string",
               "format": "uuid"
@@ -2300,8 +2300,8 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
-            "required": true,
+            "description": "The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop.",
+            "required": false,
             "schema": {
               "type": "string",
               "format": "uuid"
@@ -2379,8 +2379,8 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
-            "required": true,
+            "description": "The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop.",
+            "required": false,
             "schema": {
               "type": "string",
               "format": "uuid"
@@ -2442,7 +2442,7 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
+            "description": "The tenant to act in; the caller must be a member.",
             "required": true,
             "schema": {
               "type": "string",
@@ -2500,8 +2500,8 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
-            "required": true,
+            "description": "The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop.",
+            "required": false,
             "schema": {
               "type": "string",
               "format": "uuid"
@@ -2585,7 +2585,7 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
+            "description": "The tenant to act in; the caller must be a member.",
             "required": true,
             "schema": {
               "type": "string",
@@ -2620,7 +2620,7 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
+            "description": "The tenant to act in; the caller must be a member.",
             "required": true,
             "schema": {
               "type": "string",
@@ -2676,7 +2676,7 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
+            "description": "The tenant to act in; the caller must be a member.",
             "required": true,
             "schema": {
               "type": "string",
@@ -2816,7 +2816,7 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
+            "description": "The tenant to act in; the caller must be a member.",
             "required": true,
             "schema": {
               "type": "string",
@@ -2891,7 +2891,7 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
+            "description": "The tenant to act in; the caller must be a member.",
             "required": true,
             "schema": {
               "type": "string",
@@ -2928,7 +2928,7 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
+            "description": "The tenant to act in; the caller must be a member.",
             "required": true,
             "schema": {
               "type": "string",
@@ -3031,7 +3031,7 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
+            "description": "The tenant to act in; the caller must be a member.",
             "required": true,
             "schema": {
               "type": "string",
@@ -3189,7 +3189,7 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
+            "description": "The tenant to act in; the caller must be a member.",
             "required": true,
             "schema": {
               "type": "string",
@@ -3264,7 +3264,7 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
+            "description": "The tenant to act in; the caller must be a member.",
             "required": true,
             "schema": {
               "type": "string",
@@ -3358,7 +3358,7 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
+            "description": "The tenant to act in; the caller must be a member.",
             "required": true,
             "schema": {
               "type": "string",
@@ -3413,7 +3413,7 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
+            "description": "The tenant to act in; the caller must be a member.",
             "required": true,
             "schema": {
               "type": "string",
@@ -3508,7 +3508,7 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
+            "description": "The tenant to act in; the caller must be a member.",
             "required": true,
             "schema": {
               "type": "string",
@@ -3583,7 +3583,7 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
+            "description": "The tenant to act in; the caller must be a member.",
             "required": true,
             "schema": {
               "type": "string",
@@ -3620,7 +3620,7 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
+            "description": "The tenant to act in; the caller must be a member.",
             "required": true,
             "schema": {
               "type": "string",
@@ -3686,7 +3686,7 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
+            "description": "The tenant to act in; the caller must be a member.",
             "required": true,
             "schema": {
               "type": "string",
@@ -3751,7 +3751,7 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
+            "description": "The tenant to act in; the caller must be a member.",
             "required": true,
             "schema": {
               "type": "string",
@@ -3786,7 +3786,7 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
+            "description": "The tenant to act in; the caller must be a member.",
             "required": true,
             "schema": {
               "type": "string",
@@ -3854,7 +3854,7 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
+            "description": "The tenant to act in; the caller must be a member.",
             "required": true,
             "schema": {
               "type": "string",
@@ -3910,7 +3910,7 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
+            "description": "The tenant to act in; the caller must be a member.",
             "required": true,
             "schema": {
               "type": "string",
@@ -3963,7 +3963,7 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
+            "description": "The tenant to act in; the caller must be a member.",
             "required": true,
             "schema": {
               "type": "string",
@@ -4045,7 +4045,7 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
+            "description": "The tenant to act in; the caller must be a member.",
             "required": true,
             "schema": {
               "type": "string",
@@ -4104,7 +4104,7 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
+            "description": "The tenant to act in; the caller must be a member.",
             "required": true,
             "schema": {
               "type": "string",
@@ -4169,7 +4169,7 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
+            "description": "The tenant to act in; the caller must be a member.",
             "required": true,
             "schema": {
               "type": "string",
@@ -4234,7 +4234,7 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
+            "description": "The tenant to act in; the caller must be a member.",
             "required": true,
             "schema": {
               "type": "string",
@@ -4309,7 +4309,7 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
+            "description": "The tenant to act in; the caller must be a member.",
             "required": true,
             "schema": {
               "type": "string",
@@ -4382,8 +4382,8 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
-            "required": true,
+            "description": "The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop.",
+            "required": false,
             "schema": {
               "type": "string",
               "format": "uuid"
@@ -4422,8 +4422,8 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
-            "required": true,
+            "description": "The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop.",
+            "required": false,
             "schema": {
               "type": "string",
               "format": "uuid"
@@ -4504,8 +4504,8 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
-            "required": true,
+            "description": "The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop.",
+            "required": false,
             "schema": {
               "type": "string",
               "format": "uuid"
@@ -4559,8 +4559,8 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
-            "required": true,
+            "description": "The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop.",
+            "required": false,
             "schema": {
               "type": "string",
               "format": "uuid"
@@ -4617,8 +4617,8 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
-            "required": true,
+            "description": "The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop.",
+            "required": false,
             "schema": {
               "type": "string",
               "format": "uuid"
@@ -4703,8 +4703,8 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
-            "required": true,
+            "description": "The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop.",
+            "required": false,
             "schema": {
               "type": "string",
               "format": "uuid"
@@ -4766,8 +4766,8 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
-            "required": true,
+            "description": "The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop.",
+            "required": false,
             "schema": {
               "type": "string",
               "format": "uuid"
@@ -4845,7 +4845,7 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
+            "description": "The tenant to act in; the caller must be a member.",
             "required": true,
             "schema": {
               "type": "string",
@@ -4891,7 +4891,7 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
+            "description": "The tenant to act in; the caller must be a member.",
             "required": true,
             "schema": {
               "type": "string",
@@ -4985,7 +4985,7 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
+            "description": "The tenant to act in; the caller must be a member.",
             "required": true,
             "schema": {
               "type": "string",
@@ -5078,7 +5078,7 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
+            "description": "The tenant to act in; the caller must be a member.",
             "required": true,
             "schema": {
               "type": "string",
@@ -5149,8 +5149,8 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
-            "required": true,
+            "description": "The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop.",
+            "required": false,
             "schema": {
               "type": "string",
               "format": "uuid"
@@ -5189,8 +5189,8 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
-            "required": true,
+            "description": "The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop.",
+            "required": false,
             "schema": {
               "type": "string",
               "format": "uuid"
@@ -5261,8 +5261,8 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
-            "required": true,
+            "description": "The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop.",
+            "required": false,
             "schema": {
               "type": "string",
               "format": "uuid"
@@ -5319,8 +5319,8 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
-            "required": true,
+            "description": "The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop.",
+            "required": false,
             "schema": {
               "type": "string",
               "format": "uuid"
@@ -5395,8 +5395,8 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
-            "required": true,
+            "description": "The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop.",
+            "required": false,
             "schema": {
               "type": "string",
               "format": "uuid"
@@ -5449,8 +5449,8 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
-            "required": true,
+            "description": "The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop.",
+            "required": false,
             "schema": {
               "type": "string",
               "format": "uuid"
@@ -5553,8 +5553,8 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
-            "required": true,
+            "description": "The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop.",
+            "required": false,
             "schema": {
               "type": "string",
               "format": "uuid"
@@ -5636,7 +5636,7 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
+            "description": "The tenant to act in; the caller must be a member.",
             "required": true,
             "schema": {
               "type": "string",
@@ -5700,8 +5700,8 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
-            "required": true,
+            "description": "The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop.",
+            "required": false,
             "schema": {
               "type": "string",
               "format": "uuid"
@@ -5758,8 +5758,8 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
-            "required": true,
+            "description": "The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop.",
+            "required": false,
             "schema": {
               "type": "string",
               "format": "uuid"
@@ -5844,8 +5844,8 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
-            "required": true,
+            "description": "The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop.",
+            "required": false,
             "schema": {
               "type": "string",
               "format": "uuid"
@@ -5907,7 +5907,7 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
+            "description": "The tenant to act in; the caller must be a member.",
             "required": true,
             "schema": {
               "type": "string",
@@ -5942,7 +5942,7 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
+            "description": "The tenant to act in; the caller must be a member.",
             "required": true,
             "schema": {
               "type": "string",
@@ -5998,8 +5998,8 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
-            "required": true,
+            "description": "The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop.",
+            "required": false,
             "schema": {
               "type": "string",
               "format": "uuid"
@@ -6197,7 +6197,7 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
+            "description": "The tenant to act in; the caller must be a member.",
             "required": true,
             "schema": {
               "type": "string",
@@ -6272,8 +6272,8 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
-            "required": true,
+            "description": "The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop.",
+            "required": false,
             "schema": {
               "type": "string",
               "format": "uuid"
@@ -6332,7 +6332,7 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
+            "description": "The tenant to act in; the caller must be a member.",
             "required": true,
             "schema": {
               "type": "string",
@@ -6367,7 +6367,7 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
+            "description": "The tenant to act in; the caller must be a member.",
             "required": true,
             "schema": {
               "type": "string",
@@ -6423,7 +6423,7 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
+            "description": "The tenant to act in; the caller must be a member.",
             "required": true,
             "schema": {
               "type": "string",
@@ -6478,7 +6478,7 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
+            "description": "The tenant to act in; the caller must be a member.",
             "required": true,
             "schema": {
               "type": "string",
@@ -6543,7 +6543,7 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
+            "description": "The tenant to act in; the caller must be a member.",
             "required": true,
             "schema": {
               "type": "string",
@@ -6578,7 +6578,7 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
+            "description": "The tenant to act in; the caller must be a member.",
             "required": true,
             "schema": {
               "type": "string",
@@ -6654,7 +6654,7 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
+            "description": "The tenant to act in; the caller must be a member.",
             "required": true,
             "schema": {
               "type": "string",
@@ -6709,7 +6709,7 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
+            "description": "The tenant to act in; the caller must be a member.",
             "required": true,
             "schema": {
               "type": "string",
@@ -6783,7 +6783,7 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
+            "description": "The tenant to act in; the caller must be a member.",
             "required": true,
             "schema": {
               "type": "string",
@@ -6838,7 +6838,7 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
+            "description": "The tenant to act in; the caller must be a member.",
             "required": true,
             "schema": {
               "type": "string",
@@ -6873,7 +6873,7 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
+            "description": "The tenant to act in; the caller must be a member.",
             "required": true,
             "schema": {
               "type": "string",
@@ -6938,8 +6938,8 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
-            "required": true,
+            "description": "The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop.",
+            "required": false,
             "schema": {
               "type": "string",
               "format": "uuid"
@@ -7007,8 +7007,8 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
-            "required": true,
+            "description": "The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop.",
+            "required": false,
             "schema": {
               "type": "string",
               "format": "uuid"
@@ -7067,7 +7067,7 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
+            "description": "The tenant to act in; the caller must be a member.",
             "required": true,
             "schema": {
               "type": "string",
@@ -7120,7 +7120,7 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
+            "description": "The tenant to act in; the caller must be a member.",
             "required": true,
             "schema": {
               "type": "string",
@@ -7221,7 +7221,7 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
+            "description": "The tenant to act in; the caller must be a member.",
             "required": true,
             "schema": {
               "type": "string",
@@ -7294,7 +7294,7 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
+            "description": "The tenant to act in; the caller must be a member.",
             "required": true,
             "schema": {
               "type": "string",
@@ -7375,7 +7375,7 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
+            "description": "The tenant to act in; the caller must be a member.",
             "required": true,
             "schema": {
               "type": "string",
@@ -7456,7 +7456,7 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
+            "description": "The tenant to act in; the caller must be a member.",
             "required": true,
             "schema": {
               "type": "string",
@@ -7491,7 +7491,7 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
+            "description": "The tenant to act in; the caller must be a member.",
             "required": true,
             "schema": {
               "type": "string",
@@ -7545,7 +7545,7 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
+            "description": "The tenant to act in; the caller must be a member.",
             "required": true,
             "schema": {
               "type": "string",
@@ -7639,7 +7639,7 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
+            "description": "The tenant to act in; the caller must be a member.",
             "required": true,
             "schema": {
               "type": "string",
@@ -7704,7 +7704,7 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
+            "description": "The tenant to act in; the caller must be a member.",
             "required": true,
             "schema": {
               "type": "string",
@@ -7778,7 +7778,7 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
+            "description": "The tenant to act in; the caller must be a member.",
             "required": true,
             "schema": {
               "type": "string",
@@ -7840,7 +7840,7 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
+            "description": "The tenant to act in; the caller must be a member.",
             "required": true,
             "schema": {
               "type": "string",
@@ -7894,7 +7894,7 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
+            "description": "The tenant to act in; the caller must be a member.",
             "required": true,
             "schema": {
               "type": "string",
@@ -7942,7 +7942,7 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
+            "description": "The tenant to act in; the caller must be a member.",
             "required": true,
             "schema": {
               "type": "string",
@@ -7979,7 +7979,7 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
+            "description": "The tenant to act in; the caller must be a member.",
             "required": true,
             "schema": {
               "type": "string",
@@ -8060,7 +8060,7 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
+            "description": "The tenant to act in; the caller must be a member.",
             "required": true,
             "schema": {
               "type": "string",
@@ -8199,7 +8199,7 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
+            "description": "The tenant to act in; the caller must be a member.",
             "required": true,
             "schema": {
               "type": "string",
@@ -8274,7 +8274,7 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
+            "description": "The tenant to act in; the caller must be a member.",
             "required": true,
             "schema": {
               "type": "string",
@@ -8329,7 +8329,7 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
+            "description": "The tenant to act in; the caller must be a member.",
             "required": true,
             "schema": {
               "type": "string",
@@ -8373,7 +8373,7 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
+            "description": "The tenant to act in; the caller must be a member.",
             "required": true,
             "schema": {
               "type": "string",
@@ -8471,7 +8471,7 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
+            "description": "The tenant to act in; the caller must be a member.",
             "required": true,
             "schema": {
               "type": "string",
@@ -8517,7 +8517,7 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
+            "description": "The tenant to act in; the caller must be a member.",
             "required": true,
             "schema": {
               "type": "string",
@@ -8581,7 +8581,7 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
+            "description": "The tenant to act in; the caller must be a member.",
             "required": true,
             "schema": {
               "type": "string",
@@ -8675,7 +8675,7 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
+            "description": "The tenant to act in; the caller must be a member.",
             "required": true,
             "schema": {
               "type": "string",
@@ -8753,7 +8753,7 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
+            "description": "The tenant to act in; the caller must be a member.",
             "required": true,
             "schema": {
               "type": "string",
@@ -8821,7 +8821,7 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
+            "description": "The tenant to act in; the caller must be a member.",
             "required": true,
             "schema": {
               "type": "string",
@@ -8858,7 +8858,7 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
+            "description": "The tenant to act in; the caller must be a member.",
             "required": true,
             "schema": {
               "type": "string",
@@ -8888,7 +8888,7 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
+            "description": "The tenant to act in; the caller must be a member.",
             "required": true,
             "schema": {
               "type": "string",
@@ -8924,7 +8924,7 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
+            "description": "The tenant to act in; the caller must be a member.",
             "required": true,
             "schema": {
               "type": "string",
@@ -8960,7 +8960,7 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
+            "description": "The tenant to act in; the caller must be a member.",
             "required": true,
             "schema": {
               "type": "string",
@@ -9006,7 +9006,7 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
+            "description": "The tenant to act in; the caller must be a member.",
             "required": true,
             "schema": {
               "type": "string",
@@ -9052,7 +9052,7 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
+            "description": "The tenant to act in; the caller must be a member.",
             "required": true,
             "schema": {
               "type": "string",
@@ -9101,7 +9101,7 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
+            "description": "The tenant to act in; the caller must be a member.",
             "required": true,
             "schema": {
               "type": "string",
@@ -9156,7 +9156,7 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
+            "description": "The tenant to act in; the caller must be a member.",
             "required": true,
             "schema": {
               "type": "string",
@@ -9193,7 +9193,7 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
+            "description": "The tenant to act in; the caller must be a member.",
             "required": true,
             "schema": {
               "type": "string",
@@ -9239,7 +9239,7 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
+            "description": "The tenant to act in; the caller must be a member.",
             "required": true,
             "schema": {
               "type": "string",
@@ -9350,7 +9350,7 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
+            "description": "The tenant to act in; the caller must be a member.",
             "required": true,
             "schema": {
               "type": "string",
@@ -9387,7 +9387,7 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
+            "description": "The tenant to act in; the caller must be a member.",
             "required": true,
             "schema": {
               "type": "string",
@@ -9452,7 +9452,7 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
+            "description": "The tenant to act in; the caller must be a member.",
             "required": true,
             "schema": {
               "type": "string",
@@ -9481,7 +9481,7 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
+            "description": "The tenant to act in; the caller must be a member.",
             "required": true,
             "schema": {
               "type": "string",
@@ -9547,7 +9547,7 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
+            "description": "The tenant to act in; the caller must be a member.",
             "required": true,
             "schema": {
               "type": "string",
@@ -9606,7 +9606,7 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
+            "description": "The tenant to act in; the caller must be a member.",
             "required": true,
             "schema": {
               "type": "string",
@@ -9643,7 +9643,7 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
+            "description": "The tenant to act in; the caller must be a member.",
             "required": true,
             "schema": {
               "type": "string",
@@ -9700,7 +9700,7 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
+            "description": "The tenant to act in; the caller must be a member.",
             "required": true,
             "schema": {
               "type": "string",
@@ -9735,7 +9735,7 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
+            "description": "The tenant to act in; the caller must be a member.",
             "required": true,
             "schema": {
               "type": "string",
@@ -9811,7 +9811,7 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
+            "description": "The tenant to act in; the caller must be a member.",
             "required": true,
             "schema": {
               "type": "string",
@@ -9866,7 +9866,7 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
+            "description": "The tenant to act in; the caller must be a member.",
             "required": true,
             "schema": {
               "type": "string",
@@ -9921,7 +9921,7 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
+            "description": "The tenant to act in; the caller must be a member.",
             "required": true,
             "schema": {
               "type": "string",
@@ -9976,7 +9976,7 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
+            "description": "The tenant to act in; the caller must be a member.",
             "required": true,
             "schema": {
               "type": "string",
@@ -10059,7 +10059,7 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
+            "description": "The tenant to act in; the caller must be a member.",
             "required": true,
             "schema": {
               "type": "string",
@@ -10096,7 +10096,7 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
+            "description": "The tenant to act in; the caller must be a member.",
             "required": true,
             "schema": {
               "type": "string",
@@ -10151,7 +10151,7 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
+            "description": "The tenant to act in; the caller must be a member.",
             "required": true,
             "schema": {
               "type": "string",
@@ -10246,8 +10246,8 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
-            "required": true,
+            "description": "The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop.",
+            "required": false,
             "schema": {
               "type": "string",
               "format": "uuid"
@@ -10366,7 +10366,7 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
+            "description": "The tenant to act in; the caller must be a member.",
             "required": true,
             "schema": {
               "type": "string",
@@ -10431,8 +10431,8 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
-            "required": true,
+            "description": "The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop.",
+            "required": false,
             "schema": {
               "type": "string",
               "format": "uuid"
@@ -10511,8 +10511,8 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
-            "required": true,
+            "description": "The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop.",
+            "required": false,
             "schema": {
               "type": "string",
               "format": "uuid"
@@ -10612,8 +10612,8 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
-            "required": true,
+            "description": "The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop.",
+            "required": false,
             "schema": {
               "type": "string",
               "format": "uuid"
@@ -10692,7 +10692,7 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
+            "description": "The tenant to act in; the caller must be a member.",
             "required": true,
             "schema": {
               "type": "string",
@@ -10768,8 +10768,8 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
-            "required": true,
+            "description": "The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop.",
+            "required": false,
             "schema": {
               "type": "string",
               "format": "uuid"
@@ -10839,8 +10839,8 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
-            "required": true,
+            "description": "The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop.",
+            "required": false,
             "schema": {
               "type": "string",
               "format": "uuid"
@@ -10899,7 +10899,7 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
+            "description": "The tenant to act in; the caller must be a member.",
             "required": true,
             "schema": {
               "type": "string",
@@ -10934,7 +10934,7 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
+            "description": "The tenant to act in; the caller must be a member.",
             "required": true,
             "schema": {
               "type": "string",
@@ -10999,7 +10999,7 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
+            "description": "The tenant to act in; the caller must be a member.",
             "required": true,
             "schema": {
               "type": "string",
@@ -11045,7 +11045,7 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
+            "description": "The tenant to act in; the caller must be a member.",
             "required": true,
             "schema": {
               "type": "string",
@@ -11109,8 +11109,8 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
-            "required": true,
+            "description": "The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop.",
+            "required": false,
             "schema": {
               "type": "string",
               "format": "uuid"
@@ -11197,7 +11197,7 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
+            "description": "The tenant to act in; the caller must be a member.",
             "required": true,
             "schema": {
               "type": "string",
@@ -11292,7 +11292,7 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
+            "description": "The tenant to act in; the caller must be a member.",
             "required": true,
             "schema": {
               "type": "string",
@@ -11393,7 +11393,7 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
+            "description": "The tenant to act in; the caller must be a member.",
             "required": true,
             "schema": {
               "type": "string",
@@ -11446,7 +11446,7 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
+            "description": "The tenant to act in; the caller must be a member.",
             "required": true,
             "schema": {
               "type": "string",
@@ -11559,7 +11559,7 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
+            "description": "The tenant to act in; the caller must be a member.",
             "required": true,
             "schema": {
               "type": "string",
@@ -11605,7 +11605,7 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
+            "description": "The tenant to act in; the caller must be a member.",
             "required": true,
             "schema": {
               "type": "string",
@@ -11738,8 +11738,8 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
-            "required": true,
+            "description": "The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop.",
+            "required": false,
             "schema": {
               "type": "string",
               "format": "uuid"
@@ -11780,8 +11780,8 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
-            "required": true,
+            "description": "The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop.",
+            "required": false,
             "schema": {
               "type": "string",
               "format": "uuid"
@@ -11847,8 +11847,8 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
-            "required": true,
+            "description": "The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop.",
+            "required": false,
             "schema": {
               "type": "string",
               "format": "uuid"
@@ -11900,7 +11900,7 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
+            "description": "The tenant to act in; the caller must be a member.",
             "required": true,
             "schema": {
               "type": "string",
@@ -11937,7 +11937,7 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
+            "description": "The tenant to act in; the caller must be a member.",
             "required": true,
             "schema": {
               "type": "string",
@@ -12038,7 +12038,7 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
+            "description": "The tenant to act in; the caller must be a member.",
             "required": true,
             "schema": {
               "type": "string",
@@ -12112,7 +12112,7 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
+            "description": "The tenant to act in; the caller must be a member.",
             "required": true,
             "schema": {
               "type": "string",
@@ -12195,7 +12195,7 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
+            "description": "The tenant to act in; the caller must be a member.",
             "required": true,
             "schema": {
               "type": "string",
@@ -12288,8 +12288,8 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
-            "required": true,
+            "description": "The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop.",
+            "required": false,
             "schema": {
               "type": "string",
               "format": "uuid"
@@ -12503,8 +12503,8 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
-            "required": true,
+            "description": "The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop.",
+            "required": false,
             "schema": {
               "type": "string",
               "format": "uuid"
@@ -12607,7 +12607,7 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
+            "description": "The tenant to act in; the caller must be a member.",
             "required": true,
             "schema": {
               "type": "string",
@@ -12682,8 +12682,8 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
-            "required": true,
+            "description": "The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop.",
+            "required": false,
             "schema": {
               "type": "string",
               "format": "uuid"
@@ -12791,8 +12791,8 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
-            "required": true,
+            "description": "The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop.",
+            "required": false,
             "schema": {
               "type": "string",
               "format": "uuid"
@@ -12863,8 +12863,8 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
-            "required": true,
+            "description": "The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop.",
+            "required": false,
             "schema": {
               "type": "string",
               "format": "uuid"
@@ -12923,7 +12923,7 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
+            "description": "The tenant to act in; the caller must be a member.",
             "required": true,
             "schema": {
               "type": "string",
@@ -12998,7 +12998,7 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
+            "description": "The tenant to act in; the caller must be a member.",
             "required": true,
             "schema": {
               "type": "string",
@@ -13092,7 +13092,7 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
+            "description": "The tenant to act in; the caller must be a member.",
             "required": true,
             "schema": {
               "type": "string",
@@ -13166,7 +13166,7 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
+            "description": "The tenant to act in; the caller must be a member.",
             "required": true,
             "schema": {
               "type": "string",
@@ -13250,8 +13250,8 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
-            "required": true,
+            "description": "The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop.",
+            "required": false,
             "schema": {
               "type": "string",
               "format": "uuid"
@@ -13303,7 +13303,7 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
+            "description": "The tenant to act in; the caller must be a member.",
             "required": true,
             "schema": {
               "type": "string",
@@ -13401,7 +13401,7 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
+            "description": "The tenant to act in; the caller must be a member.",
             "required": true,
             "schema": {
               "type": "string",
@@ -13477,7 +13477,7 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
+            "description": "The tenant to act in; the caller must be a member.",
             "required": true,
             "schema": {
               "type": "string",
@@ -13543,7 +13543,7 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
+            "description": "The tenant to act in; the caller must be a member.",
             "required": true,
             "schema": {
               "type": "string",
@@ -13602,7 +13602,7 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
+            "description": "The tenant to act in; the caller must be a member.",
             "required": true,
             "schema": {
               "type": "string",
@@ -13677,8 +13677,8 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
-            "required": true,
+            "description": "The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop.",
+            "required": false,
             "schema": {
               "type": "string",
               "format": "uuid"
@@ -13739,8 +13739,8 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
-            "required": true,
+            "description": "The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop.",
+            "required": false,
             "schema": {
               "type": "string",
               "format": "uuid"
@@ -13801,7 +13801,7 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
+            "description": "The tenant to act in; the caller must be a member.",
             "required": true,
             "schema": {
               "type": "string",
@@ -13898,7 +13898,7 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
+            "description": "The tenant to act in; the caller must be a member.",
             "required": true,
             "schema": {
               "type": "string",
@@ -13964,8 +13964,8 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
-            "required": true,
+            "description": "The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop.",
+            "required": false,
             "schema": {
               "type": "string",
               "format": "uuid"
@@ -14017,8 +14017,8 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
-            "required": true,
+            "description": "The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop.",
+            "required": false,
             "schema": {
               "type": "string",
               "format": "uuid"
@@ -14070,8 +14070,8 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
-            "required": true,
+            "description": "The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop.",
+            "required": false,
             "schema": {
               "type": "string",
               "format": "uuid"
@@ -14168,8 +14168,8 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
-            "required": true,
+            "description": "The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop.",
+            "required": false,
             "schema": {
               "type": "string",
               "format": "uuid"
@@ -14221,8 +14221,8 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
-            "required": true,
+            "description": "The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop.",
+            "required": false,
             "schema": {
               "type": "string",
               "format": "uuid"
@@ -14281,8 +14281,8 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
-            "required": true,
+            "description": "The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop.",
+            "required": false,
             "schema": {
               "type": "string",
               "format": "uuid"
@@ -14353,8 +14353,8 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
-            "required": true,
+            "description": "The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop.",
+            "required": false,
             "schema": {
               "type": "string",
               "format": "uuid"
@@ -14421,8 +14421,8 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
-            "required": true,
+            "description": "The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop.",
+            "required": false,
             "schema": {
               "type": "string",
               "format": "uuid"
@@ -14502,8 +14502,8 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
-            "required": true,
+            "description": "The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop.",
+            "required": false,
             "schema": {
               "type": "string",
               "format": "uuid"
@@ -14560,8 +14560,8 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
-            "required": true,
+            "description": "The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop.",
+            "required": false,
             "schema": {
               "type": "string",
               "format": "uuid"
@@ -14645,8 +14645,8 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
-            "required": true,
+            "description": "The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop.",
+            "required": false,
             "schema": {
               "type": "string",
               "format": "uuid"
@@ -14699,8 +14699,8 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
-            "required": true,
+            "description": "The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop.",
+            "required": false,
             "schema": {
               "type": "string",
               "format": "uuid"
@@ -14767,8 +14767,8 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
-            "required": true,
+            "description": "The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop.",
+            "required": false,
             "schema": {
               "type": "string",
               "format": "uuid"
@@ -14848,8 +14848,8 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
-            "required": true,
+            "description": "The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop.",
+            "required": false,
             "schema": {
               "type": "string",
               "format": "uuid"
@@ -14906,8 +14906,8 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
-            "required": true,
+            "description": "The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop.",
+            "required": false,
             "schema": {
               "type": "string",
               "format": "uuid"
@@ -14992,8 +14992,8 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
-            "required": true,
+            "description": "The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop.",
+            "required": false,
             "schema": {
               "type": "string",
               "format": "uuid"
@@ -15046,7 +15046,7 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
+            "description": "The tenant to act in; the caller must be a member.",
             "required": true,
             "schema": {
               "type": "string",
@@ -15135,7 +15135,7 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
+            "description": "The tenant to act in; the caller must be a member.",
             "required": true,
             "schema": {
               "type": "string",
@@ -15210,7 +15210,7 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
+            "description": "The tenant to act in; the caller must be a member.",
             "required": true,
             "schema": {
               "type": "string",
@@ -15247,7 +15247,7 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
+            "description": "The tenant to act in; the caller must be a member.",
             "required": true,
             "schema": {
               "type": "string",
@@ -15311,7 +15311,7 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
+            "description": "The tenant to act in; the caller must be a member.",
             "required": true,
             "schema": {
               "type": "string",
@@ -15366,7 +15366,7 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
+            "description": "The tenant to act in; the caller must be a member.",
             "required": true,
             "schema": {
               "type": "string",
@@ -15545,8 +15545,8 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
-            "required": true,
+            "description": "The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop.",
+            "required": false,
             "schema": {
               "type": "string",
               "format": "uuid"
@@ -15585,8 +15585,8 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
-            "required": true,
+            "description": "The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop.",
+            "required": false,
             "schema": {
               "type": "string",
               "format": "uuid"
@@ -15676,8 +15676,8 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
-            "required": true,
+            "description": "The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop.",
+            "required": false,
             "schema": {
               "type": "string",
               "format": "uuid"
@@ -15734,8 +15734,8 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
-            "required": true,
+            "description": "The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop.",
+            "required": false,
             "schema": {
               "type": "string",
               "format": "uuid"
@@ -15813,8 +15813,8 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
-            "required": true,
+            "description": "The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop.",
+            "required": false,
             "schema": {
               "type": "string",
               "format": "uuid"
@@ -15918,8 +15918,8 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
-            "required": true,
+            "description": "The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop.",
+            "required": false,
             "schema": {
               "type": "string",
               "format": "uuid"
@@ -15997,8 +15997,8 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
-            "required": true,
+            "description": "The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop.",
+            "required": false,
             "schema": {
               "type": "string",
               "format": "uuid"
@@ -16060,7 +16060,7 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
+            "description": "The tenant to act in; the caller must be a member.",
             "required": true,
             "schema": {
               "type": "string",
@@ -16126,7 +16126,7 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
+            "description": "The tenant to act in; the caller must be a member.",
             "required": true,
             "schema": {
               "type": "string",
@@ -16202,8 +16202,8 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
-            "required": true,
+            "description": "The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop.",
+            "required": false,
             "schema": {
               "type": "string",
               "format": "uuid"
@@ -16406,8 +16406,8 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
-            "required": true,
+            "description": "The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop.",
+            "required": false,
             "schema": {
               "type": "string",
               "format": "uuid"
@@ -16507,8 +16507,8 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
-            "required": true,
+            "description": "The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop.",
+            "required": false,
             "schema": {
               "type": "string",
               "format": "uuid"
@@ -16549,7 +16549,7 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
+            "description": "The tenant to act in; the caller must be a member.",
             "required": true,
             "schema": {
               "type": "string",
@@ -16607,7 +16607,7 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
+            "description": "The tenant to act in; the caller must be a member.",
             "required": true,
             "schema": {
               "type": "string",
@@ -16672,8 +16672,8 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
-            "required": true,
+            "description": "The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop.",
+            "required": false,
             "schema": {
               "type": "string",
               "format": "uuid"
@@ -16752,8 +16752,8 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
-            "required": true,
+            "description": "The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop.",
+            "required": false,
             "schema": {
               "type": "string",
               "format": "uuid"
@@ -16831,8 +16831,8 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
-            "required": true,
+            "description": "The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop.",
+            "required": false,
             "schema": {
               "type": "string",
               "format": "uuid"
@@ -16889,8 +16889,8 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
-            "required": true,
+            "description": "The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop.",
+            "required": false,
             "schema": {
               "type": "string",
               "format": "uuid"
@@ -16974,8 +16974,8 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
-            "required": true,
+            "description": "The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop.",
+            "required": false,
             "schema": {
               "type": "string",
               "format": "uuid"
@@ -17028,8 +17028,8 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
-            "required": true,
+            "description": "The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop.",
+            "required": false,
             "schema": {
               "type": "string",
               "format": "uuid"
@@ -17108,7 +17108,7 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
+            "description": "The tenant to act in; the caller must be a member.",
             "required": true,
             "schema": {
               "type": "string",
@@ -17213,7 +17213,7 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
+            "description": "The tenant to act in; the caller must be a member.",
             "required": true,
             "schema": {
               "type": "string",
@@ -17248,7 +17248,7 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
+            "description": "The tenant to act in; the caller must be a member.",
             "required": true,
             "schema": {
               "type": "string",
@@ -17313,8 +17313,8 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
-            "required": true,
+            "description": "The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop.",
+            "required": false,
             "schema": {
               "type": "string",
               "format": "uuid"
@@ -17373,8 +17373,8 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
-            "required": true,
+            "description": "The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop.",
+            "required": false,
             "schema": {
               "type": "string",
               "format": "uuid"
@@ -17454,8 +17454,8 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
-            "required": true,
+            "description": "The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop.",
+            "required": false,
             "schema": {
               "type": "string",
               "format": "uuid"
@@ -17511,8 +17511,8 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
-            "required": true,
+            "description": "The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop.",
+            "required": false,
             "schema": {
               "type": "string",
               "format": "uuid"
@@ -17596,8 +17596,8 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
-            "required": true,
+            "description": "The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop.",
+            "required": false,
             "schema": {
               "type": "string",
               "format": "uuid"
@@ -17650,7 +17650,7 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
+            "description": "The tenant to act in; the caller must be a member.",
             "required": true,
             "schema": {
               "type": "string",
@@ -17724,7 +17724,7 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
+            "description": "The tenant to act in; the caller must be a member.",
             "required": true,
             "schema": {
               "type": "string",
@@ -17864,7 +17864,7 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
+            "description": "The tenant to act in; the caller must be a member.",
             "required": true,
             "schema": {
               "type": "string",
@@ -17939,7 +17939,7 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
+            "description": "The tenant to act in; the caller must be a member.",
             "required": true,
             "schema": {
               "type": "string",
@@ -18013,7 +18013,7 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
+            "description": "The tenant to act in; the caller must be a member.",
             "required": true,
             "schema": {
               "type": "string",
@@ -18088,8 +18088,8 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
-            "required": true,
+            "description": "The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop.",
+            "required": false,
             "schema": {
               "type": "string",
               "format": "uuid"
@@ -18192,8 +18192,8 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
-            "required": true,
+            "description": "The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop.",
+            "required": false,
             "schema": {
               "type": "string",
               "format": "uuid"
@@ -18265,7 +18265,7 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
+            "description": "The tenant to act in; the caller must be a member.",
             "required": true,
             "schema": {
               "type": "string",
@@ -18329,8 +18329,8 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
-            "required": true,
+            "description": "The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop.",
+            "required": false,
             "schema": {
               "type": "string",
               "format": "uuid"
@@ -18387,8 +18387,8 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
-            "required": true,
+            "description": "The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop.",
+            "required": false,
             "schema": {
               "type": "string",
               "format": "uuid"
@@ -18464,8 +18464,8 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
-            "required": true,
+            "description": "The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop.",
+            "required": false,
             "schema": {
               "type": "string",
               "format": "uuid"
@@ -18518,7 +18518,7 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
+            "description": "The tenant to act in; the caller must be a member.",
             "required": true,
             "schema": {
               "type": "string",
@@ -18571,7 +18571,7 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
+            "description": "The tenant to act in; the caller must be a member.",
             "required": true,
             "schema": {
               "type": "string",
@@ -18648,7 +18648,7 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
+            "description": "The tenant to act in; the caller must be a member.",
             "required": true,
             "schema": {
               "type": "string",
@@ -18694,7 +18694,7 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
+            "description": "The tenant to act in; the caller must be a member.",
             "required": true,
             "schema": {
               "type": "string",
@@ -18778,7 +18778,7 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
+            "description": "The tenant to act in; the caller must be a member.",
             "required": true,
             "schema": {
               "type": "string",
@@ -18823,7 +18823,7 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
+            "description": "The tenant to act in; the caller must be a member.",
             "required": true,
             "schema": {
               "type": "string",
@@ -18906,7 +18906,7 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
+            "description": "The tenant to act in; the caller must be a member.",
             "required": true,
             "schema": {
               "type": "string",
@@ -18953,7 +18953,7 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
+            "description": "The tenant to act in; the caller must be a member.",
             "required": true,
             "schema": {
               "type": "string",
@@ -18999,7 +18999,7 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
+            "description": "The tenant to act in; the caller must be a member.",
             "required": true,
             "schema": {
               "type": "string",
@@ -19036,7 +19036,7 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
+            "description": "The tenant to act in; the caller must be a member.",
             "required": true,
             "schema": {
               "type": "string",
@@ -19071,7 +19071,7 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
+            "description": "The tenant to act in; the caller must be a member.",
             "required": true,
             "schema": {
               "type": "string",
@@ -19126,7 +19126,7 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
+            "description": "The tenant to act in; the caller must be a member.",
             "required": true,
             "schema": {
               "type": "string",
@@ -19161,7 +19161,7 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
+            "description": "The tenant to act in; the caller must be a member.",
             "required": true,
             "schema": {
               "type": "string",
@@ -19239,7 +19239,7 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
+            "description": "The tenant to act in; the caller must be a member.",
             "required": true,
             "schema": {
               "type": "string",
@@ -19294,7 +19294,7 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
+            "description": "The tenant to act in; the caller must be a member.",
             "required": true,
             "schema": {
               "type": "string",
@@ -19346,7 +19346,7 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
+            "description": "The tenant to act in; the caller must be a member.",
             "required": true,
             "schema": {
               "type": "string",
@@ -19418,7 +19418,7 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
+            "description": "The tenant to act in; the caller must be a member.",
             "required": true,
             "schema": {
               "type": "string",
@@ -19476,8 +19476,8 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
-            "required": true,
+            "description": "The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop.",
+            "required": false,
             "schema": {
               "type": "string",
               "format": "uuid"
@@ -19526,7 +19526,7 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
+            "description": "The tenant to act in; the caller must be a member.",
             "required": true,
             "schema": {
               "type": "string",
@@ -19602,8 +19602,8 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
-            "required": true,
+            "description": "The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop.",
+            "required": false,
             "schema": {
               "type": "string",
               "format": "uuid"
@@ -19660,7 +19660,7 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
+            "description": "The tenant to act in; the caller must be a member.",
             "required": true,
             "schema": {
               "type": "string",
@@ -19741,7 +19741,7 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
+            "description": "The tenant to act in; the caller must be a member.",
             "required": true,
             "schema": {
               "type": "string",
@@ -19796,7 +19796,7 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
+            "description": "The tenant to act in; the caller must be a member.",
             "required": true,
             "schema": {
               "type": "string",
@@ -19887,7 +19887,7 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
+            "description": "The tenant to act in; the caller must be a member.",
             "required": true,
             "schema": {
               "type": "string",
@@ -19942,7 +19942,7 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
+            "description": "The tenant to act in; the caller must be a member.",
             "required": true,
             "schema": {
               "type": "string",
@@ -20016,7 +20016,7 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
+            "description": "The tenant to act in; the caller must be a member.",
             "required": true,
             "schema": {
               "type": "string",
@@ -20108,7 +20108,7 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
+            "description": "The tenant to act in; the caller must be a member.",
             "required": true,
             "schema": {
               "type": "string",
@@ -20208,7 +20208,7 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
+            "description": "The tenant to act in; the caller must be a member.",
             "required": true,
             "schema": {
               "type": "string",
@@ -20298,7 +20298,7 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
+            "description": "The tenant to act in; the caller must be a member.",
             "required": true,
             "schema": {
               "type": "string",
@@ -20409,7 +20409,7 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
+            "description": "The tenant to act in; the caller must be a member.",
             "required": true,
             "schema": {
               "type": "string",
@@ -20446,7 +20446,7 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
+            "description": "The tenant to act in; the caller must be a member.",
             "required": true,
             "schema": {
               "type": "string",
@@ -20582,7 +20582,7 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
+            "description": "The tenant to act in; the caller must be a member.",
             "required": true,
             "schema": {
               "type": "string",
@@ -20730,7 +20730,7 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
+            "description": "The tenant to act in; the caller must be a member.",
             "required": true,
             "schema": {
               "type": "string",
@@ -20805,7 +20805,7 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
+            "description": "The tenant to act in; the caller must be a member.",
             "required": true,
             "schema": {
               "type": "string",
@@ -20860,8 +20860,8 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
-            "required": true,
+            "description": "The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop.",
+            "required": false,
             "schema": {
               "type": "string",
               "format": "uuid"
@@ -20930,7 +20930,7 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
+            "description": "The tenant to act in; the caller must be a member.",
             "required": true,
             "schema": {
               "type": "string",
@@ -20974,7 +20974,7 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
+            "description": "The tenant to act in; the caller must be a member.",
             "required": true,
             "schema": {
               "type": "string",
@@ -21048,7 +21048,7 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
+            "description": "The tenant to act in; the caller must be a member.",
             "required": true,
             "schema": {
               "type": "string",
@@ -21128,7 +21128,7 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
+            "description": "The tenant to act in; the caller must be a member.",
             "required": true,
             "schema": {
               "type": "string",
@@ -21163,7 +21163,7 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
+            "description": "The tenant to act in; the caller must be a member.",
             "required": true,
             "schema": {
               "type": "string",
@@ -21266,7 +21266,7 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
+            "description": "The tenant to act in; the caller must be a member.",
             "required": true,
             "schema": {
               "type": "string",
@@ -21321,7 +21321,7 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
+            "description": "The tenant to act in; the caller must be a member.",
             "required": true,
             "schema": {
               "type": "string",
@@ -21395,7 +21395,7 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
+            "description": "The tenant to act in; the caller must be a member.",
             "required": true,
             "schema": {
               "type": "string",
@@ -21469,7 +21469,7 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
+            "description": "The tenant to act in; the caller must be a member.",
             "required": true,
             "schema": {
               "type": "string",
@@ -21543,7 +21543,7 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
+            "description": "The tenant to act in; the caller must be a member.",
             "required": true,
             "schema": {
               "type": "string",
@@ -21638,7 +21638,7 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
+            "description": "The tenant to act in; the caller must be a member.",
             "required": true,
             "schema": {
               "type": "string",
@@ -21714,7 +21714,7 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
+            "description": "The tenant to act in; the caller must be a member.",
             "required": true,
             "schema": {
               "type": "string",
@@ -21782,8 +21782,8 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
-            "required": true,
+            "description": "The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop.",
+            "required": false,
             "schema": {
               "type": "string",
               "format": "uuid"
@@ -21832,7 +21832,7 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
+            "description": "The tenant to act in; the caller must be a member.",
             "required": true,
             "schema": {
               "type": "string",
@@ -21900,7 +21900,7 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
+            "description": "The tenant to act in; the caller must be a member.",
             "required": true,
             "schema": {
               "type": "string",
@@ -21947,7 +21947,7 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
+            "description": "The tenant to act in; the caller must be a member.",
             "required": true,
             "schema": {
               "type": "string",
@@ -21984,7 +21984,7 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
+            "description": "The tenant to act in; the caller must be a member.",
             "required": true,
             "schema": {
               "type": "string",
@@ -22050,8 +22050,8 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
-            "required": true,
+            "description": "The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop.",
+            "required": false,
             "schema": {
               "type": "string",
               "format": "uuid"
@@ -22092,8 +22092,8 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
-            "required": true,
+            "description": "The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop.",
+            "required": false,
             "schema": {
               "type": "string",
               "format": "uuid"
@@ -22134,8 +22134,8 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
-            "required": true,
+            "description": "The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop.",
+            "required": false,
             "schema": {
               "type": "string",
               "format": "uuid"
@@ -22186,8 +22186,8 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
-            "required": true,
+            "description": "The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop.",
+            "required": false,
             "schema": {
               "type": "string",
               "format": "uuid"
@@ -22257,8 +22257,8 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
-            "required": true,
+            "description": "The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop.",
+            "required": false,
             "schema": {
               "type": "string",
               "format": "uuid"
@@ -22309,8 +22309,8 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
-            "required": true,
+            "description": "The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop.",
+            "required": false,
             "schema": {
               "type": "string",
               "format": "uuid"
@@ -22394,8 +22394,8 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
-            "required": true,
+            "description": "The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop.",
+            "required": false,
             "schema": {
               "type": "string",
               "format": "uuid"
@@ -22454,8 +22454,8 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
-            "required": true,
+            "description": "The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop.",
+            "required": false,
             "schema": {
               "type": "string",
               "format": "uuid"
@@ -22514,8 +22514,8 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
-            "required": true,
+            "description": "The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop.",
+            "required": false,
             "schema": {
               "type": "string",
               "format": "uuid"
@@ -22593,7 +22593,7 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
+            "description": "The tenant to act in; the caller must be a member.",
             "required": true,
             "schema": {
               "type": "string",
@@ -22677,8 +22677,8 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
-            "required": true,
+            "description": "The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop.",
+            "required": false,
             "schema": {
               "type": "string",
               "format": "uuid"
@@ -22738,7 +22738,7 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
+            "description": "The tenant to act in; the caller must be a member.",
             "required": true,
             "schema": {
               "type": "string",
@@ -22775,7 +22775,7 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
+            "description": "The tenant to act in; the caller must be a member.",
             "required": true,
             "schema": {
               "type": "string",
@@ -22819,7 +22819,7 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
+            "description": "The tenant to act in; the caller must be a member.",
             "required": true,
             "schema": {
               "type": "string",
@@ -22911,7 +22911,7 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
+            "description": "The tenant to act in; the caller must be a member.",
             "required": true,
             "schema": {
               "type": "string",
@@ -22987,7 +22987,7 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
+            "description": "The tenant to act in; the caller must be a member.",
             "required": true,
             "schema": {
               "type": "string",
@@ -23051,7 +23051,7 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
+            "description": "The tenant to act in; the caller must be a member.",
             "required": true,
             "schema": {
               "type": "string",
@@ -23098,7 +23098,7 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
+            "description": "The tenant to act in; the caller must be a member.",
             "required": true,
             "schema": {
               "type": "string",
@@ -23181,7 +23181,7 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
+            "description": "The tenant to act in; the caller must be a member.",
             "required": true,
             "schema": {
               "type": "string",
@@ -23245,8 +23245,8 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
-            "required": true,
+            "description": "The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop.",
+            "required": false,
             "schema": {
               "type": "string",
               "format": "uuid"
@@ -23367,7 +23367,7 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
+            "description": "The tenant to act in; the caller must be a member.",
             "required": true,
             "schema": {
               "type": "string",
@@ -23441,8 +23441,8 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
-            "required": true,
+            "description": "The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop.",
+            "required": false,
             "schema": {
               "type": "string",
               "format": "uuid"
@@ -23501,8 +23501,8 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
-            "required": true,
+            "description": "The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop.",
+            "required": false,
             "schema": {
               "type": "string",
               "format": "uuid"
@@ -23552,8 +23552,8 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
-            "required": true,
+            "description": "The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop.",
+            "required": false,
             "schema": {
               "type": "string",
               "format": "uuid"
@@ -23613,7 +23613,7 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member. Not needed with an API key, which\nbelongs to one tenant.",
+            "description": "The tenant to act in; the caller must be a member.",
             "required": true,
             "schema": {
               "type": "string",

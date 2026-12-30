@@ -15972,10 +15972,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
+                /** @description The tenant to act in; the caller must be a member. */
                 "X-Tenant-Id": string;
             };
             path?: never;
@@ -16011,10 +16008,7 @@ export interface operations {
                 limit?: number;
             };
             header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
+                /** @description The tenant to act in; the caller must be a member. */
                 "X-Tenant-Id": string;
             };
             path?: never;
@@ -16044,10 +16038,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
+                /** @description The tenant to act in; the caller must be a member. */
                 "X-Tenant-Id": string;
             };
             path: {
@@ -16116,10 +16107,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
+                /** @description The tenant to act in; the caller must be a member. */
                 "X-Tenant-Id": string;
             };
             path: {
@@ -16160,10 +16148,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
+                /** @description The tenant to act in; the caller must be a member. */
                 "X-Tenant-Id": string;
             };
             path?: never;
@@ -16209,10 +16194,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
+                /** @description The tenant to act in; the caller must be a member. */
                 "X-Tenant-Id": string;
             };
             path?: never;
@@ -16262,10 +16244,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
+                /** @description The tenant to act in; the caller must be a member. */
                 "X-Tenant-Id": string;
             };
             path: {
@@ -16297,10 +16276,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
+                /** @description The tenant to act in; the caller must be a member. */
                 "X-Tenant-Id": string;
                 /** @description 1-255 visible ASCII characters; kept for 24 hours. */
                 "Idempotency-Key"?: string | null;
@@ -16350,10 +16326,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
+                /** @description The tenant to act in; the caller must be a member. */
                 "X-Tenant-Id": string;
             };
             path: {
@@ -16393,10 +16366,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
+                /** @description The tenant to act in; the caller must be a member. */
                 "X-Tenant-Id": string;
             };
             path?: never;
@@ -16418,10 +16388,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
+                /** @description The tenant to act in; the caller must be a member. */
                 "X-Tenant-Id": string;
                 /** @description 1-255 visible ASCII characters; kept for 24 hours. */
                 "Idempotency-Key"?: string | null;
@@ -16465,10 +16432,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
+                /** @description The tenant to act in; the caller must be a member. */
                 "X-Tenant-Id": string;
             };
             path: {
@@ -16500,10 +16464,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
+                /** @description The tenant to act in; the caller must be a member. */
                 "X-Tenant-Id": string;
                 /** @description 1-255 visible ASCII characters; kept for 24 hours. */
                 "Idempotency-Key"?: string | null;
@@ -16557,10 +16518,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
+                /** @description The tenant to act in; the caller must be a member. */
                 "X-Tenant-Id": string;
             };
             path?: never;
@@ -16582,10 +16540,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
+                /** @description The tenant to act in; the caller must be a member. */
                 "X-Tenant-Id": string;
             };
             path?: never;
@@ -16623,10 +16578,7 @@ export interface operations {
                 entity_id: string;
             };
             header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
+                /** @description The tenant to act in; the caller must be a member. */
                 "X-Tenant-Id": string;
             };
             path?: never;
@@ -16656,10 +16608,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
+                /** @description The tenant to act in; the caller must be a member. */
                 "X-Tenant-Id": string;
             };
             path?: never;
@@ -16717,10 +16666,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
+                /** @description The tenant to act in; the caller must be a member. */
                 "X-Tenant-Id": string;
             };
             path: {
@@ -16752,10 +16698,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
+                /** @description The tenant to act in; the caller must be a member. */
                 "X-Tenant-Id": string;
             };
             path: {
@@ -16807,10 +16750,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
+                /** @description The tenant to act in; the caller must be a member. */
                 "X-Tenant-Id": string;
             };
             path: {
@@ -16850,10 +16790,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
+                /** @description The tenant to act in; the caller must be a member. */
                 "X-Tenant-Id": string;
             };
             path?: never;
@@ -16875,10 +16812,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
+                /** @description The tenant to act in; the caller must be a member. */
                 "X-Tenant-Id": string;
             };
             path?: never;
@@ -16920,10 +16854,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
+                /** @description The tenant to act in; the caller must be a member. */
                 "X-Tenant-Id": string;
             };
             path?: never;
@@ -16953,10 +16884,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
+                /** @description The tenant to act in; the caller must be a member. */
                 "X-Tenant-Id": string;
                 /** @description 1-255 visible ASCII characters; kept for 24 hours. */
                 "Idempotency-Key"?: string | null;
@@ -17026,10 +16954,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
+                /** @description The tenant to act in; the caller must be a member. */
                 "X-Tenant-Id": string;
             };
             path: {
@@ -17090,10 +17015,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
+                /** @description The tenant to act in; the caller must be a member. */
                 "X-Tenant-Id": string;
             };
             path?: never;
@@ -17122,10 +17044,7 @@ export interface operations {
                 market_id?: string;
             };
             header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
+                /** @description The tenant to act in; the caller must be a member. */
                 "X-Tenant-Id": string;
             };
             path?: never;
@@ -17171,10 +17090,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
+                /** @description The tenant to act in; the caller must be a member. */
                 "X-Tenant-Id": string;
             };
             path?: never;
@@ -17204,10 +17120,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
+                /** @description The tenant to act in; the caller must be a member. */
                 "X-Tenant-Id": string;
             };
             path?: never;
@@ -17267,10 +17180,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
+                /** @description The tenant to act in; the caller must be a member. */
                 "X-Tenant-Id": string;
             };
             path: {
@@ -17327,12 +17237,9 @@ export interface operations {
                 /** @description Page size, 1-100 (default 50). */
                 limit?: number;
             };
-            header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
-                "X-Tenant-Id": string;
+            header?: {
+                /** @description The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop. */
+                "X-Tenant-Id"?: string;
             };
             path?: never;
             cookie?: never;
@@ -17361,10 +17268,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
+                /** @description The tenant to act in; the caller must be a member. */
                 "X-Tenant-Id": string;
             };
             path?: never;
@@ -17419,12 +17323,9 @@ export interface operations {
                 limit?: number;
                 status?: components["schemas"]["AssetStatus"];
             };
-            header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
-                "X-Tenant-Id": string;
+            header?: {
+                /** @description The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop. */
+                "X-Tenant-Id"?: string;
             };
             path?: never;
             cookie?: never;
@@ -17452,12 +17353,9 @@ export interface operations {
     create_upload: {
         parameters: {
             query?: never;
-            header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
-                "X-Tenant-Id": string;
+            header?: {
+                /** @description The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop. */
+                "X-Tenant-Id"?: string;
                 /** @description 1-255 visible ASCII characters; kept for 24 hours. */
                 "Idempotency-Key"?: string | null;
             };
@@ -17492,12 +17390,9 @@ export interface operations {
     get_asset: {
         parameters: {
             query?: never;
-            header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
-                "X-Tenant-Id": string;
+            header?: {
+                /** @description The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop. */
+                "X-Tenant-Id"?: string;
             };
             path: {
                 id: string;
@@ -17528,10 +17423,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
+                /** @description The tenant to act in; the caller must be a member. */
                 "X-Tenant-Id": string;
             };
             path: {
@@ -17569,12 +17461,9 @@ export interface operations {
     complete_upload: {
         parameters: {
             query?: never;
-            header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
-                "X-Tenant-Id": string;
+            header?: {
+                /** @description The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop. */
+                "X-Tenant-Id"?: string;
             };
             path: {
                 id: string;
@@ -17623,10 +17512,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
+                /** @description The tenant to act in; the caller must be a member. */
                 "X-Tenant-Id": string;
             };
             path?: never;
@@ -17648,10 +17534,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
+                /** @description The tenant to act in; the caller must be a member. */
                 "X-Tenant-Id": string;
             };
             path?: never;
@@ -17705,10 +17588,7 @@ export interface operations {
                 limit?: number;
             };
             header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
+                /** @description The tenant to act in; the caller must be a member. */
                 "X-Tenant-Id": string;
             };
             path?: never;
@@ -17746,10 +17626,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
+                /** @description The tenant to act in; the caller must be a member. */
                 "X-Tenant-Id": string;
             };
             path?: never;
@@ -17800,10 +17677,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
+                /** @description The tenant to act in; the caller must be a member. */
                 "X-Tenant-Id": string;
             };
             path?: never;
@@ -17828,10 +17702,7 @@ export interface operations {
                 format: "camt053" | "fio_csv" | "gpc";
             };
             header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
+                /** @description The tenant to act in; the caller must be a member. */
                 "X-Tenant-Id": string;
             };
             path: {
@@ -17908,10 +17779,7 @@ export interface operations {
                 limit?: number;
             };
             header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
+                /** @description The tenant to act in; the caller must be a member. */
                 "X-Tenant-Id": string;
             };
             path?: never;
@@ -17941,10 +17809,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
+                /** @description The tenant to act in; the caller must be a member. */
                 "X-Tenant-Id": string;
             };
             path?: never;
@@ -17995,10 +17860,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
+                /** @description The tenant to act in; the caller must be a member. */
                 "X-Tenant-Id": string;
             };
             path: {
@@ -18060,10 +17922,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
+                /** @description The tenant to act in; the caller must be a member. */
                 "X-Tenant-Id": string;
             };
             path?: never;
@@ -18101,10 +17960,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
+                /** @description The tenant to act in; the caller must be a member. */
                 "X-Tenant-Id": string;
             };
             path?: never;
@@ -18173,10 +18029,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
+                /** @description The tenant to act in; the caller must be a member. */
                 "X-Tenant-Id": string;
             };
             path?: never;
@@ -18232,10 +18085,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
+                /** @description The tenant to act in; the caller must be a member. */
                 "X-Tenant-Id": string;
             };
             path?: never;
@@ -18257,10 +18107,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
+                /** @description The tenant to act in; the caller must be a member. */
                 "X-Tenant-Id": string;
             };
             path?: never;
@@ -18303,10 +18150,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
+                /** @description The tenant to act in; the caller must be a member. */
                 "X-Tenant-Id": string;
             };
             path?: never;
@@ -18349,10 +18193,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
+                /** @description The tenant to act in; the caller must be a member. */
                 "X-Tenant-Id": string;
             };
             path?: never;
@@ -18374,10 +18215,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
+                /** @description The tenant to act in; the caller must be a member. */
                 "X-Tenant-Id": string;
                 /** @description 1-255 visible ASCII characters; kept for 24 hours. */
                 "Idempotency-Key"?: string | null;
@@ -18413,10 +18251,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
+                /** @description The tenant to act in; the caller must be a member. */
                 "X-Tenant-Id": string;
             };
             path?: never;
@@ -18450,10 +18285,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
+                /** @description The tenant to act in; the caller must be a member. */
                 "X-Tenant-Id": string;
             };
             path: {
@@ -18485,10 +18317,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
+                /** @description The tenant to act in; the caller must be a member. */
                 "X-Tenant-Id": string;
             };
             path: {
@@ -18541,10 +18370,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
+                /** @description The tenant to act in; the caller must be a member. */
                 "X-Tenant-Id": string;
             };
             path: {
@@ -18584,10 +18410,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
+                /** @description The tenant to act in; the caller must be a member. */
                 "X-Tenant-Id": string;
             };
             path: {
@@ -18628,10 +18451,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
+                /** @description The tenant to act in; the caller must be a member. */
                 "X-Tenant-Id": string;
             };
             path: {
@@ -18667,10 +18487,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
+                /** @description The tenant to act in; the caller must be a member. */
                 "X-Tenant-Id": string;
             };
             path: {
@@ -18715,10 +18532,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
+                /** @description The tenant to act in; the caller must be a member. */
                 "X-Tenant-Id": string;
             };
             path: {
@@ -18761,12 +18575,9 @@ export interface operations {
     category_tree: {
         parameters: {
             query?: never;
-            header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
-                "X-Tenant-Id": string;
+            header?: {
+                /** @description The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop. */
+                "X-Tenant-Id"?: string;
             };
             path?: never;
             cookie?: never;
@@ -18786,12 +18597,9 @@ export interface operations {
     create_category: {
         parameters: {
             query?: never;
-            header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
-                "X-Tenant-Id": string;
+            header?: {
+                /** @description The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop. */
+                "X-Tenant-Id"?: string;
                 /** @description 1-255 visible ASCII characters; kept for 24 hours. */
                 "Idempotency-Key"?: string | null;
             };
@@ -18836,12 +18644,9 @@ export interface operations {
                 /** @description In the query, repeat the key for each category. */
                 category_id?: string[];
             };
-            header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
-                "X-Tenant-Id": string;
+            header?: {
+                /** @description The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop. */
+                "X-Tenant-Id"?: string;
             };
             path?: never;
             cookie?: never;
@@ -18861,12 +18666,9 @@ export interface operations {
     get_category: {
         parameters: {
             query?: never;
-            header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
-                "X-Tenant-Id": string;
+            header?: {
+                /** @description The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop. */
+                "X-Tenant-Id"?: string;
             };
             path: {
                 id: string;
@@ -18896,12 +18698,9 @@ export interface operations {
     update_category: {
         parameters: {
             query?: never;
-            header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
-                "X-Tenant-Id": string;
+            header?: {
+                /** @description The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop. */
+                "X-Tenant-Id"?: string;
             };
             path: {
                 id: string;
@@ -18951,12 +18750,9 @@ export interface operations {
     delete_category: {
         parameters: {
             query?: never;
-            header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
-                "X-Tenant-Id": string;
+            header?: {
+                /** @description The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop. */
+                "X-Tenant-Id"?: string;
             };
             path: {
                 id: string;
@@ -18993,12 +18789,9 @@ export interface operations {
     move_category: {
         parameters: {
             query?: never;
-            header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
-                "X-Tenant-Id": string;
+            header?: {
+                /** @description The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop. */
+                "X-Tenant-Id"?: string;
             };
             path: {
                 id: string;
@@ -19041,10 +18834,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
+                /** @description The tenant to act in; the caller must be a member. */
                 "X-Tenant-Id": string;
             };
             path?: never;
@@ -19074,10 +18864,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
+                /** @description The tenant to act in; the caller must be a member. */
                 "X-Tenant-Id": string;
             };
             path?: never;
@@ -19145,10 +18932,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
+                /** @description The tenant to act in; the caller must be a member. */
                 "X-Tenant-Id": string;
             };
             path?: never;
@@ -19215,10 +18999,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
+                /** @description The tenant to act in; the caller must be a member. */
                 "X-Tenant-Id": string;
             };
             path?: never;
@@ -19260,12 +19041,9 @@ export interface operations {
     list_collections: {
         parameters: {
             query?: never;
-            header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
-                "X-Tenant-Id": string;
+            header?: {
+                /** @description The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop. */
+                "X-Tenant-Id"?: string;
             };
             path?: never;
             cookie?: never;
@@ -19285,12 +19063,9 @@ export interface operations {
     create_collection: {
         parameters: {
             query?: never;
-            header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
-                "X-Tenant-Id": string;
+            header?: {
+                /** @description The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop. */
+                "X-Tenant-Id"?: string;
                 /** @description 1-255 visible ASCII characters; kept for 24 hours. */
                 "Idempotency-Key"?: string | null;
             };
@@ -19324,12 +19099,9 @@ export interface operations {
     get_collection: {
         parameters: {
             query?: never;
-            header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
-                "X-Tenant-Id": string;
+            header?: {
+                /** @description The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop. */
+                "X-Tenant-Id"?: string;
             };
             path: {
                 id: string;
@@ -19359,12 +19131,9 @@ export interface operations {
     update_collection: {
         parameters: {
             query?: never;
-            header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
-                "X-Tenant-Id": string;
+            header?: {
+                /** @description The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop. */
+                "X-Tenant-Id"?: string;
             };
             path: {
                 id: string;
@@ -19406,12 +19175,9 @@ export interface operations {
     delete_collection: {
         parameters: {
             query?: never;
-            header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
-                "X-Tenant-Id": string;
+            header?: {
+                /** @description The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop. */
+                "X-Tenant-Id"?: string;
             };
             path: {
                 id: string;
@@ -19451,12 +19217,9 @@ export interface operations {
                 /** @description Page size, 1-100 (default 50). */
                 limit?: number;
             };
-            header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
-                "X-Tenant-Id": string;
+            header?: {
+                /** @description The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop. */
+                "X-Tenant-Id"?: string;
             };
             path?: never;
             cookie?: never;
@@ -19484,12 +19247,9 @@ export interface operations {
     create_coupon: {
         parameters: {
             query?: never;
-            header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
-                "X-Tenant-Id": string;
+            header?: {
+                /** @description The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop. */
+                "X-Tenant-Id"?: string;
                 /** @description 1-255 visible ASCII characters; kept for 24 hours. */
                 "Idempotency-Key"?: string | null;
             };
@@ -19533,10 +19293,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
+                /** @description The tenant to act in; the caller must be a member. */
                 "X-Tenant-Id": string;
             };
             path?: never;
@@ -19577,12 +19334,9 @@ export interface operations {
     get_coupon: {
         parameters: {
             query?: never;
-            header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
-                "X-Tenant-Id": string;
+            header?: {
+                /** @description The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop. */
+                "X-Tenant-Id"?: string;
             };
             path: {
                 id: string;
@@ -19612,12 +19366,9 @@ export interface operations {
     update_coupon: {
         parameters: {
             query?: never;
-            header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
-                "X-Tenant-Id": string;
+            header?: {
+                /** @description The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop. */
+                "X-Tenant-Id"?: string;
             };
             path: {
                 id: string;
@@ -19667,12 +19418,9 @@ export interface operations {
     delete_coupon: {
         parameters: {
             query?: never;
-            header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
-                "X-Tenant-Id": string;
+            header?: {
+                /** @description The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop. */
+                "X-Tenant-Id"?: string;
             };
             path: {
                 id: string;
@@ -19710,10 +19458,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
+                /** @description The tenant to act in; the caller must be a member. */
                 "X-Tenant-Id": string;
             };
             path?: never;
@@ -19735,10 +19480,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
+                /** @description The tenant to act in; the caller must be a member. */
                 "X-Tenant-Id": string;
             };
             path?: never;
@@ -19807,12 +19549,9 @@ export interface operations {
                 /** @description Page size, 1-100 (default 50). */
                 limit?: number;
             };
-            header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
-                "X-Tenant-Id": string;
+            header?: {
+                /** @description The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop. */
+                "X-Tenant-Id"?: string;
             };
             path?: never;
             cookie?: never;
@@ -19841,10 +19580,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
+                /** @description The tenant to act in; the caller must be a member. */
                 "X-Tenant-Id": string;
             };
             path?: never;
@@ -19894,12 +19630,9 @@ export interface operations {
     get_customer: {
         parameters: {
             query?: never;
-            header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
-                "X-Tenant-Id": string;
+            header?: {
+                /** @description The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop. */
+                "X-Tenant-Id"?: string;
             };
             path: {
                 id: string;
@@ -19930,10 +19663,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
+                /** @description The tenant to act in; the caller must be a member. */
                 "X-Tenant-Id": string;
             };
             path?: never;
@@ -19955,10 +19685,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
+                /** @description The tenant to act in; the caller must be a member. */
                 "X-Tenant-Id": string;
             };
             path?: never;
@@ -19998,10 +19725,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
+                /** @description The tenant to act in; the caller must be a member. */
                 "X-Tenant-Id": string;
             };
             path: {
@@ -20033,10 +19757,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
+                /** @description The tenant to act in; the caller must be a member. */
                 "X-Tenant-Id": string;
             };
             path: {
@@ -20077,10 +19798,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
+                /** @description The tenant to act in; the caller must be a member. */
                 "X-Tenant-Id": string;
             };
             path?: never;
@@ -20102,10 +19820,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
+                /** @description The tenant to act in; the caller must be a member. */
                 "X-Tenant-Id": string;
                 /** @description 1-255 visible ASCII characters; kept for 24 hours. */
                 "Idempotency-Key"?: string | null;
@@ -20149,10 +19864,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
+                /** @description The tenant to act in; the caller must be a member. */
                 "X-Tenant-Id": string;
             };
             path: {
@@ -20184,10 +19896,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
+                /** @description The tenant to act in; the caller must be a member. */
                 "X-Tenant-Id": string;
             };
             path: {
@@ -20231,10 +19940,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
+                /** @description The tenant to act in; the caller must be a member. */
                 "X-Tenant-Id": string;
             };
             path: {
@@ -20266,10 +19972,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
+                /** @description The tenant to act in; the caller must be a member. */
                 "X-Tenant-Id": string;
             };
             path?: never;
@@ -20291,10 +19994,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
+                /** @description The tenant to act in; the caller must be a member. */
                 "X-Tenant-Id": string;
             };
             path?: never;
@@ -20335,12 +20035,9 @@ export interface operations {
     create_document: {
         parameters: {
             query?: never;
-            header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
-                "X-Tenant-Id": string;
+            header?: {
+                /** @description The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop. */
+                "X-Tenant-Id"?: string;
             };
             path?: never;
             cookie?: never;
@@ -20380,12 +20077,9 @@ export interface operations {
     get_document: {
         parameters: {
             query?: never;
-            header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
-                "X-Tenant-Id": string;
+            header?: {
+                /** @description The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop. */
+                "X-Tenant-Id"?: string;
             };
             path: {
                 id: string;
@@ -20416,10 +20110,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
+                /** @description The tenant to act in; the caller must be a member. */
                 "X-Tenant-Id": string;
             };
             path?: never;
@@ -20457,10 +20148,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
+                /** @description The tenant to act in; the caller must be a member. */
                 "X-Tenant-Id": string;
             };
             path?: never;
@@ -20534,10 +20222,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
+                /** @description The tenant to act in; the caller must be a member. */
                 "X-Tenant-Id": string;
             };
             path: {
@@ -20591,10 +20276,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
+                /** @description The tenant to act in; the caller must be a member. */
                 "X-Tenant-Id": string;
             };
             path: {
@@ -20650,10 +20332,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
+                /** @description The tenant to act in; the caller must be a member. */
                 "X-Tenant-Id": string;
             };
             path: {
@@ -20709,10 +20388,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
+                /** @description The tenant to act in; the caller must be a member. */
                 "X-Tenant-Id": string;
             };
             path?: never;
@@ -20737,10 +20413,7 @@ export interface operations {
                 now?: boolean;
             };
             header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
+                /** @description The tenant to act in; the caller must be a member. */
                 "X-Tenant-Id": string;
             };
             path?: never;
@@ -20776,10 +20449,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
+                /** @description The tenant to act in; the caller must be a member. */
                 "X-Tenant-Id": string;
             };
             path?: never;
@@ -20847,10 +20517,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
+                /** @description The tenant to act in; the caller must be a member. */
                 "X-Tenant-Id": string;
             };
             path: {
@@ -20896,10 +20563,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
+                /** @description The tenant to act in; the caller must be a member. */
                 "X-Tenant-Id": string;
             };
             path?: never;
@@ -20960,10 +20624,7 @@ export interface operations {
                 limit?: number;
             };
             header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
+                /** @description The tenant to act in; the caller must be a member. */
                 "X-Tenant-Id": string;
             };
             path?: never;
@@ -20985,10 +20646,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
+                /** @description The tenant to act in; the caller must be a member. */
                 "X-Tenant-Id": string;
             };
             path?: never;
@@ -21024,10 +20682,7 @@ export interface operations {
                 email: string;
             };
             header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
+                /** @description The tenant to act in; the caller must be a member. */
                 "X-Tenant-Id": string;
             };
             path?: never;
@@ -21056,10 +20711,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
+                /** @description The tenant to act in; the caller must be a member. */
                 "X-Tenant-Id": string;
             };
             path?: never;
@@ -21081,10 +20733,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
+                /** @description The tenant to act in; the caller must be a member. */
                 "X-Tenant-Id": string;
             };
             path: {
@@ -21149,10 +20798,7 @@ export interface operations {
                 limit?: number;
             };
             header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
+                /** @description The tenant to act in; the caller must be a member. */
                 "X-Tenant-Id": string;
             };
             path?: never;
@@ -21190,10 +20836,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
+                /** @description The tenant to act in; the caller must be a member. */
                 "X-Tenant-Id": string;
             };
             path?: never;
@@ -21244,10 +20887,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
+                /** @description The tenant to act in; the caller must be a member. */
                 "X-Tenant-Id": string;
             };
             path: {
@@ -21279,10 +20919,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
+                /** @description The tenant to act in; the caller must be a member. */
                 "X-Tenant-Id": string;
             };
             path?: never;
@@ -21312,10 +20949,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
+                /** @description The tenant to act in; the caller must be a member. */
                 "X-Tenant-Id": string;
                 /** @description 1-255 visible ASCII characters; kept for 24 hours. */
                 "Idempotency-Key"?: string | null;
@@ -21378,10 +21012,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
+                /** @description The tenant to act in; the caller must be a member. */
                 "X-Tenant-Id": string;
             };
             path?: never;
@@ -21411,10 +21042,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
+                /** @description The tenant to act in; the caller must be a member. */
                 "X-Tenant-Id": string;
             };
             path: {
@@ -21454,10 +21082,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
+                /** @description The tenant to act in; the caller must be a member. */
                 "X-Tenant-Id": string;
             };
             path: {
@@ -21524,10 +21149,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
+                /** @description The tenant to act in; the caller must be a member. */
                 "X-Tenant-Id": string;
             };
             path: {
@@ -21584,10 +21206,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
+                /** @description The tenant to act in; the caller must be a member. */
                 "X-Tenant-Id": string;
             };
             path: {
@@ -21635,10 +21254,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
+                /** @description The tenant to act in; the caller must be a member. */
                 "X-Tenant-Id": string;
             };
             path?: never;
@@ -21660,10 +21276,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
+                /** @description The tenant to act in; the caller must be a member. */
                 "X-Tenant-Id": string;
             };
             path?: never;
@@ -21684,10 +21297,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
+                /** @description The tenant to act in; the caller must be a member. */
                 "X-Tenant-Id": string;
             };
             path?: never;
@@ -21709,10 +21319,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
+                /** @description The tenant to act in; the caller must be a member. */
                 "X-Tenant-Id": string;
             };
             path?: never;
@@ -21734,10 +21341,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
+                /** @description The tenant to act in; the caller must be a member. */
                 "X-Tenant-Id": string;
             };
             path: {
@@ -21767,10 +21371,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
+                /** @description The tenant to act in; the caller must be a member. */
                 "X-Tenant-Id": string;
             };
             path: {
@@ -21800,10 +21401,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
+                /** @description The tenant to act in; the caller must be a member. */
                 "X-Tenant-Id": string;
             };
             path?: never;
@@ -21836,10 +21434,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
+                /** @description The tenant to act in; the caller must be a member. */
                 "X-Tenant-Id": string;
             };
             path: {
@@ -21867,10 +21462,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
+                /** @description The tenant to act in; the caller must be a member. */
                 "X-Tenant-Id": string;
             };
             path?: never;
@@ -21892,10 +21484,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
+                /** @description The tenant to act in; the caller must be a member. */
                 "X-Tenant-Id": string;
             };
             path?: never;
@@ -21925,10 +21514,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
+                /** @description The tenant to act in; the caller must be a member. */
                 "X-Tenant-Id": string;
             };
             path: {
@@ -22006,10 +21592,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
+                /** @description The tenant to act in; the caller must be a member. */
                 "X-Tenant-Id": string;
             };
             path?: never;
@@ -22031,10 +21614,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
+                /** @description The tenant to act in; the caller must be a member. */
                 "X-Tenant-Id": string;
             };
             path?: never;
@@ -22078,10 +21658,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
+                /** @description The tenant to act in; the caller must be a member. */
                 "X-Tenant-Id": string;
             };
             path?: never;
@@ -22101,10 +21678,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
+                /** @description The tenant to act in; the caller must be a member. */
                 "X-Tenant-Id": string;
             };
             path?: never;
@@ -22147,10 +21721,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
+                /** @description The tenant to act in; the caller must be a member. */
                 "X-Tenant-Id": string;
             };
             path?: never;
@@ -22192,10 +21763,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
+                /** @description The tenant to act in; the caller must be a member. */
                 "X-Tenant-Id": string;
             };
             path?: never;
@@ -22217,10 +21785,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
+                /** @description The tenant to act in; the caller must be a member. */
                 "X-Tenant-Id": string;
             };
             path: {
@@ -22259,10 +21824,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
+                /** @description The tenant to act in; the caller must be a member. */
                 "X-Tenant-Id": string;
             };
             path?: never;
@@ -22284,10 +21846,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
+                /** @description The tenant to act in; the caller must be a member. */
                 "X-Tenant-Id": string;
                 /** @description 1-255 visible ASCII characters; kept for 24 hours. */
                 "Idempotency-Key"?: string | null;
@@ -22331,10 +21890,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
+                /** @description The tenant to act in; the caller must be a member. */
                 "X-Tenant-Id": string;
             };
             path: {
@@ -22366,10 +21922,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
+                /** @description The tenant to act in; the caller must be a member. */
                 "X-Tenant-Id": string;
             };
             path: {
@@ -22401,10 +21954,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
+                /** @description The tenant to act in; the caller must be a member. */
                 "X-Tenant-Id": string;
             };
             path: {
@@ -22436,10 +21986,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
+                /** @description The tenant to act in; the caller must be a member. */
                 "X-Tenant-Id": string;
             };
             path: {
@@ -22491,10 +22038,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
+                /** @description The tenant to act in; the caller must be a member. */
                 "X-Tenant-Id": string;
             };
             path?: never;
@@ -22516,10 +22060,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
+                /** @description The tenant to act in; the caller must be a member. */
                 "X-Tenant-Id": string;
             };
             path: {
@@ -22551,10 +22092,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
+                /** @description The tenant to act in; the caller must be a member. */
                 "X-Tenant-Id": string;
             };
             path: {
@@ -22629,12 +22167,9 @@ export interface operations {
                 /** @description Page size, 1-100 (default 50). */
                 limit?: number;
             };
-            header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
-                "X-Tenant-Id": string;
+            header?: {
+                /** @description The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop. */
+                "X-Tenant-Id"?: string;
             };
             path?: never;
             cookie?: never;
@@ -22671,10 +22206,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
+                /** @description The tenant to act in; the caller must be a member. */
                 "X-Tenant-Id": string;
             };
             path?: never;
@@ -22715,12 +22247,9 @@ export interface operations {
     update_settings: {
         parameters: {
             query?: never;
-            header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
-                "X-Tenant-Id": string;
+            header?: {
+                /** @description The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop. */
+                "X-Tenant-Id"?: string;
             };
             path: {
                 variant_id: string;
@@ -22763,12 +22292,9 @@ export interface operations {
     adjust: {
         parameters: {
             query?: never;
-            header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
-                "X-Tenant-Id": string;
+            header?: {
+                /** @description The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop. */
+                "X-Tenant-Id"?: string;
                 /** @description 1-255 visible ASCII characters; kept for 24 hours. */
                 "Idempotency-Key"?: string | null;
             };
@@ -22826,12 +22352,9 @@ export interface operations {
                 /** @description Page size, 1-100 (default 50). */
                 limit?: number;
             };
-            header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
-                "X-Tenant-Id": string;
+            header?: {
+                /** @description The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop. */
+                "X-Tenant-Id"?: string;
             };
             path: {
                 variant_id: string;
@@ -22862,10 +22385,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
+                /** @description The tenant to act in; the caller must be a member. */
                 "X-Tenant-Id": string;
             };
             path?: never;
@@ -22916,12 +22436,9 @@ export interface operations {
     e_invoice: {
         parameters: {
             query?: never;
-            header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
-                "X-Tenant-Id": string;
+            header?: {
+                /** @description The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop. */
+                "X-Tenant-Id"?: string;
             };
             path: {
                 id: string;
@@ -22961,12 +22478,9 @@ export interface operations {
     invoice_url: {
         parameters: {
             query?: never;
-            header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
-                "X-Tenant-Id": string;
+            header?: {
+                /** @description The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop. */
+                "X-Tenant-Id"?: string;
             };
             path: {
                 id: string;
@@ -22997,10 +22511,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
+                /** @description The tenant to act in; the caller must be a member. */
                 "X-Tenant-Id": string;
             };
             path?: never;
@@ -23022,10 +22533,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
+                /** @description The tenant to act in; the caller must be a member. */
                 "X-Tenant-Id": string;
             };
             path?: never;
@@ -23067,10 +22575,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
+                /** @description The tenant to act in; the caller must be a member. */
                 "X-Tenant-Id": string;
             };
             path?: never;
@@ -23100,10 +22605,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
+                /** @description The tenant to act in; the caller must be a member. */
                 "X-Tenant-Id": string;
             };
             path?: never;
@@ -23144,12 +22646,9 @@ export interface operations {
     list_markets: {
         parameters: {
             query?: never;
-            header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
-                "X-Tenant-Id": string;
+            header?: {
+                /** @description The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop. */
+                "X-Tenant-Id"?: string;
             };
             path?: never;
             cookie?: never;
@@ -23186,10 +22685,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
+                /** @description The tenant to act in; the caller must be a member. */
                 "X-Tenant-Id": string;
                 /** @description 1-255 visible ASCII characters; kept for 24 hours. */
                 "Idempotency-Key"?: string | null;
@@ -23249,10 +22745,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
+                /** @description The tenant to act in; the caller must be a member. */
                 "X-Tenant-Id": string;
             };
             path: {
@@ -23320,10 +22813,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
+                /** @description The tenant to act in; the caller must be a member. */
                 "X-Tenant-Id": string;
             };
             path: {
@@ -23355,10 +22845,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
+                /** @description The tenant to act in; the caller must be a member. */
                 "X-Tenant-Id": string;
             };
             path: {
@@ -23437,10 +22924,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
+                /** @description The tenant to act in; the caller must be a member. */
                 "X-Tenant-Id": string;
             };
             path: {
@@ -23464,10 +22948,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
+                /** @description The tenant to act in; the caller must be a member. */
                 "X-Tenant-Id": string;
             };
             path: {
@@ -23554,12 +23035,9 @@ export interface operations {
     list_menus: {
         parameters: {
             query?: never;
-            header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
-                "X-Tenant-Id": string;
+            header?: {
+                /** @description The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop. */
+                "X-Tenant-Id"?: string;
             };
             path?: never;
             cookie?: never;
@@ -23579,12 +23057,9 @@ export interface operations {
     put_menu: {
         parameters: {
             query?: never;
-            header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
-                "X-Tenant-Id": string;
+            header?: {
+                /** @description The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop. */
+                "X-Tenant-Id"?: string;
             };
             path: {
                 /** @example main */
@@ -23619,12 +23094,9 @@ export interface operations {
     delete_menu: {
         parameters: {
             query?: never;
-            header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
-                "X-Tenant-Id": string;
+            header?: {
+                /** @description The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop. */
+                "X-Tenant-Id"?: string;
             };
             path: {
                 handle: string;
@@ -23654,10 +23126,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
+                /** @description The tenant to act in; the caller must be a member. */
                 "X-Tenant-Id": string;
             };
             path?: never;
@@ -23679,10 +23148,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
+                /** @description The tenant to act in; the caller must be a member. */
                 "X-Tenant-Id": string;
             };
             path: {
@@ -23753,10 +23219,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
+                /** @description The tenant to act in; the caller must be a member. */
                 "X-Tenant-Id": string;
             };
             path: {
@@ -23811,10 +23274,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
+                /** @description The tenant to act in; the caller must be a member. */
                 "X-Tenant-Id": string;
             };
             path: {
@@ -23872,10 +23332,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
+                /** @description The tenant to act in; the caller must be a member. */
                 "X-Tenant-Id": string;
             };
             path: {
@@ -23979,12 +23436,9 @@ export interface operations {
                 /** @description Page size, 1-100 (default 50). */
                 limit?: number;
             };
-            header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
-                "X-Tenant-Id": string;
+            header?: {
+                /** @description The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop. */
+                "X-Tenant-Id"?: string;
             };
             path?: never;
             cookie?: never;
@@ -24012,12 +23466,9 @@ export interface operations {
     create_order: {
         parameters: {
             query?: never;
-            header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
-                "X-Tenant-Id": string;
+            header?: {
+                /** @description The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop. */
+                "X-Tenant-Id"?: string;
                 /** @description 1-255 visible ASCII characters; kept for 24 hours. */
                 "Idempotency-Key"?: string | null;
             };
@@ -24080,10 +23531,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
+                /** @description The tenant to act in; the caller must be a member. */
                 "X-Tenant-Id": string;
             };
             path?: never;
@@ -24141,12 +23589,9 @@ export interface operations {
                 /** @description A town, a street, a name or a postcode; 2-60 characters. */
                 q: string;
             };
-            header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
-                "X-Tenant-Id": string;
+            header?: {
+                /** @description The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop. */
+                "X-Tenant-Id"?: string;
             };
             path?: never;
             cookie?: never;
@@ -24193,12 +23638,9 @@ export interface operations {
     preview_order: {
         parameters: {
             query?: never;
-            header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
-                "X-Tenant-Id": string;
+            header?: {
+                /** @description The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop. */
+                "X-Tenant-Id"?: string;
             };
             path?: never;
             cookie?: never;
@@ -24240,12 +23682,9 @@ export interface operations {
     get_order: {
         parameters: {
             query?: never;
-            header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
-                "X-Tenant-Id": string;
+            header?: {
+                /** @description The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop. */
+                "X-Tenant-Id"?: string;
             };
             path: {
                 id: string;
@@ -24276,10 +23715,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
+                /** @description The tenant to act in; the caller must be a member. */
                 "X-Tenant-Id": string;
             };
             path: {
@@ -24324,10 +23760,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
+                /** @description The tenant to act in; the caller must be a member. */
                 "X-Tenant-Id": string;
             };
             path: {
@@ -24389,10 +23822,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
+                /** @description The tenant to act in; the caller must be a member. */
                 "X-Tenant-Id": string;
             };
             path: {
@@ -24441,10 +23871,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
+                /** @description The tenant to act in; the caller must be a member. */
                 "X-Tenant-Id": string;
             };
             path: {
@@ -24496,12 +23923,9 @@ export interface operations {
     deliver: {
         parameters: {
             query?: never;
-            header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
-                "X-Tenant-Id": string;
+            header?: {
+                /** @description The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop. */
+                "X-Tenant-Id"?: string;
             };
             path: {
                 id: string;
@@ -24531,10 +23955,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
+                /** @description The tenant to act in; the caller must be a member. */
                 "X-Tenant-Id": string;
                 /** @description 1-255 visible ASCII characters; kept for 24 hours. */
                 "Idempotency-Key"?: string | null;
@@ -24591,10 +24012,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
+                /** @description The tenant to act in; the caller must be a member. */
                 "X-Tenant-Id": string;
             };
             path: {
@@ -24640,10 +24058,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
+                /** @description The tenant to act in; the caller must be a member. */
                 "X-Tenant-Id": string;
             };
             path: {
@@ -24683,10 +24098,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
+                /** @description The tenant to act in; the caller must be a member. */
                 "X-Tenant-Id": string;
             };
             path: {
@@ -24719,10 +24131,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
+                /** @description The tenant to act in; the caller must be a member. */
                 "X-Tenant-Id": string;
             };
             path: {
@@ -24772,12 +24181,9 @@ export interface operations {
     add_note: {
         parameters: {
             query?: never;
-            header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
-                "X-Tenant-Id": string;
+            header?: {
+                /** @description The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop. */
+                "X-Tenant-Id"?: string;
             };
             path: {
                 id: string;
@@ -24809,12 +24215,9 @@ export interface operations {
     start_processing: {
         parameters: {
             query?: never;
-            header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
-                "X-Tenant-Id": string;
+            header?: {
+                /** @description The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop. */
+                "X-Tenant-Id"?: string;
             };
             path: {
                 id: string;
@@ -24852,10 +24255,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
+                /** @description The tenant to act in; the caller must be a member. */
                 "X-Tenant-Id": string;
                 /** @description 1-255 visible ASCII characters; kept for 24 hours. */
                 "Idempotency-Key"?: string | null;
@@ -24911,10 +24311,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
+                /** @description The tenant to act in; the caller must be a member. */
                 "X-Tenant-Id": string;
             };
             path: {
@@ -24950,12 +24347,9 @@ export interface operations {
     returned_to_sender: {
         parameters: {
             query?: never;
-            header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
-                "X-Tenant-Id": string;
+            header?: {
+                /** @description The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop. */
+                "X-Tenant-Id"?: string;
             };
             path: {
                 id: string;
@@ -24984,12 +24378,9 @@ export interface operations {
     ship: {
         parameters: {
             query?: never;
-            header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
-                "X-Tenant-Id": string;
+            header?: {
+                /** @description The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop. */
+                "X-Tenant-Id"?: string;
             };
             path: {
                 id: string;
@@ -25018,12 +24409,9 @@ export interface operations {
     create_label: {
         parameters: {
             query?: never;
-            header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
-                "X-Tenant-Id": string;
+            header?: {
+                /** @description The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop. */
+                "X-Tenant-Id"?: string;
             };
             path: {
                 id: string;
@@ -25084,12 +24472,9 @@ export interface operations {
     cancel_label: {
         parameters: {
             query?: never;
-            header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
-                "X-Tenant-Id": string;
+            header?: {
+                /** @description The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop. */
+                "X-Tenant-Id"?: string;
             };
             path: {
                 id: string;
@@ -25118,12 +24503,9 @@ export interface operations {
     label_url: {
         parameters: {
             query?: never;
-            header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
-                "X-Tenant-Id": string;
+            header?: {
+                /** @description The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop. */
+                "X-Tenant-Id"?: string;
             };
             path: {
                 id: string;
@@ -25153,12 +24535,9 @@ export interface operations {
     update_address: {
         parameters: {
             query?: never;
-            header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
-                "X-Tenant-Id": string;
+            header?: {
+                /** @description The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop. */
+                "X-Tenant-Id"?: string;
             };
             path: {
                 id: string;
@@ -25205,12 +24584,9 @@ export interface operations {
                 /** @description Page size, 1-100 (default 50). */
                 limit?: number;
             };
-            header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
-                "X-Tenant-Id": string;
+            header?: {
+                /** @description The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop. */
+                "X-Tenant-Id"?: string;
             };
             path?: never;
             cookie?: never;
@@ -25230,12 +24606,9 @@ export interface operations {
     create_page: {
         parameters: {
             query?: never;
-            header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
-                "X-Tenant-Id": string;
+            header?: {
+                /** @description The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop. */
+                "X-Tenant-Id"?: string;
                 /** @description 1-255 visible ASCII characters; kept for 24 hours. */
                 "Idempotency-Key"?: string | null;
             };
@@ -25277,12 +24650,9 @@ export interface operations {
     get_page: {
         parameters: {
             query?: never;
-            header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
-                "X-Tenant-Id": string;
+            header?: {
+                /** @description The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop. */
+                "X-Tenant-Id"?: string;
             };
             path: {
                 id: string;
@@ -25312,12 +24682,9 @@ export interface operations {
     update_page: {
         parameters: {
             query?: never;
-            header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
-                "X-Tenant-Id": string;
+            header?: {
+                /** @description The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop. */
+                "X-Tenant-Id"?: string;
             };
             path: {
                 id: string;
@@ -25367,12 +24734,9 @@ export interface operations {
     delete_page: {
         parameters: {
             query?: never;
-            header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
-                "X-Tenant-Id": string;
+            header?: {
+                /** @description The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop. */
+                "X-Tenant-Id"?: string;
             };
             path: {
                 id: string;
@@ -25406,12 +24770,9 @@ export interface operations {
                 /** @description Page size, 1-100 (default 100). */
                 limit?: number;
             };
-            header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
-                "X-Tenant-Id": string;
+            header?: {
+                /** @description The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop. */
+                "X-Tenant-Id"?: string;
             };
             path?: never;
             cookie?: never;
@@ -25439,12 +24800,9 @@ export interface operations {
     create_parameter: {
         parameters: {
             query?: never;
-            header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
-                "X-Tenant-Id": string;
+            header?: {
+                /** @description The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop. */
+                "X-Tenant-Id"?: string;
                 /** @description 1-255 visible ASCII characters; kept for 24 hours. */
                 "Idempotency-Key"?: string | null;
             };
@@ -25486,12 +24844,9 @@ export interface operations {
     get_parameter: {
         parameters: {
             query?: never;
-            header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
-                "X-Tenant-Id": string;
+            header?: {
+                /** @description The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop. */
+                "X-Tenant-Id"?: string;
             };
             path: {
                 id: string;
@@ -25521,12 +24876,9 @@ export interface operations {
     update_parameter: {
         parameters: {
             query?: never;
-            header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
-                "X-Tenant-Id": string;
+            header?: {
+                /** @description The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop. */
+                "X-Tenant-Id"?: string;
             };
             path: {
                 id: string;
@@ -25576,12 +24928,9 @@ export interface operations {
     delete_parameter: {
         parameters: {
             query?: never;
-            header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
-                "X-Tenant-Id": string;
+            header?: {
+                /** @description The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop. */
+                "X-Tenant-Id"?: string;
             };
             path: {
                 id: string;
@@ -25620,10 +24969,7 @@ export interface operations {
                 transaction?: string;
             };
             header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
+                /** @description The tenant to act in; the caller must be a member. */
                 "X-Tenant-Id": string;
             };
             path?: never;
@@ -25653,10 +24999,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
+                /** @description The tenant to act in; the caller must be a member. */
                 "X-Tenant-Id": string;
             };
             path?: never;
@@ -25707,10 +25050,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
+                /** @description The tenant to act in; the caller must be a member. */
                 "X-Tenant-Id": string;
             };
             path?: never;
@@ -25732,10 +25072,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
+                /** @description The tenant to act in; the caller must be a member. */
                 "X-Tenant-Id": string;
             };
             path?: never;
@@ -25781,10 +25118,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
+                /** @description The tenant to act in; the caller must be a member. */
                 "X-Tenant-Id": string;
             };
             path?: never;
@@ -25822,10 +25156,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
+                /** @description The tenant to act in; the caller must be a member. */
                 "X-Tenant-Id": string;
             };
             path?: never;
@@ -25937,12 +25268,9 @@ export interface operations {
     list_price_lists: {
         parameters: {
             query?: never;
-            header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
-                "X-Tenant-Id": string;
+            header?: {
+                /** @description The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop. */
+                "X-Tenant-Id"?: string;
             };
             path?: never;
             cookie?: never;
@@ -25962,12 +25290,9 @@ export interface operations {
     create_price_list: {
         parameters: {
             query?: never;
-            header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
-                "X-Tenant-Id": string;
+            header?: {
+                /** @description The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop. */
+                "X-Tenant-Id"?: string;
                 /** @description 1-255 visible ASCII characters; kept for 24 hours. */
                 "Idempotency-Key"?: string | null;
             };
@@ -26018,12 +25343,9 @@ export interface operations {
     get_price_list: {
         parameters: {
             query?: never;
-            header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
-                "X-Tenant-Id": string;
+            header?: {
+                /** @description The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop. */
+                "X-Tenant-Id"?: string;
             };
             path: {
                 id: string;
@@ -26053,12 +25375,9 @@ export interface operations {
     update_price_list: {
         parameters: {
             query?: never;
-            header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
-                "X-Tenant-Id": string;
+            header?: {
+                /** @description The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop. */
+                "X-Tenant-Id"?: string;
             };
             path: {
                 id: string;
@@ -26114,12 +25433,9 @@ export interface operations {
                 /** @description With `products`: only products with a variant this list has no price for. */
                 unpriced?: boolean;
             };
-            header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
-                "X-Tenant-Id": string;
+            header?: {
+                /** @description The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop. */
+                "X-Tenant-Id"?: string;
             };
             path: {
                 id: string;
@@ -26149,12 +25465,9 @@ export interface operations {
     upsert_prices: {
         parameters: {
             query?: never;
-            header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
-                "X-Tenant-Id": string;
+            header?: {
+                /** @description The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop. */
+                "X-Tenant-Id"?: string;
             };
             path: {
                 id: string;
@@ -26196,12 +25509,9 @@ export interface operations {
     delete_price: {
         parameters: {
             query?: never;
-            header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
-                "X-Tenant-Id": string;
+            header?: {
+                /** @description The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop. */
+                "X-Tenant-Id"?: string;
             };
             path: {
                 id: string;
@@ -26232,10 +25542,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
+                /** @description The tenant to act in; the caller must be a member. */
                 "X-Tenant-Id": string;
             };
             path?: never;
@@ -26278,10 +25585,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
+                /** @description The tenant to act in; the caller must be a member. */
                 "X-Tenant-Id": string;
             };
             path?: never;
@@ -26372,12 +25676,9 @@ export interface operations {
                 /** @description Page size, 1-100 (default 50). */
                 limit?: number;
             };
-            header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
-                "X-Tenant-Id": string;
+            header?: {
+                /** @description The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop. */
+                "X-Tenant-Id"?: string;
             };
             path?: never;
             cookie?: never;
@@ -26429,12 +25730,9 @@ export interface operations {
     create_product: {
         parameters: {
             query?: never;
-            header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
-                "X-Tenant-Id": string;
+            header?: {
+                /** @description The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop. */
+                "X-Tenant-Id"?: string;
                 /** @description 1-255 visible ASCII characters; kept for 24 hours. */
                 "Idempotency-Key"?: string | null;
             };
@@ -26493,12 +25791,9 @@ export interface operations {
     list_brands: {
         parameters: {
             query?: never;
-            header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
-                "X-Tenant-Id": string;
+            header?: {
+                /** @description The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop. */
+                "X-Tenant-Id"?: string;
             };
             path?: never;
             cookie?: never;
@@ -26522,10 +25817,7 @@ export interface operations {
                 format: "semicolon" | "comma";
             };
             header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
+                /** @description The tenant to act in; the caller must be a member. */
                 "X-Tenant-Id": string;
             };
             path?: never;
@@ -26555,10 +25847,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
+                /** @description The tenant to act in; the caller must be a member. */
                 "X-Tenant-Id": string;
             };
             path?: never;
@@ -26599,12 +25888,9 @@ export interface operations {
     set_product_size_guide: {
         parameters: {
             query?: never;
-            header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
-                "X-Tenant-Id": string;
+            header?: {
+                /** @description The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop. */
+                "X-Tenant-Id"?: string;
             };
             path?: never;
             cookie?: never;
@@ -26653,12 +25939,9 @@ export interface operations {
     set_product_status: {
         parameters: {
             query?: never;
-            header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
-                "X-Tenant-Id": string;
+            header?: {
+                /** @description The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop. */
+                "X-Tenant-Id"?: string;
             };
             path?: never;
             cookie?: never;
@@ -26707,12 +25990,9 @@ export interface operations {
     get_product: {
         parameters: {
             query?: never;
-            header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
-                "X-Tenant-Id": string;
+            header?: {
+                /** @description The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop. */
+                "X-Tenant-Id"?: string;
             };
             path: {
                 id: string;
@@ -26742,12 +26022,9 @@ export interface operations {
     replace_product: {
         parameters: {
             query?: never;
-            header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
-                "X-Tenant-Id": string;
+            header?: {
+                /** @description The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop. */
+                "X-Tenant-Id"?: string;
             };
             path: {
                 id: string;
@@ -26797,12 +26074,9 @@ export interface operations {
     delete_product: {
         parameters: {
             query?: never;
-            header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
-                "X-Tenant-Id": string;
+            header?: {
+                /** @description The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop. */
+                "X-Tenant-Id"?: string;
             };
             path: {
                 id: string;
@@ -26839,12 +26113,9 @@ export interface operations {
                  */
                 at?: string;
             };
-            header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
-                "X-Tenant-Id": string;
+            header?: {
+                /** @description The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop. */
+                "X-Tenant-Id"?: string;
             };
             path: {
                 id: string;
@@ -26894,10 +26165,7 @@ export interface operations {
                 at?: string;
             };
             header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
+                /** @description The tenant to act in; the caller must be a member. */
                 "X-Tenant-Id": string;
             };
             path?: never;
@@ -26927,10 +26195,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
+                /** @description The tenant to act in; the caller must be a member. */
                 "X-Tenant-Id": string;
             };
             path?: never;
@@ -26952,10 +26217,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
+                /** @description The tenant to act in; the caller must be a member. */
                 "X-Tenant-Id": string;
             };
             path?: never;
@@ -27001,12 +26263,9 @@ export interface operations {
                 /** @description Page size, 1-100 (default 50). */
                 limit?: number;
             };
-            header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
-                "X-Tenant-Id": string;
+            header?: {
+                /** @description The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop. */
+                "X-Tenant-Id"?: string;
             };
             path?: never;
             cookie?: never;
@@ -27026,12 +26285,9 @@ export interface operations {
     create_redirect: {
         parameters: {
             query?: never;
-            header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
-                "X-Tenant-Id": string;
+            header?: {
+                /** @description The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop. */
+                "X-Tenant-Id"?: string;
                 /** @description 1-255 visible ASCII characters; kept for 24 hours. */
                 "Idempotency-Key"?: string | null;
             };
@@ -27073,12 +26329,9 @@ export interface operations {
     get_redirect: {
         parameters: {
             query?: never;
-            header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
-                "X-Tenant-Id": string;
+            header?: {
+                /** @description The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop. */
+                "X-Tenant-Id"?: string;
             };
             path: {
                 id: string;
@@ -27108,12 +26361,9 @@ export interface operations {
     update_redirect: {
         parameters: {
             query?: never;
-            header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
-                "X-Tenant-Id": string;
+            header?: {
+                /** @description The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop. */
+                "X-Tenant-Id"?: string;
             };
             path: {
                 id: string;
@@ -27163,12 +26413,9 @@ export interface operations {
     delete_redirect: {
         parameters: {
             query?: never;
-            header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
-                "X-Tenant-Id": string;
+            header?: {
+                /** @description The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop. */
+                "X-Tenant-Id"?: string;
             };
             path: {
                 id: string;
@@ -27201,10 +26448,7 @@ export interface operations {
                 check?: boolean;
             };
             header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
+                /** @description The tenant to act in; the caller must be a member. */
                 "X-Tenant-Id": string;
             };
             path: {
@@ -27266,10 +26510,7 @@ export interface operations {
                 limit?: number;
             };
             header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
+                /** @description The tenant to act in; the caller must be a member. */
                 "X-Tenant-Id": string;
             };
             path?: never;
@@ -27299,10 +26540,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
+                /** @description The tenant to act in; the caller must be a member. */
                 "X-Tenant-Id": string;
             };
             path?: never;
@@ -27353,10 +26591,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
+                /** @description The tenant to act in; the caller must be a member. */
                 "X-Tenant-Id": string;
             };
             path: {
@@ -27400,10 +26635,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
+                /** @description The tenant to act in; the caller must be a member. */
                 "X-Tenant-Id": string;
             };
             path: {
@@ -27458,12 +26690,9 @@ export interface operations {
                 /** @description Page size, 1-100 (default 50). */
                 limit?: number;
             };
-            header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
-                "X-Tenant-Id": string;
+            header?: {
+                /** @description The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop. */
+                "X-Tenant-Id"?: string;
             };
             path?: never;
             cookie?: never;
@@ -27491,12 +26720,9 @@ export interface operations {
     create_sale: {
         parameters: {
             query?: never;
-            header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
-                "X-Tenant-Id": string;
+            header?: {
+                /** @description The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop. */
+                "X-Tenant-Id"?: string;
                 /** @description 1-255 visible ASCII characters; kept for 24 hours. */
                 "Idempotency-Key"?: string | null;
             };
@@ -27531,10 +26757,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
+                /** @description The tenant to act in; the caller must be a member. */
                 "X-Tenant-Id": string;
             };
             path?: never;
@@ -27575,12 +26798,9 @@ export interface operations {
     get_sale: {
         parameters: {
             query?: never;
-            header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
-                "X-Tenant-Id": string;
+            header?: {
+                /** @description The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop. */
+                "X-Tenant-Id"?: string;
             };
             path: {
                 id: string;
@@ -27610,12 +26830,9 @@ export interface operations {
     update_sale: {
         parameters: {
             query?: never;
-            header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
-                "X-Tenant-Id": string;
+            header?: {
+                /** @description The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop. */
+                "X-Tenant-Id"?: string;
             };
             path: {
                 id: string;
@@ -27657,12 +26874,9 @@ export interface operations {
     delete_sale: {
         parameters: {
             query?: never;
-            header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
-                "X-Tenant-Id": string;
+            header?: {
+                /** @description The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop. */
+                "X-Tenant-Id"?: string;
             };
             path: {
                 id: string;
@@ -27695,10 +26909,7 @@ export interface operations {
                 list: string;
             };
             header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
+                /** @description The tenant to act in; the caller must be a member. */
                 "X-Tenant-Id": string;
             };
             path?: never;
@@ -27728,10 +26939,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
+                /** @description The tenant to act in; the caller must be a member. */
                 "X-Tenant-Id": string;
                 /** @description 1-255 visible ASCII characters; kept for 24 hours. */
                 "Idempotency-Key"?: string | null;
@@ -27776,10 +26984,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
+                /** @description The tenant to act in; the caller must be a member. */
                 "X-Tenant-Id": string;
             };
             path: {
@@ -27810,10 +27015,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
+                /** @description The tenant to act in; the caller must be a member. */
                 "X-Tenant-Id": string;
             };
             path: {
@@ -27866,10 +27068,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
+                /** @description The tenant to act in; the caller must be a member. */
                 "X-Tenant-Id": string;
             };
             path?: never;
@@ -27900,10 +27099,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
+                /** @description The tenant to act in; the caller must be a member. */
                 "X-Tenant-Id": string;
             };
             path?: never;
@@ -27963,10 +27159,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
+                /** @description The tenant to act in; the caller must be a member. */
                 "X-Tenant-Id": string;
             };
             path?: never;
@@ -28002,10 +27195,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
+                /** @description The tenant to act in; the caller must be a member. */
                 "X-Tenant-Id": string;
             };
             path?: never;
@@ -28035,10 +27225,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
+                /** @description The tenant to act in; the caller must be a member. */
                 "X-Tenant-Id": string;
             };
             path?: never;
@@ -28060,10 +27247,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
+                /** @description The tenant to act in; the caller must be a member. */
                 "X-Tenant-Id": string;
             };
             path?: never;
@@ -28085,10 +27269,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
+                /** @description The tenant to act in; the caller must be a member. */
                 "X-Tenant-Id": string;
             };
             path?: never;
@@ -28122,10 +27303,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
+                /** @description The tenant to act in; the caller must be a member. */
                 "X-Tenant-Id": string;
             };
             path?: never;
@@ -28147,10 +27325,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
+                /** @description The tenant to act in; the caller must be a member. */
                 "X-Tenant-Id": string;
                 /** @description 1-255 visible ASCII characters; kept for 24 hours. */
                 "Idempotency-Key"?: string | null;
@@ -28195,10 +27370,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
+                /** @description The tenant to act in; the caller must be a member. */
                 "X-Tenant-Id": string;
             };
             path?: never;
@@ -28232,10 +27404,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
+                /** @description The tenant to act in; the caller must be a member. */
                 "X-Tenant-Id": string;
             };
             path: {
@@ -28267,10 +27436,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
+                /** @description The tenant to act in; the caller must be a member. */
                 "X-Tenant-Id": string;
             };
             path: {
@@ -28314,10 +27480,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
+                /** @description The tenant to act in; the caller must be a member. */
                 "X-Tenant-Id": string;
             };
             path: {
@@ -28359,12 +27522,9 @@ export interface operations {
                 /** @description Only this market's methods. */
                 market_id?: string;
             };
-            header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
-                "X-Tenant-Id": string;
+            header?: {
+                /** @description The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop. */
+                "X-Tenant-Id"?: string;
             };
             path?: never;
             cookie?: never;
@@ -28385,10 +27545,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
+                /** @description The tenant to act in; the caller must be a member. */
                 "X-Tenant-Id": string;
                 /** @description 1-255 visible ASCII characters; kept for 24 hours. */
                 "Idempotency-Key"?: string | null;
@@ -28431,12 +27588,9 @@ export interface operations {
     get_shipping: {
         parameters: {
             query?: never;
-            header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
-                "X-Tenant-Id": string;
+            header?: {
+                /** @description The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop. */
+                "X-Tenant-Id"?: string;
             };
             path: {
                 id: string;
@@ -28467,10 +27621,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
+                /** @description The tenant to act in; the caller must be a member. */
                 "X-Tenant-Id": string;
             };
             path: {
@@ -28522,10 +27673,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
+                /** @description The tenant to act in; the caller must be a member. */
                 "X-Tenant-Id": string;
             };
             path: {
@@ -28563,10 +27711,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
+                /** @description The tenant to act in; the caller must be a member. */
                 "X-Tenant-Id": string;
             };
             path?: never;
@@ -28636,10 +27781,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
+                /** @description The tenant to act in; the caller must be a member. */
                 "X-Tenant-Id": string;
             };
             path?: never;
@@ -28677,10 +27819,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
+                /** @description The tenant to act in; the caller must be a member. */
                 "X-Tenant-Id": string;
             };
             path?: never;
@@ -28730,10 +27869,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
+                /** @description The tenant to act in; the caller must be a member. */
                 "X-Tenant-Id": string;
             };
             path: {
@@ -28794,10 +27930,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
+                /** @description The tenant to act in; the caller must be a member. */
                 "X-Tenant-Id": string;
             };
             path?: never;
@@ -28871,10 +28004,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
+                /** @description The tenant to act in; the caller must be a member. */
                 "X-Tenant-Id": string;
             };
             path: {
@@ -28945,10 +28075,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
+                /** @description The tenant to act in; the caller must be a member. */
                 "X-Tenant-Id": string;
             };
             path: {
@@ -29025,10 +28152,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
+                /** @description The tenant to act in; the caller must be a member. */
                 "X-Tenant-Id": string;
             };
             path?: never;
@@ -29050,10 +28174,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
+                /** @description The tenant to act in; the caller must be a member. */
                 "X-Tenant-Id": string;
             };
             path?: never;
@@ -29174,10 +28295,7 @@ export interface operations {
                 limit?: number;
             };
             header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
+                /** @description The tenant to act in; the caller must be a member. */
                 "X-Tenant-Id": string;
             };
             path?: never;
@@ -29207,10 +28325,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
+                /** @description The tenant to act in; the caller must be a member. */
                 "X-Tenant-Id": string;
             };
             path?: never;
@@ -29261,10 +28376,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
+                /** @description The tenant to act in; the caller must be a member. */
                 "X-Tenant-Id": string;
             };
             path: {
@@ -29300,12 +28412,9 @@ export interface operations {
                 /** @description Rates in force on this date (default today). */
                 at?: string;
             };
-            header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
-                "X-Tenant-Id": string;
+            header?: {
+                /** @description The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop. */
+                "X-Tenant-Id"?: string;
             };
             path?: never;
             cookie?: never;
@@ -29334,10 +28443,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
+                /** @description The tenant to act in; the caller must be a member. */
                 "X-Tenant-Id": string;
             };
             path?: never;
@@ -29367,10 +28473,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
+                /** @description The tenant to act in; the caller must be a member. */
                 "X-Tenant-Id": string;
             };
             path?: never;
@@ -29420,10 +28523,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
+                /** @description The tenant to act in; the caller must be a member. */
                 "X-Tenant-Id": string;
             };
             path?: never;
@@ -29474,10 +28574,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
+                /** @description The tenant to act in; the caller must be a member. */
                 "X-Tenant-Id": string;
             };
             path?: never;
@@ -29499,10 +28596,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
+                /** @description The tenant to act in; the caller must be a member. */
                 "X-Tenant-Id": string;
             };
             path?: never;
@@ -29578,10 +28672,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
+                /** @description The tenant to act in; the caller must be a member. */
                 "X-Tenant-Id": string;
             };
             path: {
@@ -29613,10 +28704,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
+                /** @description The tenant to act in; the caller must be a member. */
                 "X-Tenant-Id": string;
             };
             path: {
@@ -29665,10 +28753,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
+                /** @description The tenant to act in; the caller must be a member. */
                 "X-Tenant-Id": string;
             };
             path: {
@@ -29717,10 +28802,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
+                /** @description The tenant to act in; the caller must be a member. */
                 "X-Tenant-Id": string;
             };
             path: {
@@ -29769,10 +28851,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
+                /** @description The tenant to act in; the caller must be a member. */
                 "X-Tenant-Id": string;
             };
             path?: never;
@@ -29841,10 +28920,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
+                /** @description The tenant to act in; the caller must be a member. */
                 "X-Tenant-Id": string;
             };
             path?: never;
@@ -29896,10 +28972,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
+                /** @description The tenant to act in; the caller must be a member. */
                 "X-Tenant-Id": string;
             };
             path?: never;
@@ -29948,12 +29021,9 @@ export interface operations {
     get_look: {
         parameters: {
             query?: never;
-            header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
-                "X-Tenant-Id": string;
+            header?: {
+                /** @description The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop. */
+                "X-Tenant-Id"?: string;
             };
             path?: never;
             cookie?: never;
@@ -29983,10 +29053,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
+                /** @description The tenant to act in; the caller must be a member. */
                 "X-Tenant-Id": string;
             };
             path?: never;
@@ -30036,10 +29103,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
+                /** @description The tenant to act in; the caller must be a member. */
                 "X-Tenant-Id": string;
             };
             path?: never;
@@ -30070,10 +29134,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
+                /** @description The tenant to act in; the caller must be a member. */
                 "X-Tenant-Id": string;
             };
             path?: never;
@@ -30095,10 +29156,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
+                /** @description The tenant to act in; the caller must be a member. */
                 "X-Tenant-Id": string;
             };
             path: {
@@ -30144,12 +29202,9 @@ export interface operations {
     list_presets: {
         parameters: {
             query?: never;
-            header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
-                "X-Tenant-Id": string;
+            header?: {
+                /** @description The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop. */
+                "X-Tenant-Id"?: string;
             };
             path?: never;
             cookie?: never;
@@ -30169,12 +29224,9 @@ export interface operations {
     list_revisions: {
         parameters: {
             query?: never;
-            header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
-                "X-Tenant-Id": string;
+            header?: {
+                /** @description The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop. */
+                "X-Tenant-Id"?: string;
             };
             path?: never;
             cookie?: never;
@@ -30194,12 +29246,9 @@ export interface operations {
     fork: {
         parameters: {
             query?: never;
-            header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
-                "X-Tenant-Id": string;
+            header?: {
+                /** @description The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop. */
+                "X-Tenant-Id"?: string;
             };
             path?: never;
             cookie?: never;
@@ -30228,12 +29277,9 @@ export interface operations {
     switch_preset: {
         parameters: {
             query?: never;
-            header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
-                "X-Tenant-Id": string;
+            header?: {
+                /** @description The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop. */
+                "X-Tenant-Id"?: string;
             };
             path?: never;
             cookie?: never;
@@ -30274,12 +29320,9 @@ export interface operations {
     reset: {
         parameters: {
             query?: never;
-            header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
-                "X-Tenant-Id": string;
+            header?: {
+                /** @description The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop. */
+                "X-Tenant-Id"?: string;
             };
             path?: never;
             cookie?: never;
@@ -30308,12 +29351,9 @@ export interface operations {
     upload: {
         parameters: {
             query?: never;
-            header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
-                "X-Tenant-Id": string;
+            header?: {
+                /** @description The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop. */
+                "X-Tenant-Id"?: string;
             };
             path?: never;
             cookie?: never;
@@ -30362,12 +29402,9 @@ export interface operations {
     get_revision: {
         parameters: {
             query?: never;
-            header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
-                "X-Tenant-Id": string;
+            header?: {
+                /** @description The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop. */
+                "X-Tenant-Id"?: string;
             };
             path: {
                 id: string;
@@ -30397,12 +29434,9 @@ export interface operations {
     revision_diff: {
         parameters: {
             query?: never;
-            header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
-                "X-Tenant-Id": string;
+            header?: {
+                /** @description The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop. */
+                "X-Tenant-Id"?: string;
             };
             path: {
                 id: string;
@@ -30432,12 +29466,9 @@ export interface operations {
     preview: {
         parameters: {
             query?: never;
-            header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
-                "X-Tenant-Id": string;
+            header?: {
+                /** @description The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop. */
+                "X-Tenant-Id"?: string;
             };
             path: {
                 id: string;
@@ -30485,10 +29516,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
+                /** @description The tenant to act in; the caller must be a member. */
                 "X-Tenant-Id": string;
             };
             path: {
@@ -30545,12 +29573,9 @@ export interface operations {
     source: {
         parameters: {
             query?: never;
-            header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
-                "X-Tenant-Id": string;
+            header?: {
+                /** @description The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop. */
+                "X-Tenant-Id"?: string;
             };
             path: {
                 id: string;
@@ -30582,10 +29607,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
+                /** @description The tenant to act in; the caller must be a member. */
                 "X-Tenant-Id": string;
             };
             path?: never;
@@ -30607,10 +29629,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
+                /** @description The tenant to act in; the caller must be a member. */
                 "X-Tenant-Id": string;
             };
             path?: never;
@@ -30640,10 +29659,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
+                /** @description The tenant to act in; the caller must be a member. */
                 "X-Tenant-Id": string;
             };
             path?: never;
@@ -30718,10 +29734,7 @@ export interface operations {
                 limit?: number;
             };
             header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
+                /** @description The tenant to act in; the caller must be a member. */
                 "X-Tenant-Id": string;
             };
             path?: never;
@@ -30743,10 +29756,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
+                /** @description The tenant to act in; the caller must be a member. */
                 "X-Tenant-Id": string;
             };
             path: {
@@ -30786,10 +29796,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
+                /** @description The tenant to act in; the caller must be a member. */
                 "X-Tenant-Id": string;
             };
             path: {
@@ -30820,10 +29827,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
+                /** @description The tenant to act in; the caller must be a member. */
                 "X-Tenant-Id": string;
             };
             path: {
@@ -30875,10 +29879,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
+                /** @description The tenant to act in; the caller must be a member. */
                 "X-Tenant-Id": string;
             };
             path: {
@@ -30932,12 +29933,9 @@ export interface operations {
                 /** @description Page size, 1-100 (default 50). */
                 limit?: number;
             };
-            header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
-                "X-Tenant-Id": string;
+            header?: {
+                /** @description The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop. */
+                "X-Tenant-Id"?: string;
             };
             path?: never;
             cookie?: never;
@@ -30966,10 +29964,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
+                /** @description The tenant to act in; the caller must be a member. */
                 "X-Tenant-Id": string;
             };
             path?: never;
@@ -31019,12 +30014,9 @@ export interface operations {
     get_withdrawal: {
         parameters: {
             query?: never;
-            header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
-                "X-Tenant-Id": string;
+            header?: {
+                /** @description The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop. */
+                "X-Tenant-Id"?: string;
             };
             path: {
                 id: string;
@@ -31054,12 +30046,9 @@ export interface operations {
     withdrawal_proof: {
         parameters: {
             query?: never;
-            header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
-                "X-Tenant-Id": string;
+            header?: {
+                /** @description The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop. */
+                "X-Tenant-Id"?: string;
             };
             path: {
                 id: string;
@@ -31081,12 +30070,9 @@ export interface operations {
     receive_withdrawal: {
         parameters: {
             query?: never;
-            header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
-                "X-Tenant-Id": string;
+            header?: {
+                /** @description The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop. */
+                "X-Tenant-Id"?: string;
             };
             path: {
                 id: string;
@@ -31118,10 +30104,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
+                /** @description The tenant to act in; the caller must be a member. */
                 "X-Tenant-Id": string;
             };
             path: {
