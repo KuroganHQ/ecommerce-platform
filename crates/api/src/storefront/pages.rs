@@ -90,7 +90,7 @@ async fn home(
     .map(Json)
 }
 
-fn shown(s: &AppState, shopper: &Shopper, headers: &HeaderMap) -> Shown {
+pub(super) fn shown(s: &AppState, shopper: &Shopper, headers: &HeaderMap) -> Shown {
     s.themes
         .as_ref()
         .zip(header_str(headers, PREVIEW_HEADER))
@@ -114,7 +114,7 @@ pub struct ListingQueryDoc {
 }
 
 /// The search engine (WP7) for listings; pages fall back to Postgres when it is degraded.
-fn engine(s: &AppState) -> Search<'_> {
+pub(super) fn engine(s: &AppState) -> Search<'_> {
     Search {
         meili: &s.meili,
         storage: &s.storage,

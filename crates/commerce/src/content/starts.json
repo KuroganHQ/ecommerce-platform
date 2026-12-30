@@ -1,0 +1,240 @@
+{
+  "empty": {
+    "title": {},
+    "sections": []
+  },
+  "about": {
+    "title": {
+      "cs": "O nás",
+      "sk": "O nás",
+      "en": "About us"
+    },
+    "sections": [
+      {
+        "id": "page-text",
+        "type": "page_text",
+        "blocks": {
+          "cs": [
+            {
+              "type": "rich_text",
+              "html": "<p>Sem napište, kdo jste a co prodáváte. Stačí dvě nebo tři věty.</p>"
+            }
+          ],
+          "sk": [
+            {
+              "type": "rich_text",
+              "html": "<p>Sem napíšte, kto ste a čo predávate. Stačia dve alebo tri vety.</p>"
+            }
+          ],
+          "en": [
+            {
+              "type": "rich_text",
+              "html": "<p>Write here who you are and what you sell. Two or three sentences are enough.</p>"
+            }
+          ]
+        }
+      },
+      {
+        "id": "s-story",
+        "type": "text_picture",
+        "heading": {
+          "cs": "Jak jsme začali",
+          "sk": "Ako sme začali",
+          "en": "How we started"
+        },
+        "text": {
+          "cs": "Napište, kdy a proč obchod vznikl. Přidejte fotografii z dílny, prodejny nebo lidí, kteří za obchodem stojí.",
+          "sk": "Napíšte, kedy a prečo obchod vznikol. Pridajte fotografiu z dielne, predajne alebo ľudí, ktorí za obchodom stoja.",
+          "en": "Write when and why the shop started. Add a photo of the workshop, the store or the people behind it."
+        },
+        "image_side": "right"
+      },
+      {
+        "id": "s-values",
+        "type": "text_picture",
+        "heading": {
+          "cs": "Na čem nám záleží",
+          "sk": "Na čom nám záleží",
+          "en": "What matters to us"
+        },
+        "text": {
+          "cs": "Napište, podle čeho zboží vybíráte nebo jak ho vyrábíte. Uveďte jen to, co opravdu platí.",
+          "sk": "Napíšte, podľa čoho tovar vyberáte alebo ako ho vyrábate. Uveďte len to, čo naozaj platí.",
+          "en": "Write how you choose your goods or how you make them. Say only what is true."
+        },
+        "image_side": "left"
+      },
+      {
+        "id": "featured",
+        "type": "products",
+        "layout": "row",
+        "source": {
+          "kind": "automatic"
+        }
+      }
+    ]
+  },
+  "contact": {
+    "title": {
+      "cs": "Kontakt",
+      "sk": "Kontakt",
+      "en": "Contact"
+    },
+    "sections": [
+      {
+        "id": "page-text",
+        "type": "page_text",
+        "blocks": {
+          "cs": [
+            {
+              "type": "rich_text",
+              "html": "<p>Sem napište e-mail a telefon a kdy na ně odpovídáte.</p>"
+            },
+            {
+              "type": "heading",
+              "text": "Časté otázky",
+              "level": 2
+            },
+            {
+              "type": "faq",
+              "items": [
+                {
+                  "question": "Kdy mi zboží přijde?",
+                  "answer_html": "<p>Sem napište, jak dlouho trvá doručení.</p>"
+                },
+                {
+                  "question": "Jak zboží vrátím?",
+                  "answer_html": "<p>Sem napište, kam a jak zboží poslat zpět.</p>"
+                }
+              ]
+            }
+          ],
+          "sk": [
+            {
+              "type": "rich_text",
+              "html": "<p>Sem napíšte e-mail a telefón a kedy na ne odpovedáte.</p>"
+            },
+            {
+              "type": "heading",
+              "text": "Časté otázky",
+              "level": 2
+            },
+            {
+              "type": "faq",
+              "items": [
+                {
+                  "question": "Kedy mi tovar príde?",
+                  "answer_html": "<p>Sem napíšte, ako dlho trvá doručenie.</p>"
+                },
+                {
+                  "question": "Ako tovar vrátim?",
+                  "answer_html": "<p>Sem napíšte, kam a ako tovar poslať späť.</p>"
+                }
+              ]
+            }
+          ],
+          "en": [
+            {
+              "type": "rich_text",
+              "html": "<p>Write here your e-mail and phone number, and when you answer them.</p>"
+            },
+            {
+              "type": "heading",
+              "text": "Frequent questions",
+              "level": 2
+            },
+            {
+              "type": "faq",
+              "items": [
+                {
+                  "question": "When will my order arrive?",
+                  "answer_html": "<p>Write here how long delivery takes.</p>"
+                },
+                {
+                  "question": "How do I return something?",
+                  "answer_html": "<p>Write here where and how to send goods back.</p>"
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "id": "s-visit",
+        "type": "text_picture",
+        "heading": {
+          "cs": "Kde nás najdete",
+          "sk": "Kde nás nájdete",
+          "en": "Where to find us"
+        },
+        "text": {
+          "cs": "Máte prodejnu nebo výdejní místo? Napište adresu a otevírací dobu a přidejte fotografii vchodu. Jinak tuto sekci odeberte.",
+          "sk": "Máte predajňu alebo výdajné miesto? Napíšte adresu a otváracie hodiny a pridajte fotografiu vchodu. Inak túto sekciu odoberte.",
+          "en": "Do you have a store or a pickup point? Write the address and opening hours, and add a photo of the entrance. Otherwise remove this section."
+        },
+        "image_side": "right"
+      }
+    ]
+  },
+  "landing": {
+    "title": {
+      "cs": "Nová nabídka",
+      "sk": "Nová ponuka",
+      "en": "New offer"
+    },
+    "sections": [
+      {
+        "id": "hero",
+        "type": "hero",
+        "title": {
+          "cs": "Napište, co nabízíte",
+          "sk": "Napíšte, čo ponúkate",
+          "en": "Write what you offer"
+        },
+        "subtitle": {
+          "cs": "Jedna věta o tom, komu nabídka pomůže a proč právě teď.",
+          "sk": "Jedna veta o tom, komu ponuka pomôže a prečo práve teraz.",
+          "en": "One sentence on who the offer helps and why now."
+        }
+      },
+      {
+        "id": "s-why",
+        "type": "text_picture",
+        "heading": {
+          "cs": "Proč si to pořídit",
+          "sk": "Prečo si to zaobstarať",
+          "en": "Why buy it"
+        },
+        "text": {
+          "cs": "Popište jednu věc, kterou zákazník získá. Fotografie z používání řekne víc než dlouhý text.",
+          "sk": "Opíšte jednu vec, ktorú zákazník získa. Fotografia z používania povie viac než dlhý text.",
+          "en": "Describe one thing the customer gains. A photo of the product in use says more than a long text."
+        },
+        "image_side": "right"
+      },
+      {
+        "id": "featured",
+        "type": "products",
+        "layout": "grid",
+        "source": {
+          "kind": "automatic"
+        }
+      },
+      {
+        "id": "s-how",
+        "type": "text_picture",
+        "heading": {
+          "cs": "Jak to funguje",
+          "sk": "Ako to funguje",
+          "en": "How it works"
+        },
+        "text": {
+          "cs": "Popište krátce, co se stane po objednávce: balení, doručení, případná podpora.",
+          "sk": "Opíšte krátko, čo sa stane po objednávke: balenie, doručenie, prípadná podpora.",
+          "en": "Describe briefly what happens after the order: packing, delivery, support."
+        },
+        "image_side": "left"
+      }
+    ]
+  }
+}

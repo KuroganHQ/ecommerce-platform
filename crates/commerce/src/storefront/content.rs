@@ -15,13 +15,18 @@ use utoipa::ToSchema;
 use uuid::Uuid;
 
 use super::cards::{self, ProductCard};
+use super::home_sections::{EmptyReason, HomeSectionContent, HomeSectionView};
 use super::images::{self, Image};
-use super::pages::MenuItem;
+use super::pages::{self, MenuItem};
 use super::product::{breadcrumb_ld, home_link};
-use super::{CacheHints, Context, Link, Seo, alternates, locale_path, messages, plain_excerpt};
+use super::{
+    CacheHints, Context, Link, Search, Seo, alternates, locale_path, messages, plain_excerpt,
+};
 use crate::content::blocks::{FaqItem, plain_text, table_html};
 use crate::content::menus::{MenuEntry, MenuLink};
 use crate::content::{Block, LegalType, PageKind};
+use crate::home::sections::{HomeSectionKind, PageBlocks};
+use crate::home::{self, HomeSection, Shown};
 use crate::markets::ReturnsOffer;
 use crate::media::AssetVariant;
 
@@ -59,6 +64,10 @@ pub enum BlockView {
 #[derive(Debug, Clone, PartialEq, Serialize, ToSchema)]
 pub struct CmsPage {
     pub title: String,
+    /// What the page shows, in this order. When the first one is a hero, its title is the h1 of
+    /// the page.
+    pub sections: Vec<HomeSectionView>,
+    /// The text of `sections`, for themes written before them.
     pub blocks: Vec<BlockView>,
     pub breadcrumbs: Vec<Link>,
     pub seo: Seo,
@@ -120,27 +129,34 @@ pub(crate) async fn find(
     ctx: &Context,
     slug: &str,
     kinds: &[&str],
+    shown: Shown,
 ) -> Result<Option<Found>, Error> {
     let kinds: Vec<String> = kinds.iter().map(|k| (*k).to_owned()).collect();
     let Some(id) = sqlx::query_scalar!(
         "SELECT p.id FROM page_translations t JOIN pages p ON p.id = t.page_id
-         WHERE t.slug = $1 AND p.kind = ANY($2) AND p.status = 'published'
-           AND p.published_at <= $3
+         WHERE t.slug = $1 AND p.kind = ANY($2)
+           AND ($6 AND p.kind = 'page' OR p.status = 'published' AND p.published_at <= $3)
          ORDER BY (t.locale = $4) DESC, (t.locale = $5) DESC LIMIT 1",
         slug,
         &kinds,
         ctx.now,
         ctx.locale,
-        ctx.market.default_locale
+        ctx.market.default_locale,
+        shown == Shown::DraftOrLive
     )
     .fetch_optional(&mut **tx)
     .await?
     else {
         return Ok(None);
     };
+    by_id(tx, ctx, id).await
+}
+
+async fn by_id(tx: &mut TenantTx, ctx: &Context, id: Uuid) -> Result<Option<Found>, Error> {
     Ok(sqlx::query_as!(
         Found,
-        r#"SELECT p.id, t.locale, p.kind, p.legal_type, p.published_at AS "published_at!",
+        r#"SELECT p.id, t.locale, p.kind, p.legal_type,
+                  coalesce(p.published_at, p.updated_at) AS "published_at!",
                   a.variants AS "image?", t.title, t.slug, t.excerpt, t.blocks, t.seo_title, t.seo_description
            FROM pages p
            CROSS JOIN LATERAL (
@@ -309,13 +325,78 @@ fn voluntary_returns(offer: ReturnsOffer, locale: &str) -> Option<String> {
 pub async fn cms_page(
     tx: &mut TenantTx,
     ctx: &Context,
+    search: Option<Search<'_>>,
     slug: &str,
+    shown: Shown,
 ) -> Result<Option<CmsPage>, Error> {
-    let Some(found) = find(tx, ctx, slug, CMS).await? else {
+    let Some(found) = find(tx, ctx, slug, CMS, shown).await? else {
         return Ok(None);
     };
-    let mut blocks = views(tx, ctx, parsed(&found.blocks)).await?;
-    let cache = CacheHints::public(300, tags(found.id, &blocks, false));
+    let (page, _) = render(tx, ctx, search, found, shown).await?;
+    Ok(Some(page))
+}
+
+/// The sections of a content page that its draft, else the page, does not show in this market.
+pub(crate) async fn page_gaps(
+    tx: &mut TenantTx,
+    ctx: &Context,
+    id: Uuid,
+) -> Result<Vec<(String, EmptyReason)>, Error> {
+    let found = by_id(tx, ctx, id).await?.ok_or(Error::NotFound)?;
+    Ok(render(tx, ctx, None, found, Shown::DraftOrLive).await?.1)
+}
+
+async fn render(
+    tx: &mut TenantTx,
+    ctx: &Context,
+    search: Option<Search<'_>>,
+    found: Found,
+    shown: Shown,
+) -> Result<(CmsPage, Vec<(String, EmptyReason)>), Error> {
+    let own = match found.kind.as_str() {
+        "page" => home::pages::sections(tx, found.id, shown).await?,
+        _ => None,
+    };
+    let mut sections = own.unwrap_or_else(|| {
+        vec![HomeSection::page_text(PageBlocks::from([(
+            found.locale.clone(),
+            parsed(&found.blocks),
+        )]))]
+    });
+    let text = sections.iter_mut().find_map(|s| match &mut s.kind {
+        HomeSectionKind::PageText { blocks } => Some(blocks.remove(&found.locale)),
+        _ => None,
+    });
+    let mut blocks = views(tx, ctx, text.flatten().unwrap_or_default()).await?;
+    let mut description = description(&found, &blocks);
+    if found.legal_type.as_deref() == Some(LegalType::Withdrawal.as_str())
+        && let Some(html) = voluntary_returns(ctx.market.returns, &found.locale)
+    {
+        blocks.insert(0, BlockView::RichText { html });
+    }
+    let mut tags = tags(found.id, &blocks, false);
+    let page = pages::PageOfSections {
+        title: &found.title,
+        subtitle: &found.excerpt,
+        text: &blocks,
+    };
+    let (sections, gaps, more_tags) =
+        pages::content_sections(tx, ctx, search, shown, &sections, page).await?;
+    let only_text = more_tags.is_empty();
+    tags.extend(more_tags.into_iter().filter(|t| t != "home"));
+    let shows_text = |s: &HomeSectionView| matches!(s.content, HomeSectionContent::PageText { .. });
+    if !sections.iter().any(shows_text) {
+        blocks.clear();
+    }
+    if description.is_empty()
+        && let Some(HomeSectionContent::Hero(hero)) = sections.first().map(|s| &s.content)
+    {
+        description.clone_from(&hero.subtitle);
+    }
+    let cache = match shown {
+        Shown::DraftOrLive => CacheHints::private(),
+        _ => CacheHints::public(if only_text { 300 } else { 60 }, tags),
+    };
     let kind = PageKind::parse(&found.kind);
     let path = kind.path(&found.slug);
     let breadcrumbs = vec![
@@ -330,7 +411,7 @@ pub async fn cms_page(
             .seo_title
             .clone()
             .unwrap_or_else(|| found.title.clone()),
-        description: description(&found, &blocks),
+        description,
         canonical: ctx.page_url(&path),
         alternates: page_alternates(tx, ctx, found.id, kind).await?,
         json_ld: vec![
@@ -344,18 +425,15 @@ pub async fn cms_page(
         ],
         robots: None,
     };
-    if found.legal_type.as_deref() == Some(LegalType::Withdrawal.as_str())
-        && let Some(html) = voluntary_returns(ctx.market.returns, &found.locale)
-    {
-        blocks.insert(0, BlockView::RichText { html });
-    }
-    Ok(Some(CmsPage {
+    let page = CmsPage {
         title: found.title,
+        sections,
         blocks,
         breadcrumbs,
         seo,
         cache,
-    }))
+    };
+    Ok((page, gaps))
 }
 
 /// The size guide of a product: a page of the shop, to be read without leaving the product.
@@ -485,7 +563,7 @@ pub async fn blog_post(
     ctx: &Context,
     slug: &str,
 ) -> Result<Option<BlogPost>, Error> {
-    let Some(found) = find(tx, ctx, slug, POSTS).await? else {
+    let Some(found) = find(tx, ctx, slug, POSTS, Shown::Live).await? else {
         return Ok(None);
     };
     let blocks = views(tx, ctx, parsed(&found.blocks)).await?;

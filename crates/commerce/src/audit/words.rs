@@ -578,6 +578,18 @@ pub(super) const DEEDS: &[(&str, Words)] = &[
         words("Smazána stránka", "Zmazaná stránka", "Deleted page"),
     ),
     (
+        "page.published",
+        words("Zveřejněna stránka", "Zverejnená stránka", "Published page"),
+    ),
+    (
+        "page.restored",
+        words(
+            "Vrácena starší podoba stránky",
+            "Vrátená staršia podoba stránky",
+            "Put back an earlier page",
+        ),
+    ),
+    (
         "menu.saved",
         words(
             "Upraveno menu obchodu",

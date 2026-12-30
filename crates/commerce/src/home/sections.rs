@@ -11,8 +11,9 @@ use uuid::Uuid;
 use super::{CODE, HomeHero, HomeImage};
 use crate::catalog::{I18n, check_i18n, check_text};
 use crate::components::{self, Component, Settings};
-use crate::content::blocks::href_ok;
-use crate::markets::invalid;
+use crate::content::Block;
+use crate::content::blocks::{self, href_ok};
+use crate::markets::{invalid, is_locale};
 use crate::themes;
 
 pub(crate) const MAX_SECTIONS: usize = 12;
@@ -25,7 +26,7 @@ pub(crate) const MAX_PARAGRAPHS: usize = 4;
 pub(crate) const MAX_BUTTON: usize = 30;
 const FOR_YOU_AFTER: usize = 2;
 
-/// One section of the home page. The hero is always the first one.
+/// One section of the home page or of a content page. A hero is always the first one.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 pub struct HomeSection {
     /// Names the section across edits and is its address on the page: the id of the standard
@@ -91,6 +92,22 @@ pub enum HomeSectionKind {
         #[schema(value_type = std::collections::HashMap<String, serde_json::Value>)]
         settings: Settings,
     },
+    /// The text of a content page. At most 1 section, and none on the home page.
+    PageText {
+        /// By language.
+        #[serde(default)]
+        #[schema(value_type = BTreeMap<String, Vec<Block>>)]
+        blocks: PageBlocks,
+    },
+}
+
+pub type PageBlocks = BTreeMap<String, Vec<Block>>;
+
+/// The page that a list of sections is for.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Place {
+    Home,
+    ContentPage,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
@@ -161,6 +178,10 @@ impl HomeSection {
         Self::new("hero", HomeSectionKind::Hero(hero))
     }
 
+    pub(crate) fn page_text(blocks: PageBlocks) -> Self {
+        Self::new("page-text", HomeSectionKind::PageText { blocks })
+    }
+
     fn id_allowed(&self) -> bool {
         if let Some(own) = self.id.strip_prefix("s-") {
             return (1..=62).contains(&own.len())
@@ -170,7 +191,10 @@ impl HomeSection {
         }
         standard()
             .iter()
-            .chain([&Self::hero(HomeHero::default())])
+            .chain([
+                &Self::hero(HomeHero::default()),
+                &Self::page_text(PageBlocks::new()),
+            ])
             .any(|s| s.id == self.id && discriminant(&s.kind) == discriminant(&self.kind))
     }
 
@@ -259,6 +283,7 @@ impl HomeSectionKind {
             Self::Blog { .. } => ("blog", 1),
             Self::TextPicture { .. } => ("text_picture", 4),
             Self::Component { .. } => ("component", MAX_SECTIONS),
+            Self::PageText { .. } => ("page_text", 1),
         }
     }
 
@@ -298,9 +323,32 @@ impl HomeSectionKind {
             | Self::Blog { heading } => vec![heading.as_ref()],
             Self::ForYou {} | Self::Component { .. } => Vec::new(),
             Self::TextPicture { heading, .. } => vec![Some(heading)],
+            Self::PageText { blocks } => {
+                let written = blocks.iter().filter(|(_, blocks)| !blocks.is_empty());
+                let written: I18n = written.map(|(l, _)| (l.clone(), String::new())).collect();
+                return if written.is_empty() {
+                    Vec::new()
+                } else {
+                    vec![written]
+                };
+            }
         };
         let alt = self.image().map(|i| &i.alt).filter(|alt| !alt.is_empty());
         texts.into_iter().flatten().chain(alt).cloned().collect()
+    }
+
+    /// Drops the texts of a page template in languages that the shop does not have.
+    pub(crate) fn keep_languages(&mut self, shop: &BTreeSet<&String>) {
+        let keep = |texts: &mut I18n| texts.retain(|l, _| shop.contains(l));
+        match self {
+            Self::Hero(hero) => [&mut hero.title, &mut hero.subtitle, &mut hero.cta]
+                .into_iter()
+                .flatten()
+                .for_each(keep),
+            Self::TextPicture { heading, text, .. } => [heading, text].into_iter().for_each(keep),
+            Self::PageText { blocks } => blocks.retain(|l, _| shop.contains(l)),
+            _ => {}
+        }
     }
 
     pub(crate) fn check(&self) -> Result<(), Error> {
@@ -314,6 +362,9 @@ impl HomeSectionKind {
                 }
             }
             Self::ForYou {} => {}
+            Self::PageText { blocks } => {
+                normalized(blocks)?;
+            }
             Self::Component { component, .. } => {
                 if !components::is_key(component) {
                     return Err(refuse("a component is named like its file in the theme")
@@ -391,16 +442,39 @@ impl HomeSectionKind {
     }
 }
 
-pub(super) async fn validate(tx: &mut TenantTx, sections: &[HomeSection]) -> Result<(), Error> {
+pub(super) fn normalized(blocks: &PageBlocks) -> Result<PageBlocks, Error> {
+    let by_language = blocks.iter().map(|(locale, blocks)| {
+        if !is_locale(locale) {
+            return Err(refuse(format!("not a language: {locale:?}")).in_field("blocks"));
+        }
+        if blocks.len() > blocks::MAX_BLOCKS {
+            let most = blocks::MAX_BLOCKS;
+            let error = refuse(format!("at most {most} blocks"));
+            return Err(error.in_field(locale).in_field("blocks"));
+        }
+        let blocks = blocks.iter().enumerate().map(|(i, block)| {
+            let place = |e: Error| e.in_field(locale).in_field(&format!("blocks.{i}"));
+            block.normalized().map_err(place)
+        });
+        Ok((locale.clone(), blocks.collect::<Result<_, Error>>()?))
+    });
+    by_language.collect()
+}
+
+pub(super) async fn validate(
+    tx: &mut TenantTx,
+    page: Place,
+    sections: &[HomeSection],
+) -> Result<(), Error> {
     if sections.len() > MAX_SECTIONS {
         return Err(refuse(format!(
-            "a home page has at most {MAX_SECTIONS} sections"
+            "a page has at most {MAX_SECTIONS} sections"
         )));
     }
     let theme = themes::shows(tx, themes::Version::Live).await?;
     let mut ids = BTreeSet::new();
     let mut used: BTreeMap<&str, usize> = BTreeMap::new();
-    for section in sections {
+    for (i, section) in sections.iter().enumerate() {
         if !section.id_allowed() || !ids.insert(&section.id) {
             return Err(refuse(format!(
                 "every section needs an id of its own, s- and 1 to 62 of a-z and 0-9: {:?}",
@@ -411,9 +485,18 @@ pub(super) async fn validate(tx: &mut TenantTx, sections: &[HomeSection]) -> Res
         let n = used.entry(name).or_default();
         *n += 1;
         if *n > most {
-            return Err(
-                refuse(format!("at most {most} {name} on a home page")).in_field(&section.id)
-            );
+            return Err(refuse(format!("at most {most} {name} on a page")).in_field(&section.id));
+        }
+        match section.kind {
+            HomeSectionKind::Hero(_) if i > 0 || section.id != "hero" => {
+                return Err(
+                    refuse("the hero is the first section, with the id hero").in_field(&section.id)
+                );
+            }
+            HomeSectionKind::PageText { .. } if page == Place::Home => {
+                return Err(refuse("the home page has no text of its own").in_field(&section.id));
+            }
+            _ => {}
         }
         section.kind.check().map_err(|e| e.in_field(&section.id))?;
         if let Some((component, settings)) = section.kind.component(&theme.components) {
@@ -521,6 +604,12 @@ async fn check_references(
             products.extend(named.products);
         }
         match &section.kind {
+            HomeSectionKind::PageText { blocks } => {
+                for (assets, shown) in blocks.values().map(|b| blocks::references(b)) {
+                    images.extend(assets);
+                    products.extend(shown);
+                }
+            }
             HomeSectionKind::Categories { category_ids, .. } => categories.extend(category_ids),
             HomeSectionKind::Products { source, .. } => match source {
                 ProductSource::Category { id } => {
@@ -564,6 +653,25 @@ async fn check_references(
                 .or_else(|| lost(&named.products, &known.products));
             if let Some(at) = gone {
                 return Err(unknown("record").in_field(&at).in_field(&section.id));
+            }
+        }
+        if let HomeSectionKind::PageText { blocks } = &section.kind {
+            for (locale, blocks) in blocks {
+                for (i, block) in blocks.iter().enumerate() {
+                    let (assets, shown) = blocks::references(from_ref(block));
+                    let error = if assets.iter().any(|id| !known.images.contains(id)) {
+                        unknown_image()
+                    } else if shown.iter().any(|id| !known.products.contains(id)) {
+                        unknown("product")
+                    } else {
+                        continue;
+                    };
+                    let place = format!("blocks.{i}");
+                    return Err(error
+                        .in_field(locale)
+                        .in_field(&place)
+                        .in_field(&section.id));
+                }
             }
         }
         let image = section.kind.image().map(|i| &i.asset_id);

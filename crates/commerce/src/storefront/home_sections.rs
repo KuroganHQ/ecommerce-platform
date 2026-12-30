@@ -8,7 +8,7 @@ use utoipa::ToSchema;
 use uuid::Uuid;
 
 use super::cards::{self, ProductCard};
-use super::content::{self, BlogPostSummary};
+use super::content::{self, BlockView, BlogPostSummary};
 use super::images::Image;
 use super::listing::{self, ListingQuery};
 use super::pages::{self, CategoryTile, Hero, HomePage};
@@ -27,7 +27,7 @@ use crate::recommendations::Strategy;
 const GRID_PRODUCTS: usize = 5;
 pub(super) const BLOG_POSTS: u8 = 6;
 
-/// One section of the home page, ready to render. Sections without content are left out.
+/// One section of the home page or a content page, ready to render. Sections without content are left out.
 #[derive(Debug, Clone, PartialEq, Serialize, ToSchema)]
 pub struct HomeSectionView {
     /// Unique on the page; stays the same when the section moves.
@@ -71,6 +71,8 @@ pub enum HomeSectionContent {
         image_side: ImageSide,
         button: Option<Link>,
     },
+    /// The own text of a content page.
+    PageText { blocks: Vec<BlockView> },
     /// Drawn by `src/sections/custom/<component>.astro`.
     Component {
         component: String,
@@ -84,6 +86,7 @@ pub enum HomeSectionContent {
 /// are gone. `no_products`: nothing to sell in this market now. `collection_closed`: it is gone, has not
 /// started or has ended. `picks_too_high`: fewer than two sections stand above the personal picks.
 /// `incomplete`: a setting that the component needs is not filled in, or what it names is gone.
+/// `no_text`: nobody has written the text of the page yet.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum EmptyReason {
@@ -94,6 +97,7 @@ pub enum EmptyReason {
     NoPosts,
     PicksTooHigh,
     Incomplete,
+    NoText,
 }
 
 pub(super) struct Category {
@@ -102,7 +106,7 @@ pub(super) struct Category {
     pub tile: CategoryTile,
 }
 
-type Filled = Result<HomeSectionContent, EmptyReason>;
+pub(super) type Filled = Result<HomeSectionContent, EmptyReason>;
 
 struct Offer {
     title: String,
@@ -120,8 +124,18 @@ pub(super) struct Resolver<'a> {
     pub search: Option<Search<'a>>,
     pub categories: &'a [Category],
     components: &'a [Component],
+    text: &'a [BlockView],
     shelves: HashMap<Uuid, Shelf>,
     tags: Vec<String>,
+}
+
+pub(super) fn page_text(text: &[BlockView]) -> Filled {
+    if text.is_empty() {
+        return Err(EmptyReason::NoText);
+    }
+    Ok(HomeSectionContent::PageText {
+        blocks: text.to_vec(),
+    })
 }
 
 pub(super) fn picked_categories(sections: &[HomeSection], components: &[Component]) -> Vec<Uuid> {
@@ -147,12 +161,14 @@ impl<'a> Resolver<'a> {
         search: Option<Search<'a>>,
         categories: &'a [Category],
         components: &'a [Component],
+        text: &'a [BlockView],
     ) -> Self {
         Self {
             ctx,
             search,
             categories,
             components,
+            text,
             shelves: HashMap::new(),
             tags: Vec::new(),
         }
@@ -166,10 +182,7 @@ impl<'a> Resolver<'a> {
     ) -> Result<Vec<(String, EmptyReason)>, Error> {
         let market = self.ctx.market.id;
         let mut gaps = Vec::new();
-        let mut views = vec![HomeSectionView {
-            id: "hero".into(),
-            content: HomeSectionContent::Hero(page.hero.clone()),
-        }];
+        let mut views = Vec::new();
         for (i, section) in sections.iter().enumerate() {
             let not_in_theme = matches!(section.kind, HomeSectionKind::Component { .. })
                 && section.kind.component(self.components).is_none();
@@ -254,6 +267,7 @@ impl<'a> Resolver<'a> {
                 }))
             }
             HomeSectionKind::ForYou {} => Ok(Ok(HomeSectionContent::ForYou {})),
+            HomeSectionKind::PageText { .. } => Ok(page_text(self.text)),
             HomeSectionKind::Blog { heading } => {
                 self.tags.push("blog".into());
                 let posts = content::newest_posts(tx, self.ctx, BLOG_POSTS.into()).await?;
