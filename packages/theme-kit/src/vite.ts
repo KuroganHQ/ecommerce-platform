@@ -1,7 +1,7 @@
 import { readdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { COMPONENT_TYPES_FILE, componentTypes, readComponents } from "./components.ts";
-import { otherVariants } from "./presets.ts";
+import { otherVariants, readPresets } from "./presets.ts";
 import { type ThemeTokens, tokensToCss, validateTokens } from "./tokens.ts";
 
 const ID = "virtual:theme-tokens.css";
@@ -23,14 +23,18 @@ async function whereFontsAreUsed(root: string): Promise<string> {
   return (await Promise.all(texts)).join("\n");
 }
 
+const plain = (text: string) => text.replace(/["']/g, "").replaceAll("_", " ").toLowerCase();
+const familiesOf = ({ fonts }: ThemeTokens) =>
+  Object.values(fonts).flatMap((list) => list.split(",").map((family) => plain(family).trim()));
+
 async function fontsInUse(css: string, tokens: ThemeTokens, root: string): Promise<string> {
-  const plain = (family: string) => family.replace(/["']/g, "").trim();
-  const named = new Set(Object.values(tokens.fonts).flatMap((list) => list.split(",").map(plain)));
-  const written = await whereFontsAreUsed(root);
-  const sources = `${written}\n${written.replaceAll("_", " ")}`;
+  const presets = await readPresets(root).catch(() => []);
+  const offered = new Set(presets.flatMap((preset) => familiesOf(preset.tokens)));
+  const named = new Set(familiesOf(tokens));
+  const sources = plain(await whereFontsAreUsed(root));
   return css.replace(FACE, (rule) => {
-    const family = plain(/font-family:([^;}]*)/.exec(rule)?.[1] ?? "");
-    return named.has(family) || sources.includes(family) ? rule : "";
+    const family = plain(/font-family:([^;}]*)/i.exec(rule)?.[1] ?? "").trim();
+    return offered.has(family) && !named.has(family) && !sources.includes(family) ? "" : rule;
   });
 }
 

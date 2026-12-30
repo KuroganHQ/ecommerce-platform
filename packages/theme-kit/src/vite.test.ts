@@ -21,12 +21,29 @@ const FONTS = `/* Fonts */
   font-family: "Brand Serif";
   src: url("../fonts/brand.woff2");
 }
+@font-face {
+  font-family: "Shop Sign";
+  src: url("../fonts/shop.woff2");
+}
 `;
+const texts = { cs: "x", sk: "x", en: "x" };
+const preset = (key: string, sans: string) => ({
+  key,
+  name: texts,
+  audience: texts,
+  variants: { header: "bar", home: "shelves" },
+  style: {},
+  tokens: { colors: {}, fonts: { sans }, radius: {} },
+});
+const PRESETS = [
+  preset("bold", 'Bold, "Bold Fallback", sans-serif'),
+  preset("brand", 'Other, "Brand Serif", serif'),
+];
 
 async function theme(sans = 'Bold, "Bold Fallback", sans-serif') {
   const root = await mkdtemp(path.join(tmpdir(), "vite-"));
   const files = {
-    "src/theme/presets.json": "[]",
+    "src/theme/presets.json": JSON.stringify(PRESETS),
     "src/theme/active.json": JSON.stringify({ variants: { header: "bar", home: "shelves" } }),
     "src/variants/header/bar.astro": "",
     "src/variants/header/centered.astro": "",
@@ -65,6 +82,13 @@ test("a font the look does not name leaves no rule behind", async () => {
   expect(out).toContain("bold.woff2");
   expect(out).toContain("Bold Fallback");
   expect(out).not.toContain("other.woff2");
+  expect(out).not.toContain("brand.woff2");
+});
+
+test("a font that no preset names is the shop's own and keeps its rule", async () => {
+  const { css } = await theme();
+  for (const sheet of ["global", "fonts"])
+    expect(await css(`src/styles/${sheet}.css`, FONTS)).toContain("shop.woff2");
 });
 
 test("a font named in single quotes keeps its rule", async () => {
@@ -78,6 +102,7 @@ test.each([
   ["src/styles/own.css", ".sign { font-family: Other, serif }", "other"],
   ["src/components/Sign.astro", "<p style=\"font-family: 'Other'\">Sign</p>", "other"],
   ["src/islands/Sign.tsx", '<p class="font-[Other]">Sign</p>', "other"],
+  ["src/styles/small.css", ".sign { font-family: other, serif }", "other"],
   ["src/components/Brand.astro", "<p class=\"font-['Brand_Serif']\">Sign</p>", "brand"],
 ])("a font that %s uses keeps its rule, whatever the look names", async (file, text, font) => {
   const { root, css } = await theme();
