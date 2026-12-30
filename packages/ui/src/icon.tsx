@@ -4,6 +4,7 @@ import {
   Archive,
   ArrowLeft,
   Banknote,
+  Blocks,
   Bold,
   Bookmark,
   Box,
@@ -77,6 +78,7 @@ import { splitProps } from "solid-js";
 
 const nodes = {
   home: House,
+  apps: Blocks,
   "list-task": ShoppingBag,
   package: Package,
   tag: Tag,

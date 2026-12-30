@@ -18,6 +18,7 @@ migrations/       sqlx migrations (run as app_owner)
 packages/         shared TS config, generated API clients, storefront SDK, theme-kit (artifacts + gates)
 apps/auth         Better Auth (Hono): staff sign-in, magic links, TOTP, EdDSA JWTs + JWKS
 apps/mocks        third-party API stand-ins (incl. a DNS TXT stub)
+examples/         a sample app for developers, which the seed puts into the local app catalog
 apps/edge         storefront edge: Node + Miniflare gateway (tenancy, cache, headers, checkout handoff)
 apps/theme-builder disposable theme build/check pipeline and Docker policy proxy
 apps/checkout     platform checkout app (Astro + Solid) served on checkout.<shop>

@@ -42,6 +42,7 @@ const LIST_PAGES: Record<string, string> = {
   assistant_access: "/settings/shopping-assistants",
   google_sign_in: "/settings/customer-sign-in",
   api_key: "/settings/developers",
+  app: "/apps",
   ai_glossary: "/settings/ai",
   ai_settings: "/settings/ai",
   ai_theme_run: "/themes",

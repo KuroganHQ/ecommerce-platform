@@ -7,6 +7,7 @@ pub mod admin_ad_tracking;
 pub mod admin_ai;
 pub mod admin_analytics;
 pub mod admin_api_keys;
+pub mod admin_apps;
 pub mod admin_assistant;
 pub mod admin_billing;
 pub mod admin_brand;
@@ -187,11 +188,12 @@ pub struct MailEvents {
         (name = "todo", description = "Admin API: what waits for staff, counted for the admin's Home"),
         (name = "webhooks-admin", description = "Admin API: outbound webhook subscriptions and deliveries"),
         (name = "api-keys", description = "Admin API: the shop's API keys for its own programs"),
+        (name = "apps", description = "Admin API: the app catalog, installing an app, and publishing one"),
         (name = "ad-tracking", description = "Admin API: ad-platform forwarders (Meta, GA4, Google Ads, Sklik) and their delivery log"),
         (name = "signup", description = "Merchant self-signup (SELF_SIGNUP): sign-in link, then the first store"),
         (name = "search-console", description = "Admin API: the shop's property in Google Search Console and its searches"),
         (name = "billing", description = "Admin API: the store's subscription (Stripe Checkout and customer portal)"),
-        (name = "platform", description = "Admin API for platform superadmins: the job queue"),
+        (name = "platform", description = "Admin API for platform superadmins: the job queue and the review of apps"),
         (name = "marketing", description = "Admin API: newsletter subscribers, segments, campaigns"),
         (name = "portability", description = "Admin API: CSV imports, archived orders, data exports, GDPR access and erasure"),
         (name = "email", description = "Admin API: sent emails, suppressions, email texts"),
@@ -284,6 +286,7 @@ fn documented_routes() -> (Router<AppState>, OpenApiSpec) {
         .merge(admin_saved_views::routes())
         .merge(admin_webhooks::routes())
         .merge(admin_api_keys::routes())
+        .merge(admin_apps::routes())
         .merge(admin_ad_tracking::routes())
         .merge(admin_heureka::routes())
         .merge(admin_platform::routes())

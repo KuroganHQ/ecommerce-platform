@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE platform.app_revisions\n         SET state = 'in_review', reason = NULL, submitted_at = now() WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "45d70704a2f50660b25e9300678a1602449b65d806b52d3d5a5f9d46408c2ddb"
+}

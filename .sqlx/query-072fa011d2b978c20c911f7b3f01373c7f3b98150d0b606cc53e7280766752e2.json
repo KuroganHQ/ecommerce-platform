@@ -1,16 +1,16 @@
 {
   "db_name": "PostgreSQL",
-  "query": "UPDATE api_keys SET revoked_at = now() WHERE id = $1 AND revoked_at IS NULL\n         RETURNING name",
+  "query": "SELECT webhook_url FROM platform.app_revisions WHERE id = $1",
   "describe": {
     "columns": [
       {
         "ordinal": 0,
-        "name": "name",
+        "name": "webhook_url",
         "type_info": "Text",
         "origin": {
           "Table": {
-            "table": "api_keys",
-            "name": "name"
+            "table": "platform.app_revisions",
+            "name": "webhook_url"
           }
         }
       }
@@ -24,5 +24,5 @@
       false
     ]
   },
-  "hash": "5380fda9b0a1ca7f5daf88ae4b88cc5ac71e3dd6a56b305ce59cecee47bb049c"
+  "hash": "072fa011d2b978c20c911f7b3f01373c7f3b98150d0b606cc53e7280766752e2"
 }

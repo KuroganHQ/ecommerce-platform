@@ -1,0 +1,65 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE app_installations i SET code_digest = NULL, code_expires_at = NULL\n           FROM platform.app_revisions r, platform.tenants t\n           WHERE i.code_digest = $1 AND i.app_id = $2 AND i.code_expires_at > now()\n             AND i.uninstalled_at IS NULL AND r.id = i.revision_id AND t.id = i.tenant_id\n           RETURNING i.id, r.name, r.scopes, t.name AS shop_name",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "app_installations",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "name",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "platform.app_revisions",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "scopes",
+        "type_info": "TextArray",
+        "origin": {
+          "Table": {
+            "table": "platform.app_revisions",
+            "name": "scopes"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "shop_name",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "platform.tenants",
+            "name": "name"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Bytea",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "2fdb5cf6b5c3f3e20fb5ed83fd0280c0c6886739a3eff08d8101056e6295b2ef"
+}

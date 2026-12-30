@@ -1026,6 +1026,90 @@ pub(super) const DEEDS: &[(&str, Words)] = &[
         words("Zrušen API klíč", "Zrušený API kľúč", "Revoked API key"),
     ),
     (
+        "app.registered",
+        words(
+            "Zaregistrována aplikace",
+            "Zaregistrovaná aplikácia",
+            "Registered app",
+        ),
+    ),
+    (
+        "app.updated",
+        words("Upravena aplikace", "Upravená aplikácia", "Changed app"),
+    ),
+    (
+        "app.submitted",
+        words(
+            "Odeslána ke schválení aplikace",
+            "Odoslaná na schválenie aplikácia",
+            "Sent for approval app",
+        ),
+    ),
+    (
+        "app.secret_replaced",
+        words(
+            "Vyměněno tajemství aplikace",
+            "Vymenené tajomstvo aplikácie",
+            "Replaced a secret of app",
+        ),
+    ),
+    (
+        "app.listed",
+        words(
+            "Zařazena do katalogu aplikace",
+            "Zaradená do katalógu aplikácia",
+            "Put into the catalog app",
+        ),
+    ),
+    (
+        "app.returned",
+        words(
+            "Vrácena k úpravě aplikace",
+            "Vrátená na úpravu aplikácia",
+            "Sent back for changes app",
+        ),
+    ),
+    (
+        "app.suspended",
+        words(
+            "Pozastavena aplikace",
+            "Pozastavená aplikácia",
+            "Suspended app",
+        ),
+    ),
+    (
+        "app.allowed_again",
+        words(
+            "Znovu povolena aplikace",
+            "Znova povolená aplikácia",
+            "Allowed again app",
+        ),
+    ),
+    (
+        "app.installed",
+        words(
+            "Nainstalována aplikace",
+            "Nainštalovaná aplikácia",
+            "Installed app",
+        ),
+    ),
+    (
+        "app.reconnected",
+        words(
+            "Znovu připojena aplikace",
+            "Znova pripojená aplikácia",
+            "Connected again app",
+        ),
+    ),
+    (
+        "app.uninstalled",
+        words(
+            "Odinstalována aplikace",
+            "Odinštalovaná aplikácia",
+            "Uninstalled app",
+        ),
+    ),
+    (
         "staff.invited",
         words(
             "Pozván člen týmu",

@@ -60,6 +60,10 @@ const OrderDetail = lazyPage(() => import("./pages/OrderDetail.tsx"));
 const AiSettings = lazyPage(() => import("./pages/AiSettings.tsx"));
 const Webhooks = lazyPage(() => import("./pages/Webhooks.tsx"));
 const Developers = lazyPage(() => import("./pages/Developers.tsx"));
+const Apps = lazyPage(() => import("./pages/Apps.tsx"));
+const AppDetail = lazyPage(() => import("./pages/AppDetail.tsx"));
+const AppEditor = lazyPage(() => import("./pages/AppEditor.tsx"));
+const PlatformApps = lazyPage(() => import("./pages/PlatformApps.tsx"));
 const AdTracking = lazyPage(() => import("./pages/AdTracking.tsx"));
 const Ecomail = lazyPage(() => import("./pages/Ecomail.tsx"));
 const Heureka = lazyPage(() => import("./pages/Heureka.tsx"));
@@ -207,6 +211,9 @@ export function App() {
           <Route path="/audit-log" component={AuditLog} />
           <Route path="/settings/webhooks" component={Webhooks} />
           <Route path="/settings/developers" component={Developers} />
+          <Route path="/settings/developers/apps/:id" component={AppEditor} />
+          <Route path="/apps" component={Apps} />
+          <Route path="/apps/:slug" component={AppDetail} />
           <Route path="/settings/ad-tracking" component={AdTracking} />
           <Route path="/settings/ecomail" component={Ecomail} />
           <Route path="/settings/heureka" component={Heureka} />
@@ -225,6 +232,7 @@ export function App() {
           <Route path="/marketing/campaigns/new" component={CampaignEditor} />
           <Route path="/marketing/campaigns/:id" component={CampaignEditor} />
           <Route path="/platform/jobs" component={PlatformJobs} />
+          <Route path="/platform/apps" component={PlatformApps} />
           <Route path="/account/security" component={Security} />
           <Route path="*" component={NotFound} />
         </Route>

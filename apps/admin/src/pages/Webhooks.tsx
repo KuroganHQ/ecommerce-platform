@@ -25,13 +25,14 @@ import {
 } from "@tanstack/solid-query";
 import { createSignal, For, Show } from "solid-js";
 import { DeliveryResult } from "../components/DeliveryResult.tsx";
+import { EventFields } from "../components/EventFields.tsx";
 import { jumpTo } from "../components/Jumps.tsx";
 import { PageHeader, QueryState, Th, tableClass, tdClass } from "../components/Page.tsx";
 import { RowButton, RowMenu } from "../components/Row.tsx";
 import { errorMessage, formatDateTime, plural, t } from "../i18n/index.ts";
-import { groupEvents } from "../lib/analytics.ts";
 import { ApiError, api, type Schemas, tenantHeader, unwrap } from "../lib/api.ts";
 import { endpointLabel } from "../lib/deliveries.ts";
+import { eventName } from "../lib/events.ts";
 import { keepRowsOfSameShop, tenantKey, useMembership } from "../lib/me.ts";
 
 type Subscription = Schemas["Subscription"];
@@ -45,32 +46,8 @@ const STATUS_TONE: Record<(typeof DELIVERY_STATUSES)[number], Tone> = {
   succeeded: "success",
   dead: "error",
 };
-const GROUPS = ["order", "product", "inventory", "customer"] as const;
-const EVENTS = [
-  "order.created",
-  "order.paid",
-  "order.cancelled",
-  "order.shipped",
-  "order.refunded",
-  "product.created",
-  "product.updated",
-  "product.deleted",
-  "inventory.changed",
-  "customer.created",
-] as const;
-
 const str = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) ?? "";
 const unavailable = (err: unknown) => err instanceof ApiError && err.status === 503;
-
-function groupLabel(group: string): string {
-  const known = GROUPS.find((g) => g === group);
-  return known ? t(`webhooks.groups.${known}`) : group;
-}
-
-function eventName(event: string): string {
-  const known = EVENTS.find((e) => e === event);
-  return known ? t(`webhooks.names.${known}`) : event;
-}
 
 const EventNames = (props: { events: readonly string[] }) => (
   <ul class="flex flex-wrap gap-1">
@@ -187,11 +164,6 @@ export default function Webhooks() {
     setError(undefined);
     setEditing(s);
   };
-  const toggleEvent = (e: string, on: boolean) =>
-    setForm((f) => ({
-      ...f,
-      events: on ? [...f.events, e] : f.events.filter((x) => x !== e),
-    }));
 
   const save = createMutation(() => ({
     mutationFn: async (): Promise<string | null> => {
@@ -385,7 +357,9 @@ export default function Webhooks() {
                                 <span class="block">{s.description}</span>
                               </Show>
                               <span class="block text-xs text-muted-foreground">
-                                {t("webhooks.secretEnding", { hint: s.secret_hint })}
+                                {s.app
+                                  ? t("webhooks.ofApp", { app: s.app })
+                                  : t("webhooks.secretEnding", { hint: s.secret_hint })}
                               </span>
                               <div class="mt-1 flex flex-wrap items-center gap-2 text-xs text-muted-foreground @2xl:hidden">
                                 <ActiveBadge active={s.active} />
@@ -411,28 +385,36 @@ export default function Webhooks() {
                               <RowMenu
                                 name={s.url}
                                 items={[
-                                  {
-                                    label: t("common.edit"),
-                                    icon: "pencil",
-                                    onSelect: () => openForm(s),
-                                  },
+                                  ...(s.app
+                                    ? []
+                                    : [
+                                        {
+                                          label: t("common.edit"),
+                                          icon: "pencil" as const,
+                                          onSelect: () => openForm(s),
+                                        },
+                                      ]),
                                   {
                                     label: t("webhooks.showDeliveries"),
                                     icon: "list-task",
                                     onSelect: () => setParams({ subscription: s.id }),
                                   },
-                                  {
-                                    label: t("webhooks.rotate"),
-                                    icon: "retry",
-                                    onSelect: () => setRotating(s),
-                                  },
-                                  {
-                                    label: t("common.delete"),
-                                    icon: "remove",
-                                    danger: true,
-                                    separatorBefore: true,
-                                    onSelect: () => setRemoving(s),
-                                  },
+                                  ...(s.app
+                                    ? []
+                                    : [
+                                        {
+                                          label: t("webhooks.rotate"),
+                                          icon: "retry" as const,
+                                          onSelect: () => setRotating(s),
+                                        },
+                                        {
+                                          label: t("common.delete"),
+                                          icon: "remove" as const,
+                                          danger: true,
+                                          separatorBefore: true,
+                                          onSelect: () => setRemoving(s),
+                                        },
+                                      ]),
                                 ]}
                               />
                             </td>
@@ -621,27 +603,11 @@ export default function Webhooks() {
                     maxLength={200}
                   />
                   <FieldGroup legend={t("webhooks.events")} description={t("webhooks.eventsHint")}>
-                    <div class="grid gap-4 sm:grid-cols-2">
-                      <For each={groupEvents(data.event_types)}>
-                        {(g) => (
-                          <fieldset class="flex flex-col gap-1.5">
-                            <legend class="mb-1 text-sm font-semibold text-heading">
-                              {groupLabel(g.group)}
-                            </legend>
-                            <For each={g.events}>
-                              {(e) => (
-                                <Checkbox
-                                  label={eventName(e)}
-                                  description={e}
-                                  checked={form().events.includes(e)}
-                                  onChange={(on) => toggleEvent(e, on)}
-                                />
-                              )}
-                            </For>
-                          </fieldset>
-                        )}
-                      </For>
-                    </div>
+                    <EventFields
+                      types={data.event_types}
+                      chosen={form().events}
+                      onChange={(events) => setForm((f) => ({ ...f, events }))}
+                    />
                   </FieldGroup>
                   <Checkbox
                     label={t("webhooks.active")}
