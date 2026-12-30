@@ -4625,6 +4625,13 @@ export const cs: Dictionary = {
     canSee: "Aplikace uvidí",
     canChange: "Aplikace smí měnit",
     toldWhen: "Obchod dá aplikaci hned vědět, když nastane",
+    gone: "Aplikace už nechce",
+    trackingNumber: "Zpráva obsahuje číslo zásilky. Dopravce podle něj ukáže, kam balík jde.",
+    moved: {
+      server: "Aplikace se stěhuje: údaje by šly na jiný server než dosud ({{hosts}}).",
+      path: "Aplikace má novou adresu na stejném serveru ({{hosts}}).",
+    },
+    restSame: "Co uvidí a smí měnit, zůstává stejné.",
     never:
       "K platebním účtům, týmu a nastavení obchodu se aplikace nikdy nedostane a peníze vracet nemůže.",
     runsAt: "Údaje odcházejí na: {{hosts}}",

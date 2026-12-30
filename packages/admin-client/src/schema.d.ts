@@ -13412,6 +13412,8 @@ export interface components {
             home_shop: string;
             /** Format: uuid */
             id: string;
+            /** @description The newest version, whatever its state. */
+            latest: components["schemas"]["AppRevision"];
             listed?: components["schemas"]["AppRevision"] | null;
             slug: string;
             /** Format: date-time */
@@ -15844,6 +15846,12 @@ export interface components {
         TokenResponse: {
             /** @description The API key of this shop: `Authorization: Bearer <access_token>`. */
             access_token: string;
+            /**
+             * Format: uuid
+             * @description The same id every webhook to the app carries. A shop that uninstalls the app and installs it
+             *     again gets another one: compare it before you forget a shop.
+             */
+            installation_id: string;
             /** @description The scopes the shop agreed to, separated by spaces. */
             scope: string;
             /**

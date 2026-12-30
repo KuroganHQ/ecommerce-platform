@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT a.id, a.slug, t.name AS home_shop, a.listed_revision_id, a.suspended_reason,\n                  r.id AS \"waiting?\", r.submitted_at\n           FROM platform.apps a\n           JOIN platform.tenants t ON t.id = a.tenant_id\n           LEFT JOIN platform.app_revisions r ON r.app_id = a.id AND r.state = 'in_review'\n           WHERE r.id IS NOT NULL OR a.listed_revision_id IS NOT NULL OR a.suspended_at IS NOT NULL\n           ORDER BY r.submitted_at NULLS LAST, a.id DESC",
+  "query": "SELECT a.id, a.slug, t.name AS home_shop, a.listed_revision_id, a.suspended_reason,\n                  r.id AS \"waiting?\", r.submitted_at,\n                  (SELECT n.id FROM platform.app_revisions n WHERE n.app_id = a.id\n                   ORDER BY n.id DESC LIMIT 1) AS \"latest!\"\n           FROM platform.apps a\n           JOIN platform.tenants t ON t.id = a.tenant_id\n           LEFT JOIN platform.app_revisions r ON r.app_id = a.id AND r.state = 'in_review'\n           WHERE r.id IS NOT NULL OR a.listed_revision_id IS NOT NULL OR a.suspended_at IS NOT NULL\n           ORDER BY r.submitted_at NULLS LAST, a.id DESC",
   "describe": {
     "columns": [
       {
@@ -79,6 +79,12 @@
             "name": "submitted_at"
           }
         }
+      },
+      {
+        "ordinal": 7,
+        "name": "latest!",
+        "type_info": "Uuid",
+        "origin": "Expression"
       }
     ],
     "parameters": {
@@ -91,8 +97,9 @@
       true,
       true,
       false,
-      true
+      true,
+      null
     ]
   },
-  "hash": "8052c9f5ae07a89f3a9ec31fe7dc219bc6f5e07cb8873567270e6e40dffede3d"
+  "hash": "e6cf205de281d9e29392a61e9be72d4c1c19decca6426c9b18850d20c56f3b52"
 }

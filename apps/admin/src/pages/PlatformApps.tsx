@@ -18,22 +18,13 @@ import { AppIcon } from "../components/AppIcon.tsx";
 import { PageHeader, QueryState } from "../components/Page.tsx";
 import { errorMessage, formatDateTime, t } from "../i18n/index.ts";
 import { api, type Schemas, unwrap } from "../lib/api.ts";
-import type { AppRevision } from "../lib/apps.ts";
+import { isIn, OPERATOR_VIEWS, type OperatorView, revisionIn } from "../lib/apps.ts";
 import { mediaUrl } from "../lib/config.ts";
 import { useMe } from "../lib/me.ts";
 import { claims } from "../lib/session.ts";
 
 type PlatformApp = Schemas["PlatformApp"];
 type Deed = "list" | "return" | "suspend" | "allow";
-const VIEWS = ["waiting", "listed", "suspended"] as const;
-type View = (typeof VIEWS)[number];
-
-const belongs: Record<View, (app: PlatformApp) => boolean> = {
-  waiting: (app) => app.waiting !== null && app.waiting !== undefined,
-  listed: (app) => Boolean(app.listed) && !app.suspended,
-  suspended: (app) => Boolean(app.suspended),
-};
-
 const Address = (props: { name: string; url: string }) => (
   <div>
     <dt class="text-xs text-muted-foreground">{props.name}</dt>
@@ -41,94 +32,83 @@ const Address = (props: { name: string; url: string }) => (
   </div>
 );
 
-function AppCard(props: { app: PlatformApp; view: View; onDeed: (deed: Deed) => void }) {
-  const shown = (): AppRevision | null | undefined =>
-    props.view === "waiting" ? props.app.waiting : (props.app.listed ?? props.app.waiting);
+function AppCard(props: { app: PlatformApp; view: OperatorView; onDeed: (deed: Deed) => void }) {
+  const revision = () => revisionIn(props.view, props.app);
   return (
-    <Show when={shown()}>
-      {(revision) => (
-        <Card
-          labelledBy={`app-${props.app.id}`}
-          title={revision().name}
-          description={[
-            t("platformApps.from", { shop: props.app.home_shop }),
-            ...(props.view === "waiting" && props.app.submitted_at
-              ? [formatDateTime(props.app.submitted_at)]
-              : []),
-          ].join(" · ")}
-          actions={
-            <Show when={props.app.listed && props.view === "waiting"}>
-              <Badge tone="info">{t("platformApps.newVersion")}</Badge>
-            </Show>
-          }
-        >
-          <div class="flex flex-col gap-5">
-            <Show when={props.app.suspended}>
-              {(reason) => <Alert tone="error">{reason()}</Alert>}
-            </Show>
-            <div class="flex gap-4">
-              <AppIcon
-                large
-                category={revision().category}
-                picture={revision().icon_key ? mediaUrl(revision().icon_key ?? "") : undefined}
-              />
-              <div class="min-w-0 text-sm wrap-anywhere">
-                <p class="font-semibold text-heading">{revision().tagline}</p>
-                <p class="whitespace-pre-line">{revision().description}</p>
-              </div>
-            </div>
-            <AppAccess
-              asks={revision()}
-              agreed={props.view === "waiting" ? (props.app.listed ?? undefined) : undefined}
-            />
-            <dl class="grid gap-3 @2xl:grid-cols-2">
-              <Address name={t("myApps.fields.install_url")} url={revision().install_url} />
-              <Address name={t("myApps.fields.webhook_url")} url={revision().webhook_url} />
-              <Address name={t("myApps.fields.support_email")} url={revision().support_email} />
-              <For
-                each={[
-                  { name: t("apps.website"), url: revision().website },
-                  { name: t("apps.privacyFact"), url: revision().privacy_url },
-                ]}
-              >
-                {({ name, url }) => (
-                  <div>
-                    <dt class="text-xs text-muted-foreground">{name}</dt>
-                    <dd class="text-sm wrap-anywhere">
-                      <a class={linkClass} href={url} target="_blank" rel="noopener noreferrer">
-                        {url}
-                      </a>
-                    </dd>
-                  </div>
-                )}
-              </For>
-            </dl>
-            <div class="flex flex-wrap gap-2 border-t border-border pt-4">
-              <Show when={props.view === "waiting"}>
-                <Button variant="confirm" onClick={() => props.onDeed("list")}>
-                  {t("platformApps.list")}
-                </Button>
-                <Button onClick={() => props.onDeed("return")}>{t("platformApps.return")}</Button>
-              </Show>
-              <Show
-                when={props.app.suspended}
-                fallback={
-                  <Button
-                    variant="danger"
-                    category="secondary"
-                    onClick={() => props.onDeed("suspend")}
-                  >
-                    {t("platformApps.suspend")}
-                  </Button>
-                }
-              >
-                <Button onClick={() => props.onDeed("allow")}>{t("platformApps.allow")}</Button>
-              </Show>
-            </div>
+    <Card
+      labelledBy={`app-${props.app.id}`}
+      title={revision().name}
+      description={[
+        t("platformApps.from", { shop: props.app.home_shop }),
+        ...(props.view === "waiting" && props.app.submitted_at
+          ? [formatDateTime(props.app.submitted_at)]
+          : []),
+      ].join(" · ")}
+      actions={
+        <Show when={props.app.listed && props.view === "waiting"}>
+          <Badge tone="info">{t("platformApps.newVersion")}</Badge>
+        </Show>
+      }
+    >
+      <div class="flex flex-col gap-5">
+        <Show when={props.app.suspended}>{(reason) => <Alert tone="error">{reason()}</Alert>}</Show>
+        <div class="flex gap-4">
+          <AppIcon
+            large
+            category={revision().category}
+            picture={revision().icon_key ? mediaUrl(revision().icon_key ?? "") : undefined}
+          />
+          <div class="min-w-0 text-sm wrap-anywhere">
+            <p class="font-semibold text-heading">{revision().tagline}</p>
+            <p class="whitespace-pre-line">{revision().description}</p>
           </div>
-        </Card>
-      )}
-    </Show>
+        </div>
+        <AppAccess
+          asks={revision()}
+          agreed={props.view === "waiting" ? (props.app.listed ?? undefined) : undefined}
+        />
+        <dl class="grid gap-3 @2xl:grid-cols-2">
+          <Address name={t("myApps.fields.install_url")} url={revision().install_url} />
+          <Address name={t("myApps.fields.webhook_url")} url={revision().webhook_url} />
+          <Address name={t("myApps.fields.support_email")} url={revision().support_email} />
+          <For
+            each={[
+              { name: t("apps.website"), url: revision().website },
+              { name: t("apps.privacyFact"), url: revision().privacy_url },
+            ]}
+          >
+            {({ name, url }) => (
+              <div>
+                <dt class="text-xs text-muted-foreground">{name}</dt>
+                <dd class="text-sm wrap-anywhere">
+                  <a class={linkClass} href={url} target="_blank" rel="noopener noreferrer">
+                    {url}
+                  </a>
+                </dd>
+              </div>
+            )}
+          </For>
+        </dl>
+        <div class="flex flex-wrap gap-2 border-t border-border pt-4">
+          <Show when={props.view === "waiting"}>
+            <Button variant="confirm" onClick={() => props.onDeed("list")}>
+              {t("platformApps.list")}
+            </Button>
+            <Button onClick={() => props.onDeed("return")}>{t("platformApps.return")}</Button>
+          </Show>
+          <Show
+            when={props.app.suspended}
+            fallback={
+              <Button variant="danger" category="secondary" onClick={() => props.onDeed("suspend")}>
+                {t("platformApps.suspend")}
+              </Button>
+            }
+          >
+            <Button onClick={() => props.onDeed("allow")}>{t("platformApps.allow")}</Button>
+          </Show>
+        </div>
+      </div>
+    </Card>
   );
 }
 
@@ -197,7 +177,7 @@ export default function PlatformApps() {
   const qc = useQueryClient();
   const me = useMe();
   const allowed = () => me.data?.is_superadmin === true;
-  const [view, setView] = createSignal<View>("waiting");
+  const [view, setView] = createSignal<OperatorView>("waiting");
   const [deciding, setDeciding] = createSignal<{ app: PlatformApp; deed: Deed }>();
   const key = () => ["platform-apps", claims()?.sub];
   const apps = createQuery(() => ({
@@ -205,7 +185,7 @@ export default function PlatformApps() {
     queryFn: () => unwrap(api.GET("/admin/v1/platform/apps")),
     enabled: allowed(),
   }));
-  const rows = (of: View) => apps.data?.items.filter(belongs[of]) ?? [];
+  const rows = (of: OperatorView) => apps.data?.items.filter((app) => isIn(of, app)) ?? [];
 
   return (
     <div class="max-w-4xl">
@@ -225,11 +205,11 @@ export default function PlatformApps() {
               hideLabel
               label={t("jobs.status")}
               value={view()}
-              options={VIEWS.map((v) => ({
+              options={OPERATOR_VIEWS.map((v) => ({
                 value: v,
                 label: `${t(`platformApps.views.${v}`)} (${rows(v).length})`,
               }))}
-              onChange={(v) => setView(VIEWS.find((known) => known === v) ?? "waiting")}
+              onChange={(v) => setView(OPERATOR_VIEWS.find((known) => known === v) ?? "waiting")}
             />
             <QueryState query={apps}>
               {() => (
@@ -263,7 +243,7 @@ export default function PlatformApps() {
         onOpenChange={(open) => !open && setDeciding(undefined)}
         size="sm"
         title={t(`platformApps.titles.${deciding()?.deed ?? "list"}`, {
-          name: (deciding()?.app.waiting ?? deciding()?.app.listed)?.name ?? "",
+          name: deciding()?.app.latest.name ?? "",
         })}
         description={t(`platformApps.explains.${deciding()?.deed ?? "list"}`)}
       >

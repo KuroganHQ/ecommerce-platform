@@ -19,6 +19,8 @@ pub struct PlatformApp {
     pub waiting: Option<AppRevision>,
     pub submitted_at: Option<DateTime<Utc>>,
     pub listed: Option<AppRevision>,
+    /// The newest version, whatever its state.
+    pub latest: AppRevision,
     pub suspended: Option<String>,
 }
 
@@ -51,7 +53,9 @@ pub async fn list(db: &PgPool) -> Result<PlatformAppList, Error> {
     let mut conn = db.acquire().await?;
     let apps = sqlx::query!(
         r#"SELECT a.id, a.slug, t.name AS home_shop, a.listed_revision_id, a.suspended_reason,
-                  r.id AS "waiting?", r.submitted_at
+                  r.id AS "waiting?", r.submitted_at,
+                  (SELECT n.id FROM platform.app_revisions n WHERE n.app_id = a.id
+                   ORDER BY n.id DESC LIMIT 1) AS "latest!"
            FROM platform.apps a
            JOIN platform.tenants t ON t.id = a.tenant_id
            LEFT JOIN platform.app_revisions r ON r.app_id = a.id AND r.state = 'in_review'
@@ -62,20 +66,24 @@ pub async fn list(db: &PgPool) -> Result<PlatformAppList, Error> {
     .await?;
     let ids: Vec<Uuid> = apps
         .iter()
-        .flat_map(|a| [a.waiting, a.listed_revision_id])
+        .flat_map(|a| [a.waiting, a.listed_revision_id, Some(a.latest)])
         .flatten()
         .collect();
-    let mut revisions = revisions(&mut conn, &ids).await?;
+    let revisions = revisions(&mut conn, &ids).await?;
+    let known = |id: Option<Uuid>| id.and_then(|id| revisions.get(&id).cloned());
     let items = apps
         .into_iter()
-        .map(|a| PlatformApp {
-            id: a.id,
-            slug: a.slug,
-            home_shop: a.home_shop,
-            waiting: a.waiting.and_then(|id| revisions.remove(&id)),
-            submitted_at: a.submitted_at,
-            listed: a.listed_revision_id.and_then(|id| revisions.remove(&id)),
-            suspended: a.suspended_reason,
+        .filter_map(|a| {
+            Some(PlatformApp {
+                id: a.id,
+                slug: a.slug,
+                home_shop: a.home_shop,
+                waiting: known(a.waiting),
+                submitted_at: a.submitted_at,
+                listed: known(a.listed_revision_id),
+                latest: known(Some(a.latest))?,
+                suspended: a.suspended_reason,
+            })
         })
         .collect();
     Ok(PlatformAppList { items })

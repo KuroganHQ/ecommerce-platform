@@ -37,7 +37,7 @@ use uuid::Uuid;
 
 const ACTOR: &str = "test";
 
-fn settings() -> Settings {
+pub(super) fn settings() -> Settings {
     Settings {
         payments: Payments {
             fake: None,
@@ -54,7 +54,7 @@ fn settings() -> Settings {
 }
 
 /// No carrier or ČNB endpoint is reachable: CZK documents need no rate, pickup no carrier.
-fn rates() -> Rates {
+pub(super) fn rates() -> Rates {
     Rates {
         http: reqwest::Client::new(),
         url: "http://127.0.0.1:1/cnb".into(),
@@ -75,8 +75,8 @@ fn carriers() -> Carriers {
     .unwrap()
 }
 
-struct Setup {
-    shop: Shop,
+pub(super) struct Setup {
+    pub(super) shop: Shop,
     pickup: Uuid,
 }
 
@@ -90,7 +90,7 @@ async fn ctx(tx: &mut TenantTx, market: Uuid) -> Context {
 
 /// Personal pickup (COD allowed) in CZ, bank transfer and COD, a receiving account and the
 /// seller's legal entity.
-async fn setup(runtime: &PgPool, slug: &str) -> Setup {
+pub(super) async fn setup(runtime: &PgPool, slug: &str) -> Setup {
     let shop = testkit::storefront::shop(runtime, slug).await;
     let mut tx = tenant_tx(runtime, shop.tenant).await.unwrap();
     let pickup = shipping::create(
@@ -168,7 +168,7 @@ async fn setup(runtime: &PgPool, slug: &str) -> Setup {
 }
 
 /// Places 2 × variant 0 + 1 × variant 1 in CZ with `kind`; returns (order, attempt).
-async fn place(runtime: &PgPool, s: &Setup, kind: MethodKind) -> (Uuid, Uuid) {
+pub(super) async fn place(runtime: &PgPool, s: &Setup, kind: MethodKind) -> (Uuid, Uuid) {
     let market = s.shop.cz;
     let mut tx = tenant_tx(runtime, s.shop.tenant).await.unwrap();
     let ctx = ctx(&mut tx, market).await;
@@ -278,7 +278,7 @@ async fn place(runtime: &PgPool, s: &Setup, kind: MethodKind) -> (Uuid, Uuid) {
     (placed.order_id, placed.attempt_id)
 }
 
-async fn pay(runtime: &PgPool, tenant: Uuid, attempt: Uuid) {
+pub(super) async fn pay(runtime: &PgPool, tenant: Uuid, attempt: Uuid) {
     let mut tx = tenant_tx(runtime, tenant).await.unwrap();
     payments::apply_outcome(&mut tx, attempt, Outcome::Succeeded, ACTOR)
         .await
@@ -292,7 +292,7 @@ async fn on_hand(runtime: &PgPool, tenant: Uuid, variant: Uuid) -> (i32, i32) {
     (l.on_hand, l.reserved)
 }
 
-async fn run<T>(
+pub(super) async fn run<T>(
     runtime: &PgPool,
     tenant: Uuid,
     f: impl AsyncFnOnce(&mut TenantTx) -> Result<T, Error>,
@@ -317,7 +317,7 @@ async fn emails(runtime: &PgPool, tenant: Uuid, template: &str) -> Vec<(String, 
 }
 
 /// Label (personal pickup) → shipped → delivered.
-async fn ship_and_deliver(runtime: &PgPool, s: &Setup, order: Uuid) {
+pub(super) async fn ship_and_deliver(runtime: &PgPool, s: &Setup, order: Uuid) {
     let t = s.shop.tenant;
     fulfillment::create_label(
         runtime,
@@ -1666,7 +1666,11 @@ async fn refund(
     .await
 }
 
-async fn refund_all(runtime: &PgPool, tenant: Uuid, order: Uuid) -> Result<RefundOutcome, Error> {
+pub(super) async fn refund_all(
+    runtime: &PgPool,
+    tenant: Uuid,
+    order: Uuid,
+) -> Result<RefundOutcome, Error> {
     let all = run(runtime, tenant, async |tx| {
         refunds::full_input(tx, order).await
     });

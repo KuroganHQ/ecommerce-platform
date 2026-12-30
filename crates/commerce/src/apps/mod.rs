@@ -274,11 +274,12 @@ async fn add_revision(
         });
     }
     let scopes: Vec<String> = scopes.iter().map(|s| s.as_str().to_owned()).collect();
-    let events = if input.events.is_empty() {
+    let mut events = if input.events.is_empty() {
         Vec::new()
     } else {
         webhooks::check_events(&input.events)?
     };
+    events.sort_unstable();
     let icon_key = match input.icon_asset_id {
         Some(asset) => Some(icon_key(tx, asset).await?),
         None => None,

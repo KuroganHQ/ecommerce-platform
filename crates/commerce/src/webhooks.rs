@@ -44,6 +44,12 @@ pub const EVENTS: [&str; 10] = [
     "inventory.changed",
     "customer.created",
 ];
+/// Event, field of its message, and why that is personal data.
+pub const PERSONAL_DATA: [(&str, &str, &str); 1] = [(
+    "order.shipped",
+    "tracking_number",
+    "the carrier shows with it where the parcel of a customer goes",
+)];
 /// One outbox event → deliveries for the matching subscriptions.
 pub const FANOUT_JOB: &str = "webhooks.fanout";
 /// One delivery attempt.
@@ -68,9 +74,16 @@ pub struct Webhooks {
 }
 
 pub(crate) fn events_schema() -> Array {
+    let mut personal = serde_json::Map::new();
+    for (event, field, why) in PERSONAL_DATA {
+        let fields = personal.entry(event).or_insert_with(|| json!({}));
+        fields[field] = json!(why);
+    }
+    let extensions = [("x-personal-data", Value::Object(personal))];
     let names = ObjectBuilder::new()
         .schema_type(Type::String)
-        .enum_values(Some(EVENTS));
+        .enum_values(Some(EVENTS))
+        .extensions(Some(extensions.into_iter().collect()));
     ArrayBuilder::new().items(names).build()
 }
 
@@ -441,15 +454,23 @@ pub(crate) async fn subscribe_app(
     url: &str,
     events: &[String],
 ) -> Result<(), Error> {
+    sqlx::query!(
+        "DELETE FROM webhook_subscriptions
+         WHERE installation_id = $1 AND (url <> $2 OR events <> $3)",
+        installation,
+        url,
+        events
+    )
+    .execute(&mut **tx)
+    .await?;
     if events.is_empty() {
-        return unsubscribe_app(tx, installation).await;
+        return Ok(());
     }
     sqlx::query!(
         "INSERT INTO webhook_subscriptions
              (id, tenant_id, url, events, secret_hint, installation_id)
          VALUES ($1, $2, $3, $4, '', $5)
-         ON CONFLICT (tenant_id, installation_id)
-         DO UPDATE SET url = $3, events = $4, updated_at = now()",
+         ON CONFLICT (tenant_id, installation_id) DO NOTHING",
         crate::id::new_id(),
         tx.tenant_id(),
         url,
@@ -614,7 +635,11 @@ pub async fn fanout(
     let created = sqlx::query!(
         "INSERT INTO webhook_deliveries (tenant_id, subscription_id, event_id, event_type, payload,
                                          next_at)
-         SELECT s.tenant_id, s.id, $1, $2, $3, now() FROM webhook_subscriptions s
+         SELECT s.tenant_id, s.id, $1, $2,
+                CASE WHEN s.installation_id IS NULL THEN $3::jsonb
+                ELSE $3::jsonb || jsonb_build_object('installation_id', s.installation_id) END,
+                now()
+         FROM webhook_subscriptions s
          WHERE s.active AND $2 = ANY (s.events) AND NOT EXISTS (
              SELECT FROM app_installations i JOIN platform.apps a ON a.id = i.app_id
              WHERE i.id = s.installation_id AND a.suspended_at IS NOT NULL)

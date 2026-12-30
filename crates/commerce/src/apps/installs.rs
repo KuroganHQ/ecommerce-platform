@@ -345,6 +345,7 @@ pub async fn uninstall(tx: &mut TenantTx, actor: &str, slug: &str) -> Result<(),
         "type": UNINSTALLED,
         "created_at": Utc::now(),
         "shop_id": tx.tenant_id(),
+        "installation_id": id,
         "data": {},
     });
     let mut notice = NewJob::new(
@@ -405,6 +406,9 @@ pub struct TokenResponse {
     pub scope: String,
     /// The same id every webhook of this shop carries.
     pub shop_id: Uuid,
+    /// The same id every webhook to the app carries. A shop that uninstalls the app and installs it
+    /// again gets another one: compare it before you forget a shop.
+    pub installation_id: Uuid,
     pub shop_name: String,
 }
 
@@ -465,6 +469,7 @@ pub async fn exchange(db: &PgPool, request: &TokenRequest) -> Result<TokenRespon
         token_type: "Bearer".into(),
         scope: taken.scopes.join(" "),
         shop_id,
+        installation_id: taken.id,
         shop_name: taken.shop_name,
     })
 }

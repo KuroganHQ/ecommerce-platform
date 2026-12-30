@@ -425,6 +425,157 @@ fn message(got: &Received, secret: &str) -> Value {
 }
 
 impl Ctx {
+    async fn fan_out(&self, event: i64, kind: &str) -> Option<Uuid> {
+        let data = json!({ "number": "1001" });
+        webhooks::fanout(&self.db, self.shop, event, kind, &data)
+            .await
+            .unwrap();
+        let mut tx = tenant_tx(&self.db, self.shop).await.unwrap();
+        sqlx::query_scalar("SELECT id FROM webhook_deliveries WHERE event_id = $1")
+            .bind(event)
+            .fetch_optional(&mut *tx)
+            .await
+            .unwrap()
+    }
+
+    async fn new_version(&self, app: &App, over: Value) {
+        let edit = format!("/admin/v1/my-apps/{}", app.id);
+        let (status, body) = self.dev(Call::put(&edit, draft(over))).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        self.list(app).await;
+    }
+
+    async fn agree_to_the_new_version(&self, app: &App) {
+        let page = self.page(app).await;
+        assert_eq!(page["installation"]["asks_again"], true);
+        let offered = page["offered"]["id"].as_str().unwrap();
+        assert_eq!(self.agree(app, offered).await.0, StatusCode::OK);
+    }
+
+    async fn subscription(&self) -> Value {
+        let (_, hooks) = self.merchant(Call::get("/admin/v1/webhooks")).await;
+        assert_eq!(hooks["items"].as_array().unwrap().len(), 1);
+        hooks["items"][0]["id"].clone()
+    }
+
+    async fn deliveries(&self) -> usize {
+        let uri = "/admin/v1/webhooks/deliveries";
+        let (_, log) = self.merchant(Call::get(uri)).await;
+        log["items"].as_array().unwrap().len()
+    }
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_message_for_the_old_address_never_reaches_the_new_one(db: PgPool) {
+    let c = setup(db).await;
+    let (old, got_old) = receiver().await;
+    let (new, got_new) = receiver().await;
+    let app = c.listed(json!({ "webhook_url": old })).await;
+    c.key(&app).await;
+    let first = c.subscription().await;
+    assert_eq!(c.order_created(1).await, Some(Attempt::Succeeded));
+    let waiting = c.fan_out(2, "order.created").await.unwrap();
+
+    let scopes = json!(["orders:read", "products:read"]);
+    c.new_version(&app, json!({ "webhook_url": old, "scopes": scopes }))
+        .await;
+    c.agree_to_the_new_version(&app).await;
+    assert_eq!(c.subscription().await, first, "nothing about it changed");
+    assert_eq!(c.deliveries().await, 2);
+
+    let moved = json!({ "webhook_url": new, "scopes": scopes });
+    c.new_version(&app, moved).await;
+    c.agree_to_the_new_version(&app).await;
+    let second = c.subscription().await;
+    assert_ne!(second, first);
+    assert_eq!(c.deliveries().await, 0);
+    let redeliver = format!("/admin/v1/webhooks/deliveries/{waiting}/redeliver");
+    let again = c.merchant(Call::post(&redeliver, json!({}))).await;
+    assert_eq!(again.0, StatusCode::NOT_FOUND);
+    let job: Value = sqlx::query_scalar(
+        "SELECT payload FROM queue.jobs WHERE payload->>'delivery_id' = $1 LIMIT 1",
+    )
+    .bind(waiting.to_string())
+    .fetch_one(&c.owner_db)
+    .await
+    .unwrap();
+    let window = job["window"].as_str().unwrap().parse().unwrap();
+    let hooks = c.s.webhooks.as_ref().unwrap();
+    let late = webhooks::deliver(&c.db, hooks, c.shop, waiting, 1, window).await;
+    assert_eq!(late.unwrap(), Attempt::Skipped);
+    assert!(got_new.lock().unwrap().is_empty());
+    assert_eq!(c.order_created(3).await, Some(Attempt::Succeeded));
+    assert_eq!(got_new.lock().unwrap().len(), 1);
+    assert_eq!(got_old.lock().unwrap().len(), 1);
+
+    let events = json!(["order.paid", "order.created"]);
+    let more = json!({ "webhook_url": new, "scopes": scopes, "events": events });
+    c.new_version(&app, more).await;
+    c.agree_to_the_new_version(&app).await;
+    assert_ne!(c.subscription().await, second);
+    assert_eq!(c.deliveries().await, 0);
+    assert!(c.fan_out(4, "order.paid").await.is_some());
+
+    let events = json!(["order.created", "order.paid"]);
+    let sorted = json!({ "webhook_url": new, "scopes": scopes, "events": events });
+    c.new_version(&app, sorted).await;
+    assert_eq!(c.page(&app).await["installation"]["asks_again"], false);
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_late_notice_names_the_installation_that_ended(db: PgPool) {
+    let c = setup(db).await;
+    let (url, got) = receiver().await;
+    let app = c.listed(json!({ "webhook_url": url })).await;
+    let connect = async || {
+        let code = c.code(&app).await;
+        c.exchange(&app, &code).await.1["installation_id"].clone()
+    };
+    let first = connect().await;
+    assert!(first.is_string(), "{first}");
+    assert_eq!(
+        connect().await,
+        first,
+        "connecting again is not a new installation"
+    );
+    c.order_created(1).await;
+    let order = message(&got, &app.signing_secret);
+    assert_eq!(order["installation_id"], first);
+
+    c.uninstall(&app).await;
+    let second = connect().await;
+    assert_ne!(second, first);
+    let hooks = c.s.webhooks.as_ref().unwrap();
+    let notices = c.notices().await;
+    send_notice(&c.db, hooks, &notices[0]).await.unwrap();
+    let late = message(&got, &app.signing_secret);
+    assert_eq!(late["type"], "app.uninstalled");
+    assert_eq!(late["installation_id"], first);
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn the_operator_sees_a_suspended_app_whatever_became_of_its_versions(db: PgPool) {
+    let c = setup(db).await;
+    let app = c.register(json!({})).await;
+    c.submit(&app).await;
+    c.suspend(&app, json!("Looks like spam")).await;
+    let back = json!({ "revision_id": app.revision, "list": false, "reason": "No" });
+    assert_eq!(c.decide(&app, back).await.0, StatusCode::NO_CONTENT);
+
+    let (_, apps) = c.operator(Call::get("/admin/v1/platform/apps")).await;
+    let card = &apps["items"][0];
+    assert_eq!(card["suspended"], "Looks like spam");
+    assert_eq!(
+        (&card["waiting"], &card["listed"]),
+        (&Value::Null, &Value::Null)
+    );
+    assert_eq!(card["latest"]["id"], json!(app.revision));
+    c.suspend(&app, Value::Null).await;
+    let (_, apps) = c.operator(Call::get("/admin/v1/platform/apps")).await;
+    assert_eq!(apps["items"], json!([]));
+}
+
+impl Ctx {
     async fn order_created(&self, event: i64) -> Option<Attempt> {
         let hooks = self.s.webhooks.as_ref().unwrap();
         let data = json!({ "number": "1001" });

@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM webhook_subscriptions\n         WHERE installation_id = $1 AND (url <> $2 OR events <> $3)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "TextArray"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "12dfe4da7135cad6fd81597bcb0161612c7665088da5a7d0fccda4789893d611"
+}

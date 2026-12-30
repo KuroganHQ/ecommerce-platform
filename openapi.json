@@ -37337,7 +37337,12 @@
                 "product.deleted",
                 "inventory.changed",
                 "customer.created"
-              ]
+              ],
+              "x-personal-data": {
+                "order.shipped": {
+                  "tracking_number": "the carrier shows with it where the parcel of a customer goes"
+                }
+              }
             }
           },
           "icon_asset_id": {
@@ -54094,7 +54099,8 @@
         "required": [
           "id",
           "slug",
-          "home_shop"
+          "home_shop",
+          "latest"
         ],
         "properties": {
           "home_shop": {
@@ -54104,6 +54110,10 @@
           "id": {
             "type": "string",
             "format": "uuid"
+          },
+          "latest": {
+            "$ref": "#/components/schemas/AppRevision",
+            "description": "The newest version, whatever its state."
           },
           "listed": {
             "oneOf": [
@@ -61213,12 +61223,18 @@
           "token_type",
           "scope",
           "shop_id",
+          "installation_id",
           "shop_name"
         ],
         "properties": {
           "access_token": {
             "type": "string",
             "description": "The API key of this shop: `Authorization: Bearer <access_token>`."
+          },
+          "installation_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The same id every webhook to the app carries. A shop that uninstalls the app and installs it\nagain gets another one: compare it before you forget a shop."
           },
           "scope": {
             "type": "string",

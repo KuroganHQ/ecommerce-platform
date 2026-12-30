@@ -4644,6 +4644,13 @@ export const sk: Dictionary = {
     canSee: "Aplikácia uvidí",
     canChange: "Aplikácia smie meniť",
     toldWhen: "Obchod dá aplikácii hneď vedieť, keď nastane",
+    gone: "Aplikácia už nechce",
+    trackingNumber: "Správa obsahuje číslo zásielky. Dopravca podľa neho ukáže, kam balík ide.",
+    moved: {
+      server: "Aplikácia sa sťahuje: údaje by išli na iný server než doteraz ({{hosts}}).",
+      path: "Aplikácia má novú adresu na tom istom serveri ({{hosts}}).",
+    },
+    restSame: "Čo uvidí a smie meniť, zostáva rovnaké.",
     never:
       "K platobným účtom, tímu a nastaveniu obchodu sa aplikácia nikdy nedostane a peniaze vracať nemôže.",
     runsAt: "Údaje odchádzajú na: {{hosts}}",

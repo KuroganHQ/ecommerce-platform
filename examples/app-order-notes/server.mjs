@@ -3,7 +3,7 @@ import { createServer } from "node:http";
 
 const { API_URL, CLIENT_ID, CLIENT_SECRET, SIGNING_SECRET, PORT = "8070" } = process.env;
 
-const shops = new Map();
+export const shops = new Map();
 const handled = new Set();
 
 /** `X-Signature: t=<unix seconds>,v1=<hex HMAC-SHA256(secret, "<t>.<raw body>")>` */
@@ -25,15 +25,16 @@ async function install(code) {
     }),
   });
   if (!answer.ok) return undefined;
-  const { access_token: key, shop_id: id, shop_name: name } = await answer.json();
-  shops.set(id, { name, key, notes: shops.get(id)?.notes ?? [] });
+  const token = await answer.json();
+  const { shop_name: name, access_token: key, installation_id: installation } = token;
+  shops.set(token.shop_id, { name, key, installation });
   console.log(`installed in ${name}`);
   return name;
 }
 
-async function onEvent({ type, shop_id: id, data }) {
+export async function onEvent({ type, shop_id: id, installation_id: installation, data }) {
   const shop = shops.get(id);
-  if (!shop) return;
+  if (!shop || shop.installation !== installation) return;
   if (type === "app.uninstalled") {
     shops.delete(id);
     console.log(`uninstalled from ${shop.name}`);
@@ -46,9 +47,7 @@ async function onEvent({ type, shop_id: id, data }) {
   if (!answer.ok) throw new Error(`the order was not read: ${answer.status}`);
   const { order } = await answer.json();
   const total = `${order.total.amount_minor / 100} ${order.total.currency}`;
-  const note = `order ${order.number} for ${total}`;
-  shop.notes.push(note);
-  console.log(`${shop.name}: ${note}`);
+  console.log(`${shop.name}: order ${order.number} for ${total}`);
 }
 
 async function read(request) {

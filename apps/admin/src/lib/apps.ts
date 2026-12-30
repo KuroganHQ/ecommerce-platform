@@ -4,6 +4,7 @@ import { type TextKey, t } from "../i18n/index.ts";
 import { api, type Schemas, tenantHeader, unwrap } from "./api.ts";
 import { SCOPE_AREAS, type Scope, type ScopeArea } from "./api-keys.ts";
 import { mediaUrl } from "./config.ts";
+import { eventName } from "./events.ts";
 import { tenantKey } from "./me.ts";
 import { aboutOf, badges, type Module, nameOf } from "./modules.ts";
 
@@ -122,8 +123,25 @@ export function findEntries(
 
 export interface Permission {
   text: string;
+  note?: string;
   personal: boolean;
   isNew: boolean;
+}
+
+const PERSONAL_EVENTS: Partial<Record<string, TextKey>> = {
+  "order.shipped": "apps.trackingNumber",
+};
+
+export function eventRows(events: readonly string[], agreed?: readonly string[]): Permission[] {
+  return events.map((event) => {
+    const note = PERSONAL_EVENTS[event];
+    return {
+      text: eventName(event),
+      note: note && t(note),
+      personal: note !== undefined,
+      isNew: agreed !== undefined && !agreed.includes(event),
+    };
+  });
 }
 
 export function permissions(
@@ -141,6 +159,36 @@ export function permissions(
     }));
   return { see: asked("read"), change: asked("write") };
 }
+
+export type Asks = Pick<AppRevision, "scopes" | "events" | "install_url" | "webhook_url">;
+
+export function differences(
+  asks: Asks,
+  agreed: Asks,
+): { gone: Permission[]; address?: "server" | "path" } {
+  const { see, change } = permissions(agreed.scopes, asks.scopes);
+  const gone = [...see, ...change, ...eventRows(agreed.events, asks.events)];
+  const moved = (["install_url", "webhook_url"] as const).filter((at) => asks[at] !== agreed[at]);
+  const toAnotherServer = moved.some((at) => new URL(asks[at]).host !== new URL(agreed[at]).host);
+  return {
+    gone: gone.filter((row) => row.isNew),
+    address: moved.length === 0 ? undefined : toAnotherServer ? "server" : "path",
+  };
+}
+
+export const OPERATOR_VIEWS = ["waiting", "listed", "suspended"] as const;
+export type OperatorView = (typeof OPERATOR_VIEWS)[number];
+type PlatformApp = Schemas["PlatformApp"];
+
+export const isIn = (view: OperatorView, app: PlatformApp): boolean =>
+  ({
+    waiting: Boolean(app.waiting),
+    listed: Boolean(app.listed) && !app.suspended,
+    suspended: Boolean(app.suspended),
+  })[view];
+
+export const revisionIn = (view: OperatorView, app: PlatformApp): AppRevision =>
+  (view === "waiting" ? app.waiting : app.listed) ?? app.latest;
 
 export const hostsOf = (revision: Pick<AppRevision, "install_url" | "webhook_url">): string[] => [
   ...new Set([revision.install_url, revision.webhook_url].map((url) => new URL(url).host)),

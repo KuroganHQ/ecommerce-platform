@@ -8,6 +8,7 @@ import {
 } from "../checkout/support";
 import { testContext } from "../rate-client";
 import {
+  adminApi,
   createTenant,
   dockerLogs,
   expectAccessible,
@@ -90,6 +91,7 @@ test("a developer registers an app and sees its secrets once", async () => {
   await page.getByLabel("Install address").fill("http://10.0.0.1/install");
   await page.getByLabel("Webhook address").fill(`${address}/webhooks`);
   await page.getByLabel("Stock", { exact: true }).selectOption("Can read");
+  await page.getByLabel("Order shipped").check();
   await expectAccessible(page, "register an app");
   await register.click();
   await expect(page.getByLabel("Install address")).toBeFocused();
@@ -117,6 +119,9 @@ test("the app works in its own shop at once, with a code that works once", async
   const consent = page.getByRole("dialog", { name: `Install “${name}”?` });
   await expect(consent).toContainText("How many pieces you have in stock");
   await expect(consent).not.toContainText("The app can change");
+  const shipped = consent.getByRole("listitem").filter({ hasText: "Order shipped" });
+  await expect(shipped).toContainText("Personal data");
+  await expect(shipped).toContainText("the tracking number of the parcel");
   await expectAccessible(page, "consent");
   const code = await installCode(page, () =>
     consent.getByRole("button", { name: "Allow and install" }).click(),
@@ -191,6 +196,58 @@ test("the operator sends the app back, then lists it, and can stop it", async ({
   await expect(merchant.getByRole("link", { name: "Order notes" })).toBeVisible();
   await expect(merchant.getByRole("link", { name })).toHaveCount(0);
   await merchant.context().close();
+});
+
+test("an app stopped during its review can always be allowed again", async () => {
+  const again = `Second robot ${run}`;
+  const listed = await adminApi<{ items: { id: string; latest: Record<string, unknown> }[] }>(
+    page,
+    "GET",
+    "/my-apps",
+  );
+  const { id: _, state, reason, created_at, icon_key, ...draft } = listed.items[0]?.latest ?? {};
+  expect([state, reason, created_at, icon_key]).toHaveLength(4);
+  const { app } = await adminApi<{ app: { id: string; slug: string; latest: { id: string } } }>(
+    page,
+    "POST",
+    "/my-apps",
+    { ...draft, name: again },
+  );
+  await adminApi(page, "POST", `/my-apps/${app.id}/submit`);
+  await page.goto("/platform/apps");
+  const card = page.getByRole("region", { name: again });
+  await card.getByRole("button", { name: "Suspend" }).click();
+  const stop = page.getByRole("dialog", { name: `Suspend “${again}”?` });
+  await stop.getByLabel("Reason").fill("Looks like spam.");
+  await stop.getByRole("button", { name: "Suspend" }).click();
+  await card.getByRole("button", { name: "Send back" }).click();
+  const back = page.getByRole("dialog", { name: `Send “${again}” back?` });
+  await back.getByLabel("Reason").fill("Looks like spam.");
+  await back.getByRole("button", { name: "Send back" }).click();
+  await expect(card).toHaveCount(0);
+  await page.getByText(/^Suspended \(/).click();
+  await card.getByRole("button", { name: "Allow again" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Allow again" }).click();
+  await expect(card).toHaveCount(0);
+});
+
+test("a new address on the same server is said in words", async () => {
+  await page.goto(`/apps/second-robot-${run}`);
+  await page.getByRole("button", { name: "Install", exact: true }).click();
+  const consent = page.getByRole("dialog", { name: `Install “Second robot ${run}”?` });
+  await installCode(page, () => consent.getByRole("button", { name: "Allow and install" }).click());
+  await page.goto("/settings/developers");
+  await page.getByRole("link", { name: `Second robot ${run}` }).click();
+  await page.getByLabel("Webhook address").fill(`${address}/webhooks/v2`);
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByText("App saved")).toBeVisible();
+  await page.getByRole("link", { name: "See the app as a shop sees it" }).click();
+  await page.getByRole("button", { name: "See what is new" }).click();
+  const changed = page.getByRole("dialog", { name: `Allow this to “Second robot ${run}”?` });
+  await expect(changed).toContainText("The app has a new address on the same server");
+  await expect(changed).toContainText("What it sees and may change stays the same.");
+  await expect(changed.getByText("New", { exact: true })).toHaveCount(0);
+  await expectAccessible(page, "consent to a new address");
 });
 
 test("a shop installs the sample app, which writes down an order until it is uninstalled", async ({

@@ -8,10 +8,11 @@ One file, `server.mjs`, with nothing but Node's standard library (24.2 or later)
 | Exchange the code for the API key of that shop (once, within 10 minutes) | `install` |
 | Check that a webhook came from the platform and is fresh | `isSigned` |
 | React to `order.created`: read the order with the key and write a line | `onEvent` |
-| React to `app.uninstalled`: forget the shop and its key | `onEvent` |
+| React to `app.uninstalled`: forget the shop and its key, if it is about this installation | `onEvent` |
 
-Every webhook carries `shop_id`, the id that the code exchange answered, so one address serves every shop. A webhook that got no
-2xx answer comes again with the same `X-Webhook-Id`.
+Every webhook carries `shop_id` and `installation_id`, the ids that the code exchange answered, so one address serves every shop.
+Compare both: when a shop uninstalls the app and installs it again, a late `app.uninstalled` still names the installation that
+ended, and must not cost the shop its new key. A webhook that got no 2xx answer comes again with the same `X-Webhook-Id`.
 
 ## In the local stack
 

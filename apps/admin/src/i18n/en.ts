@@ -4662,6 +4662,14 @@ export const en = {
     canSee: "The app can see",
     canChange: "The app can change",
     toldWhen: "Your shop tells the app at once when this happens",
+    gone: "The app no longer wants",
+    trackingNumber:
+      "The message has the tracking number of the parcel. The carrier shows with it where the parcel goes.",
+    moved: {
+      server: "The app moves: your data would go to another server than until now ({{hosts}}).",
+      path: "The app has a new address on the same server ({{hosts}}).",
+    },
+    restSame: "What it sees and may change stays the same.",
     never:
       "The app never gets your payment accounts, your team or the settings of the shop, and it cannot refund money.",
     runsAt: "The data go to: {{hosts}}",
