@@ -9144,8 +9144,15 @@ export interface components {
         };
         /** @description What the page has to contain when it shows a component with everything set. */
         ComponentTexts: {
+            /** @description The start of the label of each button; it has to be on a link. */
+            buttons: {
+                [key: string]: string;
+            };
             component: string;
-            /** @description The start of a text, a description of a picture or an address, by the place of its setting. */
+            /**
+             * @description The start of a text, a name or a description of a picture, or an address, by the place of its
+             *     setting.
+             */
             texts: {
                 [key: string]: string;
             };

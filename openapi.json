@@ -40417,7 +40417,7 @@
           },
           {
             "type": "object",
-            "description": "Plain text per language; each line is a paragraph.",
+            "description": "Plain text per language; each line is a paragraph, at most 20.",
             "required": [
               "max",
               "type"
@@ -40437,7 +40437,7 @@
           },
           {
             "type": "object",
-            "description": "Formatted text per language.",
+            "description": "Formatted text per language, at most 5000 characters with its HTML.",
             "required": [
               "type"
             ],
@@ -40648,15 +40648,26 @@
         "description": "What the page has to contain when it shows a component with everything set.",
         "required": [
           "component",
-          "texts"
+          "texts",
+          "buttons"
         ],
         "properties": {
+          "buttons": {
+            "type": "object",
+            "description": "The start of the label of each button; it has to be on a link.",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "propertyNames": {
+              "type": "string"
+            }
+          },
           "component": {
             "type": "string"
           },
           "texts": {
             "type": "object",
-            "description": "The start of a text, a description of a picture or an address, by the place of its setting.",
+            "description": "The start of a text, a name or a description of a picture, or an address, by the place of its\nsetting.",
             "additionalProperties": {
               "type": "string"
             },
