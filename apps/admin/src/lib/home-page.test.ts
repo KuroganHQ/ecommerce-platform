@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { ApiError } from "./authed-fetch.ts";
 import {
+  apart,
   blankSection,
   emptyShows,
   heroForm,
@@ -10,6 +11,7 @@ import {
   sectionForm,
   sectionInput,
   textProblem,
+  together,
   toggleMarket,
 } from "./home-page.ts";
 
@@ -161,5 +163,28 @@ describe("home page sections", () => {
     expect(toggleMarket([], all, "sk", false)).toEqual(["cz", "de"]);
     expect(toggleMarket(["cz", "de"], all, "sk", true)).toEqual([]);
     expect(toggleMarket(["cz", "gone"], all, "de", true)).toEqual(["cz", "de"]);
+  });
+});
+
+describe("the sections of a content page", () => {
+  const text = { id: "page-text", type: "page_text" as const, blocks: { cs: [] } };
+
+  it("have a hero only when it is the first one", () => {
+    const list = [{ id: "hero", type: "hero" as const, title: { cs: "Zima" } }, text];
+    expect(apart(list)).toEqual({ hero: { title: { cs: "Zima" } }, sections: [text] });
+    expect(together(apart(list))).toEqual(list);
+    expect(together(apart([text]))).toEqual([text]);
+  });
+
+  it("send the text without blocks that nobody has filled in", () => {
+    const form = sectionForm(text);
+    form.blocks = {
+      cs: [
+        { type: "rich_text", html: "<p></p>" },
+        { type: "heading", text: "Kdo jsme", level: 2 },
+        { type: "button", label: "Dál", href: "" },
+      ],
+    };
+    expect(sectionInput(form)).toEqual({ ...text, blocks: { cs: form.blocks.cs?.slice(1) } });
   });
 });

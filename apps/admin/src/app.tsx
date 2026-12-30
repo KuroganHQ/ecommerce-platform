@@ -83,6 +83,8 @@ const ShopStart = lazyPage(() => import("./pages/ShopStart.tsx"));
 const Themes = lazyPage(() => import("./pages/Themes.tsx"));
 const ThemeChat = lazyPage(() => import("./pages/ThemeChat.tsx"));
 const Look = lazyPage(() => import("./pages/Look.tsx"));
+const ContentPage = lazyPage(() => import("./pages/ContentPage.tsx"));
+const NewPage = lazyPage(() => import("./pages/NewPage.tsx"));
 const HomePage = lazyPage(() => import("./pages/HomePage.tsx"));
 const Experiments = lazyPage(() => import("./pages/Experiments.tsx"));
 const NewTest = lazyPage(() => import("./pages/NewTest.tsx"));
@@ -159,8 +161,8 @@ export function App() {
           <Route path="/markets" component={Markets} />
           <Route path="/content/pages" component={ContentPages} />
           <Route path="/content/blog" component={ContentPages} />
-          <Route path="/content/pages/new" component={ContentEditor} />
-          <Route path="/content/pages/:id" component={ContentEditor} />
+          <Route path="/content/pages/new" component={NewPage} />
+          <Route path="/content/pages/:id" component={ContentPage} />
           <Route path="/content/blog/new" component={ContentEditor} />
           <Route path="/content/blog/:id" component={ContentEditor} />
           <Route path="/content/menus" component={ContentMenus} />

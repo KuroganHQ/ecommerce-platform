@@ -70,7 +70,7 @@ function useMessages(frame: () => HTMLIFrameElement | undefined, props: Shown) {
     const place = (text: PreviewText) => `${text.locale}.${text.id}.${text.part}`;
     const texts = (props.texts ?? []).filter((text) => text.changed || sent.has(place(text)));
     for (const text of texts) sent.add(place(text));
-    return texts.map(({ id, part, text, locale }) => ({ id, part, text, locale }));
+    return texts.map(({ changed: _changed, ...text }) => text);
   };
   const pageAsks = ({ origin, source, data }: MessageEvent) => {
     if (!props.url || source !== frame()?.contentWindow) return;

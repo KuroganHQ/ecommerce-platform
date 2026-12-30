@@ -34,12 +34,11 @@ import { autosave, type SaveState } from "../../lib/autosave.ts";
 import type { Moved } from "../../lib/beside.ts";
 import { pictureOf, placeProblem, untranslatedAt, valueAt } from "../../lib/component-form.ts";
 import { refusal } from "../../lib/content-api.ts";
-import { moveItem } from "../../lib/content-form.ts";
+import { blockSentAs, moveItem } from "../../lib/content-form.ts";
 import {
   blankSection,
   componentOf,
   componentSection,
-  type Home,
   heroForm,
   heroInput,
   MAX_CATEGORIES,
@@ -50,7 +49,6 @@ import {
   type Place,
   pageForm,
   refusedPlace,
-  SECTION_TYPES,
   type SectionForm,
   sameHero,
   sameRevision,
@@ -68,7 +66,7 @@ import {
   previewTexts,
 } from "../../lib/preview-place.ts";
 import { useMarkets } from "../../lib/queries.ts";
-import type { SectionDocument, Version } from "../../lib/section-document.ts";
+import type { Loaded, SectionDocument, SectionKind, Version } from "../../lib/section-document.ts";
 import { ActionButton } from "../ActionButton.tsx";
 import { assetsQuery } from "../ContentAsset.tsx";
 import { type BesidePlace, EditorBeside, sameEditor } from "../home/EditorBeside.tsx";
@@ -94,6 +92,7 @@ interface Picture {
 }
 
 const PAGES = {
+  home: "/home-page",
   page: "/content/pages",
   post: "/content/blog",
   category: "/categories",
@@ -111,7 +110,14 @@ const sameList = (a: string[], b: string[]) => a.join() === b.join();
 const codeOf = (e: unknown) => (e instanceof ApiError ? e.code : undefined);
 const overtaken = (e: unknown) =>
   codeOf(e) === "home_draft_changed" || codeOf(e) === "hero_winner_newer";
-export function SectionEditor(props: { doc: SectionDocument }) {
+interface Slots {
+  /** Above the sections. */
+  above?: JSX.Element;
+  /** Beside the button that publishes. */
+  actions?: (editor: { publish: (from?: string) => void; off: () => boolean }) => JSX.Element;
+}
+
+export function SectionEditor(props: { doc: SectionDocument } & Slots) {
   const doc = untrack(() => props.doc);
   const opened = createQuery(() => ({
     queryKey: tenantKey(doc.name),
@@ -121,12 +127,14 @@ export function SectionEditor(props: { doc: SectionDocument }) {
   }));
   return (
     <Show when={opened.data} fallback={<QueryState query={opened}>{() => null}</QueryState>}>
-      {(data) => <Editor doc={doc} start={untrack(data)} />}
+      {(data) => (
+        <Editor doc={doc} start={untrack(data)} above={props.above} actions={props.actions} />
+      )}
     </Show>
   );
 }
 
-function Editor(props: { doc: SectionDocument; start: Home }) {
+function Editor(props: { doc: SectionDocument; start: Loaded } & Slots) {
   const { start, doc } = untrack(() => props);
   const previewKey = tenantKey(`${doc.name}-preview`);
   const versionsKey = tenantKey(`${doc.name}-versions`);
@@ -139,38 +147,39 @@ function Editor(props: { doc: SectionDocument; start: Home }) {
   }));
 
   const [server, setServer] = createSignal(start);
-  const [form, setForm] = createSignal(pageForm(start));
+  const [form, setForm] = createSignal(pageForm(start.draft ?? start));
   const [revision, setRevision] = createSignal(start.revision);
   const [oldDraft, setOldDraft] = createSignal(start.draft?.live_changed === true);
   const [unpublished, setUnpublished] = createSignal(Boolean(start.draft));
   const [state, setState] = createSignal<SaveState>({ at: "saved" });
   const [refused, setRefused] = createSignal<unknown>();
   const [unsaved, setUnsaved] = createSignal(false);
-  const [theirs, setTheirs] = createSignal<Home>();
+  const [theirs, setTheirs] = createSignal<Loaded>();
   let winnerSince = start.winner_since;
-  let storedHero = pageForm(start).hero;
+  let storedHero = form().hero;
   let open = true;
 
-  const load = (home: Home) => {
+  const load = (home: Loaded) => {
     setServer(home);
-    setForm(pageForm(home));
+    setForm(pageForm(home.draft ?? home));
     setRevision(home.revision);
     setOldDraft(home.draft?.live_changed === true);
     setUnpublished(Boolean(home.draft));
     setTheirs(undefined);
     winnerSince = home.winner_since;
-    storedHero = pageForm(home).hero;
+    storedHero = form().hero;
   };
   const put = async (page: PageForm) => {
     const { hero_test, hero } = server();
+    const ownHero = page.hero && heroInput(page.hero);
     const id = await doc.save({
-      hero: hero_test ? hero : heroInput(page.hero),
+      hero: hero_test ? hero : ownHero,
       sections: page.sections.map(sectionInput),
       winner_since: winnerSince,
       revision: revision(),
     });
     setRevision({ ...revision(), draft: id });
-    storedHero = hero_test ? heroForm(hero) : page.hero;
+    storedHero = hero_test && hero ? heroForm(hero) : page.hero;
     setUnpublished(true);
   };
   const save = async (page: PageForm) => {
@@ -228,7 +237,7 @@ function Editor(props: { doc: SectionDocument; start: Home }) {
       .afterSaving(async () => !bannerWaits())
       .then((saved) => {
         if (!saved)
-          showToast({ tone: "error", title: t("homePage.lost"), closeLabel: t("common.close") });
+          showToast({ tone: "error", title: doc.texts().lost, closeLabel: t("common.close") });
       });
   });
 
@@ -254,14 +263,25 @@ function Editor(props: { doc: SectionDocument; start: Home }) {
   const supported = (type: string) => server().supported_sections.includes(type);
   const components = () => (supported("component") ? server().components : []);
   const inTheme = (s: SectionForm) =>
-    s.type === "component" ? Boolean(componentOf(server(), s)) : supported(s.type);
-  const full = () => form().sections.length + 1 >= MAX_SECTIONS;
-  const onlyHero = () => !SECTION_TYPES.some(supported);
+    s.type === "component" ? !only() && Boolean(componentOf(server(), s)) : shows(s.type);
+  const above = () => (form().hero ? 1 : 0);
+  const mostOf = (type: SectionKind) => (type === "hero" ? 1 : MOST[type]);
+  const used = (type: SectionKind) =>
+    type === "hero" ? above() : form().sections.filter((s) => s.type === type).length;
+  const full = () => form().sections.length + above() >= MAX_SECTIONS;
+  const only = () => doc.onlyShows(server());
+  const shows = (type: SectionKind) => (only() ? type === only() : supported(type));
   const ids = createMemo(() => form().sections.map((s) => s.id), [], { equals: sameList });
   const find = (id: string) => form().sections.find((s) => s.id === id);
   const locked = () => Boolean(server().hero_test);
-  const heroUnsaved = () => locked() && !sameHero(form().hero, heroForm(server().hero));
-  if (ids().length === 0 || onlyHero()) setOpened("hero");
+  const heroUnsaved = () => locked() && !sameHero(form().hero, liveHero());
+  const liveHero = () => {
+    const { hero } = server();
+    return hero && heroForm(hero);
+  };
+  const single = [...(form().hero ? ["hero"] : []), ...ids()];
+  if (single.length === 1) setOpened(single[0]);
+  else if (only()) setOpened(only() === "hero" ? "hero" : form().sections.find(inTheme)?.id);
 
   const languages = () => [language(), ...locales()];
   const nameOf = (s: SectionForm) => sectionName(s, languages(), server().components);
@@ -278,6 +298,7 @@ function Editor(props: { doc: SectionDocument; start: Home }) {
   const PUBLISH = "#home-save button[type=submit]";
   const DISCARD = "#home-save [data-discard]";
   const HISTORY = "#home-history summary";
+  const ADD = "#home-add button";
   const CONTROL = ":is(input, textarea, select):not(:disabled)";
 
   const move = (id: string, by: -1 | 1) => {
@@ -287,7 +308,11 @@ function Editor(props: { doc: SectionDocument; start: Home }) {
     const name = find(id);
     if (name)
       setSaid(
-        t("homePage.moved", { name: nameOf(name), position: at + 2, count: ids().length + 1 }),
+        t("homePage.moved", {
+          name: nameOf(name),
+          position: at + 1 + above(),
+          count: ids().length + above(),
+        }),
       );
     const stuck = by < 0 ? at === 0 : at === ids().length - 1;
     focus(`${row(id)} [data-move="${stuck ? -by : by}"]`)?.focus();
@@ -296,16 +321,25 @@ function Editor(props: { doc: SectionDocument; start: Home }) {
     if (replacing()) return;
     change({ sections: [...form().sections, section] });
     setOpened(section.id);
-    setSaid(t("homePage.added", { name: nameOf(section), position: ids().length + 1 }));
+    setSaid(t("homePage.added", { name: nameOf(section), position: ids().length + above() }));
     focusNext = `${row(section.id)} button[aria-expanded]`;
+  };
+  const addHero = () => {
+    if (replacing()) return;
+    change({ hero: heroForm({}) });
+    setOpened("hero");
+    setSaid(t("homePage.added", { name: typeName("hero"), position: 1 }));
+    focusNext = `${row("hero")} button[aria-expanded]`;
   };
   const remove = (id: string) => {
     const section = find(id);
     const at = ids().indexOf(id);
-    if (!section) return;
-    setSaid(t("homePage.removed", { name: nameOf(section) }));
-    change({ sections: form().sections.filter((s) => s.id !== id) });
-    focusNext = `${row(ids()[at] ?? ids()[at - 1] ?? "hero")} button[aria-expanded]`;
+    if (!section && id !== "hero") return;
+    setSaid(t("homePage.removed", { name: section ? nameOf(section) : typeName("hero") }));
+    if (section) change({ sections: form().sections.filter((s) => s.id !== id) });
+    else change({ hero: undefined });
+    const next = ids()[Math.max(at, 0)] ?? ids()[at - 1] ?? (form().hero && "hero");
+    focusNext = next ? `${row(next)} button[aria-expanded]` : ADD;
     setRemoving(undefined);
   };
 
@@ -313,8 +347,10 @@ function Editor(props: { doc: SectionDocument; start: Home }) {
   const waitsForPicture = () => codeOf(refused()) === "invalid_home_image";
   const refusedPicture = () => {
     const { section = "", field = "" } = place() ?? {};
-    if (section === "hero") return form().hero.image;
+    if (section === "hero") return form().hero?.image;
     const s = find(section);
+    const block = blockAt(s, place());
+    if (block) return "asset_id" in block.block ? block.block.asset_id : undefined;
     return s?.type === "component" ? pictureOf(valueAt(s.settings, field))?.asset_id : s?.image;
   };
   const assets = createQuery(() => ({
@@ -326,6 +362,13 @@ function Editor(props: { doc: SectionDocument; start: Home }) {
     waitsForPicture()
       ? assets.data?.items.find((a) => a.id === refusedPicture())?.status
       : undefined,
+  );
+  createEffect(
+    on(
+      () => doc.stamp?.(),
+      () => void look(),
+      { defer: true },
+    ),
   );
   createEffect(
     on(pictureStatus, (status) => {
@@ -350,6 +393,8 @@ function Editor(props: { doc: SectionDocument; start: Home }) {
         placeProblem(component, s.settings, field ?? "", locale);
       return why ? t(why.key, why.limits) : refusal(error);
     }
+    if (blockAt(s, place()))
+      return `${t("sectionEditor.block", { n: (blockAt(s, place())?.at ?? 0) + 1 })} ${refusal(error)}`;
     if (field && field in TEXT_LIMITS) {
       const texts = { ...form().hero, ...s }[field as "alt"];
       const { key, max } = textProblem(field, texts?.[locale ?? ""] ?? "");
@@ -370,12 +415,22 @@ function Editor(props: { doc: SectionDocument; start: Home }) {
     if (at?.section !== section || at.field !== field) return undefined;
     return locale && at.locale && at.locale !== locale ? undefined : problem();
   };
+  const blockAt = (s: SectionForm | undefined, where: Place | undefined) => {
+    const [part, sent] = where?.field?.split(".") ?? [];
+    if (s?.type !== "page_text" || part !== "blocks" || !sent) return undefined;
+    const blocks = s.blocks[where?.locale ?? ""] ?? [];
+    const at = blockSentAs(blocks, Number(sent));
+    const block = blocks[at];
+    return block && { at, block };
+  };
   const [reveal, setReveal] = createSignal<string | undefined>(undefined, { equals: false });
   const goTo = ({ section, field, locale }: Place) => {
     setOpened(section);
     setReveal(field);
     if (locale) speak(locale);
-    const inside = field && focus(`${row(section)} [data-field="${field}"] ${CONTROL}`);
+    const block = blockAt(find(section), { section, field, locale });
+    const at = block ? `[data-block="${block.at}"]` : `[data-field="${field}"]`;
+    const inside = field && focus(`${row(section)} ${at} ${CONTROL}`);
     (inside || focus(`${row(section)} button[aria-expanded]`))?.focus();
   };
   const missing = createMemo(() =>
@@ -389,7 +444,7 @@ function Editor(props: { doc: SectionDocument; start: Home }) {
           ? untranslatedAt(component, s.settings, locale)
           : texts && untranslated(texts, locale);
       if (!field) return [];
-      const title = headingOf(form().hero.title, languages());
+      const title = headingOf(form().hero?.title ?? {}, languages());
       const name = s ? nameOf(s) : [typeName("hero"), title].filter(Boolean).join(": ");
       const label = `${name}: ${languageName(locale)}`;
       return [{ key: `${section}.${locale}`, section, field, locale, label }];
@@ -404,11 +459,11 @@ function Editor(props: { doc: SectionDocument; start: Home }) {
   };
 
   const publish = createMutation(() => ({
-    mutationFn: async () => {
+    mutationFn: async (from: string | undefined) => {
       if (heroUnsaved()) saver.change(form());
       const live = await saver.afterSaving(async () => {
-        const { draft } = revision();
-        if (draft) await doc.publish(draft);
+        const { draft = null } = revision();
+        if (draft || doc.notInShop?.()) await doc.publish(draft, from);
         setRevision({ live: draft, draft: null });
         return true;
       });
@@ -416,7 +471,7 @@ function Editor(props: { doc: SectionDocument; start: Home }) {
       doc.liveChanged();
       setOldDraft(false);
       setUnpublished(false);
-      if (open) showToast({ title: t("homePage.published"), closeLabel: t("common.close") });
+      if (open) showToast({ title: doc.texts().published, closeLabel: t("common.close") });
       void look();
       await versions.refetch();
     },
@@ -457,7 +512,7 @@ function Editor(props: { doc: SectionDocument; start: Home }) {
   const test = createMutation(() => ({
     mutationFn: async () => {
       if (heroUnsaved()) saver.change(form());
-      const made = await saver.afterSaving(async () => doc.test(revision().draft ?? ""));
+      const made = await saver.afterSaving(async () => doc.test?.(revision().draft ?? ""));
       if (!made || !open) return;
       navigate(`/experiments/${made}`);
       showToast({ title: t("experiments.form.created"), closeLabel: t("common.close") });
@@ -469,19 +524,20 @@ function Editor(props: { doc: SectionDocument; start: Home }) {
   const [lookingBack, setLookingBack] = createSignal(false);
   const replacing = () => discard.isPending || restore.isPending;
   const busy = () => publish.isPending || discard.isPending || restore.isPending || test.isPending;
-  const ready = () => changed() && !busy() && !theirs() && !server().home_test;
+  const ready = () =>
+    (changed() || doc.notInShop?.() === true) && !busy() && !theirs() && !server().home_test;
   const mine = () => state().at !== "saved";
   const changed = () => unpublished() || mine();
 
-  const winnerIsLive = (home: Home) => (home.winner_since ?? null) !== (winnerSince ?? null);
-  const discarded = (home: Home) =>
+  const winnerIsLive = (home: Loaded) => (home.winner_since ?? null) !== (winnerSince ?? null);
+  const discarded = (home: Loaded) =>
     !home.draft && sameRevision({ ...home.revision, draft: revision().draft }, revision());
-  const takeTheirs = (home: Home) => {
+  const takeTheirs = (home: Loaded) => {
     void saver.discardingUnsaved(async () => load(home));
     jumpTo("home-sections");
   };
-  const keepMine = (home: Home) => {
-    if (winnerIsLive(home)) setForm({ ...form(), hero: pageForm(home).hero });
+  const keepMine = (home: Loaded) => {
+    if (winnerIsLive(home)) setForm({ ...form(), hero: pageForm(home.draft ?? home).hero });
     winnerSince = home.winner_since;
     setServer(home);
     setRevision(home.revision);
@@ -510,14 +566,15 @@ function Editor(props: { doc: SectionDocument; start: Home }) {
     if (speaks) setView({ market: speaks.id, locale: l });
   };
   const preview = createQuery(() => {
-    const [at, in_, l] = [revision().draft ?? revision().live, market()?.id, locale()];
+    const at = [revision().draft ?? revision().live ?? "live", doc.stamp?.()].join("");
+    const [in_, l] = [market()?.id, locale()];
     return {
       queryKey: [...previewKey, at, in_, l],
       enabled: Boolean(in_ && l),
       queryFn: async () => {
         const url = await doc.preview({ locale: l ?? "", market: in_ });
         return {
-          url: `${url}&at=${at ?? "live"}#${untrack(opened) ?? ""}`,
+          url: `${url}&at=${encodeURIComponent(at)}#${untrack(opened) ?? ""}`,
           market: in_,
         };
       },
@@ -570,8 +627,10 @@ function Editor(props: { doc: SectionDocument; start: Home }) {
       jumpTo("home-sections");
     });
 
-  const point = (place: PreviewPlace, named: string) => {
+  const point = (sent: PreviewPlace, named: string) => {
     if (replacing() || leaving()) return;
+    const place = doc.place(sent, named || pictureMarket()?.default_locale || "");
+    if (!place) return setPointed(undefined);
     const notice = (about: Pointed) => {
       setPointed(about);
       focus("#home-pointed :is(a, button)")?.focus();
@@ -590,7 +649,9 @@ function Editor(props: { doc: SectionDocument; start: Home }) {
         showBeside(undefined);
         setView({ market: shown?.id, locale: spoken });
         setPointedSection(place.id);
-        goTo({ section: place.id, field: fieldAt(type, place.part), locale: spoken });
+        const field =
+          place.block === undefined ? fieldAt(type, place.part) : `blocks.${place.block}`;
+        goTo({ section: place.id, field, locale: spoken });
       });
     } else if (place.kind === "logo") {
       setPointed(undefined);
@@ -623,7 +684,7 @@ function Editor(props: { doc: SectionDocument; start: Home }) {
     return { link: { href, label: t("homePage.askAi"), state: { aiPrompt } } };
   };
   const typed = createMemo(() => {
-    const [now, saved] = [form(), pageForm(server())];
+    const [now, saved] = [form(), pageForm(server().draft ?? server())];
     const place = beside();
     const title = place && "locale" in place && pageTitle();
     const sections = previewTexts(
@@ -633,6 +694,7 @@ function Editor(props: { doc: SectionDocument; start: Home }) {
       },
       saved,
       locale() ?? "",
+      doc.path(locale() ?? ""),
     );
     return title ? [...sections, { ...title, locale: place.locale }] : sections;
   });
@@ -651,6 +713,10 @@ function Editor(props: { doc: SectionDocument; start: Home }) {
       .map((m) => m.name)
       .join(", ");
 
+  const versionName = ({ hero, number }: Version) => {
+    if (!hero) return t("sectionEditor.version", { number });
+    return Object.values(hero.title ?? {})[0] ?? t("homePage.standardLook");
+  };
   const history = (items: Accessor<Version[]>) => {
     const versionIds = createMemo(() => items().map((v) => v.id), [], { equals: sameList });
     return (
@@ -662,7 +728,7 @@ function Editor(props: { doc: SectionDocument; start: Home }) {
                 <li class="flex flex-wrap items-center justify-between gap-3 py-3">
                   <div class="min-w-0 text-sm">
                     <p class="font-semibold text-heading wrap-anywhere">
-                      {Object.values(v().hero.title ?? {})[0] ?? t("homePage.standardLook")}{" "}
+                      {versionName(v())}{" "}
                       <Show when={i() === 0}>
                         <Badge tone="success">{t("homePage.live")}</Badge>
                       </Show>
@@ -672,7 +738,8 @@ function Editor(props: { doc: SectionDocument; start: Home }) {
                       <Show when={v().author_email}>{(email) => <> · {email()}</>}</Show>
                     </p>
                     <p class="text-muted-foreground wrap-anywhere">
-                      {sectionsOf(v(), languages(), server().components)}
+                      {sectionsOf(v().sections, languages(), server().components) ||
+                        (v().hero && t("homePage.onlyHero"))}
                     </p>
                   </div>
                   <Show when={i() > 0}>
@@ -709,7 +776,7 @@ function Editor(props: { doc: SectionDocument; start: Home }) {
     const error = refused();
     const why = place() ? `${placeName()}: ${problem()}` : error ? refusal(error) : undefined;
     if (why) return unsaved() ? t("homePage.notSaved", { why }) : t("homePage.notDone", { why });
-    return t(unpublished() ? "homePage.savedDraft" : "homePage.allLive");
+    return unpublished() ? t("homePage.savedDraft") : doc.texts().nothingToPublish;
   };
 
   return (
@@ -736,303 +803,334 @@ function Editor(props: { doc: SectionDocument; start: Home }) {
             />
           )}
         </Show>
-        <form
-          hidden={Boolean(beside())}
-          class="flex min-w-0 flex-col gap-4"
-          onSubmit={(e) => {
-            e.preventDefault();
-            if (!ready()) return;
-            if (oldDraft()) {
-              focusNext = PUBLISH;
-              setAskingOld(true);
-            } else publish.mutate();
-          }}
-        >
-          <Show when={theirs()}>
-            {(home) => (
-              <Alert
-                tone="warning"
-                live
-                title={t(winnerIsLive(home()) ? "homePage.overtakenTitle" : "homePage.theirsTitle")}
-                actions={
-                  <>
-                    <Button onClick={() => takeTheirs(home())}>{t("homePage.takeTheirs")}</Button>
-                    <Show when={mine()}>
-                      <Button onClick={() => keepMine(home())}>{t("homePage.keepMine")}</Button>
-                    </Show>
-                  </>
-                }
-              >
-                <Show when={!discarded(home())} fallback={t("homePage.theirsDiscarded")}>
-                  {t(winnerIsLive(home()) ? "homePage.overtaken" : "homePage.theirs")}{" "}
-                  <Show when={home().changed_by}>
-                    {(email) => t("homePage.changedBy", { email: email() })}
-                  </Show>
-                </Show>
-              </Alert>
-            )}
-          </Show>
-          <Show when={oldDraft() && !theirs()}>
-            <Alert tone="warning" title={t("homePage.oldDraftTitle")}>
-              {t("homePage.oldDraft")}
-            </Alert>
-          </Show>
-          <Show when={server().hero_test}>
-            {(test) => (
-              <Alert tone="warning" live title={t("homePage.lockedTitle")}>
-                {t("homePage.locked", { name: test().name })}{" "}
-                <Show when={heroUnsaved()}>{t("homePage.heroWaits")} </Show>
-                <Show when={can("admin")}>
-                  <A href={`/experiments/${test().id}`} class={linkClass}>
-                    {t("homePage.openTest")}
-                  </A>
-                </Show>
-              </Alert>
-            )}
-          </Show>
-          <Show when={server().home_test}>
-            {(running) => (
-              <Alert tone="warning" live title={t("homePage.pageLockedTitle")}>
-                {t("homePage.pageLocked", { name: running().name })}{" "}
-                <Show when={can("admin")}>
-                  <A href={`/experiments/${running().id}`} class={linkClass}>
-                    {t("homePage.openTest")}
-                  </A>
-                </Show>
-              </Alert>
-            )}
-          </Show>
-          <Card labelledBy="home-sections" title={t("homePage.sections")} padding="none">
-            <ol id="home-list" class="divide-y divide-border" inert={replacing()}>
-              <Row
-                id="hero"
-                title={typeName("hero")}
-                detail={headingOf(form().hero.title, languages())}
-                open={opened() === "hero"}
-                fromPreview={pointedSection() === "hero"}
-                onToggle={(now) => setOpened(now ? "hero" : undefined)}
-              >
-                <HeroFields
-                  {...shared}
-                  hero={form().hero}
-                  standard={server().standard}
-                  locked={locked()}
-                  problem={problemIn("hero")}
-                  onChange={(patch) => change({ hero: { ...form().hero, ...patch } })}
-                />
-              </Row>
-              <For each={ids()}>
-                {(id, i) => (
-                  <Show when={find(id)}>
-                    {(s) => (
-                      <Row
-                        id={id}
-                        title={kindOf(s(), server().components)}
-                        detail={detailOf(s(), languages(), server().components)}
-                        note={
-                          <>
-                            <Show when={s().hidden}>
-                              <Badge tone="neutral">{t("homePage.hidden")}</Badge>
-                            </Show>
-                            <Show when={s().markets.length > 0}>
-                              <span>{t("homePage.onlyIn", { markets: onlyIn(s()) })}</span>
-                            </Show>
-                            <Show
-                              when={inTheme(s())}
-                              fallback={<span>{t("homePage.notInTheme")}</span>}
-                            >
-                              <For each={emptyIn(id)}>{(text) => <span>{text}</span>}</For>
-                            </Show>
-                          </>
-                        }
-                        open={opened() === id}
-                        fromPreview={pointedSection() === id}
-                        onToggle={(now) => setOpened(now ? id : undefined)}
-                        actions={
-                          <>
-                            <Button
-                              category="tertiary"
-                              iconOnly
-                              icon="chevron-up"
-                              data-move="-1"
-                              disabled={i() === 0}
-                              aria-label={`${t("common.moveUp")}: ${nameOf(s())}`}
-                              onClick={() => move(id, -1)}
-                            />
-                            <Button
-                              category="tertiary"
-                              iconOnly
-                              icon="chevron-down"
-                              data-move="1"
-                              disabled={i() === ids().length - 1}
-                              aria-label={`${t("common.moveDown")}: ${nameOf(s())}`}
-                              onClick={() => move(id, 1)}
-                            />
-                            <RowMenu
-                              name={nameOf(s())}
-                              items={[
-                                {
-                                  label: t(s().hidden ? "homePage.show" : "homePage.hide"),
-                                  onSelect: () => {
-                                    update(id, { hidden: !s().hidden });
-                                    setSaid(
-                                      t(s().hidden ? "homePage.nowHidden" : "homePage.nowShown", {
-                                        name: nameOf(s()),
-                                      }),
-                                    );
-                                  },
-                                },
-                                {
-                                  label: t("common.remove"),
-                                  danger: true,
-                                  onSelect: () => {
-                                    focusNext = `${row(id)} button[aria-haspopup]`;
-                                    setRemoving(id);
-                                  },
-                                },
-                              ]}
-                            />
-                          </>
-                        }
-                      >
-                        <SectionFields
-                          {...shared}
-                          section={s()}
-                          component={componentOf(server(), s())}
-                          reveal={opened() === id ? reveal() : undefined}
-                          markets={markets.data?.items ?? []}
-                          problem={problemIn(id)}
-                          onChange={(patch) => update(id, patch)}
-                        />
-                      </Row>
-                    )}
-                  </Show>
-                )}
-              </For>
-            </ol>
-            <Show
-              when={!onlyHero()}
-              fallback={
-                <div class="border-t border-border p-3">
-                  <Alert tone="info" title={t("homePage.onlyHeroTitle")}>
-                    {t("homePage.onlyHeroText")}{" "}
-                    <A href="/themes" class={linkClass}>
-                      {t("homePage.openTheme")}
-                    </A>
-                  </Alert>
-                </div>
-              }
-            >
-              <div class="border-t border-border p-3" inert={replacing()}>
-                <Menu
-                  placement="bottom-start"
-                  triggerClass={buttonClass({})}
-                  trigger={
+        <div hidden={Boolean(beside())} class="flex min-w-0 flex-col gap-4">
+          {props.above}
+          <form
+            class="flex min-w-0 flex-col gap-4"
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (!ready()) return;
+              if (oldDraft()) {
+                focusNext = PUBLISH;
+                setAskingOld(true);
+              } else publish.mutate(undefined);
+            }}
+          >
+            <Show when={theirs()}>
+              {(home) => (
+                <Alert
+                  tone="warning"
+                  live
+                  title={
+                    winnerIsLive(home()) ? t("homePage.overtakenTitle") : doc.texts().theirsTitle
+                  }
+                  actions={
                     <>
-                      <Icon name="plus" />
-                      {t("homePage.add")}
-                      <Icon name="chevron-down" />
+                      <Button onClick={() => takeTheirs(home())}>{t("homePage.takeTheirs")}</Button>
+                      <Show when={mine()}>
+                        <Button onClick={() => keepMine(home())}>{t("homePage.keepMine")}</Button>
+                      </Show>
                     </>
                   }
-                  triggerLabel={t("homePage.add")}
-                  returnFocus={returnFocus}
-                  items={[
-                    ...SECTION_TYPES.filter(supported).map((type) => ({
-                      label: t("homePage.atMost", { name: typeName(type), max: MOST[type] }),
-                      disabled:
-                        full() ||
-                        form().sections.filter((s) => s.type === type).length >= MOST[type],
-                      onSelect: () => add(blankSection(type)),
-                    })),
-                    ...components().map((component, i) => ({
-                      label: componentName(component),
-                      disabled: full(),
-                      separatorBefore: i === 0,
-                      onSelect: () => add(componentSection(component)),
-                    })),
-                  ]}
-                />
-                <p class="mt-2 text-sm text-muted-foreground">
-                  {t("homePage.sectionsHint", { max: MAX_SECTIONS })}
-                </p>
-              </div>
+                >
+                  <Show when={!discarded(home())} fallback={t("homePage.theirsDiscarded")}>
+                    {t(winnerIsLive(home()) ? "homePage.overtaken" : "homePage.theirs")}{" "}
+                    <Show when={home().changed_by}>
+                      {(email) => t("homePage.changedBy", { email: email() })}
+                    </Show>
+                  </Show>
+                </Alert>
+              )}
             </Show>
-          </Card>
-          <div id="home-save" class="contents">
-            <SaveBar>
-              <Show when={missing().length > 0}>
-                <Collapse
-                  class="w-full"
-                  summary={t("homePage.missing", { count: missing().length })}
-                >
-                  <p class="text-sm">{t("homePage.missingHint")}</p>
-                  <ul class="mt-1 flex max-h-40 flex-col items-start gap-1 overflow-y-auto p-1">
-                    <For each={missingKeys()}>
-                      {(key) => (
-                        <Show when={missing().find((m) => m.key === key)}>
-                          {(m) => (
-                            <li>
-                              <button
-                                type="button"
-                                class={`min-h-control-sm text-left text-sm wrap-anywhere ${linkClass}`}
-                                onClick={(e) => {
-                                  e.currentTarget.closest("details")?.removeAttribute("open");
-                                  goTo(m());
-                                }}
+            <Show when={oldDraft() && !theirs()}>
+              <Alert tone="warning" title={t("homePage.oldDraftTitle")}>
+                {t("homePage.oldDraft")}
+              </Alert>
+            </Show>
+            <Show when={server().hero_test}>
+              {(test) => (
+                <Alert tone="warning" live title={t("homePage.lockedTitle")}>
+                  {t("homePage.locked", { name: test().name })}{" "}
+                  <Show when={heroUnsaved()}>{t("homePage.heroWaits")} </Show>
+                  <Show when={can("admin")}>
+                    <A href={`/experiments/${test().id}`} class={linkClass}>
+                      {t("homePage.openTest")}
+                    </A>
+                  </Show>
+                </Alert>
+              )}
+            </Show>
+            <Show when={server().home_test}>
+              {(running) => (
+                <Alert tone="warning" live title={t("homePage.pageLockedTitle")}>
+                  {t("homePage.pageLocked", { name: running().name })}{" "}
+                  <Show when={can("admin")}>
+                    <A href={`/experiments/${running().id}`} class={linkClass}>
+                      {t("homePage.openTest")}
+                    </A>
+                  </Show>
+                </Alert>
+              )}
+            </Show>
+            <Card labelledBy="home-sections" title={t("homePage.sections")} padding="none">
+              <ol id="home-list" class="divide-y divide-border" inert={replacing()}>
+                <Show when={form().hero}>
+                  {(hero) => (
+                    <Row
+                      id="hero"
+                      title={typeName("hero")}
+                      detail={headingOf(hero().title, languages())}
+                      note={!shows("hero") && <span>{t("homePage.notInTheme")}</span>}
+                      open={opened() === "hero"}
+                      fromPreview={pointedSection() === "hero"}
+                      onToggle={(now) => setOpened(now ? "hero" : undefined)}
+                      actions={
+                        doc.offers.includes("hero") && (
+                          <RowMenu
+                            name={typeName("hero")}
+                            items={[
+                              {
+                                label: t("common.remove"),
+                                danger: true,
+                                onSelect: () => {
+                                  focusNext = `${row("hero")} button[aria-haspopup]`;
+                                  setRemoving("hero");
+                                },
+                              },
+                            ]}
+                          />
+                        )
+                      }
+                    >
+                      <HeroFields
+                        {...shared}
+                        hero={hero()}
+                        standard={server().standard}
+                        pictureHint={doc.offers.includes("hero") ? "none" : "product"}
+                        locked={locked()}
+                        problem={problemIn("hero")}
+                        onChange={(patch) => change({ hero: { ...hero(), ...patch } })}
+                      />
+                    </Row>
+                  )}
+                </Show>
+                <For each={ids()}>
+                  {(id, i) => (
+                    <Show when={find(id)}>
+                      {(s) => (
+                        <Row
+                          id={id}
+                          title={kindOf(s(), server().components)}
+                          detail={detailOf(s(), languages(), server().components)}
+                          note={
+                            <>
+                              <Show when={s().hidden}>
+                                <Badge tone="neutral">{t("homePage.hidden")}</Badge>
+                              </Show>
+                              <Show when={s().markets.length > 0}>
+                                <span>{t("homePage.onlyIn", { markets: onlyIn(s()) })}</span>
+                              </Show>
+                              <Show
+                                when={inTheme(s())}
+                                fallback={<span>{t("homePage.notInTheme")}</span>}
                               >
-                                {m().label}
-                              </button>
-                            </li>
-                          )}
-                        </Show>
+                                <For each={emptyIn(id)}>{(text) => <span>{text}</span>}</For>
+                              </Show>
+                            </>
+                          }
+                          open={opened() === id}
+                          fromPreview={pointedSection() === id}
+                          onToggle={(now) => setOpened(now ? id : undefined)}
+                          actions={
+                            <>
+                              <Button
+                                category="tertiary"
+                                iconOnly
+                                icon="chevron-up"
+                                data-move="-1"
+                                disabled={i() === 0}
+                                aria-label={`${t("common.moveUp")}: ${nameOf(s())}`}
+                                onClick={() => move(id, -1)}
+                              />
+                              <Button
+                                category="tertiary"
+                                iconOnly
+                                icon="chevron-down"
+                                data-move="1"
+                                disabled={i() === ids().length - 1}
+                                aria-label={`${t("common.moveDown")}: ${nameOf(s())}`}
+                                onClick={() => move(id, 1)}
+                              />
+                              <RowMenu
+                                name={nameOf(s())}
+                                items={[
+                                  {
+                                    label: t(s().hidden ? "homePage.show" : "homePage.hide"),
+                                    onSelect: () => {
+                                      update(id, { hidden: !s().hidden });
+                                      setSaid(
+                                        t(s().hidden ? "homePage.nowHidden" : "homePage.nowShown", {
+                                          name: nameOf(s()),
+                                        }),
+                                      );
+                                    },
+                                  },
+                                  {
+                                    label: t("common.remove"),
+                                    danger: true,
+                                    onSelect: () => {
+                                      focusNext = `${row(id)} button[aria-haspopup]`;
+                                      setRemoving(id);
+                                    },
+                                  },
+                                ]}
+                              />
+                            </>
+                          }
+                        >
+                          <SectionFields
+                            {...shared}
+                            section={s()}
+                            component={componentOf(server(), s())}
+                            titleFor={doc.titleFor}
+                            reveal={opened() === id ? reveal() : undefined}
+                            markets={markets.data?.items ?? []}
+                            problem={problemIn(id)}
+                            onChange={(patch) => update(id, patch)}
+                          />
+                        </Row>
                       )}
-                    </For>
-                  </ul>
-                </Collapse>
-              </Show>
-              <ActionButton submit pending={publish.isPending} off={!ready()}>
-                {t("homePage.publish")}
-              </ActionButton>
-              <Show when={can("admin")}>
-                <ActionButton pending={test.isPending} off={!ready()} onClick={() => test.mutate()}>
-                  {t("homePage.test")}
-                </ActionButton>
-              </Show>
-              <Show when={changed()}>
-                <Button
-                  category="tertiary"
-                  data-discard
-                  disabled={busy()}
-                  onClick={() => {
-                    focusNext = DISCARD;
-                    setAsking(true);
-                  }}
-                >
-                  {t("homePage.discard")}
-                </Button>
-              </Show>
-              <p
-                role="status"
-                data-testid="save-state"
-                class="min-w-0 text-sm text-muted-foreground"
+                    </Show>
+                  )}
+                </For>
+              </ol>
+              <Show
+                when={!only()}
+                fallback={
+                  <div class="border-t border-border p-3">
+                    <Alert tone="info" title={t("homePage.onlyHeroTitle")}>
+                      {t(only() === "hero" ? "homePage.onlyHeroText" : "sectionEditor.onlyText")}{" "}
+                      <A href="/themes" class={linkClass}>
+                        {t("homePage.openTheme")}
+                      </A>
+                    </Alert>
+                  </div>
+                }
               >
-                {status()}
-              </p>
-              <Show when={refused() && (place() || unsaved()) && !theirs() && !pictureOnItsWay()}>
-                <Button
-                  size="small"
-                  onClick={() => {
-                    const to = place();
-                    if (to) goTo(to);
-                    else saver.goOn();
-                  }}
-                >
-                  {t(place() ? "homePage.goToField" : "common.retry")}
-                </Button>
+                <div id="home-add" class="border-t border-border p-3" inert={replacing()}>
+                  <Menu
+                    placement="bottom-start"
+                    triggerClass={buttonClass({})}
+                    trigger={
+                      <>
+                        <Icon name="plus" />
+                        {t("homePage.add")}
+                        <Icon name="chevron-down" />
+                      </>
+                    }
+                    triggerLabel={t("homePage.add")}
+                    returnFocus={returnFocus}
+                    items={[
+                      ...doc.offers.filter(supported).map((type) => ({
+                        label: t("homePage.atMost", { name: typeName(type), max: mostOf(type) }),
+                        disabled: full() || used(type) >= mostOf(type),
+                        onSelect: () => (type === "hero" ? addHero() : add(blankSection(type))),
+                      })),
+                      ...components().map((component, i) => ({
+                        label: componentName(component),
+                        disabled: full(),
+                        separatorBefore: i === 0,
+                        onSelect: () => add(componentSection(component)),
+                      })),
+                    ]}
+                  />
+                  <p class="mt-2 text-sm text-muted-foreground">
+                    {t("homePage.sectionsHint", { max: MAX_SECTIONS })}
+                  </p>
+                </div>
               </Show>
-            </SaveBar>
-          </div>
-        </form>
+            </Card>
+            <div id="home-save" class="contents">
+              <SaveBar>
+                <Show when={missing().length > 0}>
+                  <Collapse
+                    class="w-full"
+                    summary={t("homePage.missing", { count: missing().length })}
+                  >
+                    <p class="text-sm">{t("homePage.missingHint")}</p>
+                    <ul class="mt-1 flex max-h-40 flex-col items-start gap-1 overflow-y-auto p-1">
+                      <For each={missingKeys()}>
+                        {(key) => (
+                          <Show when={missing().find((m) => m.key === key)}>
+                            {(m) => (
+                              <li>
+                                <button
+                                  type="button"
+                                  class={`min-h-control-sm text-left text-sm wrap-anywhere ${linkClass}`}
+                                  onClick={(e) => {
+                                    e.currentTarget.closest("details")?.removeAttribute("open");
+                                    goTo(m());
+                                  }}
+                                >
+                                  {m().label}
+                                </button>
+                              </li>
+                            )}
+                          </Show>
+                        )}
+                      </For>
+                    </ul>
+                  </Collapse>
+                </Show>
+                <ActionButton submit pending={publish.isPending} off={!ready()}>
+                  {doc.texts().publish}
+                </ActionButton>
+                {props.actions?.({ publish: publish.mutate, off: () => !ready() })}
+                <Show when={doc.test && can("admin")}>
+                  <ActionButton
+                    pending={test.isPending}
+                    off={!ready()}
+                    onClick={() => test.mutate()}
+                  >
+                    {t("homePage.test")}
+                  </ActionButton>
+                </Show>
+                <Show when={changed() && !doc.notInShop?.()}>
+                  <Button
+                    category="tertiary"
+                    data-discard
+                    disabled={busy()}
+                    onClick={() => {
+                      focusNext = DISCARD;
+                      setAsking(true);
+                    }}
+                  >
+                    {t("homePage.discard")}
+                  </Button>
+                </Show>
+                <p
+                  role="status"
+                  data-testid="save-state"
+                  class="min-w-0 text-sm text-muted-foreground"
+                >
+                  {status()}
+                </p>
+                <Show when={refused() && (place() || unsaved()) && !theirs() && !pictureOnItsWay()}>
+                  <Button
+                    size="small"
+                    onClick={() => {
+                      const to = place();
+                      if (to) goTo(to);
+                      else saver.goOn();
+                    }}
+                  >
+                    {t(place() ? "homePage.goToField" : "common.retry")}
+                  </Button>
+                </Show>
+              </SaveBar>
+            </div>
+          </form>
+        </div>
         <Card
           labelledBy="home-preview"
           title={t("homePage.preview")}
@@ -1075,7 +1173,13 @@ function Editor(props: { doc: SectionDocument; start: Home }) {
             />
           </div>
           <p data-testid="preview-state" class="mb-3 text-sm text-muted-foreground">
-            {t(changed() ? "homePage.previewDraft" : "homePage.previewLive")}{" "}
+            {t(
+              changed()
+                ? "homePage.previewDraft"
+                : doc.notInShop?.()
+                  ? "sectionEditor.previewHidden"
+                  : "homePage.previewLive",
+            )}{" "}
             {t(editing() ? "homePage.editHint" : "homePage.previewLinks")}
           </p>
           <Show when={pointed()}>
@@ -1189,7 +1293,7 @@ function Editor(props: { doc: SectionDocument; start: Home }) {
         returnFocus={returnFocus}
         onConfirm={() => {
           setAskingOld(false);
-          publish.mutate();
+          publish.mutate(undefined);
         }}
       />
       <ConfirmDialog
