@@ -2075,7 +2075,7 @@ const shopWithPages = () => {
   s.pages = [
     {
       id: ABOUT,
-      kind: "page",
+      kind: "legal",
       translations: [
         {
           locale: "cs",
@@ -2234,6 +2234,21 @@ test("a page opens at the title or block that was clicked", async ({ page }) => 
   await expect(beside(page).locator("[data-block] :focus"), "blocks were moved").toHaveCount(0);
 });
 
+test("a page made of sections leads to its own editor", async ({ page }) => {
+  const s = shopWithPages();
+  s.pages = s.pages?.map((p) => (p.id === ABOUT ? { ...p, kind: "page" } : p));
+  await open(page, [s]);
+  await editable(page);
+  const shown = inFrame(page);
+  await browseTo(page, shown.locator("header").getByRole("link", { name: "O nás" }), "O nás");
+  await shown.locator("main").getByRole("heading", { level: 2 }).click();
+  await expect(beside(page).getByRole("link", { name: "Edit this page" })).toHaveAttribute(
+    "href",
+    `/content/pages/${ABOUT}`,
+  );
+  await expect(title(page), "its text has a draft, so it is not changed here").toHaveCount(0);
+});
+
 test("blocks the shop leaves out make the page open without choosing one", async ({ page }) => {
   const s = shopWithPages();
   await open(page, [s]);
@@ -2304,7 +2319,7 @@ test("the same address in another language is another text", async ({ page }) =>
   s.menus = { main: [link("Kontakt", "/pages/kontakt")], footer: [] };
   const contact = (id: string, locale: string, text: string): ShopPage => ({
     id,
-    kind: "page",
+    kind: "legal",
     translations: [{ locale, title: text, slug: "kontakt", blocks: [] }],
   });
   s.pages = [contact(ABOUT, "cs", "Kontakt"), contact(POST, "sk", "Kontakty")];
@@ -2335,7 +2350,7 @@ test("the same address in another market is another page", async ({ page }) => {
   s.menus = { main: [link("Kontakt", "/pages/kontakt")], footer: [] };
   const help = (id: string, locale: string, text: string): ShopPage => ({
     id,
-    kind: "page",
+    kind: "legal",
     translations: [{ locale, title: text, slug: "kontakt", blocks: [] }],
   });
   const czech = help(ABOUT, "cs", "Česká pomoc");
@@ -2600,7 +2615,7 @@ test("a draft with the same address is not taken for the page shoppers see", asy
   const s = shopWithPages();
   const at = (id: string, locale: string, text: string): ShopPage => ({
     id,
-    kind: "page",
+    kind: "legal",
     translations: [{ locale, title: text, slug: "o-nas", blocks: [] }],
   });
   s.pages = [{ ...at(POST, "cs", "Rozepsaná"), status: "draft" }, at(ABOUT, "sk", "O nás")];

@@ -1,8 +1,18 @@
-import { Checkbox, errorClass, hintClass, SelectField, Tabs, TextField } from "@platform/ui";
+import {
+  Alert,
+  Button,
+  Checkbox,
+  errorClass,
+  hintClass,
+  SelectField,
+  Tabs,
+  TextField,
+} from "@platform/ui";
 import { createMemo, createSignal, For, Match, Show, Switch } from "solid-js";
 import { contentLocales, languageName, t } from "../../i18n/index.ts";
 import type { Schemas } from "../../lib/api.ts";
 import type { Component } from "../../lib/component-form.ts";
+import type { Block } from "../../lib/content-form.ts";
 import {
   emptyShows,
   type HeroForm,
@@ -19,6 +29,7 @@ import {
   toggleMarket,
 } from "../../lib/home-page.ts";
 import { categoryOptions, useCategoryTree, useCollections } from "../../lib/queries.ts";
+import { BlockEditor } from "../BlockEditor.tsx";
 import { ComponentForm } from "../ComponentForm.tsx";
 import { ContentAsset } from "../ContentAsset.tsx";
 import { Choice, Group } from "../FieldParts.tsx";
@@ -150,6 +161,8 @@ export function HeroFields(
   props: Shared & {
     hero: HeroForm;
     standard: Schemas["HeroCopy"];
+    /** What the hero shows without a picture. */
+    pictureHint: "product" | "none";
     locked: boolean;
     onChange: (patch: Partial<HeroForm>) => void;
   },
@@ -172,7 +185,7 @@ export function HeroFields(
       >
         <PictureFields
           picture={props.hero}
-          hint={t("homePage.imageHint")}
+          hint={props.pictureHint === "product" ? t("homePage.imageHint") : undefined}
           problem={props.problem}
           onChange={change}
         />
@@ -194,6 +207,7 @@ export function SectionFields(
     section: SectionForm;
     component?: Component;
     reveal?: string;
+    titleFor?: (locale: string) => (() => void) | undefined;
     markets: readonly Schemas["Market"][];
     onChange: (patch: Partial<SectionForm>) => void;
   },
@@ -221,6 +235,16 @@ export function SectionFields(
         </Match>
         <Match when={s().type === "for_you"}>
           <p class="text-sm">{t("homePage.forYouHint")}</p>
+        </Match>
+        <Match when={s().type === "page_text"}>
+          <PageText
+            blocks={s().blocks}
+            locales={props.locales}
+            language={props.language}
+            onLanguage={props.onLanguage}
+            titleFor={props.titleFor}
+            onChange={(blocks) => props.onChange({ blocks })}
+          />
         </Match>
         <Match when={s().type === "blog"}>
           <p class="text-sm">{t("homePage.blogHint")}</p>
@@ -297,6 +321,65 @@ export function SectionFields(
         </Group>
       </Show>
     </div>
+  );
+}
+
+function PageText(props: {
+  blocks: SectionForm["blocks"];
+  locales: string[];
+  language: string;
+  onLanguage: (locale: string) => void;
+  titleFor?: (locale: string) => (() => void) | undefined;
+  onChange: (blocks: SectionForm["blocks"]) => void;
+}) {
+  const locales = createMemo(
+    () => [...new Set([...props.locales, ...Object.keys(props.blocks)])],
+    [],
+    { equals: sameList },
+  );
+  const items = createMemo(() =>
+    locales().map((locale) => {
+      const write = (blocks: Block[]) => props.onChange({ ...props.blocks, [locale]: blocks });
+      return {
+        value: locale,
+        label: languageName(locale),
+        content: () => (
+          <div class="pt-4">
+            <Show
+              when={props.titleFor?.(locale)}
+              fallback={
+                <BlockEditor
+                  blocks={props.blocks[locale] ?? []}
+                  onChange={write}
+                  onArrange={write}
+                />
+              }
+            >
+              {(open) => (
+                <Alert
+                  tone="info"
+                  actions={
+                    <Button size="small" onClick={() => open()()}>
+                      {t("sectionEditor.writeTitle")}
+                    </Button>
+                  }
+                >
+                  {t("sectionEditor.noTitle")}
+                </Alert>
+              )}
+            </Show>
+          </div>
+        ),
+      };
+    }),
+  );
+  return (
+    <Tabs
+      label={t("homePage.languages")}
+      value={locales().includes(props.language) ? props.language : locales()[0]}
+      onChange={props.onLanguage}
+      items={items()}
+    />
   );
 }
 

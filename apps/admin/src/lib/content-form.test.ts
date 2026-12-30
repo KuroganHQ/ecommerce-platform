@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   addWords,
   blankBlock,
+  blockSentAs,
   changeTable,
   inState,
   lacksLegalPage,
@@ -223,6 +224,15 @@ describe("content forms", () => {
     expect(legalPageOf("terms:cs (unfinished)", pages)?.id).toBe("p1");
     expect(legalPageOf("cookies:cs", pages)).toBeUndefined();
     expect(legalPageOf("company_name", pages)).toBeUndefined();
+  });
+});
+
+describe("blocks that are not filled in", () => {
+  it("are left out, so the server counts the others from the start", () => {
+    const blocks = [...(["image", "faq", "table"] as const).map(blankBlock), blankBlock("heading")];
+    expect(blocks.map((_, i) => blockSentAs(blocks, i))).toEqual([-1, -1, -1, -1]);
+    const mixed = [blankBlock("image"), { type: "rich_text" as const, html: "<p>Ano</p>" }];
+    expect(blockSentAs(mixed, 0)).toBe(1);
   });
 });
 

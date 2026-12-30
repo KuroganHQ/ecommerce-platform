@@ -26,17 +26,30 @@ export function useContentPages() {
     queryFn: async () => {
       const header = tenantHeader();
       const items: Schemas["PageSummary"][] = [];
+      let home: Schemas["HomeSummary"] | undefined;
       let cursor: string | undefined;
       do {
         const page = await unwrap(
           api.GET("/admin/v1/pages", { params: { header, query: { cursor, limit: 100 } } }),
         );
         items.push(...page.items);
+        home = page.home;
         if (page.next_cursor && page.next_cursor === cursor)
           throw new Error("Repeated page cursor");
         cursor = page.next_cursor ?? undefined;
       } while (cursor);
-      return { items };
+      return { home, items };
     },
   }));
 }
+
+export const pageQuery = (id: string | undefined) => ({
+  queryKey: tenantKey("content-page", id),
+  enabled: !!id,
+  queryFn: () =>
+    unwrap(
+      api.GET("/admin/v1/pages/{id}", {
+        params: { header: tenantHeader(), path: { id: id ?? "" } },
+      }),
+    ),
+});
