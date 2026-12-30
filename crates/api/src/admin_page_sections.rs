@@ -63,9 +63,14 @@ async fn start_page(
     let input: NewPage = parse_json(&body)?;
     let actor = staff.user.user_id.clone();
     let operation = "POST /admin/v1/pages/from-template";
-    create_idempotent(&s, &staff, &headers, operation, &input, async |tx| {
-        starts::create(tx, &actor, &input).await
-    })
+    create_idempotent(
+        &s,
+        staff.tenant_id,
+        &headers,
+        operation,
+        &input,
+        async |tx| starts::create(tx, &actor, &input).await,
+    )
     .await
 }
 

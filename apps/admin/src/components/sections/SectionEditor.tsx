@@ -193,12 +193,13 @@ function Editor(props: { doc: SectionDocument; start: Loaded } & Slots) {
     }
     void look();
   };
-  const look = async () => {
+  const look = async (changedHere = false) => {
     const asked = revision();
     const now = await doc.read().catch(() => undefined);
     if (!now || saver.dirty() || !sameRevision(revision(), asked)) return;
     const waited = heroUnsaved();
     setServer(now);
+    if (changedHere && !changed()) return load(now);
     if (!sameRevision(now.revision, asked)) setTheirs(now);
     else if (waited && !now.hero_test) saver.change(form());
   };
@@ -366,7 +367,7 @@ function Editor(props: { doc: SectionDocument; start: Loaded } & Slots) {
   createEffect(
     on(
       () => doc.stamp?.(),
-      () => void look(),
+      () => void look(true),
       { defer: true },
     ),
   );
@@ -461,17 +462,17 @@ function Editor(props: { doc: SectionDocument; start: Loaded } & Slots) {
   const publish = createMutation(() => ({
     mutationFn: async (from: string | undefined) => {
       if (heroUnsaved()) saver.change(form());
-      const live = await saver.afterSaving(async () => {
-        const { draft = null } = revision();
-        if (draft || doc.notInShop?.()) await doc.publish(draft, from);
-        setRevision({ live: draft, draft: null });
-        return true;
+      const done = await saver.afterSaving(async () => {
+        const { draft = null, live } = revision();
+        const said = await doc.publish(draft, from);
+        setRevision({ live: draft ?? live, draft: null });
+        return said;
       });
-      if (!live) return;
+      if (!done) return;
       doc.liveChanged();
       setOldDraft(false);
       setUnpublished(false);
-      if (open) showToast({ title: doc.texts().published, closeLabel: t("common.close") });
+      if (open) showToast({ title: done, closeLabel: t("common.close") });
       void look();
       await versions.refetch();
     },
@@ -1173,13 +1174,7 @@ function Editor(props: { doc: SectionDocument; start: Loaded } & Slots) {
             />
           </div>
           <p data-testid="preview-state" class="mb-3 text-sm text-muted-foreground">
-            {t(
-              changed()
-                ? "homePage.previewDraft"
-                : doc.notInShop?.()
-                  ? "sectionEditor.previewHidden"
-                  : "homePage.previewLive",
-            )}{" "}
+            {changed() ? t("homePage.previewDraft") : doc.texts().seen}{" "}
             {t(editing() ? "homePage.editHint" : "homePage.previewLinks")}
           </p>
           <Show when={pointed()}>
