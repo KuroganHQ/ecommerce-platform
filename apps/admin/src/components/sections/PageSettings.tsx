@@ -5,24 +5,18 @@ import { languageInText, languageName, t } from "../../i18n/index.ts";
 import { ApiError, api, type Schemas, tenantHeader, unwrap } from "../../lib/api.ts";
 import { firstContent, refusal } from "../../lib/content-api.ts";
 import { pageInput, slugify } from "../../lib/content-form.ts";
-import { CONTENT_LOCALES } from "../../lib/product-form.ts";
+import {
+  allLanguages,
+  inLanguage,
+  sameTexts,
+  type Translation,
+  withTyped,
+} from "../../lib/page-texts.ts";
 import { AiMarks } from "../AiMarks.tsx";
 import { AssistantLink } from "../AssistantLink.tsx";
 import { SearchFields } from "../SearchFields.tsx";
 
-type Translation = Schemas["PageTranslation"];
 const FOLDED_ERRORS = ["invalid_slug", "slug_taken", "invalid_seo"];
-
-const FIELDS = ["title", "slug", "excerpt", "seo_title", "seo_description"] as const;
-const same = (a: Translation | undefined, b: Translation | undefined) =>
-  FIELDS.every((field) => (a?.[field] ?? "") === (b?.[field] ?? ""));
-
-const allLanguages = (page: Schemas["Page"]): Translation[] => [
-  ...page.translations,
-  ...CONTENT_LOCALES.filter((l) => !page.translations.some((tr) => tr.locale === l)).map(
-    (locale) => ({ locale, title: "", slug: "", blocks: [] }),
-  ),
-];
 
 export function PageSettings(props: {
   page: Schemas["Page"];
@@ -33,10 +27,7 @@ export function PageSettings(props: {
 }) {
   const [stored, setStored] = createSignal(allLanguages(props.page));
   const [texts, setTexts] = createSignal(stored());
-  const inLanguage = (all: Translation[], l: string) => all.find((tr) => tr.locale === l);
-  const touched = createMemo(() =>
-    texts().some((typed) => !same(typed, inLanguage(stored(), typed.locale))),
-  );
+  const touched = createMemo(() => !sameTexts(texts(), stored()));
   const [locale, setLocale] = createSignal(props.page.translations[0]?.locale ?? "cs");
   const [error, setError] = createSignal<string>();
   const [searchOpen, setSearchOpen] = createSignal(false);
@@ -47,13 +38,7 @@ export function PageSettings(props: {
         const answer = allLanguages(page);
         const [typed, before] = [texts(), stored()];
         setStored(answer);
-        setTexts(
-          answer.map((tr) => {
-            const [mine, was] = [inLanguage(typed, tr.locale), inLanguage(before, tr.locale)];
-            const kept = FIELDS.filter((field) => (mine?.[field] ?? "") !== (was?.[field] ?? ""));
-            return { ...tr, ...Object.fromEntries(kept.map((field) => [field, mine?.[field]])) };
-          }),
-        );
+        setTexts(withTyped(typed, before, answer));
       },
       { defer: true },
     ),
@@ -79,10 +64,7 @@ export function PageSettings(props: {
       const sent = texts();
       const params = { header, path: { id: props.page.id } };
       const now = await unwrap(api.GET("/admin/v1/pages/{id}", { params }));
-      const translations = sent.map((tr) => ({
-        ...tr,
-        blocks: now.translations.find(({ locale: l }) => l === tr.locale)?.blocks ?? [],
-      }));
+      const translations = withTyped(sent, stored(), allLanguages(now));
       const body = pageInput({ ...now, translations });
       const written = body.translations.length ? body.translations : [text(locale())];
       const untitled = written.find((tr) => !tr.title.trim());
