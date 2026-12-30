@@ -1,9 +1,6 @@
 import { readFileSync } from "node:fs";
 
-const messages = new URL(
-  "../../crates/commerce/src/storefront/messages/cs.json",
-  import.meta.url,
-);
+const messages = new URL("../../crates/commerce/src/storefront/messages/cs.json", import.meta.url);
 
 export const shop = {
   name: "Ukázka",
@@ -14,7 +11,15 @@ export const shop = {
 
 export const photo = (name, alt = "") => {
   const src = `/demo/${name}.jpg`;
-  return { src, srcset: `${src} 960w`, srcset_webp: "", srcset_fallback: "", width: 960, height: 1200, alt };
+  return {
+    src,
+    srcset: `${src} 960w`,
+    srcset_webp: "",
+    srcset_fallback: "",
+    width: 960,
+    height: 1200,
+    alt,
+  };
 };
 
 const link = (label) => ({ label, href: "/" });
@@ -30,6 +35,12 @@ const product = (name, picture, price) => ({
   badges: [],
 });
 
+const mark = (name, style) => {
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="256" height="112"><text x="128" y="72" text-anchor="middle" font-size="44" fill="#4b5563" ${style}>${name}</text></svg>`;
+  const src = `data:image/svg+xml,${encodeURIComponent(svg)}`;
+  return { image: { ...photo(name, name), src, srcset: "", width: 256, height: 112 } };
+};
+
 /** What each component shows on its picture in the "Add a section" dialog. */
 export const SAMPLES = {
   banner: {
@@ -44,9 +55,21 @@ export const SAMPLES = {
     heading: "Proč nakupovat u nás",
     per_row: "3",
     columns: [
-      { image: photo("tee-sand"), heading: "Poctivé materiály", text: ["Vybíráme látky, které vydrží."] },
-      { image: photo("tee-forest"), heading: "Šijeme v malém", text: ["Každý kus projde našima rukama."] },
-      { image: photo("hoodie-ash"), heading: "Poradíme s velikostí", text: ["Napište nám, odpovíme."] },
+      {
+        image: photo("tee-sand"),
+        heading: "Poctivé materiály",
+        text: ["Vybíráme látky, které vydrží."],
+      },
+      {
+        image: photo("tee-forest"),
+        heading: "Šijeme v malém",
+        text: ["Každý kus projde našima rukama."],
+      },
+      {
+        image: photo("hoodie-ash"),
+        heading: "Poradíme s velikostí",
+        text: ["Napište nám, odpovíme."],
+      },
     ],
   },
   comparison: {
@@ -69,7 +92,16 @@ export const SAMPLES = {
       image: photo(name),
     })),
   },
-  "logo-strip": { heading: "Napsali o nás", plate: false, logos: [] },
+  "logo-strip": {
+    heading: "Napsali o nás",
+    plate: false,
+    logos: [
+      mark("Bavlna", 'font-family="serif"'),
+      mark("NIŤ", 'font-family="sans-serif" font-weight="800"'),
+      mark("dílna", 'font-family="serif" font-style="italic"'),
+      mark("KROJ", 'font-family="sans-serif" letter-spacing="8"'),
+    ],
+  },
   newsletter: {
     heading: "Novinky do e-mailu",
     text: ["Dáme vám vědět o nových kolekcích."],
@@ -99,7 +131,10 @@ export const SAMPLES = {
   questions: {
     heading: "Časté otázky",
     questions: [
-      { question: "Jak vybrat velikost?", answer: ["Změřte si oblíbené tričko a porovnejte ho s tabulkou."] },
+      {
+        question: "Jak vybrat velikost?",
+        answer: ["Změřte si oblíbené tričko a porovnejte ho s tabulkou."],
+      },
       { question: "Mohu zboží vrátit?", answer: ["Ano."] },
       { question: "Kdy zásilku odešlete?", answer: ["Ano."] },
       { question: "Balíte i jako dárek?", answer: ["Ano."] },
@@ -108,7 +143,11 @@ export const SAMPLES = {
   quotes: {
     heading: "Co říkají zákazníci",
     quotes: [
-      { text: ["Mikina sedí přesně a po roce praní vypadá pořád jako nová."], name: "Jana", detail: "Olomouc" },
+      {
+        text: ["Mikina sedí přesně a po roce praní vypadá pořád jako nová."],
+        name: "Jana",
+        detail: "Olomouc",
+      },
       { text: ["Balíček dorazil druhý den a krásně zabalený."], name: "Petr", detail: "Plzeň" },
       { text: ["Poradili mi s velikostí a trefili se."], name: "Lucie", detail: "Praha" },
     ],
@@ -137,5 +176,56 @@ export const SAMPLES = {
     text: ["Podívejte se do dílny."],
     image: photo("hoodie-clay"),
     video: "https://www.youtube.com/watch?v=x",
+  },
+};
+
+const goods = SAMPLES["shop-the-look"].products;
+
+/** The same for the sections that belong to the platform. */
+export const SECTIONS = {
+  categories: {
+    title: "Nakupujte podle kategorií",
+    layout: "large",
+    tiles: [
+      { label: "Mikiny", href: "/", image: photo("hoodie-clay") },
+      { label: "Trička", href: "/", image: photo("tee-forest") },
+      { label: "Doplňky", href: "/", image: photo("cap-olive") },
+    ],
+  },
+  products: { title: "Nejprodávanější", layout: "row", products: goods },
+  for_you: { type: "products", title: "Vybrané pro vás", layout: "grid", products: goods },
+  blog: {
+    title: "Z blogu",
+    more: link("Všechny články"),
+    posts: [
+      {
+        title: "Jak prát mikinu",
+        href: "/",
+        excerpt: "Aby držela barvu i tvar.",
+        image: photo("hoodie-ash"),
+        published_at: "2026-01-05T08:00:00Z",
+      },
+      {
+        title: "Odkud máme bavlnu",
+        href: "/",
+        excerpt: "Navštívili jsme přádelnu.",
+        image: photo("tee-sand"),
+        published_at: "2026-01-04T08:00:00Z",
+      },
+      {
+        title: "Taška na cesty",
+        href: "/",
+        excerpt: "Co se do ní vejde.",
+        image: photo("bag-natural"),
+        published_at: "2026-01-03T08:00:00Z",
+      },
+    ],
+  },
+  text_picture: {
+    title: "Náš příběh",
+    paragraphs: ["Šijeme v malé dílně a každý kus si před odesláním prohlédneme."],
+    image: photo("hoodie-clay"),
+    image_side: "right",
+    button: link("Více o nás"),
   },
 };

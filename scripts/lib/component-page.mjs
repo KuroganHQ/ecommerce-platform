@@ -14,20 +14,22 @@ const PAGE = `---
 import "virtual:theme-tokens.css";
 import "../styles/fonts.css";
 import "../styles/global.css";
-import Component from "../sections/component.astro";
 import { style } from "../lib/theme";
 import samples from "../samples.json";
+const files = import.meta.glob("../sections/*.astro", { eager: true });
 const only = Astro.url.searchParams.get("only");
-const sections = samples.sections.filter((s) => !only || s.id === only);
+const sections = samples.sections
+  .filter((s) => !only || s.id === only)
+  .map((section) => ({ section, Section: files[\`../sections/\${section.type}.astro\`].default }));
 ---
 <!doctype html>
 <html lang={samples.shop.locale} style={style}>
   <head><meta charset="utf-8" /><meta name="viewport" content="width=device-width" /><title>Components</title></head>
-  <body><main>{sections.map((section) => <Component section={{ type: "component", ...section }} shop={samples.shop} />)}</main></body>
+  <body><main>{sections.map(({ section, Section }) => <Section section={section} shop={samples.shop} />)}</main></body>
 </html>
 `;
 
-/** Serves the theme's components in one of its presets, with the contents given in `samples`. */
+/** Serves sections of the theme in one of its presets, with the contents given in `samples`. */
 export async function componentPage(preset, samples) {
   const dir = await mkdtemp(path.join(repo, "themes/.components-"));
   const clean = () => rm(dir, { recursive: true, force: true });
@@ -50,6 +52,7 @@ export async function componentPage(preset, samples) {
       root: dir,
       configFile: false,
       logLevel: "error",
+      output: "server",
       devToolbar: { enabled: false },
       integrations: [solid()],
       server: { host: "127.0.0.1", port: 0 },

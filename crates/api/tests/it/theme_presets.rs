@@ -19,7 +19,7 @@ use crate::home::{self, Ctx};
 const PRESETS: &str = "/admin/v1/themes/presets";
 const SWITCH: &str = "/admin/v1/themes/revisions/preset";
 const LOOK: &str = "/admin/v1/themes/look";
-const DEFAULT: &str = "d0000000000000000000000000000000";
+pub(crate) const DEFAULT: &str = "d0000000000000000000000000000000";
 const BAR: &str = "src/variants/header/bar.astro";
 const CENTERED: &str = "src/variants/header/centered.astro";
 const FOOTER: &str = "src/components/Footer.astro";
@@ -103,7 +103,7 @@ fn artifact(id: &str, tokens: &Value) -> Vec<(String, Vec<u8>)> {
     ]
 }
 
-async fn put_source(c: &Ctx, key: &str, source: &Source) {
+pub(crate) async fn put_source(c: &Ctx, key: &str, source: &Source) {
     c.s.storage
         .private
         .put(&Path::from(key), PutPayload::from(archive::write(source)))

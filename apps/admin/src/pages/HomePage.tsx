@@ -8,7 +8,6 @@ import {
   ConfirmDialog,
   Icon,
   linkClass,
-  Menu,
   SegmentedControl,
   SelectField,
   showToast,
@@ -31,7 +30,6 @@ import { ActionButton } from "../components/ActionButton.tsx";
 import { assetsQuery } from "../components/ContentAsset.tsx";
 import { type BesidePlace, EditorBeside, sameEditor } from "../components/home/EditorBeside.tsx";
 import {
-  componentName,
   detailOf,
   headingOf,
   kindOf,
@@ -44,6 +42,7 @@ import { Jumps, jumpTo } from "../components/Jumps.tsx";
 import { PageHeader, QueryState } from "../components/Page.tsx";
 import { RowMenu } from "../components/Row.tsx";
 import { SaveBar } from "../components/SaveBar.tsx";
+import { AddSection } from "../components/sections/AddSection.tsx";
 import { PreviewFrame } from "../components/theme/Preview.tsx";
 import { formatDateTime, languageName, t } from "../i18n/index.ts";
 import { useAiUsage } from "../lib/ai.ts";
@@ -62,16 +61,13 @@ import { pictureOf, placeProblem, untranslatedAt, valueAt } from "../lib/compone
 import { refusal } from "../lib/content-api.ts";
 import { moveItem } from "../lib/content-form.ts";
 import {
-  blankSection,
   componentOf,
-  componentSection,
   type Home,
   heroForm,
   heroInput,
   MAX_CATEGORIES,
   MAX_PRODUCTS,
   MAX_SECTIONS,
-  MOST,
   type PageForm,
   type Place,
   pageForm,
@@ -279,6 +275,7 @@ function Editor(props: { start: Home }) {
   const [opened, setOpened] = createSignal<string>();
   const [said, setSaid] = createSignal("");
   const [removing, setRemoving] = createSignal<string>();
+  const [adding, setAdding] = createSignal(false);
   const locales = createMemo(() => Object.keys(server().standard.title ?? {}), [], {
     equals: sameList,
   });
@@ -286,7 +283,6 @@ function Editor(props: { start: Home }) {
   const components = () => (supported("component") ? server().components : []);
   const inTheme = (s: SectionForm) =>
     s.type === "component" ? Boolean(componentOf(server(), s)) : supported(s.type);
-  const full = () => form().sections.length + 1 >= MAX_SECTIONS;
   const onlyHero = () => !SECTION_TYPES.some(supported);
   const ids = createMemo(() => form().sections.map((s) => s.id), [], { equals: sameList });
   const find = (id: string) => form().sections.find((s) => s.id === id);
@@ -983,34 +979,21 @@ function Editor(props: { start: Home }) {
               }
             >
               <div class="border-t border-border p-3" inert={replacing()}>
-                <Menu
-                  placement="bottom-start"
-                  triggerClass={buttonClass({})}
-                  trigger={
-                    <>
-                      <Icon name="plus" />
-                      {t("homePage.add")}
-                      <Icon name="chevron-down" />
-                    </>
-                  }
-                  triggerLabel={t("homePage.add")}
-                  returnFocus={returnFocus}
-                  items={[
-                    ...SECTION_TYPES.filter(supported).map((type) => ({
-                      label: t("homePage.atMost", { name: typeName(type), max: MOST[type] }),
-                      disabled:
-                        full() ||
-                        form().sections.filter((s) => s.type === type).length >= MOST[type],
-                      onSelect: () => add(blankSection(type)),
-                    })),
-                    ...components().map((component, i) => ({
-                      label: componentName(component),
-                      disabled: full(),
-                      separatorBefore: i === 0,
-                      onSelect: () => add(componentSection(component)),
-                    })),
-                  ]}
-                />
+                <Button icon="plus" onClick={() => setAdding(true)}>
+                  {t("homePage.add")}
+                </Button>
+                <Show when={adding()}>
+                  <AddSection
+                    available={[...SECTION_TYPES.filter(supported), ...components()]}
+                    used={form().sections}
+                    onAdd={(section) => {
+                      setAdding(false);
+                      add(section);
+                    }}
+                    onClose={() => setAdding(false)}
+                    returnFocus={returnFocus}
+                  />
+                </Show>
                 <p class="mt-2 text-sm text-muted-foreground">
                   {t("homePage.sectionsHint", { max: MAX_SECTIONS })}
                 </p>
