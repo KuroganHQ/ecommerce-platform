@@ -9709,10 +9709,30 @@
               "type": "string",
               "format": "uuid"
             }
+          },
+          {
+            "name": "draft",
+            "in": "query",
+            "description": "The `id` of the saved draft; another one stays. Left out = whatever is saved.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
           }
         ],
         "responses": {
-          "204": {}
+          "204": {},
+          "409": {
+            "description": "home_draft_changed",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
         },
         "security": [
           {
@@ -9819,7 +9839,7 @@
         "responses": {
           "204": {},
           "409": {
-            "description": "home_draft_changed, hero_test_running, home_test_running",
+            "description": "home_draft_changed, home_live_changed, hero_test_running, home_test_running",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -15551,11 +15571,31 @@
               "type": "string",
               "format": "uuid"
             }
+          },
+          {
+            "name": "draft",
+            "in": "query",
+            "description": "The `id` of the saved draft; another one stays.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
           }
         ],
         "responses": {
           "204": {},
           "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "home_draft_changed",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -15661,7 +15701,7 @@
         "tags": [
           "content"
         ],
-        "summary": "Puts the draft live, if it is still the page's draft, and the page in the shop.",
+        "summary": "Puts the draft live, if nobody else has changed the page since, and the page in the shop.",
         "operationId": "publish_page",
         "parameters": [
           {
@@ -15706,7 +15746,7 @@
             }
           },
           "409": {
-            "description": "home_draft_changed",
+            "description": "home_draft_changed, home_live_changed",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -57188,31 +57228,68 @@
             "type": "string",
             "format": "uuid",
             "description": "The `id` of the saved draft."
+          },
+          "revision": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/HomeRevision",
+                "description": "The page the editor has seen; if the live one is another by now, nothing is published. Left\nout = no check."
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "additionalProperties": false
       },
       "PublishPage": {
         "type": "object",
+        "required": [
+          "revision"
+        ],
         "properties": {
-          "draft": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "format": "uuid",
-            "description": "The `id` of the saved draft; null when the page has none."
+          "revision": {
+            "$ref": "#/components/schemas/HomeRevision",
+            "description": "The page as the editor has seen it, with its saved draft if it has one. If the page has\nanother draft or other live sections by now, nothing is published."
           },
-          "from": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "format": "date-time",
-            "description": "When shoppers start to see the page. Left out = now, or the date the page already has."
+          "when": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PublishWhen",
+                "description": "Left out = now, or the date the page already has."
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "additionalProperties": false
+      },
+      "PublishWhen": {
+        "oneOf": [
+          {
+            "type": "string",
+            "description": "Also when the page waits for a date.",
+            "enum": [
+              "now"
+            ]
+          },
+          {
+            "type": "object",
+            "required": [
+              "from"
+            ],
+            "properties": {
+              "from": {
+                "type": "string",
+                "format": "date-time"
+              }
+            }
+          }
+        ],
+        "description": "When shoppers start to see a page."
       },
       "PublishedChange": {
         "type": "object",

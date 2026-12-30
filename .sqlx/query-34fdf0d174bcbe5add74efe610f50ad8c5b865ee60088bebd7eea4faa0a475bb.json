@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE pages SET status = 'published', updated_at = now(),\n                published_at = coalesce($2, CASE WHEN status = 'published' AND NOT $3\n                                                 THEN published_at\n                                                 ELSE least(published_at, now()) END)\n         WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Timestamptz",
+        "Bool"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "34fdf0d174bcbe5add74efe610f50ad8c5b865ee60088bebd7eea4faa0a475bb"
+}
