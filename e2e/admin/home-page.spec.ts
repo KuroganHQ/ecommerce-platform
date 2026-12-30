@@ -110,7 +110,7 @@ test("the owner sees the hero in the shop before shoppers do, in each language",
 
 test("a new section goes live with its picture described, and out again when hidden", async () => {
   await button("Add section").click();
-  await page.getByRole("menuitem", { name: /^Text and picture/ }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Text and picture" }).click();
   await page.getByRole("tab", { name: "Czech" }).click();
   await heading().fill("Naše dílna");
   await page
@@ -150,7 +150,7 @@ test("a new section goes live with its picture described, and out again when hid
 
 test("a component of the theme goes live with a picture, a link and a text per language", async () => {
   await button("Add section").click();
-  await page.getByRole("menuitem", { name: "Columns", exact: true }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Columns" }).click();
   const row = page.locator("#home-list > li").last();
   await saved();
   await expect(row, "nothing to show yet").toContainText("something it needs is not filled in yet");

@@ -13,7 +13,7 @@ import {
 } from "@platform/ui";
 import { A, useNavigate } from "@solidjs/router";
 import { createMutation, createQuery, useQueryClient } from "@tanstack/solid-query";
-import { createMemo, createSignal, For, Show } from "solid-js";
+import { createEffect, createMemo, createSignal, For, Show } from "solid-js";
 import { errorMessage, locale, plural, t } from "../../i18n/index.ts";
 import {
   type Addable,
@@ -55,13 +55,44 @@ const SIGNS: Record<Category, IconName> = {
 };
 const WISH_MAX = 1000;
 
-export function AddSection(props: {
+interface Sections {
   available: readonly Addable[];
   used: readonly SectionForm[];
   onAdd: (section: SectionForm) => void;
-  onClose: () => void;
-  returnFocus?: () => HTMLElement | null | undefined;
-}) {
+}
+
+export function AddSection(
+  props: Sections & {
+    open: boolean;
+    onClose: () => void;
+    returnFocus?: () => HTMLElement | null | undefined;
+  },
+) {
+  const [making, setMaking] = createSignal(false);
+  createEffect(() => props.open && setMaking(false));
+  return (
+    <Dialog
+      open={props.open}
+      size="lg"
+      placement="top"
+      onOpenChange={(open) => !open && props.onClose()}
+      returnFocus={props.returnFocus}
+      title={t(making() ? "addSection.make" : "homePage.add")}
+      closeLabel={t("common.close")}
+    >
+      <Show when={!making()} fallback={<MakeOwn onBack={() => setMaking(false)} />}>
+        <Choose
+          available={props.available}
+          used={props.used}
+          onAdd={props.onAdd}
+          onMake={() => setMaking(true)}
+        />
+      </Show>
+    </Dialog>
+  );
+}
+
+function Choose(props: Sections & { onMake: () => void }) {
   const header = tenantHeader();
   const libraryKey = tenantKey("theme-components");
   const versionsKey = tenantKey("theme-revisions");
@@ -69,7 +100,6 @@ export function AddSection(props: {
   const qc = useQueryClient();
   const [search, setSearch] = createSignal("");
   const [tab, setTab] = createSignal<Category | "all" | "own">("all");
-  const [making, setMaking] = createSignal(false);
 
   const library = createQuery(() => ({
     queryKey: libraryKey,
@@ -102,8 +132,10 @@ export function AddSection(props: {
           aboutOf(item),
           t(`addSection.categories.${categoryOf(item)}`),
         ]),
-    ),
-  );
+    );
+    const usedUp = (item: Addable) => Number(isUsedUp(item, props.used));
+    return shown.sort((a, b) => usedUp(a) - usedUp(b));
+  });
   const tabs = createMemo(() => [
     { value: "all", label: t("addSection.all") },
     ...(props.available.some(isOwn) ? [{ value: "own", label: t("addSection.own") }] : []),
@@ -179,93 +211,84 @@ export function AddSection(props: {
   );
 
   return (
-    <Dialog
-      open
-      size="lg"
-      onOpenChange={(open) => !open && props.onClose()}
-      returnFocus={props.returnFocus}
-      title={t(making() ? "addSection.make" : "homePage.add")}
-      closeLabel={t("common.close")}
-    >
-      <Show when={!making()} fallback={<MakeOwn onBack={() => setMaking(false)} />}>
-        <Show when={full()}>
-          <Alert tone="info">{t("addSection.full", { max: MAX_SECTIONS })}</Alert>
-        </Show>
-        <Show when={missing().length > 0}>
-          <Alert
-            tone="info"
-            live
-            title={plural("addSection.newTitle", missing().length)}
-            actions={
-              <Show
-                when={version()}
-                fallback={
-                  <Show when={can("admin")}>
-                    <ActionButton
-                      off={get.isPending}
-                      pending={get.isPending}
-                      onClick={() => get.mutate()}
-                    >
-                      {t("addSection.get")}
-                    </ActionButton>
-                  </Show>
-                }
-              >
-                <A href="/themes" class={buttonClass({})}>
-                  {t("addSection.openThemes")}
-                </A>
-              </Show>
-            }
-          >
+    <>
+      <Show when={full()}>
+        <Alert tone="info">{t("addSection.full", { max: MAX_SECTIONS })}</Alert>
+      </Show>
+      <Show when={missing().length > 0}>
+        <Alert
+          tone="info"
+          live
+          title={plural("addSection.newTitle", missing().length)}
+          actions={
             <Show
               when={version()}
               fallback={
-                <>
-                  {t("addSection.newText", {
-                    names: missing()
-                      .map((c) => shownText(c.name, locale()))
-                      .join(", "),
-                  })}{" "}
-                  {t(can("admin") ? "addSection.newSafe" : "addSection.askAdmin")}
-                </>
+                <Show when={can("admin")}>
+                  <ActionButton
+                    off={get.isPending}
+                    pending={get.isPending}
+                    onClick={() => get.mutate()}
+                  >
+                    {t("addSection.get")}
+                  </ActionButton>
+                </Show>
               }
             >
-              {(v) => t("addSection.newVersion", { number: v().number })}
+              <A href="/themes" class={buttonClass({})}>
+                {t("addSection.openThemes")}
+              </A>
             </Show>
-            <Show when={get.error}>
-              {(error) => <p class="mt-1 font-semibold">{errorMessage(error())}</p>}
-            </Show>
-          </Alert>
-        </Show>
-        <SearchBox
-          label={t("addSection.search")}
-          placeholder={t("addSection.search")}
-          clearLabel={t("addSection.clear")}
-          value={search()}
-          onChange={setSearch}
-        />
-        <Tabs
-          label={t("addSection.kinds")}
-          items={tabs()}
-          value={tab()}
-          onChange={(value) => setTab(value as Category)}
-          panel={list}
-        />
-        <div class="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-muted p-4">
-          <div class="min-w-0 flex-1 basis-60">
-            <p class="font-semibold text-heading">{t("addSection.makeTitle")}</p>
-            <p class="text-sm text-muted-foreground">
-              {t(can("admin") ? "addSection.makeText" : "addSection.makeAdmin")}
-            </p>
-          </div>
-          <Show when={can("admin")}>
-            <Button icon="flow-ai" onClick={() => setMaking(true)}>
-              {t("addSection.make")}
-            </Button>
+          }
+        >
+          <Show
+            when={version()}
+            fallback={
+              <>
+                {t("addSection.newText", {
+                  names: missing()
+                    .map((c) => shownText(c.name, locale()))
+                    .join(", "),
+                })}{" "}
+                {t(can("admin") ? "addSection.newSafe" : "addSection.askAdmin")}
+              </>
+            }
+          >
+            {(v) => t("addSection.newVersion", { number: v().number })}
           </Show>
-        </div>
+          <Show when={get.error}>
+            {(error) => <p class="mt-1 font-semibold">{errorMessage(error())}</p>}
+          </Show>
+        </Alert>
       </Show>
-    </Dialog>
+      <SearchBox
+        label={t("addSection.search")}
+        placeholder={t("addSection.search")}
+        clearLabel={t("addSection.clear")}
+        value={search()}
+        onChange={setSearch}
+      />
+      <Tabs
+        label={t("addSection.kinds")}
+        items={tabs()}
+        value={tab()}
+        onChange={(value) => setTab(value as Category)}
+        panel={list}
+      />
+      <div class="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-muted p-4">
+        <div class="min-w-0 flex-1 basis-60">
+          <p class="font-semibold text-heading">{t("addSection.makeTitle")}</p>
+          <p class="text-sm text-muted-foreground">
+            {t(can("admin") ? "addSection.makeText" : "addSection.makeAdmin")}
+          </p>
+        </div>
+        <Show when={can("admin")}>
+          <Button icon="flow-ai" onClick={props.onMake}>
+            {t("addSection.make")}
+          </Button>
+        </Show>
+      </div>
+    </>
   );
 }
 
@@ -305,7 +328,7 @@ function MakeOwn(props: { onBack: () => void }) {
         description={t("addSection.wishHint")}
         placeholder={t("addSection.wishExample")}
         maxLength={WISH_MAX}
-        rows={4}
+        inputClass="min-h-28"
         value={wish()}
         onChange={setWish}
       />
@@ -316,12 +339,7 @@ function MakeOwn(props: { onBack: () => void }) {
       </ol>
       <div class="flex flex-wrap justify-end gap-2">
         <Button onClick={props.onBack}>{t("common.back")}</Button>
-        <Button
-          type="submit"
-          variant="confirm"
-          icon="flow-ai"
-          disabled={Boolean(off() || spent())}
-        >
+        <Button type="submit" variant="confirm" icon="flow-ai" disabled={Boolean(off() || spent())}>
           {t("addSection.continue")}
         </Button>
       </div>

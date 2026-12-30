@@ -6497,7 +6497,7 @@ export const cs: Dictionary = {
     },
     nothing: "Taková sekce tu není",
     nothingHint: "Zkuste jiné slovo, nebo si dole nechte vytvořit vlastní.",
-    usedUp: "Na stránce může být nejvýše {{max}}×.",
+    usedUp: "Nejvýše {{max}}× na stránce.",
     full: "Stránka má {{max}} sekcí, víc jich mít nemůže. Chcete-li přidat další, některou odeberte.",
     newTitle: {
       one: "{{count}} nová sekce pro váš vzhled",

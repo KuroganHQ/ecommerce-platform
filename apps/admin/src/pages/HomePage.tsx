@@ -982,18 +982,17 @@ function Editor(props: { start: Home }) {
                 <Button icon="plus" onClick={() => setAdding(true)}>
                   {t("homePage.add")}
                 </Button>
-                <Show when={adding()}>
-                  <AddSection
-                    available={[...SECTION_TYPES.filter(supported), ...components()]}
-                    used={form().sections}
-                    onAdd={(section) => {
-                      setAdding(false);
-                      add(section);
-                    }}
-                    onClose={() => setAdding(false)}
-                    returnFocus={returnFocus}
-                  />
-                </Show>
+                <AddSection
+                  open={adding()}
+                  available={[...SECTION_TYPES.filter(supported), ...components()]}
+                  used={form().sections}
+                  onAdd={(section) => {
+                    add(section);
+                    setAdding(false);
+                  }}
+                  onClose={() => setAdding(false)}
+                  returnFocus={returnFocus}
+                />
                 <p class="mt-2 text-sm text-muted-foreground">
                   {t("homePage.sectionsHint", { max: MAX_SECTIONS })}
                 </p>

@@ -6545,7 +6545,7 @@ export const en = {
     },
     nothing: "No section like that",
     nothingHint: "Try another word, or make your own below.",
-    usedUp: "The page can have it {{max}} times at most.",
+    usedUp: "At most {{max}} on the page.",
     full: "The page has {{max}} sections, which is the most it can have. Remove one to add another.",
     newTitle: {
       one: "{{count}} new section for your theme",

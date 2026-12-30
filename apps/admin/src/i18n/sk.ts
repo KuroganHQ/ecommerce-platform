@@ -6520,7 +6520,7 @@ export const sk: Dictionary = {
     },
     nothing: "Taká sekcia tu nie je",
     nothingHint: "Skúste iné slovo, alebo si dole nechajte vytvoriť vlastnú.",
-    usedUp: "Na stránke môže byť najviac {{max}}×.",
+    usedUp: "Najviac {{max}}× na stránke.",
     full: "Stránka má {{max}} sekcií, viac ich mať nemôže. Ak chcete pridať ďalšiu, niektorú odoberte.",
     newTitle: {
       one: "{{count}} nová sekcia pre váš vzhľad",
