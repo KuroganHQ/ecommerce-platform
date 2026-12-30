@@ -4,6 +4,7 @@ import type { Schemas } from "./api.ts";
 import {
   type AppRevision,
   type Asks,
+  askAbout,
   BUILT_IN_PAGES,
   CATEGORIES,
   type Catalog,
@@ -134,6 +135,21 @@ describe("the operator's cards", () => {
     const lost = card({ suspended: "Spam" });
     expect(OPERATOR_VIEWS.filter((view) => isIn(view, lost))).toEqual(["suspended"]);
     expect(revisionIn("suspended", lost)).toBe(latest);
+  });
+
+  it("asks about the app by the name on the card that was clicked", () => {
+    const [draft, waiting, listed] = [
+      { name: "New name, not sent yet" },
+      { name: "Name to approve" },
+      { name: "Name in the catalog" },
+    ] as [AppRevision, AppRevision, AppRevision];
+    const app = card({ latest: draft, waiting, listed });
+    expect(askAbout("listed", app, "suspend").name).toBe("Name in the catalog");
+    expect(askAbout("waiting", app, "suspend").name).toBe("Name to approve");
+    expect(askAbout("suspended", { ...app, suspended: "Spam" }, "allow").name).toBe(
+      "Name in the catalog",
+    );
+    expect(askAbout("suspended", card({ latest: draft }), "allow").name).toBe(draft.name);
   });
 
   it("shows the waiting version to decide about and the listed one in the catalog", () => {

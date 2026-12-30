@@ -190,6 +190,14 @@ export const isIn = (view: OperatorView, app: PlatformApp): boolean =>
 export const revisionIn = (view: OperatorView, app: PlatformApp): AppRevision =>
   (view === "waiting" ? app.waiting : app.listed) ?? app.latest;
 
+export type Deed = "list" | "return" | "suspend" | "allow";
+
+export const askAbout = (view: OperatorView, app: PlatformApp, deed: Deed) => ({
+  app,
+  deed,
+  name: revisionIn(view, app).name,
+});
+
 export const hostsOf = (revision: Pick<AppRevision, "install_url" | "webhook_url">): string[] => [
   ...new Set([revision.install_url, revision.webhook_url].map((url) => new URL(url).host)),
 ];

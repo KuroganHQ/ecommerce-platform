@@ -18,13 +18,19 @@ import { AppIcon } from "../components/AppIcon.tsx";
 import { PageHeader, QueryState } from "../components/Page.tsx";
 import { errorMessage, formatDateTime, t } from "../i18n/index.ts";
 import { api, type Schemas, unwrap } from "../lib/api.ts";
-import { isIn, OPERATOR_VIEWS, type OperatorView, revisionIn } from "../lib/apps.ts";
+import {
+  askAbout,
+  type Deed,
+  isIn,
+  OPERATOR_VIEWS,
+  type OperatorView,
+  revisionIn,
+} from "../lib/apps.ts";
 import { mediaUrl } from "../lib/config.ts";
 import { useMe } from "../lib/me.ts";
 import { claims } from "../lib/session.ts";
 
 type PlatformApp = Schemas["PlatformApp"];
-type Deed = "list" | "return" | "suspend" | "allow";
 const Address = (props: { name: string; url: string }) => (
   <div>
     <dt class="text-xs text-muted-foreground">{props.name}</dt>
@@ -178,7 +184,7 @@ export default function PlatformApps() {
   const me = useMe();
   const allowed = () => me.data?.is_superadmin === true;
   const [view, setView] = createSignal<OperatorView>("waiting");
-  const [deciding, setDeciding] = createSignal<{ app: PlatformApp; deed: Deed }>();
+  const [deciding, setDeciding] = createSignal<ReturnType<typeof askAbout>>();
   const key = () => ["platform-apps", claims()?.sub];
   const apps = createQuery(() => ({
     queryKey: key(),
@@ -228,7 +234,7 @@ export default function PlatformApps() {
                       <AppCard
                         app={app}
                         view={view()}
-                        onDeed={(deed) => setDeciding({ app, deed })}
+                        onDeed={(deed) => setDeciding(askAbout(view(), app, deed))}
                       />
                     )}
                   </For>
@@ -243,7 +249,7 @@ export default function PlatformApps() {
         onOpenChange={(open) => !open && setDeciding(undefined)}
         size="sm"
         title={t(`platformApps.titles.${deciding()?.deed ?? "list"}`, {
-          name: deciding()?.app.latest.name ?? "",
+          name: deciding()?.name ?? "",
         })}
         description={t(`platformApps.explains.${deciding()?.deed ?? "list"}`)}
       >
