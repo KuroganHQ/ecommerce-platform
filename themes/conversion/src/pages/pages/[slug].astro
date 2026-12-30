@@ -5,7 +5,6 @@ import { i18n } from "../../lib/i18n";
 import { drawn } from "../../lib/page-sections";
 import { storefront } from "../../lib/storefront";
 
-// Content and legal pages (shipping, contact, terms, privacy, ...). The text of the page is one of its sections.
 const sf = storefront(Astro.request);
 const [shop, page] = await Promise.all([sf.shop(), sf.cms(Astro.params.slug ?? "")]);
 if (!page) return Astro.rewrite("/404");

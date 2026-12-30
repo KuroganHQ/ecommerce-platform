@@ -20,13 +20,11 @@ const allLanguages = (page: Schemas["Page"]): Translation[] => [
   ),
 ];
 
-/** The title, the address and the search texts of a page. Unlike its sections they have no draft. */
 export function PageSettings(props: {
   page: Schemas["Page"];
   open: { locale?: string } | undefined;
   onOpen: (open: { locale?: string } | undefined) => void;
   onSaved: () => Promise<void>;
-  /** The way to save what was typed here, while there is something to save. */
   onUnsaved: (save: (() => Promise<void>) | undefined) => void;
 }) {
   const [texts, setTexts] = createSignal(allLanguages(props.page));

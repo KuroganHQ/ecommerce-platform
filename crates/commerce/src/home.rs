@@ -370,7 +370,6 @@ struct ShownMarket {
     locales: Vec<String>,
 }
 
-/// The markets with a domain and their languages, or only the default one of each.
 async fn shown_markets(tx: &mut TenantTx, every_language: bool) -> Result<Vec<ShownMarket>, Error> {
     Ok(sqlx::query_as!(
         ShownMarket,
@@ -449,12 +448,10 @@ async fn empty_sections(
         .collect())
 }
 
-/// What shoppers would no longer see with another version of the theme.
 #[derive(Default)]
 pub(crate) struct Lost {
     pub home: Vec<HomeSection>,
     pub on_pages: Vec<HomeSection>,
-    /// The components among both.
     pub components: Vec<Component>,
 }
 

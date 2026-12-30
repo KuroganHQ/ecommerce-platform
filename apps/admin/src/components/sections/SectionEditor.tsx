@@ -111,9 +111,7 @@ const codeOf = (e: unknown) => (e instanceof ApiError ? e.code : undefined);
 const overtaken = (e: unknown) =>
   codeOf(e) === "home_draft_changed" || codeOf(e) === "hero_winner_newer";
 interface Slots {
-  /** Above the sections. */
   above?: JSX.Element;
-  /** Beside the button that publishes. */
   actions?: (editor: { publish: (from?: string) => void; off: () => boolean }) => JSX.Element;
 }
 
@@ -366,7 +364,7 @@ function Editor(props: { doc: SectionDocument; start: Loaded } & Slots) {
   );
   createEffect(
     on(
-      () => doc.stamp?.(),
+      () => doc.changedAt?.(),
       () => void look(true),
       { defer: true },
     ),
@@ -394,8 +392,8 @@ function Editor(props: { doc: SectionDocument; start: Loaded } & Slots) {
         placeProblem(component, s.settings, field ?? "", locale);
       return why ? t(why.key, why.limits) : refusal(error);
     }
-    if (blockAt(s, place()))
-      return `${t("sectionEditor.block", { n: (blockAt(s, place())?.at ?? 0) + 1 })} ${refusal(error)}`;
+    const block = blockAt(s, place());
+    if (block) return `${t("sectionEditor.block", { n: block.at + 1 })} ${refusal(error)}`;
     if (field && field in TEXT_LIMITS) {
       const texts = { ...form().hero, ...s }[field as "alt"];
       const { key, max } = textProblem(field, texts?.[locale ?? ""] ?? "");
@@ -567,7 +565,7 @@ function Editor(props: { doc: SectionDocument; start: Loaded } & Slots) {
     if (speaks) setView({ market: speaks.id, locale: l });
   };
   const preview = createQuery(() => {
-    const at = [revision().draft ?? revision().live ?? "live", doc.stamp?.()].join("");
+    const at = [revision().draft ?? revision().live ?? "live", doc.changedAt?.()].join("");
     const [in_, l] = [market()?.id, locale()];
     return {
       queryKey: [...previewKey, at, in_, l],
@@ -630,7 +628,7 @@ function Editor(props: { doc: SectionDocument; start: Loaded } & Slots) {
 
   const point = (sent: PreviewPlace, named: string) => {
     if (replacing() || leaving()) return;
-    const place = doc.place(sent, named || pictureMarket()?.default_locale || "");
+    const place = doc.placeHere(sent, named || pictureMarket()?.default_locale || "");
     if (!place) return setPointed(undefined);
     const notice = (about: Pointed) => {
       setPointed(about);
@@ -993,7 +991,7 @@ function Editor(props: { doc: SectionDocument; start: Loaded } & Slots) {
                             {...shared}
                             section={s()}
                             component={componentOf(server(), s())}
-                            titleFor={doc.titleFor}
+                            askForTitle={doc.askForTitle}
                             reveal={opened() === id ? reveal() : undefined}
                             markets={markets.data?.items ?? []}
                             problem={problemIn(id)}

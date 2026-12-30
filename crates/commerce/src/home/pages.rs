@@ -1,6 +1,3 @@
-//! The sections of a content page. Its own text is one of them; the live text is also in
-//! `page_translations`, where size guides, search texts, the AI and the API read it.
-
 use std::collections::{BTreeMap, BTreeSet};
 
 use chrono::{DateTime, Utc};
@@ -97,7 +94,6 @@ fn only_text(page: &Page) -> Vec<HomeSection> {
     vec![HomeSection::page_text(blocks.collect())]
 }
 
-/// The sections of a page; `None` while it has only its text.
 pub(crate) async fn sections(
     tx: &mut TenantTx,
     page: Uuid,
@@ -141,7 +137,6 @@ async fn put_live_text(
     Ok(())
 }
 
-/// A content page: not a legal page and not a post, which have no sections.
 pub async fn content_page(tx: &mut TenantTx, id: Uuid) -> Result<Page, Error> {
     let page = content::get(tx, id).await?;
     if page.kind != content::PageKind::Page {
@@ -238,8 +233,6 @@ pub async fn discard(tx: &mut TenantTx, page: Uuid) -> Result<(), Error> {
     store::discard_draft(tx, Some(page)).await
 }
 
-/// Puts the draft live, and the page in the shop: at once, or at `from`. A page that already has
-/// a date keeps it when there is no `from`.
 pub async fn publish(
     tx: &mut TenantTx,
     actor: &str,
@@ -325,7 +318,6 @@ pub async fn restore(
     content::changed(tx, page).await
 }
 
-/// Somebody writes the live text without this editor (the API, the AI): the versions follow it.
 pub(crate) async fn write_text(
     tx: &mut TenantTx,
     actor: &str,
@@ -362,7 +354,6 @@ pub(crate) async fn write_text(
     Ok(())
 }
 
-/// The sections of published pages.
 pub(crate) async fn all_live(tx: &mut TenantTx) -> Result<Vec<HomeSection>, Error> {
     let live = sqlx::query_scalar!(
         "SELECT DISTINCT ON (v.page_id) v.sections FROM home_versions v

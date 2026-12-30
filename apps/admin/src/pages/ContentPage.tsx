@@ -32,7 +32,6 @@ const OFFERS: readonly SectionKind[] = [
   "for_you",
 ];
 
-/** A content page is made of sections; a legal page keeps the editor of texts. */
 export default function ContentPage() {
   const params = useParams();
   const page = createQuery(() => pageQuery(params.id));
@@ -123,9 +122,9 @@ function PageOfSections(props: { start: Page }) {
       ),
     preview: async (body) =>
       (await unwrap(api.POST("/admin/v1/pages/{id}/sections/preview", { params, body }))).url,
-    stamp: () => page().updated_at,
+    changedAt: () => page().updated_at,
     path: (locale) => `/pages/${slugIn(locale)}`,
-    place: (place, locale) => {
+    placeHere: (place, locale) => {
       if (place.kind === "section") return { kind: "home" };
       if (place.kind !== "page" || !Object.values(by("slug")).includes(place.slug ?? ""))
         return place;
@@ -137,7 +136,7 @@ function PageOfSections(props: { start: Page }) {
       return { kind: "section", id, part, block };
     },
     notInShop: () => page().status !== "published",
-    titleFor: (locale) => (by("title")[locale] ? undefined : () => openTitle(locale)),
+    askForTitle: (locale) => (by("title")[locale] ? undefined : () => openTitle(locale)),
     liveChanged: () => void changed(),
     texts: () => ({
       publish: t(state() === "draft" ? "pageEditor.publish" : "pageEditor.publishChanges"),

@@ -32,7 +32,6 @@ const kindName = (p: Page) => {
   return t(p.kind === "legal" ? "content.legalKind" : `content.${p.kind}`);
 };
 
-/** A page that nobody sees yet has no changes to tell apart from what shoppers see. */
 function States(props: { state: PageState; changed: boolean | undefined }) {
   return (
     <span class="flex flex-wrap gap-1">

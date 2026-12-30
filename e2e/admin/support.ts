@@ -292,7 +292,6 @@ export async function newChat(page: Page): Promise<Locator> {
   return panel;
 }
 
-/** A new content page without sections; its editor is open afterwards. */
 export async function emptyPage(page: Page, title: string): Promise<void> {
   await openPage(page, "Online store", "Pages");
   await page.getByRole("link", { name: "New page", exact: true }).first().click();

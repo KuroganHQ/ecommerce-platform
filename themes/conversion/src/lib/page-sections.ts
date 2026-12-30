@@ -3,7 +3,6 @@ import { largestImage, type SectionFile } from "./sections";
 
 const files = import.meta.glob<SectionFile>("../sections/*.astro", { eager: true });
 
-/** The sections this theme has a file for, and which of them holds the largest picture. */
 export function drawn(stored: HomeSection[]) {
   const sections = stored.flatMap((section) => {
     const Section = files[`../sections/${section.type}.astro`]?.default;

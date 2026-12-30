@@ -161,7 +161,6 @@ export function HeroFields(
   props: Shared & {
     hero: HeroForm;
     standard: Schemas["HeroCopy"];
-    /** What the hero shows without a picture. */
     pictureHint: "product" | "none";
     locked: boolean;
     onChange: (patch: Partial<HeroForm>) => void;
@@ -207,7 +206,7 @@ export function SectionFields(
     section: SectionForm;
     component?: Component;
     reveal?: string;
-    titleFor?: (locale: string) => (() => void) | undefined;
+    askForTitle?: (locale: string) => (() => void) | undefined;
     markets: readonly Schemas["Market"][];
     onChange: (patch: Partial<SectionForm>) => void;
   },
@@ -242,7 +241,7 @@ export function SectionFields(
             locales={props.locales}
             language={props.language}
             onLanguage={props.onLanguage}
-            titleFor={props.titleFor}
+            askForTitle={props.askForTitle}
             onChange={(blocks) => props.onChange({ blocks })}
           />
         </Match>
@@ -329,7 +328,7 @@ function PageText(props: {
   locales: string[];
   language: string;
   onLanguage: (locale: string) => void;
-  titleFor?: (locale: string) => (() => void) | undefined;
+  askForTitle?: (locale: string) => (() => void) | undefined;
   onChange: (blocks: SectionForm["blocks"]) => void;
 }) {
   const locales = createMemo(
@@ -346,7 +345,7 @@ function PageText(props: {
         content: () => (
           <div class="pt-4">
             <Show
-              when={props.titleFor?.(locale)}
+              when={props.askForTitle?.(locale)}
               fallback={
                 <BlockEditor
                   blocks={props.blocks[locale] ?? []}
