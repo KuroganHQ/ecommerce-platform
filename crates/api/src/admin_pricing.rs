@@ -27,7 +27,7 @@ use crate::admin::{
     IdParam, IdempotencyHeader, TenantHeader, create_idempotent, in_tx, parse_json, path_id,
     query_params,
 };
-use crate::auth::TenantStaff;
+use crate::auth::{Caller, TenantStaff};
 
 pub fn routes() -> OpenApiRouter<AppState> {
     OpenApiRouter::new()
@@ -110,15 +110,15 @@ pub struct PriceListList {
     get,
     path = "/admin/v1/price-lists",
     tag = "pricing",
-    security(("staff_jwt" = [])),
+    security(("staff_jwt" = []), ("api_key" = ["products:read"])),
     params(TenantHeader),
     responses((status = 200, body = PriceListList))
 )]
 async fn list_price_lists(
-    staff: TenantStaff,
+    caller: Caller,
     State(s): State<AppState>,
 ) -> Result<Json<PriceListList>, Error> {
-    let items = in_tx(&s, staff.tenant_id, async |tx| {
+    let items = in_tx(&s, caller.tenant_id, async |tx| {
         pricing::list_price_lists(tx).await
     })
     .await?;
@@ -131,7 +131,7 @@ async fn list_price_lists(
     post,
     path = "/admin/v1/price-lists",
     tag = "pricing",
-    security(("staff_jwt" = [])),
+    security(("staff_jwt" = []), ("api_key" = ["products:write"])),
     params(TenantHeader, IdempotencyHeader),
     request_body = NewPriceList,
     responses(
@@ -143,17 +143,17 @@ async fn list_price_lists(
     )
 )]
 async fn create_price_list(
-    staff: TenantStaff,
+    caller: Caller,
     State(s): State<AppState>,
     headers: HeaderMap,
     body: Bytes,
 ) -> Result<Response, Error> {
-    staff.require(Role::Admin)?;
+    caller.require(Role::Admin)?;
     let input: NewPriceList = parse_json(&body)?;
-    let actor = staff.user.user_id.clone();
+    let actor = caller.actor().to_owned();
     create_idempotent(
         &s,
-        &staff,
+        caller.tenant_id,
         &headers,
         "POST /admin/v1/price-lists",
         &input,
@@ -166,7 +166,7 @@ async fn create_price_list(
     get,
     path = "/admin/v1/price-lists/{id}",
     tag = "pricing",
-    security(("staff_jwt" = [])),
+    security(("staff_jwt" = []), ("api_key" = ["products:read"])),
     params(TenantHeader, IdParam),
     responses(
         (status = 200, body = PriceList),
@@ -174,13 +174,13 @@ async fn create_price_list(
     )
 )]
 async fn get_price_list(
-    staff: TenantStaff,
+    caller: Caller,
     State(s): State<AppState>,
     id: Result<Path<Uuid>, PathRejection>,
 ) -> Result<Json<PriceList>, Error> {
     let id = path_id(id)?;
     Ok(Json(
-        in_tx(&s, staff.tenant_id, async |tx| {
+        in_tx(&s, caller.tenant_id, async |tx| {
             pricing::get_price_list(tx, id).await
         })
         .await?,
@@ -192,7 +192,7 @@ async fn get_price_list(
     put,
     path = "/admin/v1/price-lists/{id}",
     tag = "pricing",
-    security(("staff_jwt" = [])),
+    security(("staff_jwt" = []), ("api_key" = ["products:write"])),
     params(TenantHeader, IdParam),
     request_body = PriceListUpdate,
     responses(
@@ -202,17 +202,17 @@ async fn get_price_list(
     )
 )]
 async fn update_price_list(
-    staff: TenantStaff,
+    caller: Caller,
     State(s): State<AppState>,
     id: Result<Path<Uuid>, PathRejection>,
     body: Bytes,
 ) -> Result<Json<PriceList>, Error> {
-    staff.require(Role::Admin)?;
+    caller.require(Role::Admin)?;
     let id = path_id(id)?;
     let input: PriceListUpdate = parse_json(&body)?;
-    let actor = &staff.user.user_id;
+    let actor = caller.actor();
     Ok(Json(
-        in_tx(&s, staff.tenant_id, async |tx| {
+        in_tx(&s, caller.tenant_id, async |tx| {
             pricing::update_price_list(tx, actor, id, &input).await
         })
         .await?,
@@ -243,7 +243,7 @@ pub struct PriceQuery {
     get,
     path = "/admin/v1/price-lists/{id}/prices",
     tag = "pricing",
-    security(("staff_jwt" = [])),
+    security(("staff_jwt" = []), ("api_key" = ["products:read"])),
     params(TenantHeader, IdParam, PriceQuery),
     responses(
         (status = 200, body = VariantPricePage),
@@ -251,7 +251,7 @@ pub struct PriceQuery {
     )
 )]
 async fn list_prices(
-    staff: TenantStaff,
+    caller: Caller,
     State(s): State<AppState>,
     id: Result<Path<Uuid>, PathRejection>,
     query: Result<Query<PriceQuery>, QueryRejection>,
@@ -259,7 +259,7 @@ async fn list_prices(
     let id = path_id(id)?;
     let q = query_params(query)?;
     Ok(Json(
-        in_tx(&s, staff.tenant_id, async |tx| {
+        in_tx(&s, caller.tenant_id, async |tx| {
             if q.products.unwrap_or(false) {
                 let (unpriced, limit) = (q.unpriced.unwrap_or(false), q.limit.unwrap_or(50));
                 return pricing::list_products(tx, id, q.q.as_deref(), unpriced, q.cursor, limit)
@@ -284,7 +284,7 @@ pub struct VariantPriceList {
     put,
     path = "/admin/v1/price-lists/{id}/prices",
     tag = "pricing",
-    security(("staff_jwt" = [])),
+    security(("staff_jwt" = []), ("api_key" = ["products:write"])),
     params(TenantHeader, IdParam),
     request_body = PriceUpsert,
     responses(
@@ -294,15 +294,15 @@ pub struct VariantPriceList {
     )
 )]
 async fn upsert_prices(
-    staff: TenantStaff,
+    caller: Caller,
     State(s): State<AppState>,
     id: Result<Path<Uuid>, PathRejection>,
     body: Bytes,
 ) -> Result<Json<VariantPriceList>, Error> {
     let id = path_id(id)?;
     let input: PriceUpsert = parse_json(&body)?;
-    let actor = &staff.user.user_id;
-    let items = in_tx(&s, staff.tenant_id, async |tx| {
+    let actor = caller.actor();
+    let items = in_tx(&s, caller.tenant_id, async |tx| {
         pricing::upsert_prices(tx, actor, id, &input).await
     })
     .await?;
@@ -323,7 +323,7 @@ struct PricePath {
     delete,
     path = "/admin/v1/price-lists/{id}/prices/{variant_id}",
     tag = "pricing",
-    security(("staff_jwt" = [])),
+    security(("staff_jwt" = []), ("api_key" = ["products:write"])),
     params(TenantHeader, PricePath),
     responses(
         (status = 204, description = "Deleted"),
@@ -331,13 +331,13 @@ struct PricePath {
     )
 )]
 async fn delete_price(
-    staff: TenantStaff,
+    caller: Caller,
     State(s): State<AppState>,
     path: Result<Path<(Uuid, Uuid)>, PathRejection>,
 ) -> Result<StatusCode, Error> {
     let (id, variant_id) = path.map(|Path(p)| p).map_err(|_| Error::NotFound)?;
-    let actor = &staff.user.user_id;
-    in_tx(&s, staff.tenant_id, async |tx| {
+    let actor = caller.actor();
+    in_tx(&s, caller.tenant_id, async |tx| {
         pricing::delete_price(tx, actor, id, variant_id).await
     })
     .await?;
@@ -368,7 +368,7 @@ pub struct PriceHistory {
     get,
     path = "/admin/v1/products/{id}/price-history",
     tag = "pricing",
-    security(("staff_jwt" = [])),
+    security(("staff_jwt" = []), ("api_key" = ["products:read"])),
     params(TenantHeader, IdParam, HistoryQuery),
     responses(
         (status = 200, body = PriceHistory),
@@ -376,7 +376,7 @@ pub struct PriceHistory {
     )
 )]
 async fn price_history(
-    staff: TenantStaff,
+    caller: Caller,
     State(s): State<AppState>,
     id: Result<Path<Uuid>, PathRejection>,
     query: Result<Query<HistoryQuery>, QueryRejection>,
@@ -384,7 +384,7 @@ async fn price_history(
     let id = path_id(id)?;
     let q = query_params(query)?;
     let at = q.at.unwrap_or_else(Utc::now);
-    let items = in_tx(&s, staff.tenant_id, async |tx| {
+    let items = in_tx(&s, caller.tenant_id, async |tx| {
         pricing::price_history(tx, id, q.price_list_id, at).await
     })
     .await?;

@@ -24,7 +24,7 @@ use crate::AppState;
 use crate::admin::{
     IdempotencyHeader, TenantHeader, create_idempotent, idempotency_key, parse_json, query_params,
 };
-use crate::auth::TenantStaff;
+use crate::auth::Caller;
 use crate::storefront::checkout::{check_point, search_points};
 
 pub fn routes() -> OpenApiRouter<AppState> {
@@ -121,7 +121,7 @@ pub struct StaffPointSearch {
     get,
     path = "/admin/v1/orders/pickup-points",
     tag = "checkout",
-    security(("staff_jwt" = [])),
+    security(("staff_jwt" = []), ("api_key" = ["orders:read"])),
     params(TenantHeader, StaffPointSearch),
     responses(
         (status = 200, body = Found),
@@ -131,16 +131,16 @@ pub struct StaffPointSearch {
     )
 )]
 async fn find_pickup_points(
-    staff: TenantStaff,
+    caller: Caller,
     State(s): State<AppState>,
     query: Result<Query<StaffPointSearch>, QueryRejection>,
 ) -> Result<Json<Found>, Error> {
     let search = query_params(query)?;
-    let mut tx = tenant_tx(&s.db, staff.tenant_id).await?;
+    let mut tx = tenant_tx(&s.db, caller.tenant_id).await?;
     let ctx = context(&s, &mut tx, search.market_id).await?;
     let list = check_point_search(&mut tx, &ctx, search.method_id, &search.country).await?;
     tx.rollback().await?;
-    search_points(&s, staff.tenant_id, list, &search.country, &search.q)
+    search_points(&s, caller.tenant_id, list, &search.country, &search.q)
         .await
         .map(Json)
 }
@@ -151,7 +151,7 @@ async fn find_pickup_points(
     post,
     path = "/admin/v1/orders/preview",
     tag = "checkout",
-    security(("staff_jwt" = [])),
+    security(("staff_jwt" = []), ("api_key" = ["orders:write"])),
     params(TenantHeader),
     request_body = ManualOrder,
     responses(
@@ -161,12 +161,12 @@ async fn find_pickup_points(
     )
 )]
 async fn preview_order(
-    staff: TenantStaff,
+    caller: Caller,
     State(s): State<AppState>,
     body: Bytes,
 ) -> Result<Json<ManualOrderPreview>, Error> {
     let order: ManualOrder = parse_json(&body)?;
-    preview(&s, staff.tenant_id, &order).await.map(Json)
+    preview(&s, caller.tenant_id, &order).await.map(Json)
 }
 
 /// Creates the order and emails the customer its confirmation with a way to pay. Cash on
@@ -177,7 +177,7 @@ async fn preview_order(
     post,
     path = "/admin/v1/orders",
     tag = "checkout",
-    security(("staff_jwt" = [])),
+    security(("staff_jwt" = []), ("api_key" = ["orders:write"])),
     params(TenantHeader, IdempotencyHeader),
     request_body = NewManualOrder,
     responses(
@@ -189,7 +189,7 @@ async fn preview_order(
     )
 )]
 async fn create_order(
-    staff: TenantStaff,
+    caller: Caller,
     State(s): State<AppState>,
     headers: HeaderMap,
     body: Bytes,
@@ -201,17 +201,17 @@ async fn create_order(
             detail: "creating an order needs an Idempotency-Key".into(),
         });
     }
-    let asked = ask_carrier_and_vies(&s, staff.tenant_id, &input.order).await;
+    let asked = ask_carrier_and_vies(&s, caller.tenant_id, &input.order).await;
     let created = create_idempotent(
         &s,
-        &staff,
+        caller.tenant_id,
         &headers,
         "POST /admin/v1/orders",
         &input,
         async |tx| {
             let answers = asked?;
             let ctx = context(&s, tx, input.order.market_id).await?;
-            let actor = &staff.user.user_id;
+            let actor = caller.actor();
             manual::create(tx, &ctx, &s.checkout, actor, &input, &answers).await
         },
     )
@@ -220,7 +220,7 @@ async fn create_order(
         Err(e @ Error::Conflict { .. }) if !e.code().starts_with("idempotency_") => {
             let refused = OrderRefused {
                 problem: e.problem(),
-                preview: preview(&s, staff.tenant_id, &input.order).await.ok(),
+                preview: preview(&s, caller.tenant_id, &input.order).await.ok(),
             };
             Ok((
                 e.status(),

@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT a.actor, s.email AS \"actor_email?\", max(a.at) AS \"last_at!\"\n         FROM audit_log a LEFT JOIN staff_members s ON s.user_id = a.actor\n         GROUP BY a.actor, s.email ORDER BY s.email NULLS LAST, max(a.at) DESC",
+  "query": "SELECT a.actor, s.email AS \"actor_email?\", k.name AS \"actor_key?\", max(a.at) AS \"last_at!\"\n         FROM audit_log a LEFT JOIN staff_members s ON s.user_id = a.actor\n         LEFT JOIN api_keys k ON 'key:' || k.id = a.actor\n         GROUP BY a.actor, s.email, k.name ORDER BY s.email NULLS LAST, max(a.at) DESC",
   "describe": {
     "columns": [
       {
@@ -27,6 +27,17 @@
       },
       {
         "ordinal": 2,
+        "name": "actor_key?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "api_keys",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
         "name": "last_at!",
         "type_info": "Timestamptz",
         "origin": "Expression"
@@ -38,8 +49,9 @@
     "nullable": [
       false,
       false,
+      false,
       null
     ]
   },
-  "hash": "751c22efc3f25d854e76f0ffbc3ab5388eb084813aa0eb6a97032dfcaf84029e"
+  "hash": "16e24fef7533343766f027f210b0da8e3cef1e362e7bd740bdfc897d1fc1c43c"
 }

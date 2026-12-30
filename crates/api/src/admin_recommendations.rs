@@ -28,7 +28,7 @@ use crate::admin::{
     IdParam, IdempotencyHeader, TenantHeader, create_idempotent, in_tx, parse_json, path_id,
     query_params,
 };
-use crate::auth::TenantStaff;
+use crate::auth::{Caller, TenantStaff};
 
 pub fn routes() -> OpenApiRouter<AppState> {
     OpenApiRouter::new()
@@ -52,15 +52,15 @@ pub struct CollectionList {
     get,
     path = "/admin/v1/collections",
     tag = "recommendations",
-    security(("staff_jwt" = [])),
+    security(("staff_jwt" = []), ("api_key" = ["products:read"])),
     params(TenantHeader),
     responses((status = 200, body = CollectionList))
 )]
 async fn list_collections(
-    staff: TenantStaff,
+    caller: Caller,
     State(s): State<AppState>,
 ) -> Result<Json<CollectionList>, Error> {
-    let items = in_tx(&s, staff.tenant_id, async |tx| collections::list(tx).await).await?;
+    let items = in_tx(&s, caller.tenant_id, async |tx| collections::list(tx).await).await?;
     Ok(Json(CollectionList { items }))
 }
 
@@ -70,7 +70,7 @@ async fn list_collections(
     post,
     path = "/admin/v1/collections",
     tag = "recommendations",
-    security(("staff_jwt" = [])),
+    security(("staff_jwt" = []), ("api_key" = ["products:write"])),
     params(TenantHeader, IdempotencyHeader),
     request_body = CollectionInput,
     responses(
@@ -79,16 +79,16 @@ async fn list_collections(
     )
 )]
 async fn create_collection(
-    staff: TenantStaff,
+    caller: Caller,
     State(s): State<AppState>,
     headers: HeaderMap,
     body: Bytes,
 ) -> Result<Response, Error> {
     let input: CollectionInput = parse_json(&body)?;
-    let actor = staff.user.user_id.clone();
+    let actor = caller.actor().to_owned();
     create_idempotent(
         &s,
-        &staff,
+        caller.tenant_id,
         &headers,
         "POST /admin/v1/collections",
         &input,
@@ -101,7 +101,7 @@ async fn create_collection(
     get,
     path = "/admin/v1/collections/{id}",
     tag = "recommendations",
-    security(("staff_jwt" = [])),
+    security(("staff_jwt" = []), ("api_key" = ["products:read"])),
     params(TenantHeader, IdParam),
     responses(
         (status = 200, body = Collection),
@@ -109,13 +109,13 @@ async fn create_collection(
     )
 )]
 async fn get_collection(
-    staff: TenantStaff,
+    caller: Caller,
     State(s): State<AppState>,
     id: Result<Path<Uuid>, PathRejection>,
 ) -> Result<Json<Collection>, Error> {
     let id = path_id(id)?;
     Ok(Json(
-        in_tx(&s, staff.tenant_id, async |tx| {
+        in_tx(&s, caller.tenant_id, async |tx| {
             collections::get(tx, id).await
         })
         .await?,
@@ -127,7 +127,7 @@ async fn get_collection(
     put,
     path = "/admin/v1/collections/{id}",
     tag = "recommendations",
-    security(("staff_jwt" = [])),
+    security(("staff_jwt" = []), ("api_key" = ["products:write"])),
     params(TenantHeader, IdParam),
     request_body = CollectionInput,
     responses(
@@ -137,16 +137,16 @@ async fn get_collection(
     )
 )]
 async fn update_collection(
-    staff: TenantStaff,
+    caller: Caller,
     State(s): State<AppState>,
     id: Result<Path<Uuid>, PathRejection>,
     body: Bytes,
 ) -> Result<Json<Collection>, Error> {
     let id = path_id(id)?;
     let input: CollectionInput = parse_json(&body)?;
-    let actor = &staff.user.user_id;
+    let actor = caller.actor();
     Ok(Json(
-        in_tx(&s, staff.tenant_id, async |tx| {
+        in_tx(&s, caller.tenant_id, async |tx| {
             collections::update(tx, actor, id, &input).await
         })
         .await?,
@@ -157,7 +157,7 @@ async fn update_collection(
     delete,
     path = "/admin/v1/collections/{id}",
     tag = "recommendations",
-    security(("staff_jwt" = [])),
+    security(("staff_jwt" = []), ("api_key" = ["products:write"])),
     params(TenantHeader, IdParam),
     responses(
         (status = 204, description = "Deleted"),
@@ -165,13 +165,13 @@ async fn update_collection(
     )
 )]
 async fn delete_collection(
-    staff: TenantStaff,
+    caller: Caller,
     State(s): State<AppState>,
     id: Result<Path<Uuid>, PathRejection>,
 ) -> Result<StatusCode, Error> {
     let id = path_id(id)?;
-    let actor = &staff.user.user_id;
-    in_tx(&s, staff.tenant_id, async |tx| {
+    let actor = caller.actor();
+    in_tx(&s, caller.tenant_id, async |tx| {
         collections::delete(tx, actor, id).await
     })
     .await?;

@@ -6,6 +6,7 @@ pub mod admin;
 pub mod admin_ad_tracking;
 pub mod admin_ai;
 pub mod admin_analytics;
+pub mod admin_api_keys;
 pub mod admin_assistant;
 pub mod admin_billing;
 pub mod admin_brand;
@@ -122,6 +123,8 @@ pub struct AppState {
     pub rate_limit: Arc<rate_limit::StorefrontLimiter>,
     /// Discount codes entered in the cart or checkout, on top of `rate_limit`.
     pub coupon_codes: Arc<rate_limit::StorefrontLimiter>,
+    /// Admin API calls, a bucket per API key.
+    pub api_keys: Arc<rate_limit::StorefrontLimiter>,
     /// The SES/SNS bounce endpoint; `None` (no `MAIL_EVENTS_SECRET`) = it answers 404.
     pub mail_events: Option<MailEvents>,
     /// WP23: preview tokens + per-tenant `ASTRO_KEY` (`THEME_SECRET`); `None` = theme builder
@@ -182,6 +185,7 @@ pub struct MailEvents {
         (name = "analytics", description = "Admin API: the analytics dashboard"),
         (name = "todo", description = "Admin API: what waits for staff, counted for the admin's Home"),
         (name = "webhooks-admin", description = "Admin API: outbound webhook subscriptions and deliveries"),
+        (name = "api-keys", description = "Admin API: the shop's API keys for its own programs"),
         (name = "ad-tracking", description = "Admin API: ad-platform forwarders (Meta, GA4, Google Ads, Sklik) and their delivery log"),
         (name = "signup", description = "Merchant self-signup (SELF_SIGNUP): sign-in link, then the first store"),
         (name = "search-console", description = "Admin API: the shop's property in Google Search Console and its searches"),
@@ -213,6 +217,19 @@ impl Modify for SecuritySchemes {
                     .bearer_format("JWT")
                     .description(Some(
                         "EdDSA JWT from the auth service (`GET /api/auth/token`), aud=admin-api",
+                    ))
+                    .build(),
+            ),
+        );
+        components.add_security_scheme(
+            "api_key",
+            SecurityScheme::Http(
+                HttpBuilder::new()
+                    .scheme(HttpAuthScheme::Bearer)
+                    .description(Some(
+                        "An API key of the shop (`ecp_...`). It works on the operations that name a \
+                         scope here; one of the named scopes is enough, and `write` includes `read`. \
+                         The key decides the shop: `X-Tenant-Id` may be left out.",
                     ))
                     .build(),
             ),
@@ -264,6 +281,7 @@ fn documented_routes() -> (Router<AppState>, OpenApiSpec) {
         .merge(admin_todo::routes())
         .merge(admin_saved_views::routes())
         .merge(admin_webhooks::routes())
+        .merge(admin_api_keys::routes())
         .merge(admin_ad_tracking::routes())
         .merge(admin_heureka::routes())
         .merge(admin_platform::routes())
