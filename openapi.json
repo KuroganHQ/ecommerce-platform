@@ -55401,6 +55401,7 @@
           "checks",
           "screenshots",
           "lost_sections",
+          "lost_components",
           "left_out"
         ],
         "properties": {
@@ -55411,6 +55412,13 @@
           "left_out": {
             "$ref": "#/components/schemas/LeftOut",
             "description": "What of the shop's own changes this version does not show, after a switch of the preset."
+          },
+          "lost_components": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Component"
+            },
+            "description": "The components among them, from the live theme."
           },
           "lost_sections": {
             "type": "array",

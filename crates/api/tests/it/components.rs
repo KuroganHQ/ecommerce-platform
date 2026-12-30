@@ -320,6 +320,7 @@ async fn a_version_without_a_component_in_use_says_so(db: PgPool) {
     let (status, body) = c.admin(Call::get(&uri)).await;
     assert_eq!(status, StatusCode::OK, "{body}");
     assert_eq!(body["lost_sections"], json!([sections[0]]));
+    assert_eq!(body["lost_components"], json!([both[0]]));
 }
 
 #[sqlx::test(migrations = "../../migrations")]

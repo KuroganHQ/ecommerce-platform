@@ -14174,6 +14174,8 @@ export interface components {
             checks: Record<string, never>;
             /** @description What of the shop's own changes this version does not show, after a switch of the preset. */
             left_out: components["schemas"]["LeftOut"];
+            /** @description The components among them, from the live theme. */
+            lost_components: components["schemas"]["Component"][];
             /**
              * @description The sections of the live home page that shoppers would no longer see with this version;
              *     empty until it is built.

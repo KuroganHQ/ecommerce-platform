@@ -63,6 +63,7 @@ export function lostSections(theme: {
 }): string {
   if (theme.isError) return t("homePage.themeUnchecked");
   if (!theme.data?.lost_sections.length) return "";
-  const names = theme.data.lost_sections.map((s) => nameOf(sectionForm(s), contentLocales()));
+  const { lost_sections, lost_components } = theme.data;
+  const names = lost_sections.map((s) => nameOf(sectionForm(s), contentLocales(), lost_components));
   return t("homePage.themeDrops", { sections: names.join(", ") });
 }

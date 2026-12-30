@@ -489,17 +489,21 @@ pub(crate) async fn lost_sections(
     urls: &PublicUrls,
     now: DateTime<Utc>,
     theme: Uuid,
-) -> Result<Vec<HomeSection>, Error> {
+) -> Result<(Vec<HomeSection>, Vec<Component>), Error> {
     let live = themes::shows(tx, themes::Version::Live).await?;
     let new = themes::shows(tx, themes::Version::Revision(theme)).await?;
     let (_, mut lost) = page(tx, Shown::Live).await?;
     lost.retain(|s| live.section(&s.kind) && !new.section(&s.kind));
-    if lost.is_empty() {
-        return Ok(lost);
+    if !lost.is_empty() {
+        let seen = seen_ids(tx, urls, now, Shown::Live, false).await?;
+        lost.retain(|s| seen.contains(&s.id));
     }
-    let seen = seen_ids(tx, urls, now, Shown::Live, false).await?;
-    lost.retain(|s| seen.contains(&s.id));
-    Ok(lost)
+    let mut components = live.components;
+    components.retain(|c| {
+        lost.iter()
+            .any(|s| s.kind.component(std::slice::from_ref(c)).is_some())
+    });
+    Ok((lost, components))
 }
 
 pub async fn editor(

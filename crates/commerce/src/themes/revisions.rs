@@ -145,6 +145,8 @@ pub struct RevisionDetail {
     /// The sections of the live home page that shoppers would no longer see with this version;
     /// empty until it is built.
     pub lost_sections: Vec<HomeSection>,
+    /// The components among them, from the live theme.
+    pub lost_components: Vec<Component>,
     /// What of the shop's own changes this version does not show, after a switch of the preset.
     pub left_out: LeftOut,
 }
@@ -286,9 +288,9 @@ pub async fn detail(
     now: DateTime<Utc>,
 ) -> Result<RevisionDetail, Error> {
     let r = fetch(tx, id, false).await?;
-    let lost_sections = match r.artifact_id {
+    let (lost_sections, lost_components) = match r.artifact_id {
         Some(_) => home::lost_sections(tx, urls, now, id).await?,
-        None => Vec::new(),
+        None => Default::default(),
     };
     let tokens = look::of(tx, id).await?;
     let mut screenshots = Vec::new();
@@ -312,6 +314,7 @@ pub async fn detail(
         tokens,
         screenshots,
         lost_sections,
+        lost_components,
         left_out: r
             .left_out
             .and_then(|v| serde_json::from_value(v).ok())
