@@ -425,10 +425,6 @@ fn slow_down(status: u16, headers: &HeaderMap) -> Option<Duration> {
     Some(Duration::from_secs(secs).clamp(SHORTEST_WAIT, LONGEST_WAIT))
 }
 
-fn own_branch(sha: &str, number: i32) -> String {
-    format!("shop-version-{number}-{}", &sha[..7])
-}
-
 impl Session<'_> {
     pub fn commit_url(&self, sha: &str) -> String {
         self.github
@@ -517,12 +513,11 @@ impl Session<'_> {
         commit_id(&answer.body["commit"])
     }
 
-    pub async fn commit(
+    pub async fn tree(
         &self,
         parent: &str,
         theme: &Files,
         known: &Files,
-        message: &str,
     ) -> Result<String, Refusal> {
         let before = self.get(&format!("git/commits/{parent}")).await?;
         let before = commit_id(&before.expect(200)?["tree"])?;
@@ -565,7 +560,10 @@ impl Session<'_> {
         }
         let body = json!({ "base_tree": before, "tree": entries });
         let tree = self.write(Method::POST, "git/trees", body).await?;
-        let tree = commit_id(&tree.expect(201)?)?;
+        commit_id(&tree.expect(201)?)
+    }
+
+    pub async fn commit(&self, parent: &str, tree: &str, message: &str) -> Result<String, Refusal> {
         let body = json!({ "message": message, "tree": tree, "parents": [parent] });
         let commit = self.write(Method::POST, "git/commits", body).await?;
         commit_id(&commit.expect(201)?)
@@ -581,23 +579,32 @@ impl Session<'_> {
         }
     }
 
-    pub async fn set_aside(&self, sha: &str, number: i32) -> Result<(), Refusal> {
-        let own = own_branch(sha, number);
+    /// The same proposal has the same branch, so that a second try finds what the first one made.
+    pub async fn set_aside(
+        &self,
+        own: &str,
+        parent: &str,
+        tree: &str,
+        message: &str,
+    ) -> Result<String, Refusal> {
+        if let Head::Commit(made) = self.head(own).await? {
+            return Ok(made.sha);
+        }
+        let sha = self.commit(parent, tree, message).await?;
         let body = json!({ "ref": format!("refs/heads/{own}"), "sha": sha });
         let made = self.write(Method::POST, "git/refs", body).await?;
-        made.expect(201).map(drop)
+        made.expect(201).map(|_| sha)
     }
 
     pub async fn propose(
         &self,
         branch: &str,
-        sha: &str,
-        number: i32,
+        own: &str,
+        title: &str,
         text: &str,
     ) -> Result<String, Refusal> {
-        let own = own_branch(sha, number);
         let body = json!({
-            "title": format!("Shop theme: version {number}"),
+            "title": title,
             "head": own,
             "base": branch,
             "body": text,
@@ -607,7 +614,7 @@ impl Session<'_> {
         let found = if refusal.is_some() {
             let owner = self.repository.split('/').next().unwrap_or_default();
             let mut url = self.at("pulls")?;
-            url.set_query(Some(&format!("state=all&head={owner}:{own}")));
+            url.set_query(Some(&format!("state=open&head={owner}:{own}")));
             let request = self.github.http.get(url).bearer_auth(&self.token);
             let known = self.github.send(request).await?.expect(200)?;
             known.get(0).cloned().unwrap_or_default()

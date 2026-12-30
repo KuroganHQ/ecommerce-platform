@@ -201,7 +201,7 @@ pub fn all(
     let search_console = e4.search_console.clone();
     let to_github = e4.github.clone();
     let github = move || (to_github.clone(), github_storage.clone());
-    let (github1, github2, github3) = (github.clone(), github.clone(), github);
+    let (github1, github2) = (github.clone(), github);
     Handlers::default()
         .register(EDGE_PURGE, move |_ctx, job| {
             edge_purge(job, e1.edge.clone())
@@ -371,11 +371,8 @@ pub fn all(
         .register(themes::github::SYNC_JOB, move |ctx, job| {
             theme_github(ctx, job, github1())
         })
-        .register(themes::github::SEND_JOB, move |ctx, job| {
-            theme_github(ctx, job, github2())
-        })
         .register(themes::github::REPORT_JOB, move |ctx, job| {
-            theme_github(ctx, job, github3())
+            theme_github(ctx, job, github2())
         })
         .register(experiments::GUARDRAILS_JOB, experiment_guardrails)
         .register(themes::MAINTENANCE_JOB, move |ctx, job| {
@@ -403,20 +400,14 @@ async fn theme_github(
     let Some(github) = github else {
         return Ok(());
     };
-    let id = |name: &str| Uuid::try_parse(job.payload[name].as_str()?).ok();
-    let revision = || {
-        id("revision_id")
-            .ok_or_else(|| JobError::Permanent(format!("{} without revision_id", job.kind)))
-    };
-    let done = match job.kind.as_str() {
-        themes::github::SEND_JOB => {
-            let (version, replaced) = (revision()?, id("replaced"));
-            themes::github::send(&ctx.db, &github, &storage, tenant, version, replaced).await
-        }
-        themes::github::REPORT_JOB => {
-            themes::github::report(&ctx.db, &github, tenant, revision()?).await
-        }
-        _ => themes::github::sync(&ctx.db, &github, &storage, tenant).await,
+    let done = if job.kind == themes::github::REPORT_JOB {
+        let id = job.payload["revision_id"].as_str();
+        let revision = id
+            .and_then(|v| Uuid::try_parse(v).ok())
+            .ok_or_else(|| JobError::Permanent(format!("{} without revision_id", job.kind)))?;
+        themes::github::report(&ctx.db, &github, tenant, revision).await
+    } else {
+        themes::github::sync(&ctx.db, &github, &storage, tenant).await
     };
     done.map_err(|e| JobError::Retry(e.to_string()))
 }

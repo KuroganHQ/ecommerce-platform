@@ -763,7 +763,7 @@ pub async fn publish(tx: &mut TenantTx, actor: &str, id: Uuid) -> Result<Revisio
         &json!({ "number": r.number, "artifact_id": r.artifact_id, "previous": previous }),
     )
     .await?;
-    github::published(tx, id, previous).await?;
+    github::published(tx, id).await?;
     Ok(fetch(tx, id, false).await?.summary())
 }
 

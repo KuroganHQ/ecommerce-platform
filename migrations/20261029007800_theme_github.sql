@@ -10,6 +10,8 @@ CREATE TABLE theme_github_connections (
     checked_at      timestamptz,
     synced_commit   text,
     proposed        text,
+    owed            uuid,
+    owed_refusal    text,
     left_out        integer NOT NULL DEFAULT 0,
     problem         text CHECK (problem IN ('no_access', 'no_branch', 'bad_files', 'waiting', 'busy',
                                             'unreachable', 'platform_key', 'protected_branch',

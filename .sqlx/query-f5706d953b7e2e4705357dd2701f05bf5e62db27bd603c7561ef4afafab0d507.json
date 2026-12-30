@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT id, installation_id AS installation, repository_id, repository, branch,\n                  connected_at, asked_at, checked_at, synced_commit, proposed, left_out,\n                  problem, problem_details, clock_timestamp() AS \"now!\"\n           FROM theme_github_connections",
+  "query": "SELECT id, installation_id AS installation, repository_id, repository, branch,\n                  connected_at, asked_at, checked_at, synced_commit, proposed, owed,\n                  owed_refusal, left_out, problem, problem_details, clock_timestamp() AS \"now!\"\n           FROM theme_github_connections",
   "describe": {
     "columns": [
       {
@@ -115,6 +115,28 @@
       },
       {
         "ordinal": 10,
+        "name": "owed",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "theme_github_connections",
+            "name": "owed"
+          }
+        }
+      },
+      {
+        "ordinal": 11,
+        "name": "owed_refusal",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "theme_github_connections",
+            "name": "owed_refusal"
+          }
+        }
+      },
+      {
+        "ordinal": 12,
         "name": "left_out",
         "type_info": "Int4",
         "origin": {
@@ -125,7 +147,7 @@
         }
       },
       {
-        "ordinal": 11,
+        "ordinal": 13,
         "name": "problem",
         "type_info": "Text",
         "origin": {
@@ -136,7 +158,7 @@
         }
       },
       {
-        "ordinal": 12,
+        "ordinal": 14,
         "name": "problem_details",
         "type_info": "Jsonb",
         "origin": {
@@ -147,7 +169,7 @@
         }
       },
       {
-        "ordinal": 13,
+        "ordinal": 15,
         "name": "now!",
         "type_info": "Timestamptz",
         "origin": "Expression"
@@ -167,11 +189,13 @@
       true,
       true,
       true,
+      true,
+      true,
       false,
       true,
       false,
       null
     ]
   },
-  "hash": "c53bfc5c188c7dabf4d72e1962800b159d624bcd396d9a08926657bef1deae70"
+  "hash": "f5706d953b7e2e4705357dd2701f05bf5e62db27bd603c7561ef4afafab0d507"
 }

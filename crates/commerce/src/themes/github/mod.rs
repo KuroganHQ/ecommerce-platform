@@ -19,14 +19,13 @@ use uuid::Uuid;
 
 pub use client::Github;
 use client::{Choice, Head, Refusal};
-pub use sync::{report, send, sync};
+pub use sync::{report, sync};
 
 use super::revisions::{self, GithubCommit, RevisionSummary};
 use crate::audit;
 use crate::markets::invalid;
 
 pub const SYNC_JOB: &str = "themes.github_sync";
-pub const SEND_JOB: &str = "themes.github_send";
 pub const REPORT_JOB: &str = "themes.github_report";
 
 pub const ACTOR: &str = "github";
@@ -140,7 +139,7 @@ pub struct Connection {
     pub repository_url: String,
     pub branch: String,
     pub connected_at: DateTime<Utc>,
-    /// The branch is being read, or waits for it.
+    /// The branch is being read or written, or waits for it.
     pub syncing: bool,
     /// When the branch was last read.
     pub checked_at: Option<DateTime<Utc>>,
@@ -181,6 +180,8 @@ struct Row {
     checked_at: Option<DateTime<Utc>>,
     synced_commit: Option<String>,
     proposed: Option<String>,
+    owed: Option<Uuid>,
+    owed_refusal: Option<String>,
     left_out: i32,
     problem: Option<String>,
     problem_details: serde_json::Value,
@@ -198,8 +199,8 @@ async fn connection(tx: &mut TenantTx) -> Result<Option<Row>, Error> {
     Ok(sqlx::query_as!(
         Row,
         r#"SELECT id, installation_id AS installation, repository_id, repository, branch,
-                  connected_at, asked_at, checked_at, synced_commit, proposed, left_out,
-                  problem, problem_details, clock_timestamp() AS "now!"
+                  connected_at, asked_at, checked_at, synced_commit, proposed, owed,
+                  owed_refusal, left_out, problem, problem_details, clock_timestamp() AS "now!"
            FROM theme_github_connections"#
     )
     .fetch_optional(&mut **tx)
@@ -240,18 +241,26 @@ pub async fn view(tx: &mut TenantTx, github: &Github) -> Result<State, Error> {
     )
     .fetch_optional(&mut **tx)
     .await?;
+    let (problem, problem_details) = match (c.problem(), c.owed_refusal) {
+        (None, Some(said)) => (Some(Problem::Refused), vec![said]),
+        (problem, _) => {
+            let details = serde_json::from_value(c.problem_details).unwrap_or_default();
+            (problem, details)
+        }
+    };
+    let working = c.owed.is_some() && problem.is_none();
     Ok(State {
         connection: Some(Connection {
             repository_url: github.web(&c.repository),
             connected_at: c.connected_at,
-            syncing: c.checked_at.is_none_or(|at| at < c.asked_at),
+            syncing: working || c.checked_at.is_none_or(|at| at < c.asked_at),
             checked_at: c.checked_at,
             commit,
             version,
             proposed,
             left_out: c.left_out,
-            problem: c.problem(),
-            problem_details: serde_json::from_value(c.problem_details).unwrap_or_default(),
+            problem,
+            problem_details,
             repository: c.repository,
             branch: c.branch,
         }),
@@ -422,7 +431,7 @@ pub async fn connect(
          SET id = EXCLUDED.id, installation_id = EXCLUDED.installation_id,
              repository_id = EXCLUDED.repository_id, repository = EXCLUDED.repository,
              branch = EXCLUDED.branch, connected_at = now(), asked_at = now(), checked_at = NULL,
-             synced_commit = NULL, proposed = NULL, left_out = 0, problem = NULL, problem_details = '[]'",
+             synced_commit = NULL, proposed = NULL, owed = NULL, owed_refusal = NULL, left_out = 0, problem = NULL, problem_details = '[]'",
         tenant,
         Uuid::now_v7(),
         chosen.installation,
@@ -531,39 +540,22 @@ pub async fn pushed(db: &PgPool, body: &[u8]) -> Result<(), Error> {
     Ok(())
 }
 
-pub(super) async fn published(
-    tx: &mut TenantTx,
-    revision: Uuid,
-    replaced: Option<Uuid>,
-) -> Result<(), Error> {
-    let missing = sqlx::query_scalar!(
-        r#"SELECT EXISTS (
-               SELECT FROM theme_github_connections c WHERE NOT EXISTS (
-                   SELECT FROM theme_github_commits g
-                   WHERE g.connection_id = c.id AND g.sha = c.synced_commit
-                     AND g.revision_id = $1)) AS "missing!""#,
+pub(super) async fn published(tx: &mut TenantTx, revision: Uuid) -> Result<(), Error> {
+    sqlx::query!(
+        "UPDATE theme_github_connections SET owed = $1, owed_refusal = NULL",
         revision
     )
-    .fetch_one(&mut **tx)
+    .execute(&mut **tx)
     .await?;
-    if missing {
-        let mut job = about(tx.tenant_id(), SEND_JOB, revision);
-        job.payload["replaced"] = json!(replaced);
-        queue::enqueue(&mut **tx, &job).await?;
-    }
+    asked(tx).await?;
     Ok(())
 }
 
 pub(super) async fn checked(tx: &mut TenantTx, revision: Uuid) -> Result<(), Error> {
-    let job = about(tx.tenant_id(), REPORT_JOB, revision);
+    let mut job = NewJob::new(REPORT_JOB, json!({ "revision_id": revision }));
+    job.tenant_id = Some(tx.tenant_id());
     queue::enqueue(&mut **tx, &job).await?;
     Ok(())
-}
-
-fn about(tenant: Uuid, kind: &'static str, revision: Uuid) -> NewJob<'static> {
-    let mut job = NewJob::new(kind, json!({ "revision_id": revision }));
-    job.tenant_id = Some(tenant);
-    job
 }
 
 pub(super) async fn expire(tx: &mut TenantTx) -> Result<(), Error> {

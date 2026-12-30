@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE theme_github_commits SET pull_request = $3\n             WHERE connection_id = $1 AND sha = $2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "299f80d6be6037c7b9bd791c11b6228457e6581fb88ecd2d7696b653e4f18cdc"
+}

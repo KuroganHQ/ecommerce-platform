@@ -44,7 +44,9 @@ const live = () =>
     "max(number) FILTER (WHERE id = (SELECT revision_id FROM theme_active a WHERE a.tenant_id = r.tenant_id))",
   );
 async function versionOf(sha: string): Promise<number> {
-  const made = () => sql(`SELECT number FROM theme_revisions WHERE github_commit = '${sha}'`);
+  const made = () =>
+    sql(`SELECT r.number FROM theme_github_commits g JOIN theme_revisions r ON r.id = g.revision_id
+         WHERE g.sha = '${sha}'`);
   await expect.poll(made, { timeout: 30_000 }).toMatch(/^\d+$/);
   return Number(made());
 }
