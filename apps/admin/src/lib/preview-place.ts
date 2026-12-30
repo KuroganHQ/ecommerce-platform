@@ -38,7 +38,6 @@ export interface PagePlace {
   part?: "title" | "image";
   block?: number;
   of?: number;
-  /** The section of the page, and what of it. */
   section?: string;
   at?: Part;
 }
@@ -67,7 +66,6 @@ export interface PreviewText {
   text: string;
   changed: boolean;
   locale: string;
-  /** The path of the page; the home page without one. */
   page?: string;
 }
 export type PageTitle = Omit<PreviewText, "locale">;

@@ -3,7 +3,15 @@ import { expect, type Page, test } from "@playwright/test";
 import { tabTo } from "../keyboard";
 import { testContext } from "../rate-client";
 import { CZ, decideConsent, hydrated, SK } from "../storefront/support";
-import { adminApi, emptyPage, eventually, expectAccessible, openPage, run, signInOwner } from "./support.ts";
+import {
+  adminApi,
+  emptyPage,
+  eventually,
+  expectAccessible,
+  openPage,
+  run,
+  signInOwner,
+} from "./support.ts";
 
 test.describe.configure({ mode: "serial" });
 

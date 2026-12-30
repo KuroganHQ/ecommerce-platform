@@ -53,7 +53,7 @@ function useHomeDocument(): SectionDocument {
     preview: async (body) =>
       (await unwrap(api.POST("/admin/v1/home/preview", { params, body }))).url,
     path: () => "/",
-    place: (place) => place,
+    placeHere: (place) => place,
     texts: () => ({
       publish: t("homePage.publish"),
       nothingToPublish: t("homePage.allLive"),

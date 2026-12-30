@@ -600,7 +600,6 @@ pub(crate) async fn render_home(
     render(tx, ctx, search, shown, &sections, None).await
 }
 
-/// What the sections of a content page take from the page around them.
 #[derive(Clone, Copy)]
 pub(super) struct PageOfSections<'a> {
     pub title: &'a str,
@@ -614,8 +613,6 @@ type Rendered = (
     Vec<String>,
 );
 
-/// The sections of a content page, the ones without content, and the purge tags they add. A page
-/// with only its text reads nothing more and adds no tags.
 pub(super) async fn content_sections(
     tx: &mut TenantTx,
     ctx: &Context,

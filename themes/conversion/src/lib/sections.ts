@@ -15,7 +15,6 @@ export interface SectionProps<T extends HomeSection["type"]> {
   shop: ShopModel;
   holdsLargestImage: boolean;
   firstRow?: Of<"products">;
-  /** On a content page: another section stands above this one. */
   follows?: boolean;
 }
 

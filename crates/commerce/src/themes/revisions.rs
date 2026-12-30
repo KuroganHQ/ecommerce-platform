@@ -831,7 +831,6 @@ impl Shows {
                 || kind.component(&self.components).is_some())
     }
 
-    /// A theme without a file for the text of a page shows that text and no other section there.
     pub fn on_page(&self, kind: &HomeSectionKind) -> bool {
         self.types().iter().any(|name| name == "page_text") && self.section(kind)
     }
@@ -862,7 +861,6 @@ pub(crate) async fn shows(tx: &mut TenantTx, version: Version<'_>) -> Result<Sho
     })
 }
 
-/// A preview of a shop page (`path`) in the live theme.
 pub async fn page_link(
     tx: &mut TenantTx,
     keys: &ThemeKeys,
