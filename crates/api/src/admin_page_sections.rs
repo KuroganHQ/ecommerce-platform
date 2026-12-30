@@ -2,14 +2,14 @@
 
 use axum::Json;
 use axum::body::Bytes;
-use axum::extract::rejection::PathRejection;
-use axum::extract::{Path, State};
+use axum::extract::rejection::{PathRejection, QueryRejection};
+use axum::extract::{Path, Query, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::Response;
-use chrono::{DateTime, Utc};
+use chrono::Utc;
 use commerce::content::Page;
 use commerce::content::starts::{self, NewPage};
-use commerce::home::pages::{self, PageEditor, PageVersion};
+use commerce::home::pages::{self, PageEditor, PageVersion, PublishWhen};
 use commerce::home::{HomeRevision, HomeSection, Shown};
 use commerce::themes::{self, PreviewLink, ShopPage};
 use platform::Error;
@@ -23,6 +23,7 @@ use uuid::Uuid;
 use crate::AppState;
 use crate::admin::{
     IdParam, IdempotencyHeader, TenantHeader, create_idempotent, in_tx, parse_json, path_id,
+    query_params,
 };
 use crate::admin_home::{HomePreview, SavedDraft};
 use crate::admin_themes::keys;
@@ -138,25 +139,38 @@ async fn save_page_draft(
     Ok(Json(SavedDraft { id }))
 }
 
+#[derive(Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
+struct PageDraftQuery {
+    /// The `id` of the saved draft; another one stays.
+    draft: Uuid,
+}
+
 /// Drops the draft; the live sections stay.
 #[utoipa::path(
     delete,
     path = "/admin/v1/pages/{id}/sections/draft",
     tag = "content",
     security(("staff_jwt" = [])),
-    params(TenantHeader, IdParam),
+    params(TenantHeader, IdParam, PageDraftQuery),
     responses(
         (status = 204),
         (status = 404, body = platform::Problem, content_type = "application/problem+json"),
+        (status = 409, description = "home_draft_changed", body = platform::Problem, content_type = "application/problem+json"),
     )
 )]
 async fn discard_page_draft(
     staff: TenantStaff,
     State(s): State<AppState>,
     id: Result<Path<Uuid>, PathRejection>,
+    query: Result<Query<PageDraftQuery>, QueryRejection>,
 ) -> Result<StatusCode, Error> {
     let id = path_id(id)?;
-    in_tx(&s, staff.tenant_id, async |tx| pages::discard(tx, id).await).await?;
+    let PageDraftQuery { draft } = query_params(query)?;
+    in_tx(&s, staff.tenant_id, async |tx| {
+        pages::discard(tx, id, draft).await
+    })
+    .await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -209,13 +223,14 @@ async fn preview_page(
 #[derive(Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct PublishPage {
-    /// The `id` of the saved draft; null when the page has none.
-    pub draft: Option<Uuid>,
-    /// When shoppers start to see the page. Left out = now, or the date the page already has.
-    pub from: Option<DateTime<Utc>>,
+    /// The page as the editor has seen it, with its saved draft if it has one. If the page has
+    /// another draft or other live sections by now, nothing is published.
+    pub revision: HomeRevision,
+    /// Left out = now, or the date the page already has.
+    pub when: Option<PublishWhen>,
 }
 
-/// Puts the draft live, if it is still the page's draft, and the page in the shop.
+/// Puts the draft live, if nobody else has changed the page since, and the page in the shop.
 #[utoipa::path(
     post,
     path = "/admin/v1/pages/{id}/sections/publish",
@@ -226,7 +241,7 @@ pub struct PublishPage {
     responses(
         (status = 204),
         (status = 404, body = platform::Problem, content_type = "application/problem+json"),
-        (status = 409, description = "home_draft_changed", body = platform::Problem, content_type = "application/problem+json"),
+        (status = 409, description = "home_draft_changed, home_live_changed", body = platform::Problem, content_type = "application/problem+json"),
         (status = 422, description = "home_picture_undescribed, invalid_home", body = platform::Problem, content_type = "application/problem+json"),
     )
 )]
@@ -240,7 +255,7 @@ async fn publish_page(
     let input: PublishPage = parse_json(&body)?;
     let actor = &staff.user.user_id;
     in_tx(&s, staff.tenant_id, async |tx| {
-        pages::publish(tx, actor, id, input.draft, input.from).await
+        pages::publish(tx, actor, id, input.revision, input.when).await
     })
     .await?;
     Ok(StatusCode::NO_CONTENT)

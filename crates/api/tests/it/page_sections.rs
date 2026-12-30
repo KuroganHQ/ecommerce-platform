@@ -34,6 +34,14 @@ fn input(kind: &str, slug: &str, status: &str, blocks: Value) -> Value {
     })
 }
 
+fn publish_body(seen: &Value, when: Value) -> Value {
+    json!({ "revision": seen, "when": when })
+}
+
+fn from(date: &str) -> Value {
+    json!({ "from": date })
+}
+
 fn outline(page: &Value) -> Vec<&str> {
     let sections = page["sections"].as_array().unwrap().iter();
     sections.map(|s| s["id"].as_str().unwrap()).collect()
@@ -69,7 +77,8 @@ impl Ctx {
     }
 
     async fn publish_page(&self, page: &str, draft: &Value) {
-        let body = json!({ "draft": draft });
+        let live = &self.sections(page).await["revision"]["live"];
+        let body = publish_body(&json!({ "live": live, "draft": draft }), Value::Null);
         self.ok(
             Call::post(&format!("{page}/sections/publish"), body),
             StatusCode::NO_CONTENT,
@@ -170,7 +179,8 @@ async fn a_published_page_changes_only_when_its_draft_goes_live(db: PgPool) {
     let read = c.ok(Call::get(&page), StatusCode::OK).await;
     assert_eq!(read["translations"][0]["blocks"], json!([rich("Teď")]));
     let publish = format!("{page}/sections/publish");
-    let again = Call::post(&publish, json!({ "draft": draft }));
+    let again = publish_body(&json!({ "live": draft, "draft": draft }), Value::Null);
+    let again = Call::post(&publish, again);
     let (status, body) = c.admin(again).await;
     assert_eq!(
         (status, body["code"].as_str()),
@@ -232,12 +242,14 @@ async fn a_new_page_goes_into_the_shop_as_its_draft_shows_it(db: PgPool) {
     );
 
     let draft = &editor["draft"]["id"];
-    let later = json!({ "draft": draft, "from": "2999-01-01T08:00:00Z" });
+    let seen = json!({ "live": null, "draft": draft });
+    let later = publish_body(&seen, from("2999-01-01T08:00:00Z"));
     let publish = format!("{page}/sections/publish");
     c.ok(Call::post(&publish, later), StatusCode::NO_CONTENT)
         .await;
     assert_eq!(c.answer("nase-dilna", None).await.0, StatusCode::NOT_FOUND);
-    let now = json!({ "from": "2026-01-01T08:00:00Z" });
+    let seen = json!({ "live": draft, "draft": null });
+    let now = publish_body(&seen, from("2026-01-01T08:00:00Z"));
     c.ok(Call::post(&publish, now), StatusCode::NO_CONTENT)
         .await;
     assert_eq!(
@@ -443,4 +455,159 @@ async fn a_theme_version_without_sections_on_pages_is_named(db: PgPool) {
         .map(|s| &s["id"])
         .collect();
     assert_eq!(lost, ["s-dilna"], "the text itself still shows");
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn discarding_a_draft_leaves_a_newer_one_alone(db: PgPool) {
+    let c = setup(&db, "page-discard").await;
+    let page = c
+        .page_of(&input("page", "o-nas", "published", json!([rich("Dřív")])))
+        .await;
+    let mine = c.page_draft(&page, json!([text("Moje")])).await;
+    let theirs = c.page_draft(&page, json!([text("Kolegyně")])).await;
+    let discard =
+        |draft: &Value| format!("{page}/sections/draft?draft={}", draft.as_str().unwrap());
+
+    let (status, body) = c.admin(Call::delete(&discard(&mine))).await;
+    assert_eq!(
+        (status, body["code"].as_str()),
+        (StatusCode::CONFLICT, Some("home_draft_changed"))
+    );
+    assert_eq!(c.sections(&page).await["draft"]["id"], theirs);
+    c.ok(Call::delete(&discard(&theirs)), StatusCode::NO_CONTENT)
+        .await;
+    assert_eq!(c.sections(&page).await["draft"], Value::Null);
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_draft_does_not_replace_a_live_text_that_nobody_saw(db: PgPool) {
+    let c = setup(&db, "page-newer").await;
+    let mut whole = input("page", "o-nas", "published", json!([rich("Dřív")]));
+    let page = c.page_of(&whole).await;
+    let mut write = async |text: &str| {
+        whole["translations"][0]["blocks"] = json!([rich(text)]);
+        c.ok(Call::put(&page, whole.clone()), StatusCode::OK).await;
+    };
+    let draft = c.page_draft(&page, json!([text("Moje")])).await;
+    let seen = c.sections(&page).await["revision"].clone();
+    write("Kolegyně").await;
+
+    let publish = format!("{page}/sections/publish");
+    for when in [Value::Null, json!("now"), from("2999-01-01T08:00:00Z")] {
+        let body = publish_body(&seen, when);
+        let (status, body) = c.admin(Call::post(&publish, body)).await;
+        assert_eq!(
+            (status, body["code"].as_str()),
+            (StatusCode::CONFLICT, Some("home_live_changed"))
+        );
+    }
+    assert_eq!(
+        c.live_page("o-nas").await["blocks"],
+        json!([rich("Kolegyně")])
+    );
+
+    let now = c.sections(&page).await;
+    assert_eq!(now["draft"]["id"], draft, "the draft waits for an answer");
+    let body = publish_body(&now["revision"], Value::Null);
+    c.ok(Call::post(&publish, body), StatusCode::NO_CONTENT)
+        .await;
+    assert_eq!(c.live_page("o-nas").await["blocks"], json!([rich("Moje")]));
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_page_nobody_edited_here_also_notices_a_newer_text(db: PgPool) {
+    let c = setup(&db, "page-first").await;
+    let mut whole = input("page", "o-nas", "published", json!([rich("Dřív")]));
+    let page = c.page_of(&whole).await;
+    let seen = c.sections(&page).await["revision"].clone();
+    whole["translations"][0]["blocks"] = json!([rich("Kolegyně")]);
+    c.ok(Call::put(&page, whole), StatusCode::OK).await;
+
+    let save = json!({ "sections": [text("Moje")], "revision": seen });
+    let (status, body) = c
+        .admin(Call::put(&format!("{page}/sections/draft"), save))
+        .await;
+    assert_eq!(
+        (status, body["code"].as_str()),
+        (StatusCode::CONFLICT, Some("home_draft_changed"))
+    );
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_description_tells_only_what_the_market_can_read(db: PgPool) {
+    let c = setup(&db, "page-described").await;
+    let page = c
+        .page_of(&input("page", "o-nas", "published", json!([])))
+        .await;
+    let mut only_sk = text("Len pre Slovensko.");
+    only_sk["markets"] = json!([c.shop.sk]);
+    let mut hidden = text("Zatím tajné.");
+    hidden["hidden"] = json!(true);
+    let hero = json!({ "id": "hero", "type": "hero", "subtitle": { "cs": "Do neděle" } });
+    for (sections, described) in [
+        (json!([hidden, story("s-dilna", "Dílna")]), ""),
+        (json!([only_sk, story("s-dilna", "Dílna")]), ""),
+        (json!([hero, hidden]), "Do neděle"),
+        (json!([text("Pro všechny.")]), "Pro všechny."),
+    ] {
+        let draft = c.page_draft(&page, sections).await;
+        c.publish_page(&page, &draft).await;
+        assert_eq!(c.live_page("o-nas").await["seo"]["description"], described);
+    }
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_page_that_waits_for_its_day_can_go_live_now(db: PgPool) {
+    let c = setup(&db, "page-now").await;
+    let page = c
+        .page_of(&input("page", "o-nas", "draft", json!([rich("Dřív")])))
+        .await;
+    let publish = format!("{page}/sections/publish");
+    for changed in [false, true] {
+        if changed {
+            c.page_draft(&page, json!([text("Teď")])).await;
+        }
+        let seen = c.sections(&page).await["revision"].clone();
+        let later = publish_body(&seen, from("2999-01-01T08:00:00Z"));
+        c.ok(Call::post(&publish, later), StatusCode::NO_CONTENT)
+            .await;
+        assert_eq!(c.answer("o-nas", None).await.0, StatusCode::NOT_FOUND);
+        let seen = c.sections(&page).await["revision"].clone();
+        let now = publish_body(&seen, json!("now"));
+        c.ok(Call::post(&publish, now), StatusCode::NO_CONTENT)
+            .await;
+        c.live_page("o-nas").await;
+    }
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn the_home_page_is_published_and_discarded_as_it_was_seen(db: PgPool) {
+    let c = setup(&db, "home-seen").await;
+    let hero = |title: &str| json!({ "hero": { "title": { "cs": title } } });
+    let mine = c.save(&hero("Moje")).await["draft"].clone();
+    let seen = c.editor().await["revision"].clone();
+    let discard =
+        |draft: &Value| format!("{}?draft={}", crate::home::DRAFT, draft.as_str().unwrap());
+    c.publish(&hero("Kolegyně")).await;
+    c.save(&hero("Moje")).await;
+
+    let (status, _) = c.admin(Call::delete(&discard(&mine))).await;
+    assert_eq!(
+        status,
+        StatusCode::CONFLICT,
+        "another draft is saved by now"
+    );
+    let draft = c.editor().await["draft"]["id"].clone();
+    for (live, status) in [
+        (&seen["live"], StatusCode::CONFLICT),
+        (
+            &c.editor().await["revision"]["live"],
+            StatusCode::NO_CONTENT,
+        ),
+    ] {
+        let revision = json!({ "live": live, "draft": draft });
+        let body = json!({ "draft": draft, "revision": revision });
+        let (got, body) = c.admin(Call::post(crate::home::PUBLISH, body)).await;
+        assert_eq!(got, status, "{body}");
+    }
 }

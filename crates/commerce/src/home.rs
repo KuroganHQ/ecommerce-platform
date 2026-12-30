@@ -658,7 +658,7 @@ pub async fn save_draft(
         sections::validate(tx, Place::Home, &[HomeSection::hero(hero.clone())]).await?;
         Content { hero, ..live }
     };
-    store::discard_draft(tx, None).await?;
+    store::discard_draft(tx, None, None).await?;
     insert(tx, actor, None, &draft).await
 }
 
@@ -669,9 +669,37 @@ fn draft_changed() -> Error {
     }
 }
 
-pub async fn publish(tx: &mut TenantTx, actor: &str, draft: Uuid) -> Result<(), Error> {
+async fn refuse_unseen(
+    tx: &mut TenantTx,
+    of: Option<Uuid>,
+    seen: HomeRevision,
+) -> Result<(), Error> {
+    let now = store::revision(tx, of).await?;
+    if now == seen {
+        return Ok(());
+    }
+    if now.draft != seen.draft || seen.draft.is_none() {
+        return Err(draft_changed());
+    }
+    Err(Error::Conflict {
+        code: "home_live_changed",
+        detail: "the live page changed after it was read; publishing the draft takes that change \
+                 back, so read the page again and publish with its new revision"
+            .into(),
+    })
+}
+
+pub async fn publish(
+    tx: &mut TenantTx,
+    actor: &str,
+    draft: Uuid,
+    seen: Option<HomeRevision>,
+) -> Result<(), Error> {
     lock(tx).await?;
     refuse_page_tested(tx).await?;
+    if let Some(seen) = seen {
+        refuse_unseen(tx, None, seen).await?;
+    }
     let live = stored(tx, Shown::Live).await?;
     let number = begin_version(tx).await?;
     if !store::number_draft(tx, None, draft, number, actor).await? {
@@ -703,7 +731,7 @@ pub(crate) async fn publish_first(
     let winner = experiments::hero_promoted_at(tx).await?;
     let sections = Some(sections::standard_with(own));
     let draft = save_draft(tx, actor, hero, sections, winner, None).await?;
-    publish(tx, actor, draft).await
+    publish(tx, actor, draft, None).await
 }
 
 pub(crate) async fn page_to_test(tx: &mut TenantTx, draft: Uuid) -> Result<TestedPage, Error> {
@@ -753,7 +781,7 @@ pub(crate) async fn publish_tested(
     let live = stored(tx, Shown::Live).await?;
     refuse_tested(tx, &live.hero, &tested.page.hero).await?;
     if stored(tx, Shown::DraftOrLive).await? == tested.page {
-        store::discard_draft(tx, None).await?;
+        store::discard_draft(tx, None, None).await?;
     }
     let number = begin_version(tx).await?;
     insert(tx, actor, Some(number), &tested.page).await?;
@@ -783,7 +811,7 @@ pub(crate) async fn merge_hero(
 ) -> Result<(), Error> {
     refuse_page_tested(tx).await?;
     let draft = store::row(tx, None, Pick::Draft).await?;
-    store::discard_draft(tx, None).await?;
+    store::discard_draft(tx, None, None).await?;
     let number = begin_version(tx).await?;
     let mut live = stored(tx, Shown::Live).await?;
     live.hero.take(copy);
@@ -807,7 +835,10 @@ pub(crate) async fn merge_hero(
     Ok(())
 }
 
-pub async fn discard(tx: &mut TenantTx) -> Result<(), Error> {
+pub async fn discard(tx: &mut TenantTx, draft: Option<Uuid>) -> Result<(), Error> {
     lock(tx).await?;
-    store::discard_draft(tx, None).await
+    if !store::discard_draft(tx, None, draft).await? && draft.is_some() {
+        return Err(draft_changed());
+    }
+    Ok(())
 }

@@ -367,7 +367,7 @@ async fn render(
         _ => None,
     });
     let mut blocks = views(tx, ctx, text.flatten().unwrap_or_default()).await?;
-    let mut description = description(&found, &blocks);
+    let of_text = description(&found, &blocks);
     if found.legal_type.as_deref() == Some(LegalType::Withdrawal.as_str())
         && let Some(html) = voluntary_returns(ctx.market.returns, &found.locale)
     {
@@ -384,8 +384,10 @@ async fn render(
     let only_text = more_tags.is_empty();
     tags.extend(more_tags.into_iter().filter(|t| t != "home"));
     let shows_text = |s: &HomeSectionView| matches!(s.content, HomeSectionContent::PageText { .. });
+    let mut description = of_text;
     if !sections.iter().any(shows_text) {
         blocks.clear();
+        description = self::description(&found, &blocks);
     }
     if description.is_empty()
         && let Some(HomeSectionContent::Hero(hero)) = sections.first().map(|s| &s.content)

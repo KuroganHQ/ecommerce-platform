@@ -134,14 +134,20 @@ pub(super) async fn number_draft(
     Ok(numbered.rows_affected() == 1)
 }
 
-pub(super) async fn discard_draft(tx: &mut TenantTx, of: Option<Uuid>) -> Result<(), Error> {
-    sqlx::query!(
-        "DELETE FROM home_versions WHERE number IS NULL AND page_id IS NOT DISTINCT FROM $1",
-        of
+pub(super) async fn discard_draft(
+    tx: &mut TenantTx,
+    of: Option<Uuid>,
+    named: Option<Uuid>,
+) -> Result<bool, Error> {
+    let discarded = sqlx::query!(
+        "DELETE FROM home_versions WHERE number IS NULL AND page_id IS NOT DISTINCT FROM $1
+           AND ($2::uuid IS NULL OR id = $2)",
+        of,
+        named
     )
     .execute(&mut **tx)
     .await?;
-    Ok(())
+    Ok(discarded.rows_affected() == 1)
 }
 
 pub(super) async fn revision(tx: &mut TenantTx, of: Option<Uuid>) -> Result<HomeRevision, Error> {

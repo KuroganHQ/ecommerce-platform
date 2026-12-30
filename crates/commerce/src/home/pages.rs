@@ -3,7 +3,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use chrono::{DateTime, Utc};
 use platform::Error;
 use platform::db::TenantTx;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::json;
 use utoipa::ToSchema;
 use uuid::Uuid;
@@ -12,7 +12,7 @@ use super::sections::{self, HomeSectionKind, PageBlocks, Place};
 use super::store::{self, Pick};
 use super::{
     EmptySection, HomeRevision, HomeSection, MissingTranslation, SYSTEM, Shown, draft_changed,
-    missing_translations, shown_markets,
+    missing_translations, refuse_unseen, shown_markets,
 };
 use crate::catalog::I18n;
 use crate::components::Component;
@@ -224,29 +224,39 @@ pub async fn save_draft(
             *blocks = sections::normalized(blocks)?;
         }
     }
-    store::discard_draft(tx, Some(page)).await?;
+    store::discard_draft(tx, Some(page), None).await?;
     store::insert(tx, Some(page), actor, None, &sections, true).await
 }
 
-pub async fn discard(tx: &mut TenantTx, page: Uuid) -> Result<(), Error> {
+pub async fn discard(tx: &mut TenantTx, page: Uuid, draft: Uuid) -> Result<(), Error> {
     lock(tx, page).await?;
-    store::discard_draft(tx, Some(page)).await
+    if !store::discard_draft(tx, Some(page), Some(draft)).await? {
+        return Err(draft_changed());
+    }
+    Ok(())
+}
+
+/// When shoppers start to see a page.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum PublishWhen {
+    /// Also when the page waits for a date.
+    Now,
+    From(DateTime<Utc>),
 }
 
 pub async fn publish(
     tx: &mut TenantTx,
     actor: &str,
     id: Uuid,
-    draft: Option<Uuid>,
-    from: Option<DateTime<Utc>>,
+    seen: HomeRevision,
+    when: Option<PublishWhen>,
 ) -> Result<(), Error> {
     lock(tx, id).await?;
-    if store::revision(tx, Some(id)).await?.draft != draft {
-        return Err(draft_changed());
-    }
+    refuse_unseen(tx, Some(id), seen).await?;
     let page = content_page(tx, id).await?;
     let mut number = None;
-    if let Some(draft) = draft {
+    if let Some(draft) = seen.draft {
         let next = begin_version(tx, &page).await?;
         store::number_draft(tx, Some(id), draft, next, actor).await?;
         let published = live(tx, &page).await?;
@@ -254,13 +264,19 @@ pub async fn publish(
         put_live_text(tx, id, &published).await?;
         number = Some(next);
     }
+    let from = match when {
+        Some(PublishWhen::From(from)) => Some(from),
+        _ => None,
+    };
     sqlx::query!(
         "UPDATE pages SET status = 'published', updated_at = now(),
-                published_at = coalesce($2, CASE WHEN status = 'published' THEN published_at
+                published_at = coalesce($2, CASE WHEN status = 'published' AND NOT $3
+                                                 THEN published_at
                                                  ELSE least(published_at, now()) END)
          WHERE id = $1",
         id,
-        from
+        from,
+        when == Some(PublishWhen::Now)
     )
     .execute(&mut **tx)
     .await?;
@@ -329,12 +345,7 @@ pub(crate) async fn write_text(
         text.retain(|_, blocks| !blocks.is_empty());
         text
     };
-    let same = written(&text_of(&only_text(page))) == written(text);
-    if same
-        || store::row(tx, Some(page.id), Pick::DraftOrLive)
-            .await?
-            .is_none()
-    {
+    if written(&text_of(&only_text(page))) == written(text) {
         return Ok(());
     }
     let number = begin_version(tx, page).await?;
