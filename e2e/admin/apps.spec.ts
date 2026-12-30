@@ -91,7 +91,8 @@ test("a developer registers an app and sees its secrets once", async () => {
   await page.getByLabel("Install address").fill("http://10.0.0.1/install");
   await page.getByLabel("Webhook address").fill(`${address}/webhooks`);
   await page.getByLabel("Stock", { exact: true }).selectOption("Can read");
-  await page.getByLabel("Order shipped").check();
+  await page.getByText("Order shipped", { exact: true }).click();
+  await expect(page.getByRole("checkbox", { name: "Order shipped" })).toBeChecked();
   await expectAccessible(page, "register an app");
   await register.click();
   await expect(page.getByLabel("Install address")).toBeFocused();
