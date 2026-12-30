@@ -58,7 +58,7 @@ import {
 } from "../lib/api.ts";
 import { autosave, type SaveState } from "../lib/autosave.ts";
 import type { Moved } from "../lib/beside.ts";
-import { placeProblem, untranslatedAt } from "../lib/component-form.ts";
+import { pictureOf, placeProblem, untranslatedAt, valueAt } from "../lib/component-form.ts";
 import { refusal } from "../lib/content-api.ts";
 import { moveItem } from "../lib/content-form.ts";
 import {
@@ -343,8 +343,10 @@ function Editor(props: { start: Home }) {
   const place = createMemo(() => refusedPlace(refused()));
   const waitsForPicture = () => codeOf(refused()) === "invalid_home_image";
   const refusedPicture = () => {
-    const id = place()?.section;
-    return id === "hero" ? form().hero.image : find(id ?? "")?.image;
+    const { section = "", field = "" } = place() ?? {};
+    if (section === "hero") return form().hero.image;
+    const s = find(section);
+    return s?.type === "component" ? pictureOf(valueAt(s.settings, field))?.asset_id : s?.image;
   };
   const assets = createQuery(() => ({
     ...assetsQuery(),

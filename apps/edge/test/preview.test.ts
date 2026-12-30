@@ -16,6 +16,7 @@ const TOKEN = `${"a".repeat(32)}.1900000000.${"b".repeat(64)}`;
 const OTHER = `${"c".repeat(32)}.1900000000.${"d".repeat(64)}`;
 const DRAFT_TOKEN = `${"a".repeat(32)}.1900000000.draft.${"e".repeat(64)}`;
 const LIMITS_TOKEN = `${"a".repeat(32)}.1900000000.limits.${"f".repeat(64)}`;
+const COMPONENTS_TOKEN = `${"a".repeat(32)}.1900000000.components-3.${"9".repeat(64)}`;
 const HOST = "preview-7--demo.localhost";
 const HOME_HOST = "preview-7-home--demo.localhost";
 let root: string;
@@ -35,7 +36,7 @@ const upstream = async (req: Request) => {
     const token = url.searchParams.get("token") ?? "";
     if (
       ![HOST, HOME_HOST].includes(url.searchParams.get("host") ?? "") ||
-      ![TOKEN, DRAFT_TOKEN, LIMITS_TOKEN].includes(token)
+      ![TOKEN, DRAFT_TOKEN, LIMITS_TOKEN, COMPONENTS_TOKEN].includes(token)
     )
       return Response.json({ code: "not_found" }, { status: 404 });
     return Response.json({
@@ -156,6 +157,7 @@ describe("previews (A21)", () => {
     expect(link.headers.get("set-cookie")).toContain(`__Host-preview=${DRAFT_TOKEN};`);
     expect(await shown(DRAFT_TOKEN)).toEqual(new Set([DRAFT_TOKEN]));
     expect(await shown(LIMITS_TOKEN)).toEqual(new Set([LIMITS_TOKEN]));
+    expect(await shown(COMPONENTS_TOKEN)).toEqual(new Set([COMPONENTS_TOKEN]));
     expect(await shown(TOKEN)).toEqual(new Set([null]));
     expect(await shown(TOKEN, { "x-preview-token": DRAFT_TOKEN })).toEqual(new Set([null]));
     expect(await shown(TOKEN, { "x-preview-token": LIMITS_TOKEN })).toEqual(new Set([null]));

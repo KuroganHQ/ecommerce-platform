@@ -41,6 +41,8 @@ src/
                            phones), sort, progress + pagination
     SizeGuide              the page with sizes as a <dialog>; Sheets opens it from the link in BuyBox
     ProductDetails, TrustRow, Breadcrumbs, RecommendationSlot, Prose, Icon
+  sections/<type>.astro    one file per section type of the home page
+  sections/custom/         components: sections with settings of their own (see "Components")
   islands/               Solid islands (the only JavaScript on the page)
     SearchBox              typeahead (ARIA combobox) over a plain GET form
     MiniCart               cart button with count; loads CartDrawer (<dialog>: lines, free-delivery
@@ -118,11 +120,57 @@ Enforced by `theme-kit lint`, `astro check`, the edge runtime and `make perf`
 | Another preset | `theme/presets.json` and its picture; steps in `docs/decisions/theme-presets.md` §4 |
 | Header / navigation | `variants/header/`; the menu sheet is `components/NavDrawer.astro` |
 | Home sections | `sections/<type>.astro`, one file per section type (the hero, categories and products pick their layout from `variants/home/`); the shop's data decides which sections show and in what order (`pages/index.astro` loops over them). The file names tell the platform which types the theme supports |
+| A new kind of section | a component in `sections/custom/` (see "Components"); no platform code |
 | Card content | `variants/card/` (keep the stanza order; adjust `CARD_SIZES` if the grid changes) |
 | Product page layout | `pages/p/[slug].astro`, its top in `variants/gallery/`; gallery width ↔ `GALLERY_SIZES` |
 | Buttons / chips / surfaces | utilities `btn`, `btn-buy`, `btn-primary`, `btn-secondary`, `chip`, `surface`, `sheet` in `global.css` |
 | Cross-sell | `RecommendationSlot` renders whatever `sf.recommendations(...)` returns (WP17) |
 | An A/B code arm | keep both components and branch on `experimentArm(Astro.request, "<experiment name>")` from `@platform/storefront-sdk/server`; `null` renders control (SHOP-100) |
+
+## Components
+
+A component is a section the theme brings itself: `src/sections/custom/<key>.astro` draws it, `<key>.json` names it and
+lists its settings. It shows up in the home page editor under "Add section" with a form made from the settings.
+Shipped: `logo-strip` and `columns`. Copy one to start.
+
+```astro
+---
+import type { ComponentProps } from "theme:components";
+type Props = ComponentProps<"logo-strip">;
+const { id, settings, shop } = Astro.props;
+---
+```
+
+`theme:components` holds types only. The build and `astro check` write them from the `.json` files to
+`src/custom-sections.d.ts` (not in git), so a wrong name is a type error. After changing a `.json` file run
+`pnpm check` once to refresh them for the editor.
+
+`<key>.json` has `name`, `description` (optional), `category` (`banner`, `text`, `media`, `products`, `trust`, `contact`,
+`other`) and `settings`. Names and labels are texts per language; `en` is required and stands in for a missing one.
+
+| `type` | Its own fields | In the `.astro` file |
+|---|---|---|
+| `text` | `max` (≤ 200) | `string` |
+| `multiline` | `max` (≤ 2000) | `string[]`, one per line; empty when not set |
+| `rich_text` | | `{ content_html }` for `Prose` |
+| `image` | | `Image` for `imageAttrs()` |
+| `url` | | `string`, with the locale prefix |
+| `button` | | `Link` |
+| `select` | `options` (2–12 of `value`, `label`), `default` | the value |
+| `toggle` | `default` | `boolean` |
+| `number` | `min`, `max`, `default` (whole) | `number` |
+| `products` | `max` (≤ 8) | `ProductCard[]` that can be bought now |
+| `category` | | `CategoryTile` |
+| `list` | `max` (≤ 12), `item` (1–8 settings, no list) | an array of objects |
+
+- Every setting has an `id` (`^[a-z][a-z0-9_]{0,31}$`, not ending with `_html`) and a `label`. `"required": true` (not on
+  `select`, `toggle`, `number`): without a value the section, or the item of a list, does not show. Any other setting can be `undefined`.
+- At most 40 components, 24 settings each, 32 kB per `.json` file.
+- `sections/component.astro` puts the component into a `<section>` with the distance to its neighbours. Start with
+  `container-shop`, build your own element ids from `id`, headings from `h2`.
+- The checks show every component with all settings at their limits (the longest texts, full lists, heavy pictures) on
+  home pages of their own and hold them to the budget. They fail when a text, a picture's description or a link is left out.
+- Renaming an `id` loses what shops filled in. A setting that a version does not know is not shown, but stays stored.
 
 ## Tokens (`theme.tokens.json`)
 

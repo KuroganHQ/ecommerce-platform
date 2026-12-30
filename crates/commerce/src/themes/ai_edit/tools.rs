@@ -79,7 +79,7 @@ pub fn definitions() -> Value {
         },
         {
             "name": "delete_file",
-            "description": "Deletes one theme file. Files in src/sections/ cannot be deleted.",
+            "description": "Deletes one theme file. Files right in src/sections/ cannot be deleted; a component in src/sections/custom/ can, both its files together.",
             "strict": true,
             "input_schema": {
                 "type": "object",
@@ -101,7 +101,7 @@ pub fn definitions() -> Value {
         },
         {
             "name": "run_checks",
-            "description": "Starts with quick_check and stops there when it finds a problem, which uses up no check run. Then builds the current files in the platform sandbox and runs every gate except Lighthouse: build, JS size, page-model calls, axe, the purchase smoke test and your functional checks in checks/*.spec.ts on a preview of the shop. This takes about a minute and uses up one check run. Returns passed or failed with the reasons, and pictures of `page` on a phone and a computer; see_pages has those of the other pages. Requires at least one functional check you wrote for this change.",
+            "description": "Starts with quick_check and stops there when it finds a problem, which uses up no check run. Then builds the current files in the platform sandbox and runs every gate except Lighthouse: build, JS size, page-model calls, axe, the purchase smoke test and your functional checks in checks/*.spec.ts on a preview of the shop. This takes about a minute and uses up one check run. Returns passed or failed with the reasons, and pictures of `page` on a phone and a computer; see_pages has those of the other pages. Requires at least one functional check you wrote for this change, unless it only adds or changes files in src/sections/custom/.",
             "strict": true,
             "input_schema": {
                 "type": "object",
@@ -406,6 +406,9 @@ fn replace(files: &mut BTreeMap<String, Vec<u8>>, input: &ReplaceInput) -> Outco
     }
 }
 
+/// The components of the theme: a pair of files each.
+pub(super) const COMPONENTS_DIR: &str = "src/sections/custom/";
+
 fn delete(files: &mut BTreeMap<String, Vec<u8>>, path: &str) -> Outcome {
     if let Err(e) = check_path(path) {
         return Outcome::err(e);
@@ -416,7 +419,7 @@ fn delete(files: &mut BTreeMap<String, Vec<u8>>, path: &str) -> Outcome {
     if let Some(refused) = opaque(path, bytes) {
         return refused;
     }
-    if path.starts_with("src/sections/") {
+    if path.starts_with("src/sections/") && !path.starts_with(COMPONENTS_DIR) {
         return Outcome::err(format!(
             "{path}: the shop's home page can use every section type, so its file stays; staff hide or remove a section in the admin"
         ));
@@ -672,6 +675,12 @@ mod tests {
         let refused = call(&mut f, "delete_file", json!({ "path": path }));
         assert!(refused.is_error && refused.content.contains("in the admin"));
         assert!(f.contains_key(path));
+
+        let own = "src/sections/custom/logo-strip.astro";
+        f.insert(own.to_owned(), b"<ul></ul>".to_vec());
+        let deleted = call(&mut f, "delete_file", json!({ "path": own }));
+        assert!(!deleted.is_error, "{deleted:?}");
+        assert!(!f.contains_key(own));
     }
 
     #[test]

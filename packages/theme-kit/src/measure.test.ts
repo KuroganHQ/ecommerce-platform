@@ -167,3 +167,54 @@ test("the home page of its own token is measured and has to show the texts and b
     new Set(["/ preview=fullest", "/c/x preview=own"]),
   );
 });
+
+test("a component that leaves a setting out is named", { timeout: 60_000 }, async () => {
+  const seen: string[] = [];
+  const shown = `<img alt="1002 Bobr" src="data:,"><a href="/search?limits=1003">x</a>
+    <details><summary>?</summary><p>1004  Odpověď</p></details>`;
+  const components = [
+    {
+      token: "components",
+      texts: [
+        { component: "whole", texts: { image: "1002 Bobr", link: "/search?limits=1003" } },
+        {
+          component: "half",
+          texts: { answer: "1004 Odpověď", "rows.0.a": "1005", "rows.1.a": "6" },
+        },
+        { component: "gone", texts: { heading: "1007 Ahoj" } },
+      ],
+    },
+  ];
+  const { log, report } = await measure(
+    (req, res) => {
+      seen.push(req.headers.cookie ?? "");
+      res
+        .writeHead(200, { "content-type": "text/html; charset=utf-8", "x-edge-subrequests": "1" })
+        .end(html(req.headers.cookie?.includes("components") ? shown : "<p>Text</p>"));
+    },
+    [
+      "--pages",
+      "/,/#components-1",
+      "--skip-lighthouse",
+      "--no-fail",
+      "--cookie",
+      "preview=live",
+      "--components",
+      JSON.stringify(components),
+    ],
+  );
+  expect(
+    report.results.map((r) => [r.path, r.kind, r.missingTexts]),
+    log,
+  ).toEqual([
+    ["/", "home", []],
+    [
+      "/#components-1",
+      "home",
+      ["the component half does not show rows.a", "the component gone does not show"],
+    ],
+  ]);
+  expect(new Set(seen.map((c) => c.split(";")[0]))).toEqual(
+    new Set(["preview=live", "preview=components"]),
+  );
+});

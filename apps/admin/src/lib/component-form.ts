@@ -100,6 +100,9 @@ export function settingAt(
   return setting && { setting, ...(rest[0] && { part: rest[0] }) };
 }
 
+export const valueAt = (values: Values, place: string): unknown =>
+  place.split(".").reduce<unknown>((value, key) => Object(value)[key], values);
+
 const BUTTON_MAX = 30;
 
 /** What to say about a refused value; `undefined` leaves it to the words of the refusal. */
