@@ -213,6 +213,7 @@ test("what is added while a save runs is still there after it", async () => {
   failBuild(5);
   await changed("2 files changed.");
   await page.reload();
+  await page.getByRole("button", { name: /^late\.png/ }).click();
   await expect(page.getByRole("img", { name: "Picture public/late.png" })).toBeVisible();
   await button("Save as a version").click();
   await dialog.getByRole("button", { name: "Save as a version" }).click();
