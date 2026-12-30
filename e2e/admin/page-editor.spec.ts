@@ -152,6 +152,10 @@ test("a page can wait for its day and can be taken out of the shop", async () =>
   await button("Publish on this date").click();
   await expect(page.getByText("Scheduled", { exact: true })).toBeVisible();
   await expect(state()).toContainText("Shoppers will see the page from");
+  await button("Change the date").click();
+  await page.getByLabel("Publish on").fill("2998-01-01T08:00");
+  await button("Publish on this date").click();
+  await expect(state()).toContainText("2998");
   expect((await inShop("/pages/kdo-jsme")).status).toBe(404);
 });
 

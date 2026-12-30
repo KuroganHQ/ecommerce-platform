@@ -41,8 +41,10 @@ function useHomeDocument(): SectionDocument {
     save: async ({ hero = {}, ...rest }) =>
       (await unwrap(api.PUT("/admin/v1/home/draft", { params, body: { hero, ...rest } }))).id,
     discard: () => unwrap(api.DELETE("/admin/v1/home/draft", { params })),
-    publish: (draft) =>
-      unwrap(api.POST("/admin/v1/home/publish", { params, body: { draft: draft ?? "" } })),
+    publish: async (draft) => {
+      if (draft) await unwrap(api.POST("/admin/v1/home/publish", { params, body: { draft } }));
+      return t("homePage.published");
+    },
     versions: async () => (await unwrap(api.GET("/admin/v1/home/versions", { params }))).items,
     restore: (id) =>
       unwrap(
@@ -54,8 +56,8 @@ function useHomeDocument(): SectionDocument {
     place: (place) => place,
     texts: () => ({
       publish: t("homePage.publish"),
-      published: t("homePage.published"),
       nothingToPublish: t("homePage.allLive"),
+      seen: t("homePage.previewLive"),
       lost: t("homePage.lost"),
       theirsTitle: t("homePage.theirsTitle"),
     }),
