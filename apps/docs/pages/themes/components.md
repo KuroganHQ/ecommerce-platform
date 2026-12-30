@@ -79,4 +79,4 @@ A list cannot hold another list.
 
 You can add, move and remove settings. Keep the `id` of a setting. Under a new one the page does not show what the shop filled in.
 
-The platform's default theme brings ready-made components in the same folder, such as a banner, a gallery, questions and answers, and opening hours: read them as further examples. When a shop has a theme of its own that lacks some of them, **Add section** offers **Get the new sections**, which adds the missing files to a new version and changes none of the shop's own.
+The platform's default theme brings ready-made components in the same folder, such as a banner, a gallery, questions and answers, and opening hours: read them as further examples. When a shop has a theme of its own that lacks some of them, **Add section** offers **Get the new sections**, which adds the missing files to a new version. It changes none of the shop's own files, with one exception: what the shop saved under **Online store → Colours, fonts and corners** is written into `theme.tokens.json`.
