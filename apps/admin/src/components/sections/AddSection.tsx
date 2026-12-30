@@ -123,16 +123,11 @@ function Choose(props: Sections & { onMake: () => void }) {
       : shownText(item.description ?? {}, locale());
   const inTab = (item: Addable) =>
     tab() === "all" || (tab() === "own" ? isOwn(item) : categoryOf(item) === tab());
-  const found = createMemo(() =>
-    props.available.filter(
-      (item) =>
-        inTab(item) &&
-        matches(search(), [
-          nameOf(item),
-          aboutOf(item),
-          t(`addSection.categories.${categoryOf(item)}`),
-        ]),
-    );
+  const found = createMemo(() => {
+    const shown = props.available.filter((item) => {
+      const kind = t(`addSection.categories.${categoryOf(item)}`);
+      return inTab(item) && matches(search(), [nameOf(item), aboutOf(item), kind]);
+    });
     const usedUp = (item: Addable) => Number(isUsedUp(item, props.used));
     return shown.sort((a, b) => usedUp(a) - usedUp(b));
   });
