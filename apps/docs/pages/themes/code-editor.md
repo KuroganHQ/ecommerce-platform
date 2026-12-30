@@ -29,12 +29,14 @@ You cannot delete `theme.tokens.json`, the [sections that have to stay](/themes/
 
 ## When the shop changed in the meantime
 
-Somebody can publish another version, or change colours and fonts, while you work. When your files do not have what is new in the shop, the editor does not save. It asks you:
+Somebody can publish another version, or change colours and fonts, after you opened the files. When your files do not have what is new, the editor does not save. It asks you:
 
 - **Move my changes to version ...** puts your files into the version that is in the shop now. It moves whole files. Where both of you changed the same file, yours replaces theirs, and the editor names the file. Before you save, put their part back: copy your lines, choose **Undo my changes** for that file, and write your lines into the text you see.
 - **Save without what is new** makes a version from the one you started with. When it is published, what the others changed is gone from the shop.
 
 When the version you work in already contains the one in the shop, the editor saves without asking. It stops only when the same file changed on both sides.
+
+When you open an older version yourself, the editor does not ask. A note above the files says that they do not have what is new.
 
 ## With the keyboard
 
