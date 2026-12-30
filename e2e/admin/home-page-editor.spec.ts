@@ -2885,7 +2885,7 @@ test("a component is filled in through a form made from its settings", async ({ 
     /^Needed: the section does not show without it\./,
   );
   await type("Story", "První.");
-  await expect(story).toHaveAccessibleDescription(/^Each line is a paragraph\. 6 of at most 2000/);
+  await expect(story).toHaveAccessibleDescription(/^Each line is a paragraph, at most 20\. 6 of at most 2000/);
   await type("Body", "Tučně");
   await type("Link", "/c/tricka");
   await type("Button text", "Víc");
