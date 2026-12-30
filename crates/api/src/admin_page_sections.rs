@@ -1,5 +1,3 @@
-//! The editor of the sections of a content page; `admin_home` is the same for the home page.
-
 use axum::Json;
 use axum::body::Bytes;
 use axum::extract::rejection::{PathRejection, QueryRejection};

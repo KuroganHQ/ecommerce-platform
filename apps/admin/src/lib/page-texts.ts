@@ -24,7 +24,6 @@ export const allLanguages = (page: Pick<Schemas["Page"], "translations">): Trans
 export const sameTexts = (a: readonly Translation[], b: readonly Translation[]) =>
   a.every((tr) => changed(tr, inLanguage(b, tr.locale)).length === 0);
 
-/** `now` with every field on top that was typed since `before`. */
 export const withTyped = (
   typed: readonly Translation[],
   before: readonly Translation[],
