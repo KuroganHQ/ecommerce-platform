@@ -182,6 +182,21 @@ services:
       timeout: 3s
       retries: 30
 
+  # The sample app (examples/app-order-notes), registered and listed by `make seed`.
+  app-order-notes:
+    profiles: [full]
+    image: node:24.21.0-alpine
+    restart: unless-stopped
+    user: node
+    command: ["node", "/app/server.mjs"]
+    environment:
+      API_URL: http://api:8000
+      CLIENT_ID: ${SAMPLE_APP_CLIENT_ID:-01900000-0000-7000-8000-0000000a4405}
+      CLIENT_SECRET: ${SAMPLE_APP_CLIENT_SECRET:-ecs_local_order_notes_0123456789abcdef}
+      SIGNING_SECRET: ${SAMPLE_APP_SIGNING_SECRET:-whsec_local_order_notes_0123456789abcdef}
+    volumes:
+      - ./examples/app-order-notes:/app:ro
+
   # Storefront edge (spec §9.3): Node + Miniflare. Sites come from the API's internal resolve,
   # theme/checkout artifacts are downloaded from the private bucket through the API on first use
   # (`make theme-build` publishes them) and cached in a volume. Media come from the public bucket.
@@ -395,7 +410,13 @@ services:
       # Dev only (WP20): ad-platform connection tests go to the vendor mocks, reached through
       # the SSRF-safe client's dev allowlist. Both are ignored unless APP_ENV=dev.
       AD_PLATFORMS_BASE_URL: http://mocks:4010/ads
-      SAFE_FETCH_ALLOW_HOSTS: mocks
+      SAFE_FETCH_ALLOW_HOSTS: mocks,app-order-notes
+      # `admin seed-demo` puts the sample app into the catalog with these.
+      SAMPLE_APP_URL: http://order-notes.localhost:${HTTP_PORT:-8080}
+      SAMPLE_APP_WEBHOOK_URL: http://app-order-notes:8070/webhooks
+      SAMPLE_APP_CLIENT_ID: ${SAMPLE_APP_CLIENT_ID:-01900000-0000-7000-8000-0000000a4405}
+      SAMPLE_APP_CLIENT_SECRET: ${SAMPLE_APP_CLIENT_SECRET:-ecs_local_order_notes_0123456789abcdef}
+      SAMPLE_APP_SIGNING_SECRET: ${SAMPLE_APP_SIGNING_SECRET:-whsec_local_order_notes_0123456789abcdef}
       SAME_ORIGIN_CHECKOUT_READY: ${SAME_ORIGIN_CHECKOUT_READY:-0}
     depends_on:
       migrate: { condition: service_completed_successfully }
@@ -442,7 +463,7 @@ services:
       EDGE_PURGE_TOKEN: ${EDGE_PURGE_TOKEN:-local-edge-purge-token-0123456789}
       # Dev only: the SSRF-safe fetcher (A21) may reach the mocks service, which serves the
       # demo feeds and images on the private Docker network. Ignored unless APP_ENV=dev.
-      SAFE_FETCH_ALLOW_HOSTS: mocks
+      SAFE_FETCH_ALLOW_HOSTS: mocks,app-order-notes
       # WP11: Fio API polling (the local mock); tokens are encrypted with SECRETS_KEY.
       FIO_API_URL: ${FIO_API_URL:-http://mocks:4010/fio}
       # WP23: theme builds are handed to the builder.
