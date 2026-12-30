@@ -6695,6 +6695,8 @@ export const sk: Dictionary = {
       other: "Ostatné",
     },
     about: {
+      hero: "Nadpis hore na stránke, s obrázkom a tlačidlom",
+      page_text: "Čo sami napíšete: odseky, obrázky, tabuľky, otázky",
       categories: "Vaše hlavné kategórie s obrázkami",
       products: "Najpredávanejšie, kategória alebo produkty, ktoré vyberiete",
       for_you: "Produkty vybrané pre každého návštevníka",

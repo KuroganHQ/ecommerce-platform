@@ -24,18 +24,14 @@ import {
   isUsedUp,
   keyOf,
   matches,
+  mostOf,
 } from "../../lib/add-section.ts";
 import { useAiUsage } from "../../lib/ai.ts";
 import { api, tenantHeader, unwrap } from "../../lib/api.ts";
 import { shownText } from "../../lib/component-form.ts";
-import {
-  blankSection,
-  componentSection,
-  MAX_SECTIONS,
-  MOST,
-  type SectionForm,
-} from "../../lib/home-page.ts";
+import { MAX_SECTIONS } from "../../lib/home-page.ts";
 import { tenantKey, useMembership } from "../../lib/me.ts";
+import type { SectionKind } from "../../lib/section-document.ts";
 import { ActionButton } from "../ActionButton.tsx";
 import { typeName } from "../home/names.ts";
 
@@ -54,14 +50,14 @@ const SIGNS: Record<Category, IconName> = {
   contact: "mail",
   other: "flow-ai",
 };
-const MAX_BELOW_HERO = MAX_SECTIONS - 1;
 const WISH_MAX = 1000;
 const TO_THEMES = "add-section-themes";
 
 interface Sections {
   available: readonly Addable[];
-  used: readonly SectionForm[];
-  onAdd: (section: SectionForm) => void;
+  used: (kind: SectionKind) => number;
+  full: boolean;
+  onAdd: (item: Addable) => void;
 }
 
 export function AddSection(
@@ -87,6 +83,7 @@ export function AddSection(
         <Choose
           available={props.available}
           used={props.used}
+          full={props.full}
           onAdd={props.onAdd}
           onMake={() => setMaking(true)}
         />
@@ -146,9 +143,6 @@ function Choose(props: Sections & { onMake: () => void }) {
       (value) => ({ value, label: t(`addSection.categories.${value}`) }),
     ),
   ]);
-  const full = () => props.used.length >= MAX_BELOW_HERO;
-  const add = (item: Addable) =>
-    props.onAdd(typeof item === "string" ? blankSection(item) : componentSection(item));
 
   const list = () => (
     <Show
@@ -169,8 +163,8 @@ function Choose(props: Sections & { onMake: () => void }) {
                   class="flex h-full w-full flex-col overflow-hidden rounded-lg border border-border bg-card text-left enabled:hover:border-input enabled:hover:shadow-raised disabled:opacity-60"
                   aria-label={nameOf(item)}
                   aria-describedby={isOwn(item) ? `${about}-own ${about}` : about}
-                  disabled={full() || usedUp()}
-                  onClick={() => add(item)}
+                  disabled={props.full || usedUp()}
+                  onClick={() => props.onAdd(item)}
                 >
                   <Show
                     when={!isOwn(item) && pictureOf(keyOf(item))}
@@ -202,7 +196,7 @@ function Choose(props: Sections & { onMake: () => void }) {
                     </span>
                     <span id={about} class="text-sm text-muted-foreground">
                       {usedUp() && typeof item === "string"
-                        ? t("addSection.usedUp", { max: MOST[item] })
+                        ? t("addSection.usedUp", { max: mostOf(item) })
                         : aboutOf(item)}
                     </span>
                   </span>
@@ -217,7 +211,7 @@ function Choose(props: Sections & { onMake: () => void }) {
 
   return (
     <>
-      <Show when={full()}>
+      <Show when={props.full}>
         <Alert tone="info">{t("addSection.full", { max: MAX_SECTIONS })}</Alert>
       </Show>
       <Show when={missing().length > 0}>

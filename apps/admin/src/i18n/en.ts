@@ -6720,6 +6720,8 @@ export const en = {
       other: "Other",
     },
     about: {
+      hero: "The heading at the top, with a picture and a button",
+      page_text: "What you write yourself: paragraphs, pictures, tables, questions",
       categories: "Your main categories with pictures",
       products: "Best sellers, a category or products you pick",
       for_you: "Products chosen for each visitor",

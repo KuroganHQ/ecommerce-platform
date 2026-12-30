@@ -131,7 +131,7 @@ Enforced by `theme-kit lint`, `astro check`, the edge runtime and `make perf`
 ## Components
 
 A component is a section the theme brings itself: `src/sections/custom/<key>.astro` draws it, `<key>.json` names it and
-lists its settings. It shows up in the home page editor under "Add section" with a form made from the settings.
+lists its settings. It shows up under "Add section" of the home page and of content pages, with a form made from the settings.
 Every shop gets the ones in that folder: `banner`, `columns`, `comparison`, `gallery`, `logo-strip`, `newsletter`, `numbers`,
 `opening-hours`, `questions`, `quotes`, `shop-the-look`, `steps`, `video`. Copy one to start.
 

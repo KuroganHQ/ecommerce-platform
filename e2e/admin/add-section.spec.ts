@@ -32,6 +32,32 @@ const home = (components: object[], sections: object[] = []) => ({
   ],
   components,
 });
+const PAGE = id("c", 5);
+const texts = { id: "page-text", type: "page_text", blocks: {} };
+const banner = { id: "hero", type: "hero" };
+const contentPage =
+  (sections: object[], answer: object = {}) =>
+  async (path: string) => {
+    if (path === `GET /admin/v1/pages/${PAGE}`)
+      return {
+        status: 200,
+        json: { id: PAGE, kind: "page", status: "draft", published_at: null, translations: [] },
+      };
+    if (path === `GET /admin/v1/pages/${PAGE}/sections`)
+      return {
+        status: 200,
+        json: {
+          ...home(ready, sections),
+          hero: undefined,
+          supported_sections: [...home([]).supported_sections, "page_text"],
+        },
+      };
+    if (path === `GET /admin/v1/pages/${PAGE}/sections/versions`)
+      return { status: 200, json: { items: [] } };
+    if (path === `PUT /admin/v1/pages/${PAGE}/sections/draft`)
+      return { status: 200, json: { id: id("c", 1) } };
+    return library(answer)(path);
+  };
 const library = (answer: object) => async (path: string) => {
   if (path === "GET /admin/v1/themes/components")
     return { status: 200, json: { ready_made: keys, missing: [], version: null, ...answer } };
@@ -42,9 +68,9 @@ const dialog = (page: Page) => page.getByRole("dialog");
 const choice = (page: Page, name: string) =>
   dialog(page).getByRole("button", { name, exact: true });
 
-async function open(page: Page, shop: Partial<Shop>, language = "en") {
+async function open(page: Page, shop: Partial<Shop>, language = "en", at = "/home-page") {
   const s = await admin(page, shop, language);
-  await page.goto("/home-page");
+  await page.goto(at);
   await page
     .getByRole("button", { name: language === "en" ? "Add section" : "Přidat sekci" })
     .click();
@@ -102,6 +128,70 @@ test("a section that is there often enough cannot be added again", async ({ page
   await open(page, { home: home(ready, eleven), answer: library({}) });
   await expect(dialog(page).getByText("The page has 12 sections")).toBeVisible();
   await expect(choice(page, "Banner")).toBeDisabled();
+});
+
+test("a page has one text and one main banner, and the dialog says so", async ({ page }) => {
+  await open(page, { answer: contentPage([texts]) }, "en", `/content/pages/${PAGE}`);
+  const text = choice(page, "Text of the page");
+  await expect(text).toBeDisabled();
+  await expect(text).toHaveAccessibleDescription("At most 1 on the page.");
+  await expect(dialog(page).locator("li img")).toHaveCount(ready.length + 7);
+  await expectAccessible(page, "add a section to a page");
+  await choice(page, "Main banner").click();
+  await expect(dialog(page)).toHaveCount(0);
+  const first = page.locator("#home-list > li").first();
+  await expect(first.getByRole("heading", { level: 3 })).toHaveText(/^Main banner/);
+  await expect(first.locator("button[aria-expanded]").first()).toBeFocused();
+  await page.getByRole("button", { name: "Add section" }).click();
+  await expect(choice(page, "Main banner")).toBeDisabled();
+  await expect(choice(page, "Main banner")).toHaveAccessibleDescription("At most 1 on the page.");
+  await choice(page, "Banner").click();
+  await expect(page.locator("#home-list > li")).toHaveCount(3);
+});
+
+test("a page takes twelve sections, its main banner counts and is not needed", async ({ page }) => {
+  const steps = Array.from({ length: 10 }, (_, i) => ({
+    id: `s-${i}`,
+    type: "component",
+    component: "steps",
+    settings: {},
+  }));
+  const at = `/content/pages/${PAGE}`;
+  await open(page, { answer: contentPage([texts, ...steps]) }, "en", at);
+  await expect(dialog(page).getByText("The page has 12 sections")).toHaveCount(0);
+  await choice(page, "Main banner").click();
+  await page.getByRole("button", { name: "Add section" }).click();
+  await expect(dialog(page).getByText("The page has 12 sections")).toBeVisible();
+  await expect(choice(page, "Blog")).toBeDisabled();
+  await expect(choice(page, "Banner")).toBeDisabled();
+});
+
+test("a page asks for the new sections and for one of its own like the home page", async ({
+  page,
+}) => {
+  const made = { ...version(7, { status: "draft" }), change: "components" };
+  const answer = contentPage([banner, texts], { missing: ready.slice(2, 5) });
+  const s = await open(
+    page,
+    {
+      answer: async (path) =>
+        path === "POST /admin/v1/themes/revisions/components"
+          ? { status: 201, json: made }
+          : answer(path),
+    },
+    "en",
+    `/content/pages/${PAGE}`,
+  );
+  await dialog(page).getByRole("button", { name: "Get the new sections" }).click();
+  await expect(dialog(page).getByText("Version 7 has them.")).toBeVisible();
+  expect(s.sent.map((x) => x.path)).toContain("/admin/v1/themes/revisions/components");
+  await dialog(page).getByRole("button", { name: "Make your own" }).click();
+  await dialog(page)
+    .getByRole("textbox", { name: "What should the section show?" })
+    .fill("Our team");
+  await dialog(page).getByRole("button", { name: "Continue with AI" }).click();
+  await expect(page).toHaveURL(/\/themes\/edit$/);
+  await expect(page.locator("textarea")).toHaveValue("Make a new section for my pages: Our team");
 });
 
 test("a shop with its own theme gets the new sections as a version", async ({ page }) => {

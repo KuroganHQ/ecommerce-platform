@@ -6672,6 +6672,8 @@ export const cs: Dictionary = {
       other: "Ostatní",
     },
     about: {
+      hero: "Nadpis nahoře na stránce, s obrázkem a tlačítkem",
+      page_text: "Co sami napíšete: odstavce, obrázky, tabulky, otázky",
       categories: "Vaše hlavní kategorie s obrázky",
       products: "Nejprodávanější, kategorie nebo produkty, které vyberete",
       for_you: "Produkty vybrané pro každého návštěvníka",

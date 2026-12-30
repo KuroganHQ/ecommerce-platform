@@ -8,7 +8,6 @@ import {
   ConfirmDialog,
   Icon,
   linkClass,
-  Menu,
   SegmentedControl,
   SelectField,
   showToast,
@@ -29,6 +28,7 @@ import {
   untrack,
 } from "solid-js";
 import { formatDateTime, languageName, t } from "../../i18n/index.ts";
+import type { Addable } from "../../lib/add-section.ts";
 import { useAiUsage } from "../../lib/ai.ts";
 import { ApiError } from "../../lib/api.ts";
 import { autosave, type SaveState } from "../../lib/autosave.ts";
@@ -48,7 +48,6 @@ import {
   MAX_CATEGORIES,
   MAX_PRODUCTS,
   MAX_SECTIONS,
-  MOST,
   overtakes,
   type PageForm,
   type Place,
@@ -83,7 +82,6 @@ import { ActionButton } from "../ActionButton.tsx";
 import { assetsQuery } from "../ContentAsset.tsx";
 import { type BesidePlace, EditorBeside, sameEditor } from "../home/EditorBeside.tsx";
 import {
-  componentName,
   detailOf,
   headingOf,
   kindOf,
@@ -97,6 +95,7 @@ import { QueryState } from "../Page.tsx";
 import { RowMenu } from "../Row.tsx";
 import { SaveBar } from "../SaveBar.tsx";
 import { PreviewFrame } from "../theme/Preview.tsx";
+import { AddSection } from "./AddSection.tsx";
 
 interface Picture {
   url: string;
@@ -310,7 +309,6 @@ function Editor(props: { doc: SectionDocument; start: Loaded } & Slots) {
   const inTheme = (s: SectionForm) =>
     s.type === "component" ? !only() && Boolean(componentOf(server(), s)) : shows(s.type);
   const above = () => (form().hero ? 1 : 0);
-  const mostOf = (type: SectionKind) => (type === "hero" ? 1 : MOST[type]);
   const used = (type: SectionKind) =>
     type === "hero" ? above() : form().sections.filter((s) => s.type === type).length;
   const full = () => form().sections.length + above() >= MAX_SECTIONS;
@@ -375,6 +373,12 @@ function Editor(props: { doc: SectionDocument; start: Loaded } & Slots) {
     setOpened("hero");
     setSaid(t("homePage.added", { name: typeName("hero"), position: 1 }));
     focusNext = `${row("hero")} button[aria-expanded]`;
+  };
+  const [choosing, setChoosing] = createSignal(false);
+  const addChosen = (item: Addable) => {
+    setChoosing(false);
+    if (item === "hero") addHero();
+    else add(typeof item === "string" ? blankSection(item) : componentSection(item));
   };
   const remove = (id: string) => {
     const section = find(id);
@@ -1126,31 +1130,17 @@ function Editor(props: { doc: SectionDocument; start: Loaded } & Slots) {
                 }
               >
                 <div id="home-add" class="border-t border-border p-3" inert={replacing()}>
-                  <Menu
-                    placement="bottom-start"
-                    triggerClass={buttonClass({})}
-                    trigger={
-                      <>
-                        <Icon name="plus" />
-                        {t("homePage.add")}
-                        <Icon name="chevron-down" />
-                      </>
-                    }
-                    triggerLabel={t("homePage.add")}
-                    returnFocus={returnFocus}
-                    items={[
-                      ...doc.offers.filter(supported).map((type) => ({
-                        label: t("homePage.atMost", { name: typeName(type), max: mostOf(type) }),
-                        disabled: full() || used(type) >= mostOf(type),
-                        onSelect: () => (type === "hero" ? addHero() : add(blankSection(type))),
-                      })),
-                      ...components().map((component, i) => ({
-                        label: componentName(component),
-                        disabled: full(),
-                        separatorBefore: i === 0,
-                        onSelect: () => add(componentSection(component)),
-                      })),
-                    ]}
+                  <Button icon="plus" onClick={() => setChoosing(true)}>
+                    {t("homePage.add")}
+                  </Button>
+                  <AddSection
+                    open={choosing()}
+                    available={[...doc.offers.filter(supported), ...components()]}
+                    used={used}
+                    full={full()}
+                    onAdd={addChosen}
+                    onClose={() => setChoosing(false)}
+                    returnFocus={() => returnFocus() ?? focus(ADD)}
                   />
                   <p class="mt-2 text-sm text-muted-foreground">
                     {t("homePage.sectionsHint", { max: MAX_SECTIONS })}

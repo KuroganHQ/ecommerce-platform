@@ -181,6 +181,30 @@ export const SAMPLES = {
 const goods = SAMPLES["shop-the-look"].products;
 
 export const BUILT_IN_SAMPLES = {
+  hero: {
+    title: "Mikiny z naší dílny",
+    subtitle: "Šijeme je v malých sériích z organické bavlny.",
+    cta: link("Prohlédnout mikiny"),
+    image: photo("hoodie-clay"),
+  },
+  page_text: {
+    blocks: [
+      { type: "heading", text: "Jak se staráme o oblečení", level: 2 },
+      {
+        type: "rich_text",
+        html: "<p>Mikinu perte naruby na třicet stupňů a sušte ji volně. Sušička bavlnu zkrátí.</p>",
+      },
+      {
+        type: "faq",
+        items: ["Jak vyčistit skvrnu?", "Mohu mikinu žehlit?", "Opravíte mi zip?"].map(
+          (question) => ({
+            question,
+            answer_html: "",
+          }),
+        ),
+      },
+    ],
+  },
   categories: {
     title: "Nakupujte podle kategorií",
     layout: "large",
