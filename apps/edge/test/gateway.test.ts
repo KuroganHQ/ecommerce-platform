@@ -752,7 +752,6 @@ describe("cart capability and checkout handoff (A1, A4)", () => {
     );
     expect(ok.status).toBe(303);
     expect(ok.headers.get("location")).toBe("/cs/c/trika?sort=price_asc&newsletter=ok#newsletter");
-    // A form in a section of the page says where it stands; nothing else decides the anchor.
     for (const [section, anchor] of [
       ["s-0193d1f0", "s-0193d1f0"],
       ["s-a#x", "newsletter"],

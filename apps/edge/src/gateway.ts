@@ -1829,8 +1829,7 @@ ${
     if (req.method !== "POST") return text(405, "Method not allowed", { allow: "POST" });
     if (!sameOrigin(req, host, port)) return problem(403, "cross_origin", "cross-origin request");
     // A plain HTML form (works without JS): subscribe, then 303 back to the page it came from
-    // with `?newsletter=ok|invalid#newsletter` for the theme to render the outcome, or to the
-    // section of the page whose form it was (`section`).
+    // with `?newsletter=ok|invalid#newsletter` for the theme to render the outcome.
     if ((req.headers.get("content-type") ?? "").startsWith("application/x-www-form-urlencoded")) {
       const raw = await readCapped(req.body, MAX_JSON_BODY).catch(() => null);
       if (!raw) return problem(413, "payload_too_large", `body over ${MAX_JSON_BODY} bytes`);
