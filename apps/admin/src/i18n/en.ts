@@ -4169,7 +4169,7 @@ export const en = {
         deleted: "Deleted page",
         published: "Published page",
         restored: "Put back an earlier page",
-        taken_down: "Took a page out of the shop",
+        taken_down: "Unpublished page",
       },
       menu: {
         saved: "Changed a menu of the shop",

@@ -590,6 +590,14 @@ pub(super) const DEEDS: &[(&str, Words)] = &[
         ),
     ),
     (
+        "page.taken_down",
+        words(
+            "Stažena z obchodu stránka",
+            "Stiahnutá z obchodu stránka",
+            "Unpublished page",
+        ),
+    ),
+    (
         "menu.saved",
         words(
             "Upraveno menu obchodu",
