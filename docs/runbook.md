@@ -189,8 +189,8 @@ answers `503` and `/readyz` reports `degraded`; everything else works.
 The site for developers (`apps/docs`, SHOP-301) is static: build `apps/docs/Dockerfile` with the build argument
 `DOCS_ORIGIN=https://developers.<domain>` and serve it there. It needs no settings, database or secrets and calls nothing.
 `DEVELOPER_DOCS_URL` (build argument `VITE_DEVELOPER_DOCS_URL` of the admin image) is its address for the links in the
-admin; empty hides them. `developers` is a reserved slug, so no shop can take the address. The tables of scopes, events, errors
-and limits are read from the code while the site is built; the build stops when a name has no words in
+admin; empty hides them. `developers` is a reserved slug, so no shop can take the address. The tables of scopes, events, errors,
+settings of components, theme rules and limits are read from the code while the site is built; the build stops when a name has no words in
 `apps/docs/scripts/tables.ts`.
 
 ## 5c. Apps (SHOP-300)

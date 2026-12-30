@@ -14,6 +14,7 @@ import {
 import { A, useLocation, useNavigate } from "@solidjs/router";
 import { createMutation, useQueryClient } from "@tanstack/solid-query";
 import { createSignal, For, Match, onMount, Show, Switch } from "solid-js";
+import { DocsLink } from "../components/DocsLink.tsx";
 import { PageHeader, QueryState, showSection } from "../components/Page.tsx";
 import { CommitLine } from "../components/theme/Versions.tsx";
 import { errorMessage, formatDateTime, plural, t } from "../i18n/index.ts";
@@ -78,7 +79,11 @@ export default function ThemeGithub() {
     <Show when={me.isPending || themeGithub()} fallback={<NotFound />}>
       <PageHeader
         title={t("themeGithub.title")}
-        description={t("themeGithub.description")}
+        description={
+          <>
+            {t("themeGithub.description")} <DocsLink path="/themes/github/" />
+          </>
+        }
         back={{ href: "/themes", label: t("themes.title") }}
       />
       <div class="flex max-w-3xl flex-col gap-4">

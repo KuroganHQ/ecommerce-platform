@@ -1,5 +1,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
+import * as components from "../../../packages/theme-kit/src/components.ts";
+import { RULES } from "../../../packages/theme-kit/src/lint.ts";
 
 const ROOT = path.join(import.meta.dirname, "../../..");
 
@@ -18,8 +20,15 @@ const FILES = {
   points: "crates/commerce/src/pickup_points.rs",
   collections: "crates/commerce/src/recommendations/collections.rs",
   versions: "crates/commerce/src/themes/revisions.rs",
+  archive: "crates/commerce/src/themes/archive.rs",
+  code: "crates/commerce/src/themes/code.rs",
+  files: "crates/commerce/src/themes/files.rs",
+  settings: "crates/commerce/src/components/settings.rs",
+  sections: "crates/commerce/src/home/sections.rs",
   apps: "crates/commerce/src/apps/mod.rs",
   installs: "crates/commerce/src/apps/installs.rs",
+  storefront: "openapi.storefront.json",
+  tsconfig: "themes/conversion/tsconfig.json",
 } as const;
 
 function find(file: string, pattern: RegExp): string[] {
@@ -111,6 +120,20 @@ export const limits: Record<string, string> = {
   "requests.repeatHours": String(repeatHours),
   "apps.codeMinutes": String(codeMinutes),
   "apps.most": String(whole(FILES.apps, "MAX_APPS")),
+  "themes.packed": megabytes(whole(FILES.archive, "MAX_UPLOAD_BYTES")),
+  "themes.unpacked": megabytes(whole(FILES.archive, "MAX_EXPANDED_BYTES")),
+  "themes.files": String(whole(FILES.archive, "MAX_ENTRIES")),
+  "themes.textFile": `${whole(FILES.files, "MAX_TEXT_BYTES") / 1024} kB`,
+  "themes.mediaFile": megabytes(whole(FILES.code, "MAX_MEDIA_BYTES")),
+  "themes.save": bodyLimit("/admin/v1/themes/revisions/{id}/code"),
+  "themes.builds": String(whole(FILES.versions, "MAX_PENDING_BUILDS")),
+  "components.most": String(components.MAX_COMPONENTS),
+  "components.settings": String(components.MAX_SETTINGS),
+  "components.inItem": String(components.MAX_ITEM_SETTINGS),
+  "components.file": `${components.MAX_FILE_BYTES / 1024} kB`,
+  "components.lines": String(whole(FILES.settings, "MAX_LINES")),
+  "components.html": String(whole(FILES.settings, "MAX_HTML")),
+  "components.button": String(whole(FILES.sections, "MAX_BUTTON")),
   "webhooks.subscriptions": String(whole(FILES.webhooks, "MAX_SUBSCRIPTIONS")),
   "webhooks.windowHours": String(windowHours),
   "webhooks.firstRetry": String(firstRetry),
@@ -160,3 +183,51 @@ export function sharedErrors(): Map<string, number[]> {
   }
   return all;
 }
+
+const CHECKED_BY = ["packages/theme-kit/src", "apps/theme-builder/src"];
+const NOT_A_NAME = ["string;", "r.id"];
+
+export function ruleNames(): string[] {
+  const code = CHECKED_BY.flatMap((dir) =>
+    readdirSync(path.join(ROOT, dir))
+      .filter((name) => name.endsWith(".ts") && !name.endsWith(".test.ts"))
+      .map((name) => source(`${dir}/${name}`)),
+  );
+  const names = code
+    .flatMap((text) => [...text.matchAll(/\brule: (.+?)(?:,| \}|$)/gm)])
+    .map(([, value = ""]) => value)
+    .filter((value) => !NOT_A_NAME.includes(value))
+    .flatMap((value) => {
+      const found = [...value.matchAll(/"([\w-]+)"/g)].map(([, name = ""]) => name);
+      if (!found.length) throw new Error(`scripts/facts.ts cannot read the theme rule ${value}`);
+      return found;
+    });
+  return [...new Set([...RULES.map((r) => r.id), ...names])];
+}
+
+interface Field {
+  $ref?: string;
+  type?: string;
+  oneOf?: Field[];
+}
+const storefront: Record<string, { required?: string[]; properties?: Record<string, Field> }> =
+  JSON.parse(source(FILES.storefront)).components.schemas;
+const typeOf = (f: Field): string =>
+  f.oneOf?.map(typeOf).join(" | ") ?? f.$ref?.split("/").at(-1) ?? f.type ?? "unknown";
+
+export function fieldsOf(type: string): string {
+  const { required = [], properties } = storefront[type] ?? {};
+  if (!properties) throw new Error(`${FILES.storefront} has no ${type} with fields`);
+  const names = [...new Set([...required, ...Object.keys(properties)])];
+  const fields = names.map(
+    (name) => `${name}${required.includes(name) ? "" : "?"}: ${typeOf(properties[name] ?? {})}`,
+  );
+  return `{ ${fields.join(", ")} }`;
+}
+
+export const tsconfig = source(FILES.tsconfig);
+
+export const mediaTypes = (): string[] =>
+  [
+    ...(find(FILES.code, /const MEDIA: \[&str; \d+\] = \[(.*?)\];/s)[0] ?? "").matchAll(/"(\w+)"/g),
+  ].map(([, type]) => type ?? "");

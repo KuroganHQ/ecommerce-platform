@@ -2,6 +2,17 @@ import { resources, scopes } from "./reference.ts";
 
 export const chapters = [
   { label: "Start here", items: ["index"] },
+  {
+    label: "Themes",
+    items: [
+      "themes",
+      "themes/components",
+      "themes/files",
+      "themes/checks",
+      "themes/code-editor",
+      "themes/github",
+    ],
+  },
   { label: "API", items: ["api", "api/keys", "api/requests", "api/errors"] },
   { label: "Webhooks", items: ["webhooks", "webhooks/signature", "webhooks/events"] },
   { label: "Apps", items: ["apps", "apps/install"] },

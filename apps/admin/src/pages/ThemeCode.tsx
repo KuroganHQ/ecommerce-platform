@@ -27,6 +27,7 @@ import {
   Show,
   Switch,
 } from "solid-js";
+import { DocsLink } from "../components/DocsLink.tsx";
 import { PageHeader, QueryState } from "../components/Page.tsx";
 import { CodeEditor, type Place } from "../components/theme/code/CodeEditor.tsx";
 import {
@@ -108,7 +109,11 @@ export default function ThemeCode() {
     <>
       <PageHeader
         title={t("themes.code.title")}
-        description={t("themes.code.description")}
+        description={
+          <>
+            {t("themes.code.description")} <DocsLink path="/themes/code-editor/" />
+          </>
+        }
         back={{ href: "/themes", label: t("themes.title") }}
       />
       <Show

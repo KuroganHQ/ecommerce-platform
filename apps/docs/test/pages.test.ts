@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
+import { parseComponent } from "../../../packages/theme-kit/src/components.ts";
 import { events, limits, personalData, sharedErrors, source } from "../scripts/facts.ts";
 import { llms, pages } from "../scripts/pages.ts";
 import {
@@ -9,9 +10,10 @@ import {
   referencePages,
   routes,
   type Schema,
+  sampleAnswer,
   scopes,
 } from "../scripts/reference.ts";
-import { bodies, changedFiles, order } from "../scripts/sample-bodies.ts";
+import { answers, bodies, changedFiles, order } from "../scripts/sample-bodies.ts";
 
 const all = pages();
 const page = (id: string) => all.find((p) => p.id === id)?.markdown ?? "";
@@ -76,15 +78,67 @@ describe("the pages", () => {
   });
 });
 
+describe("the sample component", () => {
+  it("is one the platform takes", () => {
+    const file = path.join(import.meta.dirname, "../samples/components/opening-hours.json");
+    const { settings } = parseComponent("opening-hours", JSON.parse(readFileSync(file, "utf8")));
+    expect(settings.map((s) => s.id)).toEqual(["heading", "days"]);
+  });
+});
+
+describe("the chapters on themes", () => {
+  it("name every rule that Check can report, also those of the builder", () => {
+    for (const rule of ["foreign-fetch", "set-html", "required-section", "content-config"])
+      expect(page("themes/checks")).toContain(`| \`${rule}\` |`);
+  });
+
+  it("give the types that the theme gets", () => {
+    const text = page("themes/components");
+    expect(text).toContain("`{ label: string, href: string }`");
+    expect(text).toContain("`{ label: string, href: string, image?: Image \\| null }`");
+  });
+
+  it("describe a component as the platform reads it", () => {
+    const label = { en: "Title" };
+    const takes = (setting: object, more: object = {}) => {
+      const settings = [{ id: "title", type: "text", label, ...setting }];
+      try {
+        parseComponent("note", { name: label, category: "text", settings, ...more });
+        return true;
+      } catch {
+        return false;
+      }
+    };
+    expect(takes({})).toBe(true);
+    expect(takes({ label: "Title" })).toBe(false);
+    expect(takes({}, { description: "A note" })).toBe(false);
+    expect(takes({ id: "h1" })).toBe(false);
+    expect(takes({ id: "h" })).toBe(true);
+    expect(takes({ type: "list" })).toBe(false);
+    expect(takes({ type: "list", item: [] })).toBe(false);
+    expect(takes({ type: "number", min: 1, max: 5 })).toBe(false);
+    expect(takes({ type: "toggle" })).toBe(true);
+    const options = [
+      { value: "left", label },
+      { value: "right", label },
+    ];
+    expect(takes({ type: "select", options })).toBe(false);
+    expect(takes({ type: "select", options, default: "left" })).toBe(true);
+    const text = page("themes/components");
+    expect(text).toContain("Exactly two characters are refused");
+    expect(text).toContain("`item` (1 to 8 settings)");
+  });
+});
+
 describe("the image", () => {
   it("copies every file of the platform that the docs are made from", () => {
     const read = readFileSync(path.join(import.meta.dirname, "../scripts/facts.ts"), "utf8");
     const dockerfile = readFileSync(path.join(import.meta.dirname, "../Dockerfile"), "utf8");
-    const files = [...read.matchAll(/"((?:crates|packages|themes|examples)\/[^"]+)"/g)].map(
-      ([, f]) => f,
-    );
+    const files = [
+      ...read.matchAll(/"((?:crates|packages|themes|examples|apps)\/[^"]+|openapi[^"]*)"/g),
+    ].map(([, f]) => f);
     expect(files.length).toBeGreaterThan(5);
-    for (const file of files) expect(dockerfile).toContain(file);
+    for (const file of [...files, "packages/theme-kit/src"]) expect(dockerfile).toContain(file);
   });
 });
 
@@ -113,7 +167,7 @@ function schemaProblems(schema: Schema, value: unknown, at: string): string[] {
     return [...own, ...missing.map((key) => `${at}.${key}: missing`)];
   }
   const types = [schema.type ?? []].flat();
-  const type = Number.isInteger(value) ? "integer" : typeof value;
+  const type = value === null ? "null" : Number.isInteger(value) ? "integer" : typeof value;
   return types.length === 0 || types.includes(type) ? [] : [`${at}: ${type}, not ${types}`];
 }
 
@@ -188,6 +242,30 @@ describe("the reference", () => {
     expect(marked.toSorted()).toEqual(takeIt.map((r) => `${r.method} ${r.path}`).toSorted());
     for (const { method, path: at } of takeIt)
       expect(page("api/requests")).toContain(`\`${method} ${at}\``);
+  });
+
+  it("shows answers that fit openapi.json where it does not make them from the schema", () => {
+    const shown = routes.filter((r) => r.operation.operationId in answers);
+    expect(shown).toHaveLength(Object.keys(answers).length);
+    for (const route of shown) {
+      const [ok] = Object.entries(route.operation.responses).filter(([s]) => s.startsWith("2"));
+      const schema = ok?.[1].content?.["application/json"]?.schema ?? {};
+      expect(schemaProblems(schema, sampleAnswer(route, schema), route.path)).toEqual([]);
+    }
+  });
+
+  it("shows files of a theme with the size of their text", () => {
+    const { items } = answers.theme_code as { items: { size: number; text: string | null }[] };
+    const texts = items.filter((f) => f.text !== null);
+    expect(texts.map((f) => Buffer.byteLength(f.text ?? ""))).toEqual(texts.map((f) => f.size));
+  });
+
+  it("says which files a change of the code cannot delete", () => {
+    const [, save = ""] = page("reference/themes").split("## Save changed files as a new version");
+    expect(save).toContain("`src/sections/hero.astro`");
+    expect(save).toContain("`422 invalid_files`");
+    expect(save).toContain('"status": "draft"');
+    expect(save).toContain('"active": false');
   });
 
   it("keeps the internal decision numbers of the code to itself", () => {
