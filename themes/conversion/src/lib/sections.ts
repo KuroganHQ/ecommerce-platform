@@ -15,6 +15,7 @@ export interface SectionProps<T extends HomeSection["type"]> {
   shop: ShopModel;
   holdsLargestImage: boolean;
   firstRow?: Of<"products">;
+  follows?: boolean;
 }
 
 export interface HeadingProps {

@@ -3,6 +3,7 @@ import { expect, type Page, test } from "@playwright/test";
 import { testContext } from "../rate-client";
 import {
   createTenant,
+  emptyPage,
   expectAccessible,
   magicLink,
   openPage,
@@ -103,35 +104,30 @@ test.afterAll(async () => {
 test("a page says its name and state, opens in the shop and can be scheduled", async () => {
   await openPage(page, "Online store", "Pages");
   await expect(page.getByText("No pages yet")).toBeVisible();
-  await page.getByRole("link", { name: "New page" }).first().click();
-  await page.getByRole("button", { name: "Save draft", exact: true }).click();
-  await expect(page.getByRole("alert")).toHaveText("Fill in the title in this language: Czech.");
-
-  await page.getByLabel("Title", { exact: true }).fill("O nás");
-  await save("Save draft");
-  await expect(page).toHaveURL(/\/content\/pages\/[0-9a-f-]{36}$/);
+  await emptyPage(page, "O nás");
   await expect(page.getByRole("heading", { level: 1, name: "O nás" })).toBeVisible();
   await expect(page.getByRole("link", { name: "View published page" })).toHaveCount(0);
-  await expect(page.getByLabel("Publish on")).toHaveCount(0);
 
   const title = page.getByLabel("Title", { exact: true });
+  await page.locator("summary").filter({ hasText: "Title and address" }).click();
   await title.fill("O nás a o vlně");
-  await save("Save draft");
+  await save("Save title and address");
   await expect(page.getByRole("heading", { level: 1, name: "O nás a o vlně" })).toBeVisible();
-  await expect(title).toHaveValue("O nás a o vlně");
   await title.fill("O nás");
+  await save("Save title and address");
 
-  await page.getByLabel("Status", { exact: true }).selectOption("scheduled");
+  await page.getByRole("button", { name: "Publish later", exact: true }).click();
   await expect(page.getByLabel("Publish on")).toHaveValue(/T09:00$/);
-  await save(/^Publish on .+ 9:00 AM$/);
+  await page.getByRole("button", { name: "Publish on this date", exact: true }).click();
   await expect(
     page.getByRole("main").locator("header").getByText("Scheduled", { exact: true }),
   ).toBeVisible();
   expect((await page.request.get(`${shop}/pages/o-nas`)).status()).toBe(404);
 
-  await page.getByLabel("Status", { exact: true }).selectOption("published");
-  await save("Publish now");
-  await expect(page.getByRole("button", { name: "Update the live page" })).toBeVisible();
+  await page.getByRole("button", { name: "Take out of the shop", exact: true }).click();
+  const question = page.getByRole("dialog");
+  await question.getByRole("button", { name: "Take out of the shop", exact: true }).click();
+  await page.getByRole("button", { name: "Publish page", exact: true }).click();
   const link = page.getByRole("link", { name: "View published page" });
   await expect(link).toHaveAttribute("href", `${shop}/pages/o-nas`);
   await expect
@@ -143,11 +139,14 @@ test("a page says its name and state, opens in the shop and can be scheduled", a
 });
 
 test("a refused address opens the folded part it is in", async () => {
-  await openPage(page, "Online store", "Pages");
-  await page.getByRole("link", { name: "New page" }).first().click();
-  await page.getByLabel("Title", { exact: true }).fill("O nás");
+  await emptyPage(page, "Kontakt");
+  await page.locator("summary").filter({ hasText: "Title and address" }).click();
   await expect(page.getByLabel("Web address", { exact: true })).toBeHidden();
-  await page.getByRole("button", { name: "Save draft", exact: true }).click();
+  await page.getByLabel("Title", { exact: true }).fill("");
+  await page.getByRole("button", { name: "Save title and address", exact: true }).click();
+  await expect(page.getByRole("alert")).toHaveText("Fill in the title in this language: Czech.");
+  await page.getByLabel("Title", { exact: true }).fill("O nás");
+  await page.getByRole("button", { name: "Save title and address", exact: true }).click();
   await expect(page.getByRole("alert")).toHaveText("This URL slug is already used.");
   await expect(page.getByLabel("Web address", { exact: true })).toBeVisible();
 });

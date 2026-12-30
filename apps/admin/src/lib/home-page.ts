@@ -1,6 +1,7 @@
 import type { Schemas } from "./api.ts";
 import { ApiError } from "./authed-fetch.ts";
 import type { Component, Values } from "./component-form.ts";
+import { type Block, isBlankBlock, type PageState, pageState } from "./content-form.ts";
 import { HERO_FIELDS } from "./experiments.ts";
 import { compactI18n } from "./product-form.ts";
 
@@ -10,8 +11,24 @@ type Section = Schemas["HomeSection"];
 type Image = Schemas["HomeImage"];
 type Source = Schemas["ProductSource"];
 export type Revision = Schemas["HomeRevision"];
+export type InShop = Pick<Revision, "status" | "published_at">;
+export const inShop = ({ status, published_at }: InShop): InShop => ({ status, published_at });
+const sameState = (a: InShop, b: InShop) =>
+  (a.status ?? null) === (b.status ?? null) &&
+  (a.published_at ?? null) === (b.published_at ?? null);
 export const sameRevision = (a: Revision, b: Revision) =>
-  (a.live ?? null) === (b.live ?? null) && (a.draft ?? null) === (b.draft ?? null);
+  (a.live ?? null) === (b.live ?? null) &&
+  (a.draft ?? null) === (b.draft ?? null) &&
+  sameState(a, b);
+
+export const overtakes = (now: Revision, mine: Revision) =>
+  (now.draft ?? null) !== (mine.draft ?? null) ||
+  (!now.draft && (now.live ?? null) !== (mine.live ?? null));
+
+export const liveChanges = (from: Revision, now: Revision): ("content" | PageState)[] => [
+  ...((from.live ?? null) === (now.live ?? null) ? [] : ["content" as const]),
+  ...(sameState(from, now) ? [] : [pageState({ ...now, status: now.status ?? undefined })]),
+];
 
 export type SectionType = Exclude<Section["type"], "hero">;
 
@@ -44,10 +61,11 @@ export interface SectionForm extends PictureForm {
   productIds: string[];
   component: string;
   settings: Values;
+  blocks: Record<string, Block[]>;
 }
 
 export interface PageForm {
-  hero: HeroForm;
+  hero?: HeroForm;
   sections: SectionForm[];
 }
 
@@ -70,8 +88,8 @@ export const MOST: Record<BuiltInType, number> = {
   for_you: 1,
   blog: 1,
   text_picture: 4,
+  page_text: 1,
 };
-export const SECTION_TYPES = Object.keys(MOST) as BuiltInType[];
 
 export const componentOf = (home: Pick<Home, "components">, section: SectionForm | undefined) =>
   section?.type === "component"
@@ -123,6 +141,7 @@ export const blankSection = (type: SectionType): SectionForm => ({
   productIds: [],
   component: "",
   settings: {},
+  blocks: {},
 });
 
 export const componentSection = ({ key }: Component): SectionForm => ({
@@ -147,6 +166,7 @@ export function sectionForm(section: Section): SectionForm {
     form.component = section.component;
     form.settings = section.settings ?? {};
   }
+  if (section.type === "page_text") form.blocks = section.blocks ?? {};
   if (section.type === "text_picture") {
     Object.assign(form, pictureForm(section.image));
     form.text = section.text;
@@ -163,6 +183,7 @@ export const storyTexts = (s: SectionForm) =>
   ["heading", "text", ...describes(s), "label"] as const;
 
 export function untranslated(form: HeroForm | SectionForm, locale: string): string | undefined {
+  if ("type" in form && form.type === "page_text") return "blocks";
   const texts: [string, Texts][] =
     "title" in form
       ? heroTexts(form).map((field) => [field, form[field]])
@@ -207,6 +228,12 @@ export function sectionInput(form: SectionForm): Section {
       return { ...base, type };
     case "blog":
       return { ...base, ...heading, type };
+    case "page_text": {
+      const written = Object.entries(form.blocks).map(
+        ([l, blocks]) => [l, blocks.filter((b) => !isBlankBlock(b))] as const,
+      );
+      return { ...base, type, blocks: Object.fromEntries(written) };
+    }
     case "component":
       return { ...base, type, component: form.component, settings: form.settings };
     case "text_picture": {
@@ -227,18 +254,35 @@ export function sectionInput(form: SectionForm): Section {
   }
 }
 
-export function pageForm(home: Home): PageForm {
-  const { hero, sections } = home.draft ?? home;
-  return { hero: heroForm(hero), sections: sections.map(sectionForm) };
+interface Sections {
+  hero?: Schemas["HomeHero"];
+  sections: Section[];
 }
+
+export const pageForm = ({ hero, sections }: Sections): PageForm => ({
+  ...(hero && { hero: heroForm(hero) }),
+  sections: sections.map(sectionForm),
+});
+
+export function apart(list: readonly Section[]): Sections {
+  const [first, ...rest] = list;
+  if (first?.type !== "hero") return { sections: [...list] };
+  const { id: _id, type: _type, hidden: _hidden, markets: _markets, ...hero } = first;
+  return { hero, sections: rest };
+}
+
+export const together = ({ hero, sections }: Sections): Section[] => [
+  ...(hero ? [{ id: "hero", type: "hero" as const, ...hero }] : []),
+  ...sections,
+];
 
 export const ordered = (value: unknown) =>
   JSON.stringify(value, (_, v: unknown) =>
     v && typeof v === "object" ? Object.fromEntries(Object.entries(v).sort()) : v,
   );
 
-export const sameHero = (a: HeroForm, b: HeroForm) =>
-  ordered(heroInput(a)) === ordered(heroInput(b));
+export const sameHero = (a: HeroForm | undefined, b: HeroForm | undefined) =>
+  ordered(a && heroInput(a)) === ordered(b && heroInput(b));
 
 export function emptyShows(texts: Texts, locale: string): "standard" | "other" | undefined {
   const { [locale]: own, ...others } = compactI18n(texts);

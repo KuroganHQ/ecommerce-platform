@@ -5,7 +5,6 @@ import {
   buttonClass,
   Card,
   Checkbox,
-  Collapse,
   Icon,
   SelectField,
   showToast,
@@ -23,11 +22,12 @@ import { DateTimeField } from "../components/DateTimeField.tsx";
 import { Jumps } from "../components/Jumps.tsx";
 import { PageHeader, QueryState } from "../components/Page.tsx";
 import { PhoneView } from "../components/PhoneView.tsx";
+import { Excerpt, SearchFields } from "../components/SearchFields.tsx";
 import { contentLocales, formatDateTime, t } from "../i18n/index.ts";
 import { ApiError, api, type Schemas, submission, tenantHeader, unwrap } from "../lib/api.ts";
 import { useOpenRecord } from "../lib/assistant.ts";
 import { type Beside, useBeside } from "../lib/beside.ts";
-import { firstContent, refusal } from "../lib/content-api.ts";
+import { firstContent, pageQuery, refusal } from "../lib/content-api.ts";
 import {
   inState,
   type PageState,
@@ -50,16 +50,6 @@ type Translation = Schemas["PageTranslation"];
 const STATES: readonly PageState[] = ["draft", "published", "scheduled"];
 const FOLDED_ERRORS = ["invalid_slug", "slug_taken", "invalid_seo"];
 
-const pageQuery = (id: string | undefined) => ({
-  queryKey: tenantKey("content-page", id),
-  enabled: !!id,
-  queryFn: () =>
-    unwrap(
-      api.GET("/admin/v1/pages/{id}", {
-        params: { header: tenantHeader(), path: { id: id ?? "" } },
-      }),
-    ),
-});
 const listOf = (blog: boolean) => (blog ? "/content/blog" : "/content/pages");
 
 export default function ContentEditor() {
@@ -303,18 +293,6 @@ export function PageEditor(props: {
     const at = draft().published_at;
     return t(`content.save.${effect}`, { date: at ? formatDateTime(at) : "" });
   };
-  const seoSummary = (tr: Translation) =>
-    t(tr.seo_title?.trim() || tr.seo_description?.trim() ? "content.seoOwn" : "content.seoAuto");
-  const excerpt = (l: string) => (
-    <TextField
-      label={t("content.excerpt")}
-      description={t(blog() ? "content.excerptHint" : "content.excerptPageHint")}
-      multiline
-      maxLength={500}
-      value={translation(l).excerpt ?? ""}
-      onChange={(value) => update(l, { excerpt: value })}
-    />
-  );
   const editor = () => (
     <form
       id="content-form"
@@ -390,7 +368,13 @@ export function PageEditor(props: {
                       }
                     />
                   </div>
-                  <Show when={blog()}>{excerpt(l)}</Show>
+                  <Show when={blog()}>
+                    <Excerpt
+                      blog
+                      value={translation(l).excerpt}
+                      onChange={(excerpt) => update(l, { excerpt })}
+                    />
+                  </Show>
                   <BlockEditor
                     blocks={translation(l).blocks ?? []}
                     onChange={(blocks) => update(l, { blocks })}
@@ -399,64 +383,17 @@ export function PageEditor(props: {
                       update(l, { blocks });
                     }}
                   />
-                  <section
-                    aria-label={t("content.seo")}
-                    class="rounded-md border border-border px-3 py-1"
-                  >
-                    <Collapse
-                      open={seoOpen()}
-                      onToggle={setSeoOpen}
-                      summary={
-                        <span class="flex min-w-0 flex-1 flex-wrap items-baseline justify-between gap-x-4">
-                          <span>{t("content.seo")}</span>
-                          <span class="min-w-0 truncate font-normal text-muted-foreground">
-                            {seoSummary(translation(l))}
-                          </span>
-                        </span>
-                      }
-                    >
-                      <div class="-ml-5 flex flex-col gap-5 pb-3">
-                        <TextField
-                          label={t("content.slug")}
-                          description={t("content.slugHint", {
-                            path: `${blog() ? "/blog" : "/pages"}/${translation(l).slug || "…"}`,
-                          })}
-                          value={translation(l).slug}
-                          onChange={(slug) => {
-                            setEditedSlugs(new Set([...editedSlugs(), l]));
-                            update(l, { slug });
-                          }}
-                        />
-                        <div class="relative">
-                          <Show when={props.id}>
-                            <AssistantLink
-                              class="absolute -top-1 right-0"
-                              name={t("assistant.seoTexts")}
-                              request={t(
-                                blog() ? "assistant.ask.articleSeo" : "assistant.ask.pageSeo",
-                                { language: t(`assistant.in_${l}`) },
-                              )}
-                            />
-                          </Show>
-                          <TextField
-                            label={t("content.seoTitle")}
-                            description={t("content.seoTitleHint")}
-                            maxLength={200}
-                            value={translation(l).seo_title ?? ""}
-                            onChange={(seo_title) => update(l, { seo_title })}
-                          />
-                        </div>
-                        <TextField
-                          label={t("content.seoDescription")}
-                          multiline
-                          maxLength={500}
-                          value={translation(l).seo_description ?? ""}
-                          onChange={(seo_description) => update(l, { seo_description })}
-                        />
-                        <Show when={!blog()}>{excerpt(l)}</Show>
-                      </div>
-                    </Collapse>
-                  </section>
+                  <SearchFields
+                    id={props.id}
+                    blog={blog()}
+                    translation={translation(l)}
+                    open={seoOpen()}
+                    onOpen={setSeoOpen}
+                    onChange={(patch) => {
+                      if ("slug" in patch) setEditedSlugs(new Set([...editedSlugs(), l]));
+                      update(l, patch);
+                    }}
+                  />
                 </div>
               ),
             }))}

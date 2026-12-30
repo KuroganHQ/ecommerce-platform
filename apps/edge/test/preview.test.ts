@@ -163,6 +163,18 @@ describe("previews (A21)", () => {
     expect(await shown(TOKEN, { "x-preview-token": LIMITS_TOKEN })).toEqual(new Set([null]));
   });
 
+  test("a page is read with its draft only where the preview shows drafts", async () => {
+    const sent = async (host: string, token: string) => {
+      const from = api.calls.length;
+      const url = `http://${host}:8080/_p/public/pages/cms/o-nas`;
+      await get(url, { cookie: `__Host-preview=${token}` });
+      const [call] = api.calls.slice(from).filter((c) => c.url.includes("/pages/cms/"));
+      return call && (call.headers["x-preview-token"] ?? null);
+    };
+    expect(await sent(HOME_HOST, DRAFT_TOKEN)).toBe(DRAFT_TOKEN);
+    expect(await sent(HOST, TOKEN)).toBe(null);
+  });
+
   test("no checkout handoff, events or counters from a preview", async () => {
     const headers = { cookie: `__Host-preview=${TOKEN}` };
     const res = await get(

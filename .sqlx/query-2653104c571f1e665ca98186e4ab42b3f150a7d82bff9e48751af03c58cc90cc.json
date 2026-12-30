@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT p.id, t.locale, p.kind, p.legal_type, p.published_at AS \"published_at!\",\n                  a.variants AS \"image?\", t.title, t.slug, t.excerpt, t.blocks, t.seo_title, t.seo_description\n           FROM pages p\n           CROSS JOIN LATERAL (\n               SELECT * FROM page_translations pt WHERE pt.page_id = p.id\n               ORDER BY (pt.locale = $2) DESC, (pt.locale = $3) DESC, pt.locale LIMIT 1\n           ) t\n           LEFT JOIN assets a ON a.id = p.image_asset_id AND a.status = 'ready'\n           WHERE p.id = $1",
+  "query": "SELECT p.id, t.locale, p.kind, p.legal_type,\n                  coalesce(p.published_at, p.updated_at) AS \"published_at!\",\n                  a.variants AS \"image?\", t.title, t.slug, t.excerpt, t.blocks, t.seo_title, t.seo_description\n           FROM pages p\n           CROSS JOIN LATERAL (\n               SELECT * FROM page_translations pt WHERE pt.page_id = p.id\n               ORDER BY (pt.locale = $2) DESC, (pt.locale = $3) DESC, pt.locale LIMIT 1\n           ) t\n           LEFT JOIN assets a ON a.id = p.image_asset_id AND a.status = 'ready'\n           WHERE p.id = $1",
   "describe": {
     "columns": [
       {
@@ -51,12 +51,7 @@
         "ordinal": 4,
         "name": "published_at!",
         "type_info": "Timestamptz",
-        "origin": {
-          "Table": {
-            "table": "pages",
-            "name": "published_at"
-          }
-        }
+        "origin": "Expression"
       },
       {
         "ordinal": 5,
@@ -148,7 +143,7 @@
       false,
       false,
       true,
-      true,
+      null,
       false,
       false,
       false,
@@ -158,5 +153,5 @@
       true
     ]
   },
-  "hash": "65b51d64a17d0defd242031d8096563462b5a74c954a625db83eed8d9eda759a"
+  "hash": "2653104c571f1e665ca98186e4ab42b3f150a7d82bff9e48751af03c58cc90cc"
 }

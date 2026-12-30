@@ -31,6 +31,33 @@ export function blankBlock(type: Block["type"]): Block {
   }
 }
 
+const isEmptyHtml = (html: string) =>
+  html.replace(/<\/?(p|br|div|span)\b[^>]*>|&nbsp;/g, "").trim() === "";
+
+const blank = (...texts: (string | undefined)[]) => texts.every((text) => !text?.trim());
+
+export function isBlankBlock(block: Block): boolean {
+  switch (block.type) {
+    case "heading":
+      return blank(block.text);
+    case "rich_text":
+      return false;
+    case "image":
+      return blank(block.asset_id, block.alt, block.caption);
+    case "button":
+      return blank(block.label, block.href);
+    case "product_grid":
+      return blank(block.title) && block.product_ids.length === 0;
+    case "faq":
+      return block.items.every((i) => blank(i.question) && isEmptyHtml(i.answer_html));
+    case "table":
+      return blank(block.caption, ...block.columns, ...block.rows.flat());
+  }
+}
+
+export const blockSentAs = (blocks: readonly Block[], sent: number): number =>
+  blocks.flatMap((b, i) => (isBlankBlock(b) ? [] : [i]))[sent] ?? -1;
+
 export type Table = Extract<Block, { type: "table" }>;
 export const MAX_COLUMNS = 12;
 export const MAX_ROWS = 100;

@@ -79,10 +79,12 @@ const HEADLINE: &str = "a full edit of the headline";
 const REVIEWS_UP: &str = "reviews above the description";
 const FOLLOW_UP: &str = "a larger product name after it";
 
-const FILES_ADDED_AFTER_BEFORE: [&str; 3] = [
+const FILES_ADDED_AFTER_BEFORE: [&str; 5] = [
     "src/custom-sections.d.ts",
+    "src/lib/page-sections.ts",
     "src/sections/component.astro",
     "src/sections/custom",
+    "src/sections/page_text.astro",
 ];
 
 const BEFORE: [(&str, &[(i64, i64)]); 4] = [

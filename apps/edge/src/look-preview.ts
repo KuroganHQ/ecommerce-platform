@@ -61,7 +61,7 @@ const EDIT = `
   };
   const inSection = (el, link) => {
     const jump = link && onThisPage(link) && document.getElementById(link.hash.slice(1));
-    const box = (jump || el).closest("main section");
+    const box = (jump || el).closest("main section[id], main section:has(h1)");
     const id = box && (box.querySelector("h1") ? "hero" : box.id);
     if (!id) return;
     if (jump) return [{ kind: "section", id, part: "heading" }, link];
@@ -75,7 +75,9 @@ const EDIT = `
     const main = el.closest("main"), link = el.closest("a[href]");
     if (main) {
       const here = inShop(location.pathname);
-      const found = card(el, main) ?? (here === "/" && inSection(el, link));
+      const page = here.startsWith("/pages/") && behind(here);
+      const found = card(el, main) ?? ((here === "/" || page) && inSection(el, link));
+      if (found && page && found[0].kind === "section") return [{ ...page, section: found[0].id, at: found[0].part }, found[1]];
       if (found) return found;
       return link && el.closest("nav") ? [behind(leadsTo(link)), link] : [behind(here), el];
     }
@@ -107,10 +109,11 @@ const EDIT = `
     const picture = el.closest("img, picture");
     const main = el.closest("main");
     if (behind(inShop(location.pathname)).slug !== place.slug || !main || el.closest("nav")) return { ...place, part: picture ? "image" : "title" };
-    if (el.closest("h1")) return { ...place, part: "title" };
+    if (el.closest("h1") && !place.section) return { ...place, part: "title" };
     const { blocks = [] } = (await read((place.kind === "page" ? "/pages/cms/" : "/pages/blog/") + place.slug)) ?? {};
     const block = blockAt(el, main, blocks);
     if (block !== undefined) return { ...place, block, of: blocks.length };
+    if (place.section) return place;
     return picture ? { ...place, part: "image" } : place;
   };
 
@@ -183,8 +186,8 @@ const EDIT = `
     document.readyState === "loading" ? addEventListener("DOMContentLoaded", then, { once: true }) : then();
   const show = ({ texts, marketLocale }) => {
     const here = inShop(location.pathname);
-    for (const { id, part, text, locale } of texts) {
-      if ((spoken() || marketLocale) !== locale || (here !== "/" && here !== id)) continue;
+    for (const { id, part, text, locale, page = "/" } of texts) {
+      if ((spoken() || marketLocale) !== locale || (here !== page && here !== id)) continue;
       const box = id === "hero" || id === here ? document.querySelector("main h1")?.closest("section, article, main") : document.getElementById(id);
       const el = {
         heading: box?.querySelector("h1, h2, h3"),

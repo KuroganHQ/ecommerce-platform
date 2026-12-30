@@ -7,6 +7,7 @@
 pub mod blocks;
 pub mod legal;
 pub mod menus;
+pub mod starts;
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -121,9 +122,16 @@ impl PageStatus {
             Self::Published => "published",
         }
     }
+
+    pub(crate) fn parse(s: &str) -> Self {
+        match s {
+            "published" => Self::Published,
+            _ => Self::Draft,
+        }
+    }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct PageTranslation {
     #[schema(example = "cs")]
@@ -162,6 +170,60 @@ pub struct PageInput {
     pub still_covers_experiments: bool,
 }
 
+/// New titles, addresses and search texts of a page.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct PageTitles {
+    /// A language left out stays as it is. One without a title, address, search text and page
+    /// text left is removed.
+    pub translations: Vec<PageTitle>,
+}
+
+/// A field left out stays as it is.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct PageTitle {
+    #[schema(example = "cs")]
+    pub locale: String,
+    pub title: Option<String>,
+    pub slug: Option<String>,
+    pub excerpt: Option<String>,
+    /// Empty removes it.
+    pub seo_title: Option<String>,
+    /// Empty removes it.
+    pub seo_description: Option<String>,
+}
+
+impl PageTranslation {
+    fn take(&mut self, new: &PageTitle) {
+        for (field, text) in [
+            (&mut self.title, &new.title),
+            (&mut self.slug, &new.slug),
+            (&mut self.excerpt, &new.excerpt),
+        ] {
+            if let Some(text) = text {
+                field.clone_from(text);
+            }
+        }
+        for (field, text) in [
+            (&mut self.seo_title, &new.seo_title),
+            (&mut self.seo_description, &new.seo_description),
+        ] {
+            if let Some(text) = text {
+                *field = (!text.trim().is_empty()).then(|| text.clone());
+            }
+        }
+    }
+
+    fn is_empty(&self) -> bool {
+        *self
+            == Self {
+                locale: self.locale.clone(),
+                ..Self::default()
+            }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
 pub struct Page {
     pub id: Uuid,
@@ -191,10 +253,21 @@ pub struct PageSummary {
     /// locale -> slug
     pub slug: I18n,
     pub updated_at: DateTime<Utc>,
+    /// Its sections have a draft that shoppers do not see yet.
+    pub unpublished_changes: bool,
+}
+
+/// The home page beside the content pages.
+#[derive(Debug, Clone, Serialize, ToSchema)]
+pub struct HomeSummary {
+    /// Null before the first change.
+    pub updated_at: Option<DateTime<Utc>>,
+    pub unpublished_changes: bool,
 }
 
 #[derive(Debug, Clone, Serialize, ToSchema)]
 pub struct PageList {
+    pub home: HomeSummary,
     pub items: Vec<PageSummary>,
     pub next_cursor: Option<Uuid>,
 }
@@ -334,10 +407,12 @@ async fn save(tx: &mut TenantTx, id: Uuid, input: &PageInput) -> Result<(), Erro
     Ok(())
 }
 
-fn blocks_by_locale(translations: &[PageTranslation]) -> Result<BTreeMap<&str, Vec<Block>>, Error> {
+fn blocks_by_locale(
+    translations: &[PageTranslation],
+) -> Result<BTreeMap<String, Vec<Block>>, Error> {
     translations
         .iter()
-        .map(|t| Ok((t.locale.as_str(), blocks::normalize(&t.blocks)?)))
+        .map(|t| Ok((t.locale.clone(), blocks::normalize(&t.blocks)?)))
         .collect()
 }
 
@@ -352,7 +427,7 @@ fn page_db_error(e: sqlx::Error) -> Error {
     }
 }
 
-async fn changed(tx: &mut TenantTx, id: Uuid) -> Result<(), Error> {
+pub(crate) async fn changed(tx: &mut TenantTx, id: Uuid) -> Result<(), Error> {
     platform::queue::publish(&mut **tx, PAGE_CHANGED_EVENT, &json!({ "page_id": id })).await?;
     Ok(())
 }
@@ -385,6 +460,47 @@ pub async fn create(tx: &mut TenantTx, actor: &str, input: &PageInput) -> Result
     Ok(page)
 }
 
+async fn lock(tx: &mut TenantTx, id: Uuid) -> Result<(), Error> {
+    sqlx::query_scalar!("SELECT id FROM pages WHERE id = $1 FOR UPDATE", id)
+        .fetch_optional(&mut **tx)
+        .await?
+        .ok_or(Error::NotFound)?;
+    Ok(())
+}
+
+pub async fn rename(
+    tx: &mut TenantTx,
+    actor: &str,
+    id: Uuid,
+    new: &PageTitles,
+) -> Result<Page, Error> {
+    lock(tx, id).await?;
+    let page = get(tx, id).await?;
+    let mut translations = page.translations;
+    for title in &new.translations {
+        let at = translations.iter().position(|t| t.locale == title.locale);
+        let at = at.unwrap_or_else(|| {
+            translations.push(PageTranslation {
+                locale: title.locale.clone(),
+                ..PageTranslation::default()
+            });
+            translations.len() - 1
+        });
+        translations[at].take(title);
+    }
+    translations.retain(|t| !t.is_empty());
+    let renamed = PageInput {
+        kind: page.kind,
+        legal_type: page.legal_type,
+        status: page.status,
+        published_at: page.published_at,
+        image_asset_id: page.image_asset_id,
+        translations,
+        still_covers_experiments: true,
+    };
+    update(tx, actor, id, &renamed).await
+}
+
 pub async fn update(
     tx: &mut TenantTx,
     actor: &str,
@@ -392,14 +508,14 @@ pub async fn update(
     input: &PageInput,
 ) -> Result<Page, Error> {
     input.validate()?;
-    sqlx::query_scalar!("SELECT id FROM pages WHERE id = $1 FOR UPDATE", id)
-        .fetch_optional(&mut **tx)
-        .await?
-        .ok_or(Error::NotFound)?;
+    lock(tx, id).await?;
     let before = get(tx, id).await?;
-    if !input.still_covers_experiments
-        && blocks_by_locale(&before.translations)? != blocks_by_locale(&input.translations)?
-    {
+    let text = blocks_by_locale(&input.translations)?;
+    let new_text = blocks_by_locale(&before.translations)? != text;
+    if new_text && before.kind == PageKind::Page {
+        crate::home::pages::write_text(tx, actor, &before, &text).await?;
+    }
+    if new_text && !input.still_covers_experiments {
         sqlx::query!(
             "UPDATE pages SET legal_template_version = NULL WHERE id = $1",
             id
@@ -474,11 +590,7 @@ pub async fn get(tx: &mut TenantTx, id: Uuid) -> Result<Page, Error> {
         id: row.id,
         kind: PageKind::parse(&row.kind),
         legal_type: row.legal_type.as_deref().and_then(LegalType::parse),
-        status: if row.status == "published" {
-            PageStatus::Published
-        } else {
-            PageStatus::Draft
-        },
+        status: PageStatus::parse(&row.status),
         published_at: row.published_at,
         image_asset_id: row.image_asset_id,
         translations,
@@ -499,6 +611,8 @@ pub async fn list(
     }
     let rows = sqlx::query!(
         r#"SELECT p.id, p.kind, p.legal_type, p.status, p.published_at, p.updated_at,
+                  EXISTS (SELECT 1 FROM home_versions v
+                          WHERE v.page_id = p.id AND v.number IS NULL) AS "unpublished!",
                   coalesce((SELECT jsonb_object_agg(t.locale, t.title) FROM page_translations t
                             WHERE t.page_id = p.id), '{}') AS "title!",
                   coalesce((SELECT jsonb_object_agg(t.locale, t.slug) FROM page_translations t
@@ -528,13 +642,26 @@ pub async fn list(
                 title: serde_json::from_value(r.title).map_err(internal)?,
                 slug: serde_json::from_value(r.slug).map_err(internal)?,
                 updated_at: r.updated_at,
+                unpublished_changes: r.unpublished,
             })
         })
         .collect::<Result<Vec<_>, Error>>()?;
+    let home = sqlx::query_as!(
+        HomeSummary,
+        r#"SELECT max(updated_at) AS updated_at,
+                  coalesce(bool_or(number IS NULL), false) AS "unpublished_changes!"
+           FROM home_versions WHERE page_id IS NULL"#
+    )
+    .fetch_one(&mut **tx)
+    .await?;
     let limit = usize::try_from(limit).unwrap_or(usize::MAX);
     let next_cursor = (items.len() > limit).then(|| items[limit - 1].id);
     items.truncate(limit);
-    Ok(PageList { items, next_cursor })
+    Ok(PageList {
+        home,
+        items,
+        next_cursor,
+    })
 }
 
 #[cfg(test)]

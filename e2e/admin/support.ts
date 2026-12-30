@@ -300,6 +300,15 @@ export async function newChat(page: Page): Promise<Locator> {
   return panel;
 }
 
+export async function emptyPage(page: Page, title: string): Promise<void> {
+  await openPage(page, "Online store", "Pages");
+  await page.getByRole("link", { name: "New page", exact: true }).first().click();
+  await page.getByRole("radio", { name: /^Empty page/ }).check();
+  await page.getByRole("textbox", { name: "Title" }).fill(title);
+  await page.getByRole("button", { name: "Create page", exact: true }).click();
+  await expect(page).toHaveURL(/\/content\/pages\/[0-9a-f-]{36}$/);
+}
+
 /** Polls `probe` until it returns a truthy value (or fails after `ms`). */
 export async function eventually<T>(
   probe: () => T | Promise<T>,

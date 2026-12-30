@@ -24,14 +24,14 @@ export const madeForNow = (
 ): boolean =>
   made_for.theme === look.revision_id &&
   made_for.look === (look.version ?? null) &&
-  made_for.home === (home.revision.live ?? null);
+  made_for.home === (home.current.live ?? null);
 
-const livePage = (home: Home): PageForm => pageForm({ ...home, draft: undefined });
+const livePage = (home: Home) => pageForm(home);
 
 function textsAt(page: PageForm, home: Home, { section, part }: HomeText): Texts | undefined {
   if (section !== "hero") return page.sections.find((s) => s.id === section)?.[SECTION_FIELD[part]];
   const field = HERO_FIELD[part];
-  const own = page.hero[field];
+  const own = page.hero?.[field] ?? {};
   return Object.keys(own).length > 0 ? own : (home.standard[field] ?? {});
 }
 

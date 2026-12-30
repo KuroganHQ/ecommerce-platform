@@ -5,25 +5,29 @@ use platform::Error;
 use platform::db::TenantTx;
 use platform::queue;
 use serde::{Deserialize, Serialize};
-use serde_json::{Value, json};
+use serde_json::json;
 use utoipa::ToSchema;
 use uuid::Uuid;
 
 use crate::audit;
 use crate::catalog::{I18n, check_i18n};
 use crate::components::Component;
+use crate::content::PageStatus;
 use crate::experiments;
 use crate::markets::invalid;
 use crate::storefront::home_sections::EmptyReason;
-use crate::storefront::pages::{self, HeroCopy, HomePage};
+use crate::storefront::pages::{self as storefront_pages, HeroCopy, HomePage};
 use crate::storefront::{self, PublicUrls};
 use crate::themes;
 
+pub mod pages;
 pub(crate) mod sections;
+mod store;
 mod texts;
 
 pub use sections::HomeSection;
-use sections::HomeSectionKind;
+use sections::{HomeSectionKind, Place};
+use store::{Pick, Stored};
 pub use texts::{HomeText, TextPart};
 
 pub const CHANGED_EVENT: &str = "home.changed";
@@ -137,13 +141,13 @@ impl TestedPage {
     }
 }
 
-impl Content {
-    fn parse(sections: Value, own_sections: bool) -> Result<Self, Error> {
-        let sections: Vec<HomeSection> = serde_json::from_value(sections)
-            .map_err(|e| Error::Internal(format!("home_versions.sections: {e}")))?;
-        Ok(Self::of(sections, own_sections))
+impl From<store::Row> for Content {
+    fn from(row: store::Row) -> Self {
+        Self::of(row.sections, row.own_sections)
     }
+}
 
+impl Content {
     fn of(sections: Vec<HomeSection>, own_sections: bool) -> Self {
         let mut sections = sections.into_iter();
         let hero = match sections.next().map(|s| s.kind) {
@@ -191,17 +195,12 @@ pub enum Shown {
 }
 
 async fn stored(tx: &mut TenantTx, shown: Shown) -> Result<Content, Error> {
-    sqlx::query!(
-        "SELECT sections, own_sections FROM home_versions WHERE number IS NOT NULL OR $1
-         ORDER BY number DESC NULLS FIRST LIMIT 1",
-        shown == Shown::DraftOrLive
-    )
-    .fetch_optional(&mut **tx)
-    .await?
-    .map_or_else(
-        || Ok(Content::default()),
-        |v| Content::parse(v.sections, v.own_sections),
-    )
+    let pick = match shown {
+        Shown::DraftOrLive => Pick::DraftOrLive,
+        _ => Pick::Live,
+    };
+    let row = store::row(tx, None, pick).await?;
+    Ok(row.map(Content::from).unwrap_or_default())
 }
 
 pub(crate) async fn hero(tx: &mut TenantTx, shown: Shown) -> Result<HomeHero, Error> {
@@ -227,35 +226,21 @@ pub(crate) async fn lock(tx: &mut TenantTx) -> Result<(), Error> {
 }
 
 async fn begin_version(tx: &mut TenantTx) -> Result<i32, Error> {
-    let latest = sqlx::query_scalar!("SELECT max(number) FROM home_versions")
-        .fetch_one(&mut **tx)
-        .await?;
-    if let Some(latest) = latest {
+    if let Some(latest) = store::latest_number(tx, None).await? {
         return Ok(latest + 1);
     }
-    insert(tx, SYSTEM, Some(1), &Content::default()).await?;
+    insert(tx, SYSTEM, Stored::Version(1), &Content::default()).await?;
     Ok(2)
 }
 
 async fn insert(
     tx: &mut TenantTx,
     author: &str,
-    number: Option<i32>,
+    stored: Stored,
     content: &Content,
 ) -> Result<Uuid, Error> {
-    let sections =
-        serde_json::to_value(content.sections()).map_err(|e| Error::Internal(e.to_string()))?;
-    Ok(sqlx::query_scalar!(
-        "INSERT INTO home_versions (tenant_id, number, sections, own_sections, created_by)
-         VALUES ($1, $2, $3, $4, $5) RETURNING id",
-        tx.tenant_id(),
-        number,
-        sections,
-        content.own_sections.is_some(),
-        author
-    )
-    .fetch_one(&mut **tx)
-    .await?)
+    let own = content.own_sections.is_some();
+    store::insert(tx, None, author, stored, &content.sections(), own).await
 }
 
 /// The running A/B test that changes the hero or the whole home page.
@@ -265,14 +250,20 @@ pub struct HeroTest {
     pub name: String,
 }
 
-/// The page an editor has read or saved last.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+/// A draft and the live page it was made from.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct HomeRevision {
     /// The live version; null before the first change of the page.
     pub live: Option<Uuid>,
     /// The `id` of the saved draft; null without one.
     pub draft: Option<Uuid>,
+    /// Whether the page is in the shop. Only content pages have it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub status: Option<PageStatus>,
+    /// When shoppers see the page from. Only content pages have it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub published_at: Option<DateTime<Utc>>,
 }
 
 /// The unpublished home page.
@@ -280,7 +271,8 @@ pub struct HomeRevision {
 pub struct StoredDraft {
     /// Names this save when it is published.
     pub id: Uuid,
-    /// The live page was changed after this save; publishing the draft takes that change back.
+    /// The live page is not the one this draft was made from; publishing the draft takes that
+    /// change back.
     pub live_changed: bool,
     pub hero: HomeHero,
     /// The sections under the hero.
@@ -307,8 +299,12 @@ pub struct EmptySection {
 /// What the home page editor starts from.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
 pub struct HomeEditor {
-    /// Send it with a save; after the save, `draft` is the id it returned.
+    /// The draft with the live page it was made from, else the page as it is now. Send it with
+    /// a save and with publishing; after a save, `draft` is the id it returned.
     pub revision: HomeRevision,
+    /// The page as it is now. Where it differs from `revision`, the live page changed after the
+    /// draft was made: send this one instead once the person has agreed to replace that change.
+    pub current: HomeRevision,
     /// The e-mail of who saved the draft or published the live page last; null before the first
     /// change and for people who left the team. A discarded draft leaves no name.
     pub changed_by: Option<String>,
@@ -336,49 +332,23 @@ pub struct HomeEditor {
     pub winner_since: Option<DateTime<Utc>>,
 }
 
-async fn revision(tx: &mut TenantTx) -> Result<HomeRevision, Error> {
-    Ok(sqlx::query_as!(
-        HomeRevision,
-        r#"SELECT (SELECT id FROM home_versions WHERE number IS NOT NULL
-                   ORDER BY number DESC LIMIT 1) AS live,
-                  (SELECT id FROM home_versions WHERE number IS NULL) AS draft"#
-    )
-    .fetch_one(&mut **tx)
-    .await?)
-}
-
 pub(crate) async fn live_version(tx: &mut TenantTx) -> Result<Option<Uuid>, Error> {
-    Ok(revision(tx).await?.live)
+    Ok(current(tx).await?.live)
 }
 
-async fn changed_by(tx: &mut TenantTx) -> Result<Option<String>, Error> {
-    Ok(sqlx::query_scalar!(
-        r#"SELECT s.email AS "email?" FROM home_versions v
-           LEFT JOIN staff_members s ON s.user_id = v.created_by
-           ORDER BY v.updated_at DESC, v.number DESC NULLS LAST LIMIT 1"#
-    )
-    .fetch_optional(&mut **tx)
-    .await?
-    .flatten())
+async fn current(tx: &mut TenantTx) -> Result<HomeRevision, Error> {
+    Ok(store::revisions(tx, None).await?.current)
 }
 
-async fn draft(tx: &mut TenantTx) -> Result<Option<StoredDraft>, Error> {
-    let Some(row) = sqlx::query!(
-        r#"SELECT id, sections, own_sections,
-                  EXISTS (SELECT 1 FROM home_versions live
-                          WHERE live.number IS NOT NULL AND live.updated_at > d.updated_at)
-                  AS "live_changed!"
-           FROM home_versions d WHERE number IS NULL"#
-    )
-    .fetch_optional(&mut **tx)
-    .await?
-    else {
+async fn draft(tx: &mut TenantTx, live_changed: bool) -> Result<Option<StoredDraft>, Error> {
+    let Some(row) = store::row(tx, None, Pick::Draft).await? else {
         return Ok(None);
     };
-    let (hero, sections) = Content::parse(row.sections, row.own_sections)?.shown();
+    let id = row.id;
+    let (hero, sections) = Content::from(row).shown();
     Ok(Some(StoredDraft {
-        id: row.id,
-        live_changed: row.live_changed,
+        id,
+        live_changed,
         hero,
         sections,
     }))
@@ -411,14 +381,14 @@ async fn missing_translations(
     Ok(missing)
 }
 
-async fn by_market(
-    tx: &mut TenantTx,
-    urls: &PublicUrls,
-    now: DateTime<Utc>,
-    shown: Shown,
-    every_language: bool,
-) -> Result<Vec<(Uuid, HomePage, Vec<(String, EmptyReason)>)>, Error> {
-    let markets = sqlx::query!(
+struct ShownMarket {
+    id: Uuid,
+    locales: Vec<String>,
+}
+
+async fn shown_markets(tx: &mut TenantTx, every_language: bool) -> Result<Vec<ShownMarket>, Error> {
+    Ok(sqlx::query_as!(
+        ShownMarket,
         r#"SELECT id, CASE WHEN $1 THEN locales ELSE ARRAY[default_locale] END AS "locales!"
          FROM markets m
          WHERE EXISTS (SELECT 1 FROM platform.domains d
@@ -427,12 +397,21 @@ async fn by_market(
         every_language
     )
     .fetch_all(&mut **tx)
-    .await?;
+    .await?)
+}
+
+async fn by_market(
+    tx: &mut TenantTx,
+    urls: &PublicUrls,
+    now: DateTime<Utc>,
+    shown: Shown,
+    every_language: bool,
+) -> Result<Vec<(Uuid, HomePage, Vec<(String, EmptyReason)>)>, Error> {
     let mut pages = Vec::new();
-    for market in markets {
+    for market in shown_markets(tx, every_language).await? {
         for locale in &market.locales {
             let ctx = storefront::context(tx, urls, market.id, Some(locale), now).await?;
-            let (page, left_out) = pages::home_and_gaps(tx, &ctx, None, shown).await?;
+            let (page, left_out) = storefront_pages::home_and_gaps(tx, &ctx, None, shown).await?;
             pages.push((market.id, page, left_out));
         }
     }
@@ -485,12 +464,19 @@ async fn empty_sections(
         .collect())
 }
 
+#[derive(Default)]
+pub(crate) struct Lost {
+    pub home: Vec<HomeSection>,
+    pub on_pages: Vec<HomeSection>,
+    pub components: Vec<Component>,
+}
+
 pub(crate) async fn lost_sections(
     tx: &mut TenantTx,
     urls: &PublicUrls,
     now: DateTime<Utc>,
     theme: Uuid,
-) -> Result<(Vec<HomeSection>, Vec<Component>), Error> {
+) -> Result<Lost, Error> {
     let live = themes::shows(tx, themes::Version::Live).await?;
     let new = themes::shows(tx, themes::Version::Revision(theme)).await?;
     let (_, mut lost) = page(tx, Shown::Live).await?;
@@ -499,12 +485,22 @@ pub(crate) async fn lost_sections(
         let seen = seen_ids(tx, urls, now, Shown::Live, false).await?;
         lost.retain(|s| seen.contains(&s.id));
     }
+    let mut on_pages = pages::all_live(tx).await?;
+    on_pages.retain(|s| {
+        let only_text = matches!(s.kind, HomeSectionKind::PageText { .. });
+        !s.hidden && !only_text && live.on_page(&s.kind) && !new.on_page(&s.kind)
+    });
     let mut components = live.components;
     components.retain(|c| {
         lost.iter()
+            .chain(&on_pages)
             .any(|s| s.kind.component(std::slice::from_ref(c)).is_some())
     });
-    Ok((lost, components))
+    Ok(Lost {
+        home: lost,
+        on_pages,
+        components,
+    })
 }
 
 pub async fn editor(
@@ -512,11 +508,11 @@ pub async fn editor(
     urls: &PublicUrls,
     now: DateTime<Utc>,
 ) -> Result<HomeEditor, Error> {
-    let revision = revision(tx).await?;
+    let revisions = store::revisions(tx, None).await?;
     let locales: BTreeSet<String> = crate::ai::market_locales(tx).await?.into_iter().collect();
     let winner_since = experiments::hero_promoted_at(tx).await?;
     let (hero, sections) = page(tx, Shown::Live).await?;
-    let draft = draft(tx).await?;
+    let draft = draft(tx, revisions.live_changed()).await?;
     let (edited_hero, edited) = draft
         .as_ref()
         .map_or((&hero, &sections), |d| (&d.hero, &d.sections));
@@ -524,8 +520,9 @@ pub async fn editor(
     whole.extend(edited.iter().cloned());
     let theme = themes::shows(tx, themes::Version::Live).await?;
     Ok(HomeEditor {
-        revision,
-        changed_by: changed_by(tx).await?,
+        revision: revisions.to_edit,
+        current: revisions.current,
+        changed_by: store::changed_by(tx, None).await?,
         missing_translations: missing_translations(tx, &whole, &theme.components).await?,
         empty_sections: empty_sections(tx, urls, now).await?,
         supported_sections: theme.types(),
@@ -533,7 +530,7 @@ pub async fn editor(
         hero,
         sections,
         draft,
-        standard: pages::standard_hero(tx, &locales).await?,
+        standard: storefront_pages::standard_hero(tx, &locales).await?,
         hero_test: experiments::running_hero_test(tx).await?,
         home_test: experiments::running_home_test(tx).await?,
         winner_since,
@@ -577,59 +574,45 @@ pub struct HomeVersion {
 }
 
 pub async fn versions(tx: &mut TenantTx) -> Result<Vec<HomeVersion>, Error> {
-    sqlx::query!(
-        r#"SELECT v.id, v.number AS "number!", v.sections, v.own_sections, v.updated_at,
-                  s.email AS "email?"
-           FROM home_versions v LEFT JOIN staff_members s ON s.user_id = v.created_by
-           WHERE v.number IS NOT NULL ORDER BY v.number DESC LIMIT 50"#
-    )
-    .fetch_all(&mut **tx)
-    .await?
-    .into_iter()
-    .map(|v| {
-        let (hero, sections) = Content::parse(v.sections, v.own_sections)?.shown();
-        Ok(HomeVersion {
-            id: v.id,
-            number: v.number,
-            hero,
-            sections,
-            author_email: v.email,
-            published_at: v.updated_at,
+    let rows = store::rows(tx, None, Pick::Versions).await?;
+    Ok(rows
+        .into_iter()
+        .map(|row| {
+            let (id, number, published_at) = (row.id, row.number.unwrap_or(0), row.updated_at);
+            let author_email = row.author_email.clone();
+            let (hero, sections) = Content::from(row).shown();
+            HomeVersion {
+                id,
+                number,
+                hero,
+                sections,
+                author_email,
+                published_at,
+            }
         })
-    })
-    .collect()
+        .collect())
 }
 
 pub async fn restore(tx: &mut TenantTx, actor: &str, id: Uuid) -> Result<(), Error> {
     lock(tx).await?;
     refuse_page_tested(tx).await?;
-    let from = sqlx::query!(
-        r#"SELECT number AS "number!", sections, own_sections FROM home_versions
-           WHERE id = $1 AND number IS NOT NULL"#,
-        id
-    )
-    .fetch_optional(&mut **tx)
-    .await?
-    .ok_or(Error::NotFound)?;
-    let restored = Content::parse(from.sections, from.own_sections)?;
+    let from = store::row(tx, None, Pick::Version(id)).await?;
+    let from = from.ok_or(Error::NotFound)?;
+    let from_number = from.number;
+    let restored = Content::from(from);
     let live = stored(tx, Shown::Live).await?;
     refuse_tested(tx, &live.hero, &restored.hero).await?;
     let number = begin_version(tx).await?;
-    insert(tx, actor, Some(number), &restored).await?;
+    insert(tx, actor, Stored::Version(number), &restored).await?;
     queue::publish(&mut **tx, CHANGED_EVENT, &json!({})).await?;
-    let diff = json!({ "number": number, "restored": from.number });
+    let diff = json!({ "number": number, "restored": from_number });
     audit::record(tx, actor, "home.restored", "home_page", None, &diff).await?;
     Ok(())
 }
 
 pub(crate) async fn step_back(tx: &mut TenantTx, actor: &str) -> Result<(), Error> {
-    let before = sqlx::query_scalar!(
-        "SELECT id FROM home_versions WHERE number IS NOT NULL
-         ORDER BY number DESC OFFSET 1 LIMIT 1"
-    )
-    .fetch_optional(&mut **tx)
-    .await?
-    .ok_or(Error::NotFound)?;
+    let versions = store::rows(tx, None, Pick::Versions).await?;
+    let before = versions.get(1).ok_or(Error::NotFound)?.id;
     restore(tx, actor, before).await
 }
 
@@ -641,7 +624,7 @@ pub(crate) async fn publish_texts(
     lock(tx).await?;
     refuse_page_tested(tx).await?;
     let locales = crate::ai::market_locales(tx).await?.into_iter().collect();
-    let standard = pages::standard_hero(tx, &locales).await?;
+    let standard = storefront_pages::standard_hero(tx, &locales).await?;
     let live = stored(tx, Shown::Live).await?;
     let hero = live.hero.clone();
     let page = live
@@ -649,7 +632,7 @@ pub(crate) async fn publish_texts(
         .ok_or_else(|| invalid(CODE, "the home page does not take one of the texts"))?;
     refuse_tested(tx, &hero, &page.hero).await?;
     let number = begin_version(tx).await?;
-    let id = insert(tx, actor, Some(number), &page).await?;
+    let id = insert(tx, actor, Stored::Version(number), &page).await?;
     queue::publish(&mut **tx, CHANGED_EVENT, &json!({})).await?;
     let diff = json!({ "number": number });
     audit::record(tx, actor, "home.published", "home_page", None, &diff).await?;
@@ -673,27 +656,38 @@ pub async fn save_draft(
             detail: "the winner of an A/B test became the hero after the editor read it".into(),
         });
     }
-    if let Some(read) = read
-        && read != revision(tx).await?
-    {
-        return Err(Error::Conflict {
-            code: "home_draft_changed",
-            detail: "somebody else changed the home page after the editor read it".into(),
-        });
-    }
+    let made_from = made_from(tx, None, read).await?;
     let draft = if new_sections.is_some() {
         let draft = Content {
             hero,
             own_sections: new_sections,
         };
-        sections::validate(tx, &draft.sections()).await?;
+        sections::validate(tx, Place::Home, &draft.sections()).await?;
         draft
     } else {
-        sections::validate(tx, &[HomeSection::hero(hero.clone())]).await?;
+        sections::validate(tx, Place::Home, &[HomeSection::hero(hero.clone())]).await?;
         Content { hero, ..live }
     };
-    discard_draft(tx).await?;
-    insert(tx, actor, None, &draft).await
+    store::discard_draft(tx, None, None).await?;
+    insert(tx, actor, Stored::DraftOf(made_from), &draft).await
+}
+
+async fn made_from(
+    tx: &mut TenantTx,
+    of: Option<Uuid>,
+    read: Option<HomeRevision>,
+) -> Result<HomeRevision, Error> {
+    let revisions = store::revisions(tx, of).await?;
+    let Some(read) = read else {
+        return Ok(revisions.to_edit);
+    };
+    if read.draft != revisions.current.draft {
+        return Err(Error::Conflict {
+            code: "home_draft_changed",
+            detail: "somebody else saved or dropped the draft after the editor read it".into(),
+        });
+    }
+    Ok(read)
 }
 
 fn draft_changed() -> Error {
@@ -703,22 +697,43 @@ fn draft_changed() -> Error {
     }
 }
 
-pub async fn publish(tx: &mut TenantTx, actor: &str, draft: Uuid) -> Result<(), Error> {
+async fn refuse_unseen(
+    tx: &mut TenantTx,
+    of: Option<Uuid>,
+    seen: HomeRevision,
+) -> Result<(), Error> {
+    let now = store::revisions(tx, of).await?.current;
+    if now == seen {
+        return Ok(());
+    }
+    if now.draft != seen.draft || (seen.draft.is_none() && now.live != seen.live) {
+        return Err(draft_changed());
+    }
+    Err(Error::Conflict {
+        code: "home_live_changed",
+        detail: "the live page is not the one the draft was made from; read the page again, and \
+                 publish with its `current` once the person has agreed to replace that change"
+            .into(),
+    })
+}
+
+pub async fn publish(
+    tx: &mut TenantTx,
+    actor: &str,
+    draft: Uuid,
+    seen: Option<HomeRevision>,
+) -> Result<(), Error> {
     lock(tx).await?;
     refuse_page_tested(tx).await?;
+    if let Some(seen) = seen {
+        refuse_unseen(tx, None, seen).await?;
+    }
     let live = stored(tx, Shown::Live).await?;
     let number = begin_version(tx).await?;
-    let published = sqlx::query!(
-        "UPDATE home_versions SET number = $1, created_by = $2, updated_at = now()
-         WHERE id = $3 AND number IS NULL RETURNING sections, own_sections",
-        number,
-        actor,
-        draft
-    )
-    .fetch_optional(&mut **tx)
-    .await?
-    .ok_or_else(draft_changed)?;
-    let published = Content::parse(published.sections, published.own_sections)?;
+    if !store::number_draft(tx, None, draft, number, actor).await? {
+        return Err(draft_changed());
+    }
+    let published = stored(tx, Shown::Live).await?;
     refuse_tested(tx, &live.hero, &published.hero).await?;
     sections::check_publishable(tx, &published.sections()).await?;
     queue::publish(&mut **tx, CHANGED_EVENT, &json!({})).await?;
@@ -728,11 +743,7 @@ pub async fn publish(tx: &mut TenantTx, actor: &str, draft: Uuid) -> Result<(), 
 }
 
 pub(crate) async fn has_own_page(tx: &mut TenantTx) -> Result<bool, Error> {
-    Ok(revision(tx).await?
-        != HomeRevision {
-            live: None,
-            draft: None,
-        })
+    Ok(current(tx).await? != HomeRevision::default())
 }
 
 pub(crate) async fn publish_first(
@@ -744,13 +755,13 @@ pub(crate) async fn publish_first(
     let winner = experiments::hero_promoted_at(tx).await?;
     let sections = Some(sections::standard_with(own));
     let draft = save_draft(tx, actor, hero, sections, winner, None).await?;
-    publish(tx, actor, draft).await
+    publish(tx, actor, draft, None).await
 }
 
 pub(crate) async fn page_to_test(tx: &mut TenantTx, draft: Uuid) -> Result<TestedPage, Error> {
     lock(tx).await?;
-    let revision = revision(tx).await?;
-    if revision.draft != Some(draft) {
+    let now = current(tx).await?;
+    if now.draft != Some(draft) {
         return Err(draft_changed());
     }
     let page = stored(tx, Shown::DraftOrLive).await?;
@@ -762,7 +773,7 @@ pub(crate) async fn page_to_test(tx: &mut TenantTx, draft: Uuid) -> Result<Teste
         });
     }
     Ok(TestedPage {
-        live: revision.live,
+        live: now.live,
         page,
     })
 }
@@ -771,7 +782,7 @@ pub(crate) async fn live_changed_since(
     tx: &mut TenantTx,
     tested: &TestedPage,
 ) -> Result<bool, Error> {
-    Ok(revision(tx).await?.live != tested.live)
+    Ok(live_version(tx).await? != tested.live)
 }
 
 pub(crate) async fn check_start(tx: &mut TenantTx, tested: &TestedPage) -> Result<(), Error> {
@@ -794,10 +805,10 @@ pub(crate) async fn publish_tested(
     let live = stored(tx, Shown::Live).await?;
     refuse_tested(tx, &live.hero, &tested.page.hero).await?;
     if stored(tx, Shown::DraftOrLive).await? == tested.page {
-        discard_draft(tx).await?;
+        store::discard_draft(tx, None, None).await?;
     }
     let number = begin_version(tx).await?;
-    insert(tx, actor, Some(number), &tested.page).await?;
+    insert(tx, actor, Stored::Version(number), &tested.page).await?;
     let diff = json!({ "number": number });
     audit::record(tx, actor, "home.published", "home_page", None, &diff).await?;
     Ok(())
@@ -823,44 +834,31 @@ pub(crate) async fn merge_hero(
     copy: &HeroCopy,
 ) -> Result<(), Error> {
     refuse_page_tested(tx).await?;
-    let draft = sqlx::query!(
-        r#"DELETE FROM home_versions d WHERE number IS NULL
-           RETURNING sections, own_sections, created_by, updated_at,
-                     EXISTS (SELECT 1 FROM home_versions live
-                             WHERE live.number IS NOT NULL AND live.updated_at > d.updated_at)
-                     AS "live_changed!""#
-    )
-    .fetch_optional(&mut **tx)
-    .await?;
+    let before = store::revisions(tx, None).await?;
+    let draft = store::row(tx, None, Pick::Draft).await?;
+    store::discard_draft(tx, None, None).await?;
     let number = begin_version(tx).await?;
     let mut live = stored(tx, Shown::Live).await?;
     live.hero.take(copy);
-    insert(tx, actor, Some(number), &live).await?;
+    insert(tx, actor, Stored::Version(number), &live).await?;
     if let Some(draft) = draft {
-        let mut content = Content::parse(draft.sections, draft.own_sections)?;
+        let made_from = if before.live_changed() {
+            before.to_edit
+        } else {
+            current(tx).await?
+        };
+        let author = draft.created_by.clone();
+        let mut content = Content::from(draft);
         content.hero.take(copy);
-        let id = insert(tx, &draft.created_by, None, &content).await?;
-        if draft.live_changed {
-            sqlx::query!(
-                "UPDATE home_versions SET updated_at = $1 WHERE id = $2",
-                draft.updated_at,
-                id
-            )
-            .execute(&mut **tx)
-            .await?;
-        }
+        insert(tx, &author, Stored::DraftOf(made_from), &content).await?;
     }
     Ok(())
 }
 
-pub async fn discard(tx: &mut TenantTx) -> Result<(), Error> {
+pub async fn discard(tx: &mut TenantTx, draft: Option<Uuid>) -> Result<(), Error> {
     lock(tx).await?;
-    discard_draft(tx).await
-}
-
-async fn discard_draft(tx: &mut TenantTx) -> Result<(), Error> {
-    sqlx::query!("DELETE FROM home_versions WHERE number IS NULL")
-        .execute(&mut **tx)
-        .await?;
+    if !store::discard_draft(tx, None, draft).await? && draft.is_some() {
+        return Err(draft_changed());
+    }
     Ok(())
 }
