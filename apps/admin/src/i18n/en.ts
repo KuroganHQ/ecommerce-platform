@@ -2115,6 +2115,7 @@ export const en = {
       budgetShort: "Accessibility and size of scripts",
     },
     measured: "Show measured values",
+    componentsPage: "Sections of the theme with everything filled in, page {{page}}",
     shots: {
       "home-mobile": "Home page on a phone",
       "home-desktop": "Home page on a computer",

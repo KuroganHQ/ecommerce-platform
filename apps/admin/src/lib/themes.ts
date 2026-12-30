@@ -77,6 +77,8 @@ export function parseReport(checks: unknown): ReportView {
   };
 }
 
+export const componentsPage = (path: string) => /^\/#components-(\d+)$/.exec(path)?.[1];
+
 export const slowPages = (report: ReportView) =>
   report.pages.flatMap(({ kind, lcpMs, missedLcpTargetMs }) =>
     lcpMs !== null && missedLcpTargetMs !== null

@@ -16,7 +16,14 @@ import { createMemo, For, Index, Show } from "solid-js";
 import { formatDateTime, t } from "../../i18n/index.ts";
 import { api, type Schemas, tenantHeader, unwrap } from "../../lib/api.ts";
 import { tenantKey } from "../../lib/me.ts";
-import { aiReview, PENDING, parseReport, runTone, statusTone } from "../../lib/themes.ts";
+import {
+  aiReview,
+  componentsPage,
+  PENDING,
+  parseReport,
+  runTone,
+  statusTone,
+} from "../../lib/themes.ts";
 import { QueryState, Th, tableClass, tdClass } from "../Page.tsx";
 import { VersionChanges } from "../ThemeAiEditor.tsx";
 
@@ -372,7 +379,16 @@ function Report(props: { detail: Schemas["RevisionDetail"]; waiting: Version | u
                 <For each={report().pages}>
                   {(p) => (
                     <tr classList={{ "text-error-700": p.failures.length > 0 }}>
-                      <td class={`${tdClass} font-mono text-xs`}>{p.path}</td>
+                      <Show
+                        when={componentsPage(p.path)}
+                        fallback={<td class={`${tdClass} font-mono text-xs`}>{p.path}</td>}
+                      >
+                        {(page) => (
+                          <td class={`${tdClass} min-w-48`}>
+                            {t("themes.componentsPage", { page: page() })}
+                          </td>
+                        )}
+                      </Show>
                       <td class={`${tdClass} figures text-right`}>{ms(p.lcpMs)}</td>
                       <td class={`${tdClass} figures text-right`}>{ms(p.tbtMs)}</td>
                       <td class={`${tdClass} figures text-right`}>
