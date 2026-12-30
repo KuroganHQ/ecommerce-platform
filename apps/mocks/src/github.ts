@@ -330,16 +330,6 @@ export function githubRoutes(app: Hono) {
     return res?.status ?? 0;
   }
 
-  app.get("/github/:owner/:repo/*", (c) => {
-    if (!of(c)) return no(c, 404, "Not Found");
-    const path = rest(c, `/${c.req.param("repo")}/`);
-    return c.html(page(escapeHtml(`${known(c).name}: ${path}`), ""));
-  });
-  app.get("/github/:owner/:repo", (c) => {
-    const r = of(c);
-    return r ? c.html(page(escapeHtml(r.name), "")) : no(c, 404, "Not Found");
-  });
-
   app.post("/github/test/push/:owner/:repo", async (c) => {
     const r = of(c);
     const body = await c.req.json().catch(() => null);
@@ -370,5 +360,15 @@ export function githubRoutes(app: Hono) {
   app.delete("/github/test", (c) => {
     reset();
     return c.body(null, 204);
+  });
+
+  app.get("/github/:owner/:repo/*", (c) => {
+    if (!of(c)) return no(c, 404, "Not Found");
+    const path = rest(c, `/${c.req.param("repo")}/`);
+    return c.html(page(escapeHtml(`${known(c).name}: ${path}`), ""));
+  });
+  app.get("/github/:owner/:repo", (c) => {
+    const r = of(c);
+    return r ? c.html(page(escapeHtml(r.name), "")) : no(c, 404, "Not Found");
   });
 }

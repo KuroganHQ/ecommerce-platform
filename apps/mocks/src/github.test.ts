@@ -121,6 +121,8 @@ test("a branch only moves forward, and its archive holds its files", async () =>
   expect((await get("commits/heads/nowhere")).status).toBe(422);
   const move = await json("PATCH", `${REPO}/git/refs/heads/main`, { sha: made.sha }, token);
   expect(move.status).toBe(422);
+  const seen = await app.request("/github/test/repos/acme-studio/shop-theme");
+  expect(await seen.json()).toMatchObject({ branches: { main: { sha: second.sha } } });
   const to = (await get(`tarball/${second.sha}`)).headers.get("location") ?? "";
   const packed = await app.request(new URL(to).pathname);
   const text = gunzipSync(Buffer.from(await packed.arrayBuffer())).toString();

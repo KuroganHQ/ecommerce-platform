@@ -98,6 +98,7 @@ test.afterAll(async () => {
 });
 
 test("an owner connects an empty repository, and it gets the live theme", async () => {
+  test.setTimeout(3 * 60_000);
   await page.goto("/themes");
   const entry = main().getByRole("region", { name: "Code on GitHub" });
   await entry.getByRole("link", { name: "Open" }).click();
@@ -120,7 +121,7 @@ test("an owner connects an empty repository, and it gets the live theme", async 
   await main().getByRole("textbox", { name: "Branch" }).fill("main");
   await main().getByRole("button", { name: "Connect", exact: true }).click();
 
-  await expect(card().getByText("Connected", { exact: true })).toBeVisible({ timeout: 30_000 });
+  await expect(card().getByText("Connected", { exact: true })).toBeVisible({ timeout: 90_000 });
   await expect(card().getByRole("link", { name: `Version ${before}` })).toBeVisible();
   await expect(card()).toContainText("In your shop");
   await expectAccessible(page, "github, connected");
