@@ -174,6 +174,21 @@ answers `503` and `/readyz` reports `degraded`; everything else works.
 | SSRF | the client connects to public IPs only (the resolved addresses are checked). `SAFE_FETCH_ALLOW_HOSTS` is a dev-only allowlist (e.g. the local `mocks` service) and is ignored (with a warning) unless `APP_ENV=dev`. |
 | Secrets | stored encrypted (AES-256-GCM) with `SECRETS_KEY` (64 hex characters: `openssl rand -hex 32`). Rotating `SECRETS_KEY` means re-encrypting every secret: not supported yet (manual; see follow-ups). Losing it means every subscription needs a new secret. |
 
+## 5b. API keys (SHOP-299)
+
+| Aspect | Behaviour |
+|---|---|
+| Address | Third parties call `https://api.<domain>/admin/v1/...`, the same host the admin uses, with `Authorization: Bearer ecp_...`. The proxy in front must answer 404 for `/internal/*` and `/storefront/*` on that host, as `docker/caddy/Caddyfile` does. Browsers on other sites get no CORS header: a key belongs on a server. |
+| Who | An owner or admin creates a key under Admin → Settings → Developers with a login under 15 minutes old. At most 20 active keys a shop. |
+| Reach | Only routes whose `#[utoipa::path]` names a scope under `api_key`, and only when the handler takes `Caller`. Everything else answers `403 not_for_apps`. `openapi.json` shows the scopes of each route; `crates/api/tests/it/api_keys.rs` lists the routes that stay with staff and fails for a route nobody decided about. |
+| Shop | The key decides it. Another `X-Tenant-Id` answers `403 key_of_another_shop`. Keys of a suspended shop do not work. |
+| Limits | 10 requests a second with bursts of 50 for each key, then `429 rate_limited` with `Retry-After` (`StorefrontLimiter::api_keys`, in the memory of each API process). Requests with an unknown key are not counted: limit them by address at the proxy if somebody floods the API. |
+| Stored | `api_keys` keeps the SHA-256 and the last four characters. A lost key cannot be shown again. Revoked rows stay, because the activity log and the history of orders name the key. |
+| A leaked key | Admin → Settings → Developers → Revoke; its next request gets `401 invalid_api_key`. The activity log, filtered by the key, shows what it changed. Reading is not in that log: with `orders` or `customers` treat it as a leak of personal data. |
+
+`DEVELOPER_DOCS_URL` (build argument `VITE_DEVELOPER_DOCS_URL` of the admin image) is the address of the
+site for developers. Empty hides the link.
+
 ## 6. Analytics and privacy
 
 - Before consent: only edge counters per route template and day, no identifiers, no cookies.
