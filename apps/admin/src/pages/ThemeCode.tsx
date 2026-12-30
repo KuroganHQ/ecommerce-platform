@@ -147,7 +147,10 @@ function Editor(props: { draftKey: string }) {
   const [kept, setKept] = createSignal(true);
   const [draft, setDraft] = createSignal<Draft>();
   let store: Awaited<ReturnType<typeof openDraftStore>> | undefined;
-  onCleanup(() => store?.close());
+  let left = false;
+  onCleanup(() => {
+    left = true;
+  });
   const [restored] = createResource(async () => {
     try {
       store = await openDraftStore(props.draftKey, () => setKept(false));
@@ -242,11 +245,11 @@ function Editor(props: { draftKey: string }) {
   const [reported, setReport] = createSignal<Checked & { problems: Problem[] }>();
   const report = () => (reported()?.version === base() ? reported() : undefined);
   const toCheck = (): Checked => ({ version: base() ?? "", changes: changes() });
-  const refused = (e: unknown) => {
+  const refused = (e: unknown, sent: Checked) => {
     setError(e);
     if (e instanceof ApiError && e.code === "invalid_files")
       setReport({
-        ...toCheck(),
+        ...sent,
         problems: (e.detail ?? "").split("\n").map((message) => ({ message })),
       });
   };
@@ -270,7 +273,9 @@ function Editor(props: { draftKey: string }) {
 
   const [dialog, setDialog] = createSignal<"component" | "file" | "rename" | "save">();
   const [meanwhile, setMeanwhile] = createSignal<{ live: Version; note: string }>();
-  const go = (id: string) => navigate(`/themes/code?version=${id}`, { replace: true });
+  const go = (id: string) => {
+    if (!left) navigate(`/themes/code?version=${id}`, { replace: true });
+  };
 
   const moveTo = async (id: string, liveId: string): Promise<Draft | undefined> => {
     const fresh = await readCode(id);
@@ -319,7 +324,8 @@ function Editor(props: { draftKey: string }) {
       if (saved) {
         await refreshVersions();
         if (draft() === saved.from) {
-          put(undefined);
+          setDraft(undefined);
+          store?.forget(saved.from);
           go(saved.version.id);
         }
         showToast({
@@ -333,7 +339,7 @@ function Editor(props: { draftKey: string }) {
     onError: (e: unknown) => {
       setDialog(undefined);
       setMeanwhile(undefined);
-      refused(e);
+      refused(e, toCheck());
     },
   }));
   const move = createMutation(() => ({
