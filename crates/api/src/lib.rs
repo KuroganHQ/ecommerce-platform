@@ -43,6 +43,7 @@ pub mod admin_search;
 pub mod admin_search_console;
 pub mod admin_staff;
 pub mod admin_storefront;
+pub mod admin_theme_github;
 pub mod admin_themes;
 pub mod admin_todo;
 pub mod admin_webhooks;
@@ -144,6 +145,7 @@ pub struct AppState {
     pub billing: Option<commerce::billing::Billing>,
     /// `None` without `SEARCH_CONSOLE_EMAIL`: the feature does not exist (404).
     pub search_console: Option<commerce::search_console::SearchConsole>,
+    pub github: Option<commerce::themes::github::Github>,
     pub domains: platform::config::DomainConfig,
     /// Customers signing in with Google; `None` = nobody is offered it.
     pub google: Option<Arc<google::GoogleSignIn>>,
@@ -270,6 +272,7 @@ fn documented_routes() -> (Router<AppState>, OpenApiSpec) {
         .merge(admin_search::routes())
         .merge(admin_storefront::routes())
         .merge(admin_themes::routes())
+        .merge(admin_theme_github::routes())
         .merge(admin_look::routes())
         .merge(admin_content::routes())
         .merge(admin_feeds::routes())
@@ -509,8 +512,8 @@ async fn drop_invalid_request_id(mut req: Request) -> Request {
 }
 
 /// Request body limits (§8.1): 1 MB, except the theme archive, code and reference picture
-/// uploads (20 MB) and the theme builder's artifact and screenshot uploads, whose handlers read the body
-/// with the same cap.
+/// uploads (20 MB), the theme builder's artifact and screenshot uploads and GitHub's webhook,
+/// whose handlers read the body with the same cap.
 pub fn body_limit(path: &str) -> usize {
     let internal_theme = path.strip_prefix("/internal/v1/themes/revisions/");
     let admin_theme = path.strip_prefix("/admin/v1/themes/revisions/");
@@ -524,6 +527,8 @@ pub fn body_limit(path: &str) -> usize {
         commerce::themes::MAX_ARTIFACT_BYTES + 8 * 1024 * 1024
     } else if internal_theme.is_some_and(|p| p.contains("/screenshots/")) {
         6 * 1024 * 1024
+    } else if path == "/webhooks/github" {
+        webhooks::GITHUB_BYTES
     } else {
         BODY_LIMIT_BYTES
     }

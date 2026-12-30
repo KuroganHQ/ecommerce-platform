@@ -1,0 +1,19 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO theme_github_commits\n                 (tenant_id, connection_id, sha, revision_id, url, author, message)\n             SELECT tenant_id, id, $2, $3, $4, $5, $6 FROM theme_github_connections WHERE id = $1\n             ON CONFLICT DO NOTHING",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Uuid",
+        "Text",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "f1926c99a8f81d45a8a367b18f18dba275b65bd53a289e373eadbe2761fea8f7"
+}

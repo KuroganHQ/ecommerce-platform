@@ -56,6 +56,7 @@ pub const SKIPPED_TABLES: &[&str] = &[
     "order_tokens",
     "review_tokens",
     "search_console_rows",
+    "theme_github_attempts",
     "withdrawal_tokens",
 ];
 

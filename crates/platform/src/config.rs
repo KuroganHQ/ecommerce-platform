@@ -1011,6 +1011,72 @@ impl SearchConsoleConfig {
     }
 }
 
+#[derive(Clone, PartialEq, Eq)]
+pub struct GithubConfig {
+    pub slug: String,
+    pub client_id: String,
+    pub client_secret: String,
+    pub private_key: String,
+    pub webhook_secret: String,
+    pub api_url: Url,
+    pub web_url: Url,
+    pub token_url: Url,
+}
+
+impl GithubConfig {
+    pub fn from_env(env: AppEnv) -> Result<Option<Self>, ConfigError> {
+        Self::from_lookup(&process_env, env)
+    }
+
+    pub fn from_lookup(lookup: Lookup, env: AppEnv) -> Result<Option<Self>, ConfigError> {
+        const APP: [&str; 5] = [
+            "GITHUB_APP_SLUG",
+            "GITHUB_APP_CLIENT_ID",
+            "GITHUB_APP_CLIENT_SECRET",
+            "GITHUB_APP_PRIVATE_KEY",
+            "GITHUB_APP_WEBHOOK_SECRET",
+        ];
+        if APP.iter().all(|name| get(lookup, name).is_none()) {
+            return Ok(None);
+        }
+        let needed = |name| get(lookup, name).ok_or(ConfigError::Missing(name));
+        let address = |name: &'static str, githubs: &str| {
+            let url = match get(lookup, name) {
+                Some(_) => url(lookup, name)?,
+                None => Url::parse(githubs).map_err(|e| ConfigError::Invalid {
+                    name,
+                    reason: e.to_string(),
+                })?,
+            };
+            let github = url.scheme() == "https"
+                && url.port().is_none()
+                && url
+                    .host_str()
+                    .is_some_and(|h| h == "github.com" || h == "api.github.com");
+            if env == AppEnv::Prod && !github {
+                return Err(ConfigError::Invalid {
+                    name,
+                    reason: "expected an https address of github.com".into(),
+                });
+            }
+            Ok(url)
+        };
+        Ok(Some(Self {
+            slug: needed(APP[0])?,
+            client_id: needed(APP[1])?,
+            client_secret: needed(APP[2])?,
+            private_key: needed(APP[3])?.replace("\\n", "\n"),
+            webhook_secret: needed(APP[4])?,
+            api_url: address("GITHUB_APP_API_URL", "https://api.github.com")?,
+            web_url: address("GITHUB_APP_WEB_URL", "https://github.com")?,
+            token_url: address(
+                "GITHUB_APP_TOKEN_URL",
+                "https://github.com/login/oauth/access_token",
+            )?,
+        }))
+    }
+}
+
 #[derive(Clone, Default)]
 pub struct BillingConfig {
     pub plans: Vec<(String, String)>,
@@ -1276,6 +1342,42 @@ mod tests {
                 );
                 assert!(read(&vars, AppEnv::Dev).is_ok(), "{address}");
             }
+        }
+    }
+
+    #[test]
+    fn github_is_off_without_settings_and_a_missing_one_stops_the_start() {
+        let read =
+            |vars: &[(&str, &str)], env_: AppEnv| GithubConfig::from_lookup(&env(vars), env_);
+        let app = [
+            ("GITHUB_APP_SLUG", "shop-themes"),
+            ("GITHUB_APP_CLIENT_ID", "Iv1.abc"),
+            ("GITHUB_APP_CLIENT_SECRET", "secret"),
+            ("GITHUB_APP_PRIVATE_KEY", "-----BEGIN\\nx"),
+            ("GITHUB_APP_WEBHOOK_SECRET", "hook"),
+        ];
+        assert!(read(&[], AppEnv::Prod).unwrap().is_none());
+        for missing in 0..app.len() {
+            let mut some = app.to_vec();
+            let (name, _) = some.remove(missing);
+            let refused = read(&some, AppEnv::Prod).err().unwrap();
+            assert!(refused.to_string().contains(name), "{refused}");
+        }
+        let own = read(&app, AppEnv::Prod).unwrap().unwrap();
+        assert_eq!(own.private_key, "-----BEGIN\nx");
+        assert_eq!(own.api_url.as_str(), "https://api.github.com/");
+        for (address, in_production) in [
+            ("http://mocks:4010/github", false),
+            ("https://github.com.evil.example/x", false),
+            ("https://github.com/x", true),
+        ] {
+            let vars = [&app[..], &[("GITHUB_APP_WEB_URL", address)]].concat();
+            assert_eq!(
+                read(&vars, AppEnv::Prod).is_ok(),
+                in_production,
+                "{address}"
+            );
+            assert!(read(&vars, AppEnv::Dev).is_ok(), "{address}");
         }
     }
 

@@ -1,0 +1,12 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE theme_github_connections SET asked_at = now()",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": []
+  },
+  "hash": "5cf942967d2325579532ffaf95a176d27285dabe139aebd4dd46f8d0b4c86320"
+}

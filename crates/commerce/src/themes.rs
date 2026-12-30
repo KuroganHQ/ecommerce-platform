@@ -16,6 +16,7 @@ mod builder;
 mod code;
 pub mod direct;
 mod files;
+pub mod github;
 pub mod keys;
 mod library;
 pub(crate) mod look;

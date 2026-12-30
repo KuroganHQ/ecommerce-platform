@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE theme_github_connections SET owed_refusal = $3\n                         WHERE id = $1 AND owed = $2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "eb49ec4ba5ece2959e2fed54f31173f9b903e6c9d401809d607ab10872121333"
+}

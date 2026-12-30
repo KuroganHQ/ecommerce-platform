@@ -1895,6 +1895,7 @@ export const en = {
       preset: "Another theme",
       components: "New ready-made sections",
       code: "Change of the code",
+      github: "From GitHub",
     },
     presets: {
       title: "Choose another theme",
@@ -2719,6 +2720,17 @@ export const en = {
   errors: {
     invalid_search_console_property:
       "Enter the property as Google shows it, for example https://www.shop.com/ or shop.com.",
+    theme_github_start_again:
+      "This way to GitHub was already used or took too long. Connect again.",
+    theme_github_no_access:
+      "GitHub does not let us into this repository. Check there that our app may use it.",
+    theme_github_busy: "GitHub asked us to wait. Try again in a few minutes.",
+    theme_github_unreachable: "GitHub did not answer. Try again in a while.",
+    theme_github_platform_key:
+      "GitHub refuses our own access. It is not your fault; the operator of the platform has to fix it.",
+    theme_github_refused:
+      "GitHub refused. Look at what it says and allow our app there, or choose another branch.",
+    theme_github_no_branch: "The repository has no branch with this name.",
     search_console_not_covered:
       "This property does not belong to a verified address of this shop. Enter the property of your shop's own domain or of its address on our platform.",
     search_console_no_access:
@@ -4157,6 +4169,8 @@ export const en = {
         published: "Published the shop's look,",
         rolled_back: "Returned to an earlier look of the shop,",
         revision_created: "Saved a new look of the shop,",
+        github_connected: "Connected the shop's look to the GitHub repository",
+        github_disconnected: "Disconnected the shop's look from the GitHub repository",
         ai_run_started: "Asked AI to change the shop's look",
         ai_run_accepted: "Accepted the look AI made",
         ai_run_cancelled: "Stopped the look change by AI",
@@ -6127,6 +6141,79 @@ export const en = {
       other: "Tried {{count}} times, it will be tried again",
     },
     stillGoes: "It is still sent, although an earlier one was not delivered.",
+  },
+  themeGithub: {
+    title: "Code on GitHub",
+    description: "Keep the code of your shop's look in your own GitHub repository.",
+    cardHint:
+      "For shops with a developer: they work on GitHub, you decide here what customers see.",
+    open: "Open",
+    connectTitle: "Connect a repository",
+    how1: "Every change your developer sends to the repository becomes a new version here. We check it like any other.",
+    how2: "Customers see it only after you publish it. A change on GitHub never publishes anything.",
+    how3: "A version you publish here goes to the repository too, and never overwrites your developer's work.",
+    connect: "Continue to GitHub",
+    connectNote:
+      "You sign in at GitHub and choose which repositories we may see. We never see your password.",
+    askAdmin: "Only an owner or an admin of the shop can connect a repository.",
+    returning: "Asking GitHub for your repositories…",
+    refused: "Nothing was connected, because GitHub did not get your consent.",
+    chooseTitle: "Choose a repository",
+    chooseHint: "These are the repositories you can change and that you let us see.",
+    repository: "Repository",
+    branch: "Branch",
+    branchHelp: "The branch your shop should follow, usually {{ name }}.",
+    chooseNote:
+      "If the repository has no theme yet, we put your present one there. Otherwise we make a new version from what it holds. Nothing changes for customers.",
+    choose: "Connect",
+    missing: "My repository is not here",
+    missingHint:
+      "Allow it on GitHub, then come back to this page and continue to GitHub once more.",
+    none: "GitHub shows us no repository you can change.",
+    allow: "Choose repositories on GitHub",
+    connected: "Connected",
+    reading: "Reading",
+    later: "Waiting",
+    broken: "Needs attention",
+    lastRead: "Last read",
+    never: "Not yet",
+    lastCommit: "Last change",
+    fromShop: "Sent from your shop",
+    version: "Version in the shop",
+    noVersion: "None yet",
+    leftOut: {
+      one: "{{ count }} file in the repository is not part of a theme, so we leave it alone.",
+      few: "{{ count }} files in the repository are not part of a theme, so we leave them alone.",
+      other: "{{ count }} files in the repository are not part of a theme, so we leave them alone.",
+    },
+    proposedTitle: "Version {{ number }} went to GitHub as a proposal",
+    proposedText:
+      "The repository holds other changes than this version, so we overwrote nothing. Your developer can put both together in the pull request.",
+    openProposal: "Open the pull request",
+    problem: {
+      no_access:
+        "GitHub does not let us into the repository any more. It was deleted, or our app was removed from it. Connect again.",
+      no_branch:
+        "The branch {{ branch }} does not exist any more. Create it again on GitHub, or connect another one.",
+      bad_files:
+        "We could not make a version from the last change. Your developer has to fix this and send it again:",
+      waiting: "Three other versions are being checked. This one is next; we try it every minute.",
+      busy: "GitHub asked us to slow down. We go on by ourselves in a while.",
+      unreachable: "GitHub does not answer. We try again by ourselves.",
+      platform_key:
+        "GitHub refuses our own access. It is not your fault; the operator of the platform has to fix it.",
+      protected_branch:
+        "GitHub did not let us write to the branch {{ branch }}, because its rules forbid it. Allow our app to push to it in the rules of the repository and press “Read now”, or disconnect and choose another branch. GitHub says:",
+      refused:
+        "GitHub refused to take the version you published. Allow it in the settings of the repository, then press “Read now” and we send it again. GitHub says:",
+    },
+    sync: "Read now",
+    disconnect: "Disconnect",
+    disconnectTitle: "Disconnect the repository?",
+    disconnectHint:
+      "Changes on GitHub will not reach your shop any more. The repository, your versions and your live shop stay as they are.",
+    disconnected: "The repository is disconnected",
+    newWindow: "opens in a new window",
   },
   searchConsole: {
     title: "Google searches",

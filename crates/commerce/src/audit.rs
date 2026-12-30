@@ -177,6 +177,8 @@ pub const ACTIONS: &[(AuditArea, &[&str])] = &[
             "theme.published",
             "theme.rolled_back",
             "theme.revision_created",
+            "theme.github_connected",
+            "theme.github_disconnected",
             "look.published",
             "look.restored",
             "theme.ai_run_started",

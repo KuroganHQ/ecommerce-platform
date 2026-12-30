@@ -1,0 +1,19 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE theme_github_connections\n         SET checked_at = $2, synced_commit = coalesce($3, synced_commit), problem = $4,\n             problem_details = $5,\n             proposed = CASE WHEN coalesce($3, synced_commit) IS NOT DISTINCT FROM synced_commit\n                             THEN proposed END,\n             left_out = CASE WHEN $3::text IS NULL THEN left_out ELSE $6 END\n         WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Timestamptz",
+        "Text",
+        "Text",
+        "Jsonb",
+        "Int4"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "580e4533428f6c5d70f6b5e3a80644381b6bbb137e85558bdff5358926b81b3f"
+}

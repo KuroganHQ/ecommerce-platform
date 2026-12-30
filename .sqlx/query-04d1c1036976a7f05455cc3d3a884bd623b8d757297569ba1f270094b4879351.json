@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT repositories AS \"repositories!\" FROM theme_github_attempts\n           WHERE staff_id = $1 AND repositories IS NOT NULL AND expires_at > now()",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "repositories!",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "theme_github_attempts",
+            "name": "repositories"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": [
+      true
+    ]
+  },
+  "hash": "04d1c1036976a7f05455cc3d3a884bd623b8d757297569ba1f270094b4879351"
+}

@@ -1,0 +1,201 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT id, installation_id AS installation, repository_id, repository, branch,\n                  connected_at, asked_at, checked_at, synced_commit, proposed, owed,\n                  owed_refusal, left_out, problem, problem_details, clock_timestamp() AS \"now!\"\n           FROM theme_github_connections",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "theme_github_connections",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "installation",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "theme_github_connections",
+            "name": "installation_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "repository_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "theme_github_connections",
+            "name": "repository_id"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "repository",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "theme_github_connections",
+            "name": "repository"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "branch",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "theme_github_connections",
+            "name": "branch"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "connected_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "theme_github_connections",
+            "name": "connected_at"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "asked_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "theme_github_connections",
+            "name": "asked_at"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "checked_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "theme_github_connections",
+            "name": "checked_at"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "synced_commit",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "theme_github_connections",
+            "name": "synced_commit"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "proposed",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "theme_github_connections",
+            "name": "proposed"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "owed",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "theme_github_connections",
+            "name": "owed"
+          }
+        }
+      },
+      {
+        "ordinal": 11,
+        "name": "owed_refusal",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "theme_github_connections",
+            "name": "owed_refusal"
+          }
+        }
+      },
+      {
+        "ordinal": 12,
+        "name": "left_out",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "theme_github_connections",
+            "name": "left_out"
+          }
+        }
+      },
+      {
+        "ordinal": 13,
+        "name": "problem",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "theme_github_connections",
+            "name": "problem"
+          }
+        }
+      },
+      {
+        "ordinal": 14,
+        "name": "problem_details",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "theme_github_connections",
+            "name": "problem_details"
+          }
+        }
+      },
+      {
+        "ordinal": 15,
+        "name": "now!",
+        "type_info": "Timestamptz",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      true,
+      true,
+      true,
+      true,
+      false,
+      true,
+      false,
+      null
+    ]
+  },
+  "hash": "f5706d953b7e2e4705357dd2701f05bf5e62db27bd603c7561ef4afafab0d507"
+}

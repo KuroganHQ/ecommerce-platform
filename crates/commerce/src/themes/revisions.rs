@@ -29,6 +29,7 @@ use uuid::Uuid;
 
 use super::ai_edit::pictures;
 use super::archive::{self, MAX_UPLOAD_BYTES, Source, TOKENS_FILE};
+use super::github;
 use super::keys::{PREVIEW_TTL_SECS, ThemeKeys};
 use super::look;
 use super::presets::{self, LeftOut};
@@ -84,6 +85,7 @@ pub enum Change {
     Ai,
     Preset,
     Code,
+    Github,
     Components,
 }
 
@@ -97,6 +99,7 @@ impl Change {
             Self::Ai => "ai",
             Self::Preset => "preset",
             Self::Code => "code",
+            Self::Github => "github",
             Self::Components => "components",
         }
     }
@@ -109,7 +112,7 @@ pub struct RevisionSummary {
     pub parent_id: Option<Uuid>,
     /// `default` (follows the shared default theme) or `custom` (tenant-owned source).
     pub origin: String,
-    /// `default`, `fork`, `tokens`, `upload`, `reset`, `ai`, `preset`, `code` or `components`.
+    /// `default`, `fork`, `tokens`, `upload`, `reset`, `ai`, `preset`, `code`, `github` or `components`.
     pub change: String,
     /// The preset a `preset` revision switched to.
     pub preset: Option<String>,
@@ -128,6 +131,18 @@ pub struct RevisionSummary {
     pub has_source: bool,
     /// Why the gates failed (from the check report), empty otherwise.
     pub failures: Vec<String>,
+    /// The commit it was made from, or else the last one it was sent to the shop's repository as.
+    pub github: Option<GithubCommit>,
+}
+
+#[derive(Debug, Clone, Serialize, ToSchema)]
+pub struct GithubCommit {
+    pub sha: String,
+    pub url: String,
+    /// Absent for a commit the shop sent.
+    pub author: Option<String>,
+    /// The first line.
+    pub message: String,
 }
 
 #[derive(Debug, Clone, Serialize, ToSchema)]
@@ -190,6 +205,7 @@ struct Row {
     checks: Value,
     check_stage: Option<String>,
     left_out: Option<Value>,
+    github: Option<GithubCommit>,
 }
 
 impl Row {
@@ -211,6 +227,7 @@ impl Row {
             active: self.active,
             has_source: self.source_key.is_some(),
             failures: failures(&self.checks),
+            github: self.github.clone(),
         }
     }
 }
@@ -232,8 +249,12 @@ macro_rules! select {
             "SELECT r.id, r.number, r.parent_id, r.origin, r.change, r.status, r.artifact_id,
                 r.created_by, r.created_at, r.status_changed_at, r.published_at,
                 (a.revision_id IS NOT NULL) AS active, r.source_key, r.checks, r.check_stage,
-                r.left_out, r.preset, r.note
-             FROM theme_revisions r LEFT JOIN theme_active a ON a.revision_id = r.id ",
+                r.left_out, r.preset, r.note, g.sha, g.url, g.author, g.message
+             FROM theme_revisions r LEFT JOIN theme_active a ON a.revision_id = r.id
+             LEFT JOIN LATERAL (
+                 SELECT sha, url, author, message FROM theme_github_commits
+                 WHERE revision_id = r.id ORDER BY author IS NULL, made_at DESC LIMIT 1
+             ) g ON true ",
             $tail
         )
     };
@@ -241,6 +262,15 @@ macro_rules! select {
 
 fn row(r: &sqlx::postgres::PgRow) -> Result<Row, sqlx::Error> {
     use sqlx::Row as _;
+    let github = match (r.try_get("sha")?, r.try_get("url")?, r.try_get("message")?) {
+        (Some(sha), Some(url), Some(message)) => Some(GithubCommit {
+            sha,
+            url,
+            author: r.try_get("author")?,
+            message,
+        }),
+        _ => None,
+    };
     Ok(Row {
         id: r.try_get("id")?,
         number: r.try_get("number")?,
@@ -260,6 +290,7 @@ fn row(r: &sqlx::postgres::PgRow) -> Result<Row, sqlx::Error> {
         checks: r.try_get("checks")?,
         check_stage: r.try_get("check_stage")?,
         left_out: r.try_get("left_out")?,
+        github,
     })
 }
 
@@ -275,6 +306,10 @@ async fn fetch(tx: &mut TenantTx, id: Uuid, lock: bool) -> Result<Row, Error> {
         .await?
         .ok_or(Error::NotFound)?;
     Ok(row(&r)?)
+}
+
+pub(super) async fn summary(tx: &mut TenantTx, id: Uuid) -> Result<RevisionSummary, Error> {
+    Ok(fetch(tx, id, false).await?.summary())
 }
 
 /// The newest 100 revisions.
@@ -773,6 +808,7 @@ pub async fn publish(tx: &mut TenantTx, actor: &str, id: Uuid) -> Result<Revisio
         &json!({ "number": r.number, "artifact_id": r.artifact_id, "previous": previous }),
     )
     .await?;
+    github::published(tx, id).await?;
     Ok(fetch(tx, id, false).await?.summary())
 }
 
@@ -1144,7 +1180,11 @@ pub async fn builder_status(
     )
     .execute(&mut **tx)
     .await?;
-    Ok(fetch(tx, id, false).await?.summary())
+    let now = fetch(tx, id, false).await?.summary();
+    if now.change == Change::Github.as_str() && matches!(&*now.status, "ready" | "failed") {
+        github::checked(tx, id).await?;
+    }
+    Ok(now)
 }
 
 /// What the builder needs to run the browser gates against the preview.
@@ -1390,21 +1430,26 @@ pub async fn maintenance(db: &PgPool, storage: &Storage) -> Result<Maintenance, 
         .execute(&mut *tx)
         .await?
         .rows_affected();
-        out.expired_builds += sqlx::query!(
-            "UPDATE theme_revisions
+        let expired_builds = sqlx::query!(
+            r#"UPDATE theme_revisions
              SET status = 'failed', status_changed_at = now(),
                  checks = checks || jsonb_build_object('failures', $2::jsonb)
              WHERE status IN ('draft', 'building', 'checking')
                AND status_changed_at < now() - make_interval(mins => $1)
                AND NOT (check_stage IS NOT DISTINCT FROM 'fast_passed'
                         AND EXISTS (SELECT 1 FROM ai_theme_runs a
-                                    WHERE a.id = ai_run_id AND a.status = 'running'))",
+                                    WHERE a.id = ai_run_id AND a.status = 'running'))
+             RETURNING id, change = 'github' AS "github!""#,
             STUCK_AFTER_MINUTES,
             stuck
         )
-        .execute(&mut *tx)
-        .await?
-        .rows_affected();
+        .fetch_all(&mut *tx)
+        .await?;
+        out.expired_builds += expired_builds.len() as u64;
+        for build in expired_builds.iter().filter(|b| b.github) {
+            github::checked(&mut tx, build.id).await?;
+        }
+        github::expire(&mut tx).await?;
         sqlx::query!("SELECT platform.lock_theme_arms($1)", tenant)
             .execute(&mut *tx)
             .await?;
