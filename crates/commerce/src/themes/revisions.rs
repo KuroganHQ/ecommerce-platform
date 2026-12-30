@@ -28,7 +28,7 @@ use utoipa::ToSchema;
 use uuid::Uuid;
 
 use super::ai_edit::pictures;
-use super::archive::{self, Source, TOKENS_FILE};
+use super::archive::{self, MAX_UPLOAD_BYTES, Source, TOKENS_FILE};
 use super::keys::{PREVIEW_TTL_SECS, ThemeKeys};
 use super::look;
 use super::presets::{self, LeftOut};
@@ -83,6 +83,7 @@ pub enum Change {
     Reset,
     Ai,
     Preset,
+    Code,
 }
 
 impl Change {
@@ -94,6 +95,7 @@ impl Change {
             Self::Reset => "reset",
             Self::Ai => "ai",
             Self::Preset => "preset",
+            Self::Code => "code",
         }
     }
 }
@@ -105,10 +107,12 @@ pub struct RevisionSummary {
     pub parent_id: Option<Uuid>,
     /// `default` (follows the shared default theme) or `custom` (tenant-owned source).
     pub origin: String,
-    /// `default`, `fork`, `tokens`, `upload`, `reset`, `ai` or `preset`.
+    /// `default`, `fork`, `tokens`, `upload`, `reset`, `ai`, `preset` or `code`.
     pub change: String,
     /// The preset a `preset` revision switched to.
     pub preset: Option<String>,
+    /// What the author of a `code` revision wrote about it.
+    pub note: Option<String>,
     /// `draft`, `building`, `checking`, `ready`, `failed`, `published` or `superseded`.
     pub status: String,
     pub artifact_id: Option<String>,
@@ -172,6 +176,7 @@ struct Row {
     origin: String,
     change: String,
     preset: Option<String>,
+    note: Option<String>,
     status: String,
     artifact_id: Option<String>,
     created_by: String,
@@ -194,6 +199,7 @@ impl Row {
             origin: self.origin.clone(),
             change: self.change.clone(),
             preset: self.preset.clone(),
+            note: self.note.clone(),
             status: self.status.clone(),
             artifact_id: self.artifact_id.clone(),
             created_by: self.created_by.clone(),
@@ -224,7 +230,7 @@ macro_rules! select {
             "SELECT r.id, r.number, r.parent_id, r.origin, r.change, r.status, r.artifact_id,
                 r.created_by, r.created_at, r.status_changed_at, r.published_at,
                 (a.revision_id IS NOT NULL) AS active, r.source_key, r.checks, r.check_stage,
-                r.left_out, r.preset
+                r.left_out, r.preset, r.note
              FROM theme_revisions r LEFT JOIN theme_active a ON a.revision_id = r.id ",
             $tail
         )
@@ -240,6 +246,7 @@ fn row(r: &sqlx::postgres::PgRow) -> Result<Row, sqlx::Error> {
         origin: r.try_get("origin")?,
         change: r.try_get("change")?,
         preset: r.try_get("preset")?,
+        note: r.try_get("note")?,
         status: r.try_get("status")?,
         artifact_id: r.try_get("artifact_id")?,
         created_by: r.try_get("created_by")?,
@@ -440,14 +447,22 @@ pub(crate) async fn create(
             detail: format!("{pending} theme builds are still running; wait for one to finish"),
         });
     }
+    let packed = archive::write(source);
+    if packed.len() > MAX_UPLOAD_BYTES {
+        return Err(Error::Field {
+            code: "theme_too_large",
+            detail: format!(
+                "the packed theme would have {} bytes, at most {MAX_UPLOAD_BYTES} fit",
+                packed.len()
+            ),
+            field: packed.len().to_string(),
+        });
+    }
     let id = Uuid::now_v7();
     let key = source_key(tx.tenant_id(), id);
     // Stored before the row: a rolled-back transaction leaves an unreferenced object, never a
     // revision without its source.
-    storage
-        .private
-        .put(&key, PutPayload::from(archive::write(source)))
-        .await?;
+    storage.private.put(&key, PutPayload::from(packed)).await?;
     sqlx::query!(
         "INSERT INTO theme_revisions (id, tenant_id, number, parent_id, origin, change, status,
                                       source_key, created_by, prompt, ai_run_id, check_stage)
@@ -566,6 +581,12 @@ pub(crate) async fn ensure_validated_base(tx: &mut TenantTx, id: Uuid) -> Result
         });
     }
     ensure_ai_accepted(tx, &b).await
+}
+
+pub(super) async fn open_for_code(tx: &mut TenantTx, id: Uuid) -> Result<RevisionSummary, Error> {
+    let r = fetch(tx, id, false).await?;
+    ensure_ai_accepted(tx, &r).await?;
+    Ok(r.summary())
 }
 
 pub(crate) async fn ensure_preset_current(tx: &mut TenantTx, id: Uuid) -> Result<(), Error> {

@@ -26,6 +26,7 @@ const PLATFORM_THEME = path.join(REPO, "themes/conversion");
 const KIT = path.join(REPO, "packages/theme-kit/src");
 const THEME = "/work/theme";
 const MAX_BYTES = 50 * 1024 * 1024;
+const TAIL = 20_000;
 const PLATFORM_FILES = ["package.json", "astro.config.mjs", "tsconfig.json", "wrangler.json"];
 
 function result(value: unknown): void {
@@ -44,7 +45,7 @@ function run(cmd: string, args: string[], opts: { cwd?: string; env?: NodeJS.Pro
     let tail = "";
     const keep = (chunk: Buffer, to: NodeJS.WriteStream) => {
       to.write(chunk);
-      tail = (tail + chunk.toString("utf8")).slice(-6000);
+      tail = (tail + chunk.toString("utf8")).slice(-TAIL);
     };
     child.stdout.on("data", (c: Buffer) => keep(c, process.stdout));
     child.stderr.on("data", (c: Buffer) => keep(c, process.stderr));
@@ -128,7 +129,7 @@ async function staticStep() {
   const tc = await run("node", [ASTRO, "check", "--minimumSeverity", "error"]);
   result({
     violations,
-    typecheck: { ok: tc.code === 0, ms: Date.now() - started, log: tc.tail.slice(-3000) },
+    typecheck: { ok: tc.code === 0, ms: Date.now() - started, log: tc.tail },
     checks,
   });
 }

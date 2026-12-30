@@ -370,6 +370,7 @@ services:
       # WP23: preview tokens + per-tenant ASTRO_KEY (API only); the builder's service token.
       THEME_SECRET: ${THEME_SECRET:-local-theme-secret-0123456789abcdef0123}
       THEME_BUILDER_TOKEN: ${THEME_BUILDER_TOKEN:-local-theme-builder-token-0123456789abcdef}
+      THEME_BUILDER_URL: http://theme-builder:4020/
       EXPERIMENTS_SECRET: ${EXPERIMENTS_SECRET:-local-experiments-secret-0123456789abcdef}
       # Superadmin CLI (`make admin args=...`) only.
       AUTH_INTERNAL_URL: http://auth:3000/

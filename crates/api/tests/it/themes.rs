@@ -58,13 +58,13 @@ fn artifact_tar(files: &[(String, Vec<u8>)]) -> Vec<u8> {
     b.into_inner().unwrap()
 }
 
-struct Ctx {
-    s: api::AppState,
-    shop: Shop,
-    other: Shop,
-    owner: String,
-    clerk: String,
-    stranger: String,
+pub(crate) struct Ctx {
+    pub s: api::AppState,
+    pub shop: Shop,
+    pub other: Shop,
+    pub owner: String,
+    pub clerk: String,
+    pub stranger: String,
     _jwks: Jwks,
 }
 
@@ -106,7 +106,7 @@ pub(crate) async fn default_theme(s: &api::AppState, runtime: &PgPool) {
         .unwrap();
 }
 
-async fn setup(db: PgPool) -> Ctx {
+pub(crate) async fn setup(db: PgPool) -> Ctx {
     let jwks = jwks_server(json!([jwk("a", X_A)])).await;
     let runtime = testkit::runtime_pool(&db, 4).await;
     let shop = testkit::storefront::shop(&runtime, "shop").await;
