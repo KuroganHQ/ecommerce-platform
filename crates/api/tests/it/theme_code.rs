@@ -262,7 +262,7 @@ async fn a_version_too_large_to_be_opened_again_is_not_saved(db: PgPool) {
     let state = c.read(&live).await["state"].clone();
     let photos = |from: u64, n: u64| {
         let files: Vec<Value> = (from..from + n)
-            .map(|i| json!({ "path": format!("public/{i}.jpg"), "base64": noise(i) }))
+            .map(|i| json!({ "path": format!("public/{i}.jpg"), "base64": two_megabytes_that_do_not_pack(i) }))
             .collect();
         json!({ "state": state, "files": files })
     };
@@ -277,8 +277,7 @@ async fn a_version_too_large_to_be_opened_again_is_not_saved(db: PgPool) {
     c.read(id).await;
 }
 
-/// 2 MB that do not get smaller when packed.
-fn noise(seed: u64) -> String {
+fn two_megabytes_that_do_not_pack(seed: u64) -> String {
     let mut x = seed;
     let bytes: Vec<u8> = std::iter::repeat_with(|| {
         x ^= x << 13;
