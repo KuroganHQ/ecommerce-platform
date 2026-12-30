@@ -31,6 +31,19 @@ export function blankBlock(type: Block["type"]): Block {
   }
 }
 
+/** Just added and not filled in yet: it is not saved and not worth a complaint. */
+export function isBlankBlock({ type: _type, ...rest }: Block): boolean {
+  const filled = (value: unknown): boolean =>
+    typeof value === "string"
+      ? value.replace(/<[^>]*>|&nbsp;/g, "").trim() !== ""
+      : typeof value === "object" && value !== null && Object.values(value).some(filled);
+  return !filled(rest);
+}
+
+/** The place in the form of the block that the server counts as number `sent`. */
+export const blockSentAs = (blocks: readonly Block[], sent: number): number =>
+  blocks.flatMap((b, i) => (isBlankBlock(b) ? [] : [i]))[sent] ?? -1;
+
 export type Table = Extract<Block, { type: "table" }>;
 export const MAX_COLUMNS = 12;
 export const MAX_ROWS = 100;

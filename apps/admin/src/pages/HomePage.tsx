@@ -5,7 +5,15 @@ import { SectionEditor } from "../components/sections/SectionEditor.tsx";
 import { t } from "../i18n/index.ts";
 import { api, type Schemas, submission, tenantHeader, tenantId, unwrap } from "../lib/api.ts";
 import { tenantKey } from "../lib/me.ts";
-import type { SectionDocument } from "../lib/section-document.ts";
+import type { SectionDocument, SectionKind } from "../lib/section-document.ts";
+
+const OFFERS: readonly SectionKind[] = [
+  "categories",
+  "products",
+  "for_you",
+  "blog",
+  "text_picture",
+];
 
 export default function HomePage() {
   return (
@@ -26,10 +34,15 @@ function useHomeDocument(): SectionDocument {
   const creation = submission();
   return {
     name: "home",
+    offers: OFFERS,
+    onlyShows: ({ supported_sections: shown }) =>
+      OFFERS.some((type) => shown.includes(type)) ? undefined : "hero",
     read: () => unwrap(api.GET("/admin/v1/home", { params })),
-    save: async (body) => (await unwrap(api.PUT("/admin/v1/home/draft", { params, body }))).id,
+    save: async ({ hero = {}, ...rest }) =>
+      (await unwrap(api.PUT("/admin/v1/home/draft", { params, body: { hero, ...rest } }))).id,
     discard: () => unwrap(api.DELETE("/admin/v1/home/draft", { params })),
-    publish: (draft) => unwrap(api.POST("/admin/v1/home/publish", { params, body: { draft } })),
+    publish: (draft) =>
+      unwrap(api.POST("/admin/v1/home/publish", { params, body: { draft: draft ?? "" } })),
     versions: async () => (await unwrap(api.GET("/admin/v1/home/versions", { params }))).items,
     restore: (id) =>
       unwrap(
@@ -37,6 +50,15 @@ function useHomeDocument(): SectionDocument {
       ),
     preview: async (body) =>
       (await unwrap(api.POST("/admin/v1/home/preview", { params, body }))).url,
+    path: () => "/",
+    place: (place) => place,
+    texts: () => ({
+      publish: t("homePage.publish"),
+      published: t("homePage.published"),
+      nothingToPublish: t("homePage.allLive"),
+      lost: t("homePage.lost"),
+      theirsTitle: t("homePage.theirsTitle"),
+    }),
     test: async (draft) => {
       const body: Schemas["NewExperiment"] = { name: "home", change: { kind: "home", draft } };
       const header = { ...creation.header(body), ...params.header };
