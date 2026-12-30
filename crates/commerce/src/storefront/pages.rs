@@ -11,6 +11,7 @@ use utoipa::ToSchema;
 use uuid::Uuid;
 
 use super::cards::{self, ProductCard};
+use super::content::BlockView;
 use super::home_limits::{self, Limits};
 use super::home_sections::{
     self, Category, EmptyReason, HomeSectionContent, HomeSectionView, Resolver,
@@ -25,7 +26,7 @@ use super::{
 use crate::catalog::{I18n, check_i18n};
 use crate::checkout::i18n_text;
 use crate::experiments;
-use crate::home::sections::MAX_PRODUCTS;
+use crate::home::sections::{HomeSectionKind, MAX_PRODUCTS};
 use crate::home::{self, HeroLimits, HomeHero, HomeSection, Shown};
 use crate::markets::{ReturnsOffer, invalid};
 use crate::media::AssetVariant;
@@ -592,14 +593,71 @@ pub(crate) async fn render_home(
     ctx: &Context,
     search: Option<Search<'_>>,
     shown: Shown,
-    (hero, sections): (HomeHero, Vec<HomeSection>),
+    (hero, below): (HomeHero, Vec<HomeSection>),
 ) -> Result<(HomePage, Vec<(String, EmptyReason)>), Error> {
+    let mut sections = vec![HomeSection::hero(hero)];
+    sections.extend(below);
+    render(tx, ctx, search, shown, &sections, None).await
+}
+
+#[derive(Clone, Copy)]
+pub(super) struct PageOfSections<'a> {
+    pub title: &'a str,
+    pub subtitle: &'a str,
+    pub text: &'a [BlockView],
+}
+
+type Rendered = (
+    Vec<HomeSectionView>,
+    Vec<(String, EmptyReason)>,
+    Vec<String>,
+);
+
+pub(super) async fn content_sections(
+    tx: &mut TenantTx,
+    ctx: &Context,
+    search: Option<Search<'_>>,
+    shown: Shown,
+    sections: &[HomeSection],
+    page: PageOfSections<'_>,
+) -> Result<Rendered, Error> {
+    if let [section] = sections
+        && matches!(section.kind, HomeSectionKind::PageText { .. })
+    {
+        let mut views = Vec::new();
+        let mut gaps = Vec::new();
+        if section.shows_in(ctx.market.id) {
+            let id = section.id.clone();
+            match home_sections::page_text(page.text) {
+                Ok(content) => views.push(HomeSectionView { id, content }),
+                Err(reason) => gaps.push((id, reason)),
+            }
+        }
+        return Ok((views, gaps, Vec::new()));
+    }
+    let (home, gaps) = render(tx, ctx, search, shown, sections, Some(page)).await?;
+    Ok((home.sections, gaps, home.cache.tags))
+}
+
+async fn render(
+    tx: &mut TenantTx,
+    ctx: &Context,
+    search: Option<Search<'_>>,
+    shown: Shown,
+    sections: &[HomeSection],
+    of: Option<PageOfSections<'_>>,
+) -> Result<(HomePage, Vec<(String, EmptyReason)>), Error> {
+    let own_hero = sections.iter().find_map(|s| match &s.kind {
+        HomeSectionKind::Hero(hero) => Some(hero),
+        _ => None,
+    });
+    let hero = own_hero.cloned().unwrap_or_default();
     let version = match &ctx.artifact {
         Some(id) => themes::Version::Artifact(id),
         None => themes::Version::Live,
     };
     let components = themes::shows(tx, version).await?.components;
-    let picked = home_sections::picked_categories(&sections, &components);
+    let picked = home_sections::picked_categories(sections, &components);
     let mut found = Vec::new();
     for c in category_tree(tx, ctx, &picked).await? {
         let main = c.parent_id.is_none();
@@ -645,8 +703,8 @@ pub(crate) async fn render_home(
     let mut page = HomePage {
         sections: Vec::new(),
         hero: Hero {
-            title: t(ctx, "home.hero_title"),
-            subtitle: ctx.shop_name.clone(),
+            title: of.map_or_else(|| t(ctx, "home.hero_title"), |page| page.title.to_owned()),
+            subtitle: of.map_or_else(|| ctx.shop_name.clone(), |page| page.subtitle.to_owned()),
             image: None,
             cta,
         },
@@ -700,11 +758,12 @@ pub(crate) async fn render_home(
     };
     page.hero.image = match (own, page.featured.first()) {
         (Some(own), _) => Some(own),
-        (None, Some(product)) => product_picture(tx, product).await?,
-        (None, None) => None,
+        (None, Some(product)) if of.is_none() => product_picture(tx, product).await?,
+        (None, _) => None,
     };
-    let gaps = Resolver::new(ctx, search, &found, &components)
-        .fill(tx, &mut page, &sections)
+    let text = of.map_or(&[][..], |page| page.text);
+    let gaps = Resolver::new(ctx, search, &found, &components, text)
+        .fill(tx, &mut page, sections)
         .await?;
     Ok((page, gaps))
 }

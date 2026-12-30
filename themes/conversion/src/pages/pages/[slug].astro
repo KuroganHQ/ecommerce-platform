@@ -1,21 +1,27 @@
 ---
-import Blocks from "../../components/Blocks.astro";
 import Breadcrumbs from "../../components/Breadcrumbs.astro";
 import Base from "../../layouts/Base.astro";
 import { i18n } from "../../lib/i18n";
+import { drawn } from "../../lib/page-sections";
 import { storefront } from "../../lib/storefront";
 
-// CMS and legal pages (shipping, contact, terms, privacy, ...), built from content blocks.
 const sf = storefront(Astro.request);
 const [shop, page] = await Promise.all([sf.shop(), sf.cms(Astro.params.slug ?? "")]);
 if (!page) return Astro.rewrite("/404");
 const { t } = i18n(shop);
+const { sections, largest, lcp, firstRow } = drawn(page.sections);
+const startsWithHero = sections[0]?.section.type === "hero";
 ---
 
-<Base shop={shop} seo={page.seo} template="page">
-  <article class="container-shop pb-8">
-    <Breadcrumbs items={page.breadcrumbs} label={t("nav.breadcrumbs")} />
-    <h1 class="mb-6 max-w-3xl text-3xl md:text-[2.5rem]">{page.title}</h1>
-    <Blocks blocks={page.blocks} shop={shop} />
-  </article>
+<Base shop={shop} seo={page.seo} template="page" lcp={lcp}>
+  {
+    !startsWithHero && (
+      <div class="container-shop">
+        <Breadcrumbs items={page.breadcrumbs} label={t("nav.breadcrumbs")} />
+        <h1 class="mb-6 max-w-3xl text-3xl md:text-[2.5rem]">{page.title}</h1>
+      </div>
+    )
+  }
+  {sections.map(({ section, Section }, i) => <Section section={section} shop={shop} holdsLargestImage={section === largest} firstRow={firstRow} follows={i > 0} />)}
+  {sections.length > 0 && sections.at(-1)?.section.type !== "page_text" && <div class="mt-12 md:mt-20" />}
 </Base>

@@ -1,21 +1,21 @@
 use axum::Json;
 use axum::body::Bytes;
-use axum::extract::rejection::PathRejection;
-use axum::extract::{Path, State};
+use axum::extract::rejection::{PathRejection, QueryRejection};
+use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
 use chrono::{DateTime, Utc};
 use commerce::home::{self, HomeEditor, HomeHero, HomeRevision, HomeSection, HomeVersion, Shown};
-use commerce::themes::{self, PreviewLink};
+use commerce::themes::{self, PreviewLink, ShopPage};
 use platform::Error;
 use platform::db::tenant_snapshot;
 use serde::{Deserialize, Serialize};
-use utoipa::ToSchema;
+use utoipa::{IntoParams, ToSchema};
 use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
 use uuid::Uuid;
 
 use crate::AppState;
-use crate::admin::{IdParam, TenantHeader, in_tx, parse_json, path_id};
+use crate::admin::{IdParam, TenantHeader, in_tx, parse_json, path_id, query_params};
 use crate::admin_themes::keys;
 use crate::auth::TenantStaff;
 
@@ -55,8 +55,8 @@ pub struct HomeDraft {
     pub sections: Option<Vec<HomeSection>>,
     /// The `winner_since` the editor has read; a draft older than the live winner is refused.
     pub winner_since: Option<DateTime<Utc>>,
-    /// The page the editor has read or saved last; if the shop has another one by now, nothing is
-    /// saved. Left out = no check.
+    /// The `revision` the editor has read or saved last; if there is another draft by now, nothing
+    /// is saved. The draft keeps what it says about the live page. Left out = no check.
     pub revision: Option<HomeRevision>,
 }
 
@@ -71,6 +71,16 @@ pub struct SavedDraft {
 pub struct PublishDraft {
     /// The `id` of the saved draft.
     pub draft: Uuid,
+    /// The `revision` of the editor; if the live page is not the one the draft was made from,
+    /// nothing is published. Left out = no check.
+    pub revision: Option<HomeRevision>,
+}
+
+#[derive(Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
+pub struct NamedDraft {
+    /// The `id` of the saved draft; another one stays. Left out = whatever is saved.
+    pub draft: Option<Uuid>,
 }
 
 /// Saves the draft of the home page, which only a preview shows.
@@ -115,14 +125,22 @@ async fn save_home_draft(
     path = "/admin/v1/home/draft",
     tag = "home",
     security(("staff_jwt" = [])),
-    params(TenantHeader),
-    responses((status = 204))
+    params(TenantHeader, NamedDraft),
+    responses(
+        (status = 204),
+        (status = 409, description = "home_draft_changed", body = platform::Problem, content_type = "application/problem+json"),
+    )
 )]
 async fn discard_home_draft(
     staff: TenantStaff,
     State(s): State<AppState>,
+    query: Result<Query<NamedDraft>, QueryRejection>,
 ) -> Result<StatusCode, Error> {
-    in_tx(&s, staff.tenant_id, home::discard).await?;
+    let NamedDraft { draft } = query_params(query)?;
+    in_tx(&s, staff.tenant_id, async |tx| {
+        home::discard(tx, draft).await
+    })
+    .await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -167,8 +185,12 @@ async fn preview_home(
         } else {
             Shown::DraftOrLive
         };
-        let (locale, market) = (&input.locale, input.market);
-        themes::home_link(tx, keys, &s.public_urls, shown, locale, market, Utc::now()).await
+        let page = ShopPage {
+            path: "/",
+            locale: &input.locale,
+            market: input.market,
+        };
+        themes::page_link(tx, keys, &s.public_urls, shown, page, Utc::now()).await
     })
     .await?;
     Ok(Json(link))
@@ -184,7 +206,7 @@ async fn preview_home(
     request_body = PublishDraft,
     responses(
         (status = 204),
-        (status = 409, description = "home_draft_changed, hero_test_running, home_test_running", body = platform::Problem, content_type = "application/problem+json"),
+        (status = 409, description = "home_draft_changed, home_live_changed, hero_test_running, home_test_running", body = platform::Problem, content_type = "application/problem+json"),
         (status = 422, description = "home_picture_undescribed, invalid_home", body = platform::Problem, content_type = "application/problem+json"),
     )
 )]
@@ -196,7 +218,7 @@ async fn publish_home(
     let input: PublishDraft = parse_json(&body)?;
     let actor = &staff.user.user_id;
     in_tx(&s, staff.tenant_id, async |tx| {
-        home::publish(tx, actor, input.draft).await
+        home::publish(tx, actor, input.draft, input.revision).await
     })
     .await?;
     Ok(StatusCode::NO_CONTENT)

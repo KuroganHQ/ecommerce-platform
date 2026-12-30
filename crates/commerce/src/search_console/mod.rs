@@ -21,6 +21,7 @@ pub use read::{due, read};
 
 use crate::ai::fields::EntityType;
 use crate::audit;
+use crate::home::Shown;
 use crate::markets::invalid;
 use crate::storefront::{self, Context, MarketCtx, PublicUrls, content, pages, product};
 
@@ -543,8 +544,10 @@ async fn shown(
         "c" => pages::find_category(tx, ctx, slug)
             .await?
             .map(|c| (EntityType::Category, c.id, c.name, c.locale)),
-        "pages" => content::find(tx, ctx, slug, content::CMS).await?.map(page),
-        "blog" => content::find(tx, ctx, slug, content::POSTS)
+        "pages" => content::find(tx, ctx, slug, content::CMS, Shown::Live)
+            .await?
+            .map(page),
+        "blog" => content::find(tx, ctx, slug, content::POSTS, Shown::Live)
             .await?
             .map(page),
         _ => None,

@@ -3,7 +3,15 @@ import { expect, type Page, test } from "@playwright/test";
 import { tabTo } from "../keyboard";
 import { testContext } from "../rate-client";
 import { CZ, decideConsent, hydrated, SK } from "../storefront/support";
-import { adminApi, eventually, expectAccessible, openPage, run, signInOwner } from "./support.ts";
+import {
+  adminApi,
+  emptyPage,
+  eventually,
+  expectAccessible,
+  openPage,
+  run,
+  signInOwner,
+} from "./support.ts";
 
 test.describe.configure({ mode: "serial" });
 
@@ -65,27 +73,26 @@ test.afterAll(async () => {
 });
 
 test("staff write a guide with a table in two languages and see it on a phone", async () => {
-  await openPage(page, "Online store", "Pages");
-  await page.getByRole("link", { name: "New page", exact: true }).first().click();
-  await page.getByLabel("Title", { exact: true }).fill(title);
+  await emptyPage(page, title);
+  guide = page.url().split("/").pop() ?? "";
   await table(sizes("Velikost", "Hrudník"));
   await expectAccessible(page, "table editor");
-  await page.getByRole("tab", { name: /Slovak/ }).click();
+  const text = page.locator('[data-section="page-text"]');
+  await text.getByRole("tab", { name: "Slovak" }).click();
+  await text.getByRole("button", { name: "Write the title", exact: true }).click();
+  await expect(page.getByLabel("Title", { exact: true })).toBeFocused();
   await page.getByLabel("Title", { exact: true }).fill(`Veľkosti ${run}`);
+  await page.getByRole("button", { name: "Save title and address", exact: true }).click();
   await table(sizes("Veľkosť", "Hrudník SK"));
-  await page.getByRole("tab", { name: /Czech/ }).click();
-  await page.getByLabel("Status", { exact: true }).selectOption("published");
-  await page.getByRole("button", { name: "Publish now", exact: true }).click();
-  await expect(page).toHaveURL(/\/content\/pages\/[0-9a-f-]{36}$/);
-  guide = page.url().split("/").pop() ?? "";
-
-  await page.getByRole("button", { name: "See it on a phone", exact: true }).click();
-  const phone = page.getByRole("dialog", { name: "See it on a phone" });
-  const shop = phone.frameLocator("iframe");
+  await expect(page.getByTestId("save-state")).toHaveText(
+    "Draft saved. Shoppers do not see it yet.",
+  );
+  await text.getByRole("tab", { name: "Czech" }).click();
+  const shop = page.locator('iframe[title="Preview"]').contentFrame();
   await expect(shop.getByRole("heading", { level: 1, name: title })).toBeVisible();
   await expect(shop.getByRole("table", { name: "Rozměry v cm" })).toBeVisible();
-  await page.keyboard.press("Escape");
-  await expect(phone).toHaveCount(0);
+  await page.getByRole("button", { name: "Publish page", exact: true }).click();
+  await expect(page.getByText("The page is published.", { exact: true })).toBeVisible();
 });
 
 test("the guide goes to two products at once and to a category", async () => {
@@ -190,9 +197,10 @@ test("without JavaScript the link opens the guide as a page", async ({ browser }
 
 test("a hidden guide leaves no link", async ({ browser }) => {
   await page.goto(`/content/pages/${guide}`);
-  await page.getByLabel("Status", { exact: true }).selectOption("draft");
-  await page.getByRole("button", { name: "Take it out of the shop", exact: true }).click();
-  await expect(page.getByText("Changes saved", { exact: true }).last()).toBeVisible();
+  await page.getByRole("button", { name: "Take out of the shop", exact: true }).click();
+  const question = page.getByRole("dialog");
+  await question.getByRole("button", { name: "Take out of the shop", exact: true }).click();
+  await expect(page.getByText("The page is out of the shop.", { exact: true })).toBeVisible();
   const shopper = await (await testContext(browser)).newPage();
   for (const path of [...addresses, inCategory]) {
     await linked(shopper, path, 0);

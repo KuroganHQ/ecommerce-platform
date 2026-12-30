@@ -11,7 +11,8 @@ import {
 import type { Home } from "./home-page.ts";
 
 const home: Home = {
-  revision: { live: "v1", draft: null },
+  revision: { live: "v0", draft: "d" },
+  current: { live: "v1", draft: "d" },
   hero: { subtitle: { cs: "Trička", sk: "Tričká" } },
   sections: [
     { id: "featured", type: "products", layout: "row", source: { kind: "automatic" } },
@@ -56,9 +57,9 @@ describe("a change without the large model", () => {
     expect(madeForNow(change, look, home)).toBe(true);
     expect(madeForNow(change, { ...look, revision_id: "t2" }, home)).toBe(false);
     expect(madeForNow(change, { ...look, version: "l1" }, home)).toBe(false);
-    const published = { ...home, revision: { live: "v2", draft: null } };
+    const published = { ...home, current: { live: "v2", draft: null } };
     expect(madeForNow(change, look, published)).toBe(false);
-    const drafted = { ...home, revision: { live: "v1", draft: "d" } };
+    const drafted = { ...home, current: { live: "v1", draft: "d" } };
     expect(madeForNow(change, look, drafted)).toBe(true);
   });
 

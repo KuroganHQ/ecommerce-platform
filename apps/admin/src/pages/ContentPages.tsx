@@ -32,6 +32,17 @@ const kindName = (p: Page) => {
   return t(p.kind === "legal" ? "content.legalKind" : `content.${p.kind}`);
 };
 
+function States(props: { state: PageState; changed: boolean | undefined }) {
+  return (
+    <span class="flex flex-wrap gap-1">
+      <Badge tone={STATE_TONE[props.state]}>{t(`content.${props.state}`)}</Badge>
+      <Show when={props.changed && props.state !== "draft"}>
+        <Badge tone="info">{t("pageEditor.changesWait")}</Badge>
+      </Show>
+    </span>
+  );
+}
+
 export default function ContentPages() {
   const location = useLocation();
   const navigate = useNavigate();
@@ -84,21 +95,22 @@ export default function ContentPages() {
         {(data) => {
           const rows = () =>
             data.items.filter((p) => (blog() ? p.kind === "blog_post" : p.kind !== "blog_post"));
+          const empty = () => (
+            <EmptyState
+              icon="document"
+              title={t(blog() ? "content.emptyPosts" : "content.emptyPages")}
+              description={t(blog() ? "content.emptyPostsDesc" : "content.emptyPagesDesc")}
+              action={newLink()}
+            />
+          );
           return (
-            <Show
-              when={rows().length}
-              fallback={
-                <EmptyState
-                  icon="document"
-                  title={t(blog() ? "content.emptyPosts" : "content.emptyPages")}
-                  description={t(blog() ? "content.emptyPostsDesc" : "content.emptyPagesDesc")}
-                  action={newLink()}
-                />
-              }
-            >
+            <Show when={rows().length || !blog()} fallback={empty()}>
               <Card padding="none">
                 <p class="border-b border-border bg-subtle px-4 sm:px-5 py-2 text-sm text-muted-foreground">
-                  {plural(blog() ? "content.postCount" : "content.pageCount", rows().length)}
+                  {plural(
+                    blog() ? "content.postCount" : "content.pageCount",
+                    rows().length + (blog() ? 0 : 1),
+                  )}
                 </p>
                 <table class={tableClass} aria-label={t(blog() ? "content.blog" : "content.pages")}>
                   <thead>
@@ -113,6 +125,28 @@ export default function ContentPages() {
                     </tr>
                   </thead>
                   <tbody>
+                    <Show when={!blog()}>
+                      <tr class="relative hover:bg-subtle">
+                        <td class={tdClass}>
+                          <A
+                            class="font-semibold text-heading after:absolute after:inset-0 hover:text-accent-700 hover:underline"
+                            href="/home-page"
+                          >
+                            {t("homePage.pageTitle")}
+                          </A>
+                        </td>
+                        <td class={`${tdClass} ${wide}`}>{t("content.homeKind")}</td>
+                        <td class={tdClass}>
+                          <States state="published" changed={data.home?.unpublished_changes} />
+                        </td>
+                        <td
+                          class={`${tdClass} ${wide} text-right whitespace-nowrap text-muted-foreground`}
+                        >
+                          <Show when={data.home?.updated_at}>{(at) => formatDateTime(at())}</Show>
+                        </td>
+                        <td class={tdClass} />
+                      </tr>
+                    </Show>
                     <For each={rows()}>
                       {(p) => {
                         const title = firstContent(p.title);
@@ -139,9 +173,7 @@ export default function ContentPages() {
                               <td class={`${tdClass} ${wide}`}>{kindName(p)}</td>
                             </Show>
                             <td class={tdClass}>
-                              <Badge tone={STATE_TONE[pageState(p)]}>
-                                {t(`content.${pageState(p)}`)}
-                              </Badge>
+                              <States state={pageState(p)} changed={p.unpublished_changes} />
                               <Show when={stateText(p)}>
                                 <span class="figures block text-xs text-muted-foreground">
                                   {stateText(p)}
@@ -199,6 +231,7 @@ export default function ContentPages() {
                   </tbody>
                 </table>
               </Card>
+              <Show when={rows().length === 0}>{empty()}</Show>
             </Show>
           );
         }}

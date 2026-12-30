@@ -43,15 +43,20 @@ export const nameOf = (
   components: readonly Component[] = [],
 ) => [kindOf(s, components), detailOf(s, languages, components)].filter(Boolean).join(": ");
 
+const storedName = (
+  s: Schemas["HomeSection"],
+  languages: readonly string[],
+  components: readonly Component[],
+) => (s.type === "hero" ? typeName("hero") : nameOf(sectionForm(s), languages, components));
+
 export function sectionsOf(
-  { sections }: Schemas["HomeVersion"],
+  sections: readonly Schemas["HomeSection"][],
   languages: readonly string[],
   components: readonly Component[],
 ): string {
-  if (sections.length === 0) return t("homePage.onlyHero");
   return sections
     .map((s) => {
-      const name = nameOf(sectionForm(s), languages, components);
+      const name = storedName(s, languages, components);
       return s.hidden ? t("homePage.wasHidden", { name }) : name;
     })
     .join(" · ");
@@ -62,8 +67,14 @@ export function lostSections(theme: {
   isError: boolean;
 }): string {
   if (theme.isError) return t("homePage.themeUnchecked");
-  if (!theme.data?.lost_sections.length) return "";
-  const { lost_sections, lost_components } = theme.data;
-  const names = lost_sections.map((s) => nameOf(sectionForm(s), contentLocales(), lost_components));
-  return t("homePage.themeDrops", { sections: names.join(", ") });
+  if (!theme.data) return "";
+  const { lost_sections, lost_on_pages, lost_components } = theme.data;
+  const names = (sections: typeof lost_sections) =>
+    [...new Set(sections.map((s) => storedName(s, contentLocales(), lost_components)))].join(", ");
+  return [
+    lost_sections.length && t("homePage.themeDrops", { sections: names(lost_sections) }),
+    lost_on_pages?.length && t("sectionEditor.themeDrops", { sections: names(lost_on_pages) }),
+  ]
+    .filter(Boolean)
+    .join(" ");
 }

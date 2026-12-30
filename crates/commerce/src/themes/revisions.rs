@@ -164,6 +164,8 @@ pub struct RevisionDetail {
     /// The sections of the live home page that shoppers would no longer see with this version;
     /// empty until it is built.
     pub lost_sections: Vec<HomeSection>,
+    /// The sections of published content pages that shoppers would no longer see.
+    pub lost_on_pages: Vec<HomeSection>,
     /// The components among them, from the live theme.
     pub lost_components: Vec<Component>,
     /// What of the shop's own changes this version does not show, after a switch of the preset.
@@ -330,9 +332,9 @@ pub async fn detail(
     now: DateTime<Utc>,
 ) -> Result<RevisionDetail, Error> {
     let r = fetch(tx, id, false).await?;
-    let (lost_sections, lost_components) = match r.artifact_id {
+    let lost = match r.artifact_id {
         Some(_) => home::lost_sections(tx, urls, now, id).await?,
-        None => Default::default(),
+        None => home::Lost::default(),
     };
     let tokens = look::of(tx, id).await?;
     let mut screenshots = Vec::new();
@@ -355,8 +357,9 @@ pub async fn detail(
         checks: r.checks,
         tokens,
         screenshots,
-        lost_sections,
-        lost_components,
+        lost_sections: lost.home,
+        lost_on_pages: lost.on_pages,
+        lost_components: lost.components,
         left_out: r
             .left_out
             .and_then(|v| serde_json::from_value(v).ok())
@@ -884,6 +887,10 @@ impl Shows {
             && (!matches!(kind, HomeSectionKind::Component { .. })
                 || kind.component(&self.components).is_some())
     }
+
+    pub fn on_page(&self, kind: &HomeSectionKind) -> bool {
+        self.types().iter().any(|name| name == "page_text") && self.section(kind)
+    }
 }
 
 pub(crate) async fn shows(tx: &mut TenantTx, version: Version<'_>) -> Result<Shows, Error> {
@@ -911,15 +918,25 @@ pub(crate) async fn shows(tx: &mut TenantTx, version: Version<'_>) -> Result<Sho
     })
 }
 
-pub async fn home_link(
+pub struct ShopPage<'a> {
+    pub path: &'a str,
+    pub locale: &'a str,
+    pub market: Option<Uuid>,
+}
+
+pub async fn page_link(
     tx: &mut TenantTx,
     keys: &ThemeKeys,
     urls: &PublicUrls,
     shown: Shown,
-    locale: &str,
-    market: Option<Uuid>,
+    page: ShopPage<'_>,
     now: DateTime<Utc>,
 ) -> Result<PreviewLink, Error> {
+    let ShopPage {
+        path,
+        locale,
+        market,
+    } = page;
     let live = sqlx::query!(
         "SELECT r.id, r.number FROM theme_active a JOIN theme_revisions r ON r.id = a.revision_id"
     )
@@ -927,7 +944,7 @@ pub async fn home_link(
     .await?
     .ok_or(Error::Conflict {
         code: "no_live_theme",
-        detail: "the shop has no live theme to preview the home page in".into(),
+        detail: "the shop has no live theme to preview the page in".into(),
     })?;
     let shop = sqlx::query!(
         "SELECT d.hostname, m.default_locale
@@ -950,7 +967,7 @@ pub async fn home_link(
         _ => home_preview_host(live.number, &shop.hostname),
     };
     let base = urls.base(&host);
-    let path = locale_path(&shop.default_locale, locale, "/");
+    let path = locale_path(&shop.default_locale, locale, path);
     Ok(PreviewLink {
         url: format!("{base}{path}?preview_token={token}"),
         expires_at: DateTime::from_timestamp(expires, 0).unwrap_or(now),

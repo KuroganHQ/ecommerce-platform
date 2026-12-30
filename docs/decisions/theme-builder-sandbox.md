@@ -96,7 +96,8 @@ The home page is measured with every section at its limits, not with the shop's 
 publishing a home page runs no check (`crates/commerce/src/storefront/home_limits.rs`). Its preview
 token is of the kind `limits`; only the measurement gets it. The page also has to show every text and
 button of the section types that the theme has files for. A theme without section files is measured
-with the fullest hero and not asked for texts.
+with the fullest hero and not asked for texts. Content pages
+(`/pages/<slug>`) draw their sections with the same files, so they are not measured a second time.
 
 The components of a theme (`src/sections/custom/`) are measured on home pages of their own: a hero and up to 11
 components, each with every setting at its limit. They have preview tokens of the kinds `components-0` to

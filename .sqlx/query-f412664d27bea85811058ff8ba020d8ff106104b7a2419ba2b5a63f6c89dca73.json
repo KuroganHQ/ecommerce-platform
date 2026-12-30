@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT max(number) FROM home_versions",
+  "query": "SELECT max(number) FROM home_versions WHERE page_id IS NOT DISTINCT FROM $1",
   "describe": {
     "columns": [
       {
@@ -11,11 +11,13 @@
       }
     ],
     "parameters": {
-      "Left": []
+      "Left": [
+        "Uuid"
+      ]
     },
     "nullable": [
       null
     ]
   },
-  "hash": "81036a63824e5f7fb583024a36b0e54205364d89322c9a8f74700c36f94f27c3"
+  "hash": "f412664d27bea85811058ff8ba020d8ff106104b7a2419ba2b5a63f6c89dca73"
 }

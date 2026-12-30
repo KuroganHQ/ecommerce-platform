@@ -17,7 +17,7 @@ const { title, subtitle, cta, image } = section;
   }
   <div class="grid content-center justify-items-center gap-5 px-5 py-10 text-center md:px-12 md:py-20 md:[outline-offset:-1.5rem] md:[outline:var(--hero-frame,none)]">
     <h1 class="text-[2.5rem] leading-[1.08] md:text-[3.25rem] lg:text-[4rem]">{title}</h1>
-    <p class="max-w-md text-[1.0625rem] leading-relaxed text-muted-foreground">{subtitle}</p>
+    {subtitle && <p class="max-w-md text-[1.0625rem] leading-relaxed text-muted-foreground">{subtitle}</p>}
     <div class="mt-2 grid justify-items-center gap-2">
       <a href={cta.href} class="btn btn-primary h-13 px-10 text-base">{cta.label}</a>
       {firstRow && <a href={`#${firstRow.id}`} class="inline-flex min-h-11 items-center underline decoration-1 underline-offset-8 hover:decoration-2">{firstRow.title}</a>}

@@ -125,21 +125,41 @@ function PageBeside(props: {
         }
       >
         {(page) => (
-          <PageEditor
-            id={page().id}
-            blog={blog()}
-            beside={{
-              ...props.beside,
-              locale: page().shownLocale,
-              address: address(),
-              onSaved: (now) => {
-                const from = address();
-                if (now) setSlug(now);
-                props.beside.onSaved({ from, to: address() });
-              },
-              onTitle: props.onTitle,
-            }}
-          />
+          <Show
+            when={page().kind !== "page"}
+            fallback={
+              <Alert
+                tone="info"
+                title={page().title}
+                actions={
+                  <A
+                    href={`/content/pages/${page().id}`}
+                    class={buttonClass({ size: "small", variant: "confirm" })}
+                  >
+                    {t("pageEditor.openPage")}
+                  </A>
+                }
+              >
+                {t("pageEditor.beside")}
+              </Alert>
+            }
+          >
+            <PageEditor
+              id={page().id}
+              blog={blog()}
+              beside={{
+                ...props.beside,
+                locale: page().shownLocale,
+                address: address(),
+                onSaved: (now) => {
+                  const from = address();
+                  if (now) setSlug(now);
+                  props.beside.onSaved({ from, to: address() });
+                },
+                onTitle: props.onTitle,
+              }}
+            />
+          </Show>
         )}
       </Show>
     </Show>

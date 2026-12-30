@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE page_translations SET blocks = coalesce($2::jsonb -> locale, '[]')\n         WHERE page_id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Jsonb"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "e974455f5126dc755ae2a7d0cd1a6b44e3a1631246e0f3c9814a57fba9e975d4"
+}

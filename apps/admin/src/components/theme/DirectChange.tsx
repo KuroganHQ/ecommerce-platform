@@ -201,7 +201,7 @@ export function useDirectChange() {
         "home-text-preview",
         locale,
         look.data?.revision_id,
-        home.data?.revision.live,
+        home.data?.current.live,
       ),
       enabled: Boolean(look.data && home.data),
       queryFn: async () => {
