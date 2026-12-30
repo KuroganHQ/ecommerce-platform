@@ -17,6 +17,7 @@ These files have to stay. You can change what is in them:
 
 - {{requiredRoutes}}
 - {{requiredSections}}
+- `src/sections/component.astro`, when the theme has components
 
 When there is nothing of this kind, **Check** also looks at the types.
 

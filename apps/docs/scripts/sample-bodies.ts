@@ -87,6 +87,7 @@ export const bodies: Record<string, unknown> = {
 };
 
 const newVersion = {
+  id: "0199f3a2-7c1e-7d40-9b5a-3f2e8c6d1a7b",
   active: false,
   artifact_id: null,
   created_by: "key:0199f3a2-7c1e-7d40-9b5a-3f2e8c6d1a70",

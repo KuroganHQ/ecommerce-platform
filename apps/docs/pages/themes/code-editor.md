@@ -24,7 +24,7 @@ Changes that you did not save stay in this browser, also after a reload. Another
 | a picture or a font | only in `public/`, at most {{themes.mediaFile}}: {{media}} |
 | the whole theme | at most {{themes.packed}} packed. A save over that is refused |
 
-You cannot delete `theme.tokens.json` or [the files that have to stay](/themes/checks/#what-code-must-not-do).
+You cannot delete `theme.tokens.json`, nor the sections that [have to stay](/themes/checks/#what-code-must-not-do). A page that is missing is a problem in **Check**.
 
 ## When the shop changed in the meantime
 

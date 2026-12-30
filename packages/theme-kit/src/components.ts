@@ -37,7 +37,7 @@ export const MAX_COMPONENTS = 40;
 export const MAX_SETTINGS = 24;
 export const MAX_ITEM_SETTINGS = 8;
 export const MAX_OPTIONS = 12;
-const MAX_NUMBER = 1_000_000;
+export const MAX_NUMBER = 1_000_000;
 export const MAX_FILE_BYTES = 32 * 1024;
 export const MOST: Partial<Record<SettingType, number>> = {
   text: 200,

@@ -2,17 +2,13 @@ import { BUDGET } from "../../../packages/theme-kit/src/budget.ts";
 import {
   CATEGORIES,
   FIELDS,
+  MAX_NUMBER,
   MAX_OPTIONS,
   MOST,
   type SettingType,
   TYPES,
 } from "../../../packages/theme-kit/src/components.ts";
-import {
-  BASELINE_SECTIONS,
-  COMPONENT_SECTION,
-  REQUIRED_ROUTES,
-  RULES,
-} from "../../../packages/theme-kit/src/lint.ts";
+import { BASELINE_SECTIONS, REQUIRED_ROUTES, RULES } from "../../../packages/theme-kit/src/lint.ts";
 import { bodyLimit, events, limits, mediaTypes, personalData, sharedErrors } from "./facts.ts";
 import { bodyOf, exchange, repeatable, routes, scopes } from "./reference.ts";
 
@@ -167,7 +163,10 @@ const TYPE_WORDS: Record<SettingType, [fills: string, gets: string]> = {
     `Formatted text for each language, at most ${limits["components.html"]} characters with its HTML`,
     "`{ content_html }`, show it with `Prose`",
   ],
-  image: ["A picture and its description", "`Image`, show it with `imageAttrs()`"],
+  image: [
+    "A picture, and a description or a note that it is only decoration",
+    "`Image`, show it with `imageAttrs()`",
+  ],
   url: ["A page of the shop, or an `https:`, `mailto:` or `tel:` address", "`string`"],
   button: [
     `A label for each language, at most ${limits["components.button"]} characters, and an address`,
@@ -175,7 +174,10 @@ const TYPE_WORDS: Record<SettingType, [fills: string, gets: string]> = {
   ],
   select: [`One of 2 to ${MAX_OPTIONS} options`, "the chosen `value`"],
   toggle: ["On or off", "`boolean`"],
-  number: ["A whole number", "`number`"],
+  number: [
+    `A whole number from your \`min\` to your \`max\`, both within ${MAX_NUMBER} below and above zero`,
+    "`number`",
+  ],
   products: [
     "Products",
     "`ProductCard[]`, those that can be bought now. Show them with `ProductGrid`",
@@ -188,7 +190,9 @@ export function settingTable(): string {
   const body = TYPES.map((type) => {
     const [fills, gets] = TYPE_WORDS[type];
     const own = FIELDS[type].map((f) =>
-      f === "max" && MOST[type] ? `\`max\` (at most ${MOST[type]})` : `\`${f}\``,
+      f === "max" && MOST[type]
+        ? `\`max\` (at most ${MOST[type]}${type === "text" || type === "multiline" ? " characters" : ""})`
+        : `\`${f}\``,
     );
     return `| \`${type}\` | ${fills} | ${own.join(", ")} | ${gets} |`;
   });
@@ -202,7 +206,7 @@ export function settingTable(): string {
 export const categoryList = () => listed(CATEGORIES);
 export const mediaList = () => listed(mediaTypes());
 export const requiredRoutes = () => listed(REQUIRED_ROUTES);
-export const requiredSections = () => listed([...BASELINE_SECTIONS, COMPONENT_SECTION]);
+export const requiredSections = () => listed(BASELINE_SECTIONS);
 
 const RULE_WORDS: Record<string, string> = {
   "foreign-fetch": "`fetch` to another site. Data comes from `@platform/storefront-sdk`",
