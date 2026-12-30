@@ -2129,9 +2129,15 @@ export interface components {
             url: string;
         };
         CmsPage: {
+            /** @description The text of `sections`, for themes written before them. */
             blocks: components["schemas"]["BlockView"][];
             breadcrumbs: components["schemas"]["Link"][];
             cache: components["schemas"]["CacheHints"];
+            /**
+             * @description What the page shows, in this order. When the first one is a hero, its title is the h1 of
+             *     the page.
+             */
+            sections: components["schemas"]["HomeSectionView"][];
             seo: components["schemas"]["Seo"];
             title: string;
         };
@@ -2500,6 +2506,10 @@ export interface components {
             /** @enum {string} */
             type: "text_picture";
         } | {
+            blocks: components["schemas"]["BlockView"][];
+            /** @enum {string} */
+            type: "page_text";
+        } | {
             component: string;
             /** @description By setting, for this market and language: `ComponentProps` in the theme has its type. */
             settings: {
@@ -2508,7 +2518,7 @@ export interface components {
             /** @enum {string} */
             type: "component";
         };
-        /** @description One section of the home page, ready to render. Sections without content are left out. */
+        /** @description One section of the home page or a content page, ready to render. Sections without content are left out. */
         HomeSectionView: components["schemas"]["HomeSectionContent"] & {
             /** @description Unique on the page; stays the same when the section moves. */
             id: string;

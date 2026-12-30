@@ -55,6 +55,7 @@ mod markets;
 mod money_filters;
 mod order_edits;
 mod order_filters;
+mod page_sections;
 mod paid_order_edits;
 mod payment_deadline;
 mod payment_providers;

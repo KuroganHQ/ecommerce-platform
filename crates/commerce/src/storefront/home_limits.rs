@@ -405,7 +405,9 @@ pub(crate) fn required_texts(supported: &[String]) -> Vec<SectionText> {
                     .collect(),
             ),
             HomeSectionContent::Products { title, .. } => ("products", vec![(Heading, title)]),
-            HomeSectionContent::ForYou {} | HomeSectionContent::Component { .. } => continue,
+            HomeSectionContent::ForYou {}
+            | HomeSectionContent::Component { .. }
+            | HomeSectionContent::PageText { .. } => continue,
             HomeSectionContent::Blog { title, .. } => ("blog", vec![(Heading, title)]),
             HomeSectionContent::TextPicture {
                 title,
