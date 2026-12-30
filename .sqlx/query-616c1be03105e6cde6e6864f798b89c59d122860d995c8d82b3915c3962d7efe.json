@@ -1,0 +1,31 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE platform.app_revisions\n         SET state = CASE WHEN $3::text IS NULL THEN 'listed' ELSE 'returned' END, reason = $3,\n             decided_by = $4, decided_at = now()\n         WHERE id = $1 AND app_id = $2 AND state = 'in_review' RETURNING name",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "name",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "platform.app_revisions",
+            "name": "name"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "616c1be03105e6cde6e6864f798b89c59d122860d995c8d82b3915c3962d7efe"
+}

@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT id, name, scopes, hint, created_at, last_used_at\n         FROM api_keys WHERE revoked_at IS NULL ORDER BY id DESC",
+  "query": "INSERT INTO api_keys\n             (id, tenant_id, name, scopes, digest, hint, created_by, installation_id)\n         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)\n         RETURNING id, name, scopes, hint, created_at, last_used_at",
   "describe": {
     "columns": [
       {
@@ -71,7 +71,16 @@
       }
     ],
     "parameters": {
-      "Left": []
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Text",
+        "TextArray",
+        "Bytea",
+        "Text",
+        "Text",
+        "Uuid"
+      ]
     },
     "nullable": [
       false,
@@ -82,5 +91,5 @@
       true
     ]
   },
-  "hash": "d02ba5d2f948d47e16ea24d40052b50efc97a9280502a8ee8c7d4a833dc476b8"
+  "hash": "2375bdb40a441d26f4458134ac033a5818225044860bef6296673332111640e6"
 }

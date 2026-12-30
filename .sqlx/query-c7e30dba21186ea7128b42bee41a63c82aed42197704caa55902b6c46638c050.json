@@ -1,0 +1,220 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT id, name, tagline, description, category AS \"category: AppCategory\",\n                  icon_asset_id, icon_key, website, support_email, privacy_url, install_url,\n                  webhook_url, scopes, events, state AS \"state: AppRevisionState\", reason, created_at\n           FROM platform.app_revisions WHERE id = ANY($1)",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "platform.app_revisions",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "name",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "platform.app_revisions",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "tagline",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "platform.app_revisions",
+            "name": "tagline"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "description",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "platform.app_revisions",
+            "name": "description"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "category: AppCategory",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "platform.app_revisions",
+            "name": "category"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "icon_asset_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "platform.app_revisions",
+            "name": "icon_asset_id"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "icon_key",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "platform.app_revisions",
+            "name": "icon_key"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "website",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "platform.app_revisions",
+            "name": "website"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "support_email",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "platform.app_revisions",
+            "name": "support_email"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "privacy_url",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "platform.app_revisions",
+            "name": "privacy_url"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "install_url",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "platform.app_revisions",
+            "name": "install_url"
+          }
+        }
+      },
+      {
+        "ordinal": 11,
+        "name": "webhook_url",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "platform.app_revisions",
+            "name": "webhook_url"
+          }
+        }
+      },
+      {
+        "ordinal": 12,
+        "name": "scopes",
+        "type_info": "TextArray",
+        "origin": {
+          "Table": {
+            "table": "platform.app_revisions",
+            "name": "scopes"
+          }
+        }
+      },
+      {
+        "ordinal": 13,
+        "name": "events",
+        "type_info": "TextArray",
+        "origin": {
+          "Table": {
+            "table": "platform.app_revisions",
+            "name": "events"
+          }
+        }
+      },
+      {
+        "ordinal": 14,
+        "name": "state: AppRevisionState",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "platform.app_revisions",
+            "name": "state"
+          }
+        }
+      },
+      {
+        "ordinal": 15,
+        "name": "reason",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "platform.app_revisions",
+            "name": "reason"
+          }
+        }
+      },
+      {
+        "ordinal": 16,
+        "name": "created_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "platform.app_revisions",
+            "name": "created_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "UuidArray"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      true,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      false
+    ]
+  },
+  "hash": "c7e30dba21186ea7128b42bee41a63c82aed42197704caa55902b6c46638c050"
+}

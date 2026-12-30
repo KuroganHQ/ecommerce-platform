@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT d.status, d.attempts, d.payload, d.event_type, d.window_started_at,\n                s.id AS subscription_id, s.url, s.secret_ciphertext, s.active\n         FROM webhook_deliveries d\n         JOIN webhook_subscriptions s ON s.tenant_id = d.tenant_id AND s.id = d.subscription_id\n         WHERE d.id = $1",
+  "query": "SELECT d.status, d.attempts, d.payload, d.event_type, d.window_started_at,\n                  s.id AS subscription_id, s.url, s.secret_ciphertext,\n                  s.active AND a.suspended_at IS NULL AS \"active!\",\n                  a.id AS \"app_id?\", a.signing_secret AS \"signing_secret?\"\n           FROM webhook_deliveries d\n           JOIN webhook_subscriptions s ON s.tenant_id = d.tenant_id AND s.id = d.subscription_id\n           LEFT JOIN app_installations i ON i.id = s.installation_id\n           LEFT JOIN platform.apps a ON a.id = i.app_id\n           WHERE d.id = $1",
   "describe": {
     "columns": [
       {
@@ -93,12 +93,29 @@
       },
       {
         "ordinal": 8,
-        "name": "active",
+        "name": "active!",
         "type_info": "Bool",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 9,
+        "name": "app_id?",
+        "type_info": "Uuid",
         "origin": {
           "Table": {
-            "table": "webhook_subscriptions",
-            "name": "active"
+            "table": "platform.apps",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "signing_secret?",
+        "type_info": "Bytea",
+        "origin": {
+          "Table": {
+            "table": "platform.apps",
+            "name": "signing_secret"
           }
         }
       }
@@ -116,9 +133,11 @@
       false,
       false,
       false,
+      true,
+      null,
       false,
       false
     ]
   },
-  "hash": "f1a470be65db952b5e6b90f06a0dd152d7455be556301454075c546a0a20cb9b"
+  "hash": "90a16a4f568675ab4ec3f5f5ffd8cc70cc063bb1d908d5978098c9f173b1e2a9"
 }

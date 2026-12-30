@@ -3,7 +3,7 @@ use std::path::Path;
 
 use regex::Regex;
 
-fn rust_sources(dir: &Path, out: &mut Vec<(String, String)>) {
+pub(super) fn rust_sources(dir: &Path, out: &mut Vec<(String, String)>) {
     for entry in std::fs::read_dir(dir).unwrap() {
         let path = entry.unwrap().path();
         if path.is_dir() {
@@ -18,7 +18,7 @@ fn rust_sources(dir: &Path, out: &mut Vec<(String, String)>) {
 }
 
 /// The arguments of the call whose opening parenthesis starts `src`.
-fn arguments(src: &str) -> Vec<&str> {
+pub(super) fn arguments(src: &str) -> Vec<&str> {
     let (mut depth, mut start, mut quoted, mut escaped) = (0, 1, false, false);
     let mut out = Vec::new();
     for (i, c) in src.char_indices() {

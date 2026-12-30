@@ -88,6 +88,7 @@ describe("the menu a role sees", () => {
         "/settings/shopping-assistants",
       ],
       analytics: ["/analytics", "/insights", "/experiments"],
+      apps: ["/apps"],
     });
     expect(Object.entries(outline("settings", owner))).toEqual([
       [
@@ -157,9 +158,10 @@ describe("the menu a role sees", () => {
     expect(first(staff)).toBe("/settings/email-branding");
   });
 
-  it("shows platform jobs to superadmins only, whatever their shop role", () => {
+  it("shows platform pages to superadmins only, whatever their shop role", () => {
     expect(outline("shop", { role: "staff", superadmin: true }).platform).toEqual([
       "/platform/jobs",
+      "/platform/apps",
     ]);
     expect(outline("shop", owner).platform).toBeUndefined();
   });
@@ -173,7 +175,7 @@ it("keeps every page of the old menu but AI bulk edit, with its role", () => {
       /marketing/flows /content/pages /content/blog /content/menus /content/legal
       /content/redirects /themes /themes/look /home-page /feeds /data/archived-orders /settings/search
       /settings/recommendations /settings/shopping-assistants /settings/customer-sign-in /settings/ai /settings/brand /markets /settings/shipping /settings/modules /settings/payments
-      /settings/tax /settings/domains /settings/email-branding /settings/staff-emails /settings/ecomail /platform/jobs`,
+      /settings/tax /settings/domains /settings/email-branding /settings/staff-emails /settings/ecomail /platform/jobs /platform/apps /apps`,
     admin: `/themes/code /experiments /imports /data/imports /data/privacy /settings/emails
       /staff /audit-log /settings/webhooks /settings/developers /settings/ad-tracking /settings/heureka /settings/checkout-origins`,
     owner: "/billing",

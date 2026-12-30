@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT count(*) AS \"n!\" FROM api_keys WHERE revoked_at IS NULL",
+  "query": "SELECT count(*) AS \"n!\" FROM webhook_subscriptions WHERE installation_id IS NULL",
   "describe": {
     "columns": [
       {
@@ -17,5 +17,5 @@
       null
     ]
   },
-  "hash": "bcd77ba1ea0178b2555d9fd1f786ec63083ec2bc336344b8e0bc4e320df65b48"
+  "hash": "e2aa1bf7fc52905a0b70726e3e519ab3f6e005df2a37c0c1c00092b00225e48e"
 }
