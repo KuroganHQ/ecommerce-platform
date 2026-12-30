@@ -5679,8 +5679,7 @@ export const sk: Dictionary = {
     description: "Majte kód vzhľadu obchodu vo vlastnom repozitári na GitHube.",
     cardHint:
       "Pre obchody s vývojárom: on pracuje na GitHube, vy tu rozhodujete, čo uvidia zákazníci.",
-    open: "Nastaviť",
-    manage: "Otvoriť",
+    open: "Otvoriť",
     connectTitle: "Pripojte repozitár",
     how1: "Z každej zmeny, ktorú vývojár pošle do repozitára, tu vznikne nová verzia. Skontrolujeme ju ako každú inú.",
     how2: "Zákazníci ju uvidia, až keď ju zverejníte. Zmena na GitHube nikdy nič nezverejní.",

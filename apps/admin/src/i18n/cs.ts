@@ -5656,8 +5656,7 @@ export const cs: Dictionary = {
     description: "Mějte kód vzhledu obchodu ve vlastním repozitáři na GitHubu.",
     cardHint:
       "Pro obchody s vývojářem: on pracuje na GitHubu, vy tady rozhodujete, co uvidí zákazníci.",
-    open: "Nastavit",
-    manage: "Otevřít",
+    open: "Otevřít",
     connectTitle: "Připojte repozitář",
     how1: "Z každé změny, kterou vývojář pošle do repozitáře, tu vznikne nová verze. Zkontrolujeme ji jako každou jinou.",
     how2: "Zákazníci ji uvidí, až když ji zveřejníte. Změna na GitHubu nikdy nic nezveřejní.",

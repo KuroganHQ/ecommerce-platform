@@ -185,16 +185,13 @@ function ChooseCard(props: {
               <SelectField
                 label={t("themeGithub.repository")}
                 value={String(repository().id)}
+                options={props.repositories.map((r) => ({ value: String(r.id), label: r.name }))}
                 onChange={(id) => {
                   const next = props.repositories.find((r) => String(r.id) === id);
                   setChosen(next);
                   setBranch(next?.default_branch ?? "");
                 }}
-              >
-                <For each={props.repositories}>
-                  {(r) => <option value={String(r.id)}>{r.name}</option>}
-                </For>
-              </SelectField>
+              />
               <TextField
                 label={t("themeGithub.branch")}
                 description={t("themeGithub.branchHelp", { name: repository().default_branch })}

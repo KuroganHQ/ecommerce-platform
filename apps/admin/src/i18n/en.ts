@@ -5700,8 +5700,7 @@ export const en = {
     description: "Keep the code of your shop's look in your own GitHub repository.",
     cardHint:
       "For shops with a developer: they work on GitHub, you decide here what customers see.",
-    open: "Set up",
-    manage: "Open",
+    open: "Open",
     connectTitle: "Connect a repository",
     how1: "Every change your developer sends to the repository becomes a new version here. We check it like any other.",
     how2: "Customers see it only after you publish it. A change on GitHub never publishes anything.",

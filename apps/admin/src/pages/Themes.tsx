@@ -328,15 +328,16 @@ export default function Themes() {
               )}
             </Show>
             <Show when={themeGithub() && can("admin")}>
-              <Card
-                title={t("themeGithub.title")}
-                description={t("themeGithub.cardHint")}
-                actions={
+              <Card labelledBy="theme-github" title={t("themeGithub.title")}>
+                <div class="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
+                  <p class="max-w-prose text-sm text-muted-foreground">
+                    {t("themeGithub.cardHint")}
+                  </p>
                   <A href="/themes/github" class={buttonClass()}>
                     {t("themeGithub.open")}
                   </A>
-                }
-              />
+                </div>
+              </Card>
             </Show>
             <VersionHistory
               versions={items()}
