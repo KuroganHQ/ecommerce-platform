@@ -8,18 +8,15 @@ use sqlx::PgPool;
 use uuid::Uuid;
 
 use super::client::{Commit, Github, Head, Refusal, Session};
-use super::{ACTOR, Problem, Row, connection, sync_job};
+use super::{ACTOR, Problem, Row, asked, connection, sync_job};
 use crate::themes::archive::{self, Source, TOKENS_FILE};
 use crate::themes::revisions::{self, Change};
 
 const README: &str = "README.md";
-/// While other versions are being checked.
 const WAIT: TimeDelta = TimeDelta::minutes(1);
-/// How often the branch may move on while it is being read, before the job is tried again.
 const TURNS: usize = 3;
 
 enum Stop {
-    /// Somebody else moved the connection on: what was read may be old, or not the newest.
     Outdated,
     Refused(Refusal),
     Failed(Error),
@@ -49,7 +46,6 @@ impl From<sqlx::Error> for Stop {
     }
 }
 
-/// Reads the branch. An `Err` is worth another try.
 pub async fn sync(
     db: &PgPool,
     github: &Github,
@@ -115,7 +111,6 @@ async fn put_off(db: &PgPool, tenant: Uuid, c: &Row, refusal: Refusal) -> Result
     }
 }
 
-/// How a reading ended. `head`: the commit that was dealt with.
 async fn note(
     tx: &mut TenantTx,
     c: &Row,
@@ -214,7 +209,6 @@ impl Reader<'_> {
         Err(Problem::Unreachable.into())
     }
 
-    /// The version customers see, with its look.
     async fn live(&self) -> Result<(Uuid, Source), Stop> {
         let mut tx = tenant_tx(self.db, self.tenant).await?;
         let live = revisions::active_id(&mut tx)
@@ -225,7 +219,6 @@ impl Reader<'_> {
         Ok((live, source))
     }
 
-    /// Dealt with before: read already, or a commit the platform made itself.
     async fn known(&self, sha: &str) -> Result<bool, Stop> {
         let c = self.c;
         let mut tx = tenant_tx(self.db, self.tenant).await?;
@@ -275,7 +268,6 @@ impl Reader<'_> {
         Ok(())
     }
 
-    /// The live theme as the first commit of a theme on the branch. `false`: the branch moved on.
     async fn fill(
         &self,
         session: &Session<'_>,
@@ -375,8 +367,6 @@ fn version_link(github: &Github, revision: Uuid) -> String {
     github.admin(&format!("/themes?version={revision}"))
 }
 
-/// A status on the way is a courtesy: the one that counts comes from [`report`], which is tried
-/// again.
 async fn say(session: &Session<'_>, sha: &str, state: &str, text: &str, link: &str) {
     if let Err(refusal) = session.status(sha, state, text, link).await {
         let problem = refusal.problem.as_str();
@@ -384,7 +374,6 @@ async fn say(session: &Session<'_>, sha: &str, state: &str, text: &str, link: &s
     }
 }
 
-/// A version that goes to the repository as the commit `sha`.
 struct Sent<'a> {
     revision: Uuid,
     sha: &'a str,
@@ -392,7 +381,6 @@ struct Sent<'a> {
 }
 
 impl Sent<'_> {
-    /// `false`: the connection is gone.
     async fn remember(
         &self,
         tx: &mut TenantTx,
@@ -416,7 +404,6 @@ impl Sent<'_> {
     }
 }
 
-/// How the checks of a version from GitHub went, as the status of its commit.
 pub async fn report(
     db: &PgPool,
     github: &Github,
@@ -466,17 +453,14 @@ struct Outgoing {
     number: i32,
     source: Source,
     base: Option<Base>,
-    /// The commit made in an earlier try.
     made: Option<String>,
 }
 
-/// The nearest version it was made from that the repository knows.
 struct Base {
     commit: String,
     source: Source,
 }
 
-/// `None`: nothing to send (any more).
 async fn outgoing(
     tx: &mut TenantTx,
     storage: &Storage,
@@ -527,7 +511,6 @@ async fn outgoing(
     }))
 }
 
-/// Sends a version that was published in the admin. An `Err` is worth another try.
 pub async fn send(
     db: &PgPool,
     github: &Github,
@@ -535,6 +518,29 @@ pub async fn send(
     tenant: Uuid,
     revision: Uuid,
 ) -> Result<(), Error> {
+    match deliver(db, github, storage, tenant, revision).await {
+        Ok(()) | Err(Stop::Outdated) => Ok(()),
+        Err(Stop::Failed(error)) => Err(error),
+        Err(Stop::Refused(refusal)) => match refusal.problem {
+            Problem::Busy | Problem::Unreachable => Err(refusal.into()),
+            problem => {
+                let problem = problem.as_str();
+                tracing::warn!(%tenant, %revision, problem, "a version did not reach GitHub");
+                let mut tx = tenant_tx(db, tenant).await?;
+                asked(&mut tx).await?;
+                Ok(tx.commit().await?)
+            }
+        },
+    }
+}
+
+async fn deliver(
+    db: &PgPool,
+    github: &Github,
+    storage: &Storage,
+    tenant: Uuid,
+    revision: Uuid,
+) -> Result<(), Stop> {
     let mut tx = tenant_tx(db, tenant).await?;
     let Some(out) = outgoing(&mut tx, storage, revision).await? else {
         return Ok(());
@@ -547,7 +553,7 @@ pub async fn send(
         .map(|b| &b.commit)
         .or(c.synced_commit.as_ref())
     else {
-        return Err(Error::Unavailable("the branch was not read yet".into()));
+        return Err(Error::Unavailable("the branch was not read yet".into()).into());
     };
     let session = github.open(c.installation, c.repository_id).await?;
     let sha = match &out.made {
@@ -600,7 +606,6 @@ pub async fn send(
     Ok(())
 }
 
-/// The branch is where we moved it, unless somebody read a newer commit in the meantime.
 async fn note_sent(tx: &mut TenantTx, c: &Row, parent: &str, sha: &str) -> Result<(), Error> {
     let at: DateTime<Utc> = c.now;
     sqlx::query!(
@@ -623,8 +628,6 @@ impl Outgoing {
         let before = self.base.as_ref().map(|b| &b.source.files);
         let old = |path: &str| before.and_then(|files| files.get(path));
         let new = &self.source.files;
-        // The look a version is sent with is not in its stored files, so what the repository has
-        // of it cannot be told from them.
         let changed = new
             .iter()
             .filter(|(path, bytes)| *path == TOKENS_FILE || old(path) != Some(bytes))

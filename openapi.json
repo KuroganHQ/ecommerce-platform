@@ -59174,7 +59174,7 @@
             "oneOf": [
               {
                 "$ref": "#/components/schemas/RevisionSummary",
-                "description": "The newest version that went to the repository as a pull request."
+                "description": "The newest version that went to the repository as a pull request, until the branch brings a\nlater one."
               },
               {
                 "type": "null"

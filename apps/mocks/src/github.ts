@@ -3,10 +3,6 @@ import { readFileSync } from "node:fs";
 import { gzipSync } from "node:zlib";
 import type { Context, Hono } from "hono";
 
-/** GitHub as far as a GitHub App with a theme in a repository needs it, as documented:
- * https://docs.github.com/en/rest and https://docs.github.com/en/apps/creating-github-apps
- * Git is real enough to refuse what GitHub refuses: commits have parents and trees, and a branch
- * only moves forward. */
 const SELF = process.env.GITHUB_SELF_URL ?? "http://mocks:4010/github";
 const HOOK = process.env.GITHUB_WEBHOOK_URL ?? "http://api:8000/webhooks/github";
 export const SLUG = "local-shop-themes";
@@ -313,7 +309,6 @@ export function githubRoutes(app: Hono) {
     return c.json({ state }, 201);
   });
 
-  /** What a push looks like to the platform. */
   async function announce(r: Repository, branch: string, after: string) {
     const body = JSON.stringify({
       ref: `refs/heads/${branch}`,
@@ -345,7 +340,6 @@ export function githubRoutes(app: Hono) {
     return r ? c.html(page(escapeHtml(r.name), "")) : no(c, 404, "Not Found");
   });
 
-  /** For tests: a commit of a developer. Files are added to the branch's; `null` removes one. */
   app.post("/github/test/push/:owner/:repo", async (c) => {
     const r = of(c);
     const body = await c.req.json().catch(() => null);
@@ -362,7 +356,6 @@ export function githubRoutes(app: Hono) {
     r.branches.set(branch, sha);
     return c.json({ sha, webhook: await announce(r, branch, sha) });
   });
-  /** What the repository holds; files in base64. */
   app.get("/github/test/repos/:owner/:repo", (c) => {
     const r = of(c);
     if (!r) return no(c, 404, "Not Found");

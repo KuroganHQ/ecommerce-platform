@@ -138,8 +138,6 @@ const GITHUB: &str = "/webhooks/github";
 /// GitHub sends no larger event: <https://docs.github.com/en/webhooks/webhook-events-and-payloads>
 const GITHUB_BYTES: usize = 25 * 1024 * 1024;
 
-/// What GitHub tells the platform's app. `X-Hub-Signature-256` is verified over the raw body
-/// before anything is read from it. Only a push matters, and only as a hint to read the branch.
 async fn github_webhook(
     State(s): State<AppState>,
     headers: HeaderMap,

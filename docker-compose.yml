@@ -42,7 +42,6 @@ x-search-console: &search-console
   SEARCH_CONSOLE_API_URL: ${SEARCH_CONSOLE_API_URL:-http://mocks:4010/google/webmasters/v3}
   SEARCH_CONSOLE_TOKEN_URL: ${SEARCH_CONSOLE_TOKEN_URL:-http://mocks:4010/google/service-account/token}
 
-# The code of a theme on GitHub: the stand-in, or the platform's own GitHub App (docs/runbook.md).
 x-github: &github
   GITHUB_APP_SLUG: ${GITHUB_APP_SLUG-local-shop-themes}
   GITHUB_APP_CLIENT_ID: ${GITHUB_APP_CLIENT_ID-local-github-client}

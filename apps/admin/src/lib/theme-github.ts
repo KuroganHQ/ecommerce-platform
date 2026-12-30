@@ -23,7 +23,6 @@ export function stateOf(c: Pick<Connection, "problem" | "syncing">): ConnectionS
   return ["waiting", "busy", "unreachable"].includes(c.problem) ? "later" : "broken";
 }
 
-/** A push can arrive at any time, so an open page looks again; often while something goes on. */
 export function pollEvery(c: Connection | null | undefined): number | false {
   if (!c) return false;
   const busy = c.syncing || c.problem === "waiting" || PENDING.has(c.version?.status ?? "");

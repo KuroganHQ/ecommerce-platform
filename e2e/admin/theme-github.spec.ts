@@ -1,8 +1,3 @@
-/**
- * The code of the theme in a GitHub repository (SHOP-298), against the stand-in in apps/mocks and
- * the real builder: an empty repository gets the live theme, a push becomes a checked version and
- * nothing more, a version published here goes to the branch, a bad push says why.
- */
 import { gzipSync } from "node:zlib";
 import { expect, type Page, test } from "@playwright/test";
 import { expectAccessible, screenshot, signInOwner, sql, tooWide } from "./support.ts";
@@ -66,7 +61,6 @@ async function publish(version: number, action = "Publish") {
   await page.getByRole("dialog").getByRole("button", { name: action }).click();
   await expect(page.getByText(`Version ${version} is live.`)).toBeVisible();
 }
-/** Files in base64, as the stand-in gives them. */
 function tarGz(files: Record<string, string>): Buffer {
   const blocks: Buffer[] = [];
   for (const [name, text] of Object.entries(files)) {

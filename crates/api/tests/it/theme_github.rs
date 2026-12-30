@@ -1,6 +1,3 @@
-//! The code of a theme in a GitHub repository (SHOP-298), against a stand-in that keeps real
-//! commits, trees and branches, so a refused fast-forward is refused for the right reason.
-
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -154,7 +151,10 @@ async fn repos(
     }
     if let Some(branch) = path.strip_prefix("git/refs/heads/") {
         assert_eq!(body["force"], false);
-        let (from, to) = (hub.branches[branch].clone(), text(&body["sha"]));
+        let Some(from) = hub.branches.get(branch).cloned() else {
+            return no(422, "Reference does not exist");
+        };
+        let to = text(&body["sha"]);
         if !hub.descends(&to, &from) {
             return no(422, "Update is not a fast forward");
         }
@@ -212,6 +212,9 @@ async fn repos(
             yes(201, json!({}))
         }
         ("POST", "pulls") => {
+            if !hub.branches.contains_key(&text(&body["base"])) {
+                return no(422, "Validation Failed: base invalid");
+            }
             if hub.pulls.iter().any(|p| p["head"] == body["head"]) {
                 return no(422, "A pull request already exists");
             }
@@ -453,8 +456,7 @@ impl Ctx {
             .collect()
     }
 
-    /// Jobs of one kind that still wait, as the version they are about.
-    async fn jobs(&self, kind: &str) -> Vec<Option<Uuid>> {
+    async fn take_jobs(&self, kind: &str) -> Vec<Option<Uuid>> {
         let rows: Vec<Option<String>> = sqlx::query_scalar(
             "DELETE FROM queue.jobs WHERE kind = $1 RETURNING payload ->> 'revision_id'",
         )
@@ -466,7 +468,6 @@ impl Ctx {
         ids.collect()
     }
 
-    /// The checks of a version pass or fail, and its commit is told.
     async fn finish(&self, version: &Value, status: &str, failures: Value) -> Uuid {
         let id: Uuid = version["id"].as_str().unwrap().parse().unwrap();
         let mut tx = tenant_tx(&self.s.db, self.shop.tenant).await.unwrap();
@@ -484,7 +485,7 @@ impl Ctx {
         };
         themes::builder_status(&mut tx, id, &update).await.unwrap();
         tx.commit().await.unwrap();
-        for about in self.jobs(theme_github::REPORT_JOB).await {
+        for about in self.take_jobs(theme_github::REPORT_JOB).await {
             let (db, tenant) = (&self.s.db, self.shop.tenant);
             theme_github::report(db, &self.github, tenant, about.unwrap())
                 .await
@@ -499,9 +500,8 @@ impl Ctx {
         assert_eq!(status, StatusCode::OK, "{body}");
     }
 
-    /// Runs what publishing queued.
     async fn send(&self) -> usize {
-        let waiting = self.jobs(theme_github::SEND_JOB).await;
+        let waiting = self.take_jobs(theme_github::SEND_JOB).await;
         for id in &waiting {
             let (db, tenant) = (&self.s.db, self.shop.tenant);
             let storage = &self.s.storage;
@@ -769,12 +769,12 @@ async fn a_push_waits_while_three_versions_are_checked(db: PgPool) {
     }
     c.push("While busy", theme);
     c.connect().await;
-    c.jobs(theme_github::SYNC_JOB).await;
+    c.take_jobs(theme_github::SYNC_JOB).await;
     c.sync().await;
     let view = c.view().await;
     assert_eq!(view["problem"], "waiting");
     assert_eq!(view["version"], Value::Null);
-    let again = c.jobs(theme_github::SYNC_JOB).await;
+    let again = c.take_jobs(theme_github::SYNC_JOB).await;
     assert_eq!(again.len(), 1, "it is tried again");
     c.finish(&uploads[0], "failed", json!(["x"])).await;
     c.sync().await;
@@ -876,6 +876,16 @@ async fn a_version_that_never_was_in_the_repository_is_only_proposed(db: PgPool)
     c.send().await;
     assert_eq!(c.head().0, head);
     assert_eq!(c.hub.hub.lock().unwrap().pulls.len(), 1);
+
+    c.hub.hub.lock().unwrap().branches.remove("main");
+    let made = c.upload(&theirs).await;
+    let id = c.finish(&made, "ready", json!([])).await;
+    c.publish(id).await;
+    c.take_jobs(theme_github::SYNC_JOB).await;
+    c.send().await;
+    assert_eq!(c.take_jobs(theme_github::SYNC_JOB).await.len(), 1);
+    c.sync().await;
+    assert_eq!(c.view().await["problem"], "no_branch", "staff are told");
 }
 
 #[sqlx::test(migrations = "../../migrations")]
@@ -883,7 +893,7 @@ async fn only_githubs_own_push_to_the_connected_branch_asks_for_a_reading(db: Pg
     let c = setup(db).await;
     c.push("Start", files(&[(TOKENS_FILE, &tokens("#112233"))]));
     c.connect().await;
-    c.jobs(theme_github::SYNC_JOB).await;
+    c.take_jobs(theme_github::SYNC_JOB).await;
     let push = |installation: i64, repository: i64, name: &str| {
         json!({ "ref": name, "repository": { "id": repository },
                 "installation": { "id": installation } })
@@ -899,7 +909,7 @@ async fn only_githubs_own_push_to_the_connected_branch_asks_for_a_reading(db: Pg
             .header("x-github-event", event)
             .header("x-hub-signature-256", signature);
         let (status, _, _) = call.send_text(&c.s).await;
-        (status, c.jobs(theme_github::SYNC_JOB).await.len())
+        (status, c.take_jobs(theme_github::SYNC_JOB).await.len())
     };
     let good = push(INSTALLATION, REPOSITORY, "refs/heads/main");
     let forged = signed("another", &good);
@@ -951,11 +961,11 @@ async fn a_renamed_a_lost_and_a_busy_repository(db: PgPool) {
     assert_eq!(view["repository"], "acme/new-name");
     assert_eq!(view["problem"], Value::Null);
 
-    c.jobs(theme_github::SYNC_JOB).await;
+    c.take_jobs(theme_github::SYNC_JOB).await;
     c.hub.hub.lock().unwrap().refuse = Some((429, "slow down"));
     c.sync().await;
     assert_eq!(c.view().await["problem"], "busy");
-    assert_eq!(c.jobs(theme_github::SYNC_JOB).await.len(), 1);
+    assert_eq!(c.take_jobs(theme_github::SYNC_JOB).await.len(), 1);
 
     c.hub.hub.lock().unwrap().refuse = Some((502, "down"));
     let (db, storage) = (&c.s.db, &c.s.storage);

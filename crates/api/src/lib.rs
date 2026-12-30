@@ -141,7 +141,6 @@ pub struct AppState {
     pub billing: Option<commerce::billing::Billing>,
     /// `None` without `SEARCH_CONSOLE_EMAIL`: the feature does not exist (404).
     pub search_console: Option<commerce::search_console::SearchConsole>,
-    /// `None` without `GITHUB_APP_SLUG`: the feature does not exist (404).
     pub github: Option<commerce::themes::github::Github>,
     pub domains: platform::config::DomainConfig,
     /// Customers signing in with Google; `None` = nobody is offered it.

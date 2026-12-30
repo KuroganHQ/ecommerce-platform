@@ -81,7 +81,6 @@ impl Answer {
     }
 }
 
-/// The platform's GitHub App. Not `Debug`: it holds secrets.
 #[derive(Clone)]
 pub struct Github {
     http: reqwest::Client,
@@ -125,11 +124,9 @@ pub(super) enum Head {
 pub(super) struct Session<'a> {
     github: &'a Github,
     token: String,
-    /// As GitHub calls it now: a repository can be renamed.
     pub repository: String,
 }
 
-/// What a commit changes: `None` deletes a file.
 pub(super) type Changes<'a> = Vec<(&'a str, Option<&'a [u8]>)>;
 
 fn commit_id(v: &Value) -> Result<String, Refusal> {
@@ -140,7 +137,6 @@ fn commit_id(v: &Value) -> Result<String, Refusal> {
         .ok_or_else(|| Problem::Unreachable.into())
 }
 
-/// The text of a commit, fit for the database and for one row of a page.
 fn line(v: &Value, max: usize) -> String {
     let text = v.as_str().unwrap_or_default();
     let text = text.lines().next().unwrap_or_default();
@@ -224,7 +220,6 @@ impl Github {
             .map_err(|e| Error::Internal(e.to_string()))
     }
 
-    /// Whether GitHub signed exactly these bytes (`X-Hub-Signature-256`).
     pub fn signed(&self, body: &[u8], signature: &str) -> bool {
         let given = signature.strip_prefix("sha256=").map(hex::decode);
         let mac = Hmac::<Sha256>::new_from_slice(self.webhook_secret.as_bytes());
@@ -275,7 +270,6 @@ impl Github {
         Ok(url)
     }
 
-    /// The person behind a `code`, as a token that only this call uses.
     pub(super) async fn person(
         &self,
         code: &str,
@@ -299,7 +293,6 @@ impl Github {
         Ok(body["access_token"].as_str().map(str::to_owned))
     }
 
-    /// The repositories the person may push to, among those that let the app in.
     pub(super) async fn reachable(&self, person: &str) -> Result<Reachable, Refusal> {
         let installations = self
             .pages(person, &["user", "installations"], "installations")
@@ -352,7 +345,6 @@ impl Github {
         Ok(all)
     }
 
-    /// A token for one repository, good for an hour.
     pub(super) async fn open(
         &self,
         installation: i64,
@@ -442,7 +434,6 @@ impl Session<'_> {
         }))
     }
 
-    /// `None` when the repository is larger than a theme may be.
     pub async fn archive(&self, sha: &str) -> Result<Option<Vec<u8>>, Refusal> {
         let answer = self.get(&format!("tarball/{sha}")).await?;
         let target = answer.headers.get(LOCATION).and_then(|v| v.to_str().ok());
@@ -492,7 +483,6 @@ impl Session<'_> {
         commit_id(&answer["commit"])
     }
 
-    /// A commit on top of `parent` that no branch has yet.
     pub async fn commit(
         &self,
         parent: &str,
@@ -525,7 +515,6 @@ impl Session<'_> {
         commit_id(&commit.expect(201)?)
     }
 
-    /// Moves the branch forward to `sha`. `false`: it has other commits, or is protected.
     pub async fn advance(&self, branch: &str, sha: &str) -> Result<bool, Refusal> {
         let path = format!("git/refs/heads/{branch}");
         let body = json!({ "sha": sha, "force": false });
@@ -536,14 +525,13 @@ impl Session<'_> {
         }
     }
 
-    /// The address of the pull request; `None` when the branch has the commit already.
     pub async fn propose(
         &self,
         branch: &str,
         sha: &str,
         number: i32,
         text: &str,
-    ) -> Result<Option<String>, Refusal> {
+    ) -> Result<String, Refusal> {
         let own = format!("shop-version-{number}-{}", &sha[..7]);
         let body = json!({ "ref": format!("refs/heads/{own}"), "sha": sha });
         let made = self.write(Method::POST, "git/refs", body).await?;
@@ -563,13 +551,14 @@ impl Session<'_> {
             let mut url = self.at("pulls")?;
             url.set_query(Some(&format!("state=all&head={owner}:{own}")));
             let request = self.github.http.get(url).bearer_auth(&self.token);
-            self.github.send(request).await?.expect(200)?[0].take()
+            let known = self.github.send(request).await?.expect(200)?;
+            known.get(0).cloned().unwrap_or_default()
         } else {
             answer.expect(201)?
         };
-        Ok(found["number"]
-            .as_u64()
-            .map(|n| self.github.web(&format!("{}/pull/{n}", self.repository))))
+        let number = found["number"].as_u64().ok_or(Problem::NoBranch)?;
+        let path = format!("{}/pull/{number}", self.repository);
+        Ok(self.github.web(&path))
     }
 }
 

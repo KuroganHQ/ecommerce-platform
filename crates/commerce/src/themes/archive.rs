@@ -6,9 +6,6 @@
 //! [`MAX_EXPANDED_BYTES`] of content are rejected with every problem listed, so a merchant sees
 //! why an upload was refused. Decompression is capped while reading (gzip bombs).
 //!
-//! A repository from GitHub goes through the same reader and limits ([`read_repository`]): its outer
-//! folder is taken off and files outside a theme are counted instead of refused.
-//!
 //! [`write`] produces a deterministic archive (sorted paths, mtime 0, mode 0644, uid/gid 0),
 //! which is what the builder unpacks inside the sandbox.
 
@@ -120,7 +117,6 @@ impl<R: Read> Read for Capped<R> {
     }
 }
 
-/// A repository at one commit: its theme files, and how many others it has.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Repository {
     pub source: Source,
@@ -128,7 +124,6 @@ pub struct Repository {
 }
 
 impl Repository {
-    /// `false` for a new repository, or one that holds something else than a theme.
     pub fn has_theme(&self) -> bool {
         has_theme(&self.source.files)
     }
@@ -150,8 +145,6 @@ pub fn read(gz: &[u8]) -> Result<Source, ArchiveError> {
     Ok(unpack(gz, false)?.source)
 }
 
-/// The theme in GitHub's `.tar.gz` of a commit. Files outside a theme are left out; one inside it
-/// that breaks a rule refuses the whole, as in an upload.
 pub fn read_repository(gz: &[u8]) -> Result<Repository, ArchiveError> {
     unpack(gz, true)
 }

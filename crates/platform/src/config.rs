@@ -1011,25 +1011,15 @@ impl SearchConsoleConfig {
     }
 }
 
-/// The platform's GitHub App, through which merchants connect the code of their theme. Not
-/// `Debug`: it holds secrets.
 #[derive(Clone, PartialEq, Eq)]
 pub struct GithubConfig {
-    /// `GITHUB_APP_SLUG`: the name of the app in its address `github.com/apps/<slug>`.
     pub slug: String,
-    /// `GITHUB_APP_CLIENT_ID`
     pub client_id: String,
-    /// `GITHUB_APP_CLIENT_SECRET`
     pub client_secret: String,
-    /// `GITHUB_APP_PRIVATE_KEY`: PEM; `\\n` stands for a line break.
     pub private_key: String,
-    /// `GITHUB_APP_WEBHOOK_SECRET`: signs what GitHub sends to `/webhooks/github`.
     pub webhook_secret: String,
-    /// `GITHUB_APP_API_URL` (`https://api.github.com`, the local mock in compose).
     pub api_url: Url,
-    /// `GITHUB_APP_WEB_URL` (`https://github.com`): where browsers go.
     pub web_url: Url,
-    /// `GITHUB_APP_TOKEN_URL` (`https://github.com/login/oauth/access_token`).
     pub token_url: Url,
 }
 
@@ -1038,7 +1028,6 @@ impl GithubConfig {
         Self::from_lookup(&process_env, env)
     }
 
-    /// `None` without any setting of the app: the feature does not exist.
     pub fn from_lookup(lookup: Lookup, env: AppEnv) -> Result<Option<Self>, ConfigError> {
         const APP: [&str; 5] = [
             "GITHUB_APP_SLUG",

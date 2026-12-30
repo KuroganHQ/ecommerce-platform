@@ -17,7 +17,6 @@ CREATE TABLE theme_github_connections (
 CREATE INDEX theme_github_connections_push
     ON theme_github_connections (repository_id, installation_id);
 
--- One open attempt of a person: the way to GitHub and back, then the repositories to choose from.
 CREATE TABLE theme_github_attempts (
     tenant_id     uuid NOT NULL REFERENCES platform.tenants (id),
     staff_id      text NOT NULL,
@@ -58,7 +57,6 @@ $$;
 REVOKE ALL ON FUNCTION platform.theme_github_shops(bigint, bigint, text) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION platform.theme_github_shops(bigint, bigint, text) TO app_runtime;
 
--- The commit a version was made from, or was sent as.
 ALTER TABLE theme_revisions
     DROP CONSTRAINT theme_revisions_change_check,
     ADD CONSTRAINT theme_revisions_change_check

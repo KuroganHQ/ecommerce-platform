@@ -1,14 +1,3 @@
-//! The theme's code in a repository of the merchant's own (SHOP-298), through one GitHub App of the
-//! platform.
-//!
-//! A push is only a hint: the job reads what the branch holds now, so a repeated, late or replayed
-//! message changes nothing, and of several pushes the newest wins. A commit makes at most one
-//! version of a connection, and a version the platform sends is written down with its commit
-//! before the branch gets it. That is how our own commit is known when it comes back.
-//!
-//! A version is committed on top of the commit of the version it was made from. If the branch has
-//! moved on since, GitHub refuses to move it forward, and the commit becomes a pull request.
-
 mod client;
 mod sync;
 
@@ -40,10 +29,8 @@ pub const SYNC_JOB: &str = "themes.github_sync";
 pub const SEND_JOB: &str = "themes.github_send";
 pub const REPORT_JOB: &str = "themes.github_report";
 
-/// Who made the versions that came from a push (`created_by`, the audit log).
 pub const ACTOR: &str = "github";
 
-/// Long enough to choose repositories on GitHub, and then one of them here.
 const ATTEMPT_MINUTES: i32 = 30;
 
 static BRANCH: LazyLock<Regex> = LazyLock::new(|| {
@@ -248,8 +235,6 @@ fn hash(state: &str) -> Vec<u8> {
     Sha256::digest(state.as_bytes()).to_vec()
 }
 
-/// The address at GitHub where `staff` proves who they are. `installing`: where they choose which
-/// repositories the app may see, which proves the same on the way back.
 pub async fn start(
     tx: &mut TenantTx,
     github: &Github,
@@ -298,9 +283,7 @@ pub struct Returned {
     pub repositories: Vec<Repository>,
 }
 
-/// The way back from GitHub. `state` is good once, and only for the person it was made for.
-/// GitHub's `installation_id` is not looked at: anybody can write one into the address. What the
-/// person can reach, GitHub says to the person's own login.
+/// GitHub's `installation_id` is not looked at: anybody can write one into the address.
 pub async fn returned(
     db: &PgPool,
     github: &Github,
@@ -445,7 +428,6 @@ fn sync_job(tenant: Uuid) -> NewJob<'static> {
     job
 }
 
-/// Reads the branch now. `404` without a connection.
 pub async fn sync_now(tx: &mut TenantTx, github: &Github) -> Result<State, Error> {
     if !asked(tx).await? {
         return Err(Error::NotFound);
@@ -465,7 +447,6 @@ async fn asked(tx: &mut TenantTx) -> Result<bool, Error> {
     Ok(true)
 }
 
-/// The versions, their files and the repository stay.
 pub async fn disconnect(tx: &mut TenantTx, actor: &str) -> Result<(), Error> {
     let gone = sqlx::query!("DELETE FROM theme_github_connections RETURNING repository, branch")
         .fetch_optional(&mut **tx)
@@ -497,7 +478,6 @@ struct Id {
     id: i64,
 }
 
-/// A push whose signature was checked.
 pub async fn pushed(db: &PgPool, body: &[u8]) -> Result<(), Error> {
     let push: Push = serde_json::from_slice(body)
         .map_err(|e| invalid("invalid_event", format!("not a push: {e}")))?;
@@ -520,7 +500,6 @@ pub async fn pushed(db: &PgPool, body: &[u8]) -> Result<(), Error> {
     Ok(())
 }
 
-/// A version went live: it goes to the repository too, unless it is there already.
 pub(super) async fn published(tx: &mut TenantTx, revision: Uuid) -> Result<(), Error> {
     let missing = sqlx::query_scalar!(
         r#"SELECT EXISTS (
@@ -537,7 +516,6 @@ pub(super) async fn published(tx: &mut TenantTx, revision: Uuid) -> Result<(), E
     Ok(())
 }
 
-/// The checks of a version are over: its commit says how they went.
 pub(super) async fn checked(tx: &mut TenantTx, revision: Uuid) -> Result<(), Error> {
     let job = about(tx.tenant_id(), REPORT_JOB, revision);
     queue::enqueue(&mut **tx, &job).await?;
@@ -550,7 +528,6 @@ fn about(tenant: Uuid, kind: &'static str, revision: Uuid) -> NewJob<'static> {
     job
 }
 
-/// Attempts nobody finished.
 pub(super) async fn expire(tx: &mut TenantTx) -> Result<(), Error> {
     sqlx::query!("DELETE FROM theme_github_attempts WHERE expires_at < now()")
         .execute(&mut **tx)
