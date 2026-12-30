@@ -175,9 +175,13 @@ function Keys(props: { items: ApiKey[]; onNew: () => void; onRevoke: (key: ApiKe
                       : t("developers.neverUsed")}
                   </p>
                 </div>
-                <Button size="small" class="shrink-0" onClick={() => props.onRevoke(key)}>
+                <Button
+                  size="small"
+                  class="shrink-0"
+                  aria-label={`${t("developers.revoke")}: ${key.name}`}
+                  onClick={() => props.onRevoke(key)}
+                >
                   {t("developers.revoke")}
-                  <span class="sr-only">: {key.name}</span>
                 </Button>
               </li>
             )}
@@ -201,9 +205,11 @@ const FirstRequest = () => (
           onChange={() => undefined}
           readOnly
         />
-        <Button onClick={() => void copy(`${API_ORIGIN}/admin/v1`)}>
+        <Button
+          aria-label={`${t("developers.copy")}: ${t("developers.address")}`}
+          onClick={() => void copy(`${API_ORIGIN}/admin/v1`)}
+        >
           {t("developers.copy")}
-          <span class="sr-only">: {t("developers.address")}</span>
         </Button>
       </div>
       <pre class="rounded-md border border-border bg-subtle p-3 font-mono text-xs wrap-anywhere whitespace-pre-wrap">

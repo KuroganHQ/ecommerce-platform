@@ -539,15 +539,18 @@ async fn at_most_twenty_keys_work_at_a_time(db: PgPool) {
         last = c.create(&format!("Key {n}"), &["content:read"]).await.1;
     }
     let body = json!({"name": "One too many", "scopes": ["content:read"]});
-    let both = tokio::join!(
-        c.as_staff("boss", Call::post(PATH, body.clone())),
-        c.as_staff("boss", Call::post(PATH, body.clone())),
-    );
-    let statuses = BTreeSet::from([both.0.0, both.1.0]);
-    assert_eq!(
-        statuses,
-        BTreeSet::from([StatusCode::CREATED, StatusCode::CONFLICT])
-    );
+    let input = serde_json::from_value(body.clone()).unwrap();
+    let mut twentieth = platform::db::tenant_tx(&c.s.db, c.shop).await.unwrap();
+    commerce::api_keys::create(&mut twentieth, "boss", &input)
+        .await
+        .unwrap();
+    let (at_the_same_time, ()) =
+        tokio::join!(c.as_staff("boss", Call::post(PATH, body.clone())), async {
+            tokio::time::sleep(Duration::from_millis(300)).await;
+            twentieth.commit().await.unwrap();
+        });
+    assert_eq!(at_the_same_time.0, StatusCode::CONFLICT);
+    assert_eq!(at_the_same_time.1["code"], "too_many_api_keys");
     let revoke = format!("{PATH}/{last}");
     c.as_staff("boss", Call::delete(&revoke)).await;
     let (status, _) = c.as_staff("boss", Call::post(PATH, body)).await;
