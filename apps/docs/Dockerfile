@@ -25,6 +25,11 @@ COPY --parents \
   crates/platform/src/error.rs \
   migrations \
   examples/app-order-notes/server.mjs \
+  crates/commerce/src/components/settings.rs \
+  crates/commerce/src/home/sections.rs \
+  crates/commerce/src/themes/code.rs \
+  crates/commerce/src/themes/files.rs \
+  packages/theme-kit/src \
   ./
 COPY apps/docs apps/docs
 ARG DOCS_ORIGIN

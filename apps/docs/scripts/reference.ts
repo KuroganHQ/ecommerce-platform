@@ -1,5 +1,10 @@
+import { BASELINE_SECTIONS, COMPONENT_SECTION } from "../../../packages/theme-kit/src/lint.ts";
 import { source } from "./facts.ts";
-import { bodies, changedFiles, order } from "./sample-bodies.ts";
+import { answers, bodies, changedFiles, order } from "./sample-bodies.ts";
+
+const kept = [...BASELINE_SECTIONS, COMPONENT_SECTION].map((f) => `\`${f}\``).join(", ");
+const DELETING = `Some files cannot be deleted, and the request gets \`422 invalid_files\`: those that are \`locked\`, \`theme.tokens.json\`, and ${kept}.`;
+const NOTES: Record<string, string> = { check_theme_code: DELETING, save_theme_code: DELETING };
 
 const TITLES: Record<string, string> = {
   category_tree: "List categories",
@@ -350,13 +355,21 @@ export function command(route: Route): string {
   return `curl ${flags}${lines.join(" \\\n  ")}`;
 }
 
-function answer({ operation }: Route): string {
+/** The answer that a schema alone would get wrong: values that belong together. */
+export function sampleAnswer({ operation }: Route, schema: Schema): unknown {
+  const made = sample(schema, "");
+  const known = answers[operation.operationId];
+  return known ? { ...(made as object), ...known } : made;
+}
+
+function answer(route: Route): string {
+  const { operation } = route;
   const [status = "", ok] =
     Object.entries(operation.responses).find(([code]) => code.startsWith("2")) ?? [];
   const [type, content] = Object.entries(ok?.content ?? {})[0] ?? [];
   if (!content?.schema) return `Answers \`${status}\` without a body.`;
   if (type !== "application/json") return `Answers \`${status}\` with \`${type}\`.`;
-  const shown = json(sample(content.schema, ""));
+  const shown = json(sampleAnswer(route, content.schema));
   return shown.split("\n").length <= LONG_ANSWER
     ? `Answers \`${status}\`:\n\n${shown}`
     : `Answers \`${status}\`:\n\n<details>\n<summary>Example of the answer</summary>\n\n${shown}\n\n</details>`;
@@ -424,6 +437,7 @@ function section(route: Route): string {
     `\`\`\`bash\n${command(route)}\n\`\`\``,
     answer(route),
     refusals(route),
+    NOTES[operation.operationId],
   ]
     .filter(Boolean)
     .join("\n\n");

@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
+import { parseComponent } from "../../../packages/theme-kit/src/components.ts";
 import { events, limits, personalData, sharedErrors, source } from "../scripts/facts.ts";
 import { llms, pages } from "../scripts/pages.ts";
 import {
@@ -9,9 +10,10 @@ import {
   referencePages,
   routes,
   type Schema,
+  sampleAnswer,
   scopes,
 } from "../scripts/reference.ts";
-import { bodies, changedFiles, order } from "../scripts/sample-bodies.ts";
+import { answers, bodies, changedFiles, order } from "../scripts/sample-bodies.ts";
 
 const all = pages();
 const page = (id: string) => all.find((p) => p.id === id)?.markdown ?? "";
@@ -76,6 +78,14 @@ describe("the pages", () => {
   });
 });
 
+describe("the sample component", () => {
+  it("is one the platform takes", () => {
+    const file = path.join(import.meta.dirname, "../samples/components/opening-hours.json");
+    const { settings } = parseComponent("opening-hours", JSON.parse(readFileSync(file, "utf8")));
+    expect(settings.map((s) => s.id)).toEqual(["heading", "days"]);
+  });
+});
+
 describe("the image", () => {
   it("copies every file of the platform that the docs are made from", () => {
     const read = readFileSync(path.join(import.meta.dirname, "../scripts/facts.ts"), "utf8");
@@ -84,7 +94,7 @@ describe("the image", () => {
       ([, f]) => f,
     );
     expect(files.length).toBeGreaterThan(5);
-    for (const file of files) expect(dockerfile).toContain(file);
+    for (const file of [...files, "packages/theme-kit/src"]) expect(dockerfile).toContain(file);
   });
 });
 
@@ -113,7 +123,7 @@ function schemaProblems(schema: Schema, value: unknown, at: string): string[] {
     return [...own, ...missing.map((key) => `${at}.${key}: missing`)];
   }
   const types = [schema.type ?? []].flat();
-  const type = Number.isInteger(value) ? "integer" : typeof value;
+  const type = value === null ? "null" : Number.isInteger(value) ? "integer" : typeof value;
   return types.length === 0 || types.includes(type) ? [] : [`${at}: ${type}, not ${types}`];
 }
 
@@ -188,6 +198,24 @@ describe("the reference", () => {
     expect(marked.toSorted()).toEqual(takeIt.map((r) => `${r.method} ${r.path}`).toSorted());
     for (const { method, path: at } of takeIt)
       expect(page("api/requests")).toContain(`\`${method} ${at}\``);
+  });
+
+  it("shows answers that fit openapi.json where it does not make them from the schema", () => {
+    const shown = routes.filter((r) => r.operation.operationId in answers);
+    expect(shown).toHaveLength(Object.keys(answers).length);
+    for (const route of shown) {
+      const [ok] = Object.entries(route.operation.responses).filter(([s]) => s.startsWith("2"));
+      const schema = ok?.[1].content?.["application/json"]?.schema ?? {};
+      expect(schemaProblems(schema, sampleAnswer(route, schema), route.path)).toEqual([]);
+    }
+  });
+
+  it("says which files a change of the code cannot delete", () => {
+    const [, save = ""] = page("reference/themes").split("## Save changed files as a new version");
+    expect(save).toContain("`src/sections/hero.astro`");
+    expect(save).toContain("`422 invalid_files`");
+    expect(save).toContain('"status": "draft"');
+    expect(save).toContain('"active": false');
   });
 
   it("keeps the internal decision numbers of the code to itself", () => {

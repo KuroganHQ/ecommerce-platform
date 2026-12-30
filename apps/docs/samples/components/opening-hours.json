@@ -1,0 +1,31 @@
+{
+  "name": { "en": "Opening hours", "cs": "Otevírací doba" },
+  "description": { "en": "When your shop is open" },
+  "category": "contact",
+  "settings": [
+    { "id": "heading", "type": "text", "label": { "en": "Heading", "cs": "Nadpis" }, "max": 60 },
+    {
+      "id": "days",
+      "type": "list",
+      "label": { "en": "Days", "cs": "Dny" },
+      "required": true,
+      "max": 7,
+      "item": [
+        {
+          "id": "day",
+          "type": "text",
+          "label": { "en": "Day", "cs": "Den" },
+          "required": true,
+          "max": 40
+        },
+        {
+          "id": "hours",
+          "type": "text",
+          "label": { "en": "Hours", "cs": "Hodiny" },
+          "required": true,
+          "max": 40
+        }
+      ]
+    }
+  ]
+}

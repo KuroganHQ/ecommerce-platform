@@ -26,7 +26,7 @@ export const BASELINE_SECTIONS = requiredSections.map((type) => `src/sections/${
 
 export const COMPONENT_SECTION = "src/sections/component.astro";
 
-const RULES: { id: string; re: RegExp; message: string; files?: RegExp }[] = [
+export const RULES: { id: string; re: RegExp; message: string; files?: RegExp }[] = [
   {
     id: "foreign-fetch",
     re: /\bfetch\(\s*[`'"](https?:)?\/\//,

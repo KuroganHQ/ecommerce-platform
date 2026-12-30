@@ -1,4 +1,19 @@
-import { bodyLimit, events, limits, personalData, sharedErrors } from "./facts.ts";
+import { BUDGET } from "../../../packages/theme-kit/src/budget.ts";
+import {
+  CATEGORIES,
+  FIELDS,
+  MAX_OPTIONS,
+  MOST,
+  type SettingType,
+  TYPES,
+} from "../../../packages/theme-kit/src/components.ts";
+import {
+  BASELINE_SECTIONS,
+  COMPONENT_SECTION,
+  REQUIRED_ROUTES,
+  RULES,
+} from "../../../packages/theme-kit/src/lint.ts";
+import { bodyLimit, events, limits, mediaTypes, personalData, sharedErrors } from "./facts.ts";
 import { bodyOf, exchange, repeatable, routes, scopes } from "./reference.ts";
 
 function rows(names: string[], words: Record<string, string>, what: string): [string, string][] {
@@ -139,3 +154,85 @@ export const personalList = () =>
   personalData()
     .map(({ event, field }) => `\`${field}\` of \`${event}\``)
     .join(", ");
+
+const listed = (names: readonly string[]) => names.map((n) => `\`${n}\``).join(", ");
+
+const TYPE_WORDS: Record<SettingType, [fills: string, gets: string]> = {
+  text: ["One line for each language", "`string`"],
+  multiline: [
+    `Plain text for each language, at most ${limits["components.lines"]} lines`,
+    "`string[]`, one for each line",
+  ],
+  rich_text: [
+    `Formatted text for each language, at most ${limits["components.html"]} characters with its HTML`,
+    "`{ content_html }`, show it with `Prose`",
+  ],
+  image: ["A picture and its description", "`Image`, show it with `imageAttrs()`"],
+  url: ["A page of the shop, or an `https:`, `mailto:` or `tel:` address", "`string`"],
+  button: [
+    `A label for each language, at most ${limits["components.button"]} characters, and an address`,
+    "`{ label, href }`",
+  ],
+  select: [`One of 2 to ${MAX_OPTIONS} options`, "the chosen `value`"],
+  toggle: ["On or off", "`boolean`"],
+  number: ["A whole number", "`number`"],
+  products: [
+    "Products",
+    "`ProductCard[]`, those that can be bought now. Show them with `ProductGrid`",
+  ],
+  category: ["A category of the shop", "`{ label, href, image }`"],
+  list: ["Items with settings of their own", "an array of objects"],
+};
+
+export function settingTable(): string {
+  const body = TYPES.map((type) => {
+    const [fills, gets] = TYPE_WORDS[type];
+    const own = FIELDS[type].map((f) =>
+      f === "max" && MOST[type] ? `\`max\` (at most ${MOST[type]})` : `\`${f}\``,
+    );
+    return `| \`${type}\` | ${fills} | ${own.join(", ")} | ${gets} |`;
+  });
+  return [
+    "| Type | What the shop fills in | Its own fields | What your file gets |",
+    "|---|---|---|---|",
+    ...body,
+  ].join("\n");
+}
+
+export const categoryList = () => listed(CATEGORIES);
+export const mediaList = () => listed(mediaTypes());
+export const requiredRoutes = () => listed(REQUIRED_ROUTES);
+export const requiredSections = () => listed([...BASELINE_SECTIONS, COMPONENT_SECTION]);
+
+const RULE_WORDS: Record<string, string> = {
+  "foreign-fetch": "`fetch` to another site. Data comes from `@platform/storefront-sdk`",
+  "remote-import": "`import` from an address on the internet",
+  websocket: "`WebSocket` and `EventSource`",
+  eval: "`eval` and `new Function`",
+  "inline-script": "`<script is:inline>`",
+  "inline-handler": 'attributes such as `onclick="..."`',
+  "cloudflare-env": "`cloudflare:` modules, except `cloudflare:workers`",
+  "client-visible": "`client:visible`. Use `client:idle`",
+  "cookie-access": "`document.cookie`. The platform looks after consent",
+};
+
+export function ruleTable(): string {
+  const names = RULES.map((r) => r.id);
+  const body = rows(names, RULE_WORDS, "theme rule").map(([id, text]) => `| \`${id}\` | ${text} |`);
+  return ["| Rule | Not allowed |", "|---|---|", ...body].join("\n");
+}
+
+export function budgetTable(): string {
+  const kb = (bytes: number) => `${bytes / 1024} kB`;
+  return [
+    "| What | At most |",
+    "|---|---|",
+    `| Time until the largest picture or text shows (LCP) | ${BUDGET.lcpMs / 1000} s |`,
+    `| Time in which the page does not react (TBT) | ${BUDGET.tbtMs} ms |`,
+    `| How much things jump around (CLS) | ${BUDGET.cls} |`,
+    `| JavaScript, packed | ${kb(BUDGET.jsGzip.default)}, home page ${kb(BUDGET.jsGzip.home)} |`,
+    `| Data calls for one page | ${BUDGET.maxSubrequests} |`,
+    `| Other sites contacted | ${BUDGET.thirdPartyOrigins || "none"} |`,
+    `| Serious or critical accessibility problems (axe) | ${BUDGET.axeSeriousOrCritical || "none"} |`,
+  ].join("\n");
+}
