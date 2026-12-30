@@ -29,7 +29,7 @@ Click **Check**, then **Save as a version**. When the version is ready, publish 
 
 Go to **Online store → Home page** and click **Add section**. Choose **Opening hours**. In a Czech admin it is **Otevírací doba**, the Czech `name` from your file. Write a heading, add a day and fill in both **Day** and **Hours**: the section shows only when one day has both. Then publish the home page.
 
-A content page has the same editor, with sections, a draft and the same **Add section**. Open the page under **Online store → Pages**. For this the theme needs `src/sections/page_text.astro`, which shows the text of a page as a section. Without that file a content page shows only its title and text, as before.
+A content page has the same editor, with sections, a draft and the same **Add section**. Open the page under **Online store → Pages**. To add components to the content pages of an older theme, change `src/pages/pages/[slug].astro` so that it draws `page.sections`, and add `src/sections/page_text.astro`, which shows the text of a page as a section. A route that draws `page.blocks` shows only the title and text of the page.
 
 ## The .json file
 
