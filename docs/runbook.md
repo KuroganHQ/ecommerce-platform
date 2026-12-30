@@ -189,6 +189,22 @@ answers `503` and `/readyz` reports `degraded`; everything else works.
 `DEVELOPER_DOCS_URL` (build argument `VITE_DEVELOPER_DOCS_URL` of the admin image) is the address of the
 site for developers. Empty hides the link.
 
+## 5c. Apps (SHOP-300)
+
+| Aspect | Behaviour |
+|---|---|
+| What an app is | A service on its developer's server. It works with a shop through an API key and webhooks; none of its code runs here or in a shop. An admin of any shop registers it in Admin → Settings → Developers, and it works in that shop at once. |
+| Review | "Send for approval" puts the latest version on `/platform/apps` (superadmins, see 5). Listing it shows it to every shop; sending it back needs a reason. Every later change of a listed app, its texts too, is a new version that has to be approved. Shops keep what they agreed to until an admin there agrees to the new version. |
+| Installing | An owner or admin with a login under 15 minutes old agrees to one version. The browser goes to the registered install address with `?code=`. The app sends the code with its client id and client secret to `POST https://api.<domain>/oauth/token` (form fields as in RFC 6749) and gets an API key. A code works once, for 10 minutes, for that app only. |
+| Access | One active key for each installation, limited to the agreed scopes, with the limits of 5b. Agreeing again ends the old key. Webhooks are signed with the app's signing secret and carry `shop_id`. |
+| Ending it | Uninstalling revokes the key and removes the webhooks at once. The job `apps.uninstalled` tells the app; it is retried for about a day and then waits among the dead jobs. |
+| A bad app | `/platform/apps` → In the catalog → Suspend. Its keys answer `401` and its webhooks stop in every shop with the next request; new installations are refused. "Allow again" undoes it. An app that never left its home shop is not on that page: suspend it with `UPDATE platform.apps SET suspended_at = now(), suspended_reason = '...' WHERE id = '...'`. |
+| A leaked secret | The developer replaces it on the app's page. The old one stops at once. |
+| Secrets | `SECRETS_KEY` seals the signing secrets. Without it apps cannot be registered (`503`) and webhooks wait. |
+
+The sample app `examples/app-order-notes` runs in the local stack, and `make seed` puts it into the catalog. It exists only
+where `SAMPLE_APP_URL` is set; do not set it in production.
+
 ## 6. Analytics and privacy
 
 - Before consent: only edge counters per route template and day, no identifiers, no cookies.

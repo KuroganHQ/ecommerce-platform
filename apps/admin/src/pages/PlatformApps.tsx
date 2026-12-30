@@ -84,6 +84,7 @@ function AppCard(props: { app: PlatformApp; view: View; onDeed: (deed: Deed) => 
             <dl class="grid gap-3 @2xl:grid-cols-2">
               <Address name={t("myApps.fields.install_url")} url={revision().install_url} />
               <Address name={t("myApps.fields.webhook_url")} url={revision().webhook_url} />
+              <Address name={t("myApps.fields.support_email")} url={revision().support_email} />
               <For
                 each={[
                   { name: t("apps.website"), url: revision().website },

@@ -4665,6 +4665,7 @@ export const cs: Dictionary = {
     since: "Nainstalováno dne",
     agreedBy: "Dovolil(a)",
     lastUsed: "Naposledy pracovala s obchodem",
+    notYet: "Zatím nepracovala",
     maker: "Kdo ji vytváří",
     website: "Web",
     support: "Pomoc",

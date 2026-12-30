@@ -4702,6 +4702,7 @@ export const en = {
     since: "Installed on",
     agreedBy: "Allowed by",
     lastUsed: "Last time it worked with the shop",
+    notYet: "Not yet",
     maker: "Who makes it",
     website: "Website",
     support: "Help",

@@ -55,12 +55,10 @@ function Consent(props: { page: Page; onClose: () => void }) {
         <Alert tone="warning">{t("apps.notReviewed")}</Alert>
       </Show>
       <AppAccess asks={offered()} agreed={props.page.installation?.agreed} />
-      <p class="text-sm">
-        {t("apps.whatNext", { host: hostsOf(offered())[0] ?? "" })}{" "}
-        <a href={offered().privacy_url} target="_blank" rel="noopener noreferrer" class={linkClass}>
-          {t("apps.privacy")}
-        </a>
-      </p>
+      <div class="flex flex-col items-start gap-2 text-sm">
+        <p>{t("apps.whatNext", { host: hostsOf(offered())[0] ?? "" })}</p>
+        <Outside href={offered().privacy_url}>{t("apps.privacy")}</Outside>
+      </div>
       <Show when={agree.error}>
         <Alert tone="error">{errorMessage(agree.error)}</Alert>
       </Show>
@@ -157,9 +155,7 @@ function Detail(props: { page: Page; editable: boolean; onOpen: () => void }) {
                   {(who) => <Fact name={t("apps.agreedBy")}>{who()}</Fact>}
                 </Show>
                 <Fact name={t("apps.lastUsed")}>
-                  {i().last_used_at
-                    ? formatDateTime(i().last_used_at ?? "")
-                    : t("developers.neverUsed")}
+                  {i().last_used_at ? formatDateTime(i().last_used_at ?? "") : t("apps.notYet")}
                 </Fact>
               </Facts>
             </Card>

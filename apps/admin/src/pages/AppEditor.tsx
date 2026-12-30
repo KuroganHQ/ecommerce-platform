@@ -118,6 +118,7 @@ function Form(props: { app?: MyApp; onSaved: (app: MyApp, secrets?: Shown) => vo
       type={field.type}
       placeholder={field.type === "url" ? "https://" : undefined}
       multiline={field.multiline}
+      rows={7}
       maxLength={field.max}
       value={texts()[field.name]}
       onChange={(value) => setTexts((all) => ({ ...all, [field.name]: value }))}

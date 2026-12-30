@@ -4684,6 +4684,7 @@ export const sk: Dictionary = {
     since: "Nainštalované dňa",
     agreedBy: "Dovolil(a)",
     lastUsed: "Naposledy pracovala s obchodom",
+    notYet: "Zatiaľ nepracovala",
     maker: "Kto ju vytvára",
     website: "Web",
     support: "Pomoc",
