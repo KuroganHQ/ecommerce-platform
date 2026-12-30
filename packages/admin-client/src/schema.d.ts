@@ -17628,10 +17628,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
+                /** @description The tenant to act in; the caller must be a member. */
                 "X-Tenant-Id": string;
             };
             path?: never;
@@ -17661,10 +17658,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
+                /** @description The tenant to act in; the caller must be a member. */
                 "X-Tenant-Id": string;
             };
             path: {
@@ -17697,10 +17691,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
+                /** @description The tenant to act in; the caller must be a member. */
                 "X-Tenant-Id": string;
             };
             path: {
@@ -17763,10 +17754,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
+                /** @description The tenant to act in; the caller must be a member. */
                 "X-Tenant-Id": string;
             };
             path: {
@@ -23981,10 +23969,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
+                /** @description The tenant to act in; the caller must be a member. */
                 "X-Tenant-Id": string;
             };
             path?: never;
@@ -24014,10 +23999,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
+                /** @description The tenant to act in; the caller must be a member. */
                 "X-Tenant-Id": string;
             };
             path?: never;
@@ -24077,10 +24059,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
+                /** @description The tenant to act in; the caller must be a member. */
                 "X-Tenant-Id": string;
             };
             path: {
@@ -24132,10 +24111,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
+                /** @description The tenant to act in; the caller must be a member. */
                 "X-Tenant-Id": string;
             };
             path: {
@@ -24188,10 +24164,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /**
-                 * @description The tenant to act in; the caller must be a member. Not needed with an API key, which
-                 *     belongs to one tenant.
-                 */
+                /** @description The tenant to act in; the caller must be a member. */
                 "X-Tenant-Id": string;
             };
             path: {
