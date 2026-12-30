@@ -1,6 +1,3 @@
-//! Components of a theme (SHOP-294): what a shop can store in them, what the storefront gets,
-//! and what a version of the theme says about them.
-
 use axum::http::StatusCode;
 use commerce::home::Shown;
 use commerce::themes::{self, ArtifactKind};
@@ -377,7 +374,12 @@ async fn a_version_is_checked_with_every_component_at_its_limits(db: PgPool) {
     let expires = chrono::Utc::now().timestamp() + 3000;
     let keys = c.s.themes.as_ref().unwrap();
     let page = async |n: u8| {
-        let token = keys.home_token(c.shop.tenant, Uuid::now_v7(), expires, Shown::Components(n));
+        let token = keys.home_token(
+            c.shop.tenant,
+            Uuid::now_v7(),
+            expires,
+            Shown::Components { page: n },
+        );
         c.page(&[("x-preview-token", &token)], c.shop.cz).await
     };
     let names = |page: &Value| -> Vec<Value> {

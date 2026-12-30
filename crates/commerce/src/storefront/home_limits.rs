@@ -20,7 +20,7 @@ use crate::components::limits::Samples;
 use crate::home::HERO_LIMITS;
 use crate::home::sections::{
     CategoryLayout, ImageSide, MAX_BUTTON, MAX_HEADING, MAX_LARGE_CATEGORIES, MAX_PARAGRAPHS,
-    MAX_PRODUCTS, MAX_SMALL_CATEGORIES, MAX_TEXT, ProductLayout,
+    MAX_PRODUCTS, MAX_SECTIONS, MAX_SMALL_CATEGORIES, MAX_TEXT, ProductLayout,
 };
 use crate::themes::Shows;
 
@@ -235,14 +235,12 @@ fn view_all() -> Link {
     }
 }
 
-/// Which home page at its limits.
 pub(super) enum Limits<'a> {
     Sections,
-    Components(&'a [Component], u8),
+    Components { all: &'a [Component], page: u8 },
 }
 
-/// The hero and these make a page as long as a shop can have one.
-const COMPONENTS_ON_A_PAGE: usize = 11;
+pub(crate) const COMPONENTS_ON_A_PAGE: usize = MAX_SECTIONS - 1;
 
 fn components_page(
     tenant: Uuid,
@@ -283,7 +281,6 @@ pub struct ComponentTexts {
     pub texts: BTreeMap<String, String>,
 }
 
-/// One entry per page of components at their limits.
 pub(crate) fn component_texts(theme: &Shows) -> Vec<Vec<ComponentTexts>> {
     let samples = Samples {
         products: &[],
@@ -343,13 +340,13 @@ pub(super) async fn fill(
     }
     page.sections = match limits {
         Limits::Sections => filler.sections(&products, &tiles, &posts),
-        Limits::Components(components, n) => {
+        Limits::Components { all, page } => {
             let samples = Samples {
                 products: &products,
                 tiles: &tiles,
             };
-            let mut pages = components.chunks(COMPONENTS_ON_A_PAGE);
-            let shown = pages.nth(n.into()).unwrap_or_default();
+            let mut pages = all.chunks(COMPONENTS_ON_A_PAGE);
+            let shown = pages.nth(page.into()).unwrap_or_default();
             components_page(ctx.tenant_id, shown, &samples).0
         }
     };

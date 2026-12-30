@@ -808,15 +808,19 @@ pub(crate) enum Version<'a> {
     Artifact(&'a str),
 }
 
-/// The sections of a page that a version of the theme shows.
 pub(crate) struct Shows {
-    pub types: Vec<String>,
+    /// The section files of the theme; one without any builds its own home page.
+    pub files: Option<Vec<String>>,
     pub components: Vec<Component>,
 }
 
 impl Shows {
+    pub fn types(&self) -> Vec<String> {
+        self.files.clone().unwrap_or_else(|| vec!["hero".into()])
+    }
+
     pub fn section(&self, kind: &HomeSectionKind) -> bool {
-        self.types.iter().any(|name| name == kind.name())
+        self.types().iter().any(|name| name == kind.name())
             && (!matches!(kind, HomeSectionKind::Component { .. })
                 || kind.component(&self.components).is_some())
     }
@@ -837,10 +841,10 @@ pub(crate) async fn shows(tx: &mut TenantTx, version: Version<'_>) -> Result<Sho
     )
     .fetch_optional(&mut **tx)
     .await?;
-    let (types, components) = row.map_or((None, None), |r| (r.sections, r.components));
+    let (files, components) = row.map_or((None, None), |r| (r.sections, r.components));
     let components = components.map(serde_json::from_value).transpose();
     Ok(Shows {
-        types: types.unwrap_or_else(|| vec!["hero".into()]),
+        files,
         components: components
             .map_err(|e| Error::Internal(format!("theme_artifacts.components: {e}")))?
             .unwrap_or_default(),
@@ -1145,7 +1149,7 @@ async fn check_spec(
         .into_iter()
         .zip(0..)
         .map(|(texts, page)| ComponentsPage {
-            token: token(Shown::Components(page)),
+            token: token(Shown::Components { page }),
             texts,
         })
         .collect();
@@ -1166,7 +1170,7 @@ async fn check_spec(
         preview_host: preview_host(r.number, &primary_host(tx).await?),
         preview_token: keys.preview_token(tx.tenant_id(), r.id, expires),
         home_token,
-        home_texts: home_limits::required_texts(&theme.types),
+        home_texts: home_limits::required_texts(theme.files.as_deref().unwrap_or_default()),
         components,
         pages: if nothing_for_sale {
             vec!["/".to_owned()]

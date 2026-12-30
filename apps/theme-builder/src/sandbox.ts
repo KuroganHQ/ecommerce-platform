@@ -174,7 +174,6 @@ async function checkStep() {
   const base = required("PREVIEW_BASE");
   const cookie = required("PREVIEW_COOKIE");
   const pages = required("PAGES");
-  const measuredPages = [pages, process.env.COMPONENT_PAGES].filter(Boolean).join(",");
   const lighthouse = process.env.LIGHTHOUSE;
   const measure = await run(
     "node",
@@ -183,7 +182,7 @@ async function checkStep() {
       "--base",
       base,
       "--pages",
-      measuredPages,
+      pages,
       "--runs",
       process.env.LIGHTHOUSE_RUNS ?? "3",
       "--cookie",

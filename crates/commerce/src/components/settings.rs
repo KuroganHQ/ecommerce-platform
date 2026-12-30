@@ -12,8 +12,6 @@ use crate::home::sections::{HomeButton, MAX_BUTTON};
 use crate::home::{CODE, HomeImage};
 use crate::markets::invalid;
 
-/// What a shop set in a component, by setting. Values of settings the theme does not know stay
-/// here, so that going back to an older version of the theme loses nothing.
 pub(crate) type Settings = Map<String, Value>;
 
 const MAX_HTML: usize = 10_000;
@@ -31,7 +29,6 @@ pub(super) enum Given {
     Category(Uuid),
 }
 
-/// The records of the shop that settings name.
 #[derive(Default)]
 pub(crate) struct Named {
     pub images: BTreeSet<Uuid>,
@@ -47,7 +44,6 @@ fn parsed<T: DeserializeOwned>(value: &Value, what: &str) -> Result<T, Error> {
     serde_json::from_value(value.clone()).map_err(|_| refuse(format!("expected {what}")))
 }
 
-/// An editor sends a field that was emptied again as a blank text.
 fn filled(texts: I18n) -> I18n {
     let trimmed = texts.into_iter().map(|(l, t)| (l, t.trim().to_owned()));
     trimmed.filter(|(_, t)| !t.is_empty()).collect()
@@ -62,7 +58,6 @@ fn texts(value: &Value, max: usize) -> Result<Option<I18n>, Error> {
     Ok((!texts.is_empty()).then_some(texts))
 }
 
-/// The value of a setting other than a list; `None` when it says nothing.
 pub(super) fn read(setting: &Setting, value: &Value) -> Result<Option<Given>, Error> {
     if value.is_null() {
         return Ok(None);
@@ -170,9 +165,7 @@ impl Component {
         given.filter_map(|(path, given)| Some((path, given.ok()?)))
     }
 
-    /// Refuses a value that does not fit its setting; the error names the place, such as
-    /// `logos.2.link`. A setting without a value is fine: the section waits for it.
-    pub(crate) fn check(&self, settings: &Settings) -> Result<(), Error> {
+    pub(crate) fn check_given(&self, settings: &Settings) -> Result<(), Error> {
         for (path, given) in self.given(settings) {
             given.map_err(|e| e.in_field(&path))?;
         }
@@ -196,7 +189,6 @@ impl Component {
         named
     }
 
-    /// The place of the setting that names a record of the shop.
     pub(crate) fn place_of(&self, settings: &Settings, id: Uuid) -> Option<String> {
         self.valid(settings).find_map(|(path, given)| {
             let names = match given {
@@ -221,7 +213,6 @@ impl Component {
             .collect()
     }
 
-    /// The first picture without a description that is not marked as decoration either.
     pub(crate) fn undescribed(&self, settings: &Settings) -> Option<String> {
         self.valid(settings).find_map(|(path, given)| {
             matches!(given, Given::Image(image) if image.alt.is_empty() && !image.decorative)

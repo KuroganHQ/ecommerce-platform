@@ -1,13 +1,7 @@
 import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
 
-/**
- * Components of a theme: `src/sections/custom/<key>.astro` draws one, `<key>.json` names it and
- * lists its settings. `crates/commerce/src/components/schema.rs` holds the same rules; both are
- * tested with `fixtures/components/schemas.json`.
- */
 export const COMPONENTS_DIR = "src/sections/custom";
-/** Written by the build: the props of every component, for `astro check` and editors. */
 export const COMPONENT_TYPES_FILE = "src/custom-sections.d.ts";
 
 const CATEGORIES = ["banner", "text", "media", "products", "trust", "contact", "other"] as const;
@@ -173,7 +167,6 @@ function settings(input: unknown, at: string, min: number, max: number, inList =
   });
 }
 
-/** The checked component with its defaults filled in, as the manifest carries it. */
 export function parseComponent(key: string, input: unknown): Component {
   if (!KEY.test(key))
     refuse("key", "expected 2 to 40 of a-z, 0-9 and -, starting with a letter, as the file name");
@@ -188,7 +181,6 @@ export function parseComponent(key: string, input: unknown): Component {
   };
 }
 
-/** The components of a theme and what is wrong with them. */
 export async function readComponents(
   themeDir: string,
 ): Promise<{ components: Component[]; problems: { file: string; message: string }[] }> {
@@ -254,7 +246,6 @@ function shape(list: Setting[], indent: string): string {
   return `{\n${lines.join("\n")}\n${indent}}`;
 }
 
-/** What `import type { ComponentProps } from "theme:components"` means in this theme. */
 export function componentTypes(components: Component[]): string {
   const entries = components.map((c) => `    ${quoted(c.key)}: ${shape(c.settings, "    ")};`);
   return `// Written by the build from ${COMPONENTS_DIR}/*.json. Do not edit.

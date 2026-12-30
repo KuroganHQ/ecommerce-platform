@@ -627,7 +627,7 @@ pub(crate) async fn render_home(
         .collect();
     let most = match shown {
         Shown::Limits => 3 * MAX_PRODUCTS,
-        Shown::Live | Shown::DraftOrLive | Shown::Components(_) => MAX_PRODUCTS,
+        Shown::Live | Shown::DraftOrLive | Shown::Components { .. } => MAX_PRODUCTS,
     };
     let recommended =
         recommendations(tx, ctx, &Target::Home, &Visitor::default(), most, false).await?;
@@ -674,12 +674,15 @@ pub(crate) async fn render_home(
         },
         cache: match shown {
             Shown::Live => CacheHints::public(60, tags),
-            Shown::DraftOrLive | Shown::Limits | Shown::Components(_) => CacheHints::private(),
+            Shown::DraftOrLive | Shown::Limits | Shown::Components { .. } => CacheHints::private(),
         },
     };
     let limits = match shown {
         Shown::Limits => Some(Limits::Sections),
-        Shown::Components(n) => Some(Limits::Components(&components, n)),
+        Shown::Components { page } => Some(Limits::Components {
+            all: &components,
+            page,
+        }),
         Shown::Live | Shown::DraftOrLive => None,
     };
     if let Some(limits) = limits {

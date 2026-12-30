@@ -16,7 +16,6 @@ use crate::storefront::home_sections::EmptyReason;
 use crate::storefront::pages::{self, CategoryTile};
 use crate::storefront::{Context, Link};
 
-/// The records that the components of a page name.
 #[derive(Default)]
 pub(crate) struct Records {
     pictures: HashMap<Uuid, Value>,
@@ -53,8 +52,6 @@ struct Shower<'a> {
 }
 
 impl Component {
-    /// What the theme gets for `settings` in the market and language of `ctx`. A value that does
-    /// not fit this version of the component counts as not set.
     pub(crate) fn show(
         &self,
         ctx: &Context,

@@ -5,7 +5,7 @@ use utoipa::ToSchema;
 use crate::catalog::I18n;
 use crate::markets::is_locale;
 
-const MAX_COMPONENTS: usize = 40;
+pub(crate) const MAX_COMPONENTS: usize = 40;
 const MAX_SETTINGS: usize = 24;
 const MAX_ITEM_SETTINGS: usize = 8;
 const MAX_OPTIONS: usize = 12;
@@ -332,7 +332,6 @@ fn settings(
     Ok(read)
 }
 
-/// The component `key` as `<key>.json` describes it. The error says where and why it is refused.
 pub fn parse(key: &str, input: &Value) -> Result<Component, String> {
     if !is_key(key) {
         return refuse(
@@ -364,7 +363,6 @@ pub fn parse(key: &str, input: &Value) -> Result<Component, String> {
     })
 }
 
-/// The `components` of an artifact's manifest.
 pub(crate) fn parse_manifest(list: Vec<Value>) -> Result<Vec<Component>, String> {
     if list.len() > MAX_COMPONENTS {
         return Err(format!("a theme has at most {MAX_COMPONENTS} components"));

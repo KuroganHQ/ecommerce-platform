@@ -31,7 +31,6 @@ async function writeComponentTypes(root: string) {
  * Vite plugin: `import "virtual:theme-tokens.css"` yields the validated `theme.tokens.json` as
  * CSS custom properties, so the JSON file is the single source of truth for theme and checkout.
  * The stylesheet gets the classes and fonts of the chosen preset only.
- * Every start of Astro (`check` included) writes the types of the theme's components.
  * The browser gets Solid's runtime as one chunk: every page loads all of it, and one file is
  * about 850 bytes smaller than four (the product page's script budget).
  */

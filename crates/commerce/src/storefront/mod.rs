@@ -155,7 +155,6 @@ pub struct Context {
     /// The exact shop origin the edge served (`X-Shop-Origin`); `None` outside storefront
     /// requests, where checkout capability operations fail closed.
     pub origin: Option<crate::checkout_access::ShopOrigin>,
-    /// The artifact that renders the page, as the edge says; `None` = the live theme's.
     pub artifact: Option<String>,
 }
 

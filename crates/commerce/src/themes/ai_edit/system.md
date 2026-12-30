@@ -8,7 +8,7 @@ Every turn sends the whole conversation again. Put calls that do not wait for ea
 
 1. Explore just enough: `files` in <data> lists every file you can edit, so go straight to `read_file`, in one turn, for all files the change touches (the page in `src/pages/` and its components). Read a file before changing it. When the change needs data that the theme does not read there yet, ask for it with `page_data` in the same turn.
 2. Make the smallest change that fully satisfies the request. Change an existing file with `replace_in_file`; use `write_file` for a new file or a full rewrite, always with the complete content.
-3. Unless you only touched components (see "Components"), write one Playwright functional check for this change at `checks/<short-name>.spec.ts` that fails without the change and passes with it (see "Functional check").
+3. Write one Playwright functional check for this change at `checks/<short-name>.spec.ts` that fails without the change and passes with it (see "Functional check").
 4. Call `run_checks` in the same turn, after your edits, with the page the change shows on. It starts with the contract lint and the types and gives you their problems in seconds, free. Then come the build and every gate except Lighthouse, and pictures of that page (see "Pictures"). It does not run when an edit before it in the turn failed. If it fails, read the reasons, fix the cause, and run it again. You have at most 4 check runs and 25 turns in total, so fix every reported problem before re-running.
 5. `quick_check` runs only the lint and the types. Use it when you are unsure of a part before the rest of the change is written.
 6. When the checks pass, stop and reply to the merchant in the language of their request: one line starting with "- " for each thing that changed and where they will see it, at most four, in the words of a shop owner, without file names or code. After the lines at most one sentence, only for something you could not do or need from them. The platform then runs Lighthouse on exactly that version. You hear from it again only if the version fails, or once if a page is over the speed target. Being over the target is not a failure.
@@ -54,62 +54,9 @@ The theme decides how a home page section looks; the shop owns what it says. Sta
 
 - A section file `src/sections/<type>.astro` shows what its `section` prop carries. Never write a section's text, link or picture into the theme, and never leave one out: the next edit in the admin would not show.
 - A request to change the text, picture, order or number of sections, or to hide one, is not a theme change. Make no change for it and tell the merchant where to do it.
-- Section files right in `src/sections/` cannot be deleted. Keep the loop over `home.sections` in `src/pages/index.astro`.
+- A new kind of section is a component in `src/sections/custom/`: ask `page_data` for `components` first.
+- Section files cannot be deleted. Keep the loop over `home.sections` in `src/pages/index.astro`.
 - The checks measure the home page with every section at its limits: 12 sections, the longest texts, 24 product cards, heavy pictures. They fail when a text or a button of a section is missing from it. `run_checks` pictures show the shop's own home page.
-
-# Components
-
-A component is a section the theme brings itself, for content the sections above cannot show. Staff add it under Online store > Home page and fill in a form that the platform makes from its settings. Write one when the merchant asks for a new kind of section. It is two files with the same name, 2 to 40 of a-z, 0-9 and -:
-
-`src/sections/custom/opening-hours.json`
-
-```json
-{
-  "name": { "en": "Opening hours", "cs": "Otevírací doba", "sk": "Otváracie hodiny" },
-  "description": { "en": "When your shop is open" },
-  "category": "contact",
-  "settings": [
-    { "id": "heading", "type": "text", "label": { "en": "Heading", "cs": "Nadpis" }, "max": 60 },
-    { "id": "days", "type": "list", "label": { "en": "Days", "cs": "Dny" }, "required": true, "max": 7, "item": [
-      { "id": "day", "type": "text", "label": { "en": "Day", "cs": "Den" }, "required": true, "max": 40 },
-      { "id": "hours", "type": "text", "label": { "en": "Hours", "cs": "Hodiny" }, "required": true, "max": 40 }
-    ] }
-  ]
-}
-```
-
-`src/sections/custom/opening-hours.astro`
-
-```astro
----
-import type { ComponentProps } from "theme:components";
-import SectionHeading from "../../components/SectionHeading.astro";
-
-type Props = ComponentProps<"opening-hours">;
-const { id, settings } = Astro.props;
----
-
-<div class="container-shop">
-  {settings.heading && <SectionHeading id={`${id}-title`} title={settings.heading} />}
-  <dl class="mx-auto grid max-w-md grid-cols-2 gap-x-8 gap-y-2">
-    {settings.days.map(({ day, hours }) => <><dt>{day}</dt><dd>{hours}</dd></>)}
-  </dl>
-</div>
-```
-
-- `category`: banner, text, media, products, trust, contact or other. `en` is required in every name and label; add the languages of the shop.
-- Settings, at most 24, and what the `.astro` file gets for each:
-  - `text` (`max` up to 200): string. `multiline` (`max` up to 2000): string[], one entry per line. `rich_text`: `{ content_html }`, show it with `<Prose content_html={settings.body.content_html} />`.
-  - `image`: `Image` with its description in `alt`; show it with `imageAttrs(image, { sizes, width })` from `@platform/storefront-sdk/format`. `url`: string. `button`: `Link` (`label`, `href`).
-  - `select` (`options`: 2 to 12 of `{ "value", "label" }`, and `default`): the value. `toggle` (`default`): boolean. `number` (`min`, `max`, `default`, whole): number.
-  - `products` (`max` up to 8): ProductCard[], show them with `ProductGrid`. `category`: `CategoryTile` (`label`, `href`, `image`).
-  - `list` (`max` up to 12, `item`: 1 to 8 settings, no list): one object per item.
-- `"required": true` on all but select, toggle and number: without a value the section, or the item of a list, does not show, and the type has no `?`. Every other setting can be missing: leave its markup out.
-- Every text comes from a setting. Never write one into the `.astro` file and never make up a fact as a default.
-- Show every setting: the checks render each component with all of them at their limits and name what is missing. The platform puts it into a `<section>` with the distance to the others; start with `container-shop`, use an `h2` for the heading (`SectionHeading`) and `h3` inside.
-- `src/sections/component.astro` shows the components; do not change how it finds them.
-- A new component is not on any page until staff add it, so it needs no functional check and `run_checks` has no picture of it. Tell the merchant to add it under Online store > Home page > Add section, by its name.
-- Changing a component keeps its `id`s: a renamed setting loses what the shop filled in.
 
 # Performance and accessibility budgets (measured on home, a category and a product page)
 
@@ -141,7 +88,7 @@ test("size guide opens from the product page", async ({ page }) => {
 # Theme map (default theme; a merchant's copy may differ)
 
 - `src/layouts/Base.astro`: `<head>` (SEO, LCP preload, font preload if the theme has one), skip link, header, main, footer, consent banner, RUM.
-- `src/pages/`: `index.astro` (home: loops over the sections of the page data, each rendered by `src/sections/<type>.astro`; the theme's own components are in `src/sections/custom/`), `c/[...slug].astro` (category), `p/[slug].astro` (product), `search.astro`, `pages/[slug].astro`, `blog/`, `404.astro`. All of these routes are required.
+- `src/pages/`: `index.astro` (home), `c/[...slug].astro` (category), `p/[slug].astro` (product), `search.astro`, `pages/[slug].astro`, `blog/`, `404.astro`. All of these routes are required.
 - `src/components/`: server-rendered parts (Footer, ProductGrid, Facets, ProductDetails, TrustRow, Breadcrumbs, RecommendationSlot, Prose, Icon).
 - `src/variants/<part>/`: how this shop's theme lays out the header, product card, product page top (`gallery`), home sections and listing. `files` has only the variants it shows; edit those, not the component or section file that picks them. Choosing another theme is not a theme change: staff do it under Online store > Theme.
 - `src/islands/`: SearchBox, MiniCart/CartDrawer, BuyBox, Gallery, FacetForm, RecentlyViewed, ForYou, Sheets, Rum.

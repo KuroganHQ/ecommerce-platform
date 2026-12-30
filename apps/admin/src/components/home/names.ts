@@ -13,7 +13,6 @@ export const typeName = (type: BuiltInType | "hero") =>
 
 export const componentName = (component: Component) => shownText(component.name, locale());
 
-/** Without the components of the theme at hand, the name of the file stands in: "Logo strip". */
 export function kindOf(s: SectionForm, components: readonly Component[] = []): string {
   if (s.type !== "component") return typeName(s.type);
   const known = components.find((c) => c.key === s.component);

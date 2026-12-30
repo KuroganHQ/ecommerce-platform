@@ -185,10 +185,8 @@ impl Content {
 pub enum Shown {
     Live,
     DraftOrLive,
-    /// Every section of the platform at its limits.
     Limits,
-    /// The components of the theme at their limits, this page of them.
-    Components(u8),
+    Components { page: u8 },
 }
 
 async fn stored(tx: &mut TenantTx, shown: Shown) -> Result<Content, Error> {
@@ -525,7 +523,7 @@ pub async fn editor(
         changed_by: changed_by(tx).await?,
         missing_translations: missing_translations(tx, &whole, &theme.components).await?,
         empty_sections: empty_sections(tx, urls, now).await?,
-        supported_sections: theme.types,
+        supported_sections: theme.types(),
         components: theme.components,
         hero,
         sections,

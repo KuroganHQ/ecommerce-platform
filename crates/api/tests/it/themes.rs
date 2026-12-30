@@ -26,7 +26,6 @@ pub(crate) fn artifact_files(id: &str) -> Vec<(String, Vec<u8>)> {
     artifact_with(id, json!({}))
 }
 
-/// An artifact whose manifest has `more` fields.
 pub(crate) fn artifact_with(id: &str, more: Value) -> Vec<(String, Vec<u8>)> {
     let mut manifest = json!({
         "schema": 1, "id": id, "kind": "theme",

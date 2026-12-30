@@ -560,7 +560,6 @@ describe("pipeline", () => {
     expect(failures).toEqual([]);
     expect(env).toMatchObject({
       PAGES: "/",
-      COMPONENT_PAGES: "/#components-1,/#components-2",
       COMPONENTS: JSON.stringify(components),
     });
     expect((await measured(["/", "/#components-1"])).failures).toEqual([

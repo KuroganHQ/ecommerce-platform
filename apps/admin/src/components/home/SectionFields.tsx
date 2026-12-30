@@ -192,7 +192,6 @@ export function HeroFields(
 export function SectionFields(
   props: Shared & {
     section: SectionForm;
-    /** What the live theme says about the component of the section. */
     component?: Component;
     reveal?: string;
     markets: readonly Schemas["Market"][];

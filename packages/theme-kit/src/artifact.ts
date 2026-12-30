@@ -47,7 +47,6 @@ export interface ArtifactManifest {
    * a theme without that folder and on checkouts.
    */
   sections?: string[];
-  /** Settings of the theme's own components, by key. Absent on a theme without any. */
   components?: Component[];
   /** CSP hashes of the only inline code allowed: Astro's island bootstrap (spec A26). */
   csp: { script_hashes: string[]; style_hashes: string[] };

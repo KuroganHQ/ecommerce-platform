@@ -10,7 +10,6 @@ use crate::storefront::home_limits::Filler;
 use crate::storefront::pages::CategoryTile;
 
 const ALT: usize = 100;
-/// Long enough to be told apart (`1042 Příliš`), short enough for the command line of the checks.
 const NEEDLE: usize = 11;
 
 pub(crate) struct Samples<'a> {
@@ -18,8 +17,6 @@ pub(crate) struct Samples<'a> {
     pub tiles: &'a [CategoryTile],
 }
 
-/// A component with every setting at its limit, and what a page that shows it all contains: the
-/// start of each text or address, by the place of its setting (`logos.11.image`).
 pub(crate) struct Filled {
     pub settings: Settings,
     pub texts: BTreeMap<String, String>,

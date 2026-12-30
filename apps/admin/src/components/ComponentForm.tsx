@@ -37,17 +37,13 @@ export interface ComponentFormProps {
   settings: readonly Setting[];
   values: Values;
   onChange: (values: Values) => void;
-  /** The languages of the shop; one tab each. */
   locales: readonly string[];
   language: string;
   onLanguage: (locale: string) => void;
-  /** What is wrong at a place (`logos.2.link`) in a language. */
   problem: (place: string, locale?: string) => string | undefined;
-  /** The place to open, when it is inside an item of a list. */
   reveal?: string | undefined;
 }
 
-/** A form for the values of `settings`, whatever they belong to. */
 export function ComponentForm(props: ComponentFormProps) {
   const hasTexts = createMemo(
     () => textPlaces(props.settings, props.values).length > 0 || mayHaveTexts(props.settings),

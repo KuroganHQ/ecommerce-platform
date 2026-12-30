@@ -15,7 +15,7 @@ use crate::content::blocks::href_ok;
 use crate::markets::invalid;
 use crate::themes;
 
-const MAX_SECTIONS: usize = 12;
+pub(crate) const MAX_SECTIONS: usize = 12;
 pub(crate) const MAX_HEADING: usize = 60;
 pub(crate) const MAX_LARGE_CATEGORIES: usize = 3;
 pub(crate) const MAX_SMALL_CATEGORIES: usize = 12;
@@ -417,7 +417,7 @@ pub(super) async fn validate(tx: &mut TenantTx, sections: &[HomeSection]) -> Res
         }
         section.kind.check().map_err(|e| e.in_field(&section.id))?;
         if let Some((component, settings)) = section.kind.component(&theme.components) {
-            let checked = component.check(settings);
+            let checked = component.check_given(settings);
             checked.map_err(|e| e.in_field(&section.id))?;
         }
     }

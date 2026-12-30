@@ -248,7 +248,6 @@ export function emptyShows(texts: Texts, locale: string): "standard" | "other" |
 
 export interface Place {
   section: string;
-  /** In a component the place of a setting: `logos.2.image.alt`. */
   field?: string;
   locale?: string;
 }

@@ -26,6 +26,7 @@ import {
   type ComponentsPage,
   type ComponentTexts,
   componentsPageOf,
+  componentsPath,
   type HomeText,
   judge,
   median,
@@ -48,7 +49,6 @@ const { values } = parseArgs({
     cookie: { type: "string" },
     "home-cookie": { type: "string" },
     "home-texts": { type: "string", default: "[]" },
-    /** `ComponentsPage[]`; each is one more page of `--pages`, `/#components-<n>`. */
     components: { type: "string", default: "[]" },
   },
 });
@@ -59,7 +59,10 @@ const components = JSON.parse(values.components) as ComponentsPage[];
 const extraArgs = chromiumArgs();
 
 const base = new URL(values.base);
-const pages = values.pages.split(",").filter(Boolean);
+const pages = [
+  ...values.pages.split(",").filter(Boolean),
+  ...components.map((_, i) => componentsPath(i)),
+];
 const runs = Number(values.runs);
 if (!Number.isInteger(runs) || runs < 1)
   throw new Error(`--runs must be a whole number of at least 1, got "${values.runs}"`);

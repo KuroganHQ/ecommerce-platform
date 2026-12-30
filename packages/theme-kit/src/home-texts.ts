@@ -21,7 +21,6 @@ export async function missingTexts(page: Page, texts: HomeText[]): Promise<strin
   return [...new Set(missing.map((m) => `the ${m.section} section does not show its ${m.part}`))];
 }
 
-/** The settings of components that a page leaves out: not in a text, nor in a description or address. */
 export async function missingSettings(page: Page, components: ComponentTexts[]): Promise<string[]> {
   if (!components.length) return [];
   const shown = await page.evaluate(() =>

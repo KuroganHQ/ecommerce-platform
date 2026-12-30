@@ -327,7 +327,6 @@ export async function runPipeline(cfg: PipelineConfig, tenant: string, revision:
         HOME_COOKIE: `__Host-preview=${check.home_token}`,
         HOME_TEXTS: JSON.stringify(check.home_texts),
         COMPONENTS: JSON.stringify(check.components),
-        COMPONENT_PAGES: componentPages(check).join(","),
         THEME_KIT_CHROMIUM_ARGS: JSON.stringify([
           `--host-resolver-rules=MAP *.localhost ${cfg.proxyHost}`,
         ]),

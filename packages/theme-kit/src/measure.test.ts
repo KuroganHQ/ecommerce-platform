@@ -194,7 +194,7 @@ test("a component that leaves a setting out is named", { timeout: 60_000 }, asyn
     },
     [
       "--pages",
-      "/,/#components-1",
+      "/",
       "--skip-lighthouse",
       "--no-fail",
       "--cookie",

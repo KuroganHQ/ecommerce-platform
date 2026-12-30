@@ -30,7 +30,6 @@ export const BASELINE_SECTIONS = [
   "text_picture",
 ].map((type) => `src/sections/${type}.astro`);
 
-/** The section file that shows the theme's own components. */
 export const COMPONENT_SECTION = "src/sections/component.astro";
 
 const RULES: { id: string; re: RegExp; message: string; files?: RegExp }[] = [

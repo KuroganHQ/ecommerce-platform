@@ -32,7 +32,7 @@ fn home_label(home: Shown) -> Option<&'static str> {
         Shown::Live => None,
         Shown::DraftOrLive => Some("draft"),
         Shown::Limits => Some("limits"),
-        Shown::Components(page) => PAGES_OF_COMPONENTS.get(usize::from(page)).copied(),
+        Shown::Components { page } => PAGES_OF_COMPONENTS.get(usize::from(page)).copied(),
     }
 }
 
@@ -98,7 +98,7 @@ impl ThemeKeys {
             [rev, exp, label, tag] => {
                 let home = [Shown::DraftOrLive, Shown::Limits]
                     .into_iter()
-                    .chain((0..4).map(Shown::Components))
+                    .chain((0..=3).map(|page| Shown::Components { page }))
                     .find(|home| home_label(*home) == Some(label))?;
                 (rev, exp, tag, home)
             }
@@ -130,6 +130,8 @@ impl ThemeKeys {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::components::MAX_COMPONENTS;
+    use crate::storefront::home_limits::COMPONENTS_ON_A_PAGE;
 
     const NOW: i64 = 1_800_000_000;
 
@@ -145,6 +147,17 @@ mod tests {
         let of_limits = keys.home_token(t1, r1, NOW + 600, Shown::Limits);
         for (token, home) in [(&of_draft, Shown::DraftOrLive), (&of_limits, Shown::Limits)] {
             assert_eq!(keys.verify_preview(t1, token, NOW), granted(home));
+        }
+        assert_eq!(
+            MAX_COMPONENTS.div_ceil(COMPONENTS_ON_A_PAGE),
+            PAGES_OF_COMPONENTS.len()
+        );
+        for page in 0..4 {
+            let home = Shown::Components { page };
+            let token = keys.home_token(t1, r1, NOW + 600, home);
+            assert_eq!(keys.verify_preview(t1, &token, NOW), granted(home));
+            let other = token.replacen(&format!("-{page}."), &format!("-{}.", (page + 1) % 4), 1);
+            assert_eq!(keys.verify_preview(t1, &other, NOW), None);
         }
         let (head, tag) = token.rsplit_once('.').unwrap();
         for changed in [

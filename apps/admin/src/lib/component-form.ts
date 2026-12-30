@@ -13,7 +13,6 @@ export interface ButtonValue {
 const record = (value: unknown): Values =>
   typeof value === "object" && value !== null && !Array.isArray(value) ? (value as Values) : {};
 
-/** Values come from an older version of the component too, so each is read for what it is. */
 export const textsOf = (value: unknown): Texts =>
   Object.fromEntries(
     Object.entries(record(value)).filter(([, t]) => typeof t === "string"),
@@ -43,7 +42,6 @@ export function shownText(names: Texts, language: string): string {
   return names[language] ?? names[language.slice(0, 2)] ?? names.en ?? "";
 }
 
-/** Every text that is there for a language, with its place: `logos.0.image.alt`. */
 export function textPlaces(
   settings: readonly Setting[],
   values: Values,
@@ -75,13 +73,11 @@ export function textPlaces(
 
 const filled = (texts: Texts) => Object.values(texts).some((text) => text.trim());
 
-/** The first text that is filled in, but not in this language. */
 export const untranslatedAt = (component: Component, values: Values, locale: string) =>
   textPlaces(component.settings, values).find(
     ([, texts]) => filled(texts) && !texts[locale]?.trim(),
   )?.[0];
 
-/** The first plain text of the component or of one item, to tell it from the others. */
 export function titleOf(
   settings: readonly Setting[],
   values: Values,
@@ -95,7 +91,6 @@ export function titleOf(
   return "";
 }
 
-/** The setting at a place the server names, and the part of it: `alt`, `label` or `href`. */
 export function settingAt(
   settings: readonly Setting[],
   place: string,
@@ -112,7 +107,6 @@ export const valueAt = (values: Values, place: string): unknown =>
 
 const BUTTON_MAX = 30;
 
-/** What to say about a refused value; `undefined` leaves it to the words of the refusal. */
 export function placeProblem(
   component: Component,
   place: string,
