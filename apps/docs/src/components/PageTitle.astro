@@ -1,0 +1,8 @@
+---
+import Default from "@astrojs/starlight/components/PageTitle.astro";
+
+const { id } = Astro.locals.starlightRoute;
+---
+
+<Default />
+<p class="as-markdown"><a href={`/${id || "index"}.md`}>This page as Markdown</a></p>

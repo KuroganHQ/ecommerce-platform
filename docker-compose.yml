@@ -193,6 +193,7 @@ services:
       CLIENT_ID: ${SAMPLE_APP_CLIENT_ID:-01900000-0000-7000-8000-0000000a4405}
       CLIENT_SECRET: ${SAMPLE_APP_CLIENT_SECRET:-ecs_local_order_notes_0123456789abcdef}
       SIGNING_SECRET: ${SAMPLE_APP_SIGNING_SECRET:-whsec_local_order_notes_0123456789abcdef}
+      SHOPS_FILE: /home/node/shops.json
     volumes:
       - ./examples/app-order-notes:/app:ro
 
@@ -270,7 +271,7 @@ services:
       context: .
       dockerfile: apps/admin/Dockerfile
       args:
-        VITE_DEVELOPER_DOCS_URL: ${DEVELOPER_DOCS_URL:-}
+        VITE_DEVELOPER_DOCS_URL: ${DEVELOPER_DOCS_URL-http://developers.localhost:${HTTP_PORT:-8080}}
     image: ${COMPOSE_PROJECT_NAME:-ecommerce}-admin:local
     restart: unless-stopped
     environment:
@@ -279,6 +280,21 @@ services:
       # WP23: the theme preview iframe (`preview-<n>--<shop>` hosts, A21).
       PREVIEW_FRAME_SRC: http://*.localhost:${HTTP_PORT:-8080}
       PACKETA_FRAME_SRC: ${PACKETA_FRAME_SRC:-http://mocks.localhost:${HTTP_PORT:-8080}}
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1/"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  docs:
+    profiles: [full]
+    build:
+      context: .
+      dockerfile: apps/docs/Dockerfile
+      args:
+        DOCS_ORIGIN: ${DEVELOPER_DOCS_URL:-http://developers.localhost:${HTTP_PORT:-8080}}
+    image: ${COMPOSE_PROJECT_NAME:-ecommerce}-docs:local
+    restart: unless-stopped
     healthcheck:
       test: ["CMD", "wget", "-qO-", "http://127.0.0.1/"]
       interval: 2s
