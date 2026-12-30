@@ -54,6 +54,7 @@ const SIGNS: Record<Category, IconName> = {
   other: "flow-ai",
 };
 const WISH_MAX = 1000;
+const TO_THEMES = "add-section-themes";
 
 interface Sections {
   available: readonly Addable[];
@@ -104,13 +105,18 @@ function Choose(props: Sections & { onMake: () => void }) {
   const library = createQuery(() => ({
     queryKey: libraryKey,
     queryFn: () => unwrap(api.GET("/admin/v1/themes/components", { params: { header } })),
+    staleTime: 0,
   }));
   const missing = () => library.data?.missing ?? [];
-  const version = () => get.data ?? library.data?.version;
+  const version = () => library.data?.version;
   const get = createMutation(() => ({
     mutationFn: () =>
       unwrap(api.POST("/admin/v1/themes/revisions/components", { params: { header } })),
-    onSuccess: () => qc.invalidateQueries({ queryKey: versionsKey }),
+    onSuccess: (made) => {
+      if (library.data) qc.setQueryData(libraryKey, { ...library.data, version: made });
+      requestAnimationFrame(() => document.getElementById(TO_THEMES)?.focus());
+      return qc.invalidateQueries({ queryKey: versionsKey });
+    },
   }));
 
   const isOwn = (item: Addable) =>
@@ -230,7 +236,7 @@ function Choose(props: Sections & { onMake: () => void }) {
                 </Show>
               }
             >
-              <A href="/themes" class={buttonClass({})}>
+              <A id={TO_THEMES} href="/themes" class={buttonClass({})}>
                 {t("addSection.openThemes")}
               </A>
             </Show>

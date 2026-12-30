@@ -95,12 +95,19 @@ async fn a_theme_of_its_own_gets_the_components_it_lacks_and_keeps_its_files(db:
     expected.insert(file("steps", "astro"), b"ready-made steps".to_vec());
     expected.insert(file("steps", "json"), b"{}".to_vec());
     let files = stored(&c, id).await;
-    assert!(files == expected, "files are only added: {:?}", files.keys());
+    assert!(
+        files == expected,
+        "files are only added: {:?}",
+        files.keys()
+    );
     let library = ok(&c, Call::get(LIBRARY)).await;
     assert_eq!(library["version"]["id"], version["id"]);
 
     build(&c, id, WITH_THEM).await;
-    let both = [component("banner", "Our banner"), component("steps", "Steps")];
+    let both = [
+        component("banner", "Our banner"),
+        component("steps", "Steps"),
+    ];
     shows(&c, WITH_THEM, &both).await;
     publish(&c, id).await;
     let library = ok(&c, Call::get(LIBRARY)).await;

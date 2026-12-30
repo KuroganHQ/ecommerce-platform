@@ -22,7 +22,8 @@ use commerce::themes::ai_edit::{
 use commerce::themes::direct::{self, DirectChange, PublishedChange};
 use commerce::themes::wish::{self, NewWish, WishAnswer};
 use commerce::themes::{
-    self, ComponentLibrary, Download, PresetGallery, PreviewLink, RevisionDetail, RevisionSummary, ThemeKeys,
+    self, ComponentLibrary, Download, PresetGallery, PreviewLink, RevisionDetail, RevisionSummary,
+    ThemeKeys,
 };
 use platform::Error;
 use serde::{Deserialize, Serialize};
@@ -225,15 +226,15 @@ async fn switch_preset(
     get,
     path = "/admin/v1/themes/components",
     tag = "themes",
-    security(("staff_jwt" = [])),
+    security(("staff_jwt" = []), ("api_key" = ["themes:read"])),
     params(TenantHeader),
     responses((status = 200, body = ComponentLibrary))
 )]
 async fn component_library(
-    staff: TenantStaff,
+    caller: Caller,
     State(s): State<AppState>,
 ) -> Result<Json<ComponentLibrary>, Error> {
-    let library = in_tx(&s, staff.tenant_id, async |tx| {
+    let library = in_tx(&s, caller.tenant_id, async |tx| {
         themes::component_library(tx).await
     });
     Ok(Json(library.await?))
@@ -245,17 +246,17 @@ async fn component_library(
     post,
     path = "/admin/v1/themes/revisions/components",
     tag = "themes",
-    security(("staff_jwt" = [])),
+    security(("staff_jwt" = []), ("api_key" = ["themes:write"])),
     params(TenantHeader),
     responses(
         (status = 201, body = RevisionSummary),
         (status = 409, description = "builds_in_progress | no_new_components | default_source_missing", body = platform::Problem, content_type = "application/problem+json"),
     )
 )]
-async fn add_components(staff: TenantStaff, State(s): State<AppState>) -> Result<Response, Error> {
-    staff.require(Role::Admin)?;
-    let (storage, actor) = (s.storage.clone(), staff.user.user_id.clone());
-    let rev = in_tx(&s, staff.tenant_id, async |tx| {
+async fn add_components(caller: Caller, State(s): State<AppState>) -> Result<Response, Error> {
+    caller.require(Role::Admin)?;
+    let (storage, actor) = (s.storage.clone(), caller.actor().to_owned());
+    let rev = in_tx(&s, caller.tenant_id, async |tx| {
         themes::add_components(tx, &storage, &actor).await
     })
     .await?;

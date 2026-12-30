@@ -89,7 +89,16 @@ pub async fn add_components(
     if let Some(holder) = holder {
         source.files.entry(HOLDER.to_owned()).or_insert(holder);
     }
-    create(tx, storage, actor, Change::Components, Some(live), &source, None).await
+    create(
+        tx,
+        storage,
+        actor,
+        Change::Components,
+        Some(live),
+        &source,
+        None,
+    )
+    .await
 }
 
 fn key_of(path: &str) -> Option<String> {

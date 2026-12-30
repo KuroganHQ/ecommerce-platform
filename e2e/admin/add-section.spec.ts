@@ -122,7 +122,9 @@ test("a shop with its own theme gets the new sections as a version", async ({ pa
   await news.getByRole("button", { name: "Get the new sections" }).click();
   await expect(news).toContainText("Version 7 has them.");
   expect(s.sent.map((x) => x.path)).toEqual(["/admin/v1/themes/revisions/components"]);
-  await expect(news.getByRole("link", { name: "Go to Theme" })).toHaveAttribute("href", "/themes");
+  const themes = news.getByRole("link", { name: "Go to Theme" });
+  await expect(themes).toHaveAttribute("href", "/themes");
+  await expect(themes).toBeFocused();
   await page.keyboard.press("Escape");
   await page.getByRole("button", { name: "Add section" }).click();
   await expect(news).toContainText("Version 7 has them.");

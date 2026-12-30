@@ -979,7 +979,7 @@ function Editor(props: { start: Home }) {
               }
             >
               <div class="border-t border-border p-3" inert={replacing()}>
-                <Button icon="plus" onClick={() => setAdding(true)}>
+                <Button data-add icon="plus" onClick={() => setAdding(true)}>
                   {t("homePage.add")}
                 </Button>
                 <AddSection
@@ -991,7 +991,7 @@ function Editor(props: { start: Home }) {
                     setAdding(false);
                   }}
                   onClose={() => setAdding(false)}
-                  returnFocus={returnFocus}
+                  returnFocus={() => returnFocus() ?? focus("[data-add]")}
                 />
                 <p class="mt-2 text-sm text-muted-foreground">
                   {t("homePage.sectionsHint", { max: MAX_SECTIONS })}
