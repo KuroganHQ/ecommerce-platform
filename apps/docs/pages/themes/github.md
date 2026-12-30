@@ -18,6 +18,8 @@ You need to be an owner or an admin of the shop, and to be allowed to push to th
 
 If the branch has no theme yet, the platform puts the present theme of the shop there. Otherwise it makes a new version from what the branch holds. Nothing changes for customers.
 
+If the rules of the branch forbid the platform to write to it, the page **Code on GitHub** says so. Allow it on GitHub and click **Read now**.
+
 ## 2. Make a change
 
 ```bash
