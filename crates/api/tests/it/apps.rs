@@ -361,6 +361,10 @@ async fn only_an_admin_with_a_fresh_login_agrees_and_only_to_what_was_read(db: P
         json!(app.revision),
         "not approved yet"
     );
+    let uri = format!("/admin/v1/apps/{}", app.slug);
+    let (_, own) = c.dev(Call::get(&uri)).await;
+    assert_eq!(own["offered"]["id"], json!(newer));
+    assert_eq!(own["listed"], false, "nobody checked this version");
     c.list(&app).await;
 
     let page = c.page(&app).await;

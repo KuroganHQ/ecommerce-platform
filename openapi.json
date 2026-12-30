@@ -37444,7 +37444,8 @@
             ]
           },
           "listed": {
-            "type": "boolean"
+            "type": "boolean",
+            "description": "The platform approved `offered` for the catalog."
           },
           "offered": {
             "$ref": "#/components/schemas/AppRevision",
@@ -40461,7 +40462,7 @@
           },
           "listed": {
             "type": "boolean",
-            "description": "Other shops see it too; otherwise it is an app of this shop that is not in the catalog."
+            "description": "Other shops see this version too; otherwise only its home shop does."
           },
           "name": {
             "type": "string"

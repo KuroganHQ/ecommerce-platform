@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT a.id, a.slug, a.listed_revision_id IS NOT NULL AS \"listed!\",\n                  a.suspended_at IS NOT NULL AS \"suspended!\",\n                  CASE WHEN a.tenant_id = $1 THEN (\n                      SELECT r.id FROM platform.app_revisions r WHERE r.app_id = a.id\n                      ORDER BY r.id DESC LIMIT 1)\n                  ELSE coalesce(a.listed_revision_id, i.revision_id) END AS \"offered!\",\n                  i.id AS \"installation?\", i.revision_id AS \"agreed?\", i.installed_at AS \"at?\",\n                  s.email AS \"by?\", k.id IS NOT NULL AS \"connected!\",\n                  k.last_used_at AS \"last_used_at?\"\n           FROM platform.apps a\n           LEFT JOIN app_installations i ON i.app_id = a.id AND i.uninstalled_at IS NULL\n           LEFT JOIN staff_members s ON s.user_id = i.installed_by\n           LEFT JOIN api_keys k ON k.installation_id = i.id AND k.revoked_at IS NULL\n           WHERE ($2::text IS NULL OR a.slug = $2)\n             AND (i.id IS NOT NULL OR a.tenant_id = $1\n                  OR (a.listed_revision_id IS NOT NULL AND a.suspended_at IS NULL))\n           ORDER BY i.id IS NULL, a.id LIMIT $3",
+  "query": "SELECT a.id, a.slug, a.listed_revision_id AS listed,\n                  a.suspended_at IS NOT NULL AS \"suspended!\",\n                  CASE WHEN a.tenant_id = $1 THEN (\n                      SELECT r.id FROM platform.app_revisions r WHERE r.app_id = a.id\n                      ORDER BY r.id DESC LIMIT 1)\n                  ELSE coalesce(a.listed_revision_id, i.revision_id) END AS \"offered!\",\n                  i.id AS \"installation?\", i.revision_id AS \"agreed?\", i.installed_at AS \"at?\",\n                  s.email AS \"by?\", k.id IS NOT NULL AS \"connected!\",\n                  k.last_used_at AS \"last_used_at?\"\n           FROM platform.apps a\n           LEFT JOIN app_installations i ON i.app_id = a.id AND i.uninstalled_at IS NULL\n           LEFT JOIN staff_members s ON s.user_id = i.installed_by\n           LEFT JOIN api_keys k ON k.installation_id = i.id AND k.revoked_at IS NULL\n           WHERE ($2::text IS NULL OR a.slug = $2)\n             AND (i.id IS NOT NULL OR a.tenant_id = $1\n                  OR (a.listed_revision_id IS NOT NULL AND a.suspended_at IS NULL))\n           ORDER BY i.id IS NULL, a.id LIMIT $3",
   "describe": {
     "columns": [
       {
@@ -27,9 +27,14 @@
       },
       {
         "ordinal": 2,
-        "name": "listed!",
-        "type_info": "Bool",
-        "origin": "Expression"
+        "name": "listed",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "platform.apps",
+            "name": "listed_revision_id"
+          }
+        }
       },
       {
         "ordinal": 3,
@@ -115,7 +120,7 @@
     "nullable": [
       false,
       false,
-      null,
+      true,
       null,
       null,
       false,
@@ -126,5 +131,5 @@
       true
     ]
   },
-  "hash": "dd30b39faff1431365a1fafed40d153b07f7cbea63cc1778338c2bb69462a9cb"
+  "hash": "6f70564d3b793c09f426c1bc674e1651344c27a4b1636f872778961a90ace6be"
 }

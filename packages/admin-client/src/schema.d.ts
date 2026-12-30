@@ -8070,6 +8070,7 @@ export interface components {
         };
         AppPage: {
             installation?: components["schemas"]["AppInstallation"] | null;
+            /** @description The platform approved `offered` for the catalog. */
             listed: boolean;
             /** @description What this shop would agree to now. */
             offered: components["schemas"]["AppRevision"];
@@ -9009,7 +9010,7 @@ export interface components {
             category: components["schemas"]["AppCategory"];
             icon_key?: string | null;
             installed: boolean;
-            /** @description Other shops see it too; otherwise it is an app of this shop that is not in the catalog. */
+            /** @description Other shops see this version too; otherwise only its home shop does. */
             listed: boolean;
             name: string;
             /** @description Installed, and the shop has something to do: agree to a new version or finish connecting. */

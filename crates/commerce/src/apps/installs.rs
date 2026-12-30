@@ -49,7 +49,7 @@ pub struct CatalogApp {
     pub category: AppCategory,
     pub icon_key: Option<String>,
     pub installed: bool,
-    /// Other shops see it too; otherwise it is an app of this shop that is not in the catalog.
+    /// Other shops see this version too; otherwise only its home shop does.
     pub listed: bool,
     pub suspended: bool,
     /// Installed, and the shop has something to do: agree to a new version or finish connecting.
@@ -81,6 +81,7 @@ pub struct AppPage {
     pub slug: String,
     /// What this shop would agree to now.
     pub offered: AppRevision,
+    /// The platform approved `offered` for the catalog.
     pub listed: bool,
     pub suspended: bool,
     pub installation: Option<AppInstallation>,
@@ -119,7 +120,7 @@ struct Installed {
 
 async fn visible(tx: &mut TenantTx, slug: Option<&str>) -> Result<Vec<Found>, Error> {
     let rows = sqlx::query!(
-        r#"SELECT a.id, a.slug, a.listed_revision_id IS NOT NULL AS "listed!",
+        r#"SELECT a.id, a.slug, a.listed_revision_id AS listed,
                   a.suspended_at IS NOT NULL AS "suspended!",
                   CASE WHEN a.tenant_id = $1 THEN (
                       SELECT r.id FROM platform.app_revisions r WHERE r.app_id = a.id
@@ -147,7 +148,7 @@ async fn visible(tx: &mut TenantTx, slug: Option<&str>) -> Result<Vec<Found>, Er
         .map(|r| Found {
             id: r.id,
             slug: r.slug,
-            listed: r.listed,
+            listed: r.listed == Some(r.offered),
             suspended: r.suspended,
             offered: r.offered,
             installation: match (r.installation, r.agreed, r.at) {
