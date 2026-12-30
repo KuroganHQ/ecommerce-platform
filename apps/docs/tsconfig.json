@@ -1,0 +1,10 @@
+{
+  "extends": "@platform/config/tsconfig.base.json",
+  "compilerOptions": {
+    "lib": ["ES2024"],
+    "module": "nodenext",
+    "moduleResolution": "nodenext",
+    "types": ["node"]
+  },
+  "include": ["scripts", "samples", "test"]
+}

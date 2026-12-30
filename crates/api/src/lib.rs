@@ -134,6 +134,7 @@ pub struct AppState {
     /// WP23: the theme builder's service token (`THEME_BUILDER_TOKEN`, distinct from the
     /// edge's, A7); `None` = builder callbacks are refused.
     pub builder_token: Option<auth::ServiceToken>,
+    pub theme_builder: Option<commerce::themes::ThemeBuilder>,
     /// Packeta/PPL (WP12); `None` in tools and tests without carrier endpoints.
     pub carriers: Option<commerce::carriers::Carriers>,
     pub vies: commerce::vies::Vies,
@@ -509,12 +510,15 @@ async fn drop_invalid_request_id(mut req: Request) -> Request {
     req
 }
 
-/// Request body limits (§8.1): 1 MB, except the theme archive and reference picture uploads
-/// (20 MB) and the theme builder's artifact and screenshot uploads, whose handlers read the body
+/// Request body limits (§8.1): 1 MB, except the theme archive, code and reference picture
+/// uploads (20 MB) and the theme builder's artifact and screenshot uploads, whose handlers read the body
 /// with the same cap.
 pub fn body_limit(path: &str) -> usize {
     let internal_theme = path.strip_prefix("/internal/v1/themes/revisions/");
-    if path == "/admin/v1/themes/revisions/upload" {
+    let admin_theme = path.strip_prefix("/admin/v1/themes/revisions/");
+    if admin_theme
+        .is_some_and(|p| p == "upload" || p.ends_with("/code") || p.ends_with("/code/check"))
+    {
         commerce::themes::archive::MAX_UPLOAD_BYTES
     } else if path == "/admin/v1/themes/ai-pictures" {
         commerce::media::encode::MAX_BYTES as usize

@@ -92,6 +92,10 @@ export function errorMessage(err: unknown): string {
     const known = flat()[key as keyof ReturnType<typeof flat>];
     if (err.code === "payu_open_payments" && "field" in err && err.field)
       return t("errors.payu_open_payments", { until: formatDate(err.field) });
+    if (err.code === "theme_too_large" && "field" in err && err.field)
+      return t("errors.theme_too_large", {
+        size: formatNumber(Math.ceil(Number(err.field) / 104_857.6) / 10, locale()),
+      });
     if (typeof known === "string") return known;
     return t("errors.generic", { code: err.code });
   }

@@ -52,6 +52,10 @@ test("an owner creates a key and sees it once", async () => {
   await openDevelopers();
   await expect(page.getByText("No keys yet")).toBeVisible();
   await expect(page.getByRole("textbox", { name: "Address of the API" })).toHaveValue(API);
+  await expect(page.getByRole("link", { name: "Developer documentation" })).toHaveAttribute(
+    "href",
+    `http://developers.localhost:${process.env.HTTP_PORT ?? "8080"}`,
+  );
   await expectAccessible(page, "developers without keys");
 
   await page.getByRole("button", { name: "New key" }).click();

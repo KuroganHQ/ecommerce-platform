@@ -3,6 +3,7 @@ import path from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { COMPONENTS_DIR, readComponents } from "./components.ts";
 import { presetProblems } from "./presets.ts";
+import requiredSections from "./required-sections.json" with { type: "json" };
 import { validateTokens } from "./tokens.ts";
 
 /**
@@ -21,14 +22,7 @@ export const REQUIRED_ROUTES = [
   "src/pages/404.astro",
 ];
 
-export const BASELINE_SECTIONS = [
-  "blog",
-  "categories",
-  "for_you",
-  "hero",
-  "products",
-  "text_picture",
-].map((type) => `src/sections/${type}.astro`);
+export const BASELINE_SECTIONS = requiredSections.map((type) => `src/sections/${type}.astro`);
 
 export const COMPONENT_SECTION = "src/sections/component.astro";
 
