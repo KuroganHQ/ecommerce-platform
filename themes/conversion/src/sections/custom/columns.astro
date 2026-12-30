@@ -4,7 +4,7 @@ import { imageAttrs } from "@platform/storefront-sdk/format";
 import SectionHeading from "../../components/SectionHeading.astro";
 
 type Props = ComponentProps<"columns">;
-const { id, settings } = Astro.props;
+const { id, settings, priority } = Astro.props;
 const { heading, columns, per_row } = settings;
 const grid = {
   "2": "md:grid-cols-2",
@@ -23,10 +23,10 @@ const ItemHeading = heading ? "h3" : "h2";
   {heading && <SectionHeading id={`${id}-title`} title={heading} />}
   <ul class:list={["grid gap-x-8 gap-y-10", grid]}>
     {
-      columns.map((column) => (
+      columns.map((column, i) => (
         <li class="flex flex-col items-start gap-3">
           {column.image && (
-            <img {...imageAttrs(column.image, { sizes, width: 640 })} class="mb-1 aspect-[4/3] w-full rounded-lg bg-muted object-cover" />
+            <img {...imageAttrs(column.image, { sizes, width: 640, priority: priority && i === 0 })} class="mb-1 aspect-[4/3] w-full rounded-lg bg-muted object-cover" />
           )}
           {column.heading && <ItemHeading class="text-lg leading-snug font-bold md:text-xl">{column.heading}</ItemHeading>}
           {column.text.map((line) => <p class="leading-relaxed text-muted-foreground">{line}</p>)}

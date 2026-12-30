@@ -137,7 +137,7 @@ Shipped: `logo-strip` and `columns`. Copy one to start.
 ---
 import type { ComponentProps } from "theme:components";
 type Props = ComponentProps<"logo-strip">;
-const { id, settings, shop } = Astro.props;
+const { id, settings, shop, priority } = Astro.props;
 ---
 ```
 
@@ -170,6 +170,8 @@ const { id, settings, shop } = Astro.props;
   `container-shop`, build your own element ids from `id`, headings from `h2`.
 - The checks show every component with all settings at their limits (the longest texts, full lists, heavy pictures) on
   home pages of their own and hold them to the budget. They fail when a text, a picture's description or a link is left out.
+- `priority` is true where the component stands so high that its first large picture can be what a phone waits for: pass it
+  on as `imageAttrs(image, { sizes, width, priority })` for that picture only.
 - Renaming an `id` loses what shops filled in. A setting that a version does not know is not shown, but stays stored.
 
 ## Tokens (`theme.tokens.json`)

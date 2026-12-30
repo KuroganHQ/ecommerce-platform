@@ -5,7 +5,7 @@ import SectionHeading from "../../components/SectionHeading.astro";
 
 type Props = ComponentProps<"logo-strip">;
 const { id, settings } = Astro.props;
-const { heading, logos } = settings;
+const { heading, logos, plate } = settings;
 ---
 
 <div class="container-shop">
@@ -16,7 +16,7 @@ const { heading, logos } = settings;
         const Box = link ? "a" : "div";
         return (
           <li>
-            <Box href={link} class="block h-11 w-24 md:h-14 md:w-32">
+            <Box href={link} class:list={["block h-11 w-24 md:h-14 md:w-32", plate && "rounded-md bg-[#fff] p-2"]}>
               <img {...imageAttrs(image, { sizes: "(min-width: 48rem) 8rem, 6rem", width: 256 })} class="size-full object-contain" />
             </Box>
           </li>

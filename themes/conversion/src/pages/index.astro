@@ -2,6 +2,7 @@
 import Base from "../layouts/Base.astro";
 import { largestImage, type SectionFile } from "../lib/sections";
 import { storefront } from "../lib/storefront";
+import { variants } from "../lib/theme";
 
 const files = import.meta.glob<SectionFile>("../sections/*.astro", { eager: true });
 
@@ -13,9 +14,10 @@ const sections = stored.flatMap((section) => {
   return Section ? [{ section, Section }] : [];
 });
 const largest = sections.find(({ section }) => largestImage(section))?.section;
+const smallHero = variants.home === "shelves";
 const [firstRow] = stored.flatMap((s) => (s.type === "products" && s.layout === "row" ? [s] : []));
 ---
 
 <Base shop={shop} seo={home.seo} template="home" lcp={largest && largestImage(largest)}>
-  {sections.map(({ section, Section }) => <Section section={section} shop={shop} holdsLargestImage={section === largest} firstRow={firstRow} />)}
+  {sections.map(({ section, Section }, i) => <Section section={section} shop={shop} holdsLargestImage={section === largest} belowSmallHero={smallHero && i === 1} firstRow={firstRow} />)}
 </Base>

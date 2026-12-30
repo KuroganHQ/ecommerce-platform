@@ -4,10 +4,10 @@ import type { SectionProps } from "../lib/sections";
 import { variants } from "../lib/theme";
 
 interface ComponentFile {
-  default: (props: { id: string; settings: object; shop: ShopModel }) => unknown;
+  default: (props: { id: string; settings: object; shop: ShopModel; priority: boolean }) => unknown;
 }
 const files = import.meta.glob<ComponentFile>("./custom/*.astro", { eager: true });
-const { section, shop } = Astro.props as SectionProps<"component">;
+const { section, shop, belowSmallHero } = Astro.props as SectionProps<"component">;
 const Component = files[`./custom/${section.component}.astro`]?.default;
 const gap = {
   panels: "mt-12 md:mt-20",
@@ -20,7 +20,7 @@ const gap = {
 {
   Component && (
     <section id={section.id} class:list={["scroll-mt-32", gap]}>
-      <Component id={section.id} settings={section.settings} shop={shop} />
+      <Component id={section.id} settings={section.settings} shop={shop} priority={belowSmallHero} />
     </section>
   )
 }

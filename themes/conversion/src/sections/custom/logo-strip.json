@@ -14,6 +14,15 @@
       "max": 60
     },
     {
+      "id": "plate",
+      "type": "toggle",
+      "label": {
+        "en": "White background behind each logo",
+        "cs": "Bílý podklad pod každým logem",
+        "sk": "Biely podklad pod každým logom"
+      }
+    },
+    {
       "id": "logos",
       "type": "list",
       "label": { "en": "Logos", "cs": "Loga", "sk": "Logá" },
