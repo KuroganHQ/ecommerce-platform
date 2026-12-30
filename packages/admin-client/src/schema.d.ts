@@ -8039,7 +8039,7 @@ export interface components {
             category: components["schemas"]["AppCategory"];
             /** @description Plain text. */
             description: string;
-            events?: string[];
+            events?: ("order.created" | "order.paid" | "order.cancelled" | "order.shipped" | "order.refunded" | "product.created" | "product.updated" | "product.deleted" | "inventory.changed" | "customer.created")[];
             /**
              * Format: uuid
              * @description A ready picture of this shop.

@@ -71,7 +71,7 @@ function Form(props: { app?: MyApp; onSaved: (app: MyApp, secrets?: Shown) => vo
         category: category(),
         icon_asset_id: icon() || null,
         scopes: scopesOf(access()),
-        events: events(),
+        events: EVENTS.filter((e) => events().includes(e)),
       };
       if (props.app) {
         const params = { header: tenantHeader(), path: { id: props.app.id } };

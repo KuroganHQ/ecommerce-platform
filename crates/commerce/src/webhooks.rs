@@ -26,6 +26,7 @@ use serde_json::{Value, json};
 use sha2::Sha256;
 use sqlx::PgPool;
 use utoipa::ToSchema;
+use utoipa::openapi::schema::{Array, ArrayBuilder, ObjectBuilder, Type};
 use uuid::Uuid;
 
 use crate::audit;
@@ -64,6 +65,13 @@ pub struct Webhooks {
     pub http: SafeClient,
     /// Production refuses plain-http endpoints.
     pub require_https: bool,
+}
+
+pub(crate) fn events_schema() -> Array {
+    let names = ObjectBuilder::new()
+        .schema_type(Type::String)
+        .enum_values(Some(EVENTS));
+    ArrayBuilder::new().items(names).build()
 }
 
 pub fn is_event(t: &str) -> bool {

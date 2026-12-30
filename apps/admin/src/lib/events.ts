@@ -1,4 +1,7 @@
 import { t } from "../i18n/index.ts";
+import type { Schemas } from "./api.ts";
+
+export type WebhookEvent = NonNullable<Schemas["AppDraft"]["events"]>[number];
 
 export const GROUPS = ["order", "product", "inventory", "customer"] as const;
 export const EVENTS = [
@@ -12,7 +15,7 @@ export const EVENTS = [
   "product.deleted",
   "inventory.changed",
   "customer.created",
-] as const;
+] as const satisfies readonly WebhookEvent[];
 
 export function groupLabel(group: string): string {
   const known = GROUPS.find((g) => g === group);

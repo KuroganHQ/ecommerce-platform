@@ -57,7 +57,9 @@ describe("what an app may do, in words", () => {
     for (const { text } of [...see, ...change]) expect(text).toMatch(/\s|[A-Z]/);
     expect(see).toHaveLength(7);
     expect(change).toHaveLength(6);
-    expect(EVENTS).toHaveLength(10);
+    expect([...EVENTS].sort()).toEqual(
+      [...openapi.components.schemas.AppDraft.properties.events.items.enum].sort(),
+    );
   });
 
   it("names each server once", () => {

@@ -37325,7 +37325,19 @@
           "events": {
             "type": "array",
             "items": {
-              "type": "string"
+              "type": "string",
+              "enum": [
+                "order.created",
+                "order.paid",
+                "order.cancelled",
+                "order.shipped",
+                "order.refunded",
+                "product.created",
+                "product.updated",
+                "product.deleted",
+                "inventory.changed",
+                "customer.created"
+              ]
             }
           },
           "icon_asset_id": {

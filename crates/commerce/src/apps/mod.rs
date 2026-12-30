@@ -110,6 +110,7 @@ pub struct AppDraft {
     #[schema(min_items = 1)]
     pub scopes: Vec<Scope>,
     #[serde(default)]
+    #[schema(schema_with = webhooks::events_schema)]
     pub events: Vec<String>,
 }
 

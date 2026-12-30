@@ -360,7 +360,7 @@ pub async fn uninstall(tx: &mut TenantTx, actor: &str, slug: &str) -> Result<(),
         json!({ "app_id": app, "installation_id": id, "url": address, "body": body }),
     );
     notice.tenant_id = Some(tx.tenant_id());
-    notice.max_attempts = 30;
+    notice.max_attempts = 40;
     queue::enqueue(&mut **tx, &notice).await?;
     let change = json!({ "name": page.offered.name });
     record(tx, actor, "app.uninstalled", app, &change).await
