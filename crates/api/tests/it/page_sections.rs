@@ -324,10 +324,13 @@ async fn only_content_pages_have_sections_and_only_they_have_a_text(db: PgPool) 
     let theirs = sign(&claims("rival"));
     let sections = format!("{page}/sections");
     let (save, publish) = (format!("{sections}/draft"), format!("{sections}/publish"));
+    let discard = format!("{save}?draft={}", Uuid::now_v7());
+    let nothing = json!({ "live": null, "draft": null });
     let calls = [
         Call::get(&sections),
         Call::put(&save, json!({ "sections": [] })),
-        Call::post(&publish, json!({})),
+        Call::post(&publish, publish_body(&nothing, Value::Null)),
+        Call::delete(&discard),
     ];
     for call in calls {
         let (status, body, _) = call.token(&theirs).tenant(rival.tenant).send(&c.s).await;

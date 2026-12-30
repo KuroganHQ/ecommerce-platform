@@ -497,13 +497,14 @@ function Editor(props: { doc: SectionDocument; start: Loaded } & Slots) {
     setServer(now);
     setRevision(now.revision);
     setOldDraft(true);
+    ask(when);
+  };
+  const ask = (when: PublishWhen | undefined) => {
+    focusNext = PUBLISH;
     setAskingOld({ when });
   };
-  const askToPublish = (when?: PublishWhen) => {
-    focusNext = PUBLISH;
-    if (oldDraft() && changed()) setAskingOld({ when });
-    else publish.mutate(when);
-  };
+  const askToPublish = (when?: PublishWhen) =>
+    oldDraft() && changed() ? ask(when) : publish.mutate(when);
   const discard = createMutation(() => ({
     mutationFn: async () => {
       await saver.discardingUnsaved(async () => {

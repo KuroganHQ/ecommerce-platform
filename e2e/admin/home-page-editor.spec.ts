@@ -139,7 +139,7 @@ async function open(page: Page, shops: Shop[], language = "en", at = "/home-page
     });
   await page.route(/\/\/api\.[^/]+\//, async (route) => {
     const request = route.request();
-    const { pathname, port, protocol } = new URL(request.url());
+    const { pathname, port, protocol, searchParams } = new URL(request.url());
     const call = `${request.method()} ${pathname.replace("/admin/v1", "")}`;
     const s = shops[SHOPS.indexOf(request.headers()["x-tenant-id"] ?? "")] ?? shops[0];
     if (request.method() === "OPTIONS" || !s) return route.fulfill({ headers: cors });
@@ -257,12 +257,16 @@ async function open(page: Page, shops: Shop[], language = "en", at = "/home-page
         return json({ id: s.revision.draft });
       }
       case "DELETE /home/draft":
+        if (searchParams.get("draft") !== s.revision.draft)
+          return refuse(route, 409, "home_draft_changed");
         s.draft = undefined;
         s.revision = { ...s.revision, draft: null };
         return route.fulfill({ headers: cors, status: 204 });
       case "POST /home/publish":
         if (request.postDataJSON().draft !== s.revision.draft || !s.draft)
           return refuse(route, 409, "home_draft_changed");
+        if (request.postDataJSON().revision.live !== s.revision.live)
+          return refuse(route, 409, "home_live_changed");
         s.live = s.draft;
         s.revision = { live: s.revision.draft, draft: null };
         s.draft = undefined;
