@@ -39,6 +39,7 @@ export type ListingPage = S["ListingPage"];
 export type HomePage = S["HomePage"];
 /** One section of the home page; `type` selects its fields. */
 export type HomeSection = S["HomeSectionView"];
+export type CategoryTile = S["CategoryTile"];
 export type Recommendations = S["Recommendations"];
 /** Where recommended products come from (`bought_together`, `bestsellers`, `personalized`, ...). */
 export type RecommendationStrategy = S["Strategy"];

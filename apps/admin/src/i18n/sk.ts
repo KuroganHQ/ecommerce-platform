@@ -2187,6 +2187,7 @@ export const sk: Dictionary = {
       budgetShort: "Prístupnosť a veľkosť skriptov",
     },
     measured: "Zobraziť namerané hodnoty",
+    componentsPage: "Vlastné sekcie vzhľadu so všetkým vyplneným, stránka {{page}}",
     shots: {
       "home-mobile": "Úvodná stránka na telefóne",
       "home-desktop": "Úvodná stránka na počítači",
@@ -6301,6 +6302,21 @@ export const sk: Dictionary = {
       missingBody: "Patrí inému obchodu, alebo je medzi staršími.",
     },
   },
+  components: {
+    needed: "Treba vyplniť, inak sa sekcia neukáže.",
+    neededInItem: "Treba vyplniť, inak sa táto položka neukáže.",
+    lines: "Každý riadok je jeden odsek, najviac {{max}}.",
+    describeLink: "Treba vyplniť, lebo obrázok je odkaz: napíšte, čie je to logo alebo kam vedie.",
+    tooMany: "Odoberte {{extra}}, zmestí sa ich sem najviac {{max}}.",
+    linkHint: "Stránka vášho obchodu, napríklad /c/tricka, alebo celá adresa s https://.",
+    numberRange: "Celé číslo od {{min}} do {{max}}.",
+    listHint: "{{used}} z najviac {{max}}.",
+    emptyItem: "Zatiaľ nevyplnené",
+    add: "Pridať ďalšie",
+    addTo: "Pridať ďalšie: {{name}}",
+    moved: "{{name}}: presunuté. V zozname je {{count}}.",
+    removed: "{{name}}: odstránené.",
+  },
   homePage: {
     pageTitle: "Úvodná stránka",
     intro:
@@ -6406,6 +6422,7 @@ export const sk: Dictionary = {
       collection_closed: "neukáže sa, kolekcia teraz nebeží.",
       no_posts: "neukáže sa, nie sú tu žiadne články.",
       picks_too_high: "neukáže sa, nad ňou musia byť dve sekcie.",
+      incomplete: "sa neukazuje, chýba v nej niečo, čo potrebuje.",
     },
     saving: "Ukladá sa…",
     savedDraft: "Návrh je uložený. Zákazníci ho zatiaľ nevidia.",

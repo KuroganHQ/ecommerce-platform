@@ -9,6 +9,7 @@ function NameDialog(props: {
   hint: (value: string) => string;
   confirm: string;
   start?: string;
+  maxLength?: number;
   problem: (value: string) => string | undefined;
   onConfirm: (value: string) => void;
   onClose: () => void;
@@ -45,6 +46,7 @@ function NameDialog(props: {
           value={value()}
           onChange={setValue}
           description={props.hint(value().trim())}
+          maxLength={props.maxLength}
           error={tried() ? problem() : undefined}
         />
       </form>
@@ -66,6 +68,7 @@ export function NewComponentDialog(
       title={t("themes.code.newComponent")}
       label={t("themes.code.componentName")}
       hint={(name) => t("themes.code.componentHint", { path: pathOf(name) })}
+      maxLength={60}
       confirm={t("themes.code.create")}
       problem={(name) => {
         if (!componentKey(name)) return t("themes.code.componentInvalid");

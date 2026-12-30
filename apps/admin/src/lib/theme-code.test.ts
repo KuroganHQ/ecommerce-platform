@@ -1,4 +1,5 @@
 import { describe, expect, test } from "vitest";
+import { parseComponent } from "../../../../packages/theme-kit/src/components.ts";
 import {
   type Changes,
   componentKey,
@@ -188,6 +189,9 @@ test("names become paths the theme allows", () => {
     "src/sections/custom/vyhody.astro",
     "src/sections/custom/vyhody.json",
   ]);
-  const schema = files["src/sections/custom/vyhody.json"];
-  expect(schema && "text" in schema && JSON.parse(schema.text).name).toEqual({ en: "Výhody" });
+  const [drawn, schema] = Object.values(files).map((f) => (f && "text" in f ? f.text : ""));
+  expect(drawn).toContain('ComponentProps<"vyhody">');
+  const component = parseComponent("vyhody", JSON.parse(schema ?? ""));
+  expect(component.name).toEqual({ en: "Výhody" });
+  for (const { id } of component.settings) expect(drawn).toContain(`settings.${id}`);
 });

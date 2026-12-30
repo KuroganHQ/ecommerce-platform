@@ -224,14 +224,16 @@ export function newComponent(name: string, key: string): Changes {
   return {
     [`${path}.astro`]: {
       text: `---
+import type { ComponentProps } from "theme:components";
 import SectionHeading from "../../components/SectionHeading.astro";
 
+type Props = ComponentProps<"${key}">;
 const { id, settings } = Astro.props;
 ---
 
 <div class="container-shop">
   {settings.heading && <SectionHeading id={\`\${id}-title\`} title={settings.heading} />}
-  {settings.text.map((line: string) => <p class="max-w-prose text-muted-foreground">{line}</p>)}
+  {settings.text.map((line) => <p class="max-w-prose text-muted-foreground">{line}</p>)}
 </div>
 `,
     },

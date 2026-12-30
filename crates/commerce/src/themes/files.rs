@@ -16,6 +16,7 @@ const REQUIRED_SECTIONS: [&str; 6] = [
     "products",
     "text_picture",
 ];
+const COMPONENT_SECTION: &str = "component";
 
 /// A valid archive path under `src/` or `public/`, the tokens file, or a functional check
 /// `checks/<name>.spec.ts`. Everything else belongs to the platform.
@@ -98,7 +99,7 @@ pub fn remove(files: &mut Files, path: &str) -> Result<(), String> {
     let section = path
         .strip_prefix("src/sections/")
         .and_then(|name| name.strip_suffix(".astro"));
-    if section.is_some_and(|name| REQUIRED_SECTIONS.contains(&name)) {
+    if section.is_some_and(|name| name == COMPONENT_SECTION || REQUIRED_SECTIONS.contains(&name)) {
         return Err(format!(
             "{path}: the shop's home page can use every section type, so its file stays; staff hide or remove a section in the admin"
         ));
@@ -120,5 +121,10 @@ mod tests {
         let list: Vec<String> =
             serde_json::from_str(&std::fs::read_to_string(list).unwrap()).unwrap();
         assert_eq!(list, REQUIRED_SECTIONS);
+        for name in list.iter().map(String::as_str).chain([COMPONENT_SECTION]) {
+            let path = format!("src/sections/{name}.astro");
+            let mut files = Files::from([(path.clone(), Vec::new())]);
+            assert!(remove(&mut files, &path).is_err(), "{path}");
+        }
     }
 }

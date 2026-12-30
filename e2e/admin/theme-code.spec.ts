@@ -132,6 +132,7 @@ test("not even the last keys before a reload are lost", async () => {
 });
 
 test("a component, a picture and a changed file become a version of their own", async () => {
+  test.setTimeout(240_000);
   await button("New").click();
   await page.getByRole("menuitem", { name: "New component" }).click();
   const dialog = page.getByRole("dialog");
@@ -146,6 +147,9 @@ test("a component, a picture and a changed file become a version of their own", 
   });
   await expect(page.getByRole("img", { name: "Picture public/muj-obrazek.png" })).toBeVisible();
   await page.keyboard.press("Escape");
+
+  await button("Check").click();
+  await expect(problems()).toContainText("No problem found.", { timeout: 200_000 });
 
   await button("Save as a version").click();
   await expectAccessible(page, "saving the code");

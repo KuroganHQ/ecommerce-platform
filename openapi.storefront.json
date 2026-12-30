@@ -12177,6 +12177,34 @@
                 ]
               }
             }
+          },
+          {
+            "type": "object",
+            "description": "Drawn by `src/sections/custom/<component>.astro`.",
+            "required": [
+              "component",
+              "settings",
+              "type"
+            ],
+            "properties": {
+              "component": {
+                "type": "string"
+              },
+              "settings": {
+                "type": "object",
+                "description": "By setting, for this market and language: `ComponentProps` in the theme has its type.",
+                "additionalProperties": {},
+                "propertyNames": {
+                  "type": "string"
+                }
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "component"
+                ]
+              }
+            }
           }
         ]
       },

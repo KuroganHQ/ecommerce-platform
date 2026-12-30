@@ -2499,6 +2499,14 @@ export interface components {
             title: string;
             /** @enum {string} */
             type: "text_picture";
+        } | {
+            component: string;
+            /** @description By setting, for this market and language: `ComponentProps` in the theme has its type. */
+            settings: {
+                [key: string]: unknown;
+            };
+            /** @enum {string} */
+            type: "component";
         };
         /** @description One section of the home page, ready to render. Sections without content are left out. */
         HomeSectionView: components["schemas"]["HomeSectionContent"] & {

@@ -12,10 +12,10 @@ use crate::common::*;
 use crate::experiments::{publish_cookie_page, ready_with, start, start_with};
 use crate::themes::default_theme;
 
-const HOME: &str = "/admin/v1/home";
+pub const HOME: &str = "/admin/v1/home";
 const PREVIEW: &str = "/admin/v1/home/preview";
-const DRAFT: &str = "/admin/v1/home/draft";
-const PUBLISH: &str = "/admin/v1/home/publish";
+pub const DRAFT: &str = "/admin/v1/home/draft";
+pub const PUBLISH: &str = "/admin/v1/home/publish";
 const VERSIONS: &str = "/admin/v1/home/versions";
 
 pub struct Ctx {
@@ -39,7 +39,7 @@ pub async fn setup(db: &PgPool, slug: &str) -> Ctx {
 }
 
 impl Ctx {
-    async fn admin(&self, call: Call<'_>) -> (StatusCode, Value) {
+    pub async fn admin(&self, call: Call<'_>) -> (StatusCode, Value) {
         let (status, body, _) = call
             .token(&self.clerk)
             .tenant(self.shop.tenant)
@@ -48,7 +48,7 @@ impl Ctx {
         (status, body)
     }
 
-    async fn home(&self, market: Uuid) -> Value {
+    pub async fn home(&self, market: Uuid) -> Value {
         let (status, body, _) = Call::get("/storefront/v1/pages/home")
             .header("x-storefront-token", self.shop.token.clone())
             .header("x-market", market.to_string())
@@ -62,13 +62,13 @@ impl Ctx {
         self.home(market).await["hero"].clone()
     }
 
-    async fn save(&self, draft: &Value) -> Value {
+    pub async fn save(&self, draft: &Value) -> Value {
         let (status, body) = self.admin(Call::put(DRAFT, draft.clone())).await;
         assert_eq!(status, StatusCode::OK, "{body}");
         json!({ "draft": body["id"] })
     }
 
-    async fn publish(&self, draft: &Value) {
+    pub async fn publish(&self, draft: &Value) {
         let saved = self.save(draft).await;
         let (status, body) = self.admin(Call::post(PUBLISH, saved)).await;
         assert_eq!(status, StatusCode::NO_CONTENT, "{body}");
@@ -504,13 +504,13 @@ async fn a_section_names_only_what_the_shop_has(db: PgPool) {
 }
 
 impl Ctx {
-    async fn editor(&self) -> Value {
+    pub async fn editor(&self) -> Value {
         let (status, body) = self.admin(Call::get(HOME)).await;
         assert_eq!(status, StatusCode::OK, "{body}");
         body
     }
 
-    async fn sql(&self, sql: &'static str, id: Uuid) {
+    pub async fn sql(&self, sql: &'static str, id: Uuid) {
         let mut tx = tenant_tx(&self.runtime, self.shop.tenant).await.unwrap();
         sqlx::query(sql).bind(id).execute(&mut *tx).await.unwrap();
         tx.commit().await.unwrap();

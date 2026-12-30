@@ -39901,12 +39901,20 @@
           "preview_token",
           "home_token",
           "home_texts",
+          "components",
           "pages",
           "nothing_for_sale"
         ],
         "properties": {
           "artifact_id": {
             "type": "string"
+          },
+          "components": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ComponentsPage"
+            },
+            "description": "The components of the theme at their limits, on as many pages as they need."
           },
           "home_texts": {
             "type": "array",
@@ -40814,6 +40822,389 @@
           }
         },
         "additionalProperties": false
+      },
+      "Component": {
+        "type": "object",
+        "description": "A section that the theme brings itself, and what a shop can set in it.",
+        "required": [
+          "key",
+          "name",
+          "category",
+          "settings"
+        ],
+        "properties": {
+          "category": {
+            "$ref": "#/components/schemas/ComponentCategory"
+          },
+          "description": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/BTreeMap"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "key": {
+            "type": "string",
+            "description": "Its file name in the theme."
+          },
+          "name": {
+            "$ref": "#/components/schemas/BTreeMap",
+            "description": "By language; `en` is always there and stands in for a missing one. So with every label."
+          },
+          "settings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ComponentSetting"
+            }
+          }
+        }
+      },
+      "ComponentCategory": {
+        "type": "string",
+        "description": "What a component is for.",
+        "enum": [
+          "banner",
+          "text",
+          "media",
+          "products",
+          "trust",
+          "contact",
+          "other"
+        ]
+      },
+      "ComponentSetting": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/ComponentSettingKind"
+          },
+          {
+            "type": "object",
+            "required": [
+              "id",
+              "label"
+            ],
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "label": {
+                "$ref": "#/components/schemas/BTreeMap"
+              },
+              "required": {
+                "type": "boolean",
+                "description": "Without it the section, or the item of a list, does not show."
+              }
+            }
+          }
+        ]
+      },
+      "ComponentSettingKind": {
+        "oneOf": [
+          {
+            "type": "object",
+            "description": "One line per language.",
+            "required": [
+              "max",
+              "type"
+            ],
+            "properties": {
+              "max": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "text"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "Plain text per language; each line is a paragraph, at most 20.",
+            "required": [
+              "max",
+              "type"
+            ],
+            "properties": {
+              "max": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "multiline"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "Formatted text per language, at most 5000 characters with its HTML.",
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "rich_text"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "image"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "A shop path or an `https:`, `mailto:` or `tel:` URL.",
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "url"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "button"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "options",
+              "default",
+              "type"
+            ],
+            "properties": {
+              "default": {
+                "type": "string"
+              },
+              "options": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/ComponentSettingOption"
+                }
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "select"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "default",
+              "type"
+            ],
+            "properties": {
+              "default": {
+                "type": "boolean"
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "toggle"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "A whole number.",
+            "required": [
+              "min",
+              "max",
+              "default",
+              "type"
+            ],
+            "properties": {
+              "default": {
+                "type": "integer",
+                "format": "int64"
+              },
+              "max": {
+                "type": "integer",
+                "format": "int64"
+              },
+              "min": {
+                "type": "integer",
+                "format": "int64"
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "number"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "max",
+              "type"
+            ],
+            "properties": {
+              "max": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "products"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "category"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "max",
+              "item",
+              "type"
+            ],
+            "properties": {
+              "item": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/ComponentSetting"
+                },
+                "description": "The settings of one item; never a list."
+              },
+              "max": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "list"
+                ]
+              }
+            }
+          }
+        ]
+      },
+      "ComponentSettingOption": {
+        "type": "object",
+        "required": [
+          "value",
+          "label"
+        ],
+        "properties": {
+          "label": {
+            "$ref": "#/components/schemas/BTreeMap"
+          },
+          "value": {
+            "type": "string"
+          }
+        }
+      },
+      "ComponentTexts": {
+        "type": "object",
+        "description": "What the page has to contain when it shows a component with everything set.",
+        "required": [
+          "component",
+          "texts",
+          "buttons"
+        ],
+        "properties": {
+          "buttons": {
+            "type": "object",
+            "description": "The start of the label of each button; it has to be on a link.",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "propertyNames": {
+              "type": "string"
+            }
+          },
+          "component": {
+            "type": "string"
+          },
+          "texts": {
+            "type": "object",
+            "description": "The start of a text, a name or a description of a picture, or an address, by the place of its\nsetting.",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "propertyNames": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "ComponentsPage": {
+        "type": "object",
+        "description": "A home page with components of the theme at their limits.",
+        "required": [
+          "token",
+          "texts"
+        ],
+        "properties": {
+          "texts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ComponentTexts"
+            },
+            "description": "What it has to show."
+          },
+          "token": {
+            "type": "string",
+            "description": "Shows it, as `home_token` does."
+          }
+        }
       },
       "Condition": {
         "oneOf": [
@@ -43692,14 +44083,15 @@
       },
       "EmptyReason": {
         "type": "string",
-        "description": "Why a section shows nothing. `no_categories`: the shop has no main category, or the chosen ones\nare gone. `no_products`: nothing to sell in this market now. `collection_closed`: it is gone, has not\nstarted or has ended. `picks_too_high`: fewer than two sections stand above the personal picks.",
+        "description": "Why a section shows nothing. `no_categories`: the shop has no main category, or the chosen ones\nare gone. `no_products`: nothing to sell in this market now. `collection_closed`: it is gone, has not\nstarted or has ended. `picks_too_high`: fewer than two sections stand above the personal picks.\n`incomplete`: a setting that the component needs is not filled in, or what it names is gone.",
         "enum": [
           "no_categories",
           "no_products",
           "sold_out",
           "collection_closed",
           "no_posts",
-          "picks_too_high"
+          "picks_too_high",
+          "incomplete"
         ]
       },
       "EmptySection": {
@@ -46033,6 +46425,7 @@
           "hero",
           "sections",
           "supported_sections",
+          "components",
           "missing_translations",
           "empty_sections",
           "standard"
@@ -46044,6 +46437,13 @@
               "null"
             ],
             "description": "The e-mail of who saved the draft or published the live page last; null before the first\nchange and for people who left the team. A discarded draft leaves no name."
+          },
+          "components": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Component"
+            },
+            "description": "The components of the live theme."
           },
           "draft": {
             "oneOf": [
@@ -46541,6 +46941,34 @@
                 ]
               }
             }
+          },
+          {
+            "type": "object",
+            "description": "Drawn by `src/sections/custom/<component>.astro`.",
+            "required": [
+              "component",
+              "settings",
+              "type"
+            ],
+            "properties": {
+              "component": {
+                "type": "string"
+              },
+              "settings": {
+                "type": "object",
+                "description": "By setting, for this market and language: `ComponentProps` in the theme has its type.",
+                "additionalProperties": {},
+                "propertyNames": {
+                  "type": "string"
+                }
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "component"
+                ]
+              }
+            }
           }
         ]
       },
@@ -46720,6 +47148,34 @@
                 "type": "string",
                 "enum": [
                   "text_picture"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "A section that the theme brings itself.",
+            "required": [
+              "component",
+              "type"
+            ],
+            "properties": {
+              "component": {
+                "type": "string",
+                "description": "The key of the component."
+              },
+              "settings": {
+                "type": "object",
+                "description": "The values by setting, checked against the component of the live theme. Values it does\nnot know are kept, but not shown. A picture has the fields of `HomeImage`, a button\nthose of `HomeButton`, a list holds an object of values per item.",
+                "additionalProperties": {},
+                "propertyNames": {
+                  "type": "string"
+                }
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "component"
                 ]
               }
             }
@@ -56410,6 +56866,7 @@
           "checks",
           "screenshots",
           "lost_sections",
+          "lost_components",
           "left_out"
         ],
         "properties": {
@@ -56420,6 +56877,13 @@
           "left_out": {
             "$ref": "#/components/schemas/LeftOut",
             "description": "What of the shop's own changes this version does not show, after a switch of the preset."
+          },
+          "lost_components": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Component"
+            },
+            "description": "The components among them, from the live theme."
           },
           "lost_sections": {
             "type": "array",

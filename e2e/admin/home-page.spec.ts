@@ -148,6 +148,54 @@ test("a new section goes live with its picture described, and out again when hid
   await button(/^Main banner/).click();
 });
 
+test("a component of the theme goes live with a picture, a link and a text per language", async () => {
+  await button("Add section").click();
+  await page.getByRole("menuitem", { name: "Columns", exact: true }).click();
+  const row = page.locator("#home-list > li").last();
+  await saved();
+  await expect(row, "nothing to show yet").toContainText("something it needs is not filled in yet");
+
+  await row.getByRole("tab", { name: "Czech" }).click();
+  await row.getByRole("textbox", { name: "Heading", exact: true }).fill("Proč u nás");
+  await button("Add another: Columns").click();
+  const item = row.locator("[data-item]").last();
+  await item.getByRole("textbox", { name: "Heading", exact: true }).fill("Vlastní dílna");
+  await item
+    .getByRole("textbox", { name: "Text", exact: true })
+    .fill("Šijeme doma.\nOd roku 1990.");
+  await item.getByRole("textbox", { name: "Button text" }).fill("O nás");
+  await item.getByRole("textbox", { name: "Button link" }).fill("javascript:alert(1)");
+  await expect(page.getByTestId("save-state")).toHaveText(
+    "Not saved. Columns: Proč u nás: Links must be a shop path /… or an https:, mailto: or tel: address.",
+  );
+  await item.getByRole("textbox", { name: "Button link" }).fill("/blog");
+  await item.getByLabel("Upload image").setInputFiles({
+    name: "sloupec.png",
+    mimeType: "image/png",
+    buffer: pngFixture(800, 600),
+  });
+  await item.getByRole("textbox", { name: "Picture description" }).fill("Šicí stroj");
+  await row.getByRole("tab", { name: "Slovak" }).click();
+  await item.getByRole("textbox", { name: "Heading", exact: true }).fill("Vlastná dielňa");
+  await saved();
+  await expect(frame().getByRole("img", { name: "Šicí stroj" })).toBeVisible();
+
+  await button("Publish").click();
+  await allLive();
+  const home = async (path: string) => (await page.request.get(`${shop}${path}`)).text();
+  const html = await eventually(async () => {
+    const now = await home("/");
+    return now.includes("Vlastní dílna") && now;
+  });
+  expect(html).toMatch(/<h2[^>]*>Proč u nás<\/h2>/);
+  expect(html).toContain('<p class="leading-relaxed text-muted-foreground">Od roku 1990.</p>');
+  expect(html).toMatch(/<a href="\/blog"[^>]*>\s*O nás/);
+  expect(html).toMatch(/<img[^>]*alt="Šicí stroj"/);
+  await eventually(async () => (await home("/sk")).includes("Vlastná dielňa"));
+  await expectAccessible(page, "a component in the home page editor");
+  await button(/^Main banner/).click();
+});
+
 test("a refused picture is explained and leaves the focus on the field", async () => {
   const chosen = banner().getByLabel("Choose image");
   const before = await chosen.inputValue();

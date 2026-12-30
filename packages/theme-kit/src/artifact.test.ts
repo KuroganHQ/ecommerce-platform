@@ -3,7 +3,13 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, test } from "vitest";
-import { packArtifact, readManifest, validateManifest, verifyArtifact } from "./artifact.ts";
+import {
+  artifactId,
+  packArtifact,
+  readManifest,
+  validateManifest,
+  verifyArtifact,
+} from "./artifact.ts";
 
 const PROJECT = fileURLToPath(new URL("../../../themes/conversion", import.meta.url));
 
@@ -58,6 +64,49 @@ test("a theme names the home page sections it has a file for, inside its content
   expect(
     JSON.parse(await readFile(path.join(out, older.id, "manifest.json"), "utf8")),
   ).not.toHaveProperty("sections");
+});
+
+test("a theme carries the settings of its components, inside its content address", async () => {
+  const out = await mkdtemp(path.join(tmpdir(), "shop294-out-"));
+  const d = await dist({ "server/entry.mjs": "export default {}", "client/a.js": "1" });
+  const schema = (en: string) =>
+    JSON.stringify({ name: { en }, category: "text", settings: [] }, null, 2);
+  const project = await dist({
+    "package.json": "{}",
+    "src/sections/hero.astro": "",
+    "src/sections/custom/logo-strip.astro": "",
+    "src/sections/custom/logo-strip.json": schema("Logos"),
+  });
+  await symlink(path.join(PROJECT, "node_modules"), path.join(project, "node_modules"));
+  const pack = () => packArtifact({ dist: d, outRoot: out, kind: "theme", projectDir: project });
+
+  const m = await pack();
+  expect(m.sections).toEqual(["hero"]);
+  expect(m.components).toEqual([
+    { key: "logo-strip", name: { en: "Logos" }, category: "text", settings: [] },
+  ]);
+  expect((await verifyArtifact(out, m.id)).components).toEqual(m.components);
+  const file = path.join(out, m.id, "manifest.json");
+  await writeFile(file, JSON.stringify({ ...m, components: [] }));
+  await expect(verifyArtifact(out, m.id)).rejects.toThrow(/content address/);
+
+  await writeFile(path.join(project, "src/sections/custom/logo-strip.json"), schema("Brands"));
+  expect((await pack()).id).not.toBe(m.id);
+
+  await writeFile(path.join(project, "src/sections/custom/logo-strip.json"), "{}");
+  await expect(pack()).rejects.toThrow(/custom\/logo-strip.json: name/);
+});
+
+test("the id of a theme without components stays what it was before them", () => {
+  const theme = {
+    kind: "theme" as const,
+    server: [["entry.mjs", "a"]] as [string, string][],
+    assets: { "/a.js": { sha256: "b", size: 1 } },
+    tokens: null,
+    csp: { script_hashes: [], style_hashes: [] },
+    sections: ["hero"],
+  };
+  expect(artifactId({ ...theme, components: undefined })).toBe("112c55c443ee4dde73031337270aaf25");
 });
 
 test("refuses symlinked roots and entries", async () => {

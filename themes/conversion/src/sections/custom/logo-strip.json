@@ -1,0 +1,42 @@
+{
+  "name": { "en": "Logo strip", "cs": "Pruh log", "sk": "Pás log" },
+  "description": {
+    "en": "The brands you sell, or media that wrote about you",
+    "cs": "Značky, které prodáváte, nebo média, která o vás psala",
+    "sk": "Značky, ktoré predávate, alebo médiá, ktoré o vás písali"
+  },
+  "category": "trust",
+  "settings": [
+    {
+      "id": "heading",
+      "type": "text",
+      "label": { "en": "Heading", "cs": "Nadpis", "sk": "Nadpis" },
+      "max": 60
+    },
+    {
+      "id": "plate",
+      "type": "toggle",
+      "label": {
+        "en": "White background behind each logo",
+        "cs": "Bílý podklad pod každým logem",
+        "sk": "Biely podklad pod každým logom"
+      }
+    },
+    {
+      "id": "logos",
+      "type": "list",
+      "label": { "en": "Logos", "cs": "Loga", "sk": "Logá" },
+      "required": true,
+      "max": 12,
+      "item": [
+        {
+          "id": "image",
+          "type": "image",
+          "label": { "en": "Logo", "cs": "Logo", "sk": "Logo" },
+          "required": true
+        },
+        { "id": "link", "type": "url", "label": { "en": "Link", "cs": "Odkaz", "sk": "Odkaz" } }
+      ]
+    }
+  ]
+}

@@ -75,7 +75,7 @@ pub fn definitions() -> Value {
         },
         {
             "name": "delete_file",
-            "description": "Deletes one theme file. Files in src/sections/ cannot be deleted.",
+            "description": "Deletes one theme file.",
             "strict": true,
             "input_schema": {
                 "type": "object",
@@ -344,6 +344,8 @@ fn replace(files: &mut Files, input: &ReplaceInput) -> Outcome {
         )),
     }
 }
+
+pub(super) const COMPONENTS_DIR: &str = "src/sections/custom/";
 
 fn delete(files: &mut Files, path: &str) -> Outcome {
     if let Some(refused) = files.get(path).and_then(|b| opaque(path, b)) {

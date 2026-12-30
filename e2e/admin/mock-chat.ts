@@ -251,6 +251,7 @@ export async function openChat(
         ],
         draft: null,
         supported_sections: ["hero", "products"],
+        components: [],
         missing_translations: [],
         empty_sections: [],
         standard: {
