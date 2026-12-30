@@ -226,13 +226,15 @@ export function newComponent(name: string, key: string): Changes {
   return {
     [`${path}.astro`]: {
       text: `---
-const { settings } = Astro.props;
+import SectionHeading from "../../components/SectionHeading.astro";
+
+const { id, settings } = Astro.props;
 ---
 
-<section class="mx-auto w-full max-w-7xl px-4 py-10">
-  {settings.heading && <h2 class="font-display text-2xl font-semibold">{settings.heading}</h2>}
-  {settings.text && <p class="mt-3 max-w-prose text-muted-foreground">{settings.text}</p>}
-</section>
+<div class="container-shop">
+  {settings.heading && <SectionHeading id={\`\${id}-title\`} title={settings.heading} />}
+  {settings.text.map((line: string) => <p class="max-w-prose text-muted-foreground">{line}</p>)}
+</div>
 `,
     },
     [`${path}.json`]: { text: `${JSON.stringify(schema, null, 2)}\n` },

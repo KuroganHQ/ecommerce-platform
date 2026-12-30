@@ -2,7 +2,6 @@ import {
   Alert,
   Button,
   buttonClass,
-  Card,
   EmptyState,
   ErrorState,
   Icon,

@@ -462,11 +462,9 @@ async fn drop_invalid_request_id(mut req: Request) -> Request {
 /// with the same cap.
 pub fn body_limit(path: &str) -> usize {
     let internal_theme = path.strip_prefix("/internal/v1/themes/revisions/");
-    if path == "/admin/v1/themes/revisions/upload" {
-        commerce::themes::archive::MAX_UPLOAD_BYTES
-    } else if path
-        .strip_prefix("/admin/v1/themes/revisions/")
-        .is_some_and(|p| p.ends_with("/code") || p.ends_with("/code/check"))
+    let admin_theme = path.strip_prefix("/admin/v1/themes/revisions/");
+    if admin_theme
+        .is_some_and(|p| p == "upload" || p.ends_with("/code") || p.ends_with("/code/check"))
     {
         commerce::themes::archive::MAX_UPLOAD_BYTES
     } else if path == "/admin/v1/themes/ai-pictures" {
