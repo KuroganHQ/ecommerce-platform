@@ -36,7 +36,7 @@ use crate::admin::{
     IdParam, IdempotencyHeader, Paging, TenantHeader, csv_file, filter_params, idempotency_key,
     in_tx, parse_json, path_id, query_params,
 };
-use crate::auth::TenantStaff;
+use crate::auth::{Caller, TenantStaff};
 
 pub fn routes() -> OpenApiRouter<AppState> {
     OpenApiRouter::new()
@@ -83,7 +83,7 @@ pub(crate) fn carriers_of(s: &AppState) -> Result<&carriers::Carriers, Error> {
     post,
     path = "/admin/v1/orders/{id}/processing",
     tag = "fulfillment",
-    security(("staff_jwt" = [])),
+    security(("staff_jwt" = []), ("api_key" = ["orders:write"])),
     params(TenantHeader, IdParam),
     responses(
         (status = 204),
@@ -92,13 +92,13 @@ pub(crate) fn carriers_of(s: &AppState) -> Result<&carriers::Carriers, Error> {
     )
 )]
 async fn start_processing(
-    staff: TenantStaff,
+    caller: Caller,
     State(s): State<AppState>,
     id: Result<Path<Uuid>, PathRejection>,
 ) -> Result<StatusCode, Error> {
     let id = path_id(id)?;
-    let actor = &staff.user.user_id;
-    in_tx(&s, staff.tenant_id, async |tx| {
+    let actor = caller.actor();
+    in_tx(&s, caller.tenant_id, async |tx| {
         fulfillment::start_processing(tx, actor, id).await
     })
     .await?;
@@ -110,7 +110,7 @@ async fn start_processing(
     post,
     path = "/admin/v1/orders/{id}/shipment",
     tag = "fulfillment",
-    security(("staff_jwt" = [])),
+    security(("staff_jwt" = []), ("api_key" = ["orders:write"])),
     params(TenantHeader, IdParam),
     request_body = LabelInput,
     responses(
@@ -122,7 +122,7 @@ async fn start_processing(
     )
 )]
 async fn create_label(
-    staff: TenantStaff,
+    caller: Caller,
     State(s): State<AppState>,
     id: Result<Path<Uuid>, PathRejection>,
     body: Bytes,
@@ -137,8 +137,8 @@ async fn create_label(
         &s.db,
         carriers_of(&s)?,
         &s.storage,
-        staff.tenant_id,
-        &staff.user.user_id,
+        caller.tenant_id,
+        caller.actor(),
         id,
         &input,
     )
@@ -151,7 +151,7 @@ async fn create_label(
     delete,
     path = "/admin/v1/orders/{id}/shipment",
     tag = "fulfillment",
-    security(("staff_jwt" = [])),
+    security(("staff_jwt" = []), ("api_key" = ["orders:write"])),
     params(TenantHeader, IdParam),
     responses(
         (status = 204),
@@ -159,18 +159,18 @@ async fn create_label(
     )
 )]
 async fn cancel_label(
-    staff: TenantStaff,
+    caller: Caller,
     State(s): State<AppState>,
     id: Result<Path<Uuid>, PathRejection>,
 ) -> Result<StatusCode, Error> {
     let id = path_id(id)?;
-    let actor = &staff.user.user_id;
-    let cancelled = in_tx(&s, staff.tenant_id, async |tx| {
+    let actor = caller.actor();
+    let cancelled = in_tx(&s, caller.tenant_id, async |tx| {
         fulfillment::cancel_label(tx, actor, id).await
     })
     .await?;
     if let Some(c) = &s.carriers {
-        fulfillment::withdraw_parcel(&s.db, c, staff.tenant_id, &cancelled).await?;
+        fulfillment::withdraw_parcel(&s.db, c, caller.tenant_id, &cancelled).await?;
     }
     Ok(StatusCode::NO_CONTENT)
 }
@@ -186,7 +186,7 @@ pub struct DownloadLink {
     get,
     path = "/admin/v1/orders/{id}/shipment/label",
     tag = "fulfillment",
-    security(("staff_jwt" = [])),
+    security(("staff_jwt" = []), ("api_key" = ["orders:read"])),
     params(TenantHeader, IdParam),
     responses(
         (status = 200, body = DownloadLink),
@@ -194,12 +194,12 @@ pub struct DownloadLink {
     )
 )]
 async fn label_url(
-    staff: TenantStaff,
+    caller: Caller,
     State(s): State<AppState>,
     id: Result<Path<Uuid>, PathRejection>,
 ) -> Result<Json<DownloadLink>, Error> {
     let id = path_id(id)?;
-    let key = in_tx(&s, staff.tenant_id, async |tx| {
+    let key = in_tx(&s, caller.tenant_id, async |tx| {
         fulfillment::label_of(tx, id).await?.ok_or(Error::NotFound)
     })
     .await?;
@@ -213,7 +213,7 @@ async fn label_url(
     post,
     path = "/admin/v1/orders/{id}/ship",
     tag = "fulfillment",
-    security(("staff_jwt" = [])),
+    security(("staff_jwt" = []), ("api_key" = ["orders:write"])),
     params(TenantHeader, IdParam),
     responses(
         (status = 204),
@@ -221,13 +221,13 @@ async fn label_url(
     )
 )]
 async fn ship(
-    staff: TenantStaff,
+    caller: Caller,
     State(s): State<AppState>,
     id: Result<Path<Uuid>, PathRejection>,
 ) -> Result<StatusCode, Error> {
     let id = path_id(id)?;
-    let actor = &staff.user.user_id;
-    in_tx(&s, staff.tenant_id, async |tx| {
+    let actor = caller.actor();
+    in_tx(&s, caller.tenant_id, async |tx| {
         fulfillment::ship(tx, &s.public_urls, actor, id).await
     })
     .await?;
@@ -239,7 +239,7 @@ async fn ship(
     post,
     path = "/admin/v1/orders/{id}/deliver",
     tag = "fulfillment",
-    security(("staff_jwt" = [])),
+    security(("staff_jwt" = []), ("api_key" = ["orders:write"])),
     params(TenantHeader, IdParam),
     responses(
         (status = 204),
@@ -247,13 +247,13 @@ async fn ship(
     )
 )]
 async fn deliver(
-    staff: TenantStaff,
+    caller: Caller,
     State(s): State<AppState>,
     id: Result<Path<Uuid>, PathRejection>,
 ) -> Result<StatusCode, Error> {
     let id = path_id(id)?;
-    let actor = &staff.user.user_id;
-    in_tx(&s, staff.tenant_id, async |tx| {
+    let actor = caller.actor();
+    in_tx(&s, caller.tenant_id, async |tx| {
         fulfillment::deliver(tx, &s.public_urls, actor, id).await
     })
     .await?;
@@ -265,7 +265,7 @@ async fn deliver(
     post,
     path = "/admin/v1/orders/{id}/returned-to-sender",
     tag = "fulfillment",
-    security(("staff_jwt" = [])),
+    security(("staff_jwt" = []), ("api_key" = ["orders:write"])),
     params(TenantHeader, IdParam),
     responses(
         (status = 204),
@@ -273,14 +273,14 @@ async fn deliver(
     )
 )]
 async fn returned_to_sender(
-    staff: TenantStaff,
+    caller: Caller,
     State(s): State<AppState>,
     id: Result<Path<Uuid>, PathRejection>,
 ) -> Result<StatusCode, Error> {
-    staff.require(Role::Admin)?;
+    caller.require(Role::Admin)?;
     let id = path_id(id)?;
-    let actor = &staff.user.user_id;
-    in_tx(&s, staff.tenant_id, async |tx| {
+    let actor = caller.actor();
+    in_tx(&s, caller.tenant_id, async |tx| {
         fulfillment::returned_to_sender(tx, actor, id, chrono::Utc::now()).await
     })
     .await?;
@@ -355,7 +355,7 @@ pub struct OrderNoteInput {
     post,
     path = "/admin/v1/orders/{id}/notes",
     tag = "fulfillment",
-    security(("staff_jwt" = [])),
+    security(("staff_jwt" = []), ("api_key" = ["orders:write"])),
     params(TenantHeader, IdParam),
     request_body = OrderNoteInput,
     responses(
@@ -364,15 +364,15 @@ pub struct OrderNoteInput {
     )
 )]
 async fn add_note(
-    staff: TenantStaff,
+    caller: Caller,
     State(s): State<AppState>,
     id: Result<Path<Uuid>, PathRejection>,
     body: Bytes,
 ) -> Result<StatusCode, Error> {
     let id = path_id(id)?;
     let input: OrderNoteInput = parse_json(&body)?;
-    let actor = &staff.user.user_id;
-    in_tx(&s, staff.tenant_id, async |tx| {
+    let actor = caller.actor();
+    in_tx(&s, caller.tenant_id, async |tx| {
         fulfillment::add_note(tx, actor, id, &input.note).await
     })
     .await?;
@@ -385,7 +385,7 @@ async fn add_note(
     put,
     path = "/admin/v1/orders/{id}/shipping-address",
     tag = "fulfillment",
-    security(("staff_jwt" = [])),
+    security(("staff_jwt" = []), ("api_key" = ["orders:write"])),
     params(TenantHeader, IdParam),
     request_body = CheckoutAddress,
     responses(
@@ -395,15 +395,15 @@ async fn add_note(
     )
 )]
 async fn update_address(
-    staff: TenantStaff,
+    caller: Caller,
     State(s): State<AppState>,
     id: Result<Path<Uuid>, PathRejection>,
     body: Bytes,
 ) -> Result<StatusCode, Error> {
     let id = path_id(id)?;
     let input: CheckoutAddress = parse_json(&body)?;
-    let actor = &staff.user.user_id;
-    in_tx(&s, staff.tenant_id, async |tx| {
+    let actor = caller.actor();
+    in_tx(&s, caller.tenant_id, async |tx| {
         fulfillment::update_shipping_address(tx, actor, id, &input).await
     })
     .await?;
@@ -692,7 +692,7 @@ async fn refund_exception(
     get,
     path = "/admin/v1/invoices/{id}/pdf",
     tag = "fulfillment",
-    security(("staff_jwt" = [])),
+    security(("staff_jwt" = []), ("api_key" = ["orders:read"])),
     params(TenantHeader, IdParam),
     responses(
         (status = 200, body = DownloadLink),
@@ -700,12 +700,12 @@ async fn refund_exception(
     )
 )]
 async fn invoice_url(
-    staff: TenantStaff,
+    caller: Caller,
     State(s): State<AppState>,
     id: Result<Path<Uuid>, PathRejection>,
 ) -> Result<Json<DownloadLink>, Error> {
     let id = path_id(id)?;
-    let (key, number) = in_tx(&s, staff.tenant_id, async |tx| {
+    let (key, number) = in_tx(&s, caller.tenant_id, async |tx| {
         let (_, doc, key) = invoicing::get(tx, id).await?;
         Ok((key.ok_or(Error::NotFound)?, doc.number))
     })
@@ -721,7 +721,7 @@ async fn invoice_url(
     get,
     path = "/admin/v1/invoices/{id}/e-invoice",
     tag = "fulfillment",
-    security(("staff_jwt" = [])),
+    security(("staff_jwt" = []), ("api_key" = ["orders:read"])),
     params(TenantHeader, IdParam),
     responses(
         (status = 200, content_type = "application/xml", body = String),
@@ -730,12 +730,12 @@ async fn invoice_url(
     )
 )]
 async fn e_invoice(
-    staff: TenantStaff,
+    caller: Caller,
     State(s): State<AppState>,
     id: Result<Path<Uuid>, PathRejection>,
 ) -> Result<Response, Error> {
     let id = path_id(id)?;
-    let (number, xml) = in_tx(&s, staff.tenant_id, async |tx| {
+    let (number, xml) = in_tx(&s, caller.tenant_id, async |tx| {
         invoicing::e_invoice(tx, id).await
     })
     .await?;
@@ -809,7 +809,7 @@ pub struct LabelFailure {
     post,
     path = "/admin/v1/documents",
     tag = "fulfillment",
-    security(("staff_jwt" = [])),
+    security(("staff_jwt" = []), ("api_key" = ["orders:write"])),
     params(TenantHeader),
     request_body = DocumentInput,
     responses(
@@ -819,7 +819,7 @@ pub struct LabelFailure {
     )
 )]
 async fn create_document(
-    staff: TenantStaff,
+    caller: Caller,
     State(s): State<AppState>,
     body: Bytes,
 ) -> Result<(StatusCode, Json<DocumentRequested>), Error> {
@@ -834,7 +834,7 @@ async fn create_document(
     if input.kind == documents::GeneratedKind::Labels {
         let c = carriers_of(&s)?;
         for order in &input.order_ids {
-            let needs = in_tx(&s, staff.tenant_id, async |tx| {
+            let needs = in_tx(&s, caller.tenant_id, async |tx| {
                 Ok(fulfillment::actions(tx, *order).await?.create_label)
             })
             .await?;
@@ -845,8 +845,8 @@ async fn create_document(
                 &s.db,
                 c,
                 &s.storage,
-                staff.tenant_id,
-                &staff.user.user_id,
+                caller.tenant_id,
+                caller.actor(),
                 *order,
                 &LabelInput::default(),
             )
@@ -861,8 +861,8 @@ async fn create_document(
             }
         }
     }
-    let actor = &staff.user.user_id;
-    let document = in_tx(&s, staff.tenant_id, async |tx| {
+    let actor = caller.actor();
+    let document = in_tx(&s, caller.tenant_id, async |tx| {
         documents::request(tx, actor, &input).await
     })
     .await?;
@@ -876,7 +876,7 @@ async fn create_document(
     get,
     path = "/admin/v1/documents/{id}",
     tag = "fulfillment",
-    security(("staff_jwt" = [])),
+    security(("staff_jwt" = []), ("api_key" = ["orders:read"])),
     params(TenantHeader, IdParam),
     responses(
         (status = 200, body = GeneratedDocument),
@@ -884,13 +884,13 @@ async fn create_document(
     )
 )]
 async fn get_document(
-    staff: TenantStaff,
+    caller: Caller,
     State(s): State<AppState>,
     id: Result<Path<Uuid>, PathRejection>,
 ) -> Result<Json<GeneratedDocument>, Error> {
     let id = path_id(id)?;
     Ok(Json(
-        in_tx(&s, staff.tenant_id, async |tx| {
+        in_tx(&s, caller.tenant_id, async |tx| {
             documents::get(tx, Some(&s.storage), id).await
         })
         .await?,
@@ -905,7 +905,7 @@ async fn get_document(
     get,
     path = "/admin/v1/withdrawals",
     tag = "fulfillment",
-    security(("staff_jwt" = [])),
+    security(("staff_jwt" = []), ("api_key" = ["orders:read"])),
     params(TenantHeader, WithdrawalFilter, Paging),
     responses(
         (status = 200, body = WithdrawalList),
@@ -913,7 +913,7 @@ async fn get_document(
     )
 )]
 async fn list_withdrawals(
-    staff: TenantStaff,
+    caller: Caller,
     State(s): State<AppState>,
     filter: RawQuery,
     paging: Result<Query<Paging>, QueryRejection>,
@@ -921,7 +921,7 @@ async fn list_withdrawals(
     let filter: WithdrawalFilter = filter_params(filter)?;
     let paging = query_params(paging)?;
     Ok(Json(
-        in_tx(&s, staff.tenant_id, async |tx| {
+        in_tx(&s, caller.tenant_id, async |tx| {
             withdrawals::list(tx, &filter, paging.cursor, paging.limit).await
         })
         .await?,
@@ -964,7 +964,7 @@ async fn export_withdrawals(
     get,
     path = "/admin/v1/withdrawals/{id}",
     tag = "fulfillment",
-    security(("staff_jwt" = [])),
+    security(("staff_jwt" = []), ("api_key" = ["orders:read"])),
     params(TenantHeader, IdParam),
     responses(
         (status = 200, body = Withdrawal),
@@ -972,13 +972,13 @@ async fn export_withdrawals(
     )
 )]
 async fn get_withdrawal(
-    staff: TenantStaff,
+    caller: Caller,
     State(s): State<AppState>,
     id: Result<Path<Uuid>, PathRejection>,
 ) -> Result<Json<Withdrawal>, Error> {
     let id = path_id(id)?;
     Ok(Json(
-        in_tx(&s, staff.tenant_id, async |tx| {
+        in_tx(&s, caller.tenant_id, async |tx| {
             withdrawals::get(tx, id).await
         })
         .await?,
@@ -990,7 +990,7 @@ async fn get_withdrawal(
     post,
     path = "/admin/v1/withdrawals/{id}/receive",
     tag = "fulfillment",
-    security(("staff_jwt" = [])),
+    security(("staff_jwt" = []), ("api_key" = ["orders:write"])),
     params(TenantHeader, IdParam),
     responses(
         (status = 200, body = Withdrawal),
@@ -998,14 +998,14 @@ async fn get_withdrawal(
     )
 )]
 async fn receive_withdrawal(
-    staff: TenantStaff,
+    caller: Caller,
     State(s): State<AppState>,
     id: Result<Path<Uuid>, PathRejection>,
 ) -> Result<Json<Withdrawal>, Error> {
     let id = path_id(id)?;
-    let actor = &staff.user.user_id;
+    let actor = caller.actor();
     Ok(Json(
-        in_tx(&s, staff.tenant_id, async |tx| {
+        in_tx(&s, caller.tenant_id, async |tx| {
             withdrawals::receive(tx, actor, id).await
         })
         .await?,
@@ -1017,19 +1017,19 @@ async fn receive_withdrawal(
     post,
     path = "/admin/v1/withdrawals/{id}/proof",
     tag = "fulfillment",
-    security(("staff_jwt" = [])),
+    security(("staff_jwt" = []), ("api_key" = ["orders:write"])),
     params(TenantHeader, IdParam),
     responses((status = 200, body = Withdrawal))
 )]
 async fn withdrawal_proof(
-    staff: TenantStaff,
+    caller: Caller,
     State(s): State<AppState>,
     id: Result<Path<Uuid>, PathRejection>,
 ) -> Result<Json<Withdrawal>, Error> {
     let id = path_id(id)?;
-    let actor = &staff.user.user_id;
+    let actor = caller.actor();
     Ok(Json(
-        in_tx(&s, staff.tenant_id, async |tx| {
+        in_tx(&s, caller.tenant_id, async |tx| {
             withdrawals::record_proof(tx, actor, id).await
         })
         .await?,

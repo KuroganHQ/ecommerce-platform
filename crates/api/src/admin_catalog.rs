@@ -34,7 +34,7 @@ use crate::admin::{
     IdParam, IdempotencyHeader, Paging, TenantHeader, create_idempotent, csv_file, filter_params,
     in_tx, parse_json, path_id, query_params,
 };
-use crate::auth::TenantStaff;
+use crate::auth::{Caller, TenantStaff};
 
 pub fn routes() -> OpenApiRouter<AppState> {
     OpenApiRouter::new()
@@ -61,7 +61,7 @@ pub fn routes() -> OpenApiRouter<AppState> {
     get,
     path = "/admin/v1/products",
     tag = "catalog",
-    security(("staff_jwt" = [])),
+    security(("staff_jwt" = []), ("api_key" = ["products:read"])),
     params(TenantHeader, ProductFilter, Paging),
     responses(
         (status = 200, body = ProductPage),
@@ -72,14 +72,14 @@ pub fn routes() -> OpenApiRouter<AppState> {
     )
 )]
 async fn list_products(
-    staff: TenantStaff,
+    caller: Caller,
     State(s): State<AppState>,
     filter: RawQuery,
     paging: Result<Query<Paging>, QueryRejection>,
 ) -> Result<Json<ProductPage>, Error> {
     let filter: ProductFilter = filter_params(filter)?;
     let paging = query_params(paging)?;
-    let page = in_tx(&s, staff.tenant_id, async |tx| {
+    let page = in_tx(&s, caller.tenant_id, async |tx| {
         products::list(tx, &filter, paging.cursor, paging.limit.unwrap_or(50)).await
     })
     .await?;
@@ -96,15 +96,12 @@ pub struct BrandList {
     get,
     path = "/admin/v1/products/brands",
     tag = "catalog",
-    security(("staff_jwt" = [])),
+    security(("staff_jwt" = []), ("api_key" = ["products:read"])),
     params(TenantHeader),
     responses((status = 200, body = BrandList))
 )]
-async fn list_brands(
-    staff: TenantStaff,
-    State(s): State<AppState>,
-) -> Result<Json<BrandList>, Error> {
-    let items = in_tx(&s, staff.tenant_id, products::brands).await?;
+async fn list_brands(caller: Caller, State(s): State<AppState>) -> Result<Json<BrandList>, Error> {
+    let items = in_tx(&s, caller.tenant_id, products::brands).await?;
     Ok(Json(BrandList { items }))
 }
 
@@ -144,7 +141,7 @@ async fn export_listed_products(
     post,
     path = "/admin/v1/products",
     tag = "catalog",
-    security(("staff_jwt" = [])),
+    security(("staff_jwt" = []), ("api_key" = ["products:write"])),
     params(TenantHeader, IdempotencyHeader),
     request_body = ProductInput,
     responses(
@@ -157,16 +154,16 @@ async fn export_listed_products(
     )
 )]
 async fn create_product(
-    staff: TenantStaff,
+    caller: Caller,
     State(s): State<AppState>,
     headers: HeaderMap,
     body: Bytes,
 ) -> Result<Response, Error> {
     let input: ProductInput = parse_json(&body)?;
-    let actor = staff.user.user_id.clone();
+    let actor = caller.actor().to_owned();
     create_idempotent(
         &s,
-        &staff,
+        caller.tenant_id,
         &headers,
         "POST /admin/v1/products",
         &input,
@@ -179,7 +176,7 @@ async fn create_product(
     get,
     path = "/admin/v1/products/{id}",
     tag = "catalog",
-    security(("staff_jwt" = [])),
+    security(("staff_jwt" = []), ("api_key" = ["products:read"])),
     params(TenantHeader, IdParam),
     responses(
         (status = 200, body = Product),
@@ -187,13 +184,13 @@ async fn create_product(
     )
 )]
 async fn get_product(
-    staff: TenantStaff,
+    caller: Caller,
     State(s): State<AppState>,
     id: Result<Path<Uuid>, PathRejection>,
 ) -> Result<Json<Product>, Error> {
     let id = path_id(id)?;
     Ok(Json(
-        in_tx(&s, staff.tenant_id, async |tx| products::get(tx, id).await).await?,
+        in_tx(&s, caller.tenant_id, async |tx| products::get(tx, id).await).await?,
     ))
 }
 
@@ -203,7 +200,7 @@ async fn get_product(
     put,
     path = "/admin/v1/products/{id}",
     tag = "catalog",
-    security(("staff_jwt" = [])),
+    security(("staff_jwt" = []), ("api_key" = ["products:write"])),
     params(TenantHeader, IdParam),
     request_body = ProductInput,
     responses(
@@ -214,16 +211,16 @@ async fn get_product(
     )
 )]
 async fn replace_product(
-    staff: TenantStaff,
+    caller: Caller,
     State(s): State<AppState>,
     id: Result<Path<Uuid>, PathRejection>,
     body: Bytes,
 ) -> Result<Json<Product>, Error> {
     let id = path_id(id)?;
     let input: ProductInput = parse_json(&body)?;
-    let actor = &staff.user.user_id;
+    let actor = caller.actor();
     Ok(Json(
-        in_tx(&s, staff.tenant_id, async |tx| {
+        in_tx(&s, caller.tenant_id, async |tx| {
             products::replace(tx, actor, id, &input).await
         })
         .await?,
@@ -234,7 +231,7 @@ async fn replace_product(
     delete,
     path = "/admin/v1/products/{id}",
     tag = "catalog",
-    security(("staff_jwt" = [])),
+    security(("staff_jwt" = []), ("api_key" = ["products:write"])),
     params(TenantHeader, IdParam),
     responses(
         (status = 204, description = "Deleted"),
@@ -242,13 +239,13 @@ async fn replace_product(
     )
 )]
 async fn delete_product(
-    staff: TenantStaff,
+    caller: Caller,
     State(s): State<AppState>,
     id: Result<Path<Uuid>, PathRejection>,
 ) -> Result<StatusCode, Error> {
     let id = path_id(id)?;
-    let actor = &staff.user.user_id;
-    in_tx(&s, staff.tenant_id, async |tx| {
+    let actor = caller.actor();
+    in_tx(&s, caller.tenant_id, async |tx| {
         products::delete(tx, actor, id).await
     })
     .await?;
@@ -285,7 +282,7 @@ pub struct ProductStatusItem {
     post,
     path = "/admin/v1/products/status",
     tag = "catalog",
-    security(("staff_jwt" = [])),
+    security(("staff_jwt" = []), ("api_key" = ["products:write"])),
     params(TenantHeader),
     request_body = ProductStatusChange,
     responses(
@@ -297,12 +294,12 @@ pub struct ProductStatusItem {
     )
 )]
 async fn set_product_status(
-    staff: TenantStaff,
+    caller: Caller,
     State(s): State<AppState>,
     body: Bytes,
 ) -> Result<Json<ProductStatusResult>, Error> {
     let input: ProductStatusChange = parse_json(&body)?;
-    change_products(&s, &staff, input.ids, Change::Status(input.status)).await
+    change_products(&s, &caller, input.ids, Change::Status(input.status)).await
 }
 
 #[derive(Deserialize, ToSchema)]
@@ -320,7 +317,7 @@ pub struct ProductSizeGuideChange {
     post,
     path = "/admin/v1/products/size-guide",
     tag = "catalog",
-    security(("staff_jwt" = [])),
+    security(("staff_jwt" = []), ("api_key" = ["products:write"])),
     params(TenantHeader),
     request_body = ProductSizeGuideChange,
     responses(
@@ -332,13 +329,13 @@ pub struct ProductSizeGuideChange {
     )
 )]
 async fn set_product_size_guide(
-    staff: TenantStaff,
+    caller: Caller,
     State(s): State<AppState>,
     body: Bytes,
 ) -> Result<Json<ProductStatusResult>, Error> {
     let input: ProductSizeGuideChange = parse_json(&body)?;
     let change = Change::SizeGuide(input.size_guide_id);
-    change_products(&s, &staff, input.ids, change).await
+    change_products(&s, &caller, input.ids, change).await
 }
 
 #[derive(Clone, Copy)]
@@ -349,7 +346,7 @@ enum Change {
 
 async fn change_products(
     s: &AppState,
-    staff: &TenantStaff,
+    caller: &Caller,
     ids: Vec<Uuid>,
     change: Change,
 ) -> Result<Json<ProductStatusResult>, Error> {
@@ -360,10 +357,10 @@ async fn change_products(
             detail: format!("ids must be 1-{MAX_STATUS_PRODUCTS} different products"),
         });
     }
-    let actor = &staff.user.user_id;
+    let actor = caller.actor();
     let mut items = Vec::with_capacity(ids.len());
     for id in ids {
-        let saved = in_tx(s, staff.tenant_id, async |tx| match change {
+        let saved = in_tx(s, caller.tenant_id, async |tx| match change {
             Change::Status(status) => products::set_status(tx, actor, id, status).await,
             Change::SizeGuide(page) => products::set_size_guide(tx, actor, id, page).await,
         })
@@ -391,15 +388,15 @@ pub struct CategoryTree {
     get,
     path = "/admin/v1/categories",
     tag = "catalog",
-    security(("staff_jwt" = [])),
+    security(("staff_jwt" = []), ("api_key" = ["products:read"])),
     params(TenantHeader),
     responses((status = 200, body = CategoryTree))
 )]
 async fn category_tree(
-    staff: TenantStaff,
+    caller: Caller,
     State(s): State<AppState>,
 ) -> Result<Json<CategoryTree>, Error> {
-    let items = in_tx(&s, staff.tenant_id, async |tx| categories::tree(tx).await).await?;
+    let items = in_tx(&s, caller.tenant_id, async |tx| categories::tree(tx).await).await?;
     Ok(Json(CategoryTree { items }))
 }
 
@@ -423,17 +420,17 @@ pub struct AppliedSizeGuide {
     get,
     path = "/admin/v1/categories/size-guide",
     tag = "catalog",
-    security(("staff_jwt" = [])),
+    security(("staff_jwt" = []), ("api_key" = ["products:read"])),
     params(TenantHeader, CategoryIds),
     responses((status = 200, body = AppliedSizeGuide))
 )]
 async fn category_size_guide(
-    staff: TenantStaff,
+    caller: Caller,
     State(s): State<AppState>,
     query: RawQuery,
 ) -> Result<Json<AppliedSizeGuide>, Error> {
     let ids: CategoryIds = filter_params(query)?;
-    let size_guide = in_tx(&s, staff.tenant_id, async |tx| {
+    let size_guide = in_tx(&s, caller.tenant_id, async |tx| {
         categories::size_guide(tx, &ids.category_id).await
     })
     .await?;
@@ -445,7 +442,7 @@ async fn category_size_guide(
     post,
     path = "/admin/v1/categories",
     tag = "catalog",
-    security(("staff_jwt" = [])),
+    security(("staff_jwt" = []), ("api_key" = ["products:write"])),
     params(TenantHeader, IdempotencyHeader),
     request_body = NewCategory,
     responses(
@@ -455,16 +452,16 @@ async fn category_size_guide(
     )
 )]
 async fn create_category(
-    staff: TenantStaff,
+    caller: Caller,
     State(s): State<AppState>,
     headers: HeaderMap,
     body: Bytes,
 ) -> Result<Response, Error> {
     let input: NewCategory = parse_json(&body)?;
-    let actor = staff.user.user_id.clone();
+    let actor = caller.actor().to_owned();
     create_idempotent(
         &s,
-        &staff,
+        caller.tenant_id,
         &headers,
         "POST /admin/v1/categories",
         &input,
@@ -477,7 +474,7 @@ async fn create_category(
     get,
     path = "/admin/v1/categories/{id}",
     tag = "catalog",
-    security(("staff_jwt" = [])),
+    security(("staff_jwt" = []), ("api_key" = ["products:read"])),
     params(TenantHeader, IdParam),
     responses(
         (status = 200, body = Category),
@@ -485,13 +482,13 @@ async fn create_category(
     )
 )]
 async fn get_category(
-    staff: TenantStaff,
+    caller: Caller,
     State(s): State<AppState>,
     id: Result<Path<Uuid>, PathRejection>,
 ) -> Result<Json<Category>, Error> {
     let id = path_id(id)?;
     Ok(Json(
-        in_tx(&s, staff.tenant_id, async |tx| {
+        in_tx(&s, caller.tenant_id, async |tx| {
             categories::get(tx, id).await
         })
         .await?,
@@ -503,7 +500,7 @@ async fn get_category(
     put,
     path = "/admin/v1/categories/{id}",
     tag = "catalog",
-    security(("staff_jwt" = [])),
+    security(("staff_jwt" = []), ("api_key" = ["products:write"])),
     params(TenantHeader, IdParam),
     request_body = CategoryUpdate,
     responses(
@@ -514,16 +511,16 @@ async fn get_category(
     )
 )]
 async fn update_category(
-    staff: TenantStaff,
+    caller: Caller,
     State(s): State<AppState>,
     id: Result<Path<Uuid>, PathRejection>,
     body: Bytes,
 ) -> Result<Json<Category>, Error> {
     let id = path_id(id)?;
     let input: CategoryUpdate = parse_json(&body)?;
-    let actor = &staff.user.user_id;
+    let actor = caller.actor();
     Ok(Json(
-        in_tx(&s, staff.tenant_id, async |tx| {
+        in_tx(&s, caller.tenant_id, async |tx| {
             categories::update(tx, actor, id, &input).await
         })
         .await?,
@@ -535,7 +532,7 @@ async fn update_category(
     post,
     path = "/admin/v1/categories/{id}/move",
     tag = "catalog",
-    security(("staff_jwt" = [])),
+    security(("staff_jwt" = []), ("api_key" = ["products:write"])),
     params(TenantHeader, IdParam),
     request_body = CategoryMove,
     responses(
@@ -545,16 +542,16 @@ async fn update_category(
     )
 )]
 async fn move_category(
-    staff: TenantStaff,
+    caller: Caller,
     State(s): State<AppState>,
     id: Result<Path<Uuid>, PathRejection>,
     body: Bytes,
 ) -> Result<Json<Category>, Error> {
     let id = path_id(id)?;
     let input: CategoryMove = parse_json(&body)?;
-    let actor = &staff.user.user_id;
+    let actor = caller.actor();
     Ok(Json(
-        in_tx(&s, staff.tenant_id, async |tx| {
+        in_tx(&s, caller.tenant_id, async |tx| {
             categories::move_to(tx, actor, id, &input).await
         })
         .await?,
@@ -566,7 +563,7 @@ async fn move_category(
     delete,
     path = "/admin/v1/categories/{id}",
     tag = "catalog",
-    security(("staff_jwt" = [])),
+    security(("staff_jwt" = []), ("api_key" = ["products:write"])),
     params(TenantHeader, IdParam),
     responses(
         (status = 204, description = "Deleted"),
@@ -575,13 +572,13 @@ async fn move_category(
     )
 )]
 async fn delete_category(
-    staff: TenantStaff,
+    caller: Caller,
     State(s): State<AppState>,
     id: Result<Path<Uuid>, PathRejection>,
 ) -> Result<StatusCode, Error> {
     let id = path_id(id)?;
-    let actor = &staff.user.user_id;
-    in_tx(&s, staff.tenant_id, async |tx| {
+    let actor = caller.actor();
+    in_tx(&s, caller.tenant_id, async |tx| {
         categories::delete(tx, actor, id).await
     })
     .await?;
@@ -605,7 +602,7 @@ pub struct ParameterQuery {
     get,
     path = "/admin/v1/parameters",
     tag = "catalog",
-    security(("staff_jwt" = [])),
+    security(("staff_jwt" = []), ("api_key" = ["products:read"])),
     params(TenantHeader, ParameterQuery),
     responses(
         (status = 200, body = ParameterPage),
@@ -613,13 +610,13 @@ pub struct ParameterQuery {
     )
 )]
 async fn list_parameters(
-    staff: TenantStaff,
+    caller: Caller,
     State(s): State<AppState>,
     query: Result<Query<ParameterQuery>, QueryRejection>,
 ) -> Result<Json<ParameterPage>, Error> {
     let q = query_params(query)?;
     Ok(Json(
-        in_tx(&s, staff.tenant_id, async |tx| {
+        in_tx(&s, caller.tenant_id, async |tx| {
             parameters::list(tx, q.cursor.as_deref(), q.limit.unwrap_or(100)).await
         })
         .await?,
@@ -631,7 +628,7 @@ async fn list_parameters(
     post,
     path = "/admin/v1/parameters",
     tag = "catalog",
-    security(("staff_jwt" = [])),
+    security(("staff_jwt" = []), ("api_key" = ["products:write"])),
     params(TenantHeader, IdempotencyHeader),
     request_body = ParameterInput,
     responses(
@@ -641,16 +638,16 @@ async fn list_parameters(
     )
 )]
 async fn create_parameter(
-    staff: TenantStaff,
+    caller: Caller,
     State(s): State<AppState>,
     headers: HeaderMap,
     body: Bytes,
 ) -> Result<Response, Error> {
     let input: ParameterInput = parse_json(&body)?;
-    let actor = staff.user.user_id.clone();
+    let actor = caller.actor().to_owned();
     create_idempotent(
         &s,
-        &staff,
+        caller.tenant_id,
         &headers,
         "POST /admin/v1/parameters",
         &input,
@@ -663,7 +660,7 @@ async fn create_parameter(
     get,
     path = "/admin/v1/parameters/{id}",
     tag = "catalog",
-    security(("staff_jwt" = [])),
+    security(("staff_jwt" = []), ("api_key" = ["products:read"])),
     params(TenantHeader, IdParam),
     responses(
         (status = 200, body = Parameter),
@@ -671,13 +668,13 @@ async fn create_parameter(
     )
 )]
 async fn get_parameter(
-    staff: TenantStaff,
+    caller: Caller,
     State(s): State<AppState>,
     id: Result<Path<Uuid>, PathRejection>,
 ) -> Result<Json<Parameter>, Error> {
     let id = path_id(id)?;
     Ok(Json(
-        in_tx(&s, staff.tenant_id, async |tx| {
+        in_tx(&s, caller.tenant_id, async |tx| {
             parameters::get(tx, id).await
         })
         .await?,
@@ -689,7 +686,7 @@ async fn get_parameter(
     put,
     path = "/admin/v1/parameters/{id}",
     tag = "catalog",
-    security(("staff_jwt" = [])),
+    security(("staff_jwt" = []), ("api_key" = ["products:write"])),
     params(TenantHeader, IdParam),
     request_body = ParameterInput,
     responses(
@@ -700,16 +697,16 @@ async fn get_parameter(
     )
 )]
 async fn update_parameter(
-    staff: TenantStaff,
+    caller: Caller,
     State(s): State<AppState>,
     id: Result<Path<Uuid>, PathRejection>,
     body: Bytes,
 ) -> Result<Json<Parameter>, Error> {
     let id = path_id(id)?;
     let input: ParameterInput = parse_json(&body)?;
-    let actor = &staff.user.user_id;
+    let actor = caller.actor();
     Ok(Json(
-        in_tx(&s, staff.tenant_id, async |tx| {
+        in_tx(&s, caller.tenant_id, async |tx| {
             parameters::update(tx, actor, id, &input).await
         })
         .await?,
@@ -721,7 +718,7 @@ async fn update_parameter(
     delete,
     path = "/admin/v1/parameters/{id}",
     tag = "catalog",
-    security(("staff_jwt" = [])),
+    security(("staff_jwt" = []), ("api_key" = ["products:write"])),
     params(TenantHeader, IdParam),
     responses(
         (status = 204, description = "Deleted"),
@@ -729,13 +726,13 @@ async fn update_parameter(
     )
 )]
 async fn delete_parameter(
-    staff: TenantStaff,
+    caller: Caller,
     State(s): State<AppState>,
     id: Result<Path<Uuid>, PathRejection>,
 ) -> Result<StatusCode, Error> {
     let id = path_id(id)?;
-    let actor = &staff.user.user_id;
-    in_tx(&s, staff.tenant_id, async |tx| {
+    let actor = caller.actor();
+    in_tx(&s, caller.tenant_id, async |tx| {
         parameters::delete(tx, actor, id).await
     })
     .await?;
@@ -765,7 +762,7 @@ pub struct TaxCategoryList {
     get,
     path = "/admin/v1/tax-categories",
     tag = "catalog",
-    security(("staff_jwt" = [])),
+    security(("staff_jwt" = []), ("api_key" = ["products:read"])),
     params(TenantHeader, TaxQuery),
     responses(
         (status = 200, body = TaxCategoryList),
@@ -773,13 +770,13 @@ pub struct TaxCategoryList {
     )
 )]
 async fn list_tax_categories(
-    staff: TenantStaff,
+    caller: Caller,
     State(s): State<AppState>,
     query: Result<Query<TaxQuery>, QueryRejection>,
 ) -> Result<Json<TaxCategoryList>, Error> {
     let q = query_params(query)?;
     let at = q.at.unwrap_or_else(|| prague::date(Utc::now()));
-    let items = in_tx(&s, staff.tenant_id, async |tx| {
+    let items = in_tx(&s, caller.tenant_id, async |tx| {
         tax::list(tx, q.country.as_deref(), at).await
     })
     .await?;

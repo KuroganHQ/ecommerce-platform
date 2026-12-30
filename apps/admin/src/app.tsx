@@ -59,6 +59,7 @@ const Withdrawals = lazyPage(() => import("./pages/Withdrawals.tsx"));
 const OrderDetail = lazyPage(() => import("./pages/OrderDetail.tsx"));
 const AiSettings = lazyPage(() => import("./pages/AiSettings.tsx"));
 const Webhooks = lazyPage(() => import("./pages/Webhooks.tsx"));
+const Developers = lazyPage(() => import("./pages/Developers.tsx"));
 const AdTracking = lazyPage(() => import("./pages/AdTracking.tsx"));
 const Ecomail = lazyPage(() => import("./pages/Ecomail.tsx"));
 const Heureka = lazyPage(() => import("./pages/Heureka.tsx"));
@@ -205,6 +206,7 @@ export function App() {
           <Route path="/billing" component={Billing} />
           <Route path="/audit-log" component={AuditLog} />
           <Route path="/settings/webhooks" component={Webhooks} />
+          <Route path="/settings/developers" component={Developers} />
           <Route path="/settings/ad-tracking" component={AdTracking} />
           <Route path="/settings/ecomail" component={Ecomail} />
           <Route path="/settings/heureka" component={Heureka} />

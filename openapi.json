@@ -1816,6 +1816,193 @@
         ]
       }
     },
+    "/admin/v1/api-keys": {
+      "get": {
+        "tags": [
+          "api-keys"
+        ],
+        "summary": "The keys that work, never the keys themselves.",
+        "operationId": "list_api_keys",
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "The tenant to act in; the caller must be a member.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiKeyList"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "staff_jwt": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "api-keys"
+        ],
+        "summary": "Creates a key. The key itself is in this response only. At most 20 keys work at a time.",
+        "operationId": "create_api_key",
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "The tenant to act in; the caller must be a member.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewApiKey"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreatedApiKey"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "reauth_required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "too_many_api_keys",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "staff_jwt": []
+          }
+        ]
+      }
+    },
+    "/admin/v1/api-keys/{id}": {
+      "delete": {
+        "tags": [
+          "api-keys"
+        ],
+        "summary": "Revokes a key: its next request is refused.",
+        "operationId": "revoke_api_key",
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "The tenant to act in; the caller must be a member.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Revoked"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "staff_jwt": []
+          }
+        ]
+      }
+    },
     "/admin/v1/archived-orders": {
       "get": {
         "tags": [
@@ -1827,8 +2014,8 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member.",
-            "required": true,
+            "description": "The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop.",
+            "required": false,
             "schema": {
               "type": "string",
               "format": "uuid"
@@ -1935,6 +2122,11 @@
         "security": [
           {
             "staff_jwt": []
+          },
+          {
+            "api_key": [
+              "orders:read"
+            ]
           }
         ]
       }
@@ -2025,8 +2217,8 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member.",
-            "required": true,
+            "description": "The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop.",
+            "required": false,
             "schema": {
               "type": "string",
               "format": "uuid"
@@ -2083,6 +2275,16 @@
         "security": [
           {
             "staff_jwt": []
+          },
+          {
+            "api_key": [
+              "products:read"
+            ]
+          },
+          {
+            "api_key": [
+              "content:read"
+            ]
           }
         ]
       }
@@ -2098,8 +2300,8 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member.",
-            "required": true,
+            "description": "The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop.",
+            "required": false,
             "schema": {
               "type": "string",
               "format": "uuid"
@@ -2152,6 +2354,16 @@
         "security": [
           {
             "staff_jwt": []
+          },
+          {
+            "api_key": [
+              "products:write"
+            ]
+          },
+          {
+            "api_key": [
+              "content:write"
+            ]
           }
         ]
       }
@@ -2167,8 +2379,8 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member.",
-            "required": true,
+            "description": "The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop.",
+            "required": false,
             "schema": {
               "type": "string",
               "format": "uuid"
@@ -2207,6 +2419,16 @@
         "security": [
           {
             "staff_jwt": []
+          },
+          {
+            "api_key": [
+              "products:read"
+            ]
+          },
+          {
+            "api_key": [
+              "content:read"
+            ]
           }
         ]
       },
@@ -2278,8 +2500,8 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member.",
-            "required": true,
+            "description": "The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop.",
+            "required": false,
             "schema": {
               "type": "string",
               "format": "uuid"
@@ -2338,6 +2560,16 @@
         "security": [
           {
             "staff_jwt": []
+          },
+          {
+            "api_key": [
+              "products:write"
+            ]
+          },
+          {
+            "api_key": [
+              "content:write"
+            ]
           }
         ]
       }
@@ -4150,8 +4382,8 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member.",
-            "required": true,
+            "description": "The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop.",
+            "required": false,
             "schema": {
               "type": "string",
               "format": "uuid"
@@ -4172,6 +4404,11 @@
         "security": [
           {
             "staff_jwt": []
+          },
+          {
+            "api_key": [
+              "products:read"
+            ]
           }
         ]
       },
@@ -4185,8 +4422,8 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member.",
-            "required": true,
+            "description": "The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop.",
+            "required": false,
             "schema": {
               "type": "string",
               "format": "uuid"
@@ -4247,6 +4484,11 @@
         "security": [
           {
             "staff_jwt": []
+          },
+          {
+            "api_key": [
+              "products:write"
+            ]
           }
         ]
       }
@@ -4262,8 +4504,8 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member.",
-            "required": true,
+            "description": "The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop.",
+            "required": false,
             "schema": {
               "type": "string",
               "format": "uuid"
@@ -4298,6 +4540,11 @@
         "security": [
           {
             "staff_jwt": []
+          },
+          {
+            "api_key": [
+              "products:read"
+            ]
           }
         ]
       }
@@ -4312,8 +4559,8 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member.",
-            "required": true,
+            "description": "The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop.",
+            "required": false,
             "schema": {
               "type": "string",
               "format": "uuid"
@@ -4352,6 +4599,11 @@
         "security": [
           {
             "staff_jwt": []
+          },
+          {
+            "api_key": [
+              "products:read"
+            ]
           }
         ]
       },
@@ -4365,8 +4617,8 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member.",
-            "required": true,
+            "description": "The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop.",
+            "required": false,
             "schema": {
               "type": "string",
               "format": "uuid"
@@ -4433,6 +4685,11 @@
         "security": [
           {
             "staff_jwt": []
+          },
+          {
+            "api_key": [
+              "products:write"
+            ]
           }
         ]
       },
@@ -4446,8 +4703,8 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member.",
-            "required": true,
+            "description": "The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop.",
+            "required": false,
             "schema": {
               "type": "string",
               "format": "uuid"
@@ -4489,6 +4746,11 @@
         "security": [
           {
             "staff_jwt": []
+          },
+          {
+            "api_key": [
+              "products:write"
+            ]
           }
         ]
       }
@@ -4504,8 +4766,8 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member.",
-            "required": true,
+            "description": "The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop.",
+            "required": false,
             "schema": {
               "type": "string",
               "format": "uuid"
@@ -4563,6 +4825,11 @@
         "security": [
           {
             "staff_jwt": []
+          },
+          {
+            "api_key": [
+              "products:write"
+            ]
           }
         ]
       }
@@ -4882,8 +5149,8 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member.",
-            "required": true,
+            "description": "The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop.",
+            "required": false,
             "schema": {
               "type": "string",
               "format": "uuid"
@@ -4904,6 +5171,11 @@
         "security": [
           {
             "staff_jwt": []
+          },
+          {
+            "api_key": [
+              "products:read"
+            ]
           }
         ]
       },
@@ -4917,8 +5189,8 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member.",
-            "required": true,
+            "description": "The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop.",
+            "required": false,
             "schema": {
               "type": "string",
               "format": "uuid"
@@ -4970,6 +5242,11 @@
         "security": [
           {
             "staff_jwt": []
+          },
+          {
+            "api_key": [
+              "products:write"
+            ]
           }
         ]
       }
@@ -4984,8 +5261,8 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member.",
-            "required": true,
+            "description": "The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop.",
+            "required": false,
             "schema": {
               "type": "string",
               "format": "uuid"
@@ -5024,6 +5301,11 @@
         "security": [
           {
             "staff_jwt": []
+          },
+          {
+            "api_key": [
+              "products:read"
+            ]
           }
         ]
       },
@@ -5037,8 +5319,8 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member.",
-            "required": true,
+            "description": "The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop.",
+            "required": false,
             "schema": {
               "type": "string",
               "format": "uuid"
@@ -5096,6 +5378,11 @@
         "security": [
           {
             "staff_jwt": []
+          },
+          {
+            "api_key": [
+              "products:write"
+            ]
           }
         ]
       },
@@ -5108,8 +5395,8 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member.",
-            "required": true,
+            "description": "The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop.",
+            "required": false,
             "schema": {
               "type": "string",
               "format": "uuid"
@@ -5142,6 +5429,11 @@
         "security": [
           {
             "staff_jwt": []
+          },
+          {
+            "api_key": [
+              "products:write"
+            ]
           }
         ]
       }
@@ -5157,8 +5449,8 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member.",
-            "required": true,
+            "description": "The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop.",
+            "required": false,
             "schema": {
               "type": "string",
               "format": "uuid"
@@ -5243,6 +5535,11 @@
         "security": [
           {
             "staff_jwt": []
+          },
+          {
+            "api_key": [
+              "discounts:read"
+            ]
           }
         ]
       },
@@ -5256,8 +5553,8 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member.",
-            "required": true,
+            "description": "The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop.",
+            "required": false,
             "schema": {
               "type": "string",
               "format": "uuid"
@@ -5319,6 +5616,11 @@
         "security": [
           {
             "staff_jwt": []
+          },
+          {
+            "api_key": [
+              "discounts:write"
+            ]
           }
         ]
       }
@@ -5398,8 +5700,8 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member.",
-            "required": true,
+            "description": "The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop.",
+            "required": false,
             "schema": {
               "type": "string",
               "format": "uuid"
@@ -5438,6 +5740,11 @@
         "security": [
           {
             "staff_jwt": []
+          },
+          {
+            "api_key": [
+              "discounts:read"
+            ]
           }
         ]
       },
@@ -5451,8 +5758,8 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member.",
-            "required": true,
+            "description": "The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop.",
+            "required": false,
             "schema": {
               "type": "string",
               "format": "uuid"
@@ -5519,6 +5826,11 @@
         "security": [
           {
             "staff_jwt": []
+          },
+          {
+            "api_key": [
+              "discounts:write"
+            ]
           }
         ]
       },
@@ -5532,8 +5844,8 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member.",
-            "required": true,
+            "description": "The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop.",
+            "required": false,
             "schema": {
               "type": "string",
               "format": "uuid"
@@ -5575,6 +5887,11 @@
         "security": [
           {
             "staff_jwt": []
+          },
+          {
+            "api_key": [
+              "discounts:write"
+            ]
           }
         ]
       }
@@ -5681,8 +5998,8 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member.",
-            "required": true,
+            "description": "The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop.",
+            "required": false,
             "schema": {
               "type": "string",
               "format": "uuid"
@@ -5860,6 +6177,11 @@
         "security": [
           {
             "staff_jwt": []
+          },
+          {
+            "api_key": [
+              "customers:read"
+            ]
           }
         ]
       }
@@ -5950,8 +6272,8 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member.",
-            "required": true,
+            "description": "The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop.",
+            "required": false,
             "schema": {
               "type": "string",
               "format": "uuid"
@@ -5990,6 +6312,11 @@
         "security": [
           {
             "staff_jwt": []
+          },
+          {
+            "api_key": [
+              "customers:read"
+            ]
           }
         ]
       }
@@ -6611,8 +6938,8 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member.",
-            "required": true,
+            "description": "The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop.",
+            "required": false,
             "schema": {
               "type": "string",
               "format": "uuid"
@@ -6661,6 +6988,11 @@
         "security": [
           {
             "staff_jwt": []
+          },
+          {
+            "api_key": [
+              "orders:write"
+            ]
           }
         ]
       }
@@ -6675,8 +7007,8 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member.",
-            "required": true,
+            "description": "The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop.",
+            "required": false,
             "schema": {
               "type": "string",
               "format": "uuid"
@@ -6715,6 +7047,11 @@
         "security": [
           {
             "staff_jwt": []
+          },
+          {
+            "api_key": [
+              "orders:read"
+            ]
           }
         ]
       }
@@ -9909,8 +10246,8 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member.",
-            "required": true,
+            "description": "The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop.",
+            "required": false,
             "schema": {
               "type": "string",
               "format": "uuid"
@@ -10009,6 +10346,11 @@
         "security": [
           {
             "staff_jwt": []
+          },
+          {
+            "api_key": [
+              "inventory:read"
+            ]
           }
         ]
       }
@@ -10089,8 +10431,8 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member.",
-            "required": true,
+            "description": "The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop.",
+            "required": false,
             "schema": {
               "type": "string",
               "format": "uuid"
@@ -10149,6 +10491,11 @@
         "security": [
           {
             "staff_jwt": []
+          },
+          {
+            "api_key": [
+              "inventory:write"
+            ]
           }
         ]
       }
@@ -10164,8 +10511,8 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member.",
-            "required": true,
+            "description": "The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop.",
+            "required": false,
             "schema": {
               "type": "string",
               "format": "uuid"
@@ -10245,6 +10592,11 @@
         "security": [
           {
             "staff_jwt": []
+          },
+          {
+            "api_key": [
+              "inventory:write"
+            ]
           }
         ]
       }
@@ -10260,8 +10612,8 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member.",
-            "required": true,
+            "description": "The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop.",
+            "required": false,
             "schema": {
               "type": "string",
               "format": "uuid"
@@ -10320,6 +10672,11 @@
         "security": [
           {
             "staff_jwt": []
+          },
+          {
+            "api_key": [
+              "inventory:read"
+            ]
           }
         ]
       }
@@ -10411,8 +10768,8 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member.",
-            "required": true,
+            "description": "The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop.",
+            "required": false,
             "schema": {
               "type": "string",
               "format": "uuid"
@@ -10462,6 +10819,11 @@
         "security": [
           {
             "staff_jwt": []
+          },
+          {
+            "api_key": [
+              "orders:read"
+            ]
           }
         ]
       }
@@ -10477,8 +10839,8 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member.",
-            "required": true,
+            "description": "The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop.",
+            "required": false,
             "schema": {
               "type": "string",
               "format": "uuid"
@@ -10517,6 +10879,11 @@
         "security": [
           {
             "staff_jwt": []
+          },
+          {
+            "api_key": [
+              "orders:read"
+            ]
           }
         ]
       }
@@ -10742,8 +11109,8 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member.",
-            "required": true,
+            "description": "The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop.",
+            "required": false,
             "schema": {
               "type": "string",
               "format": "uuid"
@@ -10782,6 +11149,41 @@
         "security": [
           {
             "staff_jwt": []
+          },
+          {
+            "api_key": [
+              "products:read"
+            ]
+          },
+          {
+            "api_key": [
+              "inventory:read"
+            ]
+          },
+          {
+            "api_key": [
+              "orders:read"
+            ]
+          },
+          {
+            "api_key": [
+              "customers:read"
+            ]
+          },
+          {
+            "api_key": [
+              "discounts:read"
+            ]
+          },
+          {
+            "api_key": [
+              "content:read"
+            ]
+          },
+          {
+            "api_key": [
+              "themes:read"
+            ]
           }
         ]
       },
@@ -11336,8 +11738,8 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member.",
-            "required": true,
+            "description": "The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop.",
+            "required": false,
             "schema": {
               "type": "string",
               "format": "uuid"
@@ -11358,6 +11760,11 @@
         "security": [
           {
             "staff_jwt": []
+          },
+          {
+            "api_key": [
+              "content:read"
+            ]
           }
         ]
       }
@@ -11373,8 +11780,8 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member.",
-            "required": true,
+            "description": "The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop.",
+            "required": false,
             "schema": {
               "type": "string",
               "format": "uuid"
@@ -11423,6 +11830,11 @@
         "security": [
           {
             "staff_jwt": []
+          },
+          {
+            "api_key": [
+              "content:write"
+            ]
           }
         ]
       },
@@ -11435,8 +11847,8 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member.",
-            "required": true,
+            "description": "The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop.",
+            "required": false,
             "schema": {
               "type": "string",
               "format": "uuid"
@@ -11468,6 +11880,11 @@
         "security": [
           {
             "staff_jwt": []
+          },
+          {
+            "api_key": [
+              "content:write"
+            ]
           }
         ]
       }
@@ -11871,8 +12288,8 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member.",
-            "required": true,
+            "description": "The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop.",
+            "required": false,
             "schema": {
               "type": "string",
               "format": "uuid"
@@ -12068,6 +12485,11 @@
         "security": [
           {
             "staff_jwt": []
+          },
+          {
+            "api_key": [
+              "orders:read"
+            ]
           }
         ]
       },
@@ -12081,8 +12503,8 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member.",
-            "required": true,
+            "description": "The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop.",
+            "required": false,
             "schema": {
               "type": "string",
               "format": "uuid"
@@ -12165,6 +12587,11 @@
         "security": [
           {
             "staff_jwt": []
+          },
+          {
+            "api_key": [
+              "orders:write"
+            ]
           }
         ]
       }
@@ -12255,8 +12682,8 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member.",
-            "required": true,
+            "description": "The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop.",
+            "required": false,
             "schema": {
               "type": "string",
               "format": "uuid"
@@ -12344,6 +12771,11 @@
         "security": [
           {
             "staff_jwt": []
+          },
+          {
+            "api_key": [
+              "orders:read"
+            ]
           }
         ]
       }
@@ -12359,8 +12791,8 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member.",
-            "required": true,
+            "description": "The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop.",
+            "required": false,
             "schema": {
               "type": "string",
               "format": "uuid"
@@ -12411,6 +12843,11 @@
         "security": [
           {
             "staff_jwt": []
+          },
+          {
+            "api_key": [
+              "orders:write"
+            ]
           }
         ]
       }
@@ -12426,8 +12863,8 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member.",
-            "required": true,
+            "description": "The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop.",
+            "required": false,
             "schema": {
               "type": "string",
               "format": "uuid"
@@ -12466,6 +12903,11 @@
         "security": [
           {
             "staff_jwt": []
+          },
+          {
+            "api_key": [
+              "orders:read"
+            ]
           }
         ]
       }
@@ -12808,8 +13250,8 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member.",
-            "required": true,
+            "description": "The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop.",
+            "required": false,
             "schema": {
               "type": "string",
               "format": "uuid"
@@ -12841,6 +13283,11 @@
         "security": [
           {
             "staff_jwt": []
+          },
+          {
+            "api_key": [
+              "orders:write"
+            ]
           }
         ]
       }
@@ -13230,8 +13677,8 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member.",
-            "required": true,
+            "description": "The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop.",
+            "required": false,
             "schema": {
               "type": "string",
               "format": "uuid"
@@ -13272,6 +13719,11 @@
         "security": [
           {
             "staff_jwt": []
+          },
+          {
+            "api_key": [
+              "orders:write"
+            ]
           }
         ]
       }
@@ -13287,8 +13739,8 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member.",
-            "required": true,
+            "description": "The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop.",
+            "required": false,
             "schema": {
               "type": "string",
               "format": "uuid"
@@ -13329,6 +13781,11 @@
         "security": [
           {
             "staff_jwt": []
+          },
+          {
+            "api_key": [
+              "orders:write"
+            ]
           }
         ]
       }
@@ -13507,8 +13964,8 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member.",
-            "required": true,
+            "description": "The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop.",
+            "required": false,
             "schema": {
               "type": "string",
               "format": "uuid"
@@ -13540,6 +13997,11 @@
         "security": [
           {
             "staff_jwt": []
+          },
+          {
+            "api_key": [
+              "orders:write"
+            ]
           }
         ]
       }
@@ -13555,8 +14017,8 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member.",
-            "required": true,
+            "description": "The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop.",
+            "required": false,
             "schema": {
               "type": "string",
               "format": "uuid"
@@ -13588,6 +14050,11 @@
         "security": [
           {
             "staff_jwt": []
+          },
+          {
+            "api_key": [
+              "orders:write"
+            ]
           }
         ]
       }
@@ -13603,8 +14070,8 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member.",
-            "required": true,
+            "description": "The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop.",
+            "required": false,
             "schema": {
               "type": "string",
               "format": "uuid"
@@ -13683,6 +14150,11 @@
         "security": [
           {
             "staff_jwt": []
+          },
+          {
+            "api_key": [
+              "orders:write"
+            ]
           }
         ]
       },
@@ -13696,8 +14168,8 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member.",
-            "required": true,
+            "description": "The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop.",
+            "required": false,
             "schema": {
               "type": "string",
               "format": "uuid"
@@ -13729,6 +14201,11 @@
         "security": [
           {
             "staff_jwt": []
+          },
+          {
+            "api_key": [
+              "orders:write"
+            ]
           }
         ]
       }
@@ -13744,8 +14221,8 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member.",
-            "required": true,
+            "description": "The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop.",
+            "required": false,
             "schema": {
               "type": "string",
               "format": "uuid"
@@ -13784,6 +14261,11 @@
         "security": [
           {
             "staff_jwt": []
+          },
+          {
+            "api_key": [
+              "orders:read"
+            ]
           }
         ]
       }
@@ -13799,8 +14281,8 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member.",
-            "required": true,
+            "description": "The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop.",
+            "required": false,
             "schema": {
               "type": "string",
               "format": "uuid"
@@ -13851,6 +14333,11 @@
         "security": [
           {
             "staff_jwt": []
+          },
+          {
+            "api_key": [
+              "orders:write"
+            ]
           }
         ]
       }
@@ -13866,8 +14353,8 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member.",
-            "required": true,
+            "description": "The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop.",
+            "required": false,
             "schema": {
               "type": "string",
               "format": "uuid"
@@ -13916,6 +14403,11 @@
         "security": [
           {
             "staff_jwt": []
+          },
+          {
+            "api_key": [
+              "content:read"
+            ]
           }
         ]
       },
@@ -13929,8 +14421,8 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member.",
-            "required": true,
+            "description": "The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop.",
+            "required": false,
             "schema": {
               "type": "string",
               "format": "uuid"
@@ -13991,6 +14483,11 @@
         "security": [
           {
             "staff_jwt": []
+          },
+          {
+            "api_key": [
+              "content:write"
+            ]
           }
         ]
       }
@@ -14005,8 +14502,8 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member.",
-            "required": true,
+            "description": "The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop.",
+            "required": false,
             "schema": {
               "type": "string",
               "format": "uuid"
@@ -14045,6 +14542,11 @@
         "security": [
           {
             "staff_jwt": []
+          },
+          {
+            "api_key": [
+              "content:read"
+            ]
           }
         ]
       },
@@ -14058,8 +14560,8 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member.",
-            "required": true,
+            "description": "The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop.",
+            "required": false,
             "schema": {
               "type": "string",
               "format": "uuid"
@@ -14126,6 +14628,11 @@
         "security": [
           {
             "staff_jwt": []
+          },
+          {
+            "api_key": [
+              "content:write"
+            ]
           }
         ]
       },
@@ -14138,8 +14645,8 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member.",
-            "required": true,
+            "description": "The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop.",
+            "required": false,
             "schema": {
               "type": "string",
               "format": "uuid"
@@ -14172,6 +14679,11 @@
         "security": [
           {
             "staff_jwt": []
+          },
+          {
+            "api_key": [
+              "content:write"
+            ]
           }
         ]
       }
@@ -14187,8 +14699,8 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member.",
-            "required": true,
+            "description": "The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop.",
+            "required": false,
             "schema": {
               "type": "string",
               "format": "uuid"
@@ -14237,6 +14749,11 @@
         "security": [
           {
             "staff_jwt": []
+          },
+          {
+            "api_key": [
+              "products:read"
+            ]
           }
         ]
       },
@@ -14250,8 +14767,8 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member.",
-            "required": true,
+            "description": "The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop.",
+            "required": false,
             "schema": {
               "type": "string",
               "format": "uuid"
@@ -14312,6 +14829,11 @@
         "security": [
           {
             "staff_jwt": []
+          },
+          {
+            "api_key": [
+              "products:write"
+            ]
           }
         ]
       }
@@ -14326,8 +14848,8 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member.",
-            "required": true,
+            "description": "The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop.",
+            "required": false,
             "schema": {
               "type": "string",
               "format": "uuid"
@@ -14366,6 +14888,11 @@
         "security": [
           {
             "staff_jwt": []
+          },
+          {
+            "api_key": [
+              "products:read"
+            ]
           }
         ]
       },
@@ -14379,8 +14906,8 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member.",
-            "required": true,
+            "description": "The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop.",
+            "required": false,
             "schema": {
               "type": "string",
               "format": "uuid"
@@ -14447,6 +14974,11 @@
         "security": [
           {
             "staff_jwt": []
+          },
+          {
+            "api_key": [
+              "products:write"
+            ]
           }
         ]
       },
@@ -14460,8 +14992,8 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member.",
-            "required": true,
+            "description": "The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop.",
+            "required": false,
             "schema": {
               "type": "string",
               "format": "uuid"
@@ -14494,6 +15026,11 @@
         "security": [
           {
             "staff_jwt": []
+          },
+          {
+            "api_key": [
+              "products:write"
+            ]
           }
         ]
       }
@@ -15008,8 +15545,8 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member.",
-            "required": true,
+            "description": "The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop.",
+            "required": false,
             "schema": {
               "type": "string",
               "format": "uuid"
@@ -15030,6 +15567,11 @@
         "security": [
           {
             "staff_jwt": []
+          },
+          {
+            "api_key": [
+              "products:read"
+            ]
           }
         ]
       },
@@ -15043,8 +15585,8 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member.",
-            "required": true,
+            "description": "The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop.",
+            "required": false,
             "schema": {
               "type": "string",
               "format": "uuid"
@@ -15115,6 +15657,11 @@
         "security": [
           {
             "staff_jwt": []
+          },
+          {
+            "api_key": [
+              "products:write"
+            ]
           }
         ]
       }
@@ -15129,8 +15676,8 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member.",
-            "required": true,
+            "description": "The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop.",
+            "required": false,
             "schema": {
               "type": "string",
               "format": "uuid"
@@ -15169,6 +15716,11 @@
         "security": [
           {
             "staff_jwt": []
+          },
+          {
+            "api_key": [
+              "products:read"
+            ]
           }
         ]
       },
@@ -15182,8 +15734,8 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member.",
-            "required": true,
+            "description": "The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop.",
+            "required": false,
             "schema": {
               "type": "string",
               "format": "uuid"
@@ -15241,6 +15793,11 @@
         "security": [
           {
             "staff_jwt": []
+          },
+          {
+            "api_key": [
+              "products:write"
+            ]
           }
         ]
       }
@@ -15256,8 +15813,8 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member.",
-            "required": true,
+            "description": "The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop.",
+            "required": false,
             "schema": {
               "type": "string",
               "format": "uuid"
@@ -15343,6 +15900,11 @@
         "security": [
           {
             "staff_jwt": []
+          },
+          {
+            "api_key": [
+              "products:read"
+            ]
           }
         ]
       },
@@ -15356,8 +15918,8 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member.",
-            "required": true,
+            "description": "The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop.",
+            "required": false,
             "schema": {
               "type": "string",
               "format": "uuid"
@@ -15415,6 +15977,11 @@
         "security": [
           {
             "staff_jwt": []
+          },
+          {
+            "api_key": [
+              "products:write"
+            ]
           }
         ]
       }
@@ -15430,8 +15997,8 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member.",
-            "required": true,
+            "description": "The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop.",
+            "required": false,
             "schema": {
               "type": "string",
               "format": "uuid"
@@ -15473,6 +16040,11 @@
         "security": [
           {
             "staff_jwt": []
+          },
+          {
+            "api_key": [
+              "products:write"
+            ]
           }
         ]
       }
@@ -15630,8 +16202,8 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member.",
-            "required": true,
+            "description": "The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop.",
+            "required": false,
             "schema": {
               "type": "string",
               "format": "uuid"
@@ -15816,6 +16388,11 @@
         "security": [
           {
             "staff_jwt": []
+          },
+          {
+            "api_key": [
+              "products:read"
+            ]
           }
         ]
       },
@@ -15829,8 +16406,8 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member.",
-            "required": true,
+            "description": "The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop.",
+            "required": false,
             "schema": {
               "type": "string",
               "format": "uuid"
@@ -15910,6 +16487,11 @@
         "security": [
           {
             "staff_jwt": []
+          },
+          {
+            "api_key": [
+              "products:write"
+            ]
           }
         ]
       }
@@ -15925,8 +16507,8 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member.",
-            "required": true,
+            "description": "The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop.",
+            "required": false,
             "schema": {
               "type": "string",
               "format": "uuid"
@@ -15947,6 +16529,11 @@
         "security": [
           {
             "staff_jwt": []
+          },
+          {
+            "api_key": [
+              "products:read"
+            ]
           }
         ]
       }
@@ -16085,8 +16672,8 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member.",
-            "required": true,
+            "description": "The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop.",
+            "required": false,
             "schema": {
               "type": "string",
               "format": "uuid"
@@ -16145,6 +16732,11 @@
         "security": [
           {
             "staff_jwt": []
+          },
+          {
+            "api_key": [
+              "products:write"
+            ]
           }
         ]
       }
@@ -16160,8 +16752,8 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member.",
-            "required": true,
+            "description": "The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop.",
+            "required": false,
             "schema": {
               "type": "string",
               "format": "uuid"
@@ -16220,6 +16812,11 @@
         "security": [
           {
             "staff_jwt": []
+          },
+          {
+            "api_key": [
+              "products:write"
+            ]
           }
         ]
       }
@@ -16234,8 +16831,8 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member.",
-            "required": true,
+            "description": "The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop.",
+            "required": false,
             "schema": {
               "type": "string",
               "format": "uuid"
@@ -16274,6 +16871,11 @@
         "security": [
           {
             "staff_jwt": []
+          },
+          {
+            "api_key": [
+              "products:read"
+            ]
           }
         ]
       },
@@ -16287,8 +16889,8 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member.",
-            "required": true,
+            "description": "The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop.",
+            "required": false,
             "schema": {
               "type": "string",
               "format": "uuid"
@@ -16355,6 +16957,11 @@
         "security": [
           {
             "staff_jwt": []
+          },
+          {
+            "api_key": [
+              "products:write"
+            ]
           }
         ]
       },
@@ -16367,8 +16974,8 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member.",
-            "required": true,
+            "description": "The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop.",
+            "required": false,
             "schema": {
               "type": "string",
               "format": "uuid"
@@ -16401,6 +17008,11 @@
         "security": [
           {
             "staff_jwt": []
+          },
+          {
+            "api_key": [
+              "products:write"
+            ]
           }
         ]
       }
@@ -16416,8 +17028,8 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member.",
-            "required": true,
+            "description": "The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop.",
+            "required": false,
             "schema": {
               "type": "string",
               "format": "uuid"
@@ -16476,6 +17088,11 @@
         "security": [
           {
             "staff_jwt": []
+          },
+          {
+            "api_key": [
+              "products:read"
+            ]
           }
         ]
       }
@@ -16696,8 +17313,8 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member.",
-            "required": true,
+            "description": "The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop.",
+            "required": false,
             "schema": {
               "type": "string",
               "format": "uuid"
@@ -16738,6 +17355,11 @@
         "security": [
           {
             "staff_jwt": []
+          },
+          {
+            "api_key": [
+              "content:read"
+            ]
           }
         ]
       },
@@ -16751,8 +17373,8 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member.",
-            "required": true,
+            "description": "The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop.",
+            "required": false,
             "schema": {
               "type": "string",
               "format": "uuid"
@@ -16813,6 +17435,11 @@
         "security": [
           {
             "staff_jwt": []
+          },
+          {
+            "api_key": [
+              "content:write"
+            ]
           }
         ]
       }
@@ -16827,8 +17454,8 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member.",
-            "required": true,
+            "description": "The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop.",
+            "required": false,
             "schema": {
               "type": "string",
               "format": "uuid"
@@ -16867,6 +17494,11 @@
         "security": [
           {
             "staff_jwt": []
+          },
+          {
+            "api_key": [
+              "content:read"
+            ]
           }
         ]
       },
@@ -16879,8 +17511,8 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member.",
-            "required": true,
+            "description": "The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop.",
+            "required": false,
             "schema": {
               "type": "string",
               "format": "uuid"
@@ -16947,6 +17579,11 @@
         "security": [
           {
             "staff_jwt": []
+          },
+          {
+            "api_key": [
+              "content:write"
+            ]
           }
         ]
       },
@@ -16959,8 +17596,8 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member.",
-            "required": true,
+            "description": "The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop.",
+            "required": false,
             "schema": {
               "type": "string",
               "format": "uuid"
@@ -16993,6 +17630,11 @@
         "security": [
           {
             "staff_jwt": []
+          },
+          {
+            "api_key": [
+              "content:write"
+            ]
           }
         ]
       }
@@ -17446,8 +18088,8 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member.",
-            "required": true,
+            "description": "The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop.",
+            "required": false,
             "schema": {
               "type": "string",
               "format": "uuid"
@@ -17532,6 +18174,11 @@
         "security": [
           {
             "staff_jwt": []
+          },
+          {
+            "api_key": [
+              "discounts:read"
+            ]
           }
         ]
       },
@@ -17545,8 +18192,8 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member.",
-            "required": true,
+            "description": "The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop.",
+            "required": false,
             "schema": {
               "type": "string",
               "format": "uuid"
@@ -17598,6 +18245,11 @@
         "security": [
           {
             "staff_jwt": []
+          },
+          {
+            "api_key": [
+              "discounts:write"
+            ]
           }
         ]
       }
@@ -17677,8 +18329,8 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member.",
-            "required": true,
+            "description": "The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop.",
+            "required": false,
             "schema": {
               "type": "string",
               "format": "uuid"
@@ -17717,6 +18369,11 @@
         "security": [
           {
             "staff_jwt": []
+          },
+          {
+            "api_key": [
+              "discounts:read"
+            ]
           }
         ]
       },
@@ -17730,8 +18387,8 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member.",
-            "required": true,
+            "description": "The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop.",
+            "required": false,
             "schema": {
               "type": "string",
               "format": "uuid"
@@ -17789,6 +18446,11 @@
         "security": [
           {
             "staff_jwt": []
+          },
+          {
+            "api_key": [
+              "discounts:write"
+            ]
           }
         ]
       },
@@ -17802,8 +18464,8 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member.",
-            "required": true,
+            "description": "The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop.",
+            "required": false,
             "schema": {
               "type": "string",
               "format": "uuid"
@@ -17836,6 +18498,11 @@
         "security": [
           {
             "staff_jwt": []
+          },
+          {
+            "api_key": [
+              "discounts:write"
+            ]
           }
         ]
       }
@@ -18809,8 +19476,8 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member.",
-            "required": true,
+            "description": "The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop.",
+            "required": false,
             "schema": {
               "type": "string",
               "format": "uuid"
@@ -18841,6 +19508,11 @@
         "security": [
           {
             "staff_jwt": []
+          },
+          {
+            "api_key": [
+              "orders:read"
+            ]
           }
         ]
       },
@@ -18930,8 +19602,8 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member.",
-            "required": true,
+            "description": "The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop.",
+            "required": false,
             "schema": {
               "type": "string",
               "format": "uuid"
@@ -18970,6 +19642,11 @@
         "security": [
           {
             "staff_jwt": []
+          },
+          {
+            "api_key": [
+              "orders:read"
+            ]
           }
         ]
       },
@@ -20183,8 +20860,8 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member.",
-            "required": true,
+            "description": "The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop.",
+            "required": false,
             "schema": {
               "type": "string",
               "format": "uuid"
@@ -20233,6 +20910,11 @@
         "security": [
           {
             "staff_jwt": []
+          },
+          {
+            "api_key": [
+              "products:read"
+            ]
           }
         ]
       }
@@ -21100,8 +21782,8 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member.",
-            "required": true,
+            "description": "The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop.",
+            "required": false,
             "schema": {
               "type": "string",
               "format": "uuid"
@@ -21132,6 +21814,11 @@
         "security": [
           {
             "staff_jwt": []
+          },
+          {
+            "api_key": [
+              "themes:read"
+            ]
           }
         ]
       },
@@ -21363,8 +22050,8 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member.",
-            "required": true,
+            "description": "The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop.",
+            "required": false,
             "schema": {
               "type": "string",
               "format": "uuid"
@@ -21385,6 +22072,11 @@
         "security": [
           {
             "staff_jwt": []
+          },
+          {
+            "api_key": [
+              "themes:read"
+            ]
           }
         ]
       }
@@ -21400,8 +22092,8 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member.",
-            "required": true,
+            "description": "The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop.",
+            "required": false,
             "schema": {
               "type": "string",
               "format": "uuid"
@@ -21422,6 +22114,11 @@
         "security": [
           {
             "staff_jwt": []
+          },
+          {
+            "api_key": [
+              "themes:read"
+            ]
           }
         ]
       }
@@ -21437,8 +22134,8 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member.",
-            "required": true,
+            "description": "The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop.",
+            "required": false,
             "schema": {
               "type": "string",
               "format": "uuid"
@@ -21469,6 +22166,11 @@
         "security": [
           {
             "staff_jwt": []
+          },
+          {
+            "api_key": [
+              "themes:write"
+            ]
           }
         ]
       }
@@ -21484,8 +22186,8 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member.",
-            "required": true,
+            "description": "The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop.",
+            "required": false,
             "schema": {
               "type": "string",
               "format": "uuid"
@@ -21535,6 +22237,11 @@
         "security": [
           {
             "staff_jwt": []
+          },
+          {
+            "api_key": [
+              "themes:write"
+            ]
           }
         ]
       }
@@ -21550,8 +22257,8 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member.",
-            "required": true,
+            "description": "The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop.",
+            "required": false,
             "schema": {
               "type": "string",
               "format": "uuid"
@@ -21582,6 +22289,11 @@
         "security": [
           {
             "staff_jwt": []
+          },
+          {
+            "api_key": [
+              "themes:write"
+            ]
           }
         ]
       }
@@ -21597,8 +22309,8 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member.",
-            "required": true,
+            "description": "The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop.",
+            "required": false,
             "schema": {
               "type": "string",
               "format": "uuid"
@@ -21662,6 +22374,11 @@
         "security": [
           {
             "staff_jwt": []
+          },
+          {
+            "api_key": [
+              "themes:write"
+            ]
           }
         ]
       }
@@ -21677,8 +22394,8 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member.",
-            "required": true,
+            "description": "The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop.",
+            "required": false,
             "schema": {
               "type": "string",
               "format": "uuid"
@@ -21717,6 +22434,11 @@
         "security": [
           {
             "staff_jwt": []
+          },
+          {
+            "api_key": [
+              "themes:read"
+            ]
           }
         ]
       }
@@ -21732,8 +22454,8 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member.",
-            "required": true,
+            "description": "The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop.",
+            "required": false,
             "schema": {
               "type": "string",
               "format": "uuid"
@@ -21791,6 +22513,11 @@
         "security": [
           {
             "staff_jwt": []
+          },
+          {
+            "api_key": [
+              "themes:read"
+            ]
           }
         ]
       },
@@ -21804,8 +22531,8 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member.",
-            "required": true,
+            "description": "The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop.",
+            "required": false,
             "schema": {
               "type": "string",
               "format": "uuid"
@@ -21904,6 +22631,11 @@
         "security": [
           {
             "staff_jwt": []
+          },
+          {
+            "api_key": [
+              "themes:write"
+            ]
           }
         ]
       }
@@ -21919,8 +22651,8 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member.",
-            "required": true,
+            "description": "The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop.",
+            "required": false,
             "schema": {
               "type": "string",
               "format": "uuid"
@@ -22016,6 +22748,11 @@
         "security": [
           {
             "staff_jwt": []
+          },
+          {
+            "api_key": [
+              "themes:write"
+            ]
           }
         ]
       }
@@ -22031,8 +22768,8 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member.",
-            "required": true,
+            "description": "The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop.",
+            "required": false,
             "schema": {
               "type": "string",
               "format": "uuid"
@@ -22089,6 +22826,11 @@
         "security": [
           {
             "staff_jwt": []
+          },
+          {
+            "api_key": [
+              "themes:read"
+            ]
           }
         ]
       }
@@ -22104,8 +22846,8 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member.",
-            "required": true,
+            "description": "The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop.",
+            "required": false,
             "schema": {
               "type": "string",
               "format": "uuid"
@@ -22144,6 +22886,11 @@
         "security": [
           {
             "staff_jwt": []
+          },
+          {
+            "api_key": [
+              "themes:read"
+            ]
           }
         ]
       }
@@ -22159,8 +22906,8 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member.",
-            "required": true,
+            "description": "The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop.",
+            "required": false,
             "schema": {
               "type": "string",
               "format": "uuid"
@@ -22218,6 +22965,11 @@
         "security": [
           {
             "staff_jwt": []
+          },
+          {
+            "api_key": [
+              "themes:read"
+            ]
           }
         ]
       }
@@ -22317,8 +23069,8 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member.",
-            "required": true,
+            "description": "The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop.",
+            "required": false,
             "schema": {
               "type": "string",
               "format": "uuid"
@@ -22358,6 +23110,11 @@
         "security": [
           {
             "staff_jwt": []
+          },
+          {
+            "api_key": [
+              "themes:read"
+            ]
           }
         ]
       }
@@ -22880,8 +23637,8 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member.",
-            "required": true,
+            "description": "The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop.",
+            "required": false,
             "schema": {
               "type": "string",
               "format": "uuid"
@@ -22982,6 +23739,11 @@
         "security": [
           {
             "staff_jwt": []
+          },
+          {
+            "api_key": [
+              "orders:read"
+            ]
           }
         ]
       }
@@ -23071,8 +23833,8 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member.",
-            "required": true,
+            "description": "The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop.",
+            "required": false,
             "schema": {
               "type": "string",
               "format": "uuid"
@@ -23111,6 +23873,11 @@
         "security": [
           {
             "staff_jwt": []
+          },
+          {
+            "api_key": [
+              "orders:read"
+            ]
           }
         ]
       }
@@ -23126,8 +23893,8 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member.",
-            "required": true,
+            "description": "The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop.",
+            "required": false,
             "schema": {
               "type": "string",
               "format": "uuid"
@@ -23157,6 +23924,11 @@
         "security": [
           {
             "staff_jwt": []
+          },
+          {
+            "api_key": [
+              "orders:write"
+            ]
           }
         ]
       }
@@ -23172,8 +23944,8 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member.",
-            "required": true,
+            "description": "The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop.",
+            "required": false,
             "schema": {
               "type": "string",
               "format": "uuid"
@@ -23213,6 +23985,11 @@
         "security": [
           {
             "staff_jwt": []
+          },
+          {
+            "api_key": [
+              "orders:write"
+            ]
           }
         ]
       }
@@ -34953,6 +35730,7 @@
           "Ecomail",
           "Heureka",
           "Webhooks",
+          "Developers",
           "ShopImport",
           "DataImport",
           "AiSettings"
@@ -35884,6 +36662,81 @@
           }
         },
         "additionalProperties": false
+      },
+      "ApiKey": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "scopes",
+          "hint",
+          "created_at"
+        ],
+        "properties": {
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "hint": {
+            "type": "string",
+            "description": "The key's last characters, to tell keys apart."
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "last_used_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "To the minute; absent until the first request."
+          },
+          "name": {
+            "type": "string"
+          },
+          "scopes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "ApiKeyList": {
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ApiKey"
+            },
+            "description": "Keys that work, newest first."
+          }
+        }
+      },
+      "ApiScope": {
+        "type": "string",
+        "description": "What a key may do. `write` includes `read`.",
+        "enum": [
+          "products:read",
+          "products:write",
+          "inventory:read",
+          "inventory:write",
+          "orders:read",
+          "orders:write",
+          "customers:read",
+          "discounts:read",
+          "discounts:write",
+          "content:read",
+          "content:write",
+          "themes:read",
+          "themes:write"
+        ]
       },
       "AppliedSizeGuide": {
         "type": "object",
@@ -36840,6 +37693,8 @@
               "webhook.deleted",
               "webhook.secret_rotated",
               "webhook.redelivered",
+              "api_key.created",
+              "api_key.revoked",
               "staff.invited",
               "staff.role_changed",
               "staff.removed",
@@ -36866,14 +37721,21 @@
           },
           "actor": {
             "type": "string",
-            "description": "Better Auth user id, or `platform` for superadmin operations."
+            "description": "Better Auth user id, `key:<id>` for an API key, or `platform` for superadmin operations."
           },
           "actor_email": {
             "type": [
               "string",
               "null"
             ],
-            "description": "Absent for the platform, automatic changes and people who left the team."
+            "description": "Absent for the platform, automatic changes, API keys and people who left the team."
+          },
+          "actor_key": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The name of the API key that made the change."
           },
           "at": {
             "type": "string",
@@ -37007,6 +37869,12 @@
               "null"
             ],
             "description": "Absent as in [`AuditEntry`]."
+          },
+          "actor_key": {
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "last_at": {
             "type": "string",
@@ -40763,6 +41631,23 @@
             "type": "integer",
             "format": "int64",
             "description": "Matching coupons in total (all pages)."
+          }
+        }
+      },
+      "CreatedApiKey": {
+        "type": "object",
+        "description": "Returned by create only: the key is never shown again.",
+        "required": [
+          "api_key",
+          "key"
+        ],
+        "properties": {
+          "api_key": {
+            "$ref": "#/components/schemas/ApiKey"
+          },
+          "key": {
+            "type": "string",
+            "description": "Send it as `Authorization: Bearer <key>`."
           }
         }
       },
@@ -49120,6 +50005,28 @@
           "evidence"
         ]
       },
+      "NewApiKey": {
+        "type": "object",
+        "required": [
+          "name",
+          "scopes"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "1-80 characters: which program uses the key.",
+            "maxLength": 80
+          },
+          "scopes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ApiScope"
+            },
+            "minItems": 1
+          }
+        },
+        "additionalProperties": false
+      },
       "NewCategory": {
         "type": "object",
         "required": [
@@ -50506,6 +51413,13 @@
         "properties": {
           "actor": {
             "type": "string"
+          },
+          "actor_key": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The name of the API key behind `actor`."
           },
           "at": {
             "type": "string",
@@ -60740,6 +61654,11 @@
       }
     },
     "securitySchemes": {
+      "api_key": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "An API key of the shop (`ecp_...`). It works on the operations that name a scope here; one of the named scopes is enough, and `write` includes `read`. The key decides the shop: `X-Tenant-Id` may be left out."
+      },
       "builder_token": {
         "type": "http",
         "scheme": "bearer",
@@ -60849,6 +61768,10 @@
     {
       "name": "webhooks-admin",
       "description": "Admin API: outbound webhook subscriptions and deliveries"
+    },
+    {
+      "name": "api-keys",
+      "description": "Admin API: the shop's API keys for its own programs"
     },
     {
       "name": "ad-tracking",

@@ -114,6 +114,7 @@ describe("the menu a role sees", () => {
           "/settings/ecomail",
           "/settings/heureka",
           "/settings/webhooks",
+          "/settings/developers",
         ],
       ],
       ["import", ["/imports", "/data/imports"]],
@@ -174,7 +175,7 @@ it("keeps every page of the old menu but AI bulk edit, with its role", () => {
       /settings/recommendations /settings/shopping-assistants /settings/customer-sign-in /settings/ai /settings/brand /markets /settings/shipping /settings/modules /settings/payments
       /settings/tax /settings/domains /settings/email-branding /settings/staff-emails /settings/ecomail /platform/jobs`,
     admin: `/themes/code /experiments /imports /data/imports /data/privacy /settings/emails
-      /staff /audit-log /settings/webhooks /settings/ad-tracking /settings/heureka /settings/checkout-origins`,
+      /staff /audit-log /settings/webhooks /settings/developers /settings/ad-tracking /settings/heureka /settings/checkout-origins`,
     owner: "/billing",
   };
   const pages = sections.flatMap((s) => s.pages);

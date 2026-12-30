@@ -32,7 +32,7 @@ use crate::admin::{
     IdParam, IdempotencyHeader, Paging, TenantHeader, create_idempotent, csv_file, filter_params,
     in_tx, parse_json, path_id, query_params,
 };
-use crate::auth::TenantStaff;
+use crate::auth::{Caller, TenantStaff};
 
 pub fn routes() -> OpenApiRouter<AppState> {
     OpenApiRouter::new()
@@ -97,7 +97,7 @@ async fn create_data_import(
     let storage = s.storage.clone();
     create_idempotent(
         &s,
-        &staff,
+        staff.tenant_id,
         &headers,
         "POST /admin/v1/data-imports",
         &input,
@@ -232,7 +232,7 @@ async fn export_products(
     get,
     path = "/admin/v1/archived-orders",
     tag = "portability",
-    security(("staff_jwt" = [])),
+    security(("staff_jwt" = []), ("api_key" = ["orders:read"])),
     params(TenantHeader, ArchivedOrderFilter, Paging),
     responses(
         (status = 200, body = ArchivedOrderPage),
@@ -240,7 +240,7 @@ async fn export_products(
     )
 )]
 async fn list_archived_orders(
-    staff: TenantStaff,
+    caller: Caller,
     State(s): State<AppState>,
     filter: RawQuery,
     paging: Result<Query<Paging>, QueryRejection>,
@@ -248,7 +248,7 @@ async fn list_archived_orders(
     let filter: ArchivedOrderFilter = filter_params(filter)?;
     let paging = query_params(paging)?;
     Ok(Json(
-        in_tx(&s, staff.tenant_id, async |tx| {
+        in_tx(&s, caller.tenant_id, async |tx| {
             archived::list(tx, &filter, paging.cursor, paging.limit).await
         })
         .await?,

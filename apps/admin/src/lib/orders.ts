@@ -381,6 +381,7 @@ export interface TimelineEntry {
   key: EntryKey;
   at: string;
   actor: string;
+  actorKey?: string | null;
   warning: boolean;
   method?: Schemas["MethodKind"];
   paidWith?: string | null;
@@ -440,6 +441,7 @@ export function timeline(data: {
       key,
       at: event.at,
       actor: event.actor,
+      actorKey: event.actor_key,
       warning: warnings.includes(key),
       ...more,
     });

@@ -11,6 +11,7 @@ export function siblingOrigin(origin: string, service: string): string {
 const here = globalThis.location?.origin ?? "http://admin.localhost";
 
 export const API_ORIGIN: string = import.meta.env.VITE_API_ORIGIN || siblingOrigin(here, "api");
+export const DEVELOPER_DOCS_URL: string = import.meta.env.VITE_DEVELOPER_DOCS_URL ?? "";
 /** Better Auth is served on the admin origin (first-party session cookie). */
 export const AUTH_BASE = "/api/auth";
 /** Public-bucket objects (image variants). */

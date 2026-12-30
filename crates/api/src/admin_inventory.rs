@@ -24,7 +24,7 @@ use crate::admin::{
     IdempotencyHeader, Paging, TenantHeader, create_idempotent, csv_file, filter_params,
     idempotency_key, in_tx, parse_json, query_params,
 };
-use crate::auth::TenantStaff;
+use crate::auth::{Caller, TenantStaff};
 
 pub fn routes() -> OpenApiRouter<AppState> {
     OpenApiRouter::new()
@@ -40,7 +40,7 @@ pub fn routes() -> OpenApiRouter<AppState> {
     get,
     path = "/admin/v1/inventory",
     tag = "inventory",
-    security(("staff_jwt" = [])),
+    security(("staff_jwt" = []), ("api_key" = ["inventory:read"])),
     params(TenantHeader, LevelFilter, Paging),
     responses(
         (status = 200, body = LevelPage),
@@ -49,7 +49,7 @@ pub fn routes() -> OpenApiRouter<AppState> {
     )
 )]
 async fn list_levels(
-    staff: TenantStaff,
+    caller: Caller,
     State(s): State<AppState>,
     filter: RawQuery,
     paging: Result<Query<Paging>, QueryRejection>,
@@ -57,7 +57,7 @@ async fn list_levels(
     let filter: LevelFilter = filter_params(filter)?;
     let paging = query_params(paging)?;
     Ok(Json(
-        in_tx(&s, staff.tenant_id, async |tx| {
+        in_tx(&s, caller.tenant_id, async |tx| {
             inventory::list(tx, &filter, paging.cursor, paging.limit.unwrap_or(50)).await
         })
         .await?,
@@ -110,7 +110,7 @@ fn variant_id(path: Result<Path<Uuid>, PathRejection>) -> Result<Uuid, Error> {
     put,
     path = "/admin/v1/inventory/{variant_id}",
     tag = "inventory",
-    security(("staff_jwt" = [])),
+    security(("staff_jwt" = []), ("api_key" = ["inventory:write"])),
     params(TenantHeader, VariantPath),
     request_body = LevelSettings,
     responses(
@@ -121,16 +121,16 @@ fn variant_id(path: Result<Path<Uuid>, PathRejection>) -> Result<Uuid, Error> {
     )
 )]
 async fn update_settings(
-    staff: TenantStaff,
+    caller: Caller,
     State(s): State<AppState>,
     path: Result<Path<Uuid>, PathRejection>,
     body: Bytes,
 ) -> Result<Json<Level>, Error> {
     let id = variant_id(path)?;
     let input: LevelSettings = parse_json(&body)?;
-    let actor = &staff.user.user_id;
+    let actor = caller.actor();
     Ok(Json(
-        in_tx(&s, staff.tenant_id, async |tx| {
+        in_tx(&s, caller.tenant_id, async |tx| {
             inventory::update_settings(tx, actor, id, &input).await
         })
         .await?,
@@ -151,7 +151,7 @@ pub struct AdjustmentResult {
     post,
     path = "/admin/v1/inventory/{variant_id}/adjustments",
     tag = "inventory",
-    security(("staff_jwt" = [])),
+    security(("staff_jwt" = []), ("api_key" = ["inventory:write"])),
     params(TenantHeader, VariantPath, IdempotencyHeader),
     request_body = Adjustment,
     responses(
@@ -163,7 +163,7 @@ pub struct AdjustmentResult {
     )
 )]
 async fn adjust(
-    staff: TenantStaff,
+    caller: Caller,
     State(s): State<AppState>,
     path: Result<Path<Uuid>, PathRejection>,
     headers: HeaderMap,
@@ -172,10 +172,10 @@ async fn adjust(
     let id = variant_id(path)?;
     let input: Adjustment = parse_json(&body)?;
     let ref_id = idempotency_key(&headers)?.unwrap_or_else(|| commerce::id::new_id().to_string());
-    let actor = staff.user.user_id.clone();
+    let actor = caller.actor().to_owned();
     create_idempotent(
         &s,
-        &staff,
+        caller.tenant_id,
         &headers,
         "POST /admin/v1/inventory/adjustments",
         &(id, &input),
@@ -195,7 +195,7 @@ async fn adjust(
     get,
     path = "/admin/v1/inventory/{variant_id}/movements",
     tag = "inventory",
-    security(("staff_jwt" = [])),
+    security(("staff_jwt" = []), ("api_key" = ["inventory:read"])),
     params(TenantHeader, VariantPath, Paging),
     responses(
         (status = 200, body = MovementPage),
@@ -203,7 +203,7 @@ async fn adjust(
     )
 )]
 async fn list_movements(
-    staff: TenantStaff,
+    caller: Caller,
     State(s): State<AppState>,
     path: Result<Path<Uuid>, PathRejection>,
     query: Result<Query<Paging>, QueryRejection>,
@@ -211,7 +211,7 @@ async fn list_movements(
     let id = variant_id(path)?;
     let q = query_params(query)?;
     Ok(Json(
-        in_tx(&s, staff.tenant_id, async |tx| {
+        in_tx(&s, caller.tenant_id, async |tx| {
             inventory::movements(tx, id, q.cursor, q.limit.unwrap_or(50)).await
         })
         .await?,

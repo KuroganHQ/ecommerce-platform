@@ -89,6 +89,7 @@ admin_pages! {
     Ecomail "ecomail" "/settings/ecomail" Staff "newsletter contacts in step with Ecomail",
     Heureka "heureka" "/settings/heureka" Admin "Heureka review questionnaires (Ověřeno zákazníky, Overené zákazníkmi)",
     Webhooks "webhooks" "/settings/webhooks" Admin "webhooks for other systems",
+    Developers "developers" "/settings/developers" Admin "API keys with which other programs work with the shop",
     ShopImport "shop_import" "/imports" Admin "import from another shop",
     DataImport "data_import" "/data/imports" Admin "CSV import of products, customers and orders",
     AiSettings "ai_settings" "/settings/ai" Staff "AI usage, automatic AI texts and the glossary",

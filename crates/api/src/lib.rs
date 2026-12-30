@@ -6,6 +6,7 @@ pub mod admin;
 pub mod admin_ad_tracking;
 pub mod admin_ai;
 pub mod admin_analytics;
+pub mod admin_api_keys;
 pub mod admin_assistant;
 pub mod admin_billing;
 pub mod admin_brand;
@@ -79,8 +80,8 @@ use tower_http::cors::CorsLayer;
 use tower_http::request_id::{MakeRequestUuid, PropagateRequestIdLayer, SetRequestIdLayer};
 use tower_http::trace::{DefaultOnResponse, TraceLayer};
 use tracing::Level;
-use utoipa::openapi::OpenApi as OpenApiSpec;
 use utoipa::openapi::security::{HttpAuthScheme, HttpBuilder, SecurityScheme};
+use utoipa::openapi::{OpenApi as OpenApiSpec, RefOr, Required};
 use utoipa::{Modify, OpenApi, ToSchema};
 use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
@@ -122,6 +123,7 @@ pub struct AppState {
     pub rate_limit: Arc<rate_limit::StorefrontLimiter>,
     /// Discount codes entered in the cart or checkout, on top of `rate_limit`.
     pub coupon_codes: Arc<rate_limit::StorefrontLimiter>,
+    pub api_keys: Arc<rate_limit::StorefrontLimiter>,
     /// The SES/SNS bounce endpoint; `None` (no `MAIL_EVENTS_SECRET`) = it answers 404.
     pub mail_events: Option<MailEvents>,
     /// WP23: preview tokens + per-tenant `ASTRO_KEY` (`THEME_SECRET`); `None` = theme builder
@@ -183,6 +185,7 @@ pub struct MailEvents {
         (name = "analytics", description = "Admin API: the analytics dashboard"),
         (name = "todo", description = "Admin API: what waits for staff, counted for the admin's Home"),
         (name = "webhooks-admin", description = "Admin API: outbound webhook subscriptions and deliveries"),
+        (name = "api-keys", description = "Admin API: the shop's API keys for its own programs"),
         (name = "ad-tracking", description = "Admin API: ad-platform forwarders (Meta, GA4, Google Ads, Sklik) and their delivery log"),
         (name = "signup", description = "Merchant self-signup (SELF_SIGNUP): sign-in link, then the first store"),
         (name = "search-console", description = "Admin API: the shop's property in Google Search Console and its searches"),
@@ -219,6 +222,19 @@ impl Modify for SecuritySchemes {
             ),
         );
         components.add_security_scheme(
+            "api_key",
+            SecurityScheme::Http(
+                HttpBuilder::new()
+                    .scheme(HttpAuthScheme::Bearer)
+                    .description(Some(
+                        "An API key of the shop (`ecp_...`). It works on the operations that name a \
+                         scope here; one of the named scopes is enough, and `write` includes `read`. \
+                         The key decides the shop: `X-Tenant-Id` may be left out.",
+                    ))
+                    .build(),
+            ),
+        );
+        components.add_security_scheme(
             "service_token",
             SecurityScheme::Http(HttpBuilder::new().scheme(HttpAuthScheme::Bearer).build()),
         );
@@ -237,7 +253,7 @@ impl Modify for SecuritySchemes {
 }
 
 fn documented_routes() -> (Router<AppState>, OpenApiSpec) {
-    OpenApiRouter::with_openapi(ApiDoc::openapi())
+    let (router, mut spec) = OpenApiRouter::with_openapi(ApiDoc::openapi())
         .routes(routes!(healthz))
         .routes(routes!(readyz))
         .merge(admin::routes())
@@ -265,6 +281,7 @@ fn documented_routes() -> (Router<AppState>, OpenApiSpec) {
         .merge(admin_todo::routes())
         .merge(admin_saved_views::routes())
         .merge(admin_webhooks::routes())
+        .merge(admin_api_keys::routes())
         .merge(admin_ad_tracking::routes())
         .merge(admin_heureka::routes())
         .merge(admin_platform::routes())
@@ -288,7 +305,39 @@ fn documented_routes() -> (Router<AppState>, OpenApiSpec) {
         .merge(storefront_search::routes())
         .merge(internal::routes())
         .merge(webhooks::routes())
-        .split_for_parts()
+        .split_for_parts();
+    leave_the_shop_to_the_key(&mut spec);
+    (router, spec)
+}
+
+fn leave_the_shop_to_the_key(spec: &mut OpenApiSpec) {
+    for (method, path) in auth::scopes_from_openapi(spec).into_keys() {
+        let Some(item) = spec.paths.paths.get_mut(&path) else {
+            continue;
+        };
+        let operation = match method.as_str() {
+            "GET" => &mut item.get,
+            "POST" => &mut item.post,
+            "PUT" => &mut item.put,
+            "PATCH" => &mut item.patch,
+            _ => &mut item.delete,
+        };
+        let parameters = operation.iter_mut().filter_map(|o| o.parameters.as_mut());
+        for parameter in parameters.flatten() {
+            let RefOr::T(shop) = parameter else {
+                continue;
+            };
+            if !shop.name.eq_ignore_ascii_case(auth::TENANT_HEADER) {
+                continue;
+            }
+            shop.required = Required::False;
+            shop.description = Some(
+                "The shop to act in. Staff send it and must be a member. An API key does not \
+                 need it: the key belongs to one shop."
+                    .into(),
+            );
+        }
+    }
 }
 
 /// The OpenAPI document, as served at `/openapi.json`.

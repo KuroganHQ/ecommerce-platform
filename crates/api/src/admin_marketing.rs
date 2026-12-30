@@ -184,7 +184,7 @@ async fn create_segment(
     let actor = staff.user.user_id.clone();
     create_idempotent(
         &s,
-        &staff,
+        staff.tenant_id,
         &headers,
         "POST /admin/v1/segments",
         &input,
@@ -346,7 +346,7 @@ async fn create_campaign(
     let actor = staff.user.user_id.clone();
     create_idempotent(
         &s,
-        &staff,
+        staff.tenant_id,
         &headers,
         "POST /admin/v1/campaigns",
         &input,
