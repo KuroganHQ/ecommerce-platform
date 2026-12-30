@@ -74,7 +74,7 @@ impl Ctx {
         assert_eq!(status, StatusCode::NO_CONTENT, "{body}");
     }
 
-    async fn refused(&self, call: Call<'_>, why: &str) {
+    pub async fn refused(&self, call: Call<'_>, why: &str) {
         let (status, body) = self.admin(call).await;
         assert_eq!(
             (status, body["code"].as_str()),
@@ -82,13 +82,13 @@ impl Ctx {
         );
     }
 
-    async fn versions(&self) -> Vec<Value> {
+    pub async fn versions(&self) -> Vec<Value> {
         let (status, body) = self.admin(Call::get(VERSIONS)).await;
         assert_eq!(status, StatusCode::OK, "{body}");
         body["items"].as_array().unwrap().clone()
     }
 
-    async fn restore(&self, version: &Value) {
+    pub async fn restore(&self, version: &Value) {
         let uri = format!("{VERSIONS}/{}/restore", version["id"].as_str().unwrap());
         let (status, body) = self.admin(Call::post(&uri, json!({}))).await;
         assert_eq!(status, StatusCode::NO_CONTENT, "{body}");
@@ -658,13 +658,18 @@ async fn a_page_somebody_else_changed_is_not_saved_over(db: PgPool) {
     let (_, next) = c.admin(based_on(&live, "Moje 2")).await;
     let before_restore = json!({ "live": mine["id"], "draft": next["id"] });
     c.restore(&c.versions().await[1]).await;
-    c.refused(based_on(&before_restore, "Moje 3"), "home_draft_changed")
-        .await;
+    let (status, body) = c.admin(based_on(&before_restore, "Moje 3")).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(c.editor().await["draft"]["live_changed"], true);
 
     let before_discard = c.editor().await["revision"].clone();
     c.admin(Call::delete(DRAFT)).await;
     c.refused(based_on(&before_discard, "Moje 4"), "home_draft_changed")
         .await;
+    let began = json!({ "live": mine["id"], "draft": null });
+    let (status, body) = c.admin(based_on(&began, "Moje 5")).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(c.editor().await["draft"]["live_changed"], true);
     c.save(&title("without a revision nothing is checked"))
         .await;
 }
@@ -706,6 +711,11 @@ async fn the_editor_tells_that_the_live_page_is_newer_than_the_draft(db: PgPool)
     let mut draft = title("Léto 2");
     draft["revision"] = after["revision"].clone();
     draft["winner_since"] = after["winner_since"].clone();
+    let (status, body) = c.admin(Call::put(DRAFT, draft.clone())).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let saved = c.editor().await;
+    assert_eq!(saved["draft"]["live_changed"], true, "nobody was asked yet");
+    draft["revision"] = saved["current"].clone();
     let (status, body) = c.admin(Call::put(DRAFT, draft)).await;
     assert_eq!(status, StatusCode::OK, "{body}");
     assert_eq!(c.editor().await["draft"]["live_changed"], false);

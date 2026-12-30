@@ -64,6 +64,7 @@ export const liveLook = (colors: Json = { buy: "#2448c9", card: "#ffffff" }): Js
 
 export const emptyHome = {
   revision: { live: null, draft: null },
+  current: { live: null, draft: null },
   hero: { title: { cs: "Nová kolekce" } },
   sections: [],
   draft: null,

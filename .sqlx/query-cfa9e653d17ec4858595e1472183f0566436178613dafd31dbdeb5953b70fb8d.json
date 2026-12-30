@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT p.id, p.kind, p.legal_type, p.status, p.published_at, p.updated_at,\n                  coalesce((SELECT jsonb_object_agg(t.locale, t.title) FROM page_translations t\n                            WHERE t.page_id = p.id), '{}') AS \"title!\",\n                  coalesce((SELECT jsonb_object_agg(t.locale, t.slug) FROM page_translations t\n                            WHERE t.page_id = p.id), '{}') AS \"slug!\"\n           FROM pages p\n           WHERE ($1::uuid IS NULL OR p.id < $1) AND ($2::text IS NULL OR p.kind = $2)\n           ORDER BY p.id DESC LIMIT $3",
+  "query": "SELECT p.id, p.kind, p.legal_type, p.status, p.published_at, p.updated_at,\n                  EXISTS (SELECT 1 FROM home_versions v\n                          WHERE v.page_id = p.id AND v.number IS NULL) AS \"unpublished!\",\n                  coalesce((SELECT jsonb_object_agg(t.locale, t.title) FROM page_translations t\n                            WHERE t.page_id = p.id), '{}') AS \"title!\",\n                  coalesce((SELECT jsonb_object_agg(t.locale, t.slug) FROM page_translations t\n                            WHERE t.page_id = p.id), '{}') AS \"slug!\"\n           FROM pages p\n           WHERE ($1::uuid IS NULL OR p.id < $1) AND ($2::text IS NULL OR p.kind = $2)\n           ORDER BY p.id DESC LIMIT $3",
   "describe": {
     "columns": [
       {
@@ -71,12 +71,18 @@
       },
       {
         "ordinal": 6,
+        "name": "unpublished!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 7,
         "name": "title!",
         "type_info": "Jsonb",
         "origin": "Expression"
       },
       {
-        "ordinal": 7,
+        "ordinal": 8,
         "name": "slug!",
         "type_info": "Jsonb",
         "origin": "Expression"
@@ -97,8 +103,9 @@
       true,
       false,
       null,
+      null,
       null
     ]
   },
-  "hash": "0517b8d9d4fb5b27d6defad0fcc2ce468ce022136958658d87370d2328c9406c"
+  "hash": "cfa9e653d17ec4858595e1472183f0566436178613dafd31dbdeb5953b70fb8d"
 }

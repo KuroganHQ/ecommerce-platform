@@ -3374,6 +3374,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/v1/pages/from-template": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Creates a content page that shoppers do not see yet, with the sections of a template as its
+         *     draft. Honors `Idempotency-Key`.
+         */
+        post: operations["start_page"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/admin/v1/pages/{id}": {
         parameters: {
             query?: never;
@@ -3386,6 +3406,136 @@ export interface paths {
         put: operations["update_page"];
         post?: never;
         delete: operations["delete_page"];
+        options?: never;
+        head?: never;
+        /**
+         * Changes titles, addresses and search texts. The text of the page stays, and so does whether and
+         *     since when it is in the shop.
+         */
+        patch: operations["rename_page"];
+        trace?: never;
+    };
+    "/admin/v1/pages/{id}/sections": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The live sections of a content page and their draft, and what the draft lacks. */
+        get: operations["get_page_sections"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/pages/{id}/sections/draft": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Saves the draft of the sections, which only a preview shows. */
+        put: operations["save_page_draft"];
+        post?: never;
+        /** Drops the draft; the live sections stay. */
+        delete: operations["discard_page_draft"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/pages/{id}/sections/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * A preview link (1 hour) that shows the page with its draft in the live theme, also before the
+         *     page is published.
+         */
+        post: operations["preview_page"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/pages/{id}/sections/publish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Puts the draft live, if nobody else has changed the page since, and the page in the shop. */
+        post: operations["publish_page"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/pages/{id}/sections/take-down": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Takes the page out of the shop. Its sections, draft and date stay. */
+        post: operations["take_page_down"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/pages/{id}/sections/versions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The newest 50 published versions of the sections; the first is live. None before the first
+         *     change.
+         */
+        get: operations["list_page_versions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/pages/{id}/sections/versions/{version}/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Puts an earlier version of the sections live again, as a new version. */
+        post: operations["restore_page_version"];
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -8589,7 +8739,7 @@ export interface components {
         AuditArea: "orders" | "products" | "customers" | "marketing" | "discounts" | "store" | "analytics" | "settings" | "team" | "data" | "assistant";
         AuditEntry: {
             /** @enum {string} */
-            action: "order.address_changed" | "order.cancelled" | "order.change_dropped" | "order.change_expired" | "order.change_waiting" | "order.cod_collected" | "order.cod_delivered" | "order.cod_remitted" | "order.created" | "order.exception_resolved" | "order.exported" | "order.items_changed" | "refund.created" | "withdrawal.goods_received" | "withdrawal.exported" | "cod_report.imported" | "bank_statement.imported" | "bank_transaction.assigned" | "bank_transaction.resolved" | "bank_transaction.exported" | "payment_exception.exported" | "archived_order.exported" | "invoice.exported" | "product.created" | "product.updated" | "product.deleted" | "product.exported" | "category.created" | "category.updated" | "category.moved" | "category.deleted" | "collection.created" | "collection.updated" | "collection.deleted" | "parameter.created" | "parameter.updated" | "parameter.deleted" | "inventory.adjusted" | "inventory.settings_updated" | "inventory.exported" | "asset.created" | "asset.completed" | "asset.imported" | "asset.retried" | "asset.deleted" | "customer.exported" | "segment.create" | "segment.update" | "segment.delete" | "subscriber.unsubscribe" | "subscriber.export" | "privacy.accessed" | "privacy.erased" | "campaign.create" | "campaign.update" | "campaign.delete" | "campaign.schedule" | "campaign.cancel" | "campaign.test_send" | "flows.configured" | "flows.run_cancelled" | "review.moderated" | "review.exported" | "review.replied" | "review.reply_removed" | "coupon.created" | "coupon.exported" | "coupon.updated" | "coupon.deleted" | "sale.created" | "sale.exported" | "sale.updated" | "sale.deleted" | "price_list.created" | "price_list.updated" | "variant_prices.upserted" | "variant_price.deleted" | "theme.published" | "theme.rolled_back" | "theme.revision_created" | "theme.github_connected" | "theme.github_disconnected" | "look.published" | "look.restored" | "theme.ai_run_started" | "theme.ai_run_accepted" | "theme.ai_run_cancelled" | "theme.ai_run_discarded" | "page.created" | "page.updated" | "page.deleted" | "menu.saved" | "menu.deleted" | "home.published" | "home.restored" | "redirect.created" | "redirect.updated" | "redirect.deleted" | "search.synonyms_updated" | "search.rebuild_requested" | "recommendations.settings_updated" | "experiment.created" | "experiment.started" | "experiment.stopped" | "experiment.promoted" | "insight.dismissed" | "insight.reopened" | "tenant.created" | "market.created" | "market.updated" | "domain.added" | "domain.verified" | "domain.made_main" | "domain.removed" | "checkout_origin.history_recorded" | "checkout_origin.mode_switched" | "storefront_token.rotated" | "legal_entity.updated" | "tax_profile.updated" | "payment_method.configured" | "bank_account.configured" | "stripe_account.created" | "stripe_account.updated" | "shipping_method.created" | "shipping_method.updated" | "shipping_method.deleted" | "shipping_method.counter_recording_confirmed" | "dispatch_calendar.updated" | "carrier_account.updated" | "carrier_account.removed" | "carrier_account.switched_on" | "carrier_account.switched_off" | "brand.name_updated" | "assistant_access.updated" | "google_sign_in.updated" | "email_branding.update" | "email_text.update" | "email_suppression.add" | "email_suppression.remove" | "ad_platform.updated" | "ecomail.updated" | "ecomail.removed" | "ecomail.done_by_hand" | "heureka_account.updated" | "search_console.connected" | "search_console.disconnected" | "webhook.created" | "webhook.updated" | "webhook.deleted" | "webhook.secret_rotated" | "webhook.redelivered" | "api_key.created" | "api_key.revoked" | "app.registered" | "app.updated" | "app.submitted" | "app.secret_replaced" | "app.listed" | "app.returned" | "app.suspended" | "app.allowed_again" | "app.installed" | "app.reconnected" | "app.uninstalled" | "staff.invited" | "staff.role_changed" | "staff.removed" | "staff.emails_changed" | "staff.low_stock_limit_changed" | "import.created" | "import.analyze" | "import.apply" | "import.brand_applied" | "data_import.created" | "data_import.analyze" | "data_import.apply" | "data_export.created" | "activity.exported" | "email.exported" | "data_export.downloaded" | "ai.proposal.accepted" | "ai.bulk_plan.confirmed" | "ai.bulk_plan.applied" | "ai.settings_updated" | "ai.glossary.updated" | "ai.quota.set";
+            action: "order.address_changed" | "order.cancelled" | "order.change_dropped" | "order.change_expired" | "order.change_waiting" | "order.cod_collected" | "order.cod_delivered" | "order.cod_remitted" | "order.created" | "order.exception_resolved" | "order.exported" | "order.items_changed" | "refund.created" | "withdrawal.goods_received" | "withdrawal.exported" | "cod_report.imported" | "bank_statement.imported" | "bank_transaction.assigned" | "bank_transaction.resolved" | "bank_transaction.exported" | "payment_exception.exported" | "archived_order.exported" | "invoice.exported" | "product.created" | "product.updated" | "product.deleted" | "product.exported" | "category.created" | "category.updated" | "category.moved" | "category.deleted" | "collection.created" | "collection.updated" | "collection.deleted" | "parameter.created" | "parameter.updated" | "parameter.deleted" | "inventory.adjusted" | "inventory.settings_updated" | "inventory.exported" | "asset.created" | "asset.completed" | "asset.imported" | "asset.retried" | "asset.deleted" | "customer.exported" | "segment.create" | "segment.update" | "segment.delete" | "subscriber.unsubscribe" | "subscriber.export" | "privacy.accessed" | "privacy.erased" | "campaign.create" | "campaign.update" | "campaign.delete" | "campaign.schedule" | "campaign.cancel" | "campaign.test_send" | "flows.configured" | "flows.run_cancelled" | "review.moderated" | "review.exported" | "review.replied" | "review.reply_removed" | "coupon.created" | "coupon.exported" | "coupon.updated" | "coupon.deleted" | "sale.created" | "sale.exported" | "sale.updated" | "sale.deleted" | "price_list.created" | "price_list.updated" | "variant_prices.upserted" | "variant_price.deleted" | "theme.published" | "theme.rolled_back" | "theme.revision_created" | "theme.github_connected" | "theme.github_disconnected" | "look.published" | "look.restored" | "theme.ai_run_started" | "theme.ai_run_accepted" | "theme.ai_run_cancelled" | "theme.ai_run_discarded" | "page.created" | "page.updated" | "page.deleted" | "page.published" | "page.restored" | "page.taken_down" | "menu.saved" | "menu.deleted" | "home.published" | "home.restored" | "redirect.created" | "redirect.updated" | "redirect.deleted" | "search.synonyms_updated" | "search.rebuild_requested" | "recommendations.settings_updated" | "experiment.created" | "experiment.started" | "experiment.stopped" | "experiment.promoted" | "insight.dismissed" | "insight.reopened" | "tenant.created" | "market.created" | "market.updated" | "domain.added" | "domain.verified" | "domain.made_main" | "domain.removed" | "checkout_origin.history_recorded" | "checkout_origin.mode_switched" | "storefront_token.rotated" | "legal_entity.updated" | "tax_profile.updated" | "payment_method.configured" | "bank_account.configured" | "stripe_account.created" | "stripe_account.updated" | "shipping_method.created" | "shipping_method.updated" | "shipping_method.deleted" | "shipping_method.counter_recording_confirmed" | "dispatch_calendar.updated" | "carrier_account.updated" | "carrier_account.removed" | "carrier_account.switched_on" | "carrier_account.switched_off" | "brand.name_updated" | "assistant_access.updated" | "google_sign_in.updated" | "email_branding.update" | "email_text.update" | "email_suppression.add" | "email_suppression.remove" | "ad_platform.updated" | "ecomail.updated" | "ecomail.removed" | "ecomail.done_by_hand" | "heureka_account.updated" | "search_console.connected" | "search_console.disconnected" | "webhook.created" | "webhook.updated" | "webhook.deleted" | "webhook.secret_rotated" | "webhook.redelivered" | "api_key.created" | "api_key.revoked" | "app.registered" | "app.updated" | "app.submitted" | "app.secret_replaced" | "app.listed" | "app.returned" | "app.suspended" | "app.allowed_again" | "app.installed" | "app.reconnected" | "app.uninstalled" | "staff.invited" | "staff.role_changed" | "staff.removed" | "staff.emails_changed" | "staff.low_stock_limit_changed" | "import.created" | "import.analyze" | "import.apply" | "import.brand_applied" | "data_import.created" | "data_import.analyze" | "data_import.apply" | "data_export.created" | "activity.exported" | "email.exported" | "data_export.downloaded" | "ai.proposal.accepted" | "ai.bulk_plan.confirmed" | "ai.bulk_plan.applied" | "ai.settings_updated" | "ai.glossary.updated" | "ai.quota.set";
             /** @description Better Auth user id, `key:<id>` for an API key, or `platform` for superadmin operations. */
             actor: string;
             /** @description Absent for the platform, automatic changes, API keys and people who left the team. */
@@ -9466,9 +9616,15 @@ export interface components {
             url: string;
         };
         CmsPage: {
+            /** @description The text of `sections`, for themes written before them. */
             blocks: components["schemas"]["BlockView"][];
             breadcrumbs: components["schemas"]["Link"][];
             cache: components["schemas"]["CacheHints"];
+            /**
+             * @description What the page shows, in this order. When the first one is a hero, its title is the h1 of
+             *     the page.
+             */
+            sections: components["schemas"]["HomeSectionView"][];
             seo: components["schemas"]["Seo"];
             title: string;
         };
@@ -10645,9 +10801,10 @@ export interface components {
          *     are gone. `no_products`: nothing to sell in this market now. `collection_closed`: it is gone, has not
          *     started or has ended. `picks_too_high`: fewer than two sections stand above the personal picks.
          *     `incomplete`: a setting that the component needs is not filled in, or what it names is gone.
+         *     `no_text`: nobody has written the text of the page yet.
          * @enum {string}
          */
-        EmptyReason: "no_categories" | "no_products" | "sold_out" | "collection_closed" | "no_posts" | "picks_too_high" | "incomplete";
+        EmptyReason: "no_categories" | "no_products" | "sold_out" | "collection_closed" | "no_posts" | "picks_too_high" | "incomplete" | "no_text";
         /** @description A section that shoppers of a market do not see. */
         EmptySection: {
             /** Format: uuid */
@@ -11364,6 +11521,11 @@ export interface components {
             changed_by?: string | null;
             /** @description The components of the live theme. */
             components: components["schemas"]["Component"][];
+            /**
+             * @description The page as it is now. Where it differs from `revision`, the live page changed after the
+             *     draft was made: send this one instead once the person has agreed to replace that change.
+             */
+            current: components["schemas"]["HomeRevision"];
             draft?: components["schemas"]["StoredDraft"] | null;
             /** @description Of the draft, else of the live page, for every market with a domain. */
             empty_sections: components["schemas"]["EmptySection"][];
@@ -11376,7 +11538,10 @@ export interface components {
              *     language there.
              */
             missing_translations: components["schemas"]["MissingTranslation"][];
-            /** @description Send it with a save; after the save, `draft` is the id it returned. */
+            /**
+             * @description The draft with the live page it was made from, else the page as it is now. Send it with
+             *     a save and with publishing; after a save, `draft` is the id it returned.
+             */
             revision: components["schemas"]["HomeRevision"];
             /** @description The live sections under the hero. */
             sections: components["schemas"]["HomeSection"][];
@@ -11447,7 +11612,7 @@ export interface components {
              */
             market?: string | null;
         };
-        /** @description The page an editor has read or saved last. */
+        /** @description A draft and the live page it was made from. */
         HomeRevision: {
             /**
              * Format: uuid
@@ -11459,8 +11624,14 @@ export interface components {
              * @description The live version; null before the first change of the page.
              */
             live?: string | null;
+            /**
+             * Format: date-time
+             * @description When shoppers see the page from. Only content pages have it.
+             */
+            published_at?: string | null;
+            status?: components["schemas"]["PageStatus"] | null;
         };
-        /** @description One section of the home page. The hero is always the first one. */
+        /** @description One section of the home page or of a content page. A hero is always the first one. */
         HomeSection: components["schemas"]["HomeSectionKind"] & {
             hidden?: boolean;
             /**
@@ -11511,6 +11682,10 @@ export interface components {
             title: string;
             /** @enum {string} */
             type: "text_picture";
+        } | {
+            blocks: components["schemas"]["BlockView"][];
+            /** @enum {string} */
+            type: "page_text";
         } | {
             component: string;
             /** @description By setting, for this market and language: `ComponentProps` in the theme has its type. */
@@ -11566,11 +11741,27 @@ export interface components {
             };
             /** @enum {string} */
             type: "component";
+        } | {
+            /** @description By language. */
+            blocks?: {
+                [key: string]: components["schemas"]["Block"][];
+            };
+            /** @enum {string} */
+            type: "page_text";
         };
-        /** @description One section of the home page, ready to render. Sections without content are left out. */
+        /** @description One section of the home page or a content page, ready to render. Sections without content are left out. */
         HomeSectionView: components["schemas"]["HomeSectionContent"] & {
             /** @description Unique on the page; stays the same when the section moves. */
             id: string;
+        };
+        /** @description The home page beside the content pages. */
+        HomeSummary: {
+            unpublished_changes: boolean;
+            /**
+             * Format: date-time
+             * @description Null before the first change.
+             */
+            updated_at?: string | null;
         };
         /** @description A text for one place of the home page in one language. */
         HomeText: {
@@ -12825,6 +13016,15 @@ export interface components {
             name: string;
             tax_mode?: components["schemas"]["TaxMode"];
         };
+        NewPage: {
+            template: components["schemas"]["PageTemplate"];
+            /**
+             * @description In the language of the shop's main market. The other languages of the shop get the title of
+             *     the template; an empty page has only this one.
+             * @example O nás
+             */
+            title: string;
+        };
         NewPlan: {
             /**
              * @description What to change, in the staff's words (1-2000 characters).
@@ -13388,6 +13588,54 @@ export interface components {
             /** Format: uuid */
             tenant_id: string;
         };
+        /** @description The unpublished sections of a content page. */
+        PageDraft: {
+            /**
+             * Format: uuid
+             * @description Names this save when it is published.
+             */
+            id: string;
+            /**
+             * @description The live page is not the one this draft was made from: it has newer sections, or it went
+             *     into the shop, out of it or to another date.
+             */
+            live_changed: boolean;
+            sections: components["schemas"]["HomeSection"][];
+        };
+        /** @description What the editor of a content page starts from. */
+        PageEditor: {
+            /**
+             * @description The e-mail of who changed the sections last; null before the first change and for people
+             *     who left the team.
+             */
+            changed_by?: string | null;
+            /** @description The components of the live theme. */
+            components: components["schemas"]["Component"][];
+            /**
+             * @description The page as it is now. Where it differs from `revision`, the live page changed after the
+             *     draft was made: send this one instead once the person has agreed to replace that change.
+             */
+            current: components["schemas"]["HomeRevision"];
+            draft?: components["schemas"]["PageDraft"] | null;
+            /** @description Of the draft, else of the live sections, for every market with a domain. */
+            empty_sections: components["schemas"]["EmptySection"][];
+            /** @description Of the draft, else of the live sections. */
+            missing_translations: components["schemas"]["MissingTranslation"][];
+            /**
+             * @description The draft with the live page it was made from, else the page as it is now. Send it with
+             *     a save and with publishing; after a save, `draft` is the id it returned.
+             */
+            revision: components["schemas"]["HomeRevision"];
+            /** @description The live sections. A page that was never edited here has only its text. */
+            sections: components["schemas"]["HomeSection"][];
+            /** @description What a hero without texts of its own shows, in every language of the shop's markets. */
+            standard: components["schemas"]["HeroCopy"];
+            /**
+             * @description The section types the live theme shows. Without `page_text` it shows the text of the page
+             *     and no other section.
+             */
+            supported_sections: string[];
+        };
         /** @description A page document as written by `POST /pages` and `PUT /pages/{id}`. */
         PageInput: {
             /**
@@ -13413,9 +13661,15 @@ export interface components {
         /** @enum {string} */
         PageKind: "page" | "legal" | "blog_post";
         PageList: {
+            home: components["schemas"]["HomeSummary"];
             items: components["schemas"]["PageSummary"][];
             /** Format: uuid */
             next_cursor?: string | null;
+        };
+        PageSections: {
+            revision?: components["schemas"]["HomeRevision"] | null;
+            /** @description In their order, at most 12. A hero can only be the first one. */
+            sections: components["schemas"]["HomeSection"][];
         };
         /** @enum {string} */
         PageStatus: "draft" | "published";
@@ -13431,8 +13685,32 @@ export interface components {
             status: components["schemas"]["PageStatus"];
             /** @description locale -> title */
             title: components["schemas"]["BTreeMap"];
+            /** @description Its sections have a draft that shoppers do not see yet. */
+            unpublished_changes: boolean;
             /** Format: date-time */
             updated_at: string;
+        };
+        /** @enum {string} */
+        PageTemplate: "empty" | "about" | "contact" | "landing";
+        /** @description A field left out stays as it is. */
+        PageTitle: {
+            excerpt?: string | null;
+            /** @example cs */
+            locale: string;
+            /** @description Empty removes it. */
+            seo_description?: string | null;
+            /** @description Empty removes it. */
+            seo_title?: string | null;
+            slug?: string | null;
+            title?: string | null;
+        };
+        /** @description New titles, addresses and search texts of a page. */
+        PageTitles: {
+            /**
+             * @description A language left out stays as it is. One without a title, address, search text and page
+             *     text left is removed.
+             */
+            translations: components["schemas"]["PageTitle"][];
         };
         PageTranslation: {
             blocks?: components["schemas"]["Block"][];
@@ -13449,6 +13727,21 @@ export interface components {
             slug: string;
             /** @example Doprava a platba */
             title: string;
+        };
+        /** @description A published version of the sections of a content page; the newest is live. */
+        PageVersion: {
+            /** @description Absent for the page before its first change and for people who left the team. */
+            author_email?: string | null;
+            /** Format: uuid */
+            id: string;
+            /** Format: int32 */
+            number: number;
+            /** Format: date-time */
+            published_at: string;
+            sections: components["schemas"]["HomeSection"][];
+        };
+        PageVersionList: {
+            items: components["schemas"]["PageVersion"][];
         };
         Pagination: {
             next?: string | null;
@@ -14371,6 +14664,20 @@ export interface components {
              * @description The `id` of the saved draft.
              */
             draft: string;
+            revision?: components["schemas"]["HomeRevision"] | null;
+        };
+        PublishPage: {
+            /**
+             * @description The `revision` of the editor. If the page has another draft, or if the live page is not the
+             *     one the draft was made from, nothing is published.
+             */
+            revision: components["schemas"]["HomeRevision"];
+            when?: components["schemas"]["PublishWhen"] | null;
+        };
+        /** @description When shoppers start to see a page. */
+        PublishWhen: "now" | {
+            /** Format: date-time */
+            from: string;
         };
         /** @description The versions one change made live. */
         PublishedChange: {
@@ -14878,6 +15185,8 @@ export interface components {
             left_out: components["schemas"]["LeftOut"];
             /** @description The components among them, from the live theme. */
             lost_components: components["schemas"]["Component"][];
+            /** @description The sections of published content pages that shoppers would no longer see. */
+            lost_on_pages: components["schemas"]["HomeSection"][];
             /**
              * @description The sections of the live home page that shoppers would no longer see with this version;
              *     empty until it is built.
@@ -15822,7 +16131,10 @@ export interface components {
              * @description Names this save when it is published.
              */
             id: string;
-            /** @description The live page was changed after this save; publishing the draft takes that change back. */
+            /**
+             * @description The live page is not the one this draft was made from; publishing the draft takes that
+             *     change back.
+             */
             live_changed: boolean;
             /** @description The sections under the hero. */
             sections: components["schemas"]["HomeSection"][];
@@ -22684,7 +22996,10 @@ export interface operations {
     };
     discard_home_draft: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description The `id` of the saved draft; another one stays. Left out = whatever is saved. */
+                draft?: string;
+            };
             header: {
                 /** @description The tenant to act in; the caller must be a member. */
                 "X-Tenant-Id": string;
@@ -22699,6 +23014,15 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description home_draft_changed */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
             };
         };
     };
@@ -22767,7 +23091,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description home_draft_changed, hero_test_running, home_test_running */
+            /** @description home_draft_changed, home_live_changed, hero_test_running, home_test_running */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -25919,6 +26243,50 @@ export interface operations {
             };
         };
     };
+    start_page: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The tenant to act in; the caller must be a member. */
+                "X-Tenant-Id": string;
+                /** @description 1-255 visible ASCII characters; kept for 24 hours. */
+                "Idempotency-Key"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewPage"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Page"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     get_page: {
         parameters: {
             query?: never;
@@ -26018,6 +26386,391 @@ export interface operations {
         requestBody?: never;
         responses: {
             /** @description Deleted */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    rename_page: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The tenant to act in; the caller must be a member. */
+                "X-Tenant-Id": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PageTitles"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Page"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_page_sections: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The tenant to act in; the caller must be a member. */
+                "X-Tenant-Id": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PageEditor"];
+                };
+            };
+            /** @description also for legal pages and posts, which have no sections */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    save_page_draft: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The tenant to act in; the caller must be a member. */
+                "X-Tenant-Id": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PageSections"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SavedDraft"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description home_draft_changed */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description invalid_body, invalid_home, invalid_home_image, invalid_blocks, invalid_href, unknown_reference */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    discard_page_draft: {
+        parameters: {
+            query: {
+                /** @description The `id` of the saved draft; another one stays. */
+                draft: string;
+            };
+            header: {
+                /** @description The tenant to act in; the caller must be a member. */
+                "X-Tenant-Id": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description home_draft_changed */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    preview_page: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The tenant to act in; the caller must be a member. */
+                "X-Tenant-Id": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HomePreview"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PreviewLink"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description no_live_theme | no_domain */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    publish_page: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The tenant to act in; the caller must be a member. */
+                "X-Tenant-Id": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PublishPage"];
+            };
+        };
+        responses: {
+            /** @description The page as it is now */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HomeRevision"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description home_draft_changed, home_live_changed */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description home_picture_undescribed, invalid_home */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    take_page_down: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The tenant to act in; the caller must be a member. */
+                "X-Tenant-Id": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The page as it is now */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HomeRevision"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    list_page_versions: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The tenant to act in; the caller must be a member. */
+                "X-Tenant-Id": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PageVersionList"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    restore_page_version: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The tenant to act in; the caller must be a member. */
+                "X-Tenant-Id": string;
+            };
+            path: {
+                id: string;
+                version: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
             204: {
                 headers: {
                     [name: string]: unknown;

@@ -1,9 +1,12 @@
 import { describe, expect, it } from "vitest";
 import {
   addWords,
+  type Block,
   blankBlock,
+  blockSentAs,
   changeTable,
   inState,
+  isBlankBlock,
   lacksLegalPage,
   legalInput,
   legalPageOf,
@@ -223,6 +226,36 @@ describe("content forms", () => {
     expect(legalPageOf("terms:cs (unfinished)", pages)?.id).toBe("p1");
     expect(legalPageOf("cookies:cs", pages)).toBeUndefined();
     expect(legalPageOf("company_name", pages)).toBeUndefined();
+  });
+});
+
+describe("blocks that are not filled in", () => {
+  it("are left out, so the server counts the others from the start", () => {
+    const blocks = [...(["image", "faq", "table"] as const).map(blankBlock), blankBlock("heading")];
+    expect(blocks.map((_, i) => blockSentAs(blocks, i))).toEqual([-1, -1, -1, -1]);
+    const mixed = [blankBlock("image"), { type: "rich_text" as const, html: "<p>Ano</p>" }];
+    expect(blockSentAs(mixed, 0)).toBe(1);
+  });
+
+  it("are never ones with a picture, a table or anything else to see", () => {
+    const picture = '<p><img src="/dilna.jpg" alt="Dílna"></p>';
+    const seen: Block[] = [
+      { type: "rich_text", html: picture },
+      { type: "rich_text", html: "<table><tbody><tr><td></td></tr></tbody></table>" },
+      { type: "rich_text", html: "<hr>" },
+      { type: "faq", items: [{ question: "", answer_html: picture }] },
+      { type: "image", asset_id: "a", alt: "", caption: "" },
+      { type: "product_grid", title: "", product_ids: ["p"] },
+    ];
+    expect(seen.filter(isBlankBlock)).toEqual([]);
+  });
+
+  it("are never ones that the server has stored", () => {
+    const stored: Block[] = [
+      { type: "rich_text", html: "" },
+      { type: "rich_text", html: "<p></p>" },
+    ];
+    expect(stored.filter(isBlankBlock)).toEqual([]);
   });
 });
 

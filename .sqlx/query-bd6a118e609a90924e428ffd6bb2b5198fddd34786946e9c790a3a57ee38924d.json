@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "INSERT INTO home_versions (tenant_id, number, sections, own_sections, created_by)\n         VALUES ($1, $2, $3, $4, $5) RETURNING id",
+  "query": "INSERT INTO home_versions (tenant_id, page_id, number, sections, own_sections, created_by,\n                                    made_from)\n         VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id",
   "describe": {
     "columns": [
       {
@@ -18,15 +18,17 @@
     "parameters": {
       "Left": [
         "Uuid",
+        "Uuid",
         "Int4",
         "Jsonb",
         "Bool",
-        "Text"
+        "Text",
+        "Jsonb"
       ]
     },
     "nullable": [
       false
     ]
   },
-  "hash": "5d95673efc0576c182c3f725c49a75f483801b80c00da7a7f306f93c94d07155"
+  "hash": "bd6a118e609a90924e428ffd6bb2b5198fddd34786946e9c790a3a57ee38924d"
 }

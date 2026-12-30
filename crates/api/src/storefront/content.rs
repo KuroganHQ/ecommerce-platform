@@ -3,11 +3,13 @@
 use axum::Json;
 use axum::extract::rejection::PathRejection;
 use axum::extract::{Path, State};
+use axum::http::HeaderMap;
 use commerce::storefront::content::{self, BlogIndex, BlogPost, CmsPage};
 use platform::Error;
 use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
 
+use super::pages::{engine, shown};
 use super::{Shopper, StorefrontHeaders, with_ctx};
 use crate::AppState;
 
@@ -33,10 +35,12 @@ async fn cms_page(
     shopper: Shopper,
     State(s): State<AppState>,
     slug: Result<Path<String>, PathRejection>,
+    headers: HeaderMap,
 ) -> Result<Json<CmsPage>, Error> {
     let Path(slug) = slug.map_err(|_| Error::NotFound)?;
+    let shown = shown(&s, &shopper, &headers);
     with_ctx(&s, &shopper, async |tx, ctx| {
-        content::cms_page(tx, ctx, &slug).await
+        content::cms_page(tx, ctx, Some(engine(&s)), &slug, shown).await
     })
     .await?
     .map(Json)

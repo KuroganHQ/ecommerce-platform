@@ -561,7 +561,11 @@ pub async fn cookie_policy_covers_experiments(tx: &mut TenantTx) -> Result<bool,
 }
 
 /// `base`, or `base-2`, `base-3`, ... if another page already uses it in `locale`.
-async fn free_slug(tx: &mut TenantTx, locale: &str, base: &str) -> Result<String, Error> {
+pub(super) async fn free_slug(
+    tx: &mut TenantTx,
+    locale: &str,
+    base: &str,
+) -> Result<String, Error> {
     let taken: BTreeSet<String> = sqlx::query_scalar!(
         "SELECT slug FROM page_translations WHERE locale = $1 AND (slug = $2 OR slug LIKE $2 || '-%')",
         locale,

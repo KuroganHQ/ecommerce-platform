@@ -55,7 +55,7 @@ The theme decides how a home page section looks; the shop owns what it says. Sta
 - A section file `src/sections/<type>.astro` shows what its `section` prop carries. Never write a section's text, link or picture into the theme, and never leave one out: the next edit in the admin would not show.
 - A request to change the text, picture, order or number of sections, or to hide one, is not a theme change. Make no change for it and tell the merchant where to do it.
 - A new kind of section is a component in `src/sections/custom/`: ask `page_data` for `components` first.
-- Section files cannot be deleted. Keep the loop over `home.sections` in `src/pages/index.astro`.
+- Section files cannot be deleted. Keep the loops over sections in `src/pages/` (home page and content pages).
 - The checks measure the home page with every section at its limits: 12 sections, the longest texts, 24 product cards, heavy pictures. They fail when a text or a button of a section is missing from it. `run_checks` pictures show the shop's own home page.
 
 # Performance and accessibility budgets (measured on home, a category and a product page)

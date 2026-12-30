@@ -4,7 +4,7 @@ import type { MenuEntry } from "./content-form.ts";
 import { entryAt, pageAt, readPlace } from "./preview-place.ts";
 
 const page = (id: string, slug: Record<string, string>, kind = "page") =>
-  ({ id, kind, slug, status: "published" }) as Schemas["PageSummary"];
+  ({ id, kind, slug, title: slug, status: "published" }) as Schemas["PageSummary"];
 const at = (slug: string, locale: string) =>
   ({ kind: "page", slug, locale, marketLocale: "cs" }) as const;
 
@@ -17,14 +17,17 @@ describe("the page behind an address", () => {
   ];
 
   it("is the one with this address in the language shown, else in the market's own", () => {
-    expect(pageAt(pages, at("about", "en"))).toEqual({ id: "about", shownLocale: "en" });
-    expect(pageAt(pages, at("kontakt", "sk"))).toEqual({ id: "contact-sk", shownLocale: "sk" });
-    expect(pageAt(pages, at("kontakt", "en"))).toEqual({ id: "contact", shownLocale: "cs" });
+    expect(pageAt(pages, at("about", "en"))).toMatchObject({ id: "about", shownLocale: "en" });
+    expect(pageAt(pages, at("kontakt", "sk"))).toMatchObject({
+      id: "contact-sk",
+      shownLocale: "sk",
+    });
+    expect(pageAt(pages, at("kontakt", "en"))).toMatchObject({ id: "contact", shownLocale: "cs" });
   });
 
   it("opens the text the shop shows, not the one the address is in", () => {
-    expect(pageAt(pages, at("o-nas", "en"))).toEqual({ id: "about", shownLocale: "en" });
-    expect(pageAt(pages, at("about", "sk"))).toEqual({ id: "about", shownLocale: "cs" });
+    expect(pageAt(pages, at("o-nas", "en"))).toMatchObject({ id: "about", shownLocale: "en" });
+    expect(pageAt(pages, at("about", "sk"))).toMatchObject({ id: "about", shownLocale: "cs" });
   });
 
   it("is one that shoppers see", () => {
@@ -65,6 +68,17 @@ describe("a clicked menu entry", () => {
 });
 
 describe("a message from the frame", () => {
+  it("names the section of a content page", () => {
+    const sent = { kind: "page", slug: "o-nas", section: "s-1", at: "heading", block: 2, of: 3 };
+    expect(readPlace(sent)).toEqual(sent);
+    expect(readPlace({ ...sent, section: 1, at: "x" })).toEqual({
+      kind: "page",
+      slug: "o-nas",
+      block: 2,
+      of: 3,
+    });
+  });
+
   it("keeps only what a place can have", () => {
     expect(readPlace({ kind: "page", slug: "../orders", part: "x", block: "1", of: 2 })).toEqual({
       kind: "page",

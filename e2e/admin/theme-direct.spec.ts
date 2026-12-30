@@ -194,7 +194,7 @@ test("the preview shows a section text as it goes live, and today's shop is the 
   const draft = { id: id("d", 5), live_changed: false, hero: {}, sections: [] };
   const shop = await openChat(page, {
     answer: said(long),
-    home: { sections: [story], draft, revision: { live: NOW.home, draft: draft.id } },
+    home: { sections: [story], draft, current: { live: NOW.home, draft: draft.id } },
     storefront: `<!doctype html><html lang="sk"><title>Shop</title>
       <main><section><h1>Nové kúsky</h1><p>Demo</p></section>
       <section id="s-1"><div><h2>O nás</h2>${PARAGRAPHS.map((p) => `<p class="lead">${p}</p>`).join("")}

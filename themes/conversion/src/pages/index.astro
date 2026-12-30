@@ -1,21 +1,14 @@
 ---
 import Base from "../layouts/Base.astro";
-import { largestImage, type SectionFile } from "../lib/sections";
+import { drawn } from "../lib/page-sections";
 import { storefront } from "../lib/storefront";
-
-const files = import.meta.glob<SectionFile>("../sections/*.astro", { eager: true });
 
 const sf = storefront(Astro.request);
 const [shop, home] = await Promise.all([sf.shop(), sf.home()]);
 const stored = home.sections ?? [{ ...home.hero, id: "hero", type: "hero" as const }];
-const sections = stored.flatMap((section) => {
-  const Section = files[`../sections/${section.type}.astro`]?.default;
-  return Section ? [{ section, Section }] : [];
-});
-const largest = sections.find(({ section }) => largestImage(section))?.section;
-const [firstRow] = stored.flatMap((s) => (s.type === "products" && s.layout === "row" ? [s] : []));
+const { sections, largest, lcp, firstRow } = drawn(stored);
 ---
 
-<Base shop={shop} seo={home.seo} template="home" lcp={largest && largestImage(largest)}>
+<Base shop={shop} seo={home.seo} template="home" lcp={lcp}>
   {sections.map(({ section, Section }) => <Section section={section} shop={shop} holdsLargestImage={section === largest} firstRow={firstRow} />)}
 </Base>

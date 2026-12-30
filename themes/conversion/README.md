@@ -41,7 +41,7 @@ src/
                            phones), sort, progress + pagination
     SizeGuide              the page with sizes as a <dialog>; Sheets opens it from the link in BuyBox
     ProductDetails, TrustRow, Breadcrumbs, RecommendationSlot, Prose, Icon
-  sections/<type>.astro    one file per section type of the home page
+  sections/<type>.astro    one file per section type of the home page and of content pages
   sections/custom/         components: sections with settings of their own (see "Components")
   islands/               Solid islands (the only JavaScript on the page)
     SearchBox              typeahead (ARIA combobox) over a plain GET form
@@ -119,7 +119,8 @@ Enforced by `theme-kit lint`, `astro check`, the edge runtime and `make perf`
 | A web font | `scripts/theme-font.py` makes the woff2, its licence and the CSS for `styles/fonts.css`; then the file in `lib/fonts.ts` and the family in `theme.tokens.json`; one web font per preset (LCP budget) |
 | Another preset | `theme/presets.json` and its picture; steps in `docs/decisions/theme-presets.md` §4 |
 | Header / navigation | `variants/header/`; the menu sheet is `components/NavDrawer.astro` |
-| Home sections | `sections/<type>.astro`, one file per section type (the hero, categories and products pick their layout from `variants/home/`); the shop's data decides which sections show and in what order (`pages/index.astro` loops over them). The file names tell the platform which types the theme supports |
+| Home sections | `sections/<type>.astro`, one file per section type (the hero, categories and products pick their layout from `variants/home/`); the shop's data decides which sections show and in what order (`pages/index.astro` loops over them, `pages/pages/[slug].astro` does the same for a content page). The file names tell the platform which types the theme supports |
+| The text of a content page | `sections/page_text.astro`. With this file the platform lets staff put other sections on content pages; without it a content page shows only its title and text |
 | A new kind of section | a component in `sections/custom/` (see "Components"); no platform code |
 | Card content | `variants/card/` (keep the stanza order; adjust `CARD_SIZES` if the grid changes) |
 | Product page layout | `pages/p/[slug].astro`, its top in `variants/gallery/`; gallery width ↔ `GALLERY_SIZES` |

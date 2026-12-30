@@ -42,6 +42,7 @@ interface Shop {
   draft?: Content;
   revision: Revision;
   liveChanged?: boolean;
+  madeFrom?: string | null;
   changedBy?: string;
   supported: string[];
   components?: object[];
@@ -139,7 +140,7 @@ async function open(page: Page, shops: Shop[], language = "en", at = "/home-page
     });
   await page.route(/\/\/api\.[^/]+\//, async (route) => {
     const request = route.request();
-    const { pathname, port, protocol } = new URL(request.url());
+    const { pathname, port, protocol, searchParams } = new URL(request.url());
     const call = `${request.method()} ${pathname.replace("/admin/v1", "")}`;
     const s = shops[SHOPS.indexOf(request.headers()["x-tenant-id"] ?? "")] ?? shops[0];
     if (request.method() === "OPTIONS" || !s) return route.fulfill({ headers: cors });
@@ -224,9 +225,10 @@ async function open(page: Page, shops: Shop[], language = "en", at = "/home-page
         return json({
           ...s.live,
           draft: s.draft
-            ? { id: s.revision.draft, live_changed: s.liveChanged ?? false, ...s.draft }
+            ? { id: s.revision.draft, live_changed: s.madeFrom !== undefined, ...s.draft }
             : null,
-          revision: s.revision,
+          revision: { ...s.revision, ...(s.madeFrom !== undefined && { live: s.madeFrom }) },
+          current: s.revision,
           changed_by: s.changedBy ?? null,
           supported_sections: s.supported,
           components: s.components ?? [],
@@ -247,25 +249,30 @@ async function open(page: Page, shops: Shop[], language = "en", at = "/home-page
         await s.hold;
         const no = s.refuse?.({ hero, sections });
         if (no) return refuse(route, no.status, no.code, no.field);
-        if (JSON.stringify(revision) !== JSON.stringify(s.revision))
-          return refuse(route, 409, "home_draft_changed");
+        if (revision.draft !== s.revision.draft) return refuse(route, 409, "home_draft_changed");
         if (s.test && JSON.stringify(hero) !== JSON.stringify(s.live.hero))
           return refuse(route, 409, "hero_test_running");
         s.draft = { hero, sections };
+        s.madeFrom = revision.live === s.revision.live ? undefined : revision.live;
         s.revision = { ...s.revision, draft: nextId() };
-        s.liveChanged = false;
         return json({ id: s.revision.draft });
       }
       case "DELETE /home/draft":
+        if (searchParams.get("draft") !== s.revision.draft)
+          return refuse(route, 409, "home_draft_changed");
         s.draft = undefined;
+        s.madeFrom = undefined;
         s.revision = { ...s.revision, draft: null };
         return route.fulfill({ headers: cors, status: 204 });
       case "POST /home/publish":
         if (request.postDataJSON().draft !== s.revision.draft || !s.draft)
           return refuse(route, 409, "home_draft_changed");
+        if (request.postDataJSON().revision.live !== s.revision.live)
+          return refuse(route, 409, "home_live_changed");
         s.live = s.draft;
         s.revision = { live: s.revision.draft, draft: null };
         s.draft = undefined;
+        s.madeFrom = undefined;
         return route.fulfill({ headers: cors, status: 204 });
       case "POST /home/preview": {
         const { locale, market } = request.postDataJSON();
@@ -833,13 +840,15 @@ test("a draft older than the live page is published only after a question", asyn
   s.live = standard("Restored");
   s.draft = standard("Old draft");
   s.revision = { live: nextId(), draft: nextId() };
-  s.liveChanged = true;
+  s.madeFrom = nextId();
   await open(page, [s]);
-  const title = "The live page was changed after this draft was saved";
+  const title = "The page in the shop changed in the meantime";
   await expect(page.getByText(title, { exact: true })).toBeVisible();
   await button(page, "Move down: Categories: Large cards").click();
   await expect(saved(page)).toHaveText(SAVED);
   await expect(page.getByText(title, { exact: true }), "a save does not hide it").toBeVisible();
+  await page.reload();
+  await expect(page.getByText(title, { exact: true }), "nor does opening it again").toBeVisible();
 
   const question = page.getByRole("dialog", { name: title });
   await button(page, "Publish").press("Enter");
@@ -2073,7 +2082,7 @@ const shopWithPages = () => {
   s.pages = [
     {
       id: ABOUT,
-      kind: "page",
+      kind: "legal",
       translations: [
         {
           locale: "cs",
@@ -2232,6 +2241,21 @@ test("a page opens at the title or block that was clicked", async ({ page }) => 
   await expect(beside(page).locator("[data-block] :focus"), "blocks were moved").toHaveCount(0);
 });
 
+test("a page made of sections leads to its own editor", async ({ page }) => {
+  const s = shopWithPages();
+  s.pages = s.pages?.map((p) => (p.id === ABOUT ? { ...p, kind: "page" } : p));
+  await open(page, [s]);
+  await editable(page);
+  const shown = inFrame(page);
+  await browseTo(page, shown.locator("header").getByRole("link", { name: "O nás" }), "O nás");
+  await shown.locator("main").getByRole("heading", { level: 2 }).click();
+  await expect(beside(page).getByRole("link", { name: "Edit this page" })).toHaveAttribute(
+    "href",
+    `/content/pages/${ABOUT}`,
+  );
+  await expect(title(page), "its text has a draft, so it is not changed here").toHaveCount(0);
+});
+
 test("blocks the shop leaves out make the page open without choosing one", async ({ page }) => {
   const s = shopWithPages();
   await open(page, [s]);
@@ -2302,7 +2326,7 @@ test("the same address in another language is another text", async ({ page }) =>
   s.menus = { main: [link("Kontakt", "/pages/kontakt")], footer: [] };
   const contact = (id: string, locale: string, text: string): ShopPage => ({
     id,
-    kind: "page",
+    kind: "legal",
     translations: [{ locale, title: text, slug: "kontakt", blocks: [] }],
   });
   s.pages = [contact(ABOUT, "cs", "Kontakt"), contact(POST, "sk", "Kontakty")];
@@ -2333,7 +2357,7 @@ test("the same address in another market is another page", async ({ page }) => {
   s.menus = { main: [link("Kontakt", "/pages/kontakt")], footer: [] };
   const help = (id: string, locale: string, text: string): ShopPage => ({
     id,
-    kind: "page",
+    kind: "legal",
     translations: [{ locale, title: text, slug: "kontakt", blocks: [] }],
   });
   const czech = help(ABOUT, "cs", "Česká pomoc");
@@ -2598,7 +2622,7 @@ test("a draft with the same address is not taken for the page shoppers see", asy
   const s = shopWithPages();
   const at = (id: string, locale: string, text: string): ShopPage => ({
     id,
-    kind: "page",
+    kind: "legal",
     translations: [{ locale, title: text, slug: "o-nas", blocks: [] }],
   });
   s.pages = [{ ...at(POST, "cs", "Rozepsaná"), status: "draft" }, at(ABOUT, "sk", "O nás")];
