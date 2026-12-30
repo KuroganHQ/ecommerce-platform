@@ -73,5 +73,13 @@ test("a font named in single quotes keeps its rule", async () => {
 test("a theme from before the presets keeps its stylesheet", async () => {
   const { root, css } = await theme();
   await rm(path.join(root, "src/theme"), { recursive: true });
-  expect(await css("src/styles/global.css", "a{}")).toBe("a{}");
+  expect(await css("src/styles/global.css", "a{}")).toMatch(/^a\{\}\n@source not inline/);
+});
+
+test("the main stylesheet has the fonts of the look only, and no class for a word of the code", async () => {
+  const { css } = await theme();
+  const out = await css("src/styles/global.css", `@import "tailwindcss";\n${FONTS}`);
+  expect(out).toContain("bold.woff2");
+  expect(out).not.toContain("other.woff2");
+  expect(out).toContain('@source not inline("filter");');
 });

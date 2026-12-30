@@ -8,6 +8,7 @@ const ID = "virtual:theme-tokens.css";
 const RESOLVED = "/__theme-tokens.css";
 
 const STYLES = "src/styles";
+const CODE_NOT_CLASSES = '@source not inline("filter");';
 
 function namedFonts(css: string, tokens: ThemeTokens): string {
   const plain = (family: string) => family.replace(/["']/g, "").trim();
@@ -65,7 +66,7 @@ export function themeTokens(file = "theme.tokens.json") {
         const others = (await otherVariants(root)).map(
           (variant) => `@source not "${path.relative(STYLES, variant)}";`,
         );
-        return [code, ...others].join("\n");
+        return [namedFonts(code, await tokens()), CODE_NOT_CLASSES, ...others].join("\n");
       },
     },
   };

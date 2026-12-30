@@ -194,7 +194,10 @@ export default function CartDrawer(props: {
                             <Icon d={minus} class="size-4" />
                             <span class="sr-only">{l("cart.decrease")}</span>
                           </button>
-                          <span class="w-6 text-center tabular-nums" aria-live="polite">
+                          <span
+                            class="w-6 text-center [font-variant-numeric:tabular-nums]"
+                            aria-live="polite"
+                          >
                             {line.quantity}
                           </span>
                           <button

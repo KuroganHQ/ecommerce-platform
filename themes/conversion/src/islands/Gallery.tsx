@@ -98,7 +98,7 @@ export default function Gallery(props: { images: Image[]; sizes: string; labels:
           </button>
           <p
             aria-hidden="true"
-            class="absolute right-3 bottom-3 rounded-full bg-card/90 px-2.5 py-1 text-xs font-semibold tabular-nums md:hidden"
+            class="absolute right-3 bottom-3 rounded-full bg-card/90 px-2.5 py-1 text-xs font-semibold [font-variant-numeric:tabular-nums] md:hidden"
           >
             {current() + 1} / {total()}
           </p>

@@ -261,7 +261,7 @@ export default function BuyBox(props: Props) {
 
       {/* Phones: the buy action stays in reach once the main button scrolls away. */}
       <div
-        class="fixed inset-x-0 bottom-0 z-20 flex items-center gap-3 border-t border-border bg-card/95 px-4 py-3 shadow-bar backdrop-blur-sm transition-transform duration-200 md:hidden"
+        class="fixed inset-x-0 bottom-0 z-20 flex items-center gap-3 border-t border-border bg-card/95 px-4 py-3 shadow-bar [backdrop-filter:blur(8px)] transition-transform duration-200 md:hidden"
         classList={{ "translate-y-full": !barVisible() }}
         inert={barVisible() ? undefined : true}
       >
