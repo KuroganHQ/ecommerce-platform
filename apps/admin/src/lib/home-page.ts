@@ -49,7 +49,6 @@ export interface SectionForm extends PictureForm {
 }
 
 export interface PageForm {
-  /** Always there on the home page. */
   hero?: HeroForm;
   sections: SectionForm[];
 }
@@ -249,7 +248,6 @@ export const pageForm = ({ hero, sections }: Sections): PageForm => ({
   sections: sections.map(sectionForm),
 });
 
-/** A content page lists its hero like any other section. */
 export function apart(list: readonly Section[]): Sections {
   const [first, ...rest] = list;
   if (first?.type !== "hero") return { sections: [...list] };

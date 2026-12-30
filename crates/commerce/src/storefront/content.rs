@@ -336,7 +336,6 @@ pub async fn cms_page(
     Ok(Some(page))
 }
 
-/// The sections of a content page that its draft, else the page, does not show in this market.
 pub(crate) async fn page_gaps(
     tx: &mut TenantTx,
     ctx: &Context,

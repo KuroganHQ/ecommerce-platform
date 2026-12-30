@@ -1,5 +1,3 @@
-//! What a new content page starts with.
-
 use std::collections::{BTreeMap, BTreeSet};
 
 use platform::Error;

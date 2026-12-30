@@ -103,7 +103,6 @@ pub enum HomeSectionKind {
 
 pub type PageBlocks = BTreeMap<String, Vec<Block>>;
 
-/// The page that a list of sections is for.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Place {
     Home,
@@ -337,7 +336,6 @@ impl HomeSectionKind {
         texts.into_iter().flatten().chain(alt).cloned().collect()
     }
 
-    /// Drops the texts of a page template in languages that the shop does not have.
     pub(crate) fn keep_languages(&mut self, shop: &BTreeSet<&String>) {
         let keep = |texts: &mut I18n| texts.retain(|l, _| shop.contains(l));
         match self {

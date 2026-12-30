@@ -23,7 +23,6 @@ export function Excerpt(props: {
   );
 }
 
-/** The address of a page or post in one language and what search engines show of it. */
 export function SearchFields(props: {
   id: string | undefined;
   blog: boolean;

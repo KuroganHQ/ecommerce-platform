@@ -1,5 +1,3 @@
-//! The versions and the draft of one page: of the home page (`of` is `None`) or a content page.
-
 use chrono::{DateTime, Utc};
 use platform::Error;
 use platform::db::TenantTx;
@@ -15,7 +13,6 @@ pub(super) struct Row {
     pub created_by: String,
     pub author_email: Option<String>,
     pub updated_at: DateTime<Utc>,
-    /// Only a draft: the live page was changed after it was saved.
     pub live_changed: bool,
 }
 
@@ -117,7 +114,6 @@ pub(super) async fn insert(
     .await?)
 }
 
-/// Makes the draft version `number`; false if it is no longer the draft of the page.
 pub(super) async fn number_draft(
     tx: &mut TenantTx,
     of: Option<Uuid>,
