@@ -17,6 +17,10 @@ const FONTS = `/* Fonts */
   font-family: Other;
   src: url("../fonts/other.woff2");
 }
+@font-face {
+  font-family: "Brand Serif";
+  src: url("../fonts/brand.woff2");
+}
 `;
 
 async function theme(sans = 'Bold, "Bold Fallback", sans-serif') {
@@ -71,15 +75,16 @@ test("a font named in single quotes keeps its rule", async () => {
 });
 
 test.each([
-  ["src/styles/own.css", ".sign { font-family: Other, serif }"],
-  ["src/components/Sign.astro", "<p style=\"font-family: 'Other'\">Sign</p>"],
-  ["src/islands/Sign.tsx", '<p class="font-[Other]">Sign</p>'],
-])("a font that %s uses keeps its rule, whatever the look names", async (file, text) => {
+  ["src/styles/own.css", ".sign { font-family: Other, serif }", "other"],
+  ["src/components/Sign.astro", "<p style=\"font-family: 'Other'\">Sign</p>", "other"],
+  ["src/islands/Sign.tsx", '<p class="font-[Other]">Sign</p>', "other"],
+  ["src/components/Brand.astro", "<p class=\"font-['Brand_Serif']\">Sign</p>", "brand"],
+])("a font that %s uses keeps its rule, whatever the look names", async (file, text, font) => {
   const { root, css } = await theme();
   await mkdir(path.dirname(path.join(root, file)), { recursive: true });
   await writeFile(path.join(root, file), text);
   for (const sheet of ["global", "fonts"])
-    expect(await css(`src/styles/${sheet}.css`, FONTS)).toContain("other.woff2");
+    expect(await css(`src/styles/${sheet}.css`, FONTS)).toContain(`${font}.woff2`);
 });
 
 test("a comment and the rule itself are no use of a font", async () => {

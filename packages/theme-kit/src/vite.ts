@@ -26,7 +26,8 @@ async function whereFontsAreUsed(root: string): Promise<string> {
 async function fontsInUse(css: string, tokens: ThemeTokens, root: string): Promise<string> {
   const plain = (family: string) => family.replace(/["']/g, "").trim();
   const named = new Set(Object.values(tokens.fonts).flatMap((list) => list.split(",").map(plain)));
-  const sources = await whereFontsAreUsed(root);
+  const written = await whereFontsAreUsed(root);
+  const sources = `${written}\n${written.replaceAll("_", " ")}`;
   return css.replace(FACE, (rule) => {
     const family = plain(/font-family:([^;}]*)/.exec(rule)?.[1] ?? "");
     return named.has(family) || sources.includes(family) ? rule : "";
