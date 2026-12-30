@@ -6,6 +6,8 @@ import {
   emptyShows,
   heroForm,
   heroInput,
+  liveChanges,
+  overtakes,
   refusedPlace,
   sameHero,
   sectionForm,
@@ -186,5 +188,39 @@ describe("the sections of a content page", () => {
       ],
     };
     expect(sectionInput(form)).toEqual({ ...text, blocks: { cs: form.blocks.cs?.slice(1) } });
+  });
+});
+
+describe("what happened to the live page since a draft was made", () => {
+  const waits = { live: "v1", draft: "d", status: "published" as const };
+  const from = { ...waits, published_at: "2999-01-01T08:00:00Z" };
+
+  it("is nothing while only the draft is saved again", () => {
+    expect(liveChanges(from, { ...from, draft: "d2" })).toEqual([]);
+    expect(liveChanges({ live: "v1" }, { live: "v1", status: null, published_at: null })).toEqual(
+      [],
+    );
+  });
+
+  it("names newer content and where the page is now", () => {
+    expect(liveChanges(from, { ...from, live: "v2" })).toEqual(["content"]);
+    expect(liveChanges(from, { ...from, published_at: "2998-01-01T08:00:00Z" })).toEqual([
+      "scheduled",
+    ]);
+    expect(liveChanges(from, { ...from, published_at: "2026-01-01T08:00:00Z" })).toEqual([
+      "published",
+    ]);
+    expect(liveChanges(from, { ...from, live: "v2", status: "draft" })).toEqual([
+      "content",
+      "draft",
+    ]);
+  });
+
+  it("overtakes an editor only with another draft, or a live page where there is no draft", () => {
+    expect(overtakes({ ...from, live: "v2", status: "draft" }, from)).toBe(false);
+    expect(overtakes({ ...from, draft: "d2" }, from)).toBe(true);
+    const [now, mine] = [{ live: "v2", draft: null }, { live: "v1" }];
+    expect(overtakes(now, mine)).toBe(true);
+    expect(overtakes({ ...now, status: "draft" }, { ...now, status: "published" })).toBe(false);
   });
 });

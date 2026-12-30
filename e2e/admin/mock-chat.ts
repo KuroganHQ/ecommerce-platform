@@ -245,6 +245,7 @@ export async function openChat(
       "POST /themes/direct-changes": MADE,
       "GET /home": {
         revision: { live: id("d", 1), draft: null },
+        current: { live: id("d", 1), draft: null },
         hero: {},
         sections: [
           { id: "featured", type: "products", layout: "row", source: { kind: "automatic" } },

@@ -4151,6 +4151,7 @@ export const sk: Dictionary = {
         deleted: "Zmazaná stránka",
         published: "Zverejnená stránka",
         restored: "Vrátená staršia podoba stránky",
+        taken_down: "Stiahnutá z obchodu stránka",
       },
       menu: {
         saved: "Upravené menu obchodu",
@@ -6720,9 +6721,9 @@ export const sk: Dictionary = {
     previewMarket: "Trh",
     previewLanguage: "Jazyk",
     previewLinks: "Odkazy do iného trhu alebo jazyka sa tu neotvárajú, vyberte ich hore.",
-    oldDraftTitle: "Stránka v obchode sa zmenila až po uložení tohto návrhu",
+    oldDraftTitle: "Stránka v obchode sa medzitým zmenila",
     oldDraft:
-      "Zverejnenie tohto návrhu tú zmenu vráti späť. Kto a kedy stránku zmenil, ukážu staršie verzie.",
+      "Má novší obsah. Zverejnenie tohto návrhu tú zmenu vráti späť. Kto a kedy stránku zmenil, ukážu staršie verzie.",
     publishAnyway: "Napriek tomu zverejniť",
     lookFirst: "Najprv sa pozrieť",
     sectionsHint: "Na stránke môže byť najviac {{max}} sekcií.",
@@ -6813,6 +6814,11 @@ export const sk: Dictionary = {
     waits: "Uložené. Zákazníci stránku uvidia od {{date}}.",
     lost: "Posledná zmena stránky sa neuložila.",
     theirsTitle: "Túto stránku zmenil niekto iný",
+    meanwhile: {
+      published: "Je už v obchode, a to od {{date}}.",
+      scheduled: "Zákazníci ju teraz uvidia od {{date}}.",
+      draft: "Niekto ju stiahol z obchodu. Zverejnením ju tam vrátite.",
+    },
     later: "Zverejniť neskôr",
     moveDate: "Zmeniť dátum",
     laterTitle: "Kedy majú zákazníci stránku uvidieť?",

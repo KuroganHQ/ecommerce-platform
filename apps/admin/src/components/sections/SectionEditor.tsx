@@ -41,10 +41,12 @@ import {
   componentSection,
   heroForm,
   heroInput,
+  liveChanges,
   MAX_CATEGORIES,
   MAX_PRODUCTS,
   MAX_SECTIONS,
   MOST,
+  overtakes,
   type PageForm,
   type Place,
   pageForm,
@@ -119,7 +121,11 @@ const overtaken = (e: unknown) =>
   codeOf(e) === "home_draft_changed" || codeOf(e) === "hero_winner_newer";
 interface Slots {
   above?: JSX.Element;
-  actions?: (editor: { publish: (when?: PublishWhen) => void; off: () => boolean }) => JSX.Element;
+  actions?: (editor: {
+    publish: (when?: PublishWhen) => void;
+    publishing: () => PublishWhen | undefined;
+    off: () => boolean;
+  }) => JSX.Element;
 }
 
 export function SectionEditor(props: { doc: SectionDocument } & Slots) {
@@ -156,7 +162,6 @@ function Editor(props: { doc: SectionDocument; start: Loaded } & Slots) {
   const [server, setServer] = createSignal(start);
   const [form, setForm] = createSignal(pageForm(start.draft ?? start));
   const [revision, setRevision] = createSignal(start.revision);
-  const [oldDraft, setOldDraft] = createSignal(start.draft?.live_changed === true);
   const [unpublished, setUnpublished] = createSignal(Boolean(start.draft));
   const [state, setState] = createSignal<SaveState>({ at: "saved" });
   const [refused, setRefused] = createSignal<unknown>();
@@ -170,7 +175,6 @@ function Editor(props: { doc: SectionDocument; start: Loaded } & Slots) {
     setServer(home);
     setForm(pageForm(home.draft ?? home));
     setRevision(home.revision);
-    setOldDraft(home.draft?.live_changed === true);
     setUnpublished(Boolean(home.draft));
     setTheirs(undefined);
     winnerSince = home.winner_since;
@@ -209,10 +213,25 @@ function Editor(props: { doc: SectionDocument; start: Loaded } & Slots) {
     const now = await doc.read().catch(() => undefined);
     if (!now || saver.dirty() || !sameRevision(revision(), asked)) return;
     const waited = heroUnsaved();
+    const known = server().current;
     setServer(now);
+    if (liveChanges(known, now.current).length > 0) doc.liveChanged();
     if (changedHere && !changed()) return load(now);
-    if (!sameRevision(now.revision, asked)) setTheirs(now);
-    else if (waited && !now.hero_test) saver.change(form());
+    if (overtakes(now.current, asked)) return setTheirs(now);
+    if (!now.draft) setRevision(now.revision);
+    if (waited && !now.hero_test) saver.change(form());
+  };
+  const meanwhile = () => liveChanges(revision(), server().current);
+  const whatChanged = () => {
+    const { published_at: at } = server().current;
+    const date = at ? formatDateTime(at) : "";
+    return meanwhile()
+      .map((change) =>
+        change === "content"
+          ? t("homePage.oldDraft")
+          : t(`pageEditor.meanwhile.${change}`, { date }),
+      )
+      .join(" ");
   };
   const failed = (error: unknown) => {
     setUnsaved(false);
@@ -383,6 +402,18 @@ function Editor(props: { doc: SectionDocument; start: Loaded } & Slots) {
     ),
   );
   createEffect(
+    on(
+      () => doc.takenDown?.(),
+      (now) => {
+        if (!now) return;
+        const { status, published_at } = now;
+        setServer({ ...server(), current: { ...server().current, status, published_at } });
+        setRevision({ ...revision(), status, published_at });
+      },
+      { defer: true },
+    ),
+  );
+  createEffect(
     on(pictureStatus, (status) => {
       if (status === "ready") saver.goOn();
     }),
@@ -474,13 +505,13 @@ function Editor(props: { doc: SectionDocument; start: Loaded } & Slots) {
     mutationFn: async (when: PublishWhen | undefined) => {
       if (heroUnsaved()) saver.change(form());
       const done = await saver.afterSaving(async () => {
-        const said = await doc.publish(revision(), when);
-        wrote({ live: revision().draft ?? revision().live, draft: null });
+        const { said, now } = await doc.publish(revision(), when);
+        setServer({ ...server(), current: now });
+        wrote(now);
         return said;
       });
       if (!done) return;
       doc.liveChanged();
-      setOldDraft(false);
       setUnpublished(false);
       if (open) showToast({ title: done, closeLabel: t("common.close") });
       void look();
@@ -493,18 +524,20 @@ function Editor(props: { doc: SectionDocument; start: Loaded } & Slots) {
   }));
   const askAgain = async (when: PublishWhen | undefined) => {
     const now = await doc.read();
-    if (now.draft?.id !== revision().draft) return setTheirs(now);
+    if (overtakes(now.current, revision())) return setTheirs(now);
     setServer(now);
-    setRevision(now.revision);
-    setOldDraft(true);
+    doc.liveChanged();
     ask(when);
   };
   const ask = (when: PublishWhen | undefined) => {
     focusNext = PUBLISH;
-    setAskingOld({ when });
+    setQuestion({ when, about: whatChanged(), now: server().current });
   };
-  const askToPublish = (when?: PublishWhen) =>
-    oldDraft() && changed() ? ask(when) : publish.mutate(when);
+  const askToPublish = (when?: PublishWhen) => {
+    if (blocked()) return;
+    if (meanwhile().length > 0) ask(when);
+    else publish.mutate(when);
+  };
   const discard = createMutation(() => ({
     mutationFn: async () => {
       await saver.discardingUnsaved(async () => {
@@ -525,11 +558,8 @@ function Editor(props: { doc: SectionDocument; start: Loaded } & Slots) {
         const now = await doc.read();
         void qc.invalidateQueries({ queryKey: listKey });
         if (!now.draft) load(now);
-        else if (now.draft.id === revision().draft) {
-          setServer(now);
-          setRevision(now.revision);
-          setOldDraft(true);
-        } else setTheirs(now);
+        else if (overtakes(now.current, revision())) setTheirs(now);
+        else setServer(now);
         return true;
       });
       if (!done) return;
@@ -550,27 +580,32 @@ function Editor(props: { doc: SectionDocument; start: Loaded } & Slots) {
     onError: failed,
   }));
   const [asking, setAsking] = createSignal(false);
-  const [askingOld, setAskingOld] = createSignal<{ when?: PublishWhen }>();
+  const [question, setQuestion] = createSignal<{
+    when?: PublishWhen;
+    about: string;
+    now: Revision;
+  }>();
   const [lookingBack, setLookingBack] = createSignal(false);
   const replacing = () => discard.isPending || restore.isPending;
   const busy = () => publish.isPending || discard.isPending || restore.isPending || test.isPending;
-  const ready = () =>
-    (changed() || doc.notInShop?.() === true) && !busy() && !theirs() && !server().home_test;
+  const blocked = () => busy() || Boolean(theirs() || server().home_test);
+  const ready = () => (changed() || doc.notInShop?.() === true) && !blocked();
   const mine = () => state().at !== "saved";
   const changed = () => unpublished() || mine();
 
   const winnerIsLive = (home: Loaded) => (home.winner_since ?? null) !== (winnerSince ?? null);
   const discarded = (home: Loaded) =>
-    !home.draft && sameRevision({ ...home.revision, draft: revision().draft }, revision());
+    !home.draft && (home.current.live ?? null) === (revision().live ?? null);
   const takeTheirs = (home: Loaded) => {
     void saver.discardingUnsaved(async () => load(home));
     jumpTo("home-sections");
   };
   const keepMine = (home: Loaded) => {
     if (winnerIsLive(home)) setForm({ ...form(), hero: pageForm(home.draft ?? home).hero });
+    const { live } = winnerIsLive(home) || !home.draft ? home.revision : revision();
     winnerSince = home.winner_since;
     setServer(home);
-    setRevision(home.revision);
+    setRevision({ ...revision(), live, draft: home.current.draft });
     setTheirs(undefined);
     saver.change(form());
     saver.goOn();
@@ -777,7 +812,7 @@ function Editor(props: { doc: SectionDocument; start: Loaded } & Slots) {
                       small
                       label={t("homePage.restoreFrom", { date: formatDateTime(v().published_at) })}
                       pending={restore.isPending && restore.variables?.id === id}
-                      off={busy() || Boolean(theirs()) || Boolean(server().home_test)}
+                      off={blocked()}
                       onClick={() => restore.mutate(v())}
                     >
                       {t("homePage.restore")}
@@ -868,9 +903,9 @@ function Editor(props: { doc: SectionDocument; start: Loaded } & Slots) {
                 </Alert>
               )}
             </Show>
-            <Show when={oldDraft() && !theirs()}>
+            <Show when={meanwhile().length > 0 && !theirs()}>
               <Alert tone="warning" title={t("homePage.oldDraftTitle")}>
-                {t("homePage.oldDraft")}
+                {whatChanged()}
               </Alert>
             </Show>
             <Show when={server().hero_test}>
@@ -1113,10 +1148,18 @@ function Editor(props: { doc: SectionDocument; start: Loaded } & Slots) {
                     </ul>
                   </Collapse>
                 </Show>
-                <ActionButton submit pending={publish.isPending} off={!ready()}>
+                <ActionButton
+                  submit
+                  pending={publish.isPending && !publish.variables}
+                  off={!ready()}
+                >
                   {doc.texts().publish}
                 </ActionButton>
-                {props.actions?.({ publish: askToPublish, off: () => !ready() })}
+                {props.actions?.({
+                  publish: askToPublish,
+                  publishing: () => (publish.isPending ? publish.variables : undefined),
+                  off: blocked,
+                })}
                 <Show when={doc.test && can("admin")}>
                   <ActionButton
                     pending={test.isPending}
@@ -1304,22 +1347,24 @@ function Editor(props: { doc: SectionDocument; start: Loaded } & Slots) {
         onConfirm={() => remove(removing() ?? "")}
       />
       <ConfirmDialog
-        open={askingOld() !== undefined}
+        open={question() !== undefined}
         onOpenChange={(now) => {
           if (now) return;
-          setAskingOld(undefined);
+          setQuestion(undefined);
           focusNext = HISTORY;
           setLookingBack(true);
         }}
         title={t("homePage.oldDraftTitle")}
-        description={t("homePage.oldDraft")}
+        description={question()?.about ?? ""}
         confirmLabel={t("homePage.publishAnyway")}
         cancelLabel={t("homePage.lookFirst")}
         returnFocus={returnFocus}
         onConfirm={() => {
-          const when = askingOld()?.when;
-          setAskingOld(undefined);
-          publish.mutate(when);
+          const asked = question();
+          setQuestion(undefined);
+          if (!asked) return;
+          setRevision({ ...asked.now, draft: revision().draft });
+          publish.mutate(asked.when);
         }}
       />
       <ConfirmDialog

@@ -1,4 +1,4 @@
-import { expect, type Page, type Route, test } from "@playwright/test";
+import { expect, type Locator, type Page, type Route, test } from "@playwright/test";
 
 const SHOP = "0193d1f0-0000-7000-8000-000000000001";
 const PAGE = "0193d1f0-0000-7000-8000-0000000000a1";
@@ -9,18 +9,23 @@ const TYPES = ["hero", "page_text", "products", "categories", "blog", "for_you",
 
 type Section = Record<string, unknown> & { id: string; type: string };
 type Call = { call: string; body: Record<string, unknown>; named: string | null };
-interface Server {
-  title: string;
+interface LiveState {
+  live: string;
   status: "draft" | "published";
   published_at: string | null;
+}
+interface Server {
+  title: string;
+  now: LiveState;
   live: Section[];
-  draft?: Section[];
-  revision: { live: string | null; draft: string | null };
-  liveChanged: boolean;
+  draft?: { id: string; sections: Section[]; from: LiveState };
   supported: string[];
   calls: Call[];
   before?: (call: string) => void | Promise<void>;
 }
+type Start = Partial<Omit<Server, "draft" | "now"> & Omit<LiveState, "live">> & {
+  draft?: Section[];
+};
 
 const text = (cs: string): Section => ({
   id: "page-text",
@@ -35,26 +40,39 @@ const story: Section = {
 };
 let count = 0;
 const nextId = () => `0193d1f0-0000-7000-8000-${String(++count).padStart(12, "0")}`;
-const server = (more: Partial<Server> = {}): Server => ({
-  title: "O nás",
-  status: "published",
-  published_at: BEFORE,
-  live: [text("Dřív")],
-  revision: { live: nextId(), draft: more.draft ? nextId() : null },
-  liveChanged: false,
-  supported: TYPES,
-  calls: [],
-  ...more,
-});
+const server = ({ draft, status = "published", published_at = BEFORE, ...more }: Start = {}) => {
+  const now: LiveState = { live: nextId(), status, published_at };
+  const s: Server = {
+    title: "O nás",
+    now,
+    live: [text("Dřív")],
+    draft: draft && { id: nextId(), sections: draft, from: now },
+    supported: TYPES,
+    calls: [],
+    ...more,
+  };
+  return s;
+};
+const current = (s: Server) => ({ ...s.now, draft: s.draft?.id ?? null });
+const revision = (s: Server) => (s.draft ? { ...s.draft.from, draft: s.draft.id } : current(s));
+const same = (a: object, b: object) =>
+  Object.entries(a).every(([key, value]) => value === b[key as keyof typeof b]);
 const colleague = {
-  publishes(s: Server) {
+  writes(s: Server) {
     s.live = [text("Kolegyně")];
-    s.revision = { ...s.revision, live: nextId() };
-    s.liveChanged = Boolean(s.draft);
+    s.now = { ...s.now, live: nextId() };
+  },
+  publishes(s: Server) {
+    s.now = { ...s.now, status: "published", published_at: "2026-12-28T10:00:00Z" };
+  },
+  takesDown(s: Server) {
+    s.now = { ...s.now, status: "draft" };
+  },
+  moves(s: Server) {
+    s.now = { ...s.now, status: "published", published_at: "2997-01-01T08:00:00Z" };
   },
   savesDraft(s: Server) {
-    s.draft = [text("Její rozepsané")];
-    s.revision = { ...s.revision, draft: nextId() };
+    s.draft = { id: nextId(), sections: [text("Její rozepsané")], from: s.now };
   },
 };
 
@@ -76,6 +94,7 @@ async function open(page: Page, s: Server, at = `/content/pages/${PAGE}`) {
   );
   const json = (route: Route, body: unknown) => route.fulfill({ headers, json: body });
   const done = (route: Route) => route.fulfill({ headers, status: 204 });
+  const old = { id: nextId(), number: 1, sections: [text("Úplně první")] };
   const refuse = (route: Route, code: string) =>
     route.fulfill({
       headers,
@@ -98,8 +117,8 @@ async function open(page: Page, s: Server, at = `/content/pages/${PAGE}`) {
       id: PAGE,
       kind: "page",
       legal_type: null,
-      status: s.status,
-      published_at: s.published_at,
+      status: s.now.status,
+      published_at: s.now.published_at,
       image_asset_id: null,
       translations: [translation],
       created_at: BEFORE,
@@ -134,48 +153,65 @@ async function open(page: Page, s: Server, at = `/content/pages/${PAGE}`) {
       case "GET /pages/id":
         return json(route, record);
       case "PUT /pages/id":
-        s.title = body.translations[0].title;
-        s.status = body.status;
+      case "PATCH /pages/id":
+        s.title = body.translations[0].title ?? s.title;
+        s.now = { ...s.now, status: body.status ?? s.now.status };
         return json(route, record);
       case "GET /pages/id/sections":
         return json(route, {
-          revision: s.revision,
+          revision: revision(s),
+          current: current(s),
           changed_by: null,
           sections: s.live,
-          draft: s.draft
-            ? { id: s.revision.draft, live_changed: s.liveChanged, sections: s.draft }
-            : null,
+          draft: s.draft && {
+            id: s.draft.id,
+            live_changed: !same(revision(s), current(s)),
+            sections: s.draft.sections,
+          },
           supported_sections: s.supported,
           components: [],
           missing_translations: [],
           empty_sections: [],
           standard: { title: { cs: s.title }, subtitle: {}, cta: {} },
         });
-      case "PUT /pages/id/sections/draft":
-        if (JSON.stringify(body.revision) !== JSON.stringify(s.revision))
+      case "PUT /pages/id/sections/draft": {
+        const { draft, ...from } = body.revision;
+        if (draft !== current(s).draft || (!draft && from.live !== s.now.live))
           return refuse(route, "home_draft_changed");
-        s.draft = body.sections;
-        s.revision = { ...s.revision, draft: nextId() };
-        s.liveChanged = false;
-        return json(route, { id: s.revision.draft });
+        s.draft = { id: nextId(), sections: body.sections, from };
+        return json(route, { id: s.draft.id });
+      }
       case "DELETE /pages/id/sections/draft":
-        if (named && named !== s.revision.draft) return refuse(route, "home_draft_changed");
+        if (named && named !== s.draft?.id) return refuse(route, "home_draft_changed");
         s.draft = undefined;
-        s.revision = { ...s.revision, draft: null };
         return done(route);
       case "POST /pages/id/sections/publish": {
-        const seen = body.revision;
-        if (seen.draft !== s.revision.draft) return refuse(route, "home_draft_changed");
-        if (seen.live !== s.revision.live) return refuse(route, "home_live_changed");
-        s.live = s.draft ?? s.live;
-        s.revision = { live: s.revision.draft ?? s.revision.live, draft: null };
+        if (body.revision.draft !== current(s).draft) return refuse(route, "home_draft_changed");
+        if (!same(current(s), body.revision)) return refuse(route, "home_live_changed");
+        const at = body.when === "now" ? BEFORE : body.when?.from;
+        s.live = s.draft?.sections ?? s.live;
+        s.now = {
+          live: s.draft?.id ?? s.now.live,
+          status: "published",
+          published_at: at ?? s.now.published_at ?? BEFORE,
+        };
         s.draft = undefined;
-        s.liveChanged = false;
-        s.status = "published";
-        s.published_at =
-          body.when === "now" ? BEFORE : (body.when?.from ?? s.published_at ?? BEFORE);
-        return done(route);
+        return json(route, current(s));
       }
+      case "POST /pages/id/sections/take-down":
+        s.now = { ...s.now, status: "draft" };
+        return json(route, current(s));
+      case "GET /pages/id/sections/versions":
+        return json(route, {
+          items: [
+            { id: s.now.live, number: 2, sections: s.live, published_at: BEFORE },
+            { ...old, published_at: "2026-11-20T10:00:00Z" },
+          ],
+        });
+      case `POST /pages/id/sections/versions/${old.id}/restore`:
+        s.live = old.sections;
+        s.now = { ...s.now, live: nextId() };
+        return done(route);
       case "POST /pages/id/sections/preview":
         return json(route, {
           url: `${protocol}//preview-1.localhost:${port}/pages/o-nas?preview_token=t`,
@@ -192,6 +228,7 @@ const button = (page: Page, name: string) => page.getByRole("button", { name, ex
 const saved = (page: Page) =>
   expect(page.getByTestId("save-state")).toHaveText("Draft saved. Shoppers do not see it yet.");
 const blockText = (page: Page) => page.getByLabel("Heading text");
+const CHANGED = "The page in the shop changed in the meantime";
 const published = (s: Server) => s.calls.filter(({ call }) => call.endsWith("/publish"));
 const onDate = async (page: Page, first: string) => {
   await button(page, first).click();
@@ -208,10 +245,10 @@ test("a draft that a colleague has saved meanwhile is not discarded", async ({ p
   await button(page, "Discard draft").click();
   await page.getByRole("dialog").getByRole("button", { name: "Discard draft" }).click();
   await expect(page.getByText("Somebody else changed this page")).toBeVisible();
-  expect(s.draft, "her draft is still there").toEqual([text("Její rozepsané")]);
+  expect(s.draft?.sections, "her draft is still there").toEqual([text("Její rozepsané")]);
 });
 
-const WAYS: [string, Partial<Server>, (page: Page) => Promise<void>][] = [
+const WAYS: [string, Start, (page: Page) => Promise<void>][] = [
   ["publishing", {}, (page) => button(page, "Publish changes").click()],
   [
     "publishing later",
@@ -227,13 +264,14 @@ for (const [way, state, act] of WAYS)
       page,
     }) => {
       const s = server({ ...state, draft: [text("Moje")] });
-      if (known) colleague.publishes(s);
+      if (known) colleague.writes(s);
       await open(page, s);
       await expect(blockText(page)).toHaveValue("Moje");
-      if (!known) colleague.publishes(s);
+      if (!known) colleague.writes(s);
       await act(page);
       const question = page.getByRole("dialog");
-      await expect(question).toContainText("The live page was changed after this draft was saved");
+      await expect(question).toContainText(CHANGED);
+      await expect(question).toContainText("It has newer content.");
       expect(s.live, "nothing is taken back yet").toEqual([text("Kolegyně")]);
       await question.getByRole("button", { name: "Publish anyway" }).click();
       await expect.poll(() => s.live).toEqual([text("Moje")]);
@@ -244,6 +282,189 @@ for (const [way, state, act] of WAYS)
         dated ? { from: expect.stringContaining("2998-01-01") } : when,
       );
     });
+
+test("an older draft that is saved and opened again still asks", async ({ page }) => {
+  const s = server({ draft: [text("Moje")] });
+  colleague.writes(s);
+  await open(page, s);
+  await expect(page.getByText(CHANGED)).toBeVisible();
+  await blockText(page).fill("Moje, znovu");
+  await saved(page);
+  await page.reload();
+  await expect(blockText(page)).toHaveValue("Moje, znovu");
+  await expect(page.getByText(CHANGED)).toBeVisible();
+  await button(page, "Publish changes").click();
+  await expect(page.getByRole("dialog")).toContainText("It has newer content.");
+  expect(s.live).toEqual([text("Kolegyně")]);
+});
+
+const ELSEWHERE = [
+  ["published at once", "publishes", "It is in the shop now, since", "Publish changes"],
+  ["took out", "takesDown", "It was taken out of the shop.", "Publish page"],
+  ["moved to another day", "moves", "Shoppers will see it from Jan 1, 2997", "Publish changes"],
+] as const;
+for (const [what, act, said, label] of ELSEWHERE) {
+  test(`a page with a date that a colleague ${what} meanwhile asks before it is published`, async ({
+    page,
+  }) => {
+    const s = server({ published_at: LATER, draft: [text("Moje")] });
+    await open(page, s);
+    await expect(blockText(page)).toHaveValue("Moje");
+    colleague[act](s);
+    const theirs = s.now;
+    await button(page, "Publish changes").click();
+    const question = page.getByRole("dialog");
+    await expect(question).toContainText(CHANGED);
+    await expect(question).toContainText(said);
+    await expect(question).not.toContainText("It has newer content.");
+    await question.getByRole("button", { name: "Look first" }).click();
+    expect(s.now, "nothing went live").toEqual(theirs);
+
+    await blockText(page).fill("Moje 2");
+    await saved(page);
+    await page.reload();
+    await expect(page.getByText(said)).toBeVisible();
+    await button(page, label).click();
+    await question.getByRole("button", { name: "Publish anyway" }).click();
+    await expect.poll(() => s.live).toEqual([text("Moje 2")]);
+    await expect(page.getByText(CHANGED)).toHaveCount(0);
+  });
+
+  test(`what is typed into an open page that a colleague ${what} asks too`, async ({ page }) => {
+    const s = server({ published_at: LATER });
+    await open(page, s);
+    await expect(blockText(page)).toHaveValue("Dřív");
+    colleague[act](s);
+    await blockText(page).fill("Moje");
+    await saved(page);
+    await expect(page.getByText(said)).toBeVisible();
+    await button(page, label).click();
+    await expect(page.getByRole("dialog")).toContainText(said);
+  });
+}
+
+test("keeping my text against a colleague's draft does not answer for the day she chose", async ({
+  page,
+}) => {
+  const s = server({ published_at: LATER });
+  await open(page, s);
+  await expect(blockText(page)).toHaveValue("Dřív");
+  colleague.moves(s);
+  colleague.savesDraft(s);
+  await blockText(page).fill("Moje");
+  await expect(page.getByText("Somebody else changed this page")).toBeVisible();
+  await button(page, "Keep my changes").click();
+  await saved(page);
+  await button(page, "Publish changes").click();
+  await expect(page.getByRole("dialog")).toContainText("Shoppers will see it from Jan 1, 2997");
+  expect(s.live).toEqual([text("Dřív")]);
+});
+
+test("who takes a page out of the shop is not asked about it", async ({ page }) => {
+  const s = server({ draft: [text("Moje")] });
+  await open(page, s);
+  await button(page, "Take out of the shop").click();
+  await page.getByRole("dialog").getByRole("button", { name: "Take out of the shop" }).click();
+  await expect(page.getByText("Draft", { exact: true })).toBeVisible();
+  await expect(button(page, "Publish page")).toBeVisible();
+  await expect(page.getByText(CHANGED)).toHaveCount(0);
+  await button(page, "Publish page").click();
+  await expect(page.getByText("Published", { exact: true })).toBeVisible();
+  expect(s.live).toEqual([text("Moje")]);
+});
+
+test("a title that is still being saved leaves the page where a colleague put it", async ({
+  page,
+}) => {
+  const s = server({ status: "draft", published_at: null });
+  await open(page, s);
+  await page.locator("summary").filter({ hasText: "Title and address" }).click();
+  await page.getByRole("textbox", { name: "Title", exact: true }).fill("Naše dílna");
+  let release = () => {};
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const saving = () => s.calls.filter(({ call }) => / \/pages\/id$/.test(call));
+  s.before = (call) => (/^P\w+ \/pages\/id$/.test(call) ? held : undefined);
+  await button(page, "Save title and address").click();
+  await expect.poll(() => saving().length).toBe(1);
+  colleague.publishes(s);
+  colleague.writes(s);
+  release();
+  await expect(page.getByText("Changes saved", { exact: true })).toBeVisible();
+  expect(s.now.status, "the page stays in the shop").toBe("published");
+  expect(saving()[0]?.body, "only what was changed is sent").toEqual({
+    translations: [{ locale: "cs", title: "Naše dílna", slug: "nase-dilna" }],
+  });
+});
+
+const TWICE: [string, Start, (page: Page) => Promise<Locator>, string][] = [
+  ["Publish now", { published_at: LATER }, async (page) => button(page, "Publish now"), "/publish"],
+  [
+    "Publish changes",
+    { draft: [text("Moje")] },
+    async (page) => button(page, "Publish changes"),
+    "/publish",
+  ],
+  [
+    "Publish on this date",
+    { published_at: LATER },
+    async (page) => {
+      await button(page, "Change the date").click();
+      return button(page, "Publish on this date");
+    },
+    "/publish",
+  ],
+  [
+    "Take out of the shop",
+    {},
+    async (page) => {
+      await button(page, "Take out of the shop").click();
+      return page.getByRole("dialog").getByRole("button", { name: "Take out of the shop" });
+    },
+    "",
+  ],
+  [
+    "Put back",
+    {},
+    async (page) => {
+      await page.locator("#home-history summary").click();
+      return page.getByRole("button", { name: /^Put back the version from/ });
+    },
+    "/restore",
+  ],
+];
+for (const [name, state, find, end] of TWICE)
+  test(`${name}: a second click while it runs does nothing`, async ({ page }) => {
+    const s = server(state);
+    await open(page, s);
+    await expect(blockText(page)).toBeVisible();
+    const control = await find(page);
+    await expect(control).toBeEnabled();
+    let release = () => {};
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    s.before = (call) => (call.startsWith("GET") ? undefined : held);
+    const sent = () =>
+      s.calls.filter(({ call }) => !call.endsWith("/preview") && call.endsWith(end)).length;
+    await control.evaluate((el: HTMLElement) => {
+      el.click();
+      el.click();
+    });
+    await expect.poll(sent).toBe(1);
+    for (const other of ["Publish now", "Change the date"])
+      for (const shown of await button(page, other).all()) await expect(shown).toBeDisabled();
+    if (await control.count()) {
+      await expect(control).toHaveAttribute("aria-busy", "true");
+      await control.click({ force: true });
+    }
+    release();
+    await expect(page.locator("[aria-busy=true]")).toHaveCount(0);
+    await expect(page.getByTestId("save-state")).not.toContainText("Saving");
+    await page.waitForTimeout(300);
+    expect(sent()).toBe(1);
+  });
 
 for (const changed of [true, false])
   test(`a page with a date can be published now, ${changed ? "with" : "without"} changes`, async ({
@@ -267,10 +488,10 @@ test("what is typed while the title is being saved stays", async ({ page }) => {
   const held = new Promise<void>((resolve) => {
     release = resolve;
   });
-  s.before = (call) => (call === "PUT /pages/id" ? held : undefined);
+  s.before = (call) => (/^P\w+ \/pages\/id$/.test(call) ? held : undefined);
   await title.fill("Naše dílna");
   await button(page, "Save title and address").click();
-  await expect.poll(() => s.calls.some(({ call }) => call === "PUT /pages/id")).toBe(true);
+  await expect.poll(() => s.calls.some(({ call }) => / \/pages\/id$/.test(call))).toBe(true);
   await title.fill("Naše dílna v Brně");
   release();
   await expect(page.getByText("Changes saved", { exact: true })).toBeVisible();
@@ -318,7 +539,8 @@ test("a theme without sections on pages still lets staff write the text of any p
   await page.getByRole("menuitem", { name: "Heading", exact: true }).click();
   await blockText(page).fill("Kdo jsme");
   await saved(page);
-  expect(s.draft?.map(({ type }) => type)).toEqual(["hero", "text_picture", "page_text"]);
-  expect(s.draft?.at(-1)?.blocks).toEqual({ cs: text("Kdo jsme").blocks?.["cs" as never] });
+  const sections = s.draft?.sections;
+  expect(sections?.map(({ type }) => type)).toEqual(["hero", "text_picture", "page_text"]);
+  expect(sections?.at(-1)?.blocks).toEqual({ cs: text("Kdo jsme").blocks?.["cs" as never] });
   await expect(button(page, "Write the text of the page")).toHaveCount(0);
 });

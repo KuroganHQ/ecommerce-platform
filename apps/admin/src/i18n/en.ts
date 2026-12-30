@@ -4169,6 +4169,7 @@ export const en = {
         deleted: "Deleted page",
         published: "Published page",
         restored: "Put back an earlier page",
+        taken_down: "Took a page out of the shop",
       },
       menu: {
         saved: "Changed a menu of the shop",
@@ -6746,9 +6747,9 @@ export const en = {
     previewMarket: "Market",
     previewLanguage: "Language",
     previewLinks: "Links to another market or language do not open here; choose them above.",
-    oldDraftTitle: "The live page was changed after this draft was saved",
+    oldDraftTitle: "The page in the shop changed in the meantime",
     oldDraft:
-      "Publishing this draft takes that change back. Earlier versions show who changed the page and when.",
+      "It has newer content. Publishing this draft takes that change back. Earlier versions show who changed the page and when.",
     publishAnyway: "Publish anyway",
     lookFirst: "Look first",
     sectionsHint: "At most {{max}} sections on the page.",
@@ -6841,6 +6842,11 @@ export const en = {
     waits: "Saved. Shoppers will see the page from {{date}}.",
     lost: "The last change of the page was not saved.",
     theirsTitle: "Somebody else changed this page",
+    meanwhile: {
+      published: "It is in the shop now, since {{date}}.",
+      scheduled: "Shoppers will see it from {{date}} now.",
+      draft: "It was taken out of the shop. Publishing puts it back.",
+    },
     later: "Publish later",
     moveDate: "Change the date",
     laterTitle: "When should shoppers see the page?",

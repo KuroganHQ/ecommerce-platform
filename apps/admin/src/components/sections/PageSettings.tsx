@@ -4,12 +4,14 @@ import { createEffect, createMemo, createSignal, on, Show } from "solid-js";
 import { languageInText, languageName, t } from "../../i18n/index.ts";
 import { ApiError, api, type Schemas, tenantHeader, unwrap } from "../../lib/api.ts";
 import { firstContent, refusal } from "../../lib/content-api.ts";
-import { pageInput, slugify } from "../../lib/content-form.ts";
+import { slugify } from "../../lib/content-form.ts";
 import {
   allLanguages,
+  changedTexts,
   inLanguage,
   sameTexts,
   type Translation,
+  withoutTitle,
   withTyped,
 } from "../../lib/page-texts.ts";
 import { AiMarks } from "../AiMarks.tsx";
@@ -62,18 +64,15 @@ export function PageSettings(props: {
   const store = async () => {
     try {
       const sent = texts();
-      const params = { header, path: { id: props.page.id } };
-      const now = await unwrap(api.GET("/admin/v1/pages/{id}", { params }));
-      const translations = withTyped(sent, stored(), allLanguages(now));
-      const body = pageInput({ ...now, translations });
-      const written = body.translations.length ? body.translations : [text(locale())];
-      const untitled = written.find((tr) => !tr.title.trim());
+      const untitled = withoutTitle(sent, locale());
       if (untitled) {
         setLocale(untitled.locale);
         throw new ApiError(422, "untitled", languageInText(untitled.locale));
       }
       setError(undefined);
-      await unwrap(api.PUT("/admin/v1/pages/{id}", { params, body }));
+      const params = { header, path: { id: props.page.id } };
+      const body = { translations: changedTexts(sent, stored()) };
+      await unwrap(api.PATCH("/admin/v1/pages/{id}", { params, body }));
       setStored(sent);
       await props.onSaved();
     } catch (e) {

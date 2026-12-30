@@ -2,6 +2,7 @@ import { Badge, Button, buttonClass, ConfirmDialog, Dialog, Icon, showToast } fr
 import { useParams } from "@solidjs/router";
 import { createMutation, createQuery, useQueryClient } from "@tanstack/solid-query";
 import { createSignal, Match, Show, Switch, untrack } from "solid-js";
+import { ActionButton } from "../components/ActionButton.tsx";
 import { DateTimeField } from "../components/DateTimeField.tsx";
 import { jumpTo } from "../components/Jumps.tsx";
 import { PageHeader, QueryState } from "../components/Page.tsx";
@@ -11,8 +12,8 @@ import { formatDateTime, t } from "../i18n/index.ts";
 import { ApiError, api, type Schemas, tenantHeader, tenantId, unwrap } from "../lib/api.ts";
 import { useOpenRecord } from "../lib/assistant.ts";
 import { firstContent, pageQuery, refusal } from "../lib/content-api.ts";
-import { pageInput, pageShopUrl, pageState } from "../lib/content-form.ts";
-import { apart, together } from "../lib/home-page.ts";
+import { pageShopUrl, pageState } from "../lib/content-form.ts";
+import { apart, type Revision, together } from "../lib/home-page.ts";
 import { tenantKey } from "../lib/me.ts";
 import { fromLocalInput, toLocalInput } from "../lib/money.ts";
 import { useMarkets } from "../lib/queries.ts";
@@ -61,6 +62,7 @@ function PageOfSections(props: { start: Page }) {
     await query.refetch();
     void qc.invalidateQueries({ queryKey: listKey });
   };
+  const [takenDown, setTakenDown] = createSignal<Revision>();
   const [settings, setSettings] = createSignal<{ locale?: string }>();
   let unsavedTitle: (() => Promise<void>) | undefined;
   const openTitle = (locale?: string) => {
@@ -110,10 +112,12 @@ function PageOfSections(props: { start: Page }) {
     publish: async (revision, when) => {
       await unsavedTitle?.();
       const url = "/admin/v1/pages/{id}/sections/publish";
-      await unwrap(api.POST(url, { params, body: { revision, when } }));
-      return when && when !== "now"
-        ? t("pageEditor.publishedLater", { date: formatDateTime(when.from) })
-        : t("pageEditor.published");
+      const now = await unwrap(api.POST(url, { params, body: { revision, when } }));
+      const said =
+        when && when !== "now"
+          ? t("pageEditor.publishedLater", { date: formatDateTime(when.from) })
+          : t("pageEditor.published");
+      return { said, now };
     },
     versions: async () => {
       const url = "/admin/v1/pages/{id}/sections/versions";
@@ -129,6 +133,7 @@ function PageOfSections(props: { start: Page }) {
     preview: async (body) =>
       (await unwrap(api.POST("/admin/v1/pages/{id}/sections/preview", { params, body }))).url,
     changedAt: () => page().updated_at,
+    takenDown,
     path: (locale) => `/pages/${slugIn(locale)}`,
     placeHere: (place, locale) => {
       if (place.kind === "section") return { kind: "home" };
@@ -180,7 +185,13 @@ function PageOfSections(props: { start: Page }) {
         actions={
           <>
             <Show when={page().status === "published"}>
-              <TakeDown page={page()} onDone={changed} />
+              <TakeDown
+                id={id}
+                onDone={async (now) => {
+                  setTakenDown(now);
+                  await changed();
+                }}
+              />
             </Show>
             <Show when={shopUrl()}>
               {(href) => (
@@ -209,11 +220,18 @@ function PageOfSections(props: { start: Page }) {
         actions={(editor) => (
           <>
             <Show when={state() === "scheduled"}>
-              <Button onClick={() => editor.publish("now")}>{t("pageEditor.publishNow")}</Button>
+              <ActionButton
+                pending={editor.publishing() === "now"}
+                off={editor.off()}
+                onClick={() => editor.publish("now")}
+              >
+                {t("pageEditor.publishNow")}
+              </ActionButton>
             </Show>
             <Show when={state() !== "published"}>
               <PublishLater
                 page={page()}
+                pending={typeof editor.publishing() === "object"}
                 off={editor.off()}
                 onPublish={(from) => editor.publish({ from })}
               />
@@ -225,7 +243,12 @@ function PageOfSections(props: { start: Page }) {
   );
 }
 
-function PublishLater(props: { page: Page; off: boolean; onPublish: (from: string) => void }) {
+function PublishLater(props: {
+  page: Page;
+  pending: boolean;
+  off: boolean;
+  onPublish: (from: string) => void;
+}) {
   const [open, setOpen] = createSignal(false);
   const [at, setAt] = createSignal("");
   const show = () => {
@@ -238,9 +261,9 @@ function PublishLater(props: { page: Page; off: boolean; onPublish: (from: strin
   };
   return (
     <>
-      <Button disabled={props.off && pageState(props.page) !== "scheduled"} onClick={show}>
+      <ActionButton pending={props.pending} off={props.off} onClick={show}>
         {t(pageState(props.page) === "scheduled" ? "pageEditor.moveDate" : "pageEditor.later")}
-      </Button>
+      </ActionButton>
       <Dialog
         open={open()}
         onOpenChange={setOpen}
@@ -275,16 +298,13 @@ function PublishLater(props: { page: Page; off: boolean; onPublish: (from: strin
   );
 }
 
-function TakeDown(props: { page: Page; onDone: () => Promise<void> }) {
+function TakeDown(props: { id: string; onDone: (now: Revision) => Promise<void> }) {
   const [asking, setAsking] = createSignal(false);
-  const header = tenantHeader();
+  const params = { header: tenantHeader(), path: { id: untrack(() => props.id) } };
   const down = createMutation(() => ({
     mutationFn: async () => {
-      const params = { header, path: { id: props.page.id } };
-      const now = await unwrap(api.GET("/admin/v1/pages/{id}", { params }));
-      const body = pageInput({ ...now, status: "draft" });
-      await unwrap(api.PUT("/admin/v1/pages/{id}", { params, body }));
-      await props.onDone();
+      const url = "/admin/v1/pages/{id}/sections/take-down";
+      await props.onDone(await unwrap(api.POST(url, { params })));
     },
     onSuccess: () => {
       setAsking(false);

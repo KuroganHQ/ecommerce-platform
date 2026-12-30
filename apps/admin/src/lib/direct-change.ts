@@ -24,7 +24,7 @@ export const madeForNow = (
 ): boolean =>
   made_for.theme === look.revision_id &&
   made_for.look === (look.version ?? null) &&
-  made_for.home === (home.revision.live ?? null);
+  made_for.home === (home.current.live ?? null);
 
 const livePage = (home: Home) => pageForm(home);
 

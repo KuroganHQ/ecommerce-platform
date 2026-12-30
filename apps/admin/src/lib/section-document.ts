@@ -13,7 +13,7 @@ export interface Loaded
   extends Sections,
     Omit<Schemas["PageEditor"], "sections" | "draft">,
     Partial<Pick<Home, "hero_test" | "home_test" | "winner_since">> {
-  draft?: (Sections & Pick<Schemas["PageDraft"], "id" | "live_changed">) | null;
+  draft?: (Sections & Pick<Schemas["PageDraft"], "id">) | null;
 }
 
 export type PublishWhen = Schemas["PublishWhen"];
@@ -28,11 +28,12 @@ export interface SectionDocument {
     draft: Sections & Pick<Schemas["HomeDraft"], "winner_since"> & { revision: Revision },
   ) => Promise<string>;
   discard: (draft: string) => Promise<unknown>;
-  publish: (seen: Revision, when?: PublishWhen) => Promise<string>;
+  publish: (seen: Revision, when?: PublishWhen) => Promise<{ said: string; now: Revision }>;
   versions: () => Promise<Version[]>;
   restore: (version: string) => Promise<unknown>;
   preview: (at: Schemas["HomePreview"]) => Promise<string>;
   changedAt?: () => string;
+  takenDown?: () => Revision | undefined;
   path: (locale: string) => string;
   placeHere: (place: PreviewPlace, locale: string) => PreviewPlace | undefined;
   notInShop?: () => boolean;

@@ -1,7 +1,7 @@
 import type { Schemas } from "./api.ts";
 import { ApiError } from "./authed-fetch.ts";
 import type { Component, Values } from "./component-form.ts";
-import { type Block, isBlankBlock } from "./content-form.ts";
+import { type Block, isBlankBlock, type PageState, pageState } from "./content-form.ts";
 import { HERO_FIELDS } from "./experiments.ts";
 import { compactI18n } from "./product-form.ts";
 
@@ -11,8 +11,22 @@ type Section = Schemas["HomeSection"];
 type Image = Schemas["HomeImage"];
 type Source = Schemas["ProductSource"];
 export type Revision = Schemas["HomeRevision"];
+const sameState = (a: Revision, b: Revision) =>
+  (a.status ?? null) === (b.status ?? null) &&
+  (a.published_at ?? null) === (b.published_at ?? null);
 export const sameRevision = (a: Revision, b: Revision) =>
-  (a.live ?? null) === (b.live ?? null) && (a.draft ?? null) === (b.draft ?? null);
+  (a.live ?? null) === (b.live ?? null) &&
+  (a.draft ?? null) === (b.draft ?? null) &&
+  sameState(a, b);
+
+export const overtakes = (now: Revision, mine: Revision) =>
+  (now.draft ?? null) !== (mine.draft ?? null) ||
+  (!now.draft && (now.live ?? null) !== (mine.live ?? null));
+
+export const liveChanges = (from: Revision, now: Revision): ("content" | PageState)[] => [
+  ...((from.live ?? null) === (now.live ?? null) ? [] : ["content" as const]),
+  ...(sameState(from, now) ? [] : [pageState({ ...now, status: now.status ?? undefined })]),
+];
 
 export type SectionType = Exclude<Section["type"], "hero">;
 
