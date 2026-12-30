@@ -181,6 +181,7 @@ const STAFF_ONLY: &[&str] = &[
     "POST /admin/v1/orders/{id}/refunds",
     "POST /admin/v1/orders/{id}/refunds/preview",
     "POST /admin/v1/pages/from-template",
+    "PATCH /admin/v1/pages/{id}",
     "GET /admin/v1/pages/{id}/sections",
     "DELETE /admin/v1/pages/{id}/sections/draft",
     "PUT /admin/v1/pages/{id}/sections/draft",

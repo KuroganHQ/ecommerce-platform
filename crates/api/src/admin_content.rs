@@ -158,7 +158,7 @@ async fn update_page(
     patch,
     path = "/admin/v1/pages/{id}",
     tag = "content",
-    security(("staff_jwt" = []), ("api_key" = ["content:write"])),
+    security(("staff_jwt" = [])),
     params(TenantHeader, IdParam),
     request_body = PageTitles,
     responses(
@@ -169,16 +169,16 @@ async fn update_page(
     )
 )]
 async fn rename_page(
-    caller: Caller,
+    staff: TenantStaff,
     State(s): State<AppState>,
     id: Result<Path<Uuid>, PathRejection>,
     body: Bytes,
 ) -> Result<Json<Page>, Error> {
     let id = path_id(id)?;
     let titles: PageTitles = parse_json(&body)?;
-    let actor = caller.actor();
+    let actor = &staff.user.user_id;
     Ok(Json(
-        in_tx(&s, caller.tenant_id, async |tx| {
+        in_tx(&s, staff.tenant_id, async |tx| {
             content::rename(tx, actor, id, &titles).await
         })
         .await?,

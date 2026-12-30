@@ -26202,9 +26202,9 @@ export interface operations {
     rename_page: {
         parameters: {
             query?: never;
-            header?: {
-                /** @description The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop. */
-                "X-Tenant-Id"?: string;
+            header: {
+                /** @description The tenant to act in; the caller must be a member. */
+                "X-Tenant-Id": string;
             };
             path: {
                 id: string;

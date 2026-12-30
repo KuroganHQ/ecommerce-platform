@@ -15415,8 +15415,8 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop.",
-            "required": false,
+            "description": "The tenant to act in; the caller must be a member.",
+            "required": true,
             "schema": {
               "type": "string",
               "format": "uuid"
@@ -15483,11 +15483,6 @@
         "security": [
           {
             "staff_jwt": []
-          },
-          {
-            "api_key": [
-              "content:write"
-            ]
           }
         ]
       }
