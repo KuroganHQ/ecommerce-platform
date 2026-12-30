@@ -87,9 +87,9 @@ test("a developer registers an app and sees its secrets once", async () => {
   await page.getByRole("link", { name: "Register an app" }).click();
   const register = page.getByRole("button", { name: "Register an app" });
   await expect(register).toBeDisabled();
-  await page.getByLabel("Name", { exact: true }).fill(name);
+  await page.getByLabel("Name *", { exact: true }).fill(name);
   await page.getByLabel("One sentence about it").fill("Orders goods before you run out of them");
-  await page.getByLabel("Description", { exact: true }).fill("Watches your stock every hour.");
+  await page.getByLabel("Description *", { exact: true }).fill("Watches your stock every hour.");
   await page.getByLabel("Category").selectOption("Products");
   await page.getByLabel("Website").fill(address);
   await page.getByLabel("Email for help").fill("help@example.test");
@@ -105,10 +105,10 @@ test("a developer registers an app and sees its secrets once", async () => {
   await register.click();
 
   const shown = page.getByRole("dialog", { name: "The app is registered" });
-  clientId = await shown.getByLabel("Client ID").inputValue();
-  clientSecret = await shown.getByLabel("Client secret").inputValue();
+  clientId = await shown.getByRole("textbox", { name: "Client ID" }).inputValue();
+  clientSecret = await shown.getByRole("textbox", { name: "Client secret" }).inputValue();
   expect(clientSecret).toMatch(/^ecs_[0-9a-f]{64}$/);
-  await expect(shown.getByLabel("Signing secret")).toHaveValue(/^whsec_[0-9a-f]{64}$/);
+  await expect(shown.getByRole("textbox", { name: "Signing secret" })).toHaveValue(/^whsec_[0-9a-f]{64}$/);
   await expectAccessible(page, "secrets of a new app");
   await shown.getByRole("button", { name: "I have stored it" }).click();
   await expect(page.getByRole("heading", { name, level: 1 })).toBeVisible();
@@ -118,7 +118,7 @@ test("a developer registers an app and sees its secrets once", async () => {
 test("the app works in its own shop at once, with a code that works once", async () => {
   await page.getByRole("link", { name: "See the app as a shop sees it" }).click();
   await expect(page.getByText("nobody from the platform has checked it").first()).toBeVisible();
-  await page.getByRole("button", { name: "Install" }).click();
+  await page.getByRole("button", { name: "Install", exact: true }).click();
   const consent = page.getByRole("dialog", { name: `Install “${name}”?` });
   await expect(consent).toContainText("How many pieces you have in stock");
   await expect(consent).not.toContainText("The app can change");
@@ -142,7 +142,7 @@ test("the app works in its own shop at once, with a code that works once", async
   await expectAccessible(page, "installed app");
   await page.getByRole("button", { name: "Uninstall" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Uninstall" }).click();
-  await expect(page.getByRole("button", { name: "Install" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Install", exact: true })).toBeVisible();
   expect((await get(token.access_token, "/inventory")).status()).toBe(401);
 });
 
@@ -169,7 +169,7 @@ test("the operator sends the app back, then lists it, and can stop it", async ({
 
   await page.goto(editor);
   await expect(page.getByText("Say what you order and from whom.")).toBeVisible();
-  await page.getByLabel("Description", { exact: true }).fill("Orders goods from your suppliers.");
+  await page.getByLabel("Description *", { exact: true }).fill("Orders goods from your suppliers.");
   await page.getByRole("button", { name: "Save" }).click();
   await expect(page.getByText("App saved")).toBeVisible();
   await page.getByRole("button", { name: "Send for approval" }).click();
@@ -185,7 +185,7 @@ test("the operator sends the app back, then lists it, and can stop it", async ({
   const more = merchant.getByRole("region", { name: "You can add" });
   await expect(more.getByRole("link", { name })).toBeVisible();
 
-  await page.getByRole("radio", { name: /In the catalog/ }).check({ force: true });
+  await page.getByText(/^In the catalog \(/).click();
   await card.getByRole("button", { name: "Suspend" }).click();
   const stop = page.getByRole("dialog", { name: `Suspend “${name}”?` });
   await stop.getByLabel("Reason").fill("The company no longer exists.");
@@ -208,7 +208,7 @@ test("a shop installs the sample app, which writes down an order until it is uni
   await shop.setViewportSize({ width: 390, height: 844 });
   expect(await tooWide(shop)).toEqual([]);
   await shop.getByRole("link", { name: "Order notes" }).click();
-  await shop.getByRole("button", { name: "Install" }).click();
+  await shop.getByRole("button", { name: "Install", exact: true }).click();
   const consent = shop.getByRole("dialog", { name: "Install “Order notes”?" });
   await expect(consent).toContainText("names, addresses, phones and emails of customers");
   await expect(consent.getByText("Personal data", { exact: true })).toBeVisible();
@@ -236,7 +236,7 @@ test("a shop installs the sample app, which writes down an order until it is uni
   await shop.goto("/apps/order-notes");
   await shop.getByRole("button", { name: "Uninstall" }).click();
   await shop.getByRole("dialog").getByRole("button", { name: "Uninstall" }).click();
-  await expect(shop.getByRole("button", { name: "Install" })).toBeVisible();
+  await expect(shop.getByRole("button", { name: "Install", exact: true })).toBeVisible();
   await expect.poll(logged, { timeout: 30_000 }).toContain("uninstalled from Lnen & Co.");
   await shop.context().close();
 });
