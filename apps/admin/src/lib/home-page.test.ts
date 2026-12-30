@@ -180,7 +180,7 @@ describe("the sections of a content page", () => {
     const form = sectionForm(text);
     form.blocks = {
       cs: [
-        { type: "rich_text", html: "<p></p>" },
+        { type: "heading", text: "", level: 3 },
         { type: "heading", text: "Kdo jsme", level: 2 },
         { type: "button", label: "Dál", href: "" },
       ],

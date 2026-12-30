@@ -13,6 +13,10 @@ import { SearchFields } from "../SearchFields.tsx";
 type Translation = Schemas["PageTranslation"];
 const FOLDED_ERRORS = ["invalid_slug", "slug_taken", "invalid_seo"];
 
+const FIELDS = ["title", "slug", "excerpt", "seo_title", "seo_description"] as const;
+const same = (a: Translation | undefined, b: Translation | undefined) =>
+  FIELDS.every((field) => (a?.[field] ?? "") === (b?.[field] ?? ""));
+
 const allLanguages = (page: Schemas["Page"]): Translation[] => [
   ...page.translations,
   ...CONTENT_LOCALES.filter((l) => !page.translations.some((tr) => tr.locale === l)).map(
@@ -27,15 +31,30 @@ export function PageSettings(props: {
   onSaved: () => Promise<void>;
   onUnsaved: (save: (() => Promise<void>) | undefined) => void;
 }) {
-  const [texts, setTexts] = createSignal(allLanguages(props.page));
-  const [touched, setTouched] = createSignal(false);
+  const [stored, setStored] = createSignal(allLanguages(props.page));
+  const [texts, setTexts] = createSignal(stored());
+  const inLanguage = (all: Translation[], l: string) => all.find((tr) => tr.locale === l);
+  const touched = createMemo(() =>
+    texts().some((typed) => !same(typed, inLanguage(stored(), typed.locale))),
+  );
   const [locale, setLocale] = createSignal(props.page.translations[0]?.locale ?? "cs");
   const [error, setError] = createSignal<string>();
   const [searchOpen, setSearchOpen] = createSignal(false);
   createEffect(
     on(
       () => props.page,
-      (page) => !touched() && setTexts(allLanguages(page)),
+      (page) => {
+        const answer = allLanguages(page);
+        const [typed, before] = [texts(), stored()];
+        setStored(answer);
+        setTexts(
+          answer.map((tr) => {
+            const [mine, was] = [inLanguage(typed, tr.locale), inLanguage(before, tr.locale)];
+            const kept = FIELDS.filter((field) => (mine?.[field] ?? "") !== (was?.[field] ?? ""));
+            return { ...tr, ...Object.fromEntries(kept.map((field) => [field, mine?.[field]])) };
+          }),
+        );
+      },
       { defer: true },
     ),
   );
@@ -46,11 +65,9 @@ export function PageSettings(props: {
   const locales = createMemo(() => texts().map((tr) => tr.locale), [], {
     equals: (a, b) => a.join() === b.join(),
   });
-  const text = (l: string) => texts().find((tr) => tr.locale === l) as Translation;
-  const update = (l: string, patch: Partial<Translation>) => {
-    setTouched(true);
+  const text = (l: string) => inLanguage(texts(), l) as Translation;
+  const update = (l: string, patch: Partial<Translation>) =>
     setTexts(texts().map((tr) => (tr.locale === l ? { ...tr, ...patch } : tr)));
-  };
   const rename = (l: string, title: string) => {
     const { slug, title: before } = text(l);
     const follows = !slug || (!props.page.published_at && slug === slugify(before));
@@ -59,9 +76,10 @@ export function PageSettings(props: {
   const header = tenantHeader();
   const store = async () => {
     try {
+      const sent = texts();
       const params = { header, path: { id: props.page.id } };
       const now = await unwrap(api.GET("/admin/v1/pages/{id}", { params }));
-      const translations = texts().map((tr) => ({
+      const translations = sent.map((tr) => ({
         ...tr,
         blocks: now.translations.find(({ locale: l }) => l === tr.locale)?.blocks ?? [],
       }));
@@ -74,7 +92,7 @@ export function PageSettings(props: {
       }
       setError(undefined);
       await unwrap(api.PUT("/admin/v1/pages/{id}", { params, body }));
-      setTouched(false);
+      setStored(sent);
       await props.onSaved();
     } catch (e) {
       const untitled = e instanceof ApiError && e.code === "untitled" && e.detail;

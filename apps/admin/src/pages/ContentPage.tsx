@@ -103,13 +103,16 @@ function PageOfSections(props: { start: Page }) {
       const url = "/admin/v1/pages/{id}/sections/draft";
       return (await unwrap(api.PUT(url, { params, body }))).id;
     },
-    discard: () => unwrap(api.DELETE("/admin/v1/pages/{id}/sections/draft", { params })),
-    publish: async (draft, from) => {
+    discard: (draft) => {
+      const url = "/admin/v1/pages/{id}/sections/draft";
+      return unwrap(api.DELETE(url, { params: { ...params, query: { draft } } }));
+    },
+    publish: async (revision, when) => {
       await unsavedTitle?.();
       const url = "/admin/v1/pages/{id}/sections/publish";
-      await unwrap(api.POST(url, { params, body: { draft, from } }));
-      return from
-        ? t("pageEditor.publishedLater", { date: formatDateTime(from) })
+      await unwrap(api.POST(url, { params, body: { revision, when } }));
+      return when && when !== "now"
+        ? t("pageEditor.publishedLater", { date: formatDateTime(when.from) })
         : t("pageEditor.published");
     },
     versions: async () => {
@@ -204,9 +207,18 @@ function PageOfSections(props: { start: Page }) {
           />
         }
         actions={(editor) => (
-          <Show when={state() !== "published"}>
-            <PublishLater page={page()} off={editor.off()} onPublish={editor.publish} />
-          </Show>
+          <>
+            <Show when={state() === "scheduled"}>
+              <Button onClick={() => editor.publish("now")}>{t("pageEditor.publishNow")}</Button>
+            </Show>
+            <Show when={state() !== "published"}>
+              <PublishLater
+                page={page()}
+                off={editor.off()}
+                onPublish={(from) => editor.publish({ from })}
+              />
+            </Show>
+          </>
         )}
       />
     </>

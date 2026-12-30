@@ -2690,6 +2690,8 @@ export const sk: Dictionary = {
     too_many_products: "Kolekcia môže mať najviac 200 produktov.",
     too_many_exclusions: "Vylúčiť možno najviac 500 produktov.",
     invalid_title: "Nadpis môže mať najviac 200 znakov.",
+    home_live_changed:
+      "Zverejnená stránka sa medzitým zmenila. Skôr než budete zverejňovať, pozrite sa na ňu.",
     untitled:
       "Jazyk, v ktorom má stránka texty, potrebuje aj nadpis. Doplňte ho v časti Nadpis a adresa.",
     invalid_context: "Vyberte, pre čo odporúčať.",
@@ -6703,6 +6705,7 @@ export const sk: Dictionary = {
       "Na stránke zobrazuje len nadpis a text. Vaše sekcie zostávajú uložené. Aby ich zákazníci videli, vráťte sa k základnému vzhľadu alebo požiadajte AI, aby ich do vášho vzhľadu pridala.",
     noTitle:
       "Stránka ešte nemá v tomto jazyku nadpis. Napíšte ho ako prvý, vznikne z neho aj adresa stránky.",
+    writeText: "Napísať text stránky",
     writeTitle: "Napísať nadpis",
     themeDrops: "Nezobrazuje tieto sekcie vašich stránok: {{sections}}. Ich obsah zostane uložený.",
   },
@@ -6716,6 +6719,7 @@ export const sk: Dictionary = {
     publish: "Zverejniť stránku",
     publishChanges: "Zverejniť zmeny",
     published: "Stránka je zverejnená.",
+    publishNow: "Zverejniť hneď",
     publishedLater: "Zákazníci stránku uvidia od {{date}}.",
     previewHidden: "Túto stránku vidíte len vy. V obchode bude, keď ju zverejníte.",
     previewWaits: "Toto zákazníci uvidia od {{date}}.",

@@ -40,9 +40,12 @@ function useHomeDocument(): SectionDocument {
     read: () => unwrap(api.GET("/admin/v1/home", { params })),
     save: async ({ hero = {}, ...rest }) =>
       (await unwrap(api.PUT("/admin/v1/home/draft", { params, body: { hero, ...rest } }))).id,
-    discard: () => unwrap(api.DELETE("/admin/v1/home/draft", { params })),
-    publish: async (draft) => {
-      if (draft) await unwrap(api.POST("/admin/v1/home/publish", { params, body: { draft } }));
+    discard: (draft) =>
+      unwrap(api.DELETE("/admin/v1/home/draft", { params: { ...params, query: { draft } } })),
+    publish: async (revision) => {
+      const { draft } = revision;
+      if (draft)
+        await unwrap(api.POST("/admin/v1/home/publish", { params, body: { draft, revision } }));
       return t("homePage.published");
     },
     versions: async () => (await unwrap(api.GET("/admin/v1/home/versions", { params }))).items,

@@ -2699,6 +2699,7 @@ export const en = {
     too_many_products: "A collection holds at most 200 products.",
     too_many_exclusions: "At most 500 products can be excluded.",
     invalid_title: "Headings are at most 200 characters.",
+    home_live_changed: "The live page changed in the meantime. Look at it before you publish.",
     untitled: "A language with texts needs a title. Fill it in under Title and address.",
     invalid_context: "Pick what to recommend for.",
     ai_quota_exceeded: "The monthly AI allowance of this shop is used up.",
@@ -6728,6 +6729,7 @@ export const en = {
       "On a page it shows only the title and the text. Your sections stay saved. To show them, go back to the standard theme, or ask AI to add them to your theme.",
     noTitle:
       "The page has no title in this language yet. Write it first: the title also makes the address of the page.",
+    writeText: "Write the text of the page",
     writeTitle: "Write the title",
     themeDrops:
       "It does not show these sections of your pages: {{sections}}. Their content stays saved.",
@@ -6742,6 +6744,7 @@ export const en = {
     publish: "Publish page",
     publishChanges: "Publish changes",
     published: "The page is published.",
+    publishNow: "Publish now",
     publishedLater: "Shoppers will see the page from {{date}}.",
     previewHidden: "Only you see this page. It goes into the shop when you publish it.",
     previewWaits: "Shoppers will see this from {{date}}.",

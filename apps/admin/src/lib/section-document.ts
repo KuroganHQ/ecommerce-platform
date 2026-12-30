@@ -1,5 +1,5 @@
 import type { Schemas } from "./api.ts";
-import type { BuiltInType, Home } from "./home-page.ts";
+import type { BuiltInType, Home, Revision } from "./home-page.ts";
 import type { PreviewPlace } from "./preview-place.ts";
 
 interface Sections {
@@ -16,6 +16,7 @@ export interface Loaded
   draft?: (Sections & Pick<Schemas["PageDraft"], "id" | "live_changed">) | null;
 }
 
+export type PublishWhen = Schemas["PublishWhen"];
 export type SectionKind = BuiltInType | "hero";
 
 export interface SectionDocument {
@@ -24,10 +25,10 @@ export interface SectionDocument {
   onlyShows: (theme: Pick<Loaded, "supported_sections">) => SectionKind | undefined;
   read: () => Promise<Loaded>;
   save: (
-    draft: Sections & Pick<Schemas["HomeDraft"], "winner_since"> & { revision: Home["revision"] },
+    draft: Sections & Pick<Schemas["HomeDraft"], "winner_since"> & { revision: Revision },
   ) => Promise<string>;
-  discard: () => Promise<unknown>;
-  publish: (draft: string | null, from?: string) => Promise<string>;
+  discard: (draft: string) => Promise<unknown>;
+  publish: (seen: Revision, when?: PublishWhen) => Promise<string>;
   versions: () => Promise<Version[]>;
   restore: (version: string) => Promise<unknown>;
   preview: (at: Schemas["HomePreview"]) => Promise<string>;

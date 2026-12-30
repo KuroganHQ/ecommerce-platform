@@ -2,7 +2,6 @@ import { contentLocales, locale, t } from "../../i18n/index.ts";
 import type { Schemas } from "../../lib/api.ts";
 import { type Component, shownText, titleOf } from "../../lib/component-form.ts";
 import {
-  apart,
   type BuiltInType,
   type SectionForm,
   sectionForm,
@@ -44,6 +43,12 @@ export const nameOf = (
   components: readonly Component[] = [],
 ) => [kindOf(s, components), detailOf(s, languages, components)].filter(Boolean).join(": ");
 
+const storedName = (
+  s: Schemas["HomeSection"],
+  languages: readonly string[],
+  components: readonly Component[],
+) => (s.type === "hero" ? typeName("hero") : nameOf(sectionForm(s), languages, components));
+
 export function sectionsOf(
   sections: readonly Schemas["HomeSection"][],
   languages: readonly string[],
@@ -51,7 +56,7 @@ export function sectionsOf(
 ): string {
   return sections
     .map((s) => {
-      const name = nameOf(sectionForm(s), languages, components);
+      const name = storedName(s, languages, components);
       return s.hidden ? t("homePage.wasHidden", { name }) : name;
     })
     .join(" · ");
@@ -64,11 +69,8 @@ export function lostSections(theme: {
   if (theme.isError) return t("homePage.themeUnchecked");
   if (!theme.data) return "";
   const { lost_sections, lost_on_pages, lost_components } = theme.data;
-  const names = (sections: typeof lost_sections) => {
-    const { hero, sections: rest } = apart(sections);
-    const others = rest.map((s) => nameOf(sectionForm(s), contentLocales(), lost_components));
-    return [...(hero ? [typeName("hero")] : []), ...new Set(others)].join(", ");
-  };
+  const names = (sections: typeof lost_sections) =>
+    [...new Set(sections.map((s) => storedName(s, contentLocales(), lost_components)))].join(", ");
   return [
     lost_sections.length && t("homePage.themeDrops", { sections: names(lost_sections) }),
     lost_on_pages?.length && t("sectionEditor.themeDrops", { sections: names(lost_on_pages) }),

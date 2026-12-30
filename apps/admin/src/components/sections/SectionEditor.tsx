@@ -14,7 +14,7 @@ import {
   showToast,
 } from "@platform/ui";
 import { A, useBeforeLeave, useNavigate } from "@solidjs/router";
-import { createMutation, createQuery } from "@tanstack/solid-query";
+import { createMutation, createQuery, useQueryClient } from "@tanstack/solid-query";
 import {
   type Accessor,
   createEffect,
@@ -48,6 +48,7 @@ import {
   type PageForm,
   type Place,
   pageForm,
+  type Revision,
   refusedPlace,
   type SectionForm,
   sameHero,
@@ -66,7 +67,13 @@ import {
   previewTexts,
 } from "../../lib/preview-place.ts";
 import { useMarkets } from "../../lib/queries.ts";
-import type { Loaded, SectionDocument, SectionKind, Version } from "../../lib/section-document.ts";
+import type {
+  Loaded,
+  PublishWhen,
+  SectionDocument,
+  SectionKind,
+  Version,
+} from "../../lib/section-document.ts";
 import { ActionButton } from "../ActionButton.tsx";
 import { assetsQuery } from "../ContentAsset.tsx";
 import { type BesidePlace, EditorBeside, sameEditor } from "../home/EditorBeside.tsx";
@@ -112,7 +119,7 @@ const overtaken = (e: unknown) =>
   codeOf(e) === "home_draft_changed" || codeOf(e) === "hero_winner_newer";
 interface Slots {
   above?: JSX.Element;
-  actions?: (editor: { publish: (from?: string) => void; off: () => boolean }) => JSX.Element;
+  actions?: (editor: { publish: (when?: PublishWhen) => void; off: () => boolean }) => JSX.Element;
 }
 
 export function SectionEditor(props: { doc: SectionDocument } & Slots) {
@@ -136,6 +143,8 @@ function Editor(props: { doc: SectionDocument; start: Loaded } & Slots) {
   const { start, doc } = untrack(() => props);
   const previewKey = tenantKey(`${doc.name}-preview`);
   const versionsKey = tenantKey(`${doc.name}-versions`);
+  const listKey = tenantKey("content-pages");
+  const qc = useQueryClient();
   const navigate = useNavigate();
   const { can } = useMembership();
   const markets = useMarkets();
@@ -167,6 +176,10 @@ function Editor(props: { doc: SectionDocument; start: Loaded } & Slots) {
     winnerSince = home.winner_since;
     storedHero = form().hero;
   };
+  const wrote = (now: Revision) => {
+    setRevision(now);
+    void qc.invalidateQueries({ queryKey: listKey });
+  };
   const put = async (page: PageForm) => {
     const { hero_test, hero } = server();
     const ownHero = page.hero && heroInput(page.hero);
@@ -176,7 +189,7 @@ function Editor(props: { doc: SectionDocument; start: Loaded } & Slots) {
       winner_since: winnerSince,
       revision: revision(),
     });
-    setRevision({ ...revision(), draft: id });
+    wrote({ ...revision(), draft: id });
     storedHero = hero_test && hero ? heroForm(hero) : page.hero;
     setUnpublished(true);
   };
@@ -458,12 +471,11 @@ function Editor(props: { doc: SectionDocument; start: Loaded } & Slots) {
   };
 
   const publish = createMutation(() => ({
-    mutationFn: async (from: string | undefined) => {
+    mutationFn: async (when: PublishWhen | undefined) => {
       if (heroUnsaved()) saver.change(form());
       const done = await saver.afterSaving(async () => {
-        const { draft = null, live } = revision();
-        const said = await doc.publish(draft, from);
-        setRevision({ live: draft ?? live, draft: null });
+        const said = await doc.publish(revision(), when);
+        wrote({ live: revision().draft ?? revision().live, draft: null });
         return said;
       });
       if (!done) return;
@@ -474,15 +486,32 @@ function Editor(props: { doc: SectionDocument; start: Loaded } & Slots) {
       void look();
       await versions.refetch();
     },
-    onError: failed,
+    onError: (error, when) => {
+      if (codeOf(error) === "home_live_changed") void askAgain(when).catch(failed);
+      else failed(error);
+    },
   }));
+  const askAgain = async (when: PublishWhen | undefined) => {
+    const now = await doc.read();
+    if (now.draft?.id !== revision().draft) return setTheirs(now);
+    setServer(now);
+    setRevision(now.revision);
+    setOldDraft(true);
+    setAskingOld({ when });
+  };
+  const askToPublish = (when?: PublishWhen) => {
+    focusNext = PUBLISH;
+    if (oldDraft() && changed()) setAskingOld({ when });
+    else publish.mutate(when);
+  };
   const discard = createMutation(() => ({
     mutationFn: async () => {
       await saver.discardingUnsaved(async () => {
+        const { draft } = revision();
+        if (draft) await doc.discard(draft);
         const now = await doc.read();
-        if (!sameRevision(now.revision, revision())) throw new ApiError(409, "home_draft_changed");
-        await doc.discard();
-        load(await doc.read());
+        wrote(now.revision);
+        load(now);
       });
       if (open) showToast({ title: t("homePage.discarded"), closeLabel: t("common.close") });
     },
@@ -493,6 +522,7 @@ function Editor(props: { doc: SectionDocument; start: Loaded } & Slots) {
       const done = await saver.afterSaving(async () => {
         await doc.restore(v.id);
         const now = await doc.read();
+        void qc.invalidateQueries({ queryKey: listKey });
         if (!now.draft) load(now);
         else if (now.draft.id === revision().draft) {
           setServer(now);
@@ -519,7 +549,7 @@ function Editor(props: { doc: SectionDocument; start: Loaded } & Slots) {
     onError: failed,
   }));
   const [asking, setAsking] = createSignal(false);
-  const [askingOld, setAskingOld] = createSignal(false);
+  const [askingOld, setAskingOld] = createSignal<{ when?: PublishWhen }>();
   const [lookingBack, setLookingBack] = createSignal(false);
   const replacing = () => discard.isPending || restore.isPending;
   const busy = () => publish.isPending || discard.isPending || restore.isPending || test.isPending;
@@ -808,11 +838,7 @@ function Editor(props: { doc: SectionDocument; start: Loaded } & Slots) {
             class="flex min-w-0 flex-col gap-4"
             onSubmit={(e) => {
               e.preventDefault();
-              if (!ready()) return;
-              if (oldDraft()) {
-                focusNext = PUBLISH;
-                setAskingOld(true);
-              } else publish.mutate(undefined);
+              if (ready()) askToPublish();
             }}
           >
             <Show when={theirs()}>
@@ -1013,6 +1039,11 @@ function Editor(props: { doc: SectionDocument; start: Loaded } & Slots) {
                         {t("homePage.openTheme")}
                       </A>
                     </Alert>
+                    <Show when={only() === "page_text" && !used("page_text")}>
+                      <Button class="mt-3" onClick={() => add(blankSection("page_text"))}>
+                        {t("sectionEditor.writeText")}
+                      </Button>
+                    </Show>
                   </div>
                 }
               >
@@ -1084,7 +1115,7 @@ function Editor(props: { doc: SectionDocument; start: Loaded } & Slots) {
                 <ActionButton submit pending={publish.isPending} off={!ready()}>
                   {doc.texts().publish}
                 </ActionButton>
-                {props.actions?.({ publish: publish.mutate, off: () => !ready() })}
+                {props.actions?.({ publish: askToPublish, off: () => !ready() })}
                 <Show when={doc.test && can("admin")}>
                   <ActionButton
                     pending={test.isPending}
@@ -1272,10 +1303,10 @@ function Editor(props: { doc: SectionDocument; start: Loaded } & Slots) {
         onConfirm={() => remove(removing() ?? "")}
       />
       <ConfirmDialog
-        open={askingOld()}
+        open={askingOld() !== undefined}
         onOpenChange={(now) => {
-          setAskingOld(now);
           if (now) return;
+          setAskingOld(undefined);
           focusNext = HISTORY;
           setLookingBack(true);
         }}
@@ -1285,8 +1316,9 @@ function Editor(props: { doc: SectionDocument; start: Loaded } & Slots) {
         cancelLabel={t("homePage.lookFirst")}
         returnFocus={returnFocus}
         onConfirm={() => {
-          setAskingOld(false);
-          publish.mutate(undefined);
+          const when = askingOld()?.when;
+          setAskingOld(undefined);
+          publish.mutate(when);
         }}
       />
       <ConfirmDialog
