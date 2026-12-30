@@ -4629,7 +4629,7 @@ export const cs: Dictionary = {
     trackingNumber: "Zpráva obsahuje číslo zásilky. Dopravce podle něj ukáže, kam balík jde.",
     moved: {
       server: "Aplikace se stěhuje: údaje by šly na jiný server než dosud ({{hosts}}).",
-      path: "Aplikace má novou adresu na stejném serveru ({{hosts}}).",
+      path: "Aplikace má novou adresu na stejném serveru jako dosud.",
     },
     restSame: "Co uvidí a smí měnit, zůstává stejné.",
     never:

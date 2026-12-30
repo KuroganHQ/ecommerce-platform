@@ -4667,7 +4667,7 @@ export const en = {
       "The message has the tracking number of the parcel. The carrier shows with it where the parcel goes.",
     moved: {
       server: "The app moves: your data would go to another server than until now ({{hosts}}).",
-      path: "The app has a new address on the same server ({{hosts}}).",
+      path: "The app has a new address on the same server as before.",
     },
     restSame: "What it sees and may change stays the same.",
     never:
