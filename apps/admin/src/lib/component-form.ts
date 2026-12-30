@@ -33,6 +33,12 @@ export function buttonOf(value: unknown): ButtonValue {
   return { label: textsOf(label), href: textOf(href) };
 }
 
+export const isBlank = (value: unknown): boolean => {
+  if (typeof value === "string") return !value.trim();
+  if (typeof value === "object" && value !== null) return Object.values(value).every(isBlank);
+  return value === undefined || value === null;
+};
+
 export function shownText(names: Texts, language: string): string {
   return names[language] ?? names[language.slice(0, 2)] ?? names.en ?? "";
 }

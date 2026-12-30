@@ -6127,8 +6127,8 @@ export const sk: Dictionary = {
     },
   },
   components: {
-    needed: "Treba vyplniť: bez toho sa sekcia neukáže.",
-    neededInItem: "Treba vyplniť: bez toho sa táto položka neukáže.",
+    needed: "Treba vyplniť, inak sa sekcia neukáže.",
+    neededInItem: "Treba vyplniť, inak sa táto položka neukáže.",
     lines: "Každý riadok je jeden odsek.",
     linkHint: "Stránka vášho obchodu, napríklad /c/tricka, alebo celá adresa s https://.",
     numberRange: "Celé číslo od {{min}} do {{max}}.",

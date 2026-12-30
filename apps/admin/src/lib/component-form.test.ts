@@ -2,6 +2,7 @@ import { readFile } from "node:fs/promises";
 import { describe, expect, it } from "vitest";
 import {
   type Component,
+  isBlank,
   itemsOf,
   pictureOf,
   placeProblem,
@@ -56,6 +57,19 @@ describe("the values of a component", () => {
     const item = logos?.type === "list" ? logos.item : [];
     expect(titleOf(item, itemsOf(values.logos)[1] ?? {}, ["sk"])).toBe("Vydra");
     expect(titleOf(item, {}, ["sk"])).toBe("");
+  });
+
+  it.each([
+    [undefined, true],
+    [{ cs: " " }, true],
+    [{ label: {}, href: "" }, true],
+    [[{}, { heading: { cs: "" } }], true],
+    [{ asset_id: "a", alt: {} }, false],
+    [["p"], false],
+    [0, false],
+    [false, false],
+  ])("knows whether %j is still to be filled in: %j", (value, blank) => {
+    expect(isBlank(value)).toBe(blank);
   });
 
   it("finds the picture that a refusal is about", () => {

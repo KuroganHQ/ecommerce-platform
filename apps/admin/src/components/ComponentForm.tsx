@@ -13,6 +13,7 @@ import { contentLocales, languageName, locale, t } from "../i18n/index.ts";
 import {
   buttonOf,
   idsOf,
+  isBlank,
   itemsOf,
   LIMITS,
   pictureOf,
@@ -103,7 +104,7 @@ type Of<T extends Setting["type"]> = Extract<Setting, { type: T }>;
 function Field(props: FieldProps) {
   const label = () => shownText(props.setting.label, locale());
   const needed = () =>
-    "required" in props.setting && props.setting.required
+    props.setting.required && isBlank(props.value)
       ? t(props.at ? "components.neededInItem" : "components.needed")
       : undefined;
   const error = () => props.problem(props.place);
@@ -503,7 +504,11 @@ function ListField(props: FieldProps & { label: string; hint?: string; setting: 
                 <Show when={opened() === i}>
                   <div class="border-t border-border px-3 py-4">
                     <Fields
-                      {...props}
+                      locales={props.locales}
+                      language={props.language}
+                      onLanguage={props.onLanguage}
+                      problem={props.problem}
+                      reveal={props.reveal}
                       at={`${props.place}.${i}.`}
                       settings={props.setting.item}
                       values={item()}

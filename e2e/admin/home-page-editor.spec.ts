@@ -2880,10 +2880,12 @@ test("a component is filled in through a form made from its settings", async ({ 
   };
   await type("Heading", "Značky");
   await expect(form.getByRole("heading", { level: 3 })).toHaveText("Logo strip Značky");
-  await type("Story", "První.");
-  await expect(form.getByRole("textbox", { name: "Story" })).toHaveAccessibleDescription(
-    /Needed: the section does not show without it\. Each line is a paragraph\. 6 of at most 2000/,
+  const story = form.getByRole("textbox", { name: "Story" });
+  await expect(story).toHaveAccessibleDescription(
+    /^Needed: the section does not show without it\./,
   );
+  await type("Story", "První.");
+  await expect(story).toHaveAccessibleDescription(/^Each line is a paragraph\. 6 of at most 2000/);
   await type("Body", "Tučně");
   await type("Link", "/c/tricka");
   await type("Button text", "Víc");
@@ -2906,6 +2908,7 @@ test("a component is filled in through a form made from its settings", async ({ 
 
   await button(page, "Add another: Logos").click();
   await expect(button(page, "1. Not filled in yet")).toBeFocused();
+  await expect(form.getByText("Needed: this item does not show without it.")).toHaveCount(1);
   await form.getByRole("textbox", { name: "Name" }).fill("Bobor");
   await button(page, "Add another: Logos").click();
   await form.getByRole("textbox", { name: "Name" }).fill("Vydra");
