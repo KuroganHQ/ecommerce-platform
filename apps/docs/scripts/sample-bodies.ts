@@ -44,6 +44,10 @@ export const order = {
   payment: { method: "bank_transfer" },
 };
 
+const codeFiles = [
+  { path: "src/components/Note.astro", text: "<p>Orders before noon leave today.</p>\n" },
+];
+
 export const bodies: Record<string, unknown> = {
   create_upload: { content_type: "image/jpeg", filename: "shirt.jpg", size: 184320 },
   create_category: category,
@@ -79,4 +83,6 @@ export const bodies: Record<string, unknown> = {
   create_sale: sale,
   update_sale: { ...sale, name: "Summer sale, second week" },
   switch_preset: { preset: "PRESET" },
+  check_theme_code: { files: codeFiles },
+  save_theme_code: { files: codeFiles, note: "A note above the footer", state: "STATE" },
 };

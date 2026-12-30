@@ -47,6 +47,9 @@ describe("the pages", () => {
 
   it("name the size limit of every kind of request and how long a repeat is remembered", () => {
     expect(page("api/requests")).toContain("| `POST /admin/v1/themes/revisions/upload` | 20 MB |");
+    expect(page("api/requests")).toContain(
+      "| `POST /admin/v1/themes/revisions/{id}/code` | 20 MB |",
+    );
     expect(page("api/requests")).toContain("at least 24 hours");
     expect(page("api/requests")).not.toMatch(/\| a picture/);
     expect(page("api/requests")).toContain("`422 file_too_large`");
@@ -179,7 +182,7 @@ describe("the reference", () => {
     const takeIt = routes.filter((r) =>
       r.operation.parameters?.some((p) => p.name === "Idempotency-Key"),
     );
-    expect(marked).toHaveLength(12);
+    expect(marked).toHaveLength(13);
     expect(marked.toSorted()).toEqual(takeIt.map((r) => `${r.method} ${r.path}`).toSorted());
     for (const { method, path: at } of takeIt)
       expect(page("api/requests")).toContain(`\`${method} ${at}\``);

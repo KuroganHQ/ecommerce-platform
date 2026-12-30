@@ -63,13 +63,24 @@ const [repeatHours] = find(purges.at(-1) ?? "migrations", PURGE);
 
 export function largerBodies(): Map<string, string> {
   const [body = ""] = find(FILES.server, /pub fn body_limit\(path: &str\) -> usize \{(.*?)\n\}/s);
+  const size = (module = "", name = "") =>
+    megabytes(whole(`crates/commerce/src/${module.replaceAll("::", "/")}.rs`, name));
+  const [, themes = ""] = /admin_theme = path\.strip_prefix\("([^"]+)"\)/.exec(body) ?? [];
+  const [, tests = "", module, name] =
+    /if admin_theme\s*\.is_some_and\(\|p\| (.*?)\)\s*\{\s*commerce::([\w:]+)::(\w+)/s.exec(body) ??
+    [];
   const branches = body.matchAll(/path == "([^"]+)" \{\s*commerce::([\w:]+)::(\w+)/g);
-  return new Map(
-    [...branches].map(([, route = "", module = "", name = ""]) => [
-      route,
-      megabytes(whole(`crates/commerce/src/${module.replaceAll("::", "/")}.rs`, name)),
-    ]),
-  );
+  return new Map([
+    ...[...tests.matchAll(/p == "([^"]+)"/g)].map(
+      ([, end]) => [`${themes}${end}`, size(module, name)] as const,
+    ),
+    ...[...tests.matchAll(/p\.ends_with\("([^"]+)"\)/g)].map(
+      ([, end]) => [`${themes}{id}${end}`, size(module, name)] as const,
+    ),
+    ...[...branches].map(
+      ([, route = "", from, constant]) => [route, size(from, constant)] as const,
+    ),
+  ]);
 }
 
 const [codeMinutes] = find(

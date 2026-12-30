@@ -34,6 +34,10 @@ const TITLES: Record<string, string> = {
   revision_diff: "Compare a version with its parent",
   preview: "Get a preview link",
   source: "Download the source of a version",
+  theme_code: "Get the files of a version",
+  theme_code_file: "Get one file of a version",
+  check_theme_code: "Check changed files",
+  save_theme_code: "Save changed files as a version",
   receive_withdrawal: "Receive the returned goods",
   withdrawal_proof: "Accept the proof of sending",
 };
@@ -145,6 +149,7 @@ const NUMBERS: Record<string, number> = {
 };
 const ID = "0199f3a2-7c1e-7d40-9b5a-3f2e8c6d1a70";
 const WORDS: Record<string, string> = {
+  path: "public/favicon.svg",
   currency: "CZK",
   country: "CZ",
   locale: "cs",
