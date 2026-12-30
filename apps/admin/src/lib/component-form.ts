@@ -81,13 +81,14 @@ export const untranslatedAt = (component: Component, values: Values, locale: str
     ([, texts]) => filled(texts) && !texts[locale]?.trim(),
   )?.[0];
 
-/** The first text of the component or of one item, to tell it from the others. */
+/** The first plain text of the component or of one item, to tell it from the others. */
 export function titleOf(
   settings: readonly Setting[],
   values: Values,
   languages: readonly string[],
 ): string {
-  for (const [, texts] of textPlaces(settings, values)) {
+  for (const [place, texts] of textPlaces(settings, values)) {
+    if (settingAt(settings, place)?.setting.type === "rich_text") continue;
     const text = [...languages, ...Object.keys(texts)].map((l) => texts[l]?.trim()).find(Boolean);
     if (text) return text;
   }

@@ -53,6 +53,8 @@ describe("the values of a component", () => {
 
   it("calls a section and an item by their first text", () => {
     expect(titleOf(component.settings, values, ["sk", "cs"])).toBe("Príbeh");
+    const formatted = { body: { cs: "<p>Text</p>" }, photo: values.photo };
+    expect(titleOf(component.settings, formatted, ["cs"])).toBe("Dílna");
     const logos = settingAt(component.settings, "logos")?.setting;
     const item = logos?.type === "list" ? logos.item : [];
     expect(titleOf(item, itemsOf(values.logos)[1] ?? {}, ["sk"])).toBe("Vydra");
