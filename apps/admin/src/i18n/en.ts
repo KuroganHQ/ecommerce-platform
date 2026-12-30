@@ -4686,7 +4686,7 @@ export const en = {
     wants: "What you would allow",
     mayNow: "What you allowed",
     notReviewed:
-      "This app was made in your shop and nobody from the platform has checked it. No other shop sees it.",
+      "This version was made in your shop and nobody from the platform has checked it. Other shops do not see it.",
     checked:
       "The platform checked the app before it got into this catalog. The company that makes it is responsible for how it works.",
     suspendedTitle: "The platform suspended this app",

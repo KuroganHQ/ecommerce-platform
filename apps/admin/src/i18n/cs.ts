@@ -4649,7 +4649,7 @@ export const cs: Dictionary = {
     wants: "Co byste dovolili",
     mayNow: "Co jste dovolili",
     notReviewed:
-      "Tato aplikace vznikla ve vašem obchodě a platforma ji nekontrolovala. Jiné obchody ji nevidí.",
+      "Tato verze vznikla ve vašem obchodě a platforma ji nekontrolovala. Jiné obchody ji nevidí.",
     checked:
       "Než se aplikace dostala do katalogu, platforma ji zkontrolovala. Za to, jak funguje, odpovídá firma, která ji vytváří.",
     suspendedTitle: "Platforma tuto aplikaci pozastavila",

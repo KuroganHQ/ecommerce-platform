@@ -4668,7 +4668,7 @@ export const sk: Dictionary = {
     wants: "Čo by ste dovolili",
     mayNow: "Čo ste dovolili",
     notReviewed:
-      "Táto aplikácia vznikla vo vašom obchode a platforma ju nekontrolovala. Iné obchody ju nevidia.",
+      "Táto verzia vznikla vo vašom obchode a platforma ju nekontrolovala. Iné obchody ju nevidia.",
     checked:
       "Skôr než sa aplikácia dostala do katalógu, platforma ju skontrolovala. Za to, ako funguje, zodpovedá firma, ktorá ju vytvára.",
     suspendedTitle: "Platforma túto aplikáciu pozastavila",
