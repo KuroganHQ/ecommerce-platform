@@ -22,7 +22,7 @@ edge: preview-<n>--<shop> ─► GET /internal/v1/previews/resolve (edge token) 
 
 | Component | Holds | Runs theme code |
 |---|---|---|
-| api | DB, storage, `THEME_SECRET` (preview HMAC, ASTRO_KEY derivation) | no |
+| api | DB, storage, `THEME_SECRET` (preview HMAC, ASTRO_KEY derivation), `THEME_BUILDER_TOKEN` (quick checks for the code editor) | no |
 | worker | DB, `THEME_BUILDER_TOKEN` | no |
 | theme-builder | `THEME_BUILDER_TOKEN`, the proxy's address, the work volume | no |
 | theme-sandbox-proxy | the Docker socket (root in its container) | no |

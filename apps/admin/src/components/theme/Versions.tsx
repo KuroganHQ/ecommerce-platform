@@ -16,7 +16,14 @@ import { createMemo, For, Index, Show } from "solid-js";
 import { formatDateTime, t } from "../../i18n/index.ts";
 import { api, type Schemas, tenantHeader, unwrap } from "../../lib/api.ts";
 import { tenantKey } from "../../lib/me.ts";
-import { aiReview, PENDING, parseReport, runTone, statusTone } from "../../lib/themes.ts";
+import {
+  aiReview,
+  codeOpens,
+  PENDING,
+  parseReport,
+  runTone,
+  statusTone,
+} from "../../lib/themes.ts";
 import { QueryState, Th, tableClass, tdClass } from "../Page.tsx";
 import { VersionChanges } from "../ThemeAiEditor.tsx";
 
@@ -59,6 +66,9 @@ export function NewVersion(
           <p class="figures text-sm text-muted-foreground">
             {changeName(r())} · {formatDateTime(r().created_at)}
           </p>
+          <Show when={r().note}>
+            <p class="max-w-prose text-sm wrap-anywhere">{r().note}</p>
+          </Show>
           <Show
             when={state() === "pending"}
             fallback={<p class="max-w-prose text-sm">{t(`themes.${state()}Text`)}</p>}
@@ -118,6 +128,7 @@ export function VersionHistory(
     runs: readonly Schemas["AiThemeRunSummary"][];
     canManage: boolean;
     onDownload: (version: Version) => void;
+    onCode: (version: Version) => void;
   },
 ) {
   const inReview = (r: Version) => {
@@ -138,12 +149,20 @@ export function VersionHistory(
       label: t(r.status === "failed" ? "themes.seeWhy" : "themes.showChecks"),
       onSelect: () => props.onChecks(r),
     },
+    ...(props.canManage && codeOpens(r, props.runs)
+      ? [
+          {
+            label: t("themes.code.openVersion"),
+            separatorBefore: true,
+            onSelect: () => props.onCode(r),
+          },
+        ]
+      : []),
     ...(props.canManage && r.has_source
       ? [
           {
             label: t("themes.download"),
             icon: "download" as const,
-            separatorBefore: true,
             onSelect: () => props.onDownload(r),
           },
         ]
@@ -170,6 +189,9 @@ export function VersionHistory(
                   <tr class="hover:bg-subtle">
                     <td class={tdClass}>
                       <span class="font-semibold text-heading">{versionName(r())}</span>
+                      <Show when={r().note}>
+                        <span class="block max-w-prose text-sm wrap-anywhere">{r().note}</span>
+                      </Show>
                       <span class="figures block text-xs text-muted-foreground @2xl:hidden">
                         {changeName(r())}
                         <br />

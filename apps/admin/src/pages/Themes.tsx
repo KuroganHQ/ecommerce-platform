@@ -1,8 +1,6 @@
 import {
   Badge,
-  Button,
   buttonClass,
-  Card,
   EmptyState,
   ErrorState,
   Icon,
@@ -16,7 +14,8 @@ import { createEffect, createMemo, createSignal, Show } from "solid-js";
 import { PageHeader, QueryState } from "../components/Page.tsx";
 import { LiveShop } from "../components/theme/LiveShop.tsx";
 import { PresetGallery } from "../components/theme/PresetGallery.tsx";
-import { PreviewFrame, previewLink } from "../components/theme/Preview.tsx";
+import { previewLink } from "../components/theme/Preview.tsx";
+import { PreviewCard } from "../components/theme/PreviewCard.tsx";
 import { PublishDialog } from "../components/theme/PublishDialog.tsx";
 import {
   ChecksDialog,
@@ -274,7 +273,7 @@ export default function Themes() {
             </Show>
             <Show when={preview()}>
               {(p) => (
-                <Preview
+                <PreviewCard
                   preview={p()}
                   publish={toPublish(p().id)}
                   onClose={() => setPreview(undefined)}
@@ -299,6 +298,11 @@ export default function Themes() {
                       <A href="/themes/look" class={buttonClass()}>
                         {t("themes.tokens")}
                       </A>
+                      <Show when={can("admin")}>
+                        <A href="/themes/code" class={buttonClass()}>
+                          {t("themes.code.open")}
+                        </A>
+                      </Show>
                       <Show when={can("admin")}>
                         <A href="/experiments/new" class={buttonClass()}>
                           {t("themes.tryTwo")}
@@ -329,6 +333,7 @@ export default function Themes() {
               onPublish={setPublishing}
               onChecks={(v) => setChecksOf(v.id)}
               onDownload={(v) => download.mutate(v.id)}
+              onCode={(v) => navigate(`/themes/code?version=${v.id}`)}
             />
           </Show>
         </Show>
@@ -352,47 +357,5 @@ export default function Themes() {
         onFailed={failed}
       />
     </>
-  );
-}
-
-function Preview(props: {
-  preview: { number: number; url: string };
-  publish: (() => void) | undefined;
-  onClose: () => void;
-}) {
-  const title = () => t("themes.previewOf", { number: props.preview.number });
-  return (
-    <Card
-      id="theme-preview"
-      class="scroll-mt-4"
-      labelledBy="preview-h"
-      title={title()}
-      description={t("themes.previewHint")}
-      actions={
-        <>
-          <a
-            class={`inline-flex items-center gap-1 text-sm ${linkClass}`}
-            href={props.preview.url}
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            {t("themes.openTab")}
-            <Icon name="external-link" />
-          </a>
-          <Button size="small" onClick={() => props.onClose()}>
-            {t("common.close")}
-          </Button>
-          <Show when={props.publish}>
-            {(publish) => (
-              <Button size="small" variant="confirm" onClick={() => publish()()}>
-                {t("themes.publishVersion", { number: props.preview.number })}
-              </Button>
-            )}
-          </Show>
-        </>
-      }
-    >
-      <PreviewFrame title={title()} url={props.preview.url} />
-    </Card>
   );
 }

@@ -125,6 +125,12 @@ export function aiReview(version: Revision, runs: readonly AiRun[]): string | un
   return status === "accepted" ? undefined : status;
 }
 
+/** The server opens the code of an AI edit only once somebody accepted it. */
+export const codeOpens = (version: Revision, runs: readonly AiRun[]): boolean =>
+  version.change !== "ai" ||
+  Boolean(version.published_at) ||
+  runs.some((r) => r.revision_id === version.id && r.status === "accepted");
+
 export function waitingVersion(
   items: readonly Revision[],
   runs: readonly AiRun[],

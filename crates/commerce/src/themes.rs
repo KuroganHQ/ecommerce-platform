@@ -13,14 +13,20 @@
 pub mod ai_edit;
 pub mod archive;
 mod builder;
+mod code;
 pub mod direct;
+mod files;
 pub mod keys;
 pub(crate) mod look;
 pub(crate) mod presets;
 mod revisions;
 pub mod wish;
 
-pub use builder::ThemeBuilder;
+pub use builder::{CodeProblem, ThemeBuilder};
+pub use code::{
+    CodeCheck, CodeFile, CodeFileContent, FileChange, NewCodeVersion, ThemeCode, changed_source,
+    check_code, code_file, save_code, theme_code,
+};
 pub use keys::{PREVIEW_TTL_SECS, PreviewGrant, ThemeKeys};
 pub use look::{
     ContrastPair, LookEditor, LookUsage, LookVersion, NewLook, ThemeTest, live_artifact_and_look,

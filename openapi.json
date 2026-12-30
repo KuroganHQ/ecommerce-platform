@@ -21721,6 +21721,378 @@
         ]
       }
     },
+    "/admin/v1/themes/revisions/{id}/code": {
+      "get": {
+        "tags": [
+          "themes"
+        ],
+        "summary": "The files of a revision with their text, for the code editor (Admin).",
+        "operationId": "theme_code",
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "The tenant to act in; the caller must be a member.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ThemeCode"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "ai_run_not_accepted",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "staff_jwt": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "themes"
+        ],
+        "summary": "A new revision from changes of this revision's files, and its build (Admin). The shop stays\nas it is until a revision is published.",
+        "operationId": "save_theme_code",
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "The tenant to act in; the caller must be a member.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "1-255 visible ASCII characters; kept for 24 hours.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewCodeVersion"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RevisionSummary"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "theme_changed | builds_in_progress | ai_run_not_accepted | idempotency_conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "413": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "invalid_files (detail: one reason per line) | nothing_changed",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "staff_jwt": []
+          }
+        ]
+      }
+    },
+    "/admin/v1/themes/revisions/{id}/code/check": {
+      "post": {
+        "tags": [
+          "themes"
+        ],
+        "summary": "Checks changes of a revision's files without saving them: the contract lint and the types,\nwith the file and line of each problem (Admin, one check of a shop at a time).",
+        "operationId": "check_theme_code",
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "The tenant to act in; the caller must be a member.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CheckThemeCode"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CodeCheck"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "check_in_progress | ai_run_not_accepted",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "413": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "invalid_files (detail: one reason per line)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "staff_jwt": []
+          }
+        ]
+      }
+    },
+    "/admin/v1/themes/revisions/{id}/code/file": {
+      "get": {
+        "tags": [
+          "themes"
+        ],
+        "summary": "One file of a revision as base64, for those the list has no text of (Admin).",
+        "operationId": "theme_code_file",
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "The tenant to act in; the caller must be a member.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "path",
+            "in": "query",
+            "description": "Path of a file from the list, e.g. `public/favicon.svg`.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CodeFileContent"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "staff_jwt": []
+          }
+        ]
+      }
+    },
     "/admin/v1/themes/revisions/{id}/diff": {
       "get": {
         "tags": [
@@ -38706,6 +39078,21 @@
           "fail"
         ]
       },
+      "CheckThemeCode": {
+        "type": "object",
+        "required": [
+          "files"
+        ],
+        "properties": {
+          "files": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FileChange"
+            }
+          }
+        },
+        "additionalProperties": false
+      },
       "CheckoutAddress": {
         "type": "object",
         "required": [
@@ -39207,6 +39594,99 @@
           "collected",
           "remitted"
         ]
+      },
+      "CodeCheck": {
+        "type": "object",
+        "required": [
+          "problems"
+        ],
+        "properties": {
+          "problems": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CodeProblem"
+            },
+            "description": "Empty: no problem found."
+          }
+        }
+      },
+      "CodeFile": {
+        "type": "object",
+        "required": [
+          "path",
+          "size",
+          "locked",
+          "unused"
+        ],
+        "properties": {
+          "locked": {
+            "type": "boolean",
+            "description": "Belongs to the platform: it can be read, not changed."
+          },
+          "path": {
+            "type": "string"
+          },
+          "size": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "text": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`null`: a picture, a font or another file that is not edited as text."
+          },
+          "unused": {
+            "type": "boolean",
+            "description": "The chosen preset does not show this file."
+          }
+        }
+      },
+      "CodeFileContent": {
+        "type": "object",
+        "required": [
+          "base64"
+        ],
+        "properties": {
+          "base64": {
+            "type": "string"
+          }
+        }
+      },
+      "CodeProblem": {
+        "type": "object",
+        "required": [
+          "message"
+        ],
+        "properties": {
+          "column": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
+          },
+          "file": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`null`: the problem is not in one file."
+          },
+          "line": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
+          },
+          "message": {
+            "type": "string"
+          }
+        }
       },
       "CollectInput": {
         "type": "object",
@@ -43382,6 +43862,31 @@
           },
           "locale": {
             "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "FileChange": {
+        "type": "object",
+        "description": "The new content of one file: `text`, or `base64` for a picture or a font in `public/`.\nWith neither, the file is deleted.",
+        "required": [
+          "path"
+        ],
+        "properties": {
+          "base64": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "path": {
+            "type": "string"
+          },
+          "text": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
         "additionalProperties": false
@@ -48746,6 +49251,33 @@
           }
         ],
         "description": "What the variant arm changes; the control arm is the shop as it is."
+      },
+      "NewCodeVersion": {
+        "type": "object",
+        "required": [
+          "files",
+          "state"
+        ],
+        "properties": {
+          "files": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FileChange"
+            }
+          },
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What changed, in at most 200 characters."
+          },
+          "state": {
+            "type": "string",
+            "description": "`state` of the files the changes were made in."
+          }
+        },
+        "additionalProperties": false
       },
       "NewDataImport": {
         "type": "object",
@@ -55065,7 +55597,7 @@
           },
           "change": {
             "type": "string",
-            "description": "`default`, `fork`, `tokens`, `upload`, `reset`, `ai` or `preset`."
+            "description": "`default`, `fork`, `tokens`, `upload`, `reset`, `ai`, `preset` or `code`."
           },
           "created_at": {
             "type": "string",
@@ -55088,6 +55620,13 @@
           "id": {
             "type": "string",
             "format": "uuid"
+          },
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What the author of a `code` revision wrote about it."
           },
           "number": {
             "type": "integer",
@@ -58664,6 +59203,29 @@
           "look_test": {
             "type": "boolean",
             "description": "`artifact` is the live one and only `look` differs; the checkout shows it too."
+          }
+        }
+      },
+      "ThemeCode": {
+        "type": "object",
+        "required": [
+          "revision",
+          "state",
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CodeFile"
+            }
+          },
+          "revision": {
+            "$ref": "#/components/schemas/RevisionSummary"
+          },
+          "state": {
+            "type": "string",
+            "description": "What the files and the live version were when they were read. A save sends it back."
           }
         }
       },
