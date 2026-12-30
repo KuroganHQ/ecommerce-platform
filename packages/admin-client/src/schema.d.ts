@@ -15630,7 +15630,7 @@ export interface components {
             /** @description `owner/name` */
             repository: string;
             repository_url: string;
-            /** @description The branch is being read, or waits for it. */
+            /** @description The branch is being read or written, or waits for it. */
             syncing: boolean;
             version?: components["schemas"]["RevisionSummary"] | null;
         };

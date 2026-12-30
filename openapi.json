@@ -60550,7 +60550,7 @@
           },
           "syncing": {
             "type": "boolean",
-            "description": "The branch is being read, or waits for it."
+            "description": "The branch is being read or written, or waits for it."
           },
           "version": {
             "oneOf": [

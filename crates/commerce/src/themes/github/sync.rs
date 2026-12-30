@@ -376,10 +376,6 @@ impl Work<'_> {
         Ok(())
     }
 
-    /// Brings the version that was published last to GitHub, unless it is there. What the real head
-    /// of the branch belongs to decides how: a version customers had, or one this version was made
-    /// from, is followed on the branch. Anything else nobody decided about, so it stays, and a pull
-    /// request on top of it asks.
     async fn settle(&self) -> Result<(), Stop> {
         let c = self.c;
         let mut tx = tenant_tx(self.db, self.tenant).await?;
@@ -507,7 +503,6 @@ impl Work<'_> {
         .await?)
     }
 
-    /// Another version that was published in the meantime stays owed.
     async fn settled(
         &self,
         tx: &mut TenantTx,
@@ -527,10 +522,8 @@ impl Work<'_> {
     }
 }
 
-/// The version a commit belongs to.
 struct There {
     revision: Uuid,
-    /// Customers had it, or the owed version was made from it.
     followed: bool,
 }
 

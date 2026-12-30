@@ -579,7 +579,6 @@ impl Session<'_> {
         }
     }
 
-    /// The same proposal has the same branch, so that a second try finds what the first one made.
     pub async fn set_aside(
         &self,
         own: &str,
