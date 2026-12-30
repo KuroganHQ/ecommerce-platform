@@ -5,6 +5,7 @@ import { type BrowserContext, expect, type Page, test } from "@playwright/test";
 import { testContext } from "../rate-client";
 import {
   createTenant,
+  emptyPage,
   expectAccessible,
   magicLink,
   openPage,
@@ -25,8 +26,6 @@ async function publish() {
   await page.getByRole("button", { name: /^(Publish now|Update the live page)$/ }).click();
   await saved();
 }
-const unfold = (title: string) =>
-  page.getByRole("main").locator("summary").filter({ hasText: title }).click();
 async function addBlock(name: string) {
   await page.getByRole("button", { name: "Add block", exact: true }).click();
   await page.getByRole("menuitem", { name, exact: true }).click();
@@ -127,11 +126,7 @@ test("publishes Terms and a CMS page with heading, rich text and FAQ", async () 
   ).toBeVisible();
   await expectAccessible(page, "content-legal-editor");
   await publish();
-  await openPage(page, "Online store", "Pages");
-  await page.getByRole("link", { name: "New page", exact: true }).first().click();
-  await page.getByLabel("Title", { exact: true }).fill("Doprava");
-  await unfold("Search engines and address");
-  await expect(page.getByLabel("Web address", { exact: true })).toHaveValue("doprava");
+  await emptyPage(page, "Doprava");
   await addBlock("Heading");
   await page.getByLabel("Heading text", { exact: true }).fill("Doručení zboží");
   await addBlock("Text");
@@ -145,7 +140,8 @@ test("publishes Terms and a CMS page with heading, rich text and FAQ", async () 
     .getByRole("textbox", { name: "Answer", exact: true })
     .fill("Obvykle do dvou pracovních dnů.");
   await expectAccessible(page, "content-page-editor");
-  await publish();
+  await page.getByRole("button", { name: "Publish page", exact: true }).click();
+  await expect(page.getByText("The page is published.", { exact: true })).toBeVisible();
   await expect(page.getByRole("heading", { level: 1, name: "Doprava" })).toBeVisible();
   await expect(page.getByRole("link", { name: "View published page" })).toHaveAttribute(
     "href",
