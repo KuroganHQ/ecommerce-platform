@@ -39,9 +39,9 @@ Store `installation_id` with the key. You need it when the shop removes the app.
 
 ## Webhooks of an app
 
-An app has one webhook address and one signing secret for all shops. `shop_id` and `installation_id` in the body are the same as in the answer of the exchange. All else works as for [any other webhook](/webhooks/): the signature, the repeating, the events.
+An app has one signing secret for all shops. The webhook address and the events are those of the version that a shop agreed to. `shop_id` and `installation_id` in the body are the same as in the answer of the exchange. All else works as for [any other webhook](/webhooks/): the signature, the repeating, the events.
 
-You choose the events when you register the app. You do not create webhooks in the shops. An event can arrive before you have exchanged the code, so ignore a shop you do not know yet.
+You choose the events when you register the app. You do not create webhooks in the shops. An event can arrive before you have exchanged the code. Answer it with `503` while you do not have the key of that shop: the platform sends it again.
 
 ## A shop removes the app
 
@@ -65,6 +65,17 @@ Compare `installation_id` with the one you stored for this shop. Delete the key 
 What an app asks for and what it says about itself is a version. A change of an app in the catalog is a new version and needs a new approval.
 
 A shop keeps what it agreed to until a person there agrees to the new version. When the scopes, the events, the install address or the webhook address change, the shop sees that the app asks for something else. When a person agrees, the old key stops at once and your server gets a new code. `installation_id` stays the same.
+
+Shops agree on different days, so for a while some use the old version and some the new one:
+
+- Keep the old webhook address running until no shop uses it.
+- When a shop agrees to another webhook address or other events, the messages that still wait for it are dropped. Read what you need through the API afterwards.
+
+## If the key of a shop leaks
+
+A person in that shop has to remove the app. This ends the key at once. When they install the app again, your server gets a new key. The key is not in the list under **Settings → Integrations → Developers**: that list has only the keys the shop made itself.
+
+You cannot end the key from your side. A new client secret does not end it. Tell the shop at once what happened. If the keys of many shops leaked, ask the platform to stop the app: this ends its access in all shops.
 
 ## Secrets
 

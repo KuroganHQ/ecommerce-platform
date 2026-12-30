@@ -193,6 +193,7 @@ services:
       CLIENT_ID: ${SAMPLE_APP_CLIENT_ID:-01900000-0000-7000-8000-0000000a4405}
       CLIENT_SECRET: ${SAMPLE_APP_CLIENT_SECRET:-ecs_local_order_notes_0123456789abcdef}
       SIGNING_SECRET: ${SAMPLE_APP_SIGNING_SECRET:-whsec_local_order_notes_0123456789abcdef}
+      SHOPS_FILE: /home/node/shops.json
     volumes:
       - ./examples/app-order-notes:/app:ro
 

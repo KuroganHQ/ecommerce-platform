@@ -11,9 +11,18 @@ At the end of this page the sample app **Order notes** is installed in your shop
 
 ## 1. Start the sample
 
-Save this as `server.mjs` on a server that the internet can reach over `https`. It needs Node 24.2 or later and nothing else.
+Save this as `server.mjs` on a server that the internet can reach over `https`. It needs Node 24.2 or later and nothing else. It keeps the shops and their keys in a file `shops.json` beside it. A real app uses a database and encrypts the keys.
 
 {{file ../../../examples/app-order-notes/server.mjs}}
+
+The sample speaks plain `http` on port 8070. Put a web server with a certificate in front of it that forwards both addresses. With [Caddy](https://caddyserver.com/) this is the whole configuration, and Caddy gets the certificate itself:
+
+```text title="Caddyfile"
+YOUR_SERVER {
+	reverse_proxy /install localhost:8070
+	reverse_proxy /webhooks localhost:8070
+}
+```
 
 ## 2. Register the app
 

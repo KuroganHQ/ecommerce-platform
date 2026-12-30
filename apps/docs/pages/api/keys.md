@@ -29,6 +29,8 @@ A key without the scope gets `403 missing_scope`. A request that no key can make
 
 Go to **Settings → Integrations → Developers** and click **Revoke** next to the key. Its next request gets `401 invalid_api_key`.
 
+The key of an app is not in that list. Remove the app under **Apps** instead: see [If the key of a shop leaks](/apps/install/#if-the-key-of-a-shop-leaks).
+
 Then look for what it changed, in two places. Both name the key.
 
 - The **activity log** of the shop, filtered by the key.
