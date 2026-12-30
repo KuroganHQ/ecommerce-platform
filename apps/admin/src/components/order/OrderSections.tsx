@@ -469,6 +469,7 @@ function useActorName() {
   return (entry: TimelineEntry) => {
     const known = actors.find((actor) => actor === entry.actor);
     if (known) return t(`orders.actors.${known}`);
+    if (entry.actorKey) return t("audit.apiKey", { name: entry.actorKey });
     if (entry.actor === claims()?.sub) return t("orders.actors.you");
     if (/^[a-z_:]+$/.test(entry.actor)) return t("orders.actors.system");
     return (

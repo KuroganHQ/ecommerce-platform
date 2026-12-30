@@ -22,6 +22,7 @@ const entry = (over: Partial<Entry>): Entry => ({
   id: "018f0000-0000-7000-8000-000000000001",
   actor: "u1",
   actor_email: "anna@example.test",
+  actor_key: null,
   action: "product.updated",
   entity: "product",
   entity_id: "018f0000-0000-7000-8000-0000000000aa",
@@ -217,6 +218,9 @@ describe("activity log", () => {
     expect(actorName(entry({ actor: "platform", actor_email: null }), "u2")).toBe(
       "Platform operator",
     );
+    expect(
+      actorName(entry({ actor: "key:1", actor_email: null, actor_key: "Warehouse" }), "u2"),
+    ).toBe("Warehouse (API key)");
     expect(actorName(entry({ actor: "payu", actor_email: null }), "u2")).toBe("PayU");
     expect(actorName(entry({ actor: "system:sweeper", actor_email: null }), "u2")).toBe(
       "Automatic",

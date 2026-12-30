@@ -13,6 +13,7 @@ COPY packages/config packages/config
 COPY packages/ui/src packages/ui/src
 COPY packages/admin-client/src packages/admin-client/src
 COPY apps/admin apps/admin
+ARG VITE_DEVELOPER_DOCS_URL
 RUN pnpm --filter @platform/admin build
 
 FROM caddy:2.11.4-alpine
