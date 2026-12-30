@@ -2,6 +2,7 @@
 import type { ComponentProps } from "theme:components";
 import { imageAttrs } from "@platform/storefront-sdk/format";
 import SectionHeading from "../../components/SectionHeading.astro";
+import { variants } from "../../lib/theme";
 
 type Props = ComponentProps<"columns">;
 const { id, settings } = Astro.props;
@@ -11,10 +12,12 @@ const grid = {
   "3": "md:grid-cols-3",
   "4": "sm:grid-cols-2 lg:grid-cols-4",
 }[per_row];
+const besideText = variants.home === "shelves";
+const phone = besideText ? "(min-width: 40rem) calc(100vw - 3rem), 38vw" : "calc(100vw - 2rem)";
 const sizes = {
-  "2": "(min-width: 80rem) 37.5rem, (min-width: 48rem) calc(50vw - 2.5rem), calc(100vw - 2rem)",
-  "3": "(min-width: 80rem) 24.3rem, (min-width: 48rem) calc(33.3vw - 2.4rem), calc(100vw - 2rem)",
-  "4": "(min-width: 80rem) 17.75rem, (min-width: 64rem) calc(25vw - 2.25rem), (min-width: 40rem) calc(50vw - 2rem), calc(100vw - 2rem)",
+  "2": `(min-width: 80rem) 37.5rem, (min-width: 48rem) calc(50vw - 2.5rem), ${phone}`,
+  "3": `(min-width: 80rem) 24.3rem, (min-width: 48rem) calc(33.3vw - 2.4rem), ${phone}`,
+  "4": `(min-width: 80rem) 17.75rem, (min-width: 64rem) calc(25vw - 2.25rem), (min-width: 40rem) calc(50vw - 2rem), ${phone}`,
 }[per_row];
 const ItemHeading = heading ? "h3" : "h2";
 ---
@@ -23,18 +26,16 @@ const ItemHeading = heading ? "h3" : "h2";
   {heading && <SectionHeading id={`${id}-title`} title={heading} />}
   <ul class:list={["grid gap-x-8 gap-y-10", grid]}>
     {
-      columns.map((column) => (
-        <li class="flex flex-col items-start gap-3">
-          {column.image && (
-            <img {...imageAttrs(column.image, { sizes, width: 640 })} class="mb-1 aspect-[4/3] w-full rounded-lg bg-muted object-cover" />
+      columns.map(({ image, heading: title, text, button }) => (
+        <li class:list={["flex flex-col gap-4", image && besideText && "max-sm:grid max-sm:grid-cols-[38vw_1fr]"]}>
+          {image && (
+            <img {...imageAttrs(image, { sizes, width: 640 })} class:list={["aspect-[4/3] w-full rounded-lg bg-muted object-cover", besideText && "max-sm:aspect-square"]} />
           )}
-          {column.heading && <ItemHeading class="text-lg leading-snug font-bold md:text-xl">{column.heading}</ItemHeading>}
-          {column.text.map((line) => <p class="leading-relaxed text-muted-foreground">{line}</p>)}
-          {column.button && (
-            <a href={column.button.href} class="btn btn-secondary mt-1">
-              {column.button.label}
-            </a>
-          )}
+          <div class="flex min-w-0 flex-col items-start gap-3">
+            {title && <ItemHeading class="text-lg leading-snug font-bold md:text-xl">{title}</ItemHeading>}
+            {text.map((line) => <p class="leading-relaxed text-muted-foreground">{line}</p>)}
+            {button && <a href={button.href} class="btn btn-secondary mt-1">{button.label}</a>}
+          </div>
         </li>
       ))
     }
