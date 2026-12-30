@@ -66,7 +66,8 @@ export function PageSettings(props: {
         blocks: now.translations.find(({ locale: l }) => l === tr.locale)?.blocks ?? [],
       }));
       const body = pageInput({ ...now, translations });
-      const untitled = body.translations.find((tr) => !tr.title.trim());
+      const written = body.translations.length ? body.translations : [text(locale())];
+      const untitled = written.find((tr) => !tr.title.trim());
       if (untitled) {
         setLocale(untitled.locale);
         throw new ApiError(422, "untitled", languageInText(untitled.locale));
