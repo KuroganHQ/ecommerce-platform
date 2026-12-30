@@ -147,6 +147,13 @@ impl FromRequestParts<AppState> for StaffUser {
     }
 }
 
+impl StaffUser {
+    /// See [`TenantStaff::require_fresh_auth`].
+    pub fn require_fresh_auth(&self) -> Result<(), Error> {
+        require_fresh(self.auth_time, now_unix())
+    }
+}
+
 /// A staff user acting in the tenant named by `X-Tenant-Id`, with a verified membership.
 #[derive(Debug, Clone)]
 pub struct TenantStaff {
@@ -170,7 +177,7 @@ impl TenantStaff {
     /// 401 `reauth_required` unless the login is at most 15 minutes old (A9). For staff
     /// management, payment/tax settings, exports and theme publishing.
     pub fn require_fresh_auth(&self) -> Result<(), Error> {
-        require_fresh(self.user.auth_time, now_unix())
+        self.user.require_fresh_auth()
     }
 }
 

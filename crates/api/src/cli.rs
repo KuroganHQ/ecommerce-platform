@@ -343,6 +343,22 @@ async fn seed_demo(db: &PgPool, env: &CliEnv, owner_email: &str) -> anyhow::Resu
     .run(tenant_id)
     .await?;
     edge_purge()?.tenant(tenant_id).await;
+    if let Ok(address) = std::env::var("SAMPLE_APP_URL") {
+        let slug = crate::seed::DEVELOPER;
+        let home = sqlx::query_scalar!("SELECT id FROM platform.tenants WHERE slug = $1", slug)
+            .fetch_optional(db)
+            .await?;
+        let home = match home {
+            Some(id) => id,
+            None => {
+                let owner = "developer@order-notes.example";
+                create_tenant(db, env, slug, "Order notes", owner)
+                    .await?
+                    .tenant_id
+            }
+        };
+        crate::seed::sample_app(db, home, &address).await?;
+    }
     print_json(&json!({
         "tenant_id": summary.tenant_id,
         "products_created": summary.products_created,

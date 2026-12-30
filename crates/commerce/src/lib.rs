@@ -9,6 +9,7 @@ pub mod adtracking;
 pub mod ai;
 pub mod analytics;
 pub mod api_keys;
+pub mod apps;
 pub mod assistant;
 pub mod audit;
 pub mod billing;

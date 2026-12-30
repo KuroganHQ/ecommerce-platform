@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "INSERT INTO webhook_deliveries (tenant_id, subscription_id, event_id, event_type, payload,\n                                         next_at)\n         SELECT tenant_id, id, $1, $2, $3, now() FROM webhook_subscriptions\n         WHERE active AND $2 = ANY (events)\n         ON CONFLICT (tenant_id, subscription_id, event_id) DO NOTHING\n         RETURNING id, window_started_at",
+  "query": "INSERT INTO webhook_deliveries (tenant_id, subscription_id, event_id, event_type, payload,\n                                         next_at)\n         SELECT s.tenant_id, s.id, $1, $2, $3, now() FROM webhook_subscriptions s\n         WHERE s.active AND $2 = ANY (s.events) AND NOT EXISTS (\n             SELECT FROM app_installations i JOIN platform.apps a ON a.id = i.app_id\n             WHERE i.id = s.installation_id AND a.suspended_at IS NOT NULL)\n         ON CONFLICT (tenant_id, subscription_id, event_id) DO NOTHING\n         RETURNING id, window_started_at",
   "describe": {
     "columns": [
       {
@@ -38,5 +38,5 @@
       false
     ]
   },
-  "hash": "76c5e83465326c4080e464bff1c68ce879827362e8304c2176b10d88d45c3b60"
+  "hash": "a2acb552a53946c4dbf125cb4145435fdd1ed192cf8346721339e743221f3fee"
 }

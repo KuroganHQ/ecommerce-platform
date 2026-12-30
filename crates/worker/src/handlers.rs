@@ -151,7 +151,7 @@ pub fn all(
     let erasure_storage = storage.clone();
     let sweep_storage = storage.clone();
     let (m1, m3, m4, m5) = (meili.clone(), meili.clone(), meili.clone(), meili);
-    let webhooks = extra.webhooks.clone();
+    let (webhooks, app_webhooks) = (extra.webhooks.clone(), extra.webhooks.clone());
     let wp12 = extra.fulfillment.clone();
     let (wp12_expiry, wp12_events) = (wp12.clone(), wp12.clone());
     let (asks_all, asks) = (wp12.clone(), wp12.clone());
@@ -321,6 +321,9 @@ pub fn all(
         .register(FANOUT_JOB, webhooks_fanout)
         .register(DELIVER_JOB, move |ctx, job| {
             webhooks_deliver(ctx, job, webhooks.clone())
+        })
+        .register(commerce::apps::installs::NOTICE_JOB, move |ctx, job| {
+            app_uninstalled(ctx, job, app_webhooks.clone())
         })
         .register(AD_DELIVER_JOB, move |ctx, job| {
             ad_deliver(ctx, job, ads.clone())
@@ -1503,6 +1506,18 @@ async fn webhooks_deliver(
         .map_err(|e| JobError::Retry(e.to_string()))?;
     tracing::info!(%tenant, %delivery, attempt, ?outcome, "webhook delivery");
     Ok(())
+}
+
+/// Tells an app that a shop uninstalled it; the queue retries until the app answers.
+async fn app_uninstalled(
+    ctx: Ctx,
+    job: Job,
+    webhooks: Option<commerce::webhooks::Webhooks>,
+) -> Result<(), JobError> {
+    let hooks = webhooks.ok_or_else(|| JobError::Retry("SECRETS_KEY is not configured".into()))?;
+    commerce::apps::installs::send_notice(&ctx.db, &hooks, &job.payload)
+        .await
+        .map_err(|e| JobError::Retry(e.to_string()))
 }
 
 /// One ad-platform delivery attempt (WP20). A retryable failure retries the job (queue

@@ -143,7 +143,7 @@ pub async fn list(tx: &mut TenantTx) -> Result<ApiKeyList, Error> {
     let items = sqlx::query_as!(
         ApiKey,
         "SELECT id, name, scopes, hint, created_at, last_used_at
-         FROM api_keys WHERE revoked_at IS NULL ORDER BY id DESC"
+         FROM api_keys WHERE revoked_at IS NULL AND installation_id IS NULL ORDER BY id DESC"
     )
     .fetch_all(&mut **tx)
     .await?;
@@ -180,7 +180,7 @@ pub async fn create(
     .execute(&mut **tx)
     .await?;
     let active =
-        sqlx::query_scalar!(r#"SELECT count(*) AS "n!" FROM api_keys WHERE revoked_at IS NULL"#)
+        sqlx::query_scalar!(r#"SELECT count(*) AS "n!" FROM api_keys WHERE revoked_at IS NULL AND installation_id IS NULL"#)
             .fetch_one(&mut **tx)
             .await?;
     if active >= MAX_ACTIVE {
@@ -189,22 +189,7 @@ pub async fn create(
             detail: format!("at most {MAX_ACTIVE} active keys"),
         });
     }
-    let key = format!("{PREFIX}{}", hex::encode(rand::random::<[u8; 32]>()));
-    let api_key = sqlx::query_as!(
-        ApiKey,
-        "INSERT INTO api_keys (id, tenant_id, name, scopes, digest, hint, created_by)
-         VALUES ($1, $2, $3, $4, $5, $6, $7)
-         RETURNING id, name, scopes, hint, created_at, last_used_at",
-        crate::id::new_id(),
-        tenant_id,
-        name,
-        &scopes,
-        digest(&key),
-        &key[key.len() - 4..],
-        actor
-    )
-    .fetch_one(&mut **tx)
-    .await?;
+    let (api_key, key) = insert(tx, actor, name, &scopes, None).await?;
     audit::record(
         tx,
         actor,
@@ -217,10 +202,64 @@ pub async fn create(
     Ok(CreatedApiKey { api_key, key })
 }
 
+async fn insert(
+    tx: &mut TenantTx,
+    actor: &str,
+    name: &str,
+    scopes: &[String],
+    installation: Option<Uuid>,
+) -> Result<(ApiKey, String), Error> {
+    let key = format!("{PREFIX}{}", hex::encode(rand::random::<[u8; 32]>()));
+    let api_key = sqlx::query_as!(
+        ApiKey,
+        "INSERT INTO api_keys
+             (id, tenant_id, name, scopes, digest, hint, created_by, installation_id)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+         RETURNING id, name, scopes, hint, created_at, last_used_at",
+        crate::id::new_id(),
+        tx.tenant_id(),
+        name,
+        scopes,
+        digest(&key),
+        &key[key.len() - 4..],
+        actor,
+        installation
+    )
+    .fetch_one(&mut **tx)
+    .await?;
+    Ok((api_key, key))
+}
+
+/// The key of an installed app; the installation has no other. The consent that led to it is
+/// in the log, so the key itself is not.
+pub(crate) async fn create_for_installation(
+    tx: &mut TenantTx,
+    installation: Uuid,
+    name: &str,
+    scopes: &[String],
+) -> Result<String, Error> {
+    let made_by = format!("installation:{installation}");
+    let (_, key) = insert(tx, &made_by, name, scopes, Some(installation)).await?;
+    Ok(key)
+}
+
+pub(crate) async fn end_of_installation(
+    tx: &mut TenantTx,
+    installation: Uuid,
+) -> Result<(), Error> {
+    sqlx::query!(
+        "UPDATE api_keys SET revoked_at = now() WHERE installation_id = $1 AND revoked_at IS NULL",
+        installation
+    )
+    .execute(&mut **tx)
+    .await?;
+    Ok(())
+}
+
 pub async fn revoke(tx: &mut TenantTx, actor: &str, id: Uuid) -> Result<(), Error> {
     let name = sqlx::query_scalar!(
-        "UPDATE api_keys SET revoked_at = now() WHERE id = $1 AND revoked_at IS NULL
-         RETURNING name",
+        "UPDATE api_keys SET revoked_at = now()
+         WHERE id = $1 AND revoked_at IS NULL AND installation_id IS NULL RETURNING name",
         id
     )
     .fetch_optional(&mut **tx)

@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT signing_secret FROM platform.apps WHERE id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "signing_secret",
+        "type_info": "Bytea",
+        "origin": {
+          "Table": {
+            "table": "platform.apps",
+            "name": "signing_secret"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "90a01f9326e3ece4dcb0f25bde620bb3f45dea0d7f6f45dedae35b140e42f4ef"
+}

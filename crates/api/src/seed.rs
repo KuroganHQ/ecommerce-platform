@@ -40,6 +40,8 @@ use sqlx::PgPool;
 use uuid::Uuid;
 
 pub const TENANT: &str = "demo";
+/// The home shop of the sample app.
+pub const DEVELOPER: &str = "order-notes";
 const ACTOR: &str = "seed";
 const SK_HOST: &str = "demo-sk.localhost";
 
@@ -360,6 +362,61 @@ const PHOTOS: &[(&str, &[u8])] = &[
 pub struct Seeder<'a> {
     pub db: &'a PgPool,
     pub storage: &'a Storage,
+}
+
+/// `examples/app-order-notes` in the catalog, with the keys the local stack gives that service.
+pub async fn sample_app(db: &PgPool, home: Uuid, address: &str) -> anyhow::Result<()> {
+    use commerce::apps::{self, AppCategory, AppDraft, AppKeys, review};
+    let given = |name: &str| std::env::var(name).with_context(|| format!("{name} is not set"));
+    let keys = AppKeys {
+        id: given("SAMPLE_APP_CLIENT_ID")?.parse()?,
+        client_secret: given("SAMPLE_APP_CLIENT_SECRET")?,
+        signing_secret: given("SAMPLE_APP_SIGNING_SECRET")?,
+    };
+    let id = keys.id;
+    let mut tx = tenant_tx(db, home).await?;
+    if apps::my_apps(&mut tx)
+        .await?
+        .items
+        .iter()
+        .any(|a| a.id == id)
+    {
+        return Ok(());
+    }
+    let secrets_key = platform::config::OpsConfig::from_env()?.secrets_key;
+    let hooks = commerce::webhooks::Webhooks {
+        secrets: platform::crypto::SecretBox::new(&secrets_key.context("SECRETS_KEY is not set")?),
+        http: platform::http::SafeClient::from_env()?,
+        require_https: false,
+    };
+    let draft = AppDraft {
+        name: "Order notes".into(),
+        tagline: "Writes down every new order".into(),
+        description:
+            "The sample app of this platform. It reads each new order and writes one line \
+                      about it into its log.\n\nIts code is in examples/app-order-notes: start \
+                      there when you make your own app."
+                .into(),
+        category: AppCategory::Orders,
+        icon_asset_id: None,
+        website: "https://order-notes.example".into(),
+        support_email: "help@order-notes.example".into(),
+        privacy_url: "https://order-notes.example/privacy".into(),
+        install_url: format!("{address}/install"),
+        webhook_url: given("SAMPLE_APP_WEBHOOK_URL")?,
+        scopes: vec![commerce::api_keys::Scope::OrdersRead],
+        events: vec!["order.created".into()],
+    };
+    apps::register(&mut tx, &hooks, ACTOR, &draft, keys).await?;
+    let sent = apps::submit(&mut tx, ACTOR, id).await?;
+    let decision = review::AppDecision {
+        revision_id: sent.latest.id,
+        list: true,
+        reason: None,
+    };
+    review::decide(&mut tx, ACTOR, id, &decision).await?;
+    tx.commit().await?;
+    Ok(())
 }
 
 impl Seeder<'_> {
