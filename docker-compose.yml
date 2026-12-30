@@ -255,6 +255,8 @@ services:
     build:
       context: .
       dockerfile: apps/admin/Dockerfile
+      args:
+        VITE_DEVELOPER_DOCS_URL: ${DEVELOPER_DOCS_URL:-}
     image: ${COMPOSE_PROJECT_NAME:-ecommerce}-admin:local
     restart: unless-stopped
     environment:

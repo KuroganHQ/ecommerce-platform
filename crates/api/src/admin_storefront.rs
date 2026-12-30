@@ -21,7 +21,7 @@ use crate::admin::{
     IdParam, IdempotencyHeader, Paging, TenantHeader, create_idempotent, in_tx, parse_json,
     path_id, query_params,
 };
-use crate::auth::TenantStaff;
+use crate::auth::{Caller, TenantStaff};
 
 pub fn routes() -> OpenApiRouter<AppState> {
     OpenApiRouter::new()
@@ -39,18 +39,18 @@ pub fn routes() -> OpenApiRouter<AppState> {
     get,
     path = "/admin/v1/redirects",
     tag = "storefront-admin",
-    security(("staff_jwt" = [])),
+    security(("staff_jwt" = []), ("api_key" = ["content:read"])),
     params(TenantHeader, Paging),
     responses((status = 200, body = RedirectPage))
 )]
 async fn list_redirects(
-    staff: TenantStaff,
+    caller: Caller,
     State(s): State<AppState>,
     query: Result<Query<Paging>, QueryRejection>,
 ) -> Result<Json<RedirectPage>, Error> {
     let q = query_params(query)?;
     Ok(Json(
-        in_tx(&s, staff.tenant_id, async |tx| {
+        in_tx(&s, caller.tenant_id, async |tx| {
             redirects::list(tx, q.cursor, q.limit.unwrap_or(50)).await
         })
         .await?,
@@ -63,7 +63,7 @@ async fn list_redirects(
     post,
     path = "/admin/v1/redirects",
     tag = "storefront-admin",
-    security(("staff_jwt" = [])),
+    security(("staff_jwt" = []), ("api_key" = ["content:write"])),
     params(TenantHeader, IdempotencyHeader),
     request_body = RedirectInput,
     responses(
@@ -73,16 +73,16 @@ async fn list_redirects(
     )
 )]
 async fn create_redirect(
-    staff: TenantStaff,
+    caller: Caller,
     State(s): State<AppState>,
     headers: HeaderMap,
     body: Bytes,
 ) -> Result<Response, Error> {
     let input: RedirectInput = parse_json(&body)?;
-    let actor = staff.user.user_id.clone();
+    let actor = caller.actor().to_owned();
     create_idempotent(
         &s,
-        &staff,
+        caller.tenant_id,
         &headers,
         "POST /admin/v1/redirects",
         &input,
@@ -95,7 +95,7 @@ async fn create_redirect(
     get,
     path = "/admin/v1/redirects/{id}",
     tag = "storefront-admin",
-    security(("staff_jwt" = [])),
+    security(("staff_jwt" = []), ("api_key" = ["content:read"])),
     params(TenantHeader, IdParam),
     responses(
         (status = 200, body = Redirect),
@@ -103,13 +103,16 @@ async fn create_redirect(
     )
 )]
 async fn get_redirect(
-    staff: TenantStaff,
+    caller: Caller,
     State(s): State<AppState>,
     id: Result<Path<Uuid>, PathRejection>,
 ) -> Result<Json<Redirect>, Error> {
     let id = path_id(id)?;
     Ok(Json(
-        in_tx(&s, staff.tenant_id, async |tx| redirects::get(tx, id).await).await?,
+        in_tx(&s, caller.tenant_id, async |tx| {
+            redirects::get(tx, id).await
+        })
+        .await?,
     ))
 }
 
@@ -117,7 +120,7 @@ async fn get_redirect(
     put,
     path = "/admin/v1/redirects/{id}",
     tag = "storefront-admin",
-    security(("staff_jwt" = [])),
+    security(("staff_jwt" = []), ("api_key" = ["content:write"])),
     params(TenantHeader, IdParam),
     request_body = RedirectInput,
     responses(
@@ -128,16 +131,16 @@ async fn get_redirect(
     )
 )]
 async fn update_redirect(
-    staff: TenantStaff,
+    caller: Caller,
     State(s): State<AppState>,
     id: Result<Path<Uuid>, PathRejection>,
     body: Bytes,
 ) -> Result<Json<Redirect>, Error> {
     let id = path_id(id)?;
     let input: RedirectInput = parse_json(&body)?;
-    let actor = &staff.user.user_id;
+    let actor = caller.actor();
     Ok(Json(
-        in_tx(&s, staff.tenant_id, async |tx| {
+        in_tx(&s, caller.tenant_id, async |tx| {
             redirects::update(tx, actor, id, &input).await
         })
         .await?,
@@ -148,7 +151,7 @@ async fn update_redirect(
     delete,
     path = "/admin/v1/redirects/{id}",
     tag = "storefront-admin",
-    security(("staff_jwt" = [])),
+    security(("staff_jwt" = []), ("api_key" = ["content:write"])),
     params(TenantHeader, IdParam),
     responses(
         (status = 204, description = "Deleted"),
@@ -156,13 +159,13 @@ async fn update_redirect(
     )
 )]
 async fn delete_redirect(
-    staff: TenantStaff,
+    caller: Caller,
     State(s): State<AppState>,
     id: Result<Path<Uuid>, PathRejection>,
 ) -> Result<StatusCode, Error> {
     let id = path_id(id)?;
-    let actor = &staff.user.user_id;
-    in_tx(&s, staff.tenant_id, async |tx| {
+    let actor = caller.actor();
+    in_tx(&s, caller.tenant_id, async |tx| {
         redirects::delete(tx, actor, id).await
     })
     .await?;

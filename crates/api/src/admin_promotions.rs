@@ -22,7 +22,7 @@ use crate::admin::{
     IdParam, IdempotencyHeader, Paging, TenantHeader, create_idempotent, csv_file, filter_params,
     in_tx, parse_json, path_id, query_params,
 };
-use crate::auth::TenantStaff;
+use crate::auth::{Caller, TenantStaff};
 
 pub fn routes() -> OpenApiRouter<AppState> {
     OpenApiRouter::new()
@@ -42,7 +42,7 @@ pub fn routes() -> OpenApiRouter<AppState> {
     get,
     path = "/admin/v1/sales",
     tag = "promotions",
-    security(("staff_jwt" = [])),
+    security(("staff_jwt" = []), ("api_key" = ["discounts:read"])),
     params(TenantHeader, SaleFilter, Paging),
     responses(
         (status = 200, body = SalePage),
@@ -50,7 +50,7 @@ pub fn routes() -> OpenApiRouter<AppState> {
     )
 )]
 async fn list_sales(
-    staff: TenantStaff,
+    caller: Caller,
     State(s): State<AppState>,
     filter: RawQuery,
     paging: Result<Query<Paging>, QueryRejection>,
@@ -58,7 +58,7 @@ async fn list_sales(
     let filter: SaleFilter = filter_params(filter)?;
     let paging = query_params(paging)?;
     Ok(Json(
-        in_tx(&s, staff.tenant_id, async |tx| {
+        in_tx(&s, caller.tenant_id, async |tx| {
             sales::list(tx, &filter, paging.cursor, paging.limit).await
         })
         .await?,
@@ -101,7 +101,7 @@ async fn export_sales(
     post,
     path = "/admin/v1/sales",
     tag = "promotions",
-    security(("staff_jwt" = [])),
+    security(("staff_jwt" = []), ("api_key" = ["discounts:write"])),
     params(TenantHeader, IdempotencyHeader),
     request_body = SaleInput,
     responses(
@@ -110,16 +110,16 @@ async fn export_sales(
     )
 )]
 async fn create_sale(
-    staff: TenantStaff,
+    caller: Caller,
     State(s): State<AppState>,
     headers: HeaderMap,
     body: Bytes,
 ) -> Result<Response, Error> {
     let input: SaleInput = parse_json(&body)?;
-    let actor = staff.user.user_id.clone();
+    let actor = caller.actor().to_owned();
     create_idempotent(
         &s,
-        &staff,
+        caller.tenant_id,
         &headers,
         "POST /admin/v1/sales",
         &input,
@@ -132,7 +132,7 @@ async fn create_sale(
     get,
     path = "/admin/v1/sales/{id}",
     tag = "promotions",
-    security(("staff_jwt" = [])),
+    security(("staff_jwt" = []), ("api_key" = ["discounts:read"])),
     params(TenantHeader, IdParam),
     responses(
         (status = 200, body = Sale),
@@ -140,13 +140,13 @@ async fn create_sale(
     )
 )]
 async fn get_sale(
-    staff: TenantStaff,
+    caller: Caller,
     State(s): State<AppState>,
     id: Result<Path<Uuid>, PathRejection>,
 ) -> Result<Json<Sale>, Error> {
     let id = path_id(id)?;
     Ok(Json(
-        in_tx(&s, staff.tenant_id, async |tx| sales::get(tx, id).await).await?,
+        in_tx(&s, caller.tenant_id, async |tx| sales::get(tx, id).await).await?,
     ))
 }
 
@@ -155,7 +155,7 @@ async fn get_sale(
     put,
     path = "/admin/v1/sales/{id}",
     tag = "promotions",
-    security(("staff_jwt" = [])),
+    security(("staff_jwt" = []), ("api_key" = ["discounts:write"])),
     params(TenantHeader, IdParam),
     request_body = SaleInput,
     responses(
@@ -165,16 +165,16 @@ async fn get_sale(
     )
 )]
 async fn update_sale(
-    staff: TenantStaff,
+    caller: Caller,
     State(s): State<AppState>,
     id: Result<Path<Uuid>, PathRejection>,
     body: Bytes,
 ) -> Result<Json<Sale>, Error> {
     let id = path_id(id)?;
     let input: SaleInput = parse_json(&body)?;
-    let actor = &staff.user.user_id;
+    let actor = caller.actor();
     Ok(Json(
-        in_tx(&s, staff.tenant_id, async |tx| {
+        in_tx(&s, caller.tenant_id, async |tx| {
             sales::update(tx, actor, id, &input).await
         })
         .await?,
@@ -186,7 +186,7 @@ async fn update_sale(
     delete,
     path = "/admin/v1/sales/{id}",
     tag = "promotions",
-    security(("staff_jwt" = [])),
+    security(("staff_jwt" = []), ("api_key" = ["discounts:write"])),
     params(TenantHeader, IdParam),
     responses(
         (status = 204, description = "Deleted"),
@@ -194,13 +194,13 @@ async fn update_sale(
     )
 )]
 async fn delete_sale(
-    staff: TenantStaff,
+    caller: Caller,
     State(s): State<AppState>,
     id: Result<Path<Uuid>, PathRejection>,
 ) -> Result<StatusCode, Error> {
     let id = path_id(id)?;
-    let actor = &staff.user.user_id;
-    in_tx(&s, staff.tenant_id, async |tx| {
+    let actor = caller.actor();
+    in_tx(&s, caller.tenant_id, async |tx| {
         sales::delete(tx, actor, id).await
     })
     .await?;
@@ -215,7 +215,7 @@ async fn delete_sale(
     get,
     path = "/admin/v1/coupons",
     tag = "promotions",
-    security(("staff_jwt" = [])),
+    security(("staff_jwt" = []), ("api_key" = ["discounts:read"])),
     params(TenantHeader, CouponFilter, Paging),
     responses(
         (status = 200, body = CouponPage),
@@ -223,7 +223,7 @@ async fn delete_sale(
     )
 )]
 async fn list_coupons(
-    staff: TenantStaff,
+    caller: Caller,
     State(s): State<AppState>,
     filter: RawQuery,
     paging: Result<Query<Paging>, QueryRejection>,
@@ -231,7 +231,7 @@ async fn list_coupons(
     let filter: CouponFilter = filter_params(filter)?;
     let paging = query_params(paging)?;
     Ok(Json(
-        in_tx(&s, staff.tenant_id, async |tx| {
+        in_tx(&s, caller.tenant_id, async |tx| {
             coupons::list(tx, &filter, paging.cursor, paging.limit).await
         })
         .await?,
@@ -274,7 +274,7 @@ async fn export_coupons(
     post,
     path = "/admin/v1/coupons",
     tag = "promotions",
-    security(("staff_jwt" = [])),
+    security(("staff_jwt" = []), ("api_key" = ["discounts:write"])),
     params(TenantHeader, IdempotencyHeader),
     request_body = CouponInput,
     responses(
@@ -285,16 +285,16 @@ async fn export_coupons(
     )
 )]
 async fn create_coupon(
-    staff: TenantStaff,
+    caller: Caller,
     State(s): State<AppState>,
     headers: HeaderMap,
     body: Bytes,
 ) -> Result<Response, Error> {
     let input: CouponInput = parse_json(&body)?;
-    let actor = staff.user.user_id.clone();
+    let actor = caller.actor().to_owned();
     create_idempotent(
         &s,
-        &staff,
+        caller.tenant_id,
         &headers,
         "POST /admin/v1/coupons",
         &input,
@@ -307,7 +307,7 @@ async fn create_coupon(
     get,
     path = "/admin/v1/coupons/{id}",
     tag = "promotions",
-    security(("staff_jwt" = [])),
+    security(("staff_jwt" = []), ("api_key" = ["discounts:read"])),
     params(TenantHeader, IdParam),
     responses(
         (status = 200, body = Coupon),
@@ -315,13 +315,13 @@ async fn create_coupon(
     )
 )]
 async fn get_coupon(
-    staff: TenantStaff,
+    caller: Caller,
     State(s): State<AppState>,
     id: Result<Path<Uuid>, PathRejection>,
 ) -> Result<Json<Coupon>, Error> {
     let id = path_id(id)?;
     Ok(Json(
-        in_tx(&s, staff.tenant_id, async |tx| coupons::get(tx, id).await).await?,
+        in_tx(&s, caller.tenant_id, async |tx| coupons::get(tx, id).await).await?,
     ))
 }
 
@@ -331,7 +331,7 @@ async fn get_coupon(
     put,
     path = "/admin/v1/coupons/{id}",
     tag = "promotions",
-    security(("staff_jwt" = [])),
+    security(("staff_jwt" = []), ("api_key" = ["discounts:write"])),
     params(TenantHeader, IdParam),
     request_body = CouponInput,
     responses(
@@ -342,16 +342,16 @@ async fn get_coupon(
     )
 )]
 async fn update_coupon(
-    staff: TenantStaff,
+    caller: Caller,
     State(s): State<AppState>,
     id: Result<Path<Uuid>, PathRejection>,
     body: Bytes,
 ) -> Result<Json<Coupon>, Error> {
     let id = path_id(id)?;
     let input: CouponInput = parse_json(&body)?;
-    let actor = &staff.user.user_id;
+    let actor = caller.actor();
     Ok(Json(
-        in_tx(&s, staff.tenant_id, async |tx| {
+        in_tx(&s, caller.tenant_id, async |tx| {
             coupons::update(tx, actor, id, &input).await
         })
         .await?,
@@ -363,7 +363,7 @@ async fn update_coupon(
     delete,
     path = "/admin/v1/coupons/{id}",
     tag = "promotions",
-    security(("staff_jwt" = [])),
+    security(("staff_jwt" = []), ("api_key" = ["discounts:write"])),
     params(TenantHeader, IdParam),
     responses(
         (status = 204, description = "Deleted"),
@@ -372,13 +372,13 @@ async fn update_coupon(
     )
 )]
 async fn delete_coupon(
-    staff: TenantStaff,
+    caller: Caller,
     State(s): State<AppState>,
     id: Result<Path<Uuid>, PathRejection>,
 ) -> Result<StatusCode, Error> {
     let id = path_id(id)?;
-    let actor = &staff.user.user_id;
-    in_tx(&s, staff.tenant_id, async |tx| {
+    let actor = caller.actor();
+    in_tx(&s, caller.tenant_id, async |tx| {
         coupons::delete(tx, actor, id).await
     })
     .await?;

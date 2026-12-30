@@ -25,7 +25,7 @@ use crate::admin::{
     IdParam, IdempotencyHeader, Paging, TenantHeader, create_idempotent, in_tx, parse_json,
     path_id, query_params,
 };
-use crate::auth::TenantStaff;
+use crate::auth::{Caller, TenantStaff};
 
 pub fn routes() -> OpenApiRouter<AppState> {
     OpenApiRouter::new()
@@ -44,12 +44,12 @@ pub fn routes() -> OpenApiRouter<AppState> {
     get,
     path = "/admin/v1/pages",
     tag = "content",
-    security(("staff_jwt" = [])),
+    security(("staff_jwt" = []), ("api_key" = ["content:read"])),
     params(TenantHeader, PageFilter, Paging),
     responses((status = 200, body = PageList))
 )]
 async fn list_pages(
-    staff: TenantStaff,
+    caller: Caller,
     State(s): State<AppState>,
     filter: Result<Query<PageFilter>, QueryRejection>,
     page: Result<Query<Paging>, QueryRejection>,
@@ -57,7 +57,7 @@ async fn list_pages(
     let filter = query_params(filter)?;
     let q = query_params(page)?;
     Ok(Json(
-        in_tx(&s, staff.tenant_id, async |tx| {
+        in_tx(&s, caller.tenant_id, async |tx| {
             content::list(tx, &filter, q.cursor, q.limit.unwrap_or(50)).await
         })
         .await?,
@@ -70,7 +70,7 @@ async fn list_pages(
     post,
     path = "/admin/v1/pages",
     tag = "content",
-    security(("staff_jwt" = [])),
+    security(("staff_jwt" = []), ("api_key" = ["content:write"])),
     params(TenantHeader, IdempotencyHeader),
     request_body = PageInput,
     responses(
@@ -80,16 +80,16 @@ async fn list_pages(
     )
 )]
 async fn create_page(
-    staff: TenantStaff,
+    caller: Caller,
     State(s): State<AppState>,
     headers: HeaderMap,
     body: Bytes,
 ) -> Result<Response, Error> {
     let input: PageInput = parse_json(&body)?;
-    let actor = staff.user.user_id.clone();
+    let actor = caller.actor().to_owned();
     create_idempotent(
         &s,
-        &staff,
+        caller.tenant_id,
         &headers,
         "POST /admin/v1/pages",
         &input,
@@ -102,7 +102,7 @@ async fn create_page(
     get,
     path = "/admin/v1/pages/{id}",
     tag = "content",
-    security(("staff_jwt" = [])),
+    security(("staff_jwt" = []), ("api_key" = ["content:read"])),
     params(TenantHeader, IdParam),
     responses(
         (status = 200, body = Page),
@@ -110,13 +110,13 @@ async fn create_page(
     )
 )]
 async fn get_page(
-    staff: TenantStaff,
+    caller: Caller,
     State(s): State<AppState>,
     id: Result<Path<Uuid>, PathRejection>,
 ) -> Result<Json<Page>, Error> {
     let id = path_id(id)?;
     Ok(Json(
-        in_tx(&s, staff.tenant_id, async |tx| content::get(tx, id).await).await?,
+        in_tx(&s, caller.tenant_id, async |tx| content::get(tx, id).await).await?,
     ))
 }
 
@@ -125,7 +125,7 @@ async fn get_page(
     put,
     path = "/admin/v1/pages/{id}",
     tag = "content",
-    security(("staff_jwt" = [])),
+    security(("staff_jwt" = []), ("api_key" = ["content:write"])),
     params(TenantHeader, IdParam),
     request_body = PageInput,
     responses(
@@ -136,16 +136,16 @@ async fn get_page(
     )
 )]
 async fn update_page(
-    staff: TenantStaff,
+    caller: Caller,
     State(s): State<AppState>,
     id: Result<Path<Uuid>, PathRejection>,
     body: Bytes,
 ) -> Result<Json<Page>, Error> {
     let id = path_id(id)?;
     let input: PageInput = parse_json(&body)?;
-    let actor = &staff.user.user_id;
+    let actor = caller.actor();
     Ok(Json(
-        in_tx(&s, staff.tenant_id, async |tx| {
+        in_tx(&s, caller.tenant_id, async |tx| {
             content::update(tx, actor, id, &input).await
         })
         .await?,
@@ -156,7 +156,7 @@ async fn update_page(
     delete,
     path = "/admin/v1/pages/{id}",
     tag = "content",
-    security(("staff_jwt" = [])),
+    security(("staff_jwt" = []), ("api_key" = ["content:write"])),
     params(TenantHeader, IdParam),
     responses(
         (status = 204, description = "Deleted"),
@@ -164,13 +164,13 @@ async fn update_page(
     )
 )]
 async fn delete_page(
-    staff: TenantStaff,
+    caller: Caller,
     State(s): State<AppState>,
     id: Result<Path<Uuid>, PathRejection>,
 ) -> Result<StatusCode, Error> {
     let id = path_id(id)?;
-    let actor = &staff.user.user_id;
-    in_tx(&s, staff.tenant_id, async |tx| {
+    let actor = caller.actor();
+    in_tx(&s, caller.tenant_id, async |tx| {
         content::delete(tx, actor, id).await
     })
     .await?;
@@ -181,16 +181,13 @@ async fn delete_page(
     get,
     path = "/admin/v1/menus",
     tag = "content",
-    security(("staff_jwt" = [])),
+    security(("staff_jwt" = []), ("api_key" = ["content:read"])),
     params(TenantHeader),
     responses((status = 200, body = MenuList))
 )]
-async fn list_menus(
-    staff: TenantStaff,
-    State(s): State<AppState>,
-) -> Result<Json<MenuList>, Error> {
+async fn list_menus(caller: Caller, State(s): State<AppState>) -> Result<Json<MenuList>, Error> {
     Ok(Json(
-        in_tx(&s, staff.tenant_id, async |tx| menus::list(tx).await).await?,
+        in_tx(&s, caller.tenant_id, async |tx| menus::list(tx).await).await?,
     ))
 }
 
@@ -199,7 +196,7 @@ async fn list_menus(
     put,
     path = "/admin/v1/menus/{handle}",
     tag = "content",
-    security(("staff_jwt" = [])),
+    security(("staff_jwt" = []), ("api_key" = ["content:write"])),
     params(TenantHeader, ("handle" = String, Path, example = "main")),
     request_body = MenuInput,
     responses(
@@ -208,16 +205,16 @@ async fn list_menus(
     )
 )]
 async fn put_menu(
-    staff: TenantStaff,
+    caller: Caller,
     State(s): State<AppState>,
     handle: Result<Path<String>, PathRejection>,
     body: Bytes,
 ) -> Result<Json<Menu>, Error> {
     let Path(handle) = handle.map_err(|_| Error::NotFound)?;
     let input: MenuInput = parse_json(&body)?;
-    let actor = &staff.user.user_id;
+    let actor = caller.actor();
     Ok(Json(
-        in_tx(&s, staff.tenant_id, async |tx| {
+        in_tx(&s, caller.tenant_id, async |tx| {
             menus::put(tx, actor, &handle, &input).await
         })
         .await?,
@@ -228,7 +225,7 @@ async fn put_menu(
     delete,
     path = "/admin/v1/menus/{handle}",
     tag = "content",
-    security(("staff_jwt" = [])),
+    security(("staff_jwt" = []), ("api_key" = ["content:write"])),
     params(TenantHeader, ("handle" = String, Path)),
     responses(
         (status = 204, description = "Deleted"),
@@ -236,13 +233,13 @@ async fn put_menu(
     )
 )]
 async fn delete_menu(
-    staff: TenantStaff,
+    caller: Caller,
     State(s): State<AppState>,
     handle: Result<Path<String>, PathRejection>,
 ) -> Result<StatusCode, Error> {
     let Path(handle) = handle.map_err(|_| Error::NotFound)?;
-    let actor = &staff.user.user_id;
-    in_tx(&s, staff.tenant_id, async |tx| {
+    let actor = caller.actor();
+    in_tx(&s, caller.tenant_id, async |tx| {
         menus::delete(tx, actor, &handle).await
     })
     .await?;

@@ -5,17 +5,23 @@
 //! keys are cached ([`Jwks`]). Membership in the tenant named by
 //! `X-Tenant-Id` is re-checked on every request through `platform.staff_membership`.
 
+use std::collections::HashMap;
+use std::sync::LazyLock;
 use std::time::Duration;
 
-use axum::extract::FromRequestParts;
+use axum::extract::{FromRequestParts, MatchedPath};
+use axum::http::Method;
 use axum::http::header::AUTHORIZATION;
 use axum::http::request::Parts;
+use axum::response::{IntoResponse, Response};
+use commerce::api_keys::{self, Scope};
 use commerce::tenancy::{self, Role};
 use jsonwebtoken::{Algorithm, Validation};
 use platform::Error;
 use reqwest::Url;
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
+use utoipa::openapi::OpenApi;
 use uuid::Uuid;
 
 use crate::AppState;
@@ -127,6 +133,11 @@ impl FromRequestParts<AppState> for StaffUser {
         let token = bearer(parts).ok_or(Error::Unauthorized {
             code: "missing_token",
         })?;
+        if api_keys::is_api_key(token) {
+            return Err(Error::Forbidden {
+                code: "not_for_apps",
+            });
+        }
         let claims = state.staff_auth.verify(token).await?;
         Ok(Self {
             user_id: claims.sub,
@@ -178,25 +189,29 @@ fn require_fresh(auth_time: i64, now: i64) -> Result<(), Error> {
     }
 }
 
+fn named_tenant(parts: &Parts) -> Result<Option<Uuid>, Error> {
+    let Some(value) = parts.headers.get(TENANT_HEADER) else {
+        return Ok(None);
+    };
+    let id = value.to_str().ok().map(|v| Uuid::parse_str(v.trim()));
+    match id {
+        Some(Ok(id)) => Ok(Some(id)),
+        _ => Err(Error::BadRequest {
+            code: "invalid_tenant_id",
+            detail: "X-Tenant-Id must be a UUID".into(),
+        }),
+    }
+}
+
 impl FromRequestParts<AppState> for TenantStaff {
     type Rejection = Error;
 
     async fn from_request_parts(parts: &mut Parts, state: &AppState) -> Result<Self, Error> {
         let user = StaffUser::from_request_parts(parts, state).await?;
-        let tenant_id = parts
-            .headers
-            .get(TENANT_HEADER)
-            .ok_or_else(|| Error::BadRequest {
-                code: "tenant_required",
-                detail: "X-Tenant-Id header is required".into(),
-            })?
-            .to_str()
-            .ok()
-            .and_then(|v| Uuid::parse_str(v.trim()).ok())
-            .ok_or_else(|| Error::BadRequest {
-                code: "invalid_tenant_id",
-                detail: "X-Tenant-Id must be a UUID".into(),
-            })?;
+        let tenant_id = named_tenant(parts)?.ok_or_else(|| Error::BadRequest {
+            code: "tenant_required",
+            detail: "X-Tenant-Id header is required".into(),
+        })?;
         let role = tenancy::membership(&state.db, &user.user_id, tenant_id)
             .await?
             .ok_or(Error::Forbidden {
@@ -206,6 +221,156 @@ impl FromRequestParts<AppState> for TenantStaff {
             user,
             tenant_id,
             role,
+        })
+    }
+}
+
+#[derive(Debug, Clone)]
+enum Power {
+    Staff(Role),
+    KeyMadeByAdmin,
+}
+
+#[derive(Debug, Clone)]
+pub struct Caller {
+    pub tenant_id: Uuid,
+    actor: String,
+    power: Power,
+}
+
+impl Caller {
+    pub fn actor(&self) -> &str {
+        &self.actor
+    }
+
+    pub fn require(&self, min: Role) -> Result<(), Error> {
+        let role = match self.power {
+            Power::Staff(role) => role,
+            Power::KeyMadeByAdmin => Role::Admin,
+        };
+        if role >= min {
+            Ok(())
+        } else {
+            Err(Error::Forbidden {
+                code: "insufficient_role",
+            })
+        }
+    }
+}
+
+type RouteScopes = HashMap<(String, String), Vec<Scope>>;
+
+static ROUTE_SCOPES: LazyLock<RouteScopes> =
+    LazyLock::new(|| scopes_from_openapi(&crate::openapi()));
+
+pub fn scopes_from_openapi(spec: &OpenApi) -> RouteScopes {
+    let mut open = RouteScopes::new();
+    for (path, item) in &spec.paths.paths {
+        let operations = [
+            (Method::GET, &item.get),
+            (Method::POST, &item.post),
+            (Method::PUT, &item.put),
+            (Method::PATCH, &item.patch),
+            (Method::DELETE, &item.delete),
+        ];
+        for (method, operation) in operations {
+            let security = operation.iter().filter_map(|o| o.security.as_ref());
+            let scopes: Vec<Scope> = security
+                .flatten()
+                .filter_map(|requirement| serde_json::to_value(requirement).ok())
+                .filter_map(|requirement| {
+                    let named = requirement.get("api_key")?.as_array()?.clone();
+                    let [scope] = named.as_slice() else {
+                        return None;
+                    };
+                    Scope::parse(scope.as_str()?)
+                })
+                .collect();
+            if !scopes.is_empty() {
+                open.insert((method.to_string(), path.clone()), scopes);
+            }
+        }
+    }
+    open
+}
+
+fn check_scope(parts: &Parts, held: &[Scope]) -> Result<(), Error> {
+    let method = match parts.method {
+        Method::HEAD => Method::GET,
+        ref other => other.clone(),
+    };
+    let asked = parts
+        .extensions
+        .get::<MatchedPath>()
+        .and_then(|path| ROUTE_SCOPES.get(&(method.to_string(), path.as_str().to_owned())))
+        .ok_or(Error::Forbidden {
+            code: "not_for_apps",
+        })?;
+    if held.iter().any(|h| asked.iter().any(|a| h.grants(*a))) {
+        Ok(())
+    } else {
+        Err(Error::Forbidden {
+            code: "missing_scope",
+        })
+    }
+}
+
+pub enum Refused {
+    Because(Error),
+    TooBusy(Duration),
+}
+
+impl From<Error> for Refused {
+    fn from(e: Error) -> Self {
+        Self::Because(e)
+    }
+}
+
+impl IntoResponse for Refused {
+    fn into_response(self) -> Response {
+        match self {
+            Self::Because(e) => e.into_response(),
+            Self::TooBusy(wait) => crate::rate_limit::rate_limited(wait),
+        }
+    }
+}
+
+async fn key_caller(parts: &Parts, state: &AppState, token: &str) -> Result<Caller, Refused> {
+    let key = api_keys::active(&state.db, token)
+        .await?
+        .ok_or(Error::Unauthorized {
+            code: "invalid_api_key",
+        })?;
+    state
+        .api_keys
+        .check(&key.id.to_string(), "")
+        .map_err(Refused::TooBusy)?;
+    if named_tenant(parts)?.is_some_and(|id| id != key.tenant_id) {
+        return Err(Refused::Because(Error::Forbidden {
+            code: "key_of_another_shop",
+        }));
+    }
+    check_scope(parts, &key.scopes)?;
+    api_keys::mark_used(&state.db, &key).await?;
+    Ok(Caller {
+        tenant_id: key.tenant_id,
+        actor: api_keys::actor(key.id),
+        power: Power::KeyMadeByAdmin,
+    })
+}
+
+impl FromRequestParts<AppState> for Caller {
+    type Rejection = Refused;
+
+    async fn from_request_parts(parts: &mut Parts, state: &AppState) -> Result<Self, Refused> {
+        if let Some(token) = bearer(parts).filter(|t| api_keys::is_api_key(t)) {
+            return key_caller(parts, state, token).await;
+        }
+        let staff = TenantStaff::from_request_parts(parts, state).await?;
+        Ok(Self {
+            tenant_id: staff.tenant_id,
+            actor: staff.user.user_id,
+            power: Power::Staff(staff.role),
         })
     }
 }

@@ -86,7 +86,7 @@ async fn create_experiment(
     let actor = staff.user.user_id.clone();
     create_idempotent(
         &s,
-        &staff,
+        staff.tenant_id,
         &headers,
         "experiments.create",
         &input,
