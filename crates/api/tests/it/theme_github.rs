@@ -17,7 +17,7 @@ use platform::config::{AppEnv, GithubConfig};
 use platform::db::tenant_tx;
 use platform::http::SafeClient;
 use serde_json::{Value, json};
-use sha2::Sha256;
+use sha2::{Digest, Sha256};
 use sqlx::PgPool;
 use testkit::storefront::Shop;
 use uuid::Uuid;
@@ -61,6 +61,10 @@ struct Hub {
     made: usize,
 }
 
+fn tree_of(files: &Files) -> String {
+    hex::encode(Sha256::digest(json!(files).to_string()))[..40].to_owned()
+}
+
 impl Hub {
     fn id(&mut self) -> String {
         self.made += 1;
@@ -69,8 +73,14 @@ impl Hub {
 
     fn commit(&mut self, commit: Commit) -> String {
         let id = self.id();
-        self.trees.insert(id.clone(), commit.files.clone());
+        self.tree(commit.files.clone());
         self.commits.insert(id.clone(), commit);
+        id
+    }
+
+    fn tree(&mut self, files: Files) -> String {
+        let id = tree_of(&files);
+        self.trees.insert(id.clone(), files);
         id
     }
 
@@ -182,7 +192,8 @@ async fn answer(s: &StandIn, path: String, request: axum::extract::Request) -> R
         let c = &hub.commits[sha];
         return yes(
             200,
-            json!({ "sha": sha, "commit": { "message": c.message, "author": { "name": "Jana" } } }),
+            json!({ "sha": sha, "commit": { "message": c.message, "author": { "name": "Jana" },
+                    "tree": { "sha": tree_of(&c.files) } } }),
         );
     }
     if let Some(sha) = path.strip_prefix("tarball/") {
@@ -206,7 +217,8 @@ async fn answer(s: &StandIn, path: String, request: axum::extract::Request) -> R
         return yes(200, json!({ "sha": sha, "truncated": false, "tree": tree }));
     }
     if let Some(sha) = path.strip_prefix("git/commits/") {
-        return yes(200, json!({ "sha": sha, "tree": { "sha": sha } }));
+        let tree = tree_of(&hub.commits[sha].files);
+        return yes(200, json!({ "sha": sha, "tree": { "sha": tree } }));
     }
     if let Some(branch) = path.strip_prefix("git/refs/heads/") {
         assert_eq!(body["force"], false);
@@ -252,9 +264,7 @@ async fn answer(s: &StandIn, path: String, request: axum::extract::Request) -> R
                     _ => return no(422, "Must supply either tree.sha or tree.content"),
                 };
             }
-            let id = hub.id();
-            hub.trees.insert(id.clone(), files);
-            yes(201, json!({ "sha": id }))
+            yes(201, json!({ "sha": hub.tree(files) }))
         }
         ("POST", "git/commits") => {
             let files = hub.trees[&text(&body["tree"])].clone();
@@ -1401,4 +1411,54 @@ async fn an_edit_of_a_pushed_version_follows_it_on_the_branch(db: PgPool) {
     let (_, head) = c.head();
     assert_eq!((head.parents, head.files), (vec![pushed], edited));
     assert_eq!(c.hub.hub.lock().unwrap().pulls.len(), 0);
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_proposal_somebody_worked_on_is_theirs(db: PgPool) {
+    let c = setup(db).await;
+    c.push("Theirs", files(&[(TOKENS_FILE, &tokens("#112233"))]));
+    c.connect().await;
+    c.sync().await;
+    let theme = |page: &[u8]| files(&[(TOKENS_FILE, &tokens("#111111")), ("src/a.ts", page)]);
+    let (first, second) = (theme(b"A"), theme(b"B"));
+    let (a, b) = (c.ready(&first).await, c.ready(&second).await);
+    c.publish(a).await;
+    c.work().await;
+    assert_eq!(c.proposed(), first);
+    let (branch, fixed) = {
+        let mut hub = c.hub.hub.lock().unwrap();
+        let branch = hub.pulls[0]["head"].as_str().unwrap().to_owned();
+        let mut files = first.clone();
+        files.insert("src/fix.ts".into(), b"a fix".to_vec());
+        let parents = vec![hub.branches[&branch].clone()];
+        let sha = hub.commit(Commit {
+            files,
+            parents,
+            message: "Fix".into(),
+        });
+        hub.branches.insert(branch.clone(), sha.clone());
+        (branch, sha)
+    };
+    c.publish(b).await;
+    c.work().await;
+    c.publish(a).await;
+    c.work().await;
+    assert_eq!(c.proposed(), first, "what customers see, without the fix");
+    let hub = c.hub.hub.lock().unwrap();
+    assert_eq!(hub.branches[&branch], fixed, "their work stays");
+    assert_ne!(hub.pulls.last().unwrap()["head"], json!(branch));
+    assert_eq!(hub.pulls.len(), 3);
+    drop(hub);
+    let view = c.view().await;
+    assert_eq!(view["proposed"]["revision_id"], a.to_string());
+
+    c.publish(b).await;
+    c.work().await;
+    assert_eq!(
+        c.hub.hub.lock().unwrap().pulls.len(),
+        3,
+        "an untouched proposal is found again"
+    );
+    let view = c.view().await;
+    assert_eq!(view["proposed"]["revision_id"], b.to_string());
 }

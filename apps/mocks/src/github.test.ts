@@ -109,11 +109,14 @@ test("a branch only moves forward, and its archive holds its files", async () =>
   const push = async (files: object) =>
     read(await json("POST", "/github/test/push/acme-studio/shop-theme", { files }));
   const first = await push({ "src/a.ts": "one" });
+  const { tree } = (await (await get(`git/commits/${first.sha}`)).json()) as {
+    tree: { sha: string };
+  };
   const made = await read(
     await json(
       "POST",
       `${REPO}/git/commits`,
-      { message: "m", tree: first.sha, parents: [first.sha] },
+      { message: "m", tree: tree.sha, parents: [first.sha] },
       token,
     ),
   );

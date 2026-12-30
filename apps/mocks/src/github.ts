@@ -61,10 +61,18 @@ function reset() {
 reset();
 
 const newSha = () => createHash("sha1").update(randomUUID()).digest("hex");
+function addTree(r: Repository, files: Files): string {
+  const hash = createHash("sha1");
+  for (const path of [...files.keys()].sort())
+    hash.update(`${path}\0${files.get(path)?.toString("base64")}\0`);
+  const sha = hash.digest("hex");
+  r.trees.set(sha, files);
+  return sha;
+}
 function addCommit(r: Repository, commit: Commit): string {
   const sha = newSha();
   r.commits.set(sha, commit);
-  r.trees.set(sha, commit.files);
+  addTree(r, commit.files);
   return sha;
 }
 function descends(r: Repository, from: string, to: string): boolean {
@@ -223,7 +231,8 @@ export function githubRoutes(app: Hono) {
     const commit = sha && r.commits.get(sha);
     if (!commit) return no(c, 422, `No commit found for SHA: heads/${branch}`);
     const { message, author } = commit;
-    return c.json({ sha, commit: { message, author: { name: author } } });
+    const tree = { sha: addTree(r, commit.files) };
+    return c.json({ sha, commit: { message, author: { name: author }, tree } });
   });
   app.get(`${api}/tarball/:sha`, (c) => {
     const sha = c.req.param("sha");
@@ -248,8 +257,9 @@ export function githubRoutes(app: Hono) {
   });
   app.get(`${api}/git/commits/:sha`, (c) => {
     const sha = c.req.param("sha");
-    if (!known(c).commits.has(sha)) return no(c, 404, "Not Found");
-    return c.json({ sha, tree: { sha } });
+    const commit = known(c).commits.get(sha);
+    if (!commit) return no(c, 404, "Not Found");
+    return c.json({ sha, tree: { sha: addTree(known(c), commit.files) } });
   });
   app.get(`${api}/git/trees/:sha`, (c) => {
     const files = known(c).trees.get(c.req.param("sha"));
@@ -275,9 +285,7 @@ export function githubRoutes(app: Hono) {
       else if (blob) files.set(entry.path, blob);
       else return no(c, 422, `tree.sha ${entry.sha} is not a valid blob`);
     }
-    const sha = newSha();
-    known(c).trees.set(sha, files);
-    return c.json({ sha }, 201);
+    return c.json({ sha: addTree(known(c), files) }, 201);
   });
   app.post(`${api}/git/commits`, async (c) => {
     const { message, tree, parents } = await c.req.json();

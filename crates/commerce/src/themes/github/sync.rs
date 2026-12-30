@@ -460,7 +460,7 @@ impl Work<'_> {
         );
         let own = hex::encode(Sha256::digest(format!("{} {tree}", head.sha)));
         let own = format!("shop-version-{number}-{}", &own[..7]);
-        let sha = session.set_aside(&own, &head.sha, tree, &title).await?;
+        let (own, sha) = session.set_aside(&own, &head.sha, tree, &title).await?;
         let pull_request = session.propose(branch, &own, &title, &text).await?;
         let mut tx = tenant_tx(self.db, self.tenant).await?;
         let sent = Made::ours(owed, &sha, &title);

@@ -25,6 +25,7 @@ const API_VERSION: &str = "2026-03-10";
 const STATUS_CONTEXT: &str = "shop theme";
 /// GitHub refuses a longer description of a commit status.
 const MAX_STATUS_CHARS: usize = 140;
+const PROPOSALS: usize = 20;
 const MAX_WORDS: usize = 300;
 const TIMEOUT: Duration = Duration::from_secs(60);
 const DOWNLOAD: Limits = Limits {
@@ -135,6 +136,7 @@ pub(super) struct Reachable {
 
 pub(super) struct Commit {
     pub sha: String,
+    pub tree: String,
     pub author: String,
     pub message: String,
 }
@@ -458,6 +460,7 @@ impl Session<'_> {
         let found = answer.expect(200)?;
         Ok(Head::Commit(Commit {
             sha: commit_id(&found)?,
+            tree: commit_id(&found["commit"]["tree"])?,
             author: line(&found["commit"]["author"]["name"], 200),
             message: line(&found["commit"]["message"], 500),
         }))
@@ -581,18 +584,28 @@ impl Session<'_> {
 
     pub async fn set_aside(
         &self,
-        own: &str,
+        name: &str,
         parent: &str,
         tree: &str,
         message: &str,
-    ) -> Result<String, Refusal> {
-        if let Head::Commit(made) = self.head(own).await? {
-            return Ok(made.sha);
+    ) -> Result<(String, String), Refusal> {
+        for n in 1..=PROPOSALS {
+            let own = match n {
+                1 => name.to_owned(),
+                n => format!("{name}-{n}"),
+            };
+            match self.head(&own).await? {
+                Head::Commit(tip) if tip.tree == tree => return Ok((own, tip.sha)),
+                Head::Commit(_) => {}
+                Head::NoBranch | Head::EmptyRepository => {
+                    let sha = self.commit(parent, tree, message).await?;
+                    let body = json!({ "ref": format!("refs/heads/{own}"), "sha": sha });
+                    let made = self.write(Method::POST, "git/refs", body).await?;
+                    return made.expect(201).map(|_| (own, sha));
+                }
+            }
         }
-        let sha = self.commit(parent, tree, message).await?;
-        let body = json!({ "ref": format!("refs/heads/{own}"), "sha": sha });
-        let made = self.write(Method::POST, "git/refs", body).await?;
-        made.expect(201).map(|_| sha)
+        Err(Problem::Unreachable.into())
     }
 
     pub async fn propose(
