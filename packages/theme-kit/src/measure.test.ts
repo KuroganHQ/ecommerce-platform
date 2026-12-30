@@ -1,5 +1,5 @@
 import { spawn } from "node:child_process";
-import { mkdtemp, readFile } from "node:fs/promises";
+import { mkdtemp, readFile, writeFile } from "node:fs/promises";
 import { createServer, type RequestListener } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
@@ -168,23 +168,49 @@ test("the home page of its own token is measured and has to show the texts and b
   );
 });
 
-test("a component that leaves a setting out is named", { timeout: 60_000 }, async () => {
+test("a component that shows nothing, or not all of its settings, is named", {
+  timeout: 60_000,
+}, async () => {
   const seen: string[] = [];
-  const shown = `<img alt="1002 Bobr" src="data:,"><a href="/search?limits=1003">x</a>
-    <details><summary>?</summary><p>1004  Odpověď</p></details>`;
+  const section = (key: string, inside: string) =>
+    `<section data-component="${key}">${inside}</section>`;
+  const shown = [
+    section(
+      "whole",
+      `<img alt="1002 Bobr" src="data:,"><a href="/search?limits=1003">1008 Koupit</a>
+       <details><summary>?</summary><p>1004  Odpověď</p></details>`,
+    ),
+    section("half", "<p>1005</p>"),
+    section("label", "<b>1009 Koupit</b>"),
+    section("empty", "<ul></ul>"),
+    section("hidden", "<p hidden>x</p>"),
+    section("picture", '<svg width="9" height="9"></svg>'),
+  ].join("");
+  const texts = {
+    whole: { image: "1002 Bobr", link: "/search?limits=1003", answer: "1004 Odpověď" },
+    half: { "rows.0.a": "1005", "rows.1.a": "1006", "goods.0": "1002 Bobr" },
+    label: {},
+    empty: {},
+    hidden: {},
+    picture: {},
+    gone: { heading: "1007 Ahoj" },
+  };
+  const buttons: Record<string, Record<string, string>> = {
+    whole: { more: "1008 Koupit" },
+    label: { more: "1009 Koupit" },
+  };
   const components = [
     {
       token: "components",
-      texts: [
-        { component: "whole", texts: { image: "1002 Bobr", link: "/search?limits=1003" } },
-        {
-          component: "half",
-          texts: { answer: "1004 Odpověď", "rows.0.a": "1005", "rows.1.a": "6" },
-        },
-        { component: "gone", texts: { heading: "1007 Ahoj" } },
-      ],
+      texts: Object.entries(texts).map(([component, t]) => ({
+        component,
+        texts: t,
+        buttons: buttons[component] ?? {},
+      })),
     },
   ];
+  const file = path.join(await mkdtemp(path.join(tmpdir(), "measure-")), "components.json");
+  await writeFile(file, JSON.stringify(components));
   const { log, report } = await measure(
     (req, res) => {
       seen.push(req.headers.cookie ?? "");
@@ -193,14 +219,8 @@ test("a component that leaves a setting out is named", { timeout: 60_000 }, asyn
         .end(html(req.headers.cookie?.includes("components") ? shown : "<p>Text</p>"));
     },
     [
-      "--pages",
-      "/",
-      "--skip-lighthouse",
-      "--no-fail",
-      "--cookie",
-      "preview=live",
-      "--components",
-      JSON.stringify(components),
+      ...["--pages", "/", "--skip-lighthouse", "--no-fail"],
+      ...["--cookie", "preview=live", "--components", file],
     ],
   );
   expect(
@@ -211,7 +231,13 @@ test("a component that leaves a setting out is named", { timeout: 60_000 }, asyn
     [
       "/#components-1",
       "home",
-      ["the component half does not show rows.a", "the component gone does not show"],
+      [
+        "the component half does not show rows.a, goods",
+        "the component label does not show more as a link",
+        "the component empty does not show",
+        "the component hidden does not show",
+        "the component gone does not show",
+      ],
     ],
   ]);
   expect(new Set(seen.map((c) => c.split(";")[0]))).toEqual(

@@ -31,6 +31,7 @@ export interface HomeText {
 export interface ComponentTexts {
   component: string;
   texts: Record<string, string>;
+  buttons: Record<string, string>;
 }
 
 export interface ComponentsPage {

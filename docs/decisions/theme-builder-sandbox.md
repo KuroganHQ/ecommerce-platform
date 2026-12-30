@@ -101,7 +101,8 @@ with the fullest hero and not asked for texts.
 The components of a theme (`src/sections/custom/`) are measured on home pages of their own: a hero and up to 11
 components, each with every setting at its limit. They have preview tokens of the kinds `components-0` to
 `components-3` and stand in the report as `/#components-1` and so on. They are held to the budget of the home page, and
-each has to contain every text, picture description and address of its settings, in a text or an attribute. Their
+each has to show something and to contain every text, product, picture description and address of its settings, in a text or an
+attribute, and every button as a visible link. What they have to contain travels in `in/components.json`, not in the environment. Their
 pictures also have a version for small places (320 px, 16 kB; the heaviest one in the demo shop has 4 kB), because a row
 of logos never downloads twelve pictures of full size. A theme without components has no such page.
 

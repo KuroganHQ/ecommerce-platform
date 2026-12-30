@@ -18,6 +18,14 @@ fn logo_strip() -> Value {
     fixtures["good"][0]["stored"].clone()
 }
 
+fn logo_strip_of_the_theme() -> Value {
+    let file: Value = serde_json::from_str(include_str!(
+        "../../../../themes/conversion/src/sections/custom/logo-strip.json"
+    ))
+    .unwrap();
+    json!(commerce::components::parse("logo-strip", &file).unwrap())
+}
+
 fn component(key: &str, settings: Value) -> Value {
     json!({ "key": key, "name": { "en": key }, "category": "text", "settings": settings })
 }
@@ -190,7 +198,12 @@ async fn a_value_that_does_not_fit_is_refused_with_its_place(db: PgPool) {
             "heading.cs",
             "invalid_home",
         ),
-        (json!({ "body": html(10_001) }), "body.cs", "invalid_home"),
+        (json!({ "body": html(5_001) }), "body.cs", "invalid_home"),
+        (
+            json!({ "story": { "cs": "řádek\n".repeat(21) } }),
+            "story.cs",
+            "invalid_home",
+        ),
         (
             json!({ "link": "javascript:alert(1)" }),
             "link",
@@ -397,10 +410,10 @@ async fn a_version_is_checked_with_every_component_at_its_limits(db: PgPool) {
     let chars = |v: &Value| v.as_str().unwrap().chars().count();
     assert_eq!((chars(&s["heading"]), chars(&s["note"])), (60, 200));
     let story = s["story"].as_array().unwrap();
-    assert_eq!(
-        (story.len(), story.iter().map(chars).sum::<usize>()),
-        (4, 1997 - 1)
-    );
+    let written = story.iter().map(chars).sum::<usize>() + story.len() - 1;
+    assert_eq!((story.len(), written), (20, 2000));
+    assert_eq!(chars(&s["body"]["content_html"]), 5000);
+    assert_eq!(chars(&s["photo"]["alt"]), 300);
     assert_eq!((&s["columns"], &s["wide"]), (&json!(6), &json!(true)));
     assert_eq!(s["goods"].as_array().unwrap().len(), 8);
     assert_eq!(s["logos"].as_array().unwrap().len(), 12);
@@ -410,4 +423,95 @@ async fn a_version_is_checked_with_every_component_at_its_limits(db: PgPool) {
         srcset.contains(" 320w, ") && srcset.ends_with(" 1280w"),
         "{srcset}"
     );
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_version_that_takes_fewer_items_shows_the_first_ones_whole(db: PgPool) {
+    let label = json!({ "en": "A" });
+    let of = |max: u32| {
+        let photo = json!({ "id": "image", "type": "image", "label": label, "required": true });
+        json!([component(
+            "note",
+            json!([
+                { "id": "rows", "type": "list", "label": label, "max": max, "item": [photo] },
+                { "id": "goods", "type": "products", "label": label, "max": max },
+            ])
+        )])
+    };
+    let c = shop_with(&db, "comp-fewer", &of(3)).await;
+    let picture = c.asset(c.shop.tenant, "ready").await;
+    let row = |cs: &str| json!({ "image": { "asset_id": picture, "alt": { "cs": cs } } });
+    let products = [c.shop.product, Uuid::now_v7(), Uuid::now_v7()];
+    let settings = json!({ "rows": [row("a"), row("b"), row("c")] });
+    c.publish(&json!({ "hero": {}, "sections": [section("s-n", "note", settings.clone())] }))
+        .await;
+    let fewer = c.version(NEWER, &of(2)).await;
+    let shown = c.page(&[("x-theme-artifact", NEWER)], c.shop.cz).await;
+    let rows = &shown["sections"][1]["settings"]["rows"];
+    assert_eq!(rows.as_array().map(Vec::len), Some(2), "{shown}");
+    assert_eq!(rows[1]["image"]["alt"], "b");
+
+    c.go_live(fewer).await;
+    let draft = json!({ "hero": {}, "sections": [section("s-n", "note", settings)] });
+    let (status, body) = c.admin(Call::put(DRAFT, draft)).await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{body}");
+    assert_eq!(body["field"], "s-n.rows");
+    assert!(
+        body["detail"].as_str().unwrap().contains("1 too many"),
+        "{body}"
+    );
+    let goods = json!({ "goods": products });
+    let draft = json!({ "hero": {}, "sections": [section("s-n", "note", goods)] });
+    let (_, body) = c.admin(Call::put(DRAFT, draft)).await;
+    assert_eq!(body["field"], "s-n.goods", "{body}");
+    assert!(
+        body["detail"].as_str().unwrap().contains("1 too many"),
+        "{body}"
+    );
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_picture_that_is_a_link_needs_a_name(db: PgPool) {
+    let c = shop_with(&db, "comp-link-name", &json!([logo_strip_of_the_theme()])).await;
+    let picture = c.asset(c.shop.tenant, "ready").await;
+    let logo = |image: Value, link: &str| {
+        let mut image = image;
+        image["asset_id"] = json!(picture);
+        json!({ "image": image, "link": link })
+    };
+    let page = |logos: Value| json!({ "hero": {}, "sections": [section("s-l", "logo-strip", json!({ "logos": logos }))] });
+    let named = logo(json!({ "alt": { "cs": "Bobr" } }), "/blog");
+    let bare = logo(json!({ "decorative": true }), "/blog");
+    let saved = c.save(&page(json!([named, bare]))).await;
+    let (status, body) = c.admin(Call::post(PUBLISH, saved)).await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{body}");
+    assert_eq!(
+        (&body["code"], &body["field"]),
+        (
+            &json!("home_picture_undescribed"),
+            &json!("s-l.logos.1.image.alt")
+        )
+    );
+    c.sql(
+        "UPDATE home_versions SET number = 1 WHERE number IS NULL AND id <> $1",
+        Uuid::nil(),
+    )
+    .await;
+    let shown = c.home(c.shop.cz).await;
+    let logos = shown["sections"][1]["settings"]["logos"]
+        .as_array()
+        .unwrap();
+    assert_eq!(
+        logos.len(),
+        1,
+        "a link without a name does not show: {shown}"
+    );
+
+    c.sql("DELETE FROM home_versions WHERE id <> $1", Uuid::nil())
+        .await;
+    c.publish(&page(json!([
+        named,
+        logo(json!({ "decorative": true }), "")
+    ])))
+    .await;
 }

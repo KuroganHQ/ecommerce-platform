@@ -2968,6 +2968,35 @@ test("a refusal inside a list opens the item it is about", async ({ page }) => {
   await expect(form.getByRole("group", { name: "Logo" }).getByRole("combobox")).toBeFocused();
 });
 
+test("a picture that is a link asks for a description, not for decoration", async ({ page }) => {
+  const s = withComponents("Demo");
+  s.live.sections = [
+    {
+      id: "s-l",
+      type: "component",
+      component: "logo-strip",
+      settings: { photo: { asset_id: CZ } },
+    },
+  ];
+  await open(page, [s]);
+  const form = page.locator('[data-section="s-l"]');
+  await form.locator("button[aria-expanded]").first().click();
+  const decoration = form.getByRole("checkbox", { name: "Only decoration" });
+  await decoration.press("Space");
+  await expect(form.getByRole("textbox", { name: "Picture description" })).toHaveCount(0);
+  await form.getByRole("textbox", { name: "Link", exact: true }).fill("/blog");
+  await expect(decoration).toHaveCount(0);
+  const description = form.getByRole("textbox", { name: "Picture description" });
+  await expect(description).toHaveAccessibleDescription(/^Needed, because the picture is a link/);
+  await description.fill("Bobr");
+  await expect(saved(page)).toHaveText(SAVED);
+  expect(last(s)?.sections[0]).toMatchObject({
+    settings: { photo: { asset_id: CZ, alt: { cs: "Bobr" } }, link: "/blog" },
+  });
+  await form.getByRole("textbox", { name: "Heading", exact: true }).fill("Značky");
+  await expect(decoration).toHaveCount(1);
+});
+
 test("a component that the theme lacks keeps its values and says so", async ({ page }) => {
   const s = withComponents("Demo");
   const gone = { type: "component", component: "opening-hours", settings: { a: 1 } };

@@ -192,7 +192,7 @@ async function checkStep() {
       "--home-texts",
       required("HOME_TEXTS"),
       "--components",
-      process.env.COMPONENTS ?? "[]",
+      "/in/components.json",
       "--out",
       "/out/report.json",
       "--no-fail",

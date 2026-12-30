@@ -105,33 +105,52 @@ export function settingAt(
 export const valueAt = (values: Values, place: string): unknown =>
   place.split(".").reduce<unknown>((value, key) => Object(value)[key], values);
 
-const BUTTON_MAX = 30;
+export const LIMITS = { label: 30, alt: 300, richText: 5000, lines: 20 };
 
-export function placeProblem(
-  component: Component,
-  place: string,
-):
-  | {
-      key:
-        | "homePage.describe"
-        | "homePage.tooLong"
-        | "errors.invalid_href"
-        | "components.numberRange";
-      limits: Record<string, number>;
-    }
-  | undefined {
+const TEXTS = ["text", "multiline", "rich_text"];
+
+/** Then its description is the only name of the link. */
+export const linkedOnlyByPicture = (settings: readonly Setting[], values: Values): boolean =>
+  settings.some((s) => s.type === "url" && !isBlank(values[s.id])) &&
+  !settings.some((s) => TEXTS.includes(s.type) && !isBlank(values[s.id]));
+
+export function placeProblem(component: Component, values: Values, place: string, locale = "") {
   const { setting, part } = settingAt(component.settings, place) ?? {};
   if (!setting) return undefined;
-  if (part === "alt") return { key: "homePage.describe", limits: {} };
-  if (part === "href" || setting.type === "url") return { key: "errors.invalid_href", limits: {} };
-  if (part === "label") return { key: "homePage.tooLong", limits: { max: BUTTON_MAX } };
-  if (setting.type === "text" || setting.type === "multiline")
-    return { key: "homePage.tooLong", limits: { max: setting.max } };
-  if (setting.type === "number") {
-    const { min, max } = setting;
-    return { key: "components.numberRange", limits: { min, max } };
+  const value = valueAt(values, place);
+  const say = <K extends string>(key: K, limits: Record<string, number> = {}) => ({ key, limits });
+  if (part === "alt") {
+    const [list, item] = place.split(".");
+    const inList = component.settings.find((s) => s.id === list && s.type === "list");
+    const only = inList
+      ? linkedOnlyByPicture(
+          (inList as Extract<Setting, { type: "list" }>).item,
+          itemsOf(values[inList.id])[Number(item)] ?? {},
+        )
+      : linkedOnlyByPicture(component.settings, values);
+    return say(only ? "components.describeLink" : "homePage.describe");
   }
-  return undefined;
+  if (part === "href" || setting.type === "url") return say("errors.invalid_href");
+  if (part === "label") return say("homePage.tooLong", { max: LIMITS.label });
+  switch (setting.type) {
+    case "text":
+      return say("homePage.tooLong", { max: setting.max });
+    case "multiline": {
+      const lines = (textsOf(value)[locale] ?? "").split("\n").filter((line) => line.trim());
+      return lines.length > LIMITS.lines
+        ? say("homePage.tooManyParagraphs", { max: LIMITS.lines })
+        : say("homePage.tooLong", { max: setting.max });
+    }
+    case "rich_text":
+      return say("homePage.tooLong", { max: LIMITS.richText });
+    case "number":
+      return say("components.numberRange", { min: setting.min, max: setting.max });
+    case "list":
+    case "products": {
+      const extra = (Array.isArray(value) ? value.length : 0) - setting.max;
+      return extra > 0 ? say("components.tooMany", { extra, max: setting.max }) : undefined;
+    }
+    default:
+      return undefined;
+  }
 }
-
-export const LIMITS = { label: BUTTON_MAX, alt: 300 };

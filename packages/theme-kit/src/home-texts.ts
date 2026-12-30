@@ -21,25 +21,40 @@ export async function missingTexts(page: Page, texts: HomeText[]): Promise<strin
   return [...new Set(missing.map((m) => `the ${m.section} section does not show its ${m.part}`))];
 }
 
+/** What a component leaves out, inside the element that `data-component` marks as its own. */
 export async function missingSettings(page: Page, components: ComponentTexts[]): Promise<string[]> {
   if (!components.length) return [];
   const shown = await page.evaluate(() =>
-    [
-      document.body.textContent,
-      ...[...document.querySelectorAll("main *")].flatMap((el) =>
-        ["href", "alt", "aria-label", "title"].map((name) => el.getAttribute(name)),
-      ),
-    ].join(" "),
+    [...document.querySelectorAll<HTMLElement>("main [data-component]")].map((el) => {
+      const inside = [...el.querySelectorAll<HTMLElement>("*")];
+      const attributes = inside.flatMap((x) =>
+        ["href", "alt", "aria-label", "title"].map((name) => x.getAttribute(name)),
+      );
+      const pictures = inside.filter((x) => x.matches("img, svg, video, canvas, input, iframe"));
+      return {
+        key: el.dataset.component,
+        something: el.innerText.trim() !== "" || pictures.some((x) => x.checkVisibility()),
+        texts: [el.textContent, ...attributes].join(" "),
+        links: inside
+          .filter((x) => x.matches("a[href]") && x.checkVisibility())
+          .map((a) => a.innerText)
+          .join(" "),
+      };
+    }),
   );
-  const all = shown.replace(/\s+/g, "");
-  return components.flatMap(({ component, texts }) => {
-    const lost = Object.entries(texts).filter(
-      ([, text]) => !all.includes(text.replace(/\s+/g, "")),
-    );
-    if (lost.length === 0) return [];
-    if (lost.length === Object.keys(texts).length)
-      return [`the component ${component} does not show`];
-    const places = lost.map(([place]) => place.replace(/\.\d+/g, ""));
-    return [`the component ${component} does not show ${[...new Set(places)].join(", ")}`];
+  const plain = (s: string) => s.replace(/\s+/g, "").toLowerCase();
+  const lost = (wanted: Record<string, string>, there: string) => {
+    const places = Object.entries(wanted).filter(([, text]) => !plain(there).includes(plain(text)));
+    return [...new Set(places.map(([place]) => place.replace(/\.\d+/g, "")))].join(", ");
+  };
+  return components.flatMap(({ component, texts, buttons }) => {
+    const own = shown.find((s) => s.key === component);
+    if (!own?.something) return [`the component ${component} does not show`];
+    const settings = lost(texts, own.texts);
+    const links = lost(buttons, own.links);
+    return [
+      ...(settings ? [`the component ${component} does not show ${settings}`] : []),
+      ...(links ? [`the component ${component} does not show ${links} as a link`] : []),
+    ];
   });
 }

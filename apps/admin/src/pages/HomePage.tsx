@@ -375,7 +375,10 @@ function Editor(props: { start: Home }) {
     if (pictureOnItsWay()) return t("homePage.pictureComing");
     const component = componentOf(server(), s);
     if (component) {
-      const why = codeOf(error) !== "unknown_reference" && placeProblem(component, field ?? "");
+      const why =
+        s &&
+        codeOf(error) !== "unknown_reference" &&
+        placeProblem(component, s.settings, field ?? "", locale);
       return why ? t(why.key, why.limits) : refusal(error);
     }
     if (field && field in TEXT_LIMITS) {

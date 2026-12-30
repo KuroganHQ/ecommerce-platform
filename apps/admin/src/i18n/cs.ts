@@ -6197,7 +6197,10 @@ export const cs: Dictionary = {
   components: {
     needed: "Je potřeba vyplnit, jinak se sekce neukáže.",
     neededInItem: "Je potřeba vyplnit, jinak se tato položka neukáže.",
-    lines: "Každý řádek je jeden odstavec.",
+    lines: "Každý řádek je jeden odstavec, nejvýše {{max}}.",
+    describeLink:
+      "Je potřeba vyplnit, protože obrázek je odkaz: napište, čí je to logo nebo kam vede.",
+    tooMany: "Odeberte {{extra}}, vejde se jich sem nejvýše {{max}}.",
     linkHint: "Stránka vašeho obchodu, například /c/tricka, nebo celá adresa s https://.",
     numberRange: "Celé číslo od {{min}} do {{max}}.",
     listHint: "{{used}} z nejvýše {{max}}.",

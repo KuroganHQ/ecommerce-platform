@@ -1,3 +1,4 @@
+use std::borrow::Cow;
 use std::collections::BTreeSet;
 
 use platform::Error;
@@ -8,13 +9,14 @@ use uuid::Uuid;
 use super::{Component, Setting, SettingKind};
 use crate::catalog::{I18n, check_i18n, check_text};
 use crate::content::blocks::href_ok;
-use crate::home::sections::{HomeButton, MAX_BUTTON};
+use crate::home::sections::{HomeButton, MAX_BUTTON, paragraphs};
 use crate::home::{CODE, HomeImage};
 use crate::markets::invalid;
 
 pub(crate) type Settings = Map<String, Value>;
 
-const MAX_HTML: usize = 10_000;
+pub(super) const MAX_HTML: usize = 5_000;
+pub(super) const MAX_LINES: usize = 20;
 
 pub(super) enum Given {
     Text(I18n),
@@ -63,8 +65,15 @@ pub(super) fn read(setting: &Setting, value: &Value) -> Result<Option<Given>, Er
         return Ok(None);
     }
     Ok(Some(match &setting.kind {
-        SettingKind::Text { max } | SettingKind::Multiline { max } => {
-            return Ok(texts(value, *max)?.map(Given::Text));
+        SettingKind::Text { max } => return Ok(texts(value, *max)?.map(Given::Text)),
+        SettingKind::Multiline { max } => {
+            let texts = texts(value, *max)?;
+            let mut each = texts.iter().flatten();
+            if let Some((locale, _)) = each.find(|(_, t)| paragraphs(t).count() > MAX_LINES) {
+                let why = format!("the text has more than {MAX_LINES} lines");
+                return Err(refuse(why).in_field(locale));
+            }
+            return Ok(texts.map(Given::Text));
         }
         SettingKind::RichText {} => return Ok(texts(value, MAX_HTML)?.map(Given::Html)),
         SettingKind::Image {} => {
@@ -103,10 +112,10 @@ pub(super) fn read(setting: &Setting, value: &Value) -> Result<Option<Given>, Er
             }
             Given::Number(number)
         }
-        SettingKind::Products { max } => {
+        SettingKind::Products { .. } => {
             let ids: Vec<Uuid> = parsed(value, "a list of products")?;
-            if ids.len() > *max || ids.iter().collect::<BTreeSet<_>>().len() != ids.len() {
-                return Err(refuse(format!("expected at most {max} different products")));
+            if ids.iter().collect::<BTreeSet<_>>().len() != ids.len() {
+                return Err(refuse("a product is listed twice"));
             }
             return Ok((!ids.is_empty()).then_some(Given::Products(ids)));
         }
@@ -125,6 +134,60 @@ fn check_href(href: &str) -> Result<(), Error> {
     ))
 }
 
+/// The items that fit, and why the others do not: a version can take fewer than an older one did.
+pub(super) fn fitting<'a>(kind: &SettingKind, value: &'a Value) -> (Cow<'a, Value>, Option<Error>) {
+    let (SettingKind::List { max, .. } | SettingKind::Products { max }) = kind else {
+        return (Cow::Borrowed(value), None);
+    };
+    match value.as_array() {
+        Some(items) if items.len() > *max => (
+            Cow::Owned(Value::Array(items[..*max].to_vec())),
+            Some(refuse(format!(
+                "at most {max} fit, {} too many",
+                items.len() - max
+            ))),
+        ),
+        _ => (Cow::Borrowed(value), None),
+    }
+}
+
+pub(super) fn groups<'a>(
+    settings: &'a [Setting],
+    values: &'a Settings,
+) -> Vec<(String, &'a [Setting], &'a Settings)> {
+    let mut groups = vec![(String::new(), settings, values)];
+    for setting in settings {
+        let SettingKind::List { max, item } = &setting.kind else {
+            continue;
+        };
+        let items = values.get(&setting.id).and_then(Value::as_array);
+        for (i, values) in items.into_iter().flatten().take(*max).enumerate() {
+            let values = values.as_object();
+            groups.extend(values.map(|v| (format!("{}.{i}.", setting.id), &item[..], v)));
+        }
+    }
+    groups
+}
+
+/// The setting of a picture that lacks a description: it is not marked as decoration, or it is
+/// all that a link has.
+pub(super) fn undescribed<'a>(
+    settings: &'a [Setting],
+    values: &Settings,
+    only_links: bool,
+) -> Option<&'a str> {
+    let given = |s: &Setting| read(s, values.get(&s.id)?).ok().flatten();
+    let any = |fits: fn(&Given) -> bool| settings.iter().filter_map(given).any(|g| fits(&g));
+    let link = any(|g| matches!(g, Given::Url(_)))
+        && !any(|g| matches!(g, Given::Text(_) | Given::Html(_)));
+    settings.iter().find_map(|s| match given(s) {
+        Some(Given::Image(i)) if i.alt.is_empty() && (link || !only_links && !i.decorative) => {
+            Some(s.id.as_str())
+        }
+        _ => None,
+    })
+}
+
 type Found = Vec<(String, Result<Given, Error>)>;
 
 fn walk(settings: &[Setting], values: &Settings, at: &str, found: &mut Found) {
@@ -133,13 +196,15 @@ fn walk(settings: &[Setting], values: &Settings, at: &str, found: &mut Found) {
             continue;
         };
         let path = format!("{at}{}", setting.id);
-        let SettingKind::List { max, item } = &setting.kind else {
-            found.extend(read(setting, value).transpose().map(|given| (path, given)));
+        let (value, too_many) = fitting(&setting.kind, value);
+        found.extend(too_many.map(|e| (path.clone(), Err(e))));
+        let SettingKind::List { item, .. } = &setting.kind else {
+            found.extend(read(setting, &value).transpose().map(|given| (path, given)));
             continue;
         };
-        match value {
+        match value.as_ref() {
             Value::Null => {}
-            Value::Array(items) if items.len() <= *max => {
+            Value::Array(items) => {
                 for (i, value) in items.iter().enumerate() {
                     let path = format!("{path}.{i}");
                     match value.as_object() {
@@ -148,7 +213,7 @@ fn walk(settings: &[Setting], values: &Settings, at: &str, found: &mut Found) {
                     }
                 }
             }
-            _ => found.push((path, Err(refuse(format!("expected at most {max} items"))))),
+            _ => found.push((path, Err(refuse("expected a list of items")))),
         }
     }
 }
@@ -214,9 +279,9 @@ impl Component {
     }
 
     pub(crate) fn undescribed(&self, settings: &Settings) -> Option<String> {
-        self.valid(settings).find_map(|(path, given)| {
-            matches!(given, Given::Image(image) if image.alt.is_empty() && !image.decorative)
-                .then_some(path)
+        let groups = groups(&self.settings, settings);
+        groups.into_iter().find_map(|(at, settings, values)| {
+            Some(format!("{at}{}", undescribed(settings, values, false)?))
         })
     }
 }

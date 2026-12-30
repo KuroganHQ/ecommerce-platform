@@ -151,8 +151,8 @@ const { id, settings, shop } = Astro.props;
 | `type` | Its own fields | In the `.astro` file |
 |---|---|---|
 | `text` | `max` (≤ 200) | `string` |
-| `multiline` | `max` (≤ 2000) | `string[]`, one per line; empty when not set |
-| `rich_text` | | `{ content_html }` for `Prose` |
+| `multiline` | `max` (≤ 2000) | `string[]`, one per line, at most 20; empty when not set |
+| `rich_text` | | `{ content_html }` for `Prose`, at most 5000 characters with its HTML |
 | `image` | | `Image` for `imageAttrs()` |
 | `url` | | `string`, with the locale prefix |
 | `button` | | `Link` |
@@ -163,13 +163,16 @@ const { id, settings, shop } = Astro.props;
 | `category` | | `CategoryTile` |
 | `list` | `max` (≤ 12), `item` (1–8 settings, no list) | an array of objects |
 
-- Every setting has an `id` (`^[a-z][a-z0-9_]{0,31}$`, not ending with `_html`) and a `label`. `"required": true` (not on
+- Every setting has an `id` (`^[a-z][a-z0-9_]{0,31}$`, not two letters, not ending with `_html`) and a `label`. `"required": true` (not on
   `select`, `toggle`, `number`): without a value the section, or the item of a list, does not show. Any other setting can be `undefined`.
 - At most 40 components, 24 settings each, 32 kB per `.json` file.
 - `sections/component.astro` puts the component into a `<section>` with the distance to its neighbours. Start with
   `container-shop`, build your own element ids from `id`, headings from `h2`.
 - The checks show every component with all settings at their limits (the longest texts, full lists, heavy pictures) on
-  home pages of their own and hold them to the budget. They fail when a text, a picture's description or a link is left out.
+  home pages of their own and hold them to the budget. They fail when a component shows nothing, or leaves out a text, a product, a picture's description or an address, or when a button is not a link.
+- Where a picture and a `url` stand together without a text, the picture is the link's only name: the form asks for its
+  description and does not offer "Only decoration".
+- `data-component` on that `<section>` is how the checks find a component; keep it.
 - Renaming an `id` loses what shops filled in. A setting that a version does not know is not shown, but stays stored.
 
 ## Tokens (`theme.tokens.json`)

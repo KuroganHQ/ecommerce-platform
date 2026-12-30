@@ -4,6 +4,7 @@ import {
   type Component,
   isBlank,
   itemsOf,
+  linkedOnlyByPicture,
   pictureOf,
   placeProblem,
   settingAt,
@@ -12,6 +13,7 @@ import {
   textsOf,
   titleOf,
   untranslatedAt,
+  type Values,
   valueAt,
 } from "./component-form.ts";
 
@@ -87,18 +89,36 @@ describe("the values of a component", () => {
     expect(itemsOf([null, { a: 1 }])).toEqual([{}, { a: 1 }]);
   });
 
+  it("asks for a name when a picture is all that a link has", () => {
+    const image = { asset_id: "a", decorative: true };
+    const only = (item: Values) => linkedOnlyByPicture(component.settings, item);
+    expect(only({ photo: image, link: "/blog" })).toBe(true);
+    expect(only({ photo: image, link: " " })).toBe(false);
+    expect(only({ photo: image, link: "/blog", heading: { cs: "Bobr" } })).toBe(false);
+    const problem = placeProblem(component, { photo: image, link: "/blog" }, "photo.alt");
+    expect(problem).toEqual({ key: "components.describeLink", limits: {} });
+  });
+
   it.each([
     ["heading", { key: "homePage.tooLong", limits: { max: 60 } }],
+    ["story", { key: "homePage.tooManyParagraphs", limits: { max: 20 } }],
+    ["body", { key: "homePage.tooLong", limits: { max: 5000 } }],
+    ["logos", { key: "components.tooMany", limits: { extra: 2, max: 12 } }],
+    ["goods", { key: "components.tooMany", limits: { extra: 1, max: 8 } }],
     ["logos.3.heading", { key: "homePage.tooLong", limits: { max: 40 } }],
     ["logos.3.image.alt", { key: "homePage.describe", limits: {} }],
     ["link", { key: "errors.invalid_href", limits: {} }],
     ["more.href", { key: "errors.invalid_href", limits: {} }],
     ["more.label", { key: "homePage.tooLong", limits: { max: 30 } }],
     ["columns", { key: "components.numberRange", limits: { min: -2, max: 6 } }],
-    ["goods", undefined],
     ["gone", undefined],
   ])("says what is wrong at %s", (place, message) => {
-    expect(placeProblem(component, place)).toEqual(message);
+    const full = {
+      story: { cs: "a\n".repeat(21) },
+      logos: Array.from({ length: 14 }, () => ({})),
+      goods: Array.from({ length: 9 }, (_, i) => String(i)),
+    };
+    expect(placeProblem(component, full, place, "cs")).toEqual(message);
   });
 
   it("shows a name in English when the language of the admin has none", () => {

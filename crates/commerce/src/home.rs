@@ -28,6 +28,7 @@ pub use texts::{HomeText, TextPart};
 
 pub const CHANGED_EVENT: &str = "home.changed";
 pub(crate) const CODE: &str = "invalid_home";
+pub(crate) const MAX_ALT: usize = 300;
 const SYSTEM: &str = "system";
 
 /// The first section of the home page. A field without a text in
@@ -65,7 +66,7 @@ pub struct HomeImage {
 
 impl HomeImage {
     pub(crate) fn check(&self) -> Result<(), Error> {
-        check_i18n("picture description", CODE, &self.alt, 300, false)
+        check_i18n("picture description", CODE, &self.alt, MAX_ALT, false)
             .map_err(|e| e.in_field("alt"))?;
         if self.decorative && !self.alt.is_empty() {
             return Err(

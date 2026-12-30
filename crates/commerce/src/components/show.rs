@@ -6,7 +6,7 @@ use serde::Serialize;
 use serde_json::{Map, Value, json};
 use uuid::Uuid;
 
-use super::settings::{Given, Named, read};
+use super::settings::{Given, Named, fitting, read, undescribed};
 use super::{Component, Setting, SettingKind, Settings};
 use crate::catalog::sanitize_html;
 use crate::checkout::i18n_text;
@@ -66,13 +66,17 @@ impl Component {
 
 impl Shower<'_> {
     fn level(&self, settings: &[Setting], values: &Settings) -> Option<Settings> {
+        if undescribed(settings, values, true).is_some() {
+            return None;
+        }
         let mut shown = Map::new();
         for setting in settings {
             let value = values.get(&setting.id).unwrap_or(&Value::Null);
+            let (value, _) = fitting(&setting.kind, value);
             let value = match &setting.kind {
-                SettingKind::List { max, item } => {
+                SettingKind::List { item, .. } => {
                     let items = value.as_array().into_iter().flatten();
-                    let items = items.filter_map(Value::as_object).take(*max);
+                    let items = items.filter_map(Value::as_object);
                     let filled = items.filter(|values| {
                         item.iter().any(|s| {
                             let value = values.get(&s.id);
@@ -82,7 +86,7 @@ impl Shower<'_> {
                     let items = filled.filter_map(|values| self.level(item, values));
                     Some(Value::Array(items.map(Value::Object).collect()))
                 }
-                _ => self.value(setting, read(setting, value).ok().flatten()),
+                _ => self.value(setting, read(setting, &value).ok().flatten()),
             };
             let nothing = value
                 .as_ref()

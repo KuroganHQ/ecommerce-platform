@@ -315,6 +315,7 @@ export async function runPipeline(cfg: PipelineConfig, tenant: string, revision:
   const fail = (m: string) => report.failures.push(m);
 
   const browserChecks = async (check: CheckSpec, lighthouse: "run" | "skip" | "only") => {
+    await writeFile(path.join(dir, "in/components.json"), JSON.stringify(check.components));
     const c = await step({
       step: "check",
       env: {
@@ -326,14 +327,13 @@ export async function runPipeline(cfg: PipelineConfig, tenant: string, revision:
         LIGHTHOUSE_RUNS: String(cfg.lighthouseRuns),
         HOME_COOKIE: `__Host-preview=${check.home_token}`,
         HOME_TEXTS: JSON.stringify(check.home_texts),
-        COMPONENTS: JSON.stringify(check.components),
         THEME_KIT_CHROMIUM_ARGS: JSON.stringify([
           `--host-resolver-rules=MAP *.localhost ${cfg.proxyHost}`,
         ]),
         HOME: "/tmp",
       },
       network: cfg.checkNetwork,
-      mounts: [{ target: "/out", subpath: `${job}/out/check` }],
+      mounts: [inMount(job), { target: "/out", subpath: `${job}/out/check` }],
       memoryBytes: 3 * GiB,
       cpus: 2,
       pids: 1024,

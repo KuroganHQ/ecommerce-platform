@@ -530,9 +530,13 @@ describe("pipeline", () => {
 
   test("every page of components at their limits is measured and held to the budget", async () => {
     const components = [
-      { token: "first", texts: [{ component: "logo-strip", texts: { heading: "1001" } }] },
+      {
+        token: "first",
+        texts: [{ component: "logo-strip", texts: { heading: "1".repeat(200_000) }, buttons: {} }],
+      },
       { token: "second", texts: [] },
     ];
+    let handed = "";
     const measured = async (paths: string[], over: Record<string, unknown> = {}) => {
       const h = await harness(
         {
@@ -540,6 +544,7 @@ describe("pipeline", () => {
           build: tinyBuild,
           check: async (s, work) => {
             await checkOutput()(s, work);
+            handed = await readFile(path.join(work, s.job, "in/components.json"), "utf8");
             await writeFile(
               path.join(work, s.job, "out/check/report.json"),
               JSON.stringify({
@@ -554,14 +559,13 @@ describe("pipeline", () => {
       );
       await h.run();
       const check = h.specs.find((s) => s.step === "check");
-      return { env: check?.env, failures: h.statuses.at(-1)?.[1].failures };
+      return { check, failures: h.statuses.at(-1)?.[1].failures };
     };
-    const { env, failures } = await measured(["/", "/#components-1", "/#components-2"]);
+    const { check, failures } = await measured(["/", "/#components-1", "/#components-2"]);
     expect(failures).toEqual([]);
-    expect(env).toMatchObject({
-      PAGES: "/",
-      COMPONENTS: JSON.stringify(components),
-    });
+    expect(JSON.parse(handed)).toEqual(components);
+    expect(check?.mounts).toContainEqual({ target: "/in", subpath: `${check?.job}/in` });
+    expect(JSON.stringify(check?.env).length).toBeLessThan(8_000);
     expect((await measured(["/", "/#components-1"])).failures).toEqual([
       "budget: /#components-2 was not measured",
     ]);

@@ -285,6 +285,7 @@ fn components_page(
         texts.push(ComponentTexts {
             component: component.key.clone(),
             texts: filled.texts,
+            buttons: filled.buttons,
         });
     }
     (views, texts)
@@ -294,8 +295,11 @@ fn components_page(
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
 pub struct ComponentTexts {
     pub component: String,
-    /// The start of a text, a description of a picture or an address, by the place of its setting.
+    /// The start of a text, a name or a description of a picture, or an address, by the place of its
+    /// setting.
     pub texts: BTreeMap<String, String>,
+    /// The start of the label of each button; it has to be on a link.
+    pub buttons: BTreeMap<String, String>,
 }
 
 pub(crate) fn component_texts(theme: &Shows) -> Vec<Vec<ComponentTexts>> {

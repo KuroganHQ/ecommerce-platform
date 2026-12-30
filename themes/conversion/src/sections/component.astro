@@ -19,7 +19,7 @@ const gap = {
 
 {
   Component && (
-    <section id={section.id} class:list={["scroll-mt-32", gap]}>
+    <section id={section.id} data-component={section.component} class:list={["scroll-mt-32", gap]}>
       <Component id={section.id} settings={section.settings} shop={shop} />
     </section>
   )

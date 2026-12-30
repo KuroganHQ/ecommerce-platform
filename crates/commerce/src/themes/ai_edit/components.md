@@ -38,14 +38,15 @@ const { id, settings } = Astro.props;
 
 - `category`: banner, text, media, products, trust, contact or other. `en` is required in every name and label; add the languages of the shop.
 - Settings, at most 24, and what the `.astro` file gets for each:
-  - `text` (`max` up to 200): string. `multiline` (`max` up to 2000): string[], one entry per line. `rich_text`: `{ content_html }`, show it with `<Prose content_html={settings.body.content_html} />`.
+  - `text` (`max` up to 200): string. `multiline` (`max` up to 2000): string[], one entry per line, at most 20. `rich_text`: `{ content_html }`, show it with `<Prose content_html={settings.body.content_html} />`.
   - `image`: `Image` with its description in `alt`; show it with `imageAttrs(image, { sizes, width })` from `@platform/storefront-sdk/format`. `url`: string. `button`: `Link` (`label`, `href`).
   - `select` (`options`: 2 to 12 of `{ "value", "label" }`, and `default`): the value. `toggle` (`default`): boolean. `number` (`min`, `max`, `default`, whole): number.
   - `products` (`max` up to 8): ProductCard[], show them with `ProductGrid`. `category`: `CategoryTile` (`label`, `href`, `image`).
   - `list` (`max` up to 12, `item`: 1 to 8 settings, no list): one object per item.
+- An `id` has a-z, 0-9 and _, and is longer than two letters.
 - `"required": true` on all but select, toggle and number: without a value the section, or the item of a list, does not show, and the type has no `?`. Every other setting can be missing: leave its markup out.
 - Every text comes from a setting. Never write one into the `.astro` file and never make up a fact as a default.
 - Show every setting: the checks render each component with all of them at their limits and name what is missing. The platform puts it into a `<section>` with the distance to the others; start with `container-shop`, use an `h2` for the heading (`SectionHeading`) and `h3` inside.
-- `src/sections/component.astro` shows the components; do not change how it finds them.
+- `src/sections/component.astro` shows the components; do not change how it finds them, nor its `data-component`.
 - A new component is not on any page until staff add it, so it needs no functional check and `run_checks` has no picture of it. Tell the merchant to add it under Online store > Home page > Add section, by its name.
 - Changing a component keeps its `id`s: a renamed setting loses what the shop filled in.

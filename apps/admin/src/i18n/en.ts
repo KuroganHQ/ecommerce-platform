@@ -6246,7 +6246,9 @@ export const en = {
   components: {
     needed: "Needed: the section does not show without it.",
     neededInItem: "Needed: this item does not show without it.",
-    lines: "Each line is a paragraph.",
+    lines: "Each line is a paragraph, at most {{max}}.",
+    describeLink: "Needed, because the picture is a link: say whose logo it is or where it leads.",
+    tooMany: "Remove {{extra}}: at most {{max}} fit here.",
     linkHint: "A page of your shop, for example /c/shirts, or a whole address with https://.",
     numberRange: "A whole number from {{min}} to {{max}}.",
     listHint: "{{used}} of at most {{max}}.",

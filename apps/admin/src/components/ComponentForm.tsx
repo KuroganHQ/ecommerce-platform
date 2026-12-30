@@ -16,11 +16,11 @@ import {
   isBlank,
   itemsOf,
   LIMITS,
+  linkedOnlyByPicture,
   pictureOf,
   type Setting,
   shownText,
   textOf,
-  textPlaces,
   textsOf,
   titleOf,
   type Values,
@@ -45,12 +45,9 @@ export interface ComponentFormProps {
 }
 
 export function ComponentForm(props: ComponentFormProps) {
-  const hasTexts = createMemo(
-    () => textPlaces(props.settings, props.values).length > 0 || mayHaveTexts(props.settings),
-  );
   const fields = () => <Fields {...props} at="" />;
   return (
-    <Show when={hasTexts() && props.locales.length > 1} fallback={fields()}>
+    <Show when={hasTexts(props.settings) && props.locales.length > 1} fallback={fields()}>
       <Tabs
         label={t("homePage.languages")}
         value={props.language}
@@ -62,11 +59,11 @@ export function ComponentForm(props: ComponentFormProps) {
   );
 }
 
-const mayHaveTexts = (settings: readonly Setting[]): boolean =>
+const hasTexts = (settings: readonly Setting[]): boolean =>
   settings.some(
     (s) =>
       ["text", "multiline", "rich_text", "image", "button"].includes(s.type) ||
-      (s.type === "list" && mayHaveTexts(s.item)),
+      (s.type === "list" && hasTexts(s.item)),
   );
 
 type FieldsProps = ComponentFormProps & { at: string };
@@ -81,6 +78,7 @@ function Fields(props: FieldsProps) {
             setting={setting()}
             place={`${props.at}${setting().id}`}
             value={props.values[setting().id]}
+            isLink={linkedOnlyByPicture(props.settings, props.values)}
             onValue={(value) => props.onChange({ ...props.values, [setting().id]: value })}
           />
         )}
@@ -93,6 +91,7 @@ interface FieldProps extends FieldsProps {
   setting: Setting;
   place: string;
   value: unknown;
+  isLink: boolean;
   onValue: (value: unknown) => void;
 }
 type Of<T extends Setting["type"]> = Extract<Setting, { type: T }>;
@@ -116,7 +115,10 @@ function Field(props: FieldProps) {
             texts={textsOf(props.value)}
             max={s().max}
             multiline={s().type === "multiline"}
-            hint={[needed(), s().type === "multiline" && t("components.lines")]}
+            hint={[
+              needed(),
+              s().type === "multiline" && t("components.lines", { max: LIMITS.lines }),
+            ]}
             onTexts={props.onValue}
           />
         )}
@@ -278,25 +280,27 @@ function PictureField(props: FieldProps & { label: string; hint?: string; error?
       <Show when={picture()}>
         {(shown) => (
           <>
-            <Checkbox
-              label={t("homePage.decorative")}
-              description={t("homePage.decorativeHint")}
-              checked={shown().decorative === true}
-              onChange={(decorative) =>
-                props.onValue({
-                  asset_id: shown().asset_id,
-                  ...(decorative ? { decorative } : { alt: {} }),
-                })
-              }
-            />
-            <Show when={!shown().decorative}>
+            <Show when={!props.isLink}>
+              <Checkbox
+                label={t("homePage.decorative")}
+                description={t("homePage.decorativeHint")}
+                checked={shown().decorative === true}
+                onChange={(decorative) =>
+                  props.onValue({
+                    asset_id: shown().asset_id,
+                    ...(decorative ? { decorative } : { alt: {} }),
+                  })
+                }
+              />
+            </Show>
+            <Show when={props.isLink || !shown().decorative}>
               <TextIn
                 {...props}
                 place={`${props.place}.alt`}
                 label={t("homePage.alt")}
                 texts={textsOf(shown().alt)}
                 max={LIMITS.alt}
-                hint={[t("homePage.altHint")]}
+                hint={[t(props.isLink ? "components.describeLink" : "homePage.altHint")]}
                 onTexts={(alt) => props.onValue({ asset_id: shown().asset_id, alt })}
               />
             </Show>

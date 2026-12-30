@@ -3,99 +3,308 @@
     {
       "key": "logo-strip",
       "file": {
-        "name": { "en": "Logo strip", "cs": "Pruh log", "pt-BR": "Faixa" },
-        "description": { "en": "Brands you sell" },
+        "name": {
+          "en": "Logo strip",
+          "cs": "Pruh log",
+          "pt-BR": "Faixa"
+        },
+        "description": {
+          "en": "Brands you sell"
+        },
         "category": "trust",
         "settings": [
-          { "id": "heading", "type": "text", "label": { "en": "Heading" }, "max": 60 },
-          { "id": "note", "type": "text", "label": { "en": "Note" }, "required": false },
-          { "id": "story", "type": "multiline", "label": { "en": "Story" }, "required": true },
-          { "id": "body", "type": "rich_text", "label": { "en": "Body" } },
-          { "id": "photo", "type": "image", "label": { "en": "Photo" } },
-          { "id": "link", "type": "url", "label": { "en": "Link" } },
-          { "id": "more", "type": "button", "label": { "en": "Button" } },
+          {
+            "id": "heading",
+            "type": "text",
+            "label": {
+              "en": "Heading"
+            },
+            "max": 60
+          },
+          {
+            "id": "note",
+            "type": "text",
+            "label": {
+              "en": "Note"
+            },
+            "required": false
+          },
+          {
+            "id": "story",
+            "type": "multiline",
+            "label": {
+              "en": "Story"
+            },
+            "required": true
+          },
+          {
+            "id": "body",
+            "type": "rich_text",
+            "label": {
+              "en": "Body"
+            }
+          },
+          {
+            "id": "photo",
+            "type": "image",
+            "label": {
+              "en": "Photo"
+            }
+          },
+          {
+            "id": "link",
+            "type": "url",
+            "label": {
+              "en": "Link"
+            }
+          },
+          {
+            "id": "more",
+            "type": "button",
+            "label": {
+              "en": "Button"
+            }
+          },
           {
             "id": "look",
             "type": "select",
-            "label": { "en": "Look" },
+            "label": {
+              "en": "Look"
+            },
             "options": [
-              { "value": "plain", "label": { "en": "Plain" } },
-              { "value": "2x", "label": { "en": "Double" } }
+              {
+                "value": "plain",
+                "label": {
+                  "en": "Plain"
+                }
+              },
+              {
+                "value": "2x",
+                "label": {
+                  "en": "Double"
+                }
+              }
             ],
             "default": "2x"
           },
-          { "id": "wide", "type": "toggle", "label": { "en": "Wide" } },
-          { "id": "dark", "type": "toggle", "label": { "en": "Dark" }, "default": true },
+          {
+            "id": "wide",
+            "type": "toggle",
+            "label": {
+              "en": "Wide"
+            }
+          },
+          {
+            "id": "dark",
+            "type": "toggle",
+            "label": {
+              "en": "Dark"
+            },
+            "default": true
+          },
           {
             "id": "columns",
             "type": "number",
-            "label": { "en": "Columns" },
+            "label": {
+              "en": "Columns"
+            },
             "min": -2,
             "max": 6,
             "default": 3
           },
-          { "id": "goods", "type": "products", "label": { "en": "Products" } },
-          { "id": "shelf", "type": "category", "label": { "en": "Category" } },
+          {
+            "id": "goods",
+            "type": "products",
+            "label": {
+              "en": "Products"
+            }
+          },
+          {
+            "id": "shelf",
+            "type": "category",
+            "label": {
+              "en": "Category"
+            }
+          },
           {
             "id": "logos",
             "type": "list",
-            "label": { "en": "Logos" },
+            "label": {
+              "en": "Logos"
+            },
             "item": [
-              { "id": "image", "type": "image", "label": { "en": "Logo" }, "required": true },
-              { "id": "heading", "type": "text", "label": { "en": "Name" }, "max": 40 }
+              {
+                "id": "image",
+                "type": "image",
+                "label": {
+                  "en": "Logo"
+                },
+                "required": true
+              },
+              {
+                "id": "heading",
+                "type": "text",
+                "label": {
+                  "en": "Name"
+                },
+                "max": 40
+              }
             ]
           }
         ]
       },
       "stored": {
         "key": "logo-strip",
-        "name": { "en": "Logo strip", "cs": "Pruh log", "pt-BR": "Faixa" },
-        "description": { "en": "Brands you sell" },
+        "name": {
+          "en": "Logo strip",
+          "cs": "Pruh log",
+          "pt-BR": "Faixa"
+        },
+        "description": {
+          "en": "Brands you sell"
+        },
         "category": "trust",
         "settings": [
-          { "id": "heading", "type": "text", "label": { "en": "Heading" }, "max": 60 },
-          { "id": "note", "type": "text", "label": { "en": "Note" }, "max": 200 },
+          {
+            "id": "heading",
+            "type": "text",
+            "label": {
+              "en": "Heading"
+            },
+            "max": 60
+          },
+          {
+            "id": "note",
+            "type": "text",
+            "label": {
+              "en": "Note"
+            },
+            "max": 200
+          },
           {
             "id": "story",
             "type": "multiline",
-            "label": { "en": "Story" },
+            "label": {
+              "en": "Story"
+            },
             "required": true,
             "max": 2000
           },
-          { "id": "body", "type": "rich_text", "label": { "en": "Body" } },
-          { "id": "photo", "type": "image", "label": { "en": "Photo" } },
-          { "id": "link", "type": "url", "label": { "en": "Link" } },
-          { "id": "more", "type": "button", "label": { "en": "Button" } },
+          {
+            "id": "body",
+            "type": "rich_text",
+            "label": {
+              "en": "Body"
+            }
+          },
+          {
+            "id": "photo",
+            "type": "image",
+            "label": {
+              "en": "Photo"
+            }
+          },
+          {
+            "id": "link",
+            "type": "url",
+            "label": {
+              "en": "Link"
+            }
+          },
+          {
+            "id": "more",
+            "type": "button",
+            "label": {
+              "en": "Button"
+            }
+          },
           {
             "id": "look",
             "type": "select",
-            "label": { "en": "Look" },
+            "label": {
+              "en": "Look"
+            },
             "options": [
-              { "value": "plain", "label": { "en": "Plain" } },
-              { "value": "2x", "label": { "en": "Double" } }
+              {
+                "value": "plain",
+                "label": {
+                  "en": "Plain"
+                }
+              },
+              {
+                "value": "2x",
+                "label": {
+                  "en": "Double"
+                }
+              }
             ],
             "default": "2x"
           },
-          { "id": "wide", "type": "toggle", "label": { "en": "Wide" }, "default": false },
-          { "id": "dark", "type": "toggle", "label": { "en": "Dark" }, "default": true },
+          {
+            "id": "wide",
+            "type": "toggle",
+            "label": {
+              "en": "Wide"
+            },
+            "default": false
+          },
+          {
+            "id": "dark",
+            "type": "toggle",
+            "label": {
+              "en": "Dark"
+            },
+            "default": true
+          },
           {
             "id": "columns",
             "type": "number",
-            "label": { "en": "Columns" },
+            "label": {
+              "en": "Columns"
+            },
             "min": -2,
             "max": 6,
             "default": 3
           },
-          { "id": "goods", "type": "products", "label": { "en": "Products" }, "max": 8 },
-          { "id": "shelf", "type": "category", "label": { "en": "Category" } },
+          {
+            "id": "goods",
+            "type": "products",
+            "label": {
+              "en": "Products"
+            },
+            "max": 8
+          },
+          {
+            "id": "shelf",
+            "type": "category",
+            "label": {
+              "en": "Category"
+            }
+          },
           {
             "id": "logos",
             "type": "list",
-            "label": { "en": "Logos" },
+            "label": {
+              "en": "Logos"
+            },
             "max": 12,
             "item": [
-              { "id": "image", "type": "image", "label": { "en": "Logo" }, "required": true },
-              { "id": "heading", "type": "text", "label": { "en": "Name" }, "max": 40 }
+              {
+                "id": "image",
+                "type": "image",
+                "label": {
+                  "en": "Logo"
+                },
+                "required": true
+              },
+              {
+                "id": "heading",
+                "type": "text",
+                "label": {
+                  "en": "Name"
+                },
+                "max": 40
+              }
             ]
           }
         ]
@@ -103,10 +312,18 @@
     },
     {
       "key": "ab",
-      "file": { "name": { "en": "Nothing to set" }, "category": "other", "settings": [] },
+      "file": {
+        "name": {
+          "en": "Nothing to set"
+        },
+        "category": "other",
+        "settings": []
+      },
       "stored": {
         "key": "ab",
-        "name": { "en": "Nothing to set" },
+        "name": {
+          "en": "Nothing to set"
+        },
         "category": "other",
         "settings": []
       }
@@ -123,106 +340,338 @@
       "key": "a",
       "file": {}
     },
-    { "why": "component: expected an object", "file": [] },
+    {
+      "why": "component: expected an object",
+      "file": []
+    },
     {
       "why": "component: unknown field \"icon\"",
-      "file": { "name": { "en": "A" }, "category": "text", "settings": [], "icon": "x" }
+      "file": {
+        "name": {
+          "en": "A"
+        },
+        "category": "text",
+        "settings": [],
+        "icon": "x"
+      }
     },
     {
       "why": "name: expected a text per language, such as {\"en\": \"Heading\"}",
-      "file": { "name": "A", "category": "text", "settings": [] }
+      "file": {
+        "name": "A",
+        "category": "text",
+        "settings": []
+      }
     },
     {
       "why": "name.en: the English text is missing",
-      "file": { "name": { "cs": "A" }, "category": "text", "settings": [] }
+      "file": {
+        "name": {
+          "cs": "A"
+        },
+        "category": "text",
+        "settings": []
+      }
     },
     {
       "why": "name: \"english\" is not a language",
-      "file": { "name": { "english": "A" }, "category": "text", "settings": [] }
+      "file": {
+        "name": {
+          "english": "A"
+        },
+        "category": "text",
+        "settings": []
+      }
     },
     {
       "why": "name.en: expected a text of 1 to 60 characters",
-      "file": { "name": { "en": " " }, "category": "text", "settings": [] }
+      "file": {
+        "name": {
+          "en": " "
+        },
+        "category": "text",
+        "settings": []
+      }
     },
     {
       "why": "description.en: expected a text of 1 to 200 characters",
       "file": {
-        "name": { "en": "A" },
-        "description": { "en": 1 },
+        "name": {
+          "en": "A"
+        },
+        "description": {
+          "en": 1
+        },
         "category": "text",
         "settings": []
       }
     },
     {
       "why": "category: expected one of banner, text, media, products, trust, contact, other",
-      "file": { "name": { "en": "A" }, "category": "fun", "settings": [] }
+      "file": {
+        "name": {
+          "en": "A"
+        },
+        "category": "fun",
+        "settings": []
+      }
     },
     {
       "why": "settings: expected a list of 0 to 24 settings",
-      "file": { "name": { "en": "A" }, "category": "text" }
+      "file": {
+        "name": {
+          "en": "A"
+        },
+        "category": "text"
+      }
     },
-    { "why": "settings[0]: expected an object", "settings": ["heading"] },
+    {
+      "why": "settings[0]: expected an object",
+      "settings": ["heading"]
+    },
     {
       "why": "settings[0].id: expected 1 to 32 of a-z, 0-9 and _, starting with a letter",
-      "settings": [{ "id": "Heading", "type": "text", "label": { "en": "A" } }]
+      "settings": [
+        {
+          "id": "Heading",
+          "type": "text",
+          "label": {
+            "en": "A"
+          }
+        }
+      ]
     },
     {
       "why": "settings[0].id: a name must not end with _html",
-      "settings": [{ "id": "content_html", "type": "text", "label": { "en": "A" } }]
+      "settings": [
+        {
+          "id": "content_html",
+          "type": "text",
+          "label": {
+            "en": "A"
+          }
+        }
+      ]
+    },
+    {
+      "why": "settings[0].id: two letters are the short name of a language, use a longer one",
+      "settings": [
+        {
+          "id": "to",
+          "type": "url",
+          "label": {
+            "en": "A"
+          }
+        }
+      ]
+    },
+    {
+      "why": "settings[0].max: expected a whole number from 1 to 200",
+      "settings": [
+        {
+          "id": "a",
+          "type": "text",
+          "label": {
+            "en": "A"
+          },
+          "max": null
+        }
+      ]
+    },
+    {
+      "why": "settings[0].max: expected a whole number from 1 to 12",
+      "settings": [
+        {
+          "id": "a",
+          "type": "list",
+          "label": {
+            "en": "A"
+          },
+          "max": null,
+          "item": [
+            {
+              "id": "b",
+              "type": "url",
+              "label": {
+                "en": "A"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "why": "settings[0].default: expected true or false",
+      "settings": [
+        {
+          "id": "a",
+          "type": "toggle",
+          "label": {
+            "en": "A"
+          },
+          "default": null
+        }
+      ]
     },
     {
       "why": "settings[1].id: \"a\" is used twice",
       "settings": [
-        { "id": "a", "type": "url", "label": { "en": "A" } },
-        { "id": "a", "type": "url", "label": { "en": "A" } }
+        {
+          "id": "a",
+          "type": "url",
+          "label": {
+            "en": "A"
+          }
+        },
+        {
+          "id": "a",
+          "type": "url",
+          "label": {
+            "en": "A"
+          }
+        }
       ]
     },
     {
       "why": "settings[0].type: expected one of text, multiline, rich_text, image, url, button, select, toggle, number, products, category, list",
-      "settings": [{ "id": "a", "type": "html", "label": { "en": "A" } }]
+      "settings": [
+        {
+          "id": "a",
+          "type": "html",
+          "label": {
+            "en": "A"
+          }
+        }
+      ]
     },
     {
       "why": "settings[0]: unknown field \"max\"",
-      "settings": [{ "id": "a", "type": "url", "label": { "en": "A" }, "max": 3 }]
+      "settings": [
+        {
+          "id": "a",
+          "type": "url",
+          "label": {
+            "en": "A"
+          },
+          "max": 3
+        }
+      ]
     },
     {
       "why": "settings[0].label: expected a text per language, such as {\"en\": \"Heading\"}",
-      "settings": [{ "id": "a", "type": "url" }]
+      "settings": [
+        {
+          "id": "a",
+          "type": "url"
+        }
+      ]
     },
     {
       "why": "settings[0].required: expected true or false",
-      "settings": [{ "id": "a", "type": "url", "label": { "en": "A" }, "required": "yes" }]
+      "settings": [
+        {
+          "id": "a",
+          "type": "url",
+          "label": {
+            "en": "A"
+          },
+          "required": "yes"
+        }
+      ]
     },
     {
       "why": "settings[0].max: expected a whole number from 1 to 200",
-      "settings": [{ "id": "a", "type": "text", "label": { "en": "A" }, "max": 201 }]
+      "settings": [
+        {
+          "id": "a",
+          "type": "text",
+          "label": {
+            "en": "A"
+          },
+          "max": 201
+        }
+      ]
     },
     {
       "why": "settings[0].max: expected a whole number from 1 to 2000",
-      "settings": [{ "id": "a", "type": "multiline", "label": { "en": "A" }, "max": 0 }]
+      "settings": [
+        {
+          "id": "a",
+          "type": "multiline",
+          "label": {
+            "en": "A"
+          },
+          "max": 0
+        }
+      ]
     },
     {
       "why": "settings[0].max: expected a whole number from 1 to 8",
-      "settings": [{ "id": "a", "type": "products", "label": { "en": "A" }, "max": 9 }]
+      "settings": [
+        {
+          "id": "a",
+          "type": "products",
+          "label": {
+            "en": "A"
+          },
+          "max": 9
+        }
+      ]
     },
     {
       "why": "settings[0].default: expected true or false",
-      "settings": [{ "id": "a", "type": "toggle", "label": { "en": "A" }, "default": 1 }]
+      "settings": [
+        {
+          "id": "a",
+          "type": "toggle",
+          "label": {
+            "en": "A"
+          },
+          "default": 1
+        }
+      ]
     },
     {
       "why": "settings[0].min: expected a whole number from -1000000 to 1000000",
-      "settings": [{ "id": "a", "type": "number", "label": { "en": "A" }, "max": 3, "default": 1 }]
+      "settings": [
+        {
+          "id": "a",
+          "type": "number",
+          "label": {
+            "en": "A"
+          },
+          "max": 3,
+          "default": 1
+        }
+      ]
     },
     {
       "why": "settings[0].default: expected a whole number from 1 to 3",
       "settings": [
-        { "id": "a", "type": "number", "label": { "en": "A" }, "min": 1, "max": 3, "default": 4 }
+        {
+          "id": "a",
+          "type": "number",
+          "label": {
+            "en": "A"
+          },
+          "min": 1,
+          "max": 3,
+          "default": 4
+        }
       ]
     },
     {
       "why": "settings[0].options: expected a list of 2 to 12 options",
       "settings": [
-        { "id": "a", "type": "select", "label": { "en": "A" }, "options": [], "default": "x" }
+        {
+          "id": "a",
+          "type": "select",
+          "label": {
+            "en": "A"
+          },
+          "options": [],
+          "default": "x"
+        }
       ]
     },
     {
@@ -231,10 +680,22 @@
         {
           "id": "a",
           "type": "select",
-          "label": { "en": "A" },
+          "label": {
+            "en": "A"
+          },
           "options": [
-            { "value": "x", "label": { "en": "X" } },
-            { "value": "Y", "label": { "en": "Y" } }
+            {
+              "value": "x",
+              "label": {
+                "en": "X"
+              }
+            },
+            {
+              "value": "Y",
+              "label": {
+                "en": "Y"
+              }
+            }
           ],
           "default": "x"
         }
@@ -246,10 +707,22 @@
         {
           "id": "a",
           "type": "select",
-          "label": { "en": "A" },
+          "label": {
+            "en": "A"
+          },
           "options": [
-            { "value": "x", "label": { "en": "X" } },
-            { "value": "x", "label": { "en": "Y" } }
+            {
+              "value": "x",
+              "label": {
+                "en": "X"
+              }
+            },
+            {
+              "value": "x",
+              "label": {
+                "en": "Y"
+              }
+            }
           ],
           "default": "x"
         }
@@ -261,10 +734,22 @@
         {
           "id": "a",
           "type": "select",
-          "label": { "en": "A" },
+          "label": {
+            "en": "A"
+          },
           "options": [
-            { "value": "x", "label": { "en": "X" } },
-            { "value": "y", "label": { "en": "Y" } }
+            {
+              "value": "x",
+              "label": {
+                "en": "X"
+              }
+            },
+            {
+              "value": "y",
+              "label": {
+                "en": "Y"
+              }
+            }
           ]
         }
       ]
@@ -275,15 +760,33 @@
         {
           "id": "a",
           "type": "list",
-          "label": { "en": "A" },
+          "label": {
+            "en": "A"
+          },
           "max": 13,
-          "item": [{ "id": "b", "type": "url", "label": { "en": "B" } }]
+          "item": [
+            {
+              "id": "b",
+              "type": "url",
+              "label": {
+                "en": "B"
+              }
+            }
+          ]
         }
       ]
     },
     {
       "why": "settings[0].item: expected a list of 1 to 8 settings",
-      "settings": [{ "id": "a", "type": "list", "label": { "en": "A" } }]
+      "settings": [
+        {
+          "id": "a",
+          "type": "list",
+          "label": {
+            "en": "A"
+          }
+        }
+      ]
     },
     {
       "why": "settings[0].item[0].type: a list must not hold another list",
@@ -291,8 +794,19 @@
         {
           "id": "a",
           "type": "list",
-          "label": { "en": "A" },
-          "item": [{ "id": "b", "type": "list", "label": { "en": "B" }, "item": [] }]
+          "label": {
+            "en": "A"
+          },
+          "item": [
+            {
+              "id": "b",
+              "type": "list",
+              "label": {
+                "en": "B"
+              },
+              "item": []
+            }
+          ]
         }
       ]
     }

@@ -12,7 +12,7 @@
  * - LCP/TBT/CLS: Lighthouse, default mobile preset (Moto G Power, slow 4G, 4× CPU). One run
  *   per page; a run near or over a limit is repeated to `--runs` and the median counts.
  */
-import { mkdir, writeFile } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { parseArgs } from "node:util";
 import { gzipSync } from "node:zlib";
@@ -49,13 +49,15 @@ const { values } = parseArgs({
     cookie: { type: "string" },
     "home-cookie": { type: "string" },
     "home-texts": { type: "string", default: "[]" },
-    components: { type: "string", default: "[]" },
+    components: { type: "string" },
   },
 });
 const cookie = parseCookie(values.cookie);
 const homeCookie = parseCookie(values["home-cookie"]) ?? cookie;
 const homeTexts = JSON.parse(values["home-texts"]) as HomeText[];
-const components = JSON.parse(values.components) as ComponentsPage[];
+const components: ComponentsPage[] = values.components
+  ? JSON.parse(await readFile(values.components, "utf8"))
+  : [];
 const extraArgs = chromiumArgs();
 
 const base = new URL(values.base);

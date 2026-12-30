@@ -61,11 +61,11 @@ pub enum SettingKind {
     Text {
         max: usize,
     },
-    /// Plain text per language; each line is a paragraph.
+    /// Plain text per language; each line is a paragraph, at most 20.
     Multiline {
         max: usize,
     },
-    /// Formatted text per language.
+    /// Formatted text per language, at most 5000 characters with its HTML.
     RichText {},
     Image {},
     /// A shop path or an `https:`, `mailto:` or `tel:` URL.
@@ -230,6 +230,12 @@ fn setting(raw: &Value, at: &str, in_list: bool) -> Read<Setting> {
             "expected 1 to 32 of a-z, 0-9 and _, starting with a letter",
         );
     };
+    if id.len() == 2 {
+        return refuse(
+            &field("id"),
+            "two letters are the short name of a language, use a longer one",
+        );
+    }
     if id.ends_with("_html") {
         return refuse(&field("id"), "a name must not end with _html");
     }

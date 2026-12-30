@@ -130,6 +130,8 @@ function setting(raw: unknown, at: string, inList: boolean): Setting {
   const { id, type } = fields(raw, at, Object.keys(Object(raw)));
   if (typeof id !== "string" || !ID.test(id))
     refuse(`${at}.id`, "expected 1 to 32 of a-z, 0-9 and _, starting with a letter");
+  if (id.length === 2)
+    refuse(`${at}.id`, "two letters are the short name of a language, use a longer one");
   if (id.endsWith("_html")) refuse(`${at}.id`, "a name must not end with _html");
   const kind = TYPES.find((t) => t === type);
   if (!kind) refuse(`${at}.type`, `expected one of ${TYPES.join(", ")}`);
@@ -138,8 +140,9 @@ function setting(raw: unknown, at: string, inList: boolean): Setting {
   const out: Setting = { id, type: kind, label: texts(s.label, `${at}.label`, 60) };
   if (s.required !== undefined && flag(s.required, `${at}.required`)) out.required = true;
   const most = MOST[kind];
-  if (most) out.max = whole(s.max ?? most, `${at}.max`, 1, most);
-  if (kind === "toggle") out.default = flag(s.default ?? false, `${at}.default`);
+  if (most) out.max = s.max === undefined ? most : whole(s.max, `${at}.max`, 1, most);
+  if (kind === "toggle")
+    out.default = s.default === undefined ? false : flag(s.default, `${at}.default`);
   if (kind === "number") {
     out.min = whole(s.min, `${at}.min`, -MAX_NUMBER, MAX_NUMBER);
     out.max = whole(s.max, `${at}.max`, out.min, MAX_NUMBER);
