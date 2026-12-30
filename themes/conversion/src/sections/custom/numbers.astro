@@ -15,7 +15,7 @@ const size = numbers.length === 3 ? "text-[2rem]" : "text-[2.75rem]";
     {
       numbers.map(({ value, label }) => (
         <li class="@container border-t border-border pt-4 [text-align:var(--heading-align,start)]">
-          <p class:list={["leading-none md:text-[4rem]", size]} style={`--chars:${[...value].length}`}>
+          <p class:list={["leading-none md:text-[4rem]", size]} style={`--chars:${[...value].length + 1}`}>
             <span class="price-fit font-display lining-nums font-[number:var(--heading-weight,700)] text-identity-ink">{value}</span>
           </p>
           <p class="mt-2 text-sm text-muted-foreground md:text-base">{label}</p>
