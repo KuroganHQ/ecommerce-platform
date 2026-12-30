@@ -3408,7 +3408,11 @@ export interface paths {
         delete: operations["delete_page"];
         options?: never;
         head?: never;
-        patch?: never;
+        /**
+         * Changes titles, addresses and search texts. The text of the page stays, and so does whether and
+         *     since when it is in the shop.
+         */
+        patch: operations["rename_page"];
         trace?: never;
     };
     "/admin/v1/pages/{id}/sections": {
@@ -3477,6 +3481,23 @@ export interface paths {
         put?: never;
         /** Puts the draft live, if nobody else has changed the page since, and the page in the shop. */
         post: operations["publish_page"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/pages/{id}/sections/take-down": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Takes the page out of the shop. Its sections, draft and date stay. */
+        post: operations["take_page_down"];
         delete?: never;
         options?: never;
         head?: never;
@@ -11371,6 +11392,11 @@ export interface components {
             changed_by?: string | null;
             /** @description The components of the live theme. */
             components: components["schemas"]["Component"][];
+            /**
+             * @description The page as it is now. Where it differs from `revision`, the live page changed after the
+             *     draft was made: send this one instead once the person has agreed to replace that change.
+             */
+            current: components["schemas"]["HomeRevision"];
             draft?: components["schemas"]["StoredDraft"] | null;
             /** @description Of the draft, else of the live page, for every market with a domain. */
             empty_sections: components["schemas"]["EmptySection"][];
@@ -11383,7 +11409,10 @@ export interface components {
              *     language there.
              */
             missing_translations: components["schemas"]["MissingTranslation"][];
-            /** @description Send it with a save; after the save, `draft` is the id it returned. */
+            /**
+             * @description The draft with the live page it was made from, else the page as it is now. Send it with
+             *     a save and with publishing; after a save, `draft` is the id it returned.
+             */
             revision: components["schemas"]["HomeRevision"];
             /** @description The live sections under the hero. */
             sections: components["schemas"]["HomeSection"][];
@@ -11454,7 +11483,7 @@ export interface components {
              */
             market?: string | null;
         };
-        /** @description The page an editor has read or saved last. */
+        /** @description A draft and the live page it was made from. */
         HomeRevision: {
             /**
              * Format: uuid
@@ -11466,6 +11495,12 @@ export interface components {
              * @description The live version; null before the first change of the page.
              */
             live?: string | null;
+            /**
+             * Format: date-time
+             * @description When shoppers see the page from. Only content pages have it.
+             */
+            published_at?: string | null;
+            status?: components["schemas"]["PageStatus"] | null;
         };
         /** @description One section of the home page or of a content page. A hero is always the first one. */
         HomeSection: components["schemas"]["HomeSectionKind"] & {
@@ -13429,7 +13464,10 @@ export interface components {
              * @description Names this save when it is published.
              */
             id: string;
-            /** @description The live sections were changed after this save; publishing the draft takes that change back. */
+            /**
+             * @description The live page is not the one this draft was made from: it has newer sections, or it went
+             *     into the shop, out of it or to another date.
+             */
             live_changed: boolean;
             sections: components["schemas"]["HomeSection"][];
         };
@@ -13442,12 +13480,20 @@ export interface components {
             changed_by?: string | null;
             /** @description The components of the live theme. */
             components: components["schemas"]["Component"][];
+            /**
+             * @description The page as it is now. Where it differs from `revision`, the live page changed after the
+             *     draft was made: send this one instead once the person has agreed to replace that change.
+             */
+            current: components["schemas"]["HomeRevision"];
             draft?: components["schemas"]["PageDraft"] | null;
             /** @description Of the draft, else of the live sections, for every market with a domain. */
             empty_sections: components["schemas"]["EmptySection"][];
             /** @description Of the draft, else of the live sections. */
             missing_translations: components["schemas"]["MissingTranslation"][];
-            /** @description Send it with a save; after the save, `draft` is the id it returned. */
+            /**
+             * @description The draft with the live page it was made from, else the page as it is now. Send it with
+             *     a save and with publishing; after a save, `draft` is the id it returned.
+             */
             revision: components["schemas"]["HomeRevision"];
             /** @description The live sections. A page that was never edited here has only its text. */
             sections: components["schemas"]["HomeSection"][];
@@ -13515,6 +13561,26 @@ export interface components {
         };
         /** @enum {string} */
         PageTemplate: "empty" | "about" | "contact" | "landing";
+        /** @description A field left out stays as it is. */
+        PageTitle: {
+            excerpt?: string | null;
+            /** @example cs */
+            locale: string;
+            /** @description Empty removes it. */
+            seo_description?: string | null;
+            /** @description Empty removes it. */
+            seo_title?: string | null;
+            slug?: string | null;
+            title?: string | null;
+        };
+        /** @description New titles, addresses and search texts of a page. */
+        PageTitles: {
+            /**
+             * @description A language left out stays as it is. One without a title, address, search text and page
+             *     text left is removed.
+             */
+            translations: components["schemas"]["PageTitle"][];
+        };
         PageTranslation: {
             blocks?: components["schemas"]["Block"][];
             /** @description Blog cards and meta description fallback. */
@@ -14471,8 +14537,8 @@ export interface components {
         };
         PublishPage: {
             /**
-             * @description The page as the editor has seen it, with its saved draft if it has one. If the page has
-             *     another draft or other live sections by now, nothing is published.
+             * @description The `revision` of the editor. If the page has another draft, or if the live page is not the
+             *     one the draft was made from, nothing is published.
              */
             revision: components["schemas"]["HomeRevision"];
             when?: components["schemas"]["PublishWhen"] | null;
@@ -15933,7 +15999,10 @@ export interface components {
              * @description Names this save when it is published.
              */
             id: string;
-            /** @description The live page was changed after this save; publishing the draft takes that change back. */
+            /**
+             * @description The live page is not the one this draft was made from; publishing the draft takes that
+             *     change back.
+             */
             live_changed: boolean;
             /** @description The sections under the hero. */
             sections: components["schemas"]["HomeSection"][];
@@ -26130,6 +26199,58 @@ export interface operations {
             };
         };
     };
+    rename_page: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop. */
+                "X-Tenant-Id"?: string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PageTitles"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Page"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     get_page_sections: {
         parameters: {
             query?: never;
@@ -26330,11 +26451,14 @@ export interface operations {
             };
         };
         responses: {
-            204: {
+            /** @description The page as it is now */
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["HomeRevision"];
+                };
             };
             404: {
                 headers: {
@@ -26355,6 +26479,39 @@ export interface operations {
             };
             /** @description home_picture_undescribed, invalid_home */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    take_page_down: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The tenant to act in; the caller must be a member. */
+                "X-Tenant-Id": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The page as it is now */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HomeRevision"];
+                };
+            };
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

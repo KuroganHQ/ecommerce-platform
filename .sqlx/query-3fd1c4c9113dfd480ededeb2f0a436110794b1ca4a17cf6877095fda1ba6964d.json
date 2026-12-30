@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT v.id, v.number, v.sections, v.own_sections, v.created_by, v.updated_at,\n                  s.email AS \"email?\",\n                  v.number IS NULL AND EXISTS (\n                      SELECT 1 FROM home_versions live\n                      WHERE live.page_id IS NOT DISTINCT FROM $1 AND live.number IS NOT NULL\n                        AND live.updated_at > v.updated_at) AS \"live_changed!\"\n           FROM home_versions v LEFT JOIN staff_members s ON s.user_id = v.created_by\n           WHERE v.page_id IS NOT DISTINCT FROM $1\n             AND CASE WHEN v.number IS NULL THEN $2::boolean ELSE $3::boolean END\n             AND ($4::uuid IS NULL OR v.id = $4)\n           ORDER BY v.number DESC NULLS FIRST LIMIT $5",
+  "query": "SELECT v.id, v.number, v.sections, v.own_sections, v.created_by, v.updated_at,\n                  s.email AS \"email?\"\n           FROM home_versions v LEFT JOIN staff_members s ON s.user_id = v.created_by\n           WHERE v.page_id IS NOT DISTINCT FROM $1\n             AND CASE WHEN v.number IS NULL THEN $2::boolean ELSE $3::boolean END\n             AND ($4::uuid IS NULL OR v.id = $4)\n           ORDER BY v.number DESC NULLS FIRST LIMIT $5",
   "describe": {
     "columns": [
       {
@@ -79,12 +79,6 @@
             "name": "email"
           }
         }
-      },
-      {
-        "ordinal": 7,
-        "name": "live_changed!",
-        "type_info": "Bool",
-        "origin": "Expression"
       }
     ],
     "parameters": {
@@ -103,9 +97,8 @@
       false,
       false,
       false,
-      false,
-      null
+      false
     ]
   },
-  "hash": "a5071f2f48573f68ed976005701bb7fa3cbdda75d9b1bff4ca497d4548ff678f"
+  "hash": "3fd1c4c9113dfd480ededeb2f0a436110794b1ca4a17cf6877095fda1ba6964d"
 }
