@@ -271,7 +271,6 @@ services:
       timeout: 3s
       retries: 30
 
-  # Docs for developers: a static build served by Caddy; the public proxy routes developers.localhost here.
   docs:
     profiles: [full]
     build:

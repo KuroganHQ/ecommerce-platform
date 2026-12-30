@@ -102,7 +102,6 @@ http://admin.localhost {
 	}
 }
 
-# Docs for developers (apps/docs): static files, no tenant.
 http://developers.localhost {
 	reverse_proxy docs:80
 }

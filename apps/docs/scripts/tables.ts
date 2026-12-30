@@ -1,7 +1,6 @@
-import { errors, events } from "./facts.ts";
+import { events, sharedErrors } from "./facts.ts";
 import { scopes } from "./reference.ts";
 
-/** One row for each name of the code: the build stops when a name has no words or words have no name. */
 function rows(names: string[], words: Record<string, string>, what: string): [string, string][] {
   const stale = Object.keys(words).find((name) => !names.includes(name));
   if (stale) throw new Error(`the platform has no ${what} ${stale} any more: scripts/tables.ts`);
@@ -79,7 +78,7 @@ const ERRORS: Record<string, string> = {
 };
 
 export function errorTable(): string {
-  const all = errors();
+  const all = sharedErrors();
   for (const code of STAFF_ONLY)
     if (!all.delete(code)) throw new Error(`the platform has no error ${code} any more`);
   const body = rows([...all.keys()], ERRORS, "error")

@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { errors, events, limits, source } from "../scripts/facts.ts";
+import { events, limits, sharedErrors, source } from "../scripts/facts.ts";
 import { llms, pages } from "../scripts/pages.ts";
 import { bodyOf, referencePages, routes, type Schema, scopes } from "../scripts/reference.ts";
 import { bodies } from "../scripts/sample-bodies.ts";
@@ -32,7 +32,7 @@ describe("the pages", () => {
   it("name every scope, event and shared error of the platform", () => {
     for (const scope of scopes) expect(page("api/keys")).toContain(`\`${scope}\``);
     for (const event of events()) expect(page("webhooks/events")).toContain(`| \`${event}\` |`);
-    expect(errors().get("missing_scope")).toBe(403);
+    expect(sharedErrors().get("missing_scope")).toBe(403);
     expect(page("api/errors")).toContain("| 429 | `rate_limited` |");
     expect(page("api/requests")).toContain(`${limits["keys.perSecond"]} a second`);
   });
@@ -64,23 +64,22 @@ const { components } = JSON.parse(source("openapi.json")) as {
   components: { schemas: Record<string, Schema> };
 };
 
-/** What is wrong with a sample for a schema of openapi.json: unknown, missing or mistyped fields. */
-function wrong(schema: Schema, value: unknown, at: string): string[] {
+function schemaProblems(schema: Schema, value: unknown, at: string): string[] {
   if (schema.$ref)
-    return wrong(components.schemas[schema.$ref.split("/").at(-1) ?? ""] ?? {}, value, at);
-  if (schema.allOf) return schema.allOf.flatMap((s) => wrong(s, value, at));
+    return schemaProblems(components.schemas[schema.$ref.split("/").at(-1) ?? ""] ?? {}, value, at);
+  if (schema.allOf) return schema.allOf.flatMap((s) => schemaProblems(s, value, at));
   if (schema.oneOf) {
-    const each = schema.oneOf.map((s) => wrong(s, value, at));
+    const each = schema.oneOf.map((s) => schemaProblems(s, value, at));
     return each.some((problems) => problems.length === 0) ? [] : (each.at(-1) ?? []);
   }
   if (schema.enum) return schema.enum.includes(value) ? [] : [`${at}: not in the list`];
   if (Array.isArray(value))
-    return value.flatMap((item, i) => wrong(schema.items ?? {}, item, `${at}[${i}]`));
+    return value.flatMap((item, i) => schemaProblems(schema.items ?? {}, item, `${at}[${i}]`));
   if (typeof value === "object" && value !== null) {
     const known = schema.properties;
     if (!known) return [];
     const own = Object.entries(value).flatMap(([key, inner]) =>
-      known[key] ? wrong(known[key], inner, `${at}.${key}`) : [`${at}.${key}: unknown`],
+      known[key] ? schemaProblems(known[key], inner, `${at}.${key}`) : [`${at}.${key}: unknown`],
     );
     const missing = (schema.required ?? []).filter((key) => !(key in value));
     return [...own, ...missing.map((key) => `${at}.${key}: missing`)];
@@ -103,7 +102,11 @@ describe("the reference", () => {
   it("sends bodies that fit openapi.json", () => {
     const used = routes.filter((r) => bodyOf(r)?.type === "application/json");
     const problems = used.flatMap((r) =>
-      wrong(bodyOf(r)?.schema ?? {}, bodies[r.operation.operationId], r.operation.operationId),
+      schemaProblems(
+        bodyOf(r)?.schema ?? {},
+        bodies[r.operation.operationId],
+        r.operation.operationId,
+      ),
     );
     expect(problems).toEqual([]);
     const names = used.map((r) => r.operation.operationId);

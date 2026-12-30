@@ -1,7 +1,3 @@
-/**
- * A body for every request of the reference that takes one. Words in capitals, such as PRODUCT_ID,
- * stand for ids of the reader's shop. test/reference.test.ts holds them to openapi.json.
- */
 const category = { translations: [{ locale: "cs", name: "Trička", slug: "tricka" }] };
 const collection = { kind: "manual", name: "Summer picks", product_ids: ["PRODUCT_ID"] };
 const coupon = { code: "SUMMER10", discount: { type: "percent", basis_points: 1000 } };

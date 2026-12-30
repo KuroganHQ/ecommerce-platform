@@ -1,7 +1,6 @@
 import { source } from "./facts.ts";
 import { bodies } from "./sample-bodies.ts";
 
-/** Names of operations that say too little without the code around them. */
 const TITLES: Record<string, string> = {
   category_tree: "List categories",
   category_size_guide: "Get the size guide of categories",
@@ -97,7 +96,6 @@ const spec = JSON.parse(source("openapi.json")) as Spec;
 export const scopes = (spec.components.schemas.ApiScope?.enum ?? []) as string[];
 if (scopes.length === 0) throw new Error("openapi.json has no ApiScope");
 
-/** The operations a key can reach: those that name a scope under `api_key`. */
 export const routes: Route[] = Object.entries(spec.paths).flatMap(([path, methods]) =>
   Object.entries(methods).flatMap(([method, operation]) => {
     const named = (operation.security ?? []).flatMap((s) => s.api_key ?? []);
@@ -208,15 +206,14 @@ function sample(input: Schema, name: string, seen: string[] = []): unknown {
   return WORDS[name] ?? "…";
 }
 
-/** The comments of the code name internal decisions in brackets, such as (A12). Readers do not have those. */
-export const readable = (text = "") =>
+const withoutDecisionNumbers = (text = "") =>
   text
     .replace(/\s*\((?:spec\s*)?(?:§[\d.]+|A\d+)(?:,\s*(?:§[\d.]+|A\d+))*\)/g, "")
     .replace(/: M1 has no financial\s+edits, A13/, "")
     .trim();
 
 const line = (text = "") =>
-  readable(text)
+  withoutDecisionNumbers(text)
     .replace(/\s*\n\s*/g, " ")
     .replaceAll("|", "\\|");
 
@@ -290,7 +287,6 @@ export function bodyOf({ operation }: Route): { type: string; schema: Schema } |
   return type && body ? { type, schema: body.schema } : undefined;
 }
 
-/** `/products/{id}` becomes `/products/PRODUCT_ID`, the words that sample-bodies.ts uses too. */
 const withPlaceholders = (path: string) =>
   path.replaceAll(/([\w-]+)\/\{(\w+)\}/g, (_, before: string, name: string) => {
     const one = before.replace(/ies$/, "y").replace(/s$/, "").replaceAll("-", "_");
@@ -338,14 +334,17 @@ function refusals({ operation }: Route): string {
   );
   if (named.length === 0) return "";
   const rows = named.map(
-    ([code, r]) => `- \`${code}\`: ${readable(r.description).replaceAll(" | ", ", ")}`,
+    ([code, r]) =>
+      `- \`${code}\`: ${withoutDecisionNumbers(r.description).replaceAll(" | ", ", ")}`,
   );
   return `Can refuse with:\n\n${rows.join("\n")}`;
 }
 
 function section(route: Route): string {
   const { method, path, operation, scopes: named } = route;
-  const text = readable([operation.summary, operation.description].filter(Boolean).join("\n\n"));
+  const text = withoutDecisionNumbers(
+    [operation.summary, operation.description].filter(Boolean).join("\n\n"),
+  );
   const parameters = (operation.parameters ?? [])
     .filter((p) => p.name !== "X-Tenant-Id")
     .map((p) => ({
@@ -376,7 +375,6 @@ const resourceOf = (path: string) => path.slice(PREFIX.length).split("/")[0] ?? 
 export interface Resource {
   slug: string;
   title: string;
-  /** The first scope that opens it: the group in the menu. */
   area: string;
   routes: Route[];
 }

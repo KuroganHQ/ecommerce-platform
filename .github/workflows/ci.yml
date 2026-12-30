@@ -140,5 +140,5 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm run lint
       - run: pnpm run typecheck
-      # The docs for developers name the platform's scopes, events, errors and limits.
-      - run: pnpm exec vitest run --project @platform/docs
+      - name: The docs name the platform's scopes, events, errors and limits
+        run: pnpm exec vitest run --project @platform/docs

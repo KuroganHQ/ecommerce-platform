@@ -1,5 +1,4 @@
 # syntax=docker/dockerfile:1
-# Docs for developers: a static Astro build served by Caddy. Build context: repository root.
 FROM node:24.21.0-alpine AS build
 WORKDIR /repo
 RUN corepack enable

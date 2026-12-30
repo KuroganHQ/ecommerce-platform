@@ -33,6 +33,5 @@ playwright-report/
 # Local backups (make backup)
 /backups/
 
-# Written by apps/docs/scripts/generate.ts
 /apps/docs/src/content/docs/
 /apps/docs/public/llms.txt

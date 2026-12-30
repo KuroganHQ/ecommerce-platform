@@ -3,7 +3,6 @@ import path from "node:path";
 
 const ROOT = path.join(import.meta.dirname, "../../..");
 
-/** Files of the platform the docs are made from. The Dockerfile copies the same ones. */
 export const source = (file: string) => readFileSync(path.join(ROOT, file), "utf8");
 
 const FILES = {
@@ -82,8 +81,7 @@ const STATUS: Record<string, number> = {
   NotConfigured: 503,
 };
 
-/** Every error that the shared parts of a request with a key can answer, with its status. */
-export function errors(): Map<string, number> {
+export function sharedErrors(): Map<string, number> {
   const all = new Map([
     ["not_found", 404],
     ["method_not_allowed", 405],
