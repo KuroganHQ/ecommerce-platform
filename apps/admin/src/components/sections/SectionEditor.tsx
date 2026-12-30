@@ -298,7 +298,7 @@ function Editor(props: { doc: SectionDocument; start: Loaded } & Slots) {
   const DISCARD = "#home-save [data-discard]";
   const HISTORY = "#home-history summary";
   const ADD = "#home-add button";
-  const CONTROL = ":is(input, textarea, select):not(:disabled)";
+  const CONTROL = ":is(input, textarea, select, [contenteditable]):not(:disabled)";
 
   const move = (id: string, by: -1 | 1) => {
     const from = form().sections.findIndex((s) => s.id === id);

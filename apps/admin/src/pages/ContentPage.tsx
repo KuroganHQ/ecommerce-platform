@@ -72,7 +72,10 @@ function PageOfSections(props: { start: Page }) {
     Object.fromEntries(page().translations.map((tr) => [tr.locale, tr[field]]));
   const slugIn = (locale: string) => by("slug")[locale] ?? page().translations[0]?.slug ?? "";
   const state = () => pageState(page());
-  const date = () => formatDateTime(page().published_at ?? "");
+  const date = () => {
+    const at = page().published_at;
+    return at ? formatDateTime(at) : "";
+  };
 
   useOpenRecord(() => ({
     page: "content_pages",
