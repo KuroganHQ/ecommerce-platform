@@ -2770,6 +2770,7 @@ export const en = {
     no_presets: "Your theme is older than this selection. Go back to the standard theme first.",
     preset_outdated:
       "This version was prepared from an older state of your shop, and publishing it would undo newer changes. Prepare it again on the Theme page.",
+    no_new_components: "Your theme already has all the ready-made sections.",
     preset_in_use: "Your shop already uses this theme.",
     not_publishable: "Only revisions that passed every check can be published.",
     not_built: "This revision has no build to preview.",

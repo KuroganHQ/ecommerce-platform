@@ -6,7 +6,7 @@ use sqlx::PgPool;
 use crate::common::*;
 use crate::home::Ctx;
 use crate::theme_presets::{
-    DEFAULT, as_user, build, ok, publish, put_source, setup, source, stored, switch,
+    DEFAULT, as_user, build, change_look, ok, publish, put_source, setup, source, stored, switch,
 };
 
 const LIBRARY: &str = "/admin/v1/themes/components";
@@ -136,4 +136,79 @@ async fn a_shop_on_the_standard_theme_has_them_all(db: PgPool) {
         (status, body["code"].as_str()),
         (StatusCode::CONFLICT, Some("no_new_components"))
     );
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn the_files_that_new_components_import_come_along(db: PgPool) {
+    let c = setup(&db, "helpers", &source()).await;
+    let live = switch(&c, "quiet", OWN).await;
+    let own = with(
+        Source {
+            files: stored(&c, &live).await,
+        },
+        &[("src/lib/words.ts".to_owned(), "words of the shop")],
+    );
+    let archive = format!("theme-sources/{}/{live}.tar.gz", c.shop.tenant);
+    put_source(&c, &archive, &own).await;
+    let import = "---\nimport Heading from \"../../components/Heading.astro\";\n\
+                  import { words } from '../../lib/words';\n---\n";
+    let ready_made = with(
+        source(),
+        &[
+            (file("steps", "astro"), import),
+            (file("steps", "json"), "{}"),
+            (
+                "src/components/Heading.astro".to_owned(),
+                "---\nimport { size } from \"../lib/sizes\";\n---\n",
+            ),
+            ("src/lib/sizes.ts".to_owned(), "export * from './deep';"),
+            ("src/lib/deep/index.ts".to_owned(), "export const size = 1;"),
+            ("src/lib/words.ts".to_owned(), "words of the platform"),
+            ("src/lib/other.ts".to_owned(), "nobody asks for it"),
+        ],
+    );
+    put_source(&c, "theme-sources/default/x.tar.gz", &ready_made).await;
+    shows(&c, DEFAULT, &[component("steps", "Steps")]).await;
+
+    let version = ok(&c, Call::post(ADD, json!({}))).await;
+    let mut files = stored(&c, version["id"].as_str().unwrap()).await;
+    files.retain(|path, bytes| own.files.get(path) != Some(bytes));
+    let added: Vec<&str> = files.keys().map(String::as_str).collect();
+    assert_eq!(
+        added,
+        [
+            "src/components/Heading.astro",
+            "src/lib/deep/index.ts",
+            "src/lib/sizes.ts",
+            "src/sections/custom/steps.astro",
+            "src/sections/custom/steps.json",
+        ]
+    );
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_version_made_before_a_newer_change_does_not_take_it_back(db: PgPool) {
+    let c = setup(&db, "outdated", &source()).await;
+    switch(&c, "quiet", OWN).await;
+    new_default(&c).await;
+    let made = ok(&c, Call::post(ADD, json!({}))).await;
+    let id = made["id"].as_str().unwrap();
+    build(&c, id, WITH_THEM).await;
+
+    change_look(&c, "colors", "buy", "#7a1f1f").await;
+    let uri = format!("/admin/v1/themes/revisions/{id}/publish");
+    let (status, body) = as_user(&c, "boss", Call::post(&uri, json!({}))).await;
+    assert_eq!(
+        (status, body["code"].as_str()),
+        (StatusCode::CONFLICT, Some("preset_outdated"))
+    );
+    let library = ok(&c, Call::get(LIBRARY)).await;
+    assert_eq!(library["version"], json!(null), "it has to be made again");
+
+    let again = ok(&c, Call::post(ADD, json!({}))).await;
+    let id = again["id"].as_str().unwrap();
+    let tokens = stored(&c, id).await["theme.tokens.json"].clone();
+    assert!(String::from_utf8(tokens).unwrap().contains("#7a1f1f"));
+    build(&c, id, "a0000000000000000000000000000003").await;
+    publish(&c, id).await;
 }

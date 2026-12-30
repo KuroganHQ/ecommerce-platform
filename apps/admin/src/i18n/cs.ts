@@ -2746,6 +2746,7 @@ export const cs: Dictionary = {
     no_presets: "Váš vzhled je starší než výběr témat. Nejdřív vraťte základní vzhled.",
     preset_outdated:
       "Tato verze je připravená ze starší podoby obchodu a jejím zveřejněním byste přišli o novější změny. Připravte ji znovu na stránce Vzhled obchodu.",
+    no_new_components: "Váš vzhled už má všechny hotové sekce.",
     preset_in_use: "Toto téma už váš obchod používá.",
     not_publishable: "Zveřejnit lze jen revize, které prošly všemi kontrolami.",
     not_built: "Tato revize nemá sestavení pro náhled.",

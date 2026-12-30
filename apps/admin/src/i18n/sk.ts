@@ -2758,6 +2758,7 @@ export const sk: Dictionary = {
     no_presets: "Váš vzhľad je starší ako výber tém. Najprv vráťte základný vzhľad.",
     preset_outdated:
       "Táto verzia je pripravená zo staršej podoby obchodu a jej zverejnením by ste prišli o novšie zmeny. Pripravte ju znova na stránke Vzhľad obchodu.",
+    no_new_components: "Váš vzhľad už má všetky hotové sekcie.",
     preset_in_use: "Túto tému už váš obchod používa.",
     not_publishable: "Zverejniť možno len revízie, ktoré prešli všetkými kontrolami.",
     not_built: "Táto revízia nemá zostavenie na náhľad.",

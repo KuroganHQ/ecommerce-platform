@@ -631,7 +631,8 @@ pub(crate) async fn still_usable(tx: &mut TenantTx, id: Uuid) -> Result<bool, Er
 }
 
 async fn ensure_made_from(tx: &mut TenantTx, live: Option<Uuid>, r: &Row) -> Result<(), Error> {
-    if r.change != Change::Preset.as_str() || r.published_at.is_some() {
+    let from_live = [Change::Preset.as_str(), Change::Components.as_str()];
+    if !from_live.contains(&r.change.as_str()) || r.published_at.is_some() {
         return Ok(());
     }
     let look_changed_since = sqlx::query_scalar!(

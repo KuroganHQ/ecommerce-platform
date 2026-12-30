@@ -193,12 +193,7 @@ pub async fn switch_preset(
             .into(),
     };
     let live = active_id(tx).await?.ok_or_else(no_presets)?;
-    let made_from_look = sqlx::query_scalar!(
-        "SELECT max(number) FROM theme_looks WHERE revision_id = $1",
-        live
-    )
-    .fetch_one(&mut **tx)
-    .await?;
+    let made_from_look = look::newest_number(tx, live).await?;
     let mut source = revision_source(tx, storage, live).await?;
     let presets = Presets::of(&source).ok_or_else(no_presets)?;
     let target = presets.get(key).ok_or(Error::NotFound)?;

@@ -181,3 +181,28 @@ test("a new section does not carry on a change that waits for its review", async
   await expect.poll(() => s.sent.length).toBe(1);
   expect(s.sent[0]?.body).not.toHaveProperty("continues_run_id");
 });
+
+test("new sections made before a newer change are prepared again, not published", async ({
+  page,
+}) => {
+  const now = version(3, { status: "published", active: true, change: "upload" });
+  const old = version(2, { status: "ready", change: "components", parent_id: live.id });
+  const s = await admin(page, {
+    versions: [now, old, version(1, { status: "superseded" })],
+    answer: async (path) =>
+      path === "POST /admin/v1/themes/revisions/components"
+        ? { status: 201, json: { ...old, id: id("a", 4), number: 4, status: "building" } }
+        : undefined,
+  });
+  await page.goto("/themes");
+  await page.getByText("Show all versions (3)").click();
+  await page.getByRole("button", { name: "Actions: Version 2" }).click();
+  await page.getByRole("menuitem", { name: "Publish" }).click();
+  await page
+    .getByRole("dialog", { name: "Version 2 is out of date" })
+    .getByRole("button", { name: "Prepare again" })
+    .click();
+  await expect
+    .poll(() => s.sent.map((x) => x.path))
+    .toEqual(["/admin/v1/themes/revisions/components"]);
+});
