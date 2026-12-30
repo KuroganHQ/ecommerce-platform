@@ -23,4 +23,5 @@ const startsWithHero = sections[0]?.section.type === "hero";
     )
   }
   {sections.map(({ section, Section }, i) => <Section section={section} shop={shop} holdsLargestImage={section === largest} firstRow={firstRow} follows={i > 0} />)}
+  {sections.length > 0 && sections.at(-1)?.section.type !== "page_text" && <div class="mt-12 md:mt-20" />}
 </Base>
