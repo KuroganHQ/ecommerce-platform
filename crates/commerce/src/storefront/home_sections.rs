@@ -15,6 +15,8 @@ use super::pages::{self, CategoryTile, Hero, HomePage};
 use super::{Context, Link, Search, messages};
 use crate::catalog::I18n;
 use crate::checkout::i18n_text;
+use crate::components::show::Records;
+use crate::components::{Component, Settings};
 use crate::home::HomeSection;
 use crate::home::sections::{
     CategoryLayout, HomeSectionKind, ImageSide, MAX_LARGE_CATEGORIES, MAX_PRODUCTS,
@@ -69,11 +71,19 @@ pub enum HomeSectionContent {
         image_side: ImageSide,
         button: Option<Link>,
     },
+    /// Drawn by `src/sections/custom/<component>.astro`.
+    Component {
+        component: String,
+        /// By setting, for this market and language: `ComponentProps` in the theme has its type.
+        #[schema(value_type = HashMap<String, serde_json::Value>)]
+        settings: Settings,
+    },
 }
 
 /// Why a section shows nothing. `no_categories`: the shop has no main category, or the chosen ones
 /// are gone. `no_products`: nothing to sell in this market now. `collection_closed`: it is gone, has not
 /// started or has ended. `picks_too_high`: fewer than two sections stand above the personal picks.
+/// `incomplete`: a setting that the component needs is not filled in, or what it names is gone.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum EmptyReason {
@@ -83,6 +93,7 @@ pub enum EmptyReason {
     CollectionClosed,
     NoPosts,
     PicksTooHigh,
+    Incomplete,
 }
 
 pub(super) struct Category {
@@ -108,11 +119,12 @@ pub(super) struct Resolver<'a> {
     pub ctx: &'a Context,
     pub search: Option<Search<'a>>,
     pub categories: &'a [Category],
+    components: &'a [Component],
     shelves: HashMap<Uuid, Shelf>,
     tags: Vec<String>,
 }
 
-pub(super) fn picked_categories(sections: &[HomeSection]) -> Vec<Uuid> {
+pub(super) fn picked_categories(sections: &[HomeSection], components: &[Component]) -> Vec<Uuid> {
     sections
         .iter()
         .flat_map(|s| match &s.kind {
@@ -121,17 +133,26 @@ pub(super) fn picked_categories(sections: &[HomeSection]) -> Vec<Uuid> {
                 source: ProductSource::Category { id },
                 ..
             } => vec![*id],
-            _ => Vec::new(),
+            kind => kind
+                .component(components)
+                .map(|(c, settings)| c.named(settings).categories.into_iter().collect())
+                .unwrap_or_default(),
         })
         .collect()
 }
 
 impl<'a> Resolver<'a> {
-    pub fn new(ctx: &'a Context, search: Option<Search<'a>>, categories: &'a [Category]) -> Self {
+    pub fn new(
+        ctx: &'a Context,
+        search: Option<Search<'a>>,
+        categories: &'a [Category],
+        components: &'a [Component],
+    ) -> Self {
         Self {
             ctx,
             search,
             categories,
+            components,
             shelves: HashMap::new(),
             tags: Vec::new(),
         }
@@ -150,7 +171,9 @@ impl<'a> Resolver<'a> {
             content: HomeSectionContent::Hero(page.hero.clone()),
         }];
         for (i, section) in sections.iter().enumerate() {
-            if !section.shows_in(market) {
+            let not_in_theme = matches!(section.kind, HomeSectionKind::Component { .. })
+                && section.kind.component(self.components).is_none();
+            if !section.shows_in(market) || not_in_theme {
                 continue;
             }
             let id = section.id.clone();
@@ -243,6 +266,26 @@ impl<'a> Resolver<'a> {
                         .unwrap_or_else(|| self.t("home.blog")),
                     posts,
                     more: self.view_all(self.ctx.path("/blog")),
+                }))
+            }
+            HomeSectionKind::Component { component, .. } => {
+                let Some((known, settings)) = kind.component(self.components) else {
+                    return Ok(Err(EmptyReason::Incomplete));
+                };
+                let named = known.named(settings);
+                let mut records = Records::load(tx, self.ctx, &named).await?;
+                for id in named.categories {
+                    self.tags.push(format!("category:{id}"));
+                    if let Some(category) = self.category(id) {
+                        records.categories.insert(id, category.tile.clone());
+                    }
+                }
+                let products = named.products.iter().map(|id| format!("product:{id}"));
+                self.tags.extend(products);
+                let shown = known.show(self.ctx, settings, &records);
+                Ok(shown.map(|settings| HomeSectionContent::Component {
+                    component: component.clone(),
+                    settings,
                 }))
             }
             HomeSectionKind::TextPicture {

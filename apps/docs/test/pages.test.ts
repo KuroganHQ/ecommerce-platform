@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { events, limits, sharedErrors, source } from "../scripts/facts.ts";
+import { events, limits, personalData, sharedErrors, source } from "../scripts/facts.ts";
 import { llms, pages } from "../scripts/pages.ts";
 import {
   bodyOf,
@@ -52,6 +52,13 @@ describe("the pages", () => {
     expect(page("api/requests")).toContain("`422 file_too_large`");
   });
 
+  it("tell what personal data a webhook carries and what the code exchange refuses", () => {
+    expect(personalData().length).toBeGreaterThan(0);
+    for (const { event, field } of personalData())
+      expect(page("webhooks/events")).toContain(`\`${field}\` of \`${event}\``);
+    expect(page("apps/install")).toContain("| 400 | `invalid_grant` |");
+  });
+
   it("give the signature that the platform computes in its own test", () => {
     const code = source("crates/commerce/src/webhooks.rs");
     const [, vector = ""] = /v1=([0-9a-f]{64})/.exec(code) ?? [];
@@ -69,7 +76,9 @@ describe("the image", () => {
   it("copies every file of the platform that the docs are made from", () => {
     const read = readFileSync(path.join(import.meta.dirname, "../scripts/facts.ts"), "utf8");
     const dockerfile = readFileSync(path.join(import.meta.dirname, "../Dockerfile"), "utf8");
-    const files = [...read.matchAll(/"((?:crates|packages|themes)\/[^"]+)"/g)].map(([, f]) => f);
+    const files = [...read.matchAll(/"((?:crates|packages|themes|examples)\/[^"]+)"/g)].map(
+      ([, f]) => f,
+    );
     expect(files.length).toBeGreaterThan(5);
     for (const file of files) expect(dockerfile).toContain(file);
   });

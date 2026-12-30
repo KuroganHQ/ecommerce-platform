@@ -12,6 +12,7 @@ description: Every event a shop sends and the data it carries.
   "id": "evt_4821",
   "type": "order.paid",
   "created_at": "2026-11-02T09:31:12.408Z",
+  "shop_id": "0199f3a2-7c1e-7d40-9b5a-3f2e8c6d1a60",
   "data": {
     "order_id": "0199f3a2-7c1e-7d40-9b5a-3f2e8c6d1a70",
     "number": "20260042",
@@ -21,7 +22,9 @@ description: Every event a shop sends and the data it carries.
 }
 ```
 
-The data is short on purpose: it says what changed. Ask the API for the rest, for example [the order](/reference/orders/). You then have the newest state, even when the event is late. It also keeps personal data out of webhooks.
+The data is short on purpose: it says what changed. Ask the API for the rest, for example [the order](/reference/orders/). You then have the newest state, even when the event is late. Names, addresses, emails and phone numbers are never in a webhook. This is personal data all the same: {{personal}}.
+
+`shop_id` says which shop sent the event. A webhook of an [app](/apps/install/#webhooks-of-an-app) also has `installation_id`.
 
 ## The data of each event
 

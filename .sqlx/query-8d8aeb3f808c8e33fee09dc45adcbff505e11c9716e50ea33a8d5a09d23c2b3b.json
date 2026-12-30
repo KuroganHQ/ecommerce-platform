@@ -1,0 +1,49 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT EXISTS (SELECT FROM feed_exports) AS \"feeds!\",\n                  EXISTS (SELECT FROM heureka_accounts WHERE enabled) AS \"heureka!\",\n                  EXISTS (SELECT FROM search_console_connections) AS \"search_console!\",\n                  EXISTS (SELECT FROM ecomail_connections WHERE enabled) AS \"ecomail!\",\n                  ARRAY(SELECT platform FROM ad_platforms WHERE enabled) AS \"ads!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "feeds!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "heureka!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 2,
+        "name": "search_console!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 3,
+        "name": "ecomail!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 4,
+        "name": "ads!",
+        "type_info": "TextArray",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      null,
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "8d8aeb3f808c8e33fee09dc45adcbff505e11c9716e50ea33a8d5a09d23c2b3b"
+}

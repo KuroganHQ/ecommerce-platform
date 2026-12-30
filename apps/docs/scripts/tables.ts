@@ -1,5 +1,5 @@
-import { events, largerBodies, limits, sharedErrors } from "./facts.ts";
-import { repeatable, routes, scopes } from "./reference.ts";
+import { events, largerBodies, limits, personalData, sharedErrors } from "./facts.ts";
+import { exchange, repeatable, routes, scopes } from "./reference.ts";
 
 function rows(names: string[], words: Record<string, string>, what: string): [string, string][] {
   const stale = Object.keys(words).find((name) => !names.includes(name));
@@ -64,7 +64,8 @@ const ERRORS: Record<string, string> = {
   invalid_idempotency_key:
     "`Idempotency-Key` is empty, too long, or has a space or a letter with an accent in it",
   missing_token: "There is no `Authorization: Bearer ...` header",
-  invalid_api_key: "The key is wrong or was revoked, or the shop is suspended",
+  invalid_api_key:
+    "The key is wrong or was revoked, or the shop is suspended. For the key of an app also: the shop removed the app, or the platform stopped it",
   not_for_apps: "No key can do this. A person does it in the admin",
   missing_scope: "The key exists but does not have the scope of this request",
   key_of_another_shop: "`X-Tenant-Id` names another shop than the key",
@@ -110,3 +111,33 @@ export function bodyTable(): string {
     `| any other request | ${limits["requests.body"]} |`,
   ].join("\n");
 }
+
+const EXCHANGE: Record<string, string> = {
+  invalid_request: "The body is not a form with these four fields",
+  unsupported_grant_type: "`grant_type` is not `authorization_code`",
+  invalid_grant:
+    "The code is unknown, used, too old, or of another app. Show a page that says to connect again",
+  invalid_client: "The client id or the client secret is wrong",
+  app_suspended: "The platform stopped the app",
+};
+
+export function exchangeErrorTable(): string {
+  const all = Object.entries(exchange?.responses ?? {})
+    .filter(([status]) => status >= "400")
+    .flatMap(([status, r]) => (r.description ?? "").split(", ").map((code) => ({ status, code })));
+  const words = rows(
+    all.map((e) => e.code),
+    EXCHANGE,
+    "error of /oauth/token",
+  );
+  return [
+    "| Status | `code` | What it means |",
+    "|---|---|---|",
+    ...words.map(([code, text], i) => `| ${all[i]?.status} | \`${code}\` | ${text} |`),
+  ].join("\n");
+}
+
+export const personalList = () =>
+  personalData()
+    .map(({ event, field }) => `\`${field}\` of \`${event}\``)
+    .join(", ");

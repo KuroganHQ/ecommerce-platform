@@ -482,6 +482,64 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/v1/apps": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Apps this shop has or can install, installed first, and the platform's own integrations with
+         *     their state. Carriers and payment methods are in `GET /admin/v1/modules`.
+         */
+        get: operations["list_apps"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/apps/{slug}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One app: what it asks for now and what this shop agreed to. */
+        get: operations["get_app"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/apps/{slug}/installation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Agrees to what the app asks for. The browser then goes to `url`, where the app picks up its
+         *     key. On an installed app it agrees to the app's new version, or connects it again.
+         */
+        post: operations["install_app"];
+        /** Ends the app's access at once and tells the app. */
+        delete: operations["uninstall_app"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/admin/v1/archived-orders": {
         parameters: {
             query?: never;
@@ -2768,6 +2826,82 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/v1/my-apps": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Apps this shop registered, newest first. */
+        get: operations["list_my_apps"];
+        put?: never;
+        /**
+         * Registers an app. It works in this shop only until the platform puts it into the catalog.
+         *     Both secrets are in this response only.
+         */
+        post: operations["register_app"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/my-apps/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Saves a new version of the app. Other shops see it after the platform approved it, and an
+         *     installed shop keeps what it agreed to until it agrees to the new version. A version that waited
+         *     for a decision has to be submitted again.
+         */
+        put: operations["edit_app"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/my-apps/{id}/secrets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** A new secret, in this response only. The old one stops working at once. */
+        post: operations["replace_app_secret"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/my-apps/{id}/submit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Asks the platform to put the latest version into the catalog. */
+        post: operations["submit_app"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/admin/v1/orders": {
         parameters: {
             query?: never;
@@ -3400,6 +3534,60 @@ export interface paths {
         put?: never;
         /** Simulator only (`404` otherwise): emits a signed `account.updated` for the shop's account. */
         post: operations["stripe_simulate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/platform/apps": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Apps that wait for a decision, are in the catalog or are suspended. */
+        get: operations["list_platform_apps"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/platform/apps/{id}/decision": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Puts the waiting version into the catalog, or sends it back with a reason. */
+        post: operations["decide_app"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/platform/apps/{id}/suspension": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Suspends an app everywhere: its keys and webhooks stop at once. Without a reason it works
+         *     again.
+         */
+        put: operations["suspend_app"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -5244,6 +5432,26 @@ export interface paths {
          *     `ready`, with the gate report.
          */
         post: operations["build_status"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/oauth/token": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Exchanges the one-time code of a consent for the API key of that shop. Called by the server of
+         *     the app, never by a browser.
+         */
+        post: operations["exchange_code"];
         delete?: never;
         options?: never;
         head?: never;
@@ -7494,7 +7702,7 @@ export interface components {
             score: number;
         };
         /** @enum {string} */
-        AiAdminPage: "Home" | "Dashboard" | "Insights" | "SearchConsole" | "Orders" | "Withdrawals" | "PaymentExceptions" | "BankTransactions" | "ArchivedOrders" | "Products" | "Categories" | "Collections" | "Inventory" | "Parameters" | "Customers" | "Segments" | "Subscribers" | "Campaigns" | "Flows" | "Reviews" | "Sales" | "Coupons" | "PriceLists" | "Theme" | "Look" | "HomePage" | "ContentPages" | "Blog" | "Menus" | "Redirects" | "SearchSynonyms" | "Recommendations" | "CustomerSignIn" | "ShoppingAssistants" | "Experiments" | "Brand" | "Markets" | "Domains" | "CheckoutOrigins" | "Legal" | "PaymentMethods" | "Tax" | "ShippingMethods" | "Carriers" | "Emails" | "EmailBranding" | "StaffEmails" | "Staff" | "Billing" | "AuditLog" | "Privacy" | "Feeds" | "AdTracking" | "Ecomail" | "Heureka" | "Webhooks" | "Developers" | "ShopImport" | "DataImport" | "AiSettings";
+        AiAdminPage: "Home" | "Dashboard" | "Insights" | "SearchConsole" | "Orders" | "Withdrawals" | "PaymentExceptions" | "BankTransactions" | "ArchivedOrders" | "Products" | "Categories" | "Collections" | "Inventory" | "Parameters" | "Customers" | "Segments" | "Subscribers" | "Campaigns" | "Flows" | "Reviews" | "Sales" | "Coupons" | "PriceLists" | "Theme" | "Look" | "HomePage" | "ContentPages" | "Blog" | "Menus" | "Redirects" | "SearchSynonyms" | "Recommendations" | "CustomerSignIn" | "ShoppingAssistants" | "Experiments" | "Brand" | "Markets" | "Domains" | "CheckoutOrigins" | "Legal" | "PaymentMethods" | "Tax" | "ShippingMethods" | "Carriers" | "Emails" | "EmailBranding" | "StaffEmails" | "Staff" | "Billing" | "AuditLog" | "Privacy" | "Feeds" | "AdTracking" | "Ecomail" | "Heureka" | "Webhooks" | "Apps" | "Developers" | "ShopImport" | "DataImport" | "AiSettings";
         AiChatContext: {
             page: components["schemas"]["AiAdminPage"];
             record?: components["schemas"]["AiChatRecord"] | null;
@@ -7804,6 +8012,117 @@ export interface components {
          * @enum {string}
          */
         ApiScope: "products:read" | "products:write" | "inventory:read" | "inventory:write" | "orders:read" | "orders:write" | "customers:read" | "discounts:read" | "discounts:write" | "content:read" | "content:write" | "themes:read" | "themes:write";
+        AppCatalog: {
+            apps: components["schemas"]["CatalogApp"][];
+            built_in: components["schemas"]["BuiltIn"][];
+        };
+        /** @enum {string} */
+        AppCategory: "orders" | "products" | "marketing" | "shipping" | "payments" | "accounting" | "other";
+        AppConsent: {
+            /**
+             * Format: uuid
+             * @description `offered.id`: exactly what the person read.
+             */
+            revision_id: string;
+        };
+        AppDecision: {
+            /** @description Puts it into the catalog; otherwise it goes back with the `reason`. */
+            list: boolean;
+            reason?: string | null;
+            /**
+             * Format: uuid
+             * @description The version the operator read.
+             */
+            revision_id: string;
+        };
+        AppDraft: {
+            category: components["schemas"]["AppCategory"];
+            /** @description Plain text. */
+            description: string;
+            events?: ("order.created" | "order.paid" | "order.cancelled" | "order.shipped" | "order.refunded" | "product.created" | "product.updated" | "product.deleted" | "inventory.changed" | "customer.created")[];
+            /**
+             * Format: uuid
+             * @description A ready picture of this shop.
+             */
+            icon_asset_id?: string | null;
+            install_url: string;
+            name: string;
+            privacy_url: string;
+            scopes: components["schemas"]["ApiScope"][];
+            support_email: string;
+            tagline: string;
+            webhook_url: string;
+            website: string;
+        };
+        AppInstallation: {
+            /** @description What the shop agreed to, and all the app may do. */
+            agreed: components["schemas"]["AppRevision"];
+            /** @description The app now asks for something else than the shop agreed to. */
+            asks_again: boolean;
+            /** @description The app exchanged its code and holds a key. */
+            connected: boolean;
+            /** Format: date-time */
+            installed_at: string;
+            /** @description Absent when the person left the team. */
+            installed_by?: string | null;
+            /** Format: date-time */
+            last_used_at?: string | null;
+        };
+        AppPage: {
+            installation?: components["schemas"]["AppInstallation"] | null;
+            /** @description The platform approved `offered` for the catalog. */
+            listed: boolean;
+            /** @description What this shop would agree to now. */
+            offered: components["schemas"]["AppRevision"];
+            slug: string;
+            suspended: boolean;
+        };
+        AppRedirect: {
+            /** @description The app's install address with a one-time `code`. */
+            url: string;
+        };
+        /** @description What an app says about itself and asks for. It never changes; an edit makes a new one. */
+        AppRevision: {
+            category: components["schemas"]["AppCategory"];
+            /** Format: date-time */
+            created_at: string;
+            /** @description Plain text. */
+            description: string;
+            events: string[];
+            /** Format: uuid */
+            icon_asset_id?: string | null;
+            /** @description Key of the picture in the public bucket. */
+            icon_key?: string | null;
+            /** Format: uuid */
+            id: string;
+            /** @description Where the browser goes with `?code=` after a shop agreed. */
+            install_url: string;
+            name: string;
+            privacy_url: string;
+            /** @description Why it was returned. */
+            reason?: string | null;
+            scopes: string[];
+            state: components["schemas"]["AppRevisionState"];
+            support_email: string;
+            tagline: string;
+            /** @description Gets the events, and `app.uninstalled` always. */
+            webhook_url: string;
+            website: string;
+        };
+        /** @enum {string} */
+        AppRevisionState: "draft" | "in_review" | "listed" | "returned";
+        AppSecret: {
+            secret: string;
+        };
+        /** @enum {string} */
+        AppSecretKind: "client" | "signing";
+        AppSecretRequest: {
+            kind: components["schemas"]["AppSecretKind"];
+        };
+        AppSuspension: {
+            /** @description Why; absent = the app works again. */
+            reason?: string | null;
+        };
         AppliedSizeGuide: {
             size_guide?: components["schemas"]["CategorySizeGuide"] | null;
         };
@@ -8098,7 +8417,7 @@ export interface components {
         AuditArea: "orders" | "products" | "customers" | "marketing" | "discounts" | "store" | "analytics" | "settings" | "team" | "data" | "assistant";
         AuditEntry: {
             /** @enum {string} */
-            action: "order.address_changed" | "order.cancelled" | "order.change_dropped" | "order.change_expired" | "order.change_waiting" | "order.cod_collected" | "order.cod_delivered" | "order.cod_remitted" | "order.created" | "order.exception_resolved" | "order.exported" | "order.items_changed" | "refund.created" | "withdrawal.goods_received" | "withdrawal.exported" | "cod_report.imported" | "bank_statement.imported" | "bank_transaction.assigned" | "bank_transaction.resolved" | "bank_transaction.exported" | "payment_exception.exported" | "archived_order.exported" | "invoice.exported" | "product.created" | "product.updated" | "product.deleted" | "product.exported" | "category.created" | "category.updated" | "category.moved" | "category.deleted" | "collection.created" | "collection.updated" | "collection.deleted" | "parameter.created" | "parameter.updated" | "parameter.deleted" | "inventory.adjusted" | "inventory.settings_updated" | "inventory.exported" | "asset.created" | "asset.completed" | "asset.imported" | "asset.retried" | "asset.deleted" | "customer.exported" | "segment.create" | "segment.update" | "segment.delete" | "subscriber.unsubscribe" | "subscriber.export" | "privacy.accessed" | "privacy.erased" | "campaign.create" | "campaign.update" | "campaign.delete" | "campaign.schedule" | "campaign.cancel" | "campaign.test_send" | "flows.configured" | "flows.run_cancelled" | "review.moderated" | "review.exported" | "review.replied" | "review.reply_removed" | "coupon.created" | "coupon.exported" | "coupon.updated" | "coupon.deleted" | "sale.created" | "sale.exported" | "sale.updated" | "sale.deleted" | "price_list.created" | "price_list.updated" | "variant_prices.upserted" | "variant_price.deleted" | "theme.published" | "theme.rolled_back" | "theme.revision_created" | "look.published" | "look.restored" | "theme.ai_run_started" | "theme.ai_run_accepted" | "theme.ai_run_cancelled" | "theme.ai_run_discarded" | "page.created" | "page.updated" | "page.deleted" | "menu.saved" | "menu.deleted" | "home.published" | "home.restored" | "redirect.created" | "redirect.updated" | "redirect.deleted" | "search.synonyms_updated" | "search.rebuild_requested" | "recommendations.settings_updated" | "experiment.created" | "experiment.started" | "experiment.stopped" | "experiment.promoted" | "insight.dismissed" | "insight.reopened" | "tenant.created" | "market.created" | "market.updated" | "domain.added" | "domain.verified" | "domain.made_main" | "domain.removed" | "checkout_origin.history_recorded" | "checkout_origin.mode_switched" | "storefront_token.rotated" | "legal_entity.updated" | "tax_profile.updated" | "payment_method.configured" | "bank_account.configured" | "stripe_account.created" | "stripe_account.updated" | "shipping_method.created" | "shipping_method.updated" | "shipping_method.deleted" | "shipping_method.counter_recording_confirmed" | "dispatch_calendar.updated" | "carrier_account.updated" | "carrier_account.removed" | "carrier_account.switched_on" | "carrier_account.switched_off" | "brand.name_updated" | "assistant_access.updated" | "google_sign_in.updated" | "email_branding.update" | "email_text.update" | "email_suppression.add" | "email_suppression.remove" | "ad_platform.updated" | "ecomail.updated" | "ecomail.removed" | "ecomail.done_by_hand" | "heureka_account.updated" | "search_console.connected" | "search_console.disconnected" | "webhook.created" | "webhook.updated" | "webhook.deleted" | "webhook.secret_rotated" | "webhook.redelivered" | "api_key.created" | "api_key.revoked" | "staff.invited" | "staff.role_changed" | "staff.removed" | "staff.emails_changed" | "staff.low_stock_limit_changed" | "import.created" | "import.analyze" | "import.apply" | "import.brand_applied" | "data_import.created" | "data_import.analyze" | "data_import.apply" | "data_export.created" | "activity.exported" | "email.exported" | "data_export.downloaded" | "ai.proposal.accepted" | "ai.bulk_plan.confirmed" | "ai.bulk_plan.applied" | "ai.settings_updated" | "ai.glossary.updated" | "ai.quota.set";
+            action: "order.address_changed" | "order.cancelled" | "order.change_dropped" | "order.change_expired" | "order.change_waiting" | "order.cod_collected" | "order.cod_delivered" | "order.cod_remitted" | "order.created" | "order.exception_resolved" | "order.exported" | "order.items_changed" | "refund.created" | "withdrawal.goods_received" | "withdrawal.exported" | "cod_report.imported" | "bank_statement.imported" | "bank_transaction.assigned" | "bank_transaction.resolved" | "bank_transaction.exported" | "payment_exception.exported" | "archived_order.exported" | "invoice.exported" | "product.created" | "product.updated" | "product.deleted" | "product.exported" | "category.created" | "category.updated" | "category.moved" | "category.deleted" | "collection.created" | "collection.updated" | "collection.deleted" | "parameter.created" | "parameter.updated" | "parameter.deleted" | "inventory.adjusted" | "inventory.settings_updated" | "inventory.exported" | "asset.created" | "asset.completed" | "asset.imported" | "asset.retried" | "asset.deleted" | "customer.exported" | "segment.create" | "segment.update" | "segment.delete" | "subscriber.unsubscribe" | "subscriber.export" | "privacy.accessed" | "privacy.erased" | "campaign.create" | "campaign.update" | "campaign.delete" | "campaign.schedule" | "campaign.cancel" | "campaign.test_send" | "flows.configured" | "flows.run_cancelled" | "review.moderated" | "review.exported" | "review.replied" | "review.reply_removed" | "coupon.created" | "coupon.exported" | "coupon.updated" | "coupon.deleted" | "sale.created" | "sale.exported" | "sale.updated" | "sale.deleted" | "price_list.created" | "price_list.updated" | "variant_prices.upserted" | "variant_price.deleted" | "theme.published" | "theme.rolled_back" | "theme.revision_created" | "look.published" | "look.restored" | "theme.ai_run_started" | "theme.ai_run_accepted" | "theme.ai_run_cancelled" | "theme.ai_run_discarded" | "page.created" | "page.updated" | "page.deleted" | "menu.saved" | "menu.deleted" | "home.published" | "home.restored" | "redirect.created" | "redirect.updated" | "redirect.deleted" | "search.synonyms_updated" | "search.rebuild_requested" | "recommendations.settings_updated" | "experiment.created" | "experiment.started" | "experiment.stopped" | "experiment.promoted" | "insight.dismissed" | "insight.reopened" | "tenant.created" | "market.created" | "market.updated" | "domain.added" | "domain.verified" | "domain.made_main" | "domain.removed" | "checkout_origin.history_recorded" | "checkout_origin.mode_switched" | "storefront_token.rotated" | "legal_entity.updated" | "tax_profile.updated" | "payment_method.configured" | "bank_account.configured" | "stripe_account.created" | "stripe_account.updated" | "shipping_method.created" | "shipping_method.updated" | "shipping_method.deleted" | "shipping_method.counter_recording_confirmed" | "dispatch_calendar.updated" | "carrier_account.updated" | "carrier_account.removed" | "carrier_account.switched_on" | "carrier_account.switched_off" | "brand.name_updated" | "assistant_access.updated" | "google_sign_in.updated" | "email_branding.update" | "email_text.update" | "email_suppression.add" | "email_suppression.remove" | "ad_platform.updated" | "ecomail.updated" | "ecomail.removed" | "ecomail.done_by_hand" | "heureka_account.updated" | "search_console.connected" | "search_console.disconnected" | "webhook.created" | "webhook.updated" | "webhook.deleted" | "webhook.secret_rotated" | "webhook.redelivered" | "api_key.created" | "api_key.revoked" | "app.registered" | "app.updated" | "app.submitted" | "app.secret_replaced" | "app.listed" | "app.returned" | "app.suspended" | "app.allowed_again" | "app.installed" | "app.reconnected" | "app.uninstalled" | "staff.invited" | "staff.role_changed" | "staff.removed" | "staff.emails_changed" | "staff.low_stock_limit_changed" | "import.created" | "import.analyze" | "import.apply" | "import.brand_applied" | "data_import.created" | "data_import.analyze" | "data_import.apply" | "data_export.created" | "activity.exported" | "email.exported" | "data_export.downloaded" | "ai.proposal.accepted" | "ai.bulk_plan.confirmed" | "ai.bulk_plan.applied" | "ai.settings_updated" | "ai.glossary.updated" | "ai.quota.set";
             /** @description Better Auth user id, `key:<id>` for an API key, or `platform` for superadmin operations. */
             actor: string;
             /** @description Absent for the platform, automatic changes, API keys and people who left the team. */
@@ -8464,6 +8783,15 @@ export interface components {
             /** Format: uuid */
             tenant_id: string;
         };
+        BuiltIn: {
+            key: components["schemas"]["BuiltInKey"];
+            on: boolean;
+        };
+        /**
+         * @description The platform's own integrations that are neither a carrier nor a payment method.
+         * @enum {string}
+         */
+        BuiltInKey: "feeds" | "heureka" | "search_console" | "ecomail" | "ga4" | "google_ads" | "meta" | "sklik";
         BulkPlan: {
             /** Format: date-time */
             applied_at?: string | null;
@@ -8678,6 +9006,19 @@ export interface components {
              */
             version: number;
         };
+        CatalogApp: {
+            category: components["schemas"]["AppCategory"];
+            icon_key?: string | null;
+            installed: boolean;
+            /** @description Other shops see this version too; otherwise only its home shop does. */
+            listed: boolean;
+            name: string;
+            /** @description Installed, and the shop has something to do: agree to a new version or finish connecting. */
+            needs_attention: boolean;
+            slug: string;
+            suspended: boolean;
+            tagline: string;
+        };
         Category: {
             /** Format: date-time */
             created_at: string;
@@ -8810,6 +9151,8 @@ export interface components {
         /** @description What the builder needs to run the browser gates against the preview. */
         CheckSpec: {
             artifact_id: string;
+            /** @description The components of the theme at their limits, on as many pages as they need. */
+            components: components["schemas"]["ComponentsPage"][];
             /** @description What that page has to show; empty for a theme without section files. */
             home_texts: components["schemas"]["SectionText"][];
             /**
@@ -9062,6 +9405,105 @@ export interface components {
              *     number of another EU country.
              */
             vat_number?: string | null;
+        };
+        /** @description A section that the theme brings itself, and what a shop can set in it. */
+        Component: {
+            category: components["schemas"]["ComponentCategory"];
+            description?: components["schemas"]["BTreeMap"] | null;
+            /** @description Its file name in the theme. */
+            key: string;
+            /** @description By language; `en` is always there and stands in for a missing one. So with every label. */
+            name: components["schemas"]["BTreeMap"];
+            settings: components["schemas"]["ComponentSetting"][];
+        };
+        /**
+         * @description What a component is for.
+         * @enum {string}
+         */
+        ComponentCategory: "banner" | "text" | "media" | "products" | "trust" | "contact" | "other";
+        ComponentSetting: components["schemas"]["ComponentSettingKind"] & {
+            id: string;
+            label: components["schemas"]["BTreeMap"];
+            /** @description Without it the section, or the item of a list, does not show. */
+            required?: boolean;
+        };
+        ComponentSettingKind: {
+            max: number;
+            /** @enum {string} */
+            type: "text";
+        } | {
+            max: number;
+            /** @enum {string} */
+            type: "multiline";
+        } | {
+            /** @enum {string} */
+            type: "rich_text";
+        } | {
+            /** @enum {string} */
+            type: "image";
+        } | {
+            /** @enum {string} */
+            type: "url";
+        } | {
+            /** @enum {string} */
+            type: "button";
+        } | {
+            default: string;
+            options: components["schemas"]["ComponentSettingOption"][];
+            /** @enum {string} */
+            type: "select";
+        } | {
+            default: boolean;
+            /** @enum {string} */
+            type: "toggle";
+        } | {
+            /** Format: int64 */
+            default: number;
+            /** Format: int64 */
+            max: number;
+            /** Format: int64 */
+            min: number;
+            /** @enum {string} */
+            type: "number";
+        } | {
+            max: number;
+            /** @enum {string} */
+            type: "products";
+        } | {
+            /** @enum {string} */
+            type: "category";
+        } | {
+            /** @description The settings of one item; never a list. */
+            item: components["schemas"]["ComponentSetting"][];
+            max: number;
+            /** @enum {string} */
+            type: "list";
+        };
+        ComponentSettingOption: {
+            label: components["schemas"]["BTreeMap"];
+            value: string;
+        };
+        /** @description What the page has to contain when it shows a component with everything set. */
+        ComponentTexts: {
+            /** @description The start of the label of each button; it has to be on a link. */
+            buttons: {
+                [key: string]: string;
+            };
+            component: string;
+            /**
+             * @description The start of a text, a name or a description of a picture, or an address, by the place of its
+             *     setting.
+             */
+            texts: {
+                [key: string]: string;
+            };
+        };
+        /** @description A home page with components of the theme at their limits. */
+        ComponentsPage: {
+            /** @description What it has to show. */
+            texts: components["schemas"]["ComponentTexts"][];
+            /** @description Shows it, as `home_token` does. */
+            token: string;
         };
         /** @description One allowlisted condition; `field` selects it. */
         Condition: {
@@ -9992,9 +10434,10 @@ export interface components {
          * @description Why a section shows nothing. `no_categories`: the shop has no main category, or the chosen ones
          *     are gone. `no_products`: nothing to sell in this market now. `collection_closed`: it is gone, has not
          *     started or has ended. `picks_too_high`: fewer than two sections stand above the personal picks.
+         *     `incomplete`: a setting that the component needs is not filled in, or what it names is gone.
          * @enum {string}
          */
-        EmptyReason: "no_categories" | "no_products" | "sold_out" | "collection_closed" | "no_posts" | "picks_too_high";
+        EmptyReason: "no_categories" | "no_products" | "sold_out" | "collection_closed" | "no_posts" | "picks_too_high" | "incomplete";
         /** @description A section that shoppers of a market do not see. */
         EmptySection: {
             /** Format: uuid */
@@ -10692,6 +11135,8 @@ export interface components {
              *     change and for people who left the team. A discarded draft leaves no name.
              */
             changed_by?: string | null;
+            /** @description The components of the live theme. */
+            components: components["schemas"]["Component"][];
             draft?: components["schemas"]["StoredDraft"] | null;
             /** @description Of the draft, else of the live page, for every market with a domain. */
             empty_sections: components["schemas"]["EmptySection"][];
@@ -10839,6 +11284,14 @@ export interface components {
             title: string;
             /** @enum {string} */
             type: "text_picture";
+        } | {
+            component: string;
+            /** @description By setting, for this market and language: `ComponentProps` in the theme has its type. */
+            settings: {
+                [key: string]: unknown;
+            };
+            /** @enum {string} */
+            type: "component";
         };
         /** @description A heading that is left out is the built-in one. At most 60 characters per language. */
         HomeSectionKind: (components["schemas"]["HomeHero"] & {
@@ -10873,6 +11326,19 @@ export interface components {
             text: components["schemas"]["BTreeMap"];
             /** @enum {string} */
             type: "text_picture";
+        } | {
+            /** @description The key of the component. */
+            component: string;
+            /**
+             * @description The values by setting, checked against the component of the live theme. Values it does
+             *     not know are kept, but not shown. A picture has the fields of `HomeImage`, a button
+             *     those of `HomeButton`, a list holds an object of values per item.
+             */
+            settings?: {
+                [key: string]: unknown;
+            };
+            /** @enum {string} */
+            type: "component";
         };
         /** @description One section of the home page, ready to render. Sections without content are left out. */
         HomeSectionView: components["schemas"]["HomeSectionContent"] & {
@@ -11952,6 +12418,22 @@ export interface components {
             items: components["schemas"]["Movement"][];
             /** Format: uuid */
             next_cursor?: string | null;
+        };
+        /** @description An app of this shop, for its developer. */
+        MyApp: {
+            /**
+             * Format: uuid
+             * @description The `client_id` of the code exchange.
+             */
+            id: string;
+            latest: components["schemas"]["AppRevision"];
+            listed?: components["schemas"]["AppRevision"] | null;
+            slug: string;
+            /** @description Why the platform suspended the app; absent while it works. */
+            suspended?: string | null;
+        };
+        MyAppList: {
+            items: components["schemas"]["MyApp"][];
         };
         /**
          * @description Why a readout is still collecting.
@@ -13050,6 +13532,24 @@ export interface components {
             /** Format: int32 */
             quantity: number;
         };
+        PlatformApp: {
+            /** @description The shop that registered the app. */
+            home_shop: string;
+            /** Format: uuid */
+            id: string;
+            /** @description The newest version, whatever its state. */
+            latest: components["schemas"]["AppRevision"];
+            listed?: components["schemas"]["AppRevision"] | null;
+            slug: string;
+            /** Format: date-time */
+            submitted_at?: string | null;
+            suspended?: string | null;
+            waiting?: components["schemas"]["AppRevision"] | null;
+        };
+        PlatformAppList: {
+            /** @description Apps that wait, are in the catalog or are suspended; the longest waiting first. */
+            items: components["schemas"]["PlatformApp"][];
+        };
         PohodaExport: {
             /**
              * Format: date
@@ -13881,6 +14381,14 @@ export interface components {
             /** Format: uuid */
             withdrawal_id?: string | null;
         };
+        /** @description Returned by the registration only: the secrets are never shown again. */
+        RegisteredApp: {
+            app: components["schemas"]["MyApp"];
+            /** @description Proves the app when it exchanges a code. */
+            client_secret: string;
+            /** @description Signs the webhooks the app gets, from every shop. */
+            signing_secret: string;
+        };
         RemitInput: {
             /** @description E.g. the carrier's payout reference, at most 500 characters. */
             note?: string | null;
@@ -14131,6 +14639,8 @@ export interface components {
             checks: Record<string, never>;
             /** @description What of the shop's own changes this version does not show, after a switch of the preset. */
             left_out: components["schemas"]["LeftOut"];
+            /** @description The components among them, from the live theme. */
+            lost_components: components["schemas"]["Component"][];
             /**
              * @description The sections of the live home page that shoppers would no longer see with this version;
              *     empty until it is built.
@@ -15197,13 +15707,15 @@ export interface components {
         SubscriberSource: "form" | "resubscribe" | "import";
         Subscription: {
             active: boolean;
+            /** @description The installed app it belongs to. Only the app's page can end it, and nobody can edit it. */
+            app?: string | null;
             /** Format: date-time */
             created_at: string;
             description: string;
             events: string[];
             /** Format: uuid */
             id: string;
-            /** @description The secret's last characters, to tell secrets apart. */
+            /** @description The secret's last characters, to tell secrets apart; empty for an app. */
             secret_hint: string;
             /** Format: date-time */
             updated_at: string;
@@ -15444,6 +15956,39 @@ export interface components {
         };
         TokenInput: {
             token: string;
+        };
+        /** @description `application/x-www-form-urlencoded`, named as in RFC 6749 §4.1.3. */
+        TokenRequest: {
+            /**
+             * Format: uuid
+             * @description The app's id.
+             */
+            client_id: string;
+            client_secret: string;
+            /** @description The `code` the browser brought to the install address. Works once, for ten minutes. */
+            code: string;
+            /** @example authorization_code */
+            grant_type: string;
+        };
+        TokenResponse: {
+            /** @description The API key of this shop: `Authorization: Bearer <access_token>`. */
+            access_token: string;
+            /**
+             * Format: uuid
+             * @description The same id every webhook to the app carries. A shop that uninstalls the app and installs it
+             *     again gets another one: compare it before you forget a shop.
+             */
+            installation_id: string;
+            /** @description The scopes the shop agreed to, separated by spaces. */
+            scope: string;
+            /**
+             * Format: uuid
+             * @description The same id every webhook of this shop carries.
+             */
+            shop_id: string;
+            shop_name: string;
+            /** @description `Bearer`. */
+            token_type: string;
         };
         /**
          * @description Voice of generated descriptions.
@@ -17191,6 +17736,172 @@ export interface operations {
         requestBody?: never;
         responses: {
             /** @description Revoked */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    list_apps: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The tenant to act in; the caller must be a member. */
+                "X-Tenant-Id": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AppCatalog"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_app: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The tenant to act in; the caller must be a member. */
+                "X-Tenant-Id": string;
+            };
+            path: {
+                /** @description The app's `slug` */
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AppPage"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    install_app: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The tenant to act in; the caller must be a member. */
+                "X-Tenant-Id": string;
+            };
+            path: {
+                /** @description The app's `slug` */
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AppConsent"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AppRedirect"];
+                };
+            };
+            /** @description reauth_required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description app_changed, app_suspended */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    uninstall_app: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The tenant to act in; the caller must be a member. */
+                "X-Tenant-Id": string;
+            };
+            path: {
+                /** @description The app's `slug` */
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Done */
             204: {
                 headers: {
                     [name: string]: unknown;
@@ -23390,6 +24101,250 @@ export interface operations {
             };
         };
     };
+    list_my_apps: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The tenant to act in; the caller must be a member. */
+                "X-Tenant-Id": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MyAppList"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    register_app: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The tenant to act in; the caller must be a member. */
+                "X-Tenant-Id": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AppDraft"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RegisteredApp"];
+                };
+            };
+            /** @description reauth_required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description too_many_apps */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    edit_app: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The tenant to act in; the caller must be a member. */
+                "X-Tenant-Id": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AppDraft"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MyApp"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    replace_app_secret: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The tenant to act in; the caller must be a member. */
+                "X-Tenant-Id": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AppSecretRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AppSecret"];
+                };
+            };
+            /** @description reauth_required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    submit_app: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The tenant to act in; the caller must be a member. */
+                "X-Tenant-Id": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MyApp"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description app_already_submitted, app_suspended */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     list_orders: {
         parameters: {
             query?: {
@@ -25183,6 +26138,156 @@ export interface operations {
                 };
             };
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    list_platform_apps: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlatformAppList"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    decide_app: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AppDecision"];
+            };
+        };
+        responses: {
+            /** @description Done */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description reauth_required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description app_changed */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    suspend_app: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AppSuspension"];
+            };
+        };
+        responses: {
+            /** @description Done */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description reauth_required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -30501,6 +31606,56 @@ export interface operations {
             };
             /** @description invalid_transition */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    exchange_code: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/x-www-form-urlencoded": components["schemas"]["TokenRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TokenResponse"];
+                };
+            };
+            /** @description invalid_request, unsupported_grant_type, invalid_grant */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description invalid_client */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description app_suspended */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -192,6 +192,8 @@ async fn signed_delivery_retries_dead_and_redeliver(db: PgPool) {
     assert_eq!(headers["x-webhook-id"].to_str().unwrap(), d.to_string());
     assert_eq!(headers["x-webhook-event"], "order.paid");
     let payload: serde_json::Value = serde_json::from_slice(&body).unwrap();
+    assert_eq!(payload["shop_id"], json!(tenant));
+    assert!(payload.get("installation_id").is_none());
     assert_eq!(payload["id"], "evt_7");
     assert_eq!(payload["data"]["number"], "1");
     assert!(headers.get("cookie").is_none() && headers.get("authorization").is_none());

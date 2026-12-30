@@ -47,7 +47,7 @@ describe("the page the assistant is told about", () => {
   it("is the API's key for every page of the menu", () => {
     const pages = sections.flatMap((s) => s.pages);
     const unknown = pages.filter((p) => p.chatPage === null).map((p) => p.href);
-    expect(unknown).toEqual(["/platform/jobs"]);
+    expect(unknown).toEqual(["/platform/jobs", "/platform/apps"]);
     expect(
       Object.fromEntries(pages.filter((p) => p.chatPage).map((p) => [p.href, p.chatPage])),
     ).toEqual(Object.fromEntries(apiPages));

@@ -4,6 +4,7 @@ export const chapters = [
   { label: "Start here", items: ["index"] },
   { label: "API", items: ["api", "api/keys", "api/requests", "api/errors"] },
   { label: "Webhooks", items: ["webhooks", "webhooks/signature", "webhooks/events"] },
+  { label: "Apps", items: ["apps", "apps/install"] },
 ];
 
 const areas: string[] = [...new Set(scopes.map((scope) => scope.split(":")[0] ?? ""))];

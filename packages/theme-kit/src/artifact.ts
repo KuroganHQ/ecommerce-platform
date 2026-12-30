@@ -3,6 +3,7 @@ import { lstat, mkdir, readdir, readFile, rename, rm, writeFile } from "node:fs/
 import { createRequire } from "node:module";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
+import { type Component, readComponents } from "./components.ts";
 import { isPlatformPath } from "./platform-routes.ts";
 import { type ThemeTokens, validateTokens } from "./tokens.ts";
 
@@ -46,6 +47,7 @@ export interface ArtifactManifest {
    * a theme without that folder and on checkouts.
    */
   sections?: string[];
+  components?: Component[];
   /** CSP hashes of the only inline code allowed: Astro's island bootstrap (spec A26). */
   csp: { script_hashes: string[]; style_hashes: string[] };
 }
@@ -88,8 +90,8 @@ export const sha256 = (data: string | Uint8Array) =>
 /**
  * The content address of an artifact: sha256 over every server module and client asset
  * (path + content hash, in that order, each sorted), the tokens, the CSP hashes, the platform
- * runtime, the kind and the section types. `packArtifact` assigns it; the edge recomputes it after downloading an
- * artifact, so a tampered or incomplete download can never run.
+ * runtime, the kind, the section types and the components. `packArtifact` assigns it; the edge
+ * recomputes it after downloading an artifact, so a tampered or incomplete download can never run.
  */
 export function artifactId(input: {
   kind: ArtifactKind;
@@ -100,6 +102,7 @@ export function artifactId(input: {
   tokens: ThemeTokens | null;
   csp: ArtifactManifest["csp"];
   sections?: string[];
+  components?: Component[];
 }): string {
   const digest = createHash("sha256");
   for (const [f, h] of [...input.server].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)))
@@ -109,6 +112,7 @@ export function artifactId(input: {
   digest.update(`tokens\0${JSON.stringify(input.tokens)}\ncsp\0${JSON.stringify(input.csp)}\n`);
   digest.update(`runtime\0${JSON.stringify(RUNTIME)}\nkind\0${input.kind}\n`);
   if (input.sections) digest.update(`sections\0${JSON.stringify(input.sections)}\n`);
+  if (input.components) digest.update(`components\0${JSON.stringify(input.components)}\n`);
   return digest.digest("hex").slice(0, 32);
 }
 
@@ -134,6 +138,13 @@ async function sectionTypes(projectDir: string): Promise<string[] | undefined> {
   return entries
     ?.flatMap((e) => (e.isFile() && /^([a-z][a-z_]{0,63})\.astro$/.exec(e.name)?.[1]) || [])
     .sort();
+}
+
+async function componentsOf(projectDir: string): Promise<Component[] | undefined> {
+  const { components, problems } = await readComponents(projectDir);
+  const [first] = problems;
+  if (first) throw new Error(`artifact: ${first.file}: ${first.message}`);
+  return components.length ? components : undefined;
 }
 
 /**
@@ -195,7 +206,16 @@ export async function packArtifact(opts: {
   const projectDir = opts.projectDir ?? path.dirname(path.resolve(opts.dist));
   const csp = await astroInlineHashes(projectDir);
   const sections = opts.kind === "theme" ? await sectionTypes(projectDir) : undefined;
-  const id = artifactId({ kind: opts.kind, server: serverHashes, assets, tokens, csp, sections });
+  const components = opts.kind === "theme" ? await componentsOf(projectDir) : undefined;
+  const id = artifactId({
+    kind: opts.kind,
+    server: serverHashes,
+    assets,
+    tokens,
+    csp,
+    sections,
+    components,
+  });
 
   const manifest: ArtifactManifest = {
     schema: 1,
@@ -210,6 +230,7 @@ export async function packArtifact(opts: {
     assets,
     tokens,
     sections,
+    components,
     csp,
   };
 
@@ -340,6 +361,7 @@ export async function verifyArtifact(root: string, id: string): Promise<Artifact
     tokens: m.tokens,
     csp: m.csp,
     sections: m.sections,
+    components: m.components,
   });
   if (computed !== id) throw new Error(`artifact ${id}: content address mismatch (${computed})`);
   return m;

@@ -46,6 +46,7 @@ pub const TENANT_HEADER: &str = "x-tenant";
 pub const LOCALE_HEADER: &str = "x-locale";
 pub const CART_HEADER: &str = "x-cart-token";
 pub const SHOP_ORIGIN_HEADER: &str = "x-shop-origin";
+const ARTIFACT_HEADER: &str = "x-theme-artifact";
 
 pub fn routes() -> OpenApiRouter<AppState> {
     OpenApiRouter::new()
@@ -80,6 +81,7 @@ pub struct Shopper {
     pub market_id: Uuid,
     pub locale: Option<String>,
     pub origin: Option<ShopOrigin>,
+    pub artifact: Option<String>,
 }
 
 impl FromRequestParts<AppState> for Shopper {
@@ -118,11 +120,15 @@ impl FromRequestParts<AppState> for Shopper {
                 })
             })
             .transpose()?;
+        let artifact = header(parts, ARTIFACT_HEADER)
+            .filter(|id| commerce::themes::artifact_id_valid(id))
+            .map(str::to_owned);
         Ok(Self {
             tenant_id,
             market_id,
             locale,
             origin,
+            artifact,
         })
     }
 }
@@ -143,6 +149,7 @@ pub(crate) async fn with_ctx<T>(
     )
     .await?;
     ctx.origin = shopper.origin.clone();
+    ctx.artifact = shopper.artifact.clone();
     let out = f(&mut tx, &ctx).await?;
     tx.commit().await?;
     Ok(out)

@@ -105,6 +105,8 @@ export const routes: Route[] = Object.entries(spec.paths).flatMap(([path, method
   }),
 );
 
+export const exchange = spec.paths["/oauth/token"]?.post;
+
 function resolve(schema: Schema): Schema {
   if (schema.$ref) {
     const target = spec.components.schemas[schema.$ref.split("/").at(-1) ?? ""];

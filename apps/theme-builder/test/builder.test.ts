@@ -280,6 +280,7 @@ describe("pipeline", () => {
   async function harness(
     steps: Record<string, (s: SandboxSpec, work: string) => Promise<Partial<StepResult>>>,
     spec: Partial<BuildSpec> = {},
+    components: CheckSpec["components"] = [],
   ) {
     const workDir = await mkdtemp(path.join(tmpdir(), "wp23-work-"));
     const statuses: [string, Report][] = [];
@@ -307,6 +308,7 @@ describe("pipeline", () => {
           preview_token: "tok",
           home_token: "fullest",
           home_texts: [{ section: "hero", part: "heading", text: "01 Léto" }],
+          components,
           pages: ["/"],
           nothing_for_sale: false,
         };
@@ -526,6 +528,53 @@ describe("pipeline", () => {
     });
   });
 
+  test("every page of components at their limits is measured and held to the budget", async () => {
+    const components = [
+      {
+        token: "first",
+        texts: [{ component: "logo-strip", texts: { heading: "1".repeat(200_000) }, buttons: {} }],
+      },
+      { token: "second", texts: [] },
+    ];
+    let handed = "";
+    const measured = async (paths: string[], over: Record<string, unknown> = {}) => {
+      const h = await harness(
+        {
+          static: passedStatic,
+          build: tinyBuild,
+          check: async (s, work) => {
+            await checkOutput()(s, work);
+            handed = await readFile(path.join(work, s.job, "in/components.json"), "utf8");
+            await writeFile(
+              path.join(work, s.job, "out/check/report.json"),
+              JSON.stringify({
+                results: paths.map((p) => page({ path: p, kind: "home", ...over })),
+              }),
+            );
+            return {};
+          },
+        },
+        { change: "ai", check_stage: "fast" },
+        components,
+      );
+      await h.run();
+      const check = h.specs.find((s) => s.step === "check");
+      return { check, failures: h.statuses.at(-1)?.[1].failures };
+    };
+    const { check, failures } = await measured(["/", "/#components-1", "/#components-2"]);
+    expect(failures).toEqual([]);
+    expect(JSON.parse(handed)).toEqual(components);
+    expect(check?.mounts).toContainEqual({ target: "/in", subpath: `${check?.job}/in` });
+    expect(JSON.stringify(check?.env).length).toBeLessThan(8_000);
+    expect((await measured(["/", "/#components-1"])).failures).toEqual([
+      "budget: /#components-2 was not measured",
+    ]);
+    const lost = { missingTexts: ["the component logo-strip does not show heading"] };
+    expect((await measured(["/#components-1", "/#components-2", "/"], lost)).failures).toContain(
+      "budget /#components-1: the component logo-strip does not show heading (home page with components of the theme at their limits)",
+    );
+  });
+
   const fullCheck = (): Partial<BuildSpec> => ({
     change: "ai",
     status: "checking",
@@ -537,6 +586,7 @@ describe("pipeline", () => {
         preview_token: "tok",
         home_token: "fullest",
         home_texts: [{ section: "hero", part: "heading", text: "01 Léto" }],
+        components: [],
         pages: ["/"],
         nothing_for_sale: false,
       },

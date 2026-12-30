@@ -9,6 +9,8 @@ RUN pnpm install --frozen-lockfile --filter "@platform/docs..."
 COPY packages/config packages/config
 COPY --parents \
   crates/commerce/src/api_keys.rs \
+  crates/commerce/src/apps/installs.rs \
+  crates/commerce/src/apps/mod.rs \
   crates/commerce/src/webhooks.rs \
   crates/commerce/src/idempotency.rs \
   crates/commerce/src/media/encode.rs \
@@ -22,6 +24,7 @@ COPY --parents \
   crates/api/src/lib.rs \
   crates/platform/src/error.rs \
   migrations \
+  examples/app-order-notes/server.mjs \
   ./
 COPY apps/docs apps/docs
 ARG DOCS_ORIGIN

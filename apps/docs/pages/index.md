@@ -9,6 +9,7 @@ A program works with a shop of this platform through the **API**. It hears about
 |---|---|
 | read or change products, stock and orders from your program | [First request](/api/) |
 | hear about a new order at once | [Receive a webhook](/webhooks/) |
+| offer your service to many shops | [Publish an app](/apps/) |
 
 Each takes about ten minutes. For what a request takes and answers, open **Reference** in the menu.
 

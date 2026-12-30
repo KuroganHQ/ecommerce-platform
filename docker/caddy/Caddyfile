@@ -37,6 +37,13 @@ http://s3.localhost {
 	reverse_proxy minio:9000
 }
 
+http://order-notes.localhost {
+	handle /install {
+		reverse_proxy app-order-notes:8070
+	}
+	respond "not found" 404
+}
+
 # Third-party stand-ins the browser loads (WP10: the Packeta pickup-point widget) and the
 # local webhook receiver and ad-platform stand-ins that e2e tests read back and configure
 # (WP14, WP20), and the carrier mocks' test controls (WP12). The other mock endpoints

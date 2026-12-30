@@ -104,6 +104,7 @@ const FIELDS: Record<SectionForm["type"] | "hero", Partial<Record<Part, string>>
   for_you: {},
   blog: { heading: "heading" },
   text_picture: { heading: "heading", text: "text", image: "image", button: "label" },
+  component: {},
 };
 export const fieldAt = (type: keyof typeof FIELDS, part: Part | undefined) =>
   part && FIELDS[type][part];

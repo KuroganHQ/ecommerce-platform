@@ -79,7 +79,7 @@ pub fn definitions() -> Value {
         },
         {
             "name": "delete_file",
-            "description": "Deletes one theme file. Files in src/sections/ cannot be deleted.",
+            "description": "Deletes one theme file.",
             "strict": true,
             "input_schema": {
                 "type": "object",
@@ -406,6 +406,8 @@ fn replace(files: &mut BTreeMap<String, Vec<u8>>, input: &ReplaceInput) -> Outco
     }
 }
 
+pub(super) const COMPONENTS_DIR: &str = "src/sections/custom/";
+
 fn delete(files: &mut BTreeMap<String, Vec<u8>>, path: &str) -> Outcome {
     if let Err(e) = check_path(path) {
         return Outcome::err(e);
@@ -416,7 +418,7 @@ fn delete(files: &mut BTreeMap<String, Vec<u8>>, path: &str) -> Outcome {
     if let Some(refused) = opaque(path, bytes) {
         return refused;
     }
-    if path.starts_with("src/sections/") {
+    if path.starts_with("src/sections/") && !path.starts_with(COMPONENTS_DIR) {
         return Outcome::err(format!(
             "{path}: the shop's home page can use every section type, so its file stays; staff hide or remove a section in the admin"
         ));
@@ -672,6 +674,12 @@ mod tests {
         let refused = call(&mut f, "delete_file", json!({ "path": path }));
         assert!(refused.is_error && refused.content.contains("in the admin"));
         assert!(f.contains_key(path));
+
+        let own = "src/sections/custom/logo-strip.astro";
+        f.insert(own.to_owned(), b"<ul></ul>".to_vec());
+        let deleted = call(&mut f, "delete_file", json!({ "path": own }));
+        assert!(!deleted.is_error, "{deleted:?}");
+        assert!(!f.contains_key(own));
     }
 
     #[test]

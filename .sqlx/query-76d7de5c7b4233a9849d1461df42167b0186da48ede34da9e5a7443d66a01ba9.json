@@ -1,0 +1,41 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT sections, components FROM platform.theme_artifacts\n         WHERE id = coalesce($1, (SELECT artifact_id FROM theme_revisions\n                                  WHERE id = coalesce($2, (SELECT revision_id FROM theme_active))))",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "sections",
+        "type_info": "TextArray",
+        "origin": {
+          "Table": {
+            "table": "platform.theme_artifacts",
+            "name": "sections"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "components",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "platform.theme_artifacts",
+            "name": "components"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      true,
+      true
+    ]
+  },
+  "hash": "76d7de5c7b4233a9849d1461df42167b0186da48ede34da9e5a7443d66a01ba9"
+}

@@ -48,12 +48,13 @@ then re-run `pnpm test` (the edge suite starts real workerd) and `make perf`.
 | Field | Meaning |
 |---|---|
 | `schema` | 1 |
-| `id` | 32 hex chars: sha256 over every `(path, sha256)` + tokens + CSP hashes + runtime + kind |
+| `id` | 32 hex chars: sha256 over every `(path, sha256)` + tokens + CSP hashes + runtime + kind, and `sections` and `components` where the theme has them |
 | `kind` | `theme` or `checkout` |
 | `runtime.compatibility_date` / `compatibility_flags` | from the **platform** (`RUNTIME` in theme-kit): `2026-09-21`, no flags. Astro builds and prerenders with the date in `themes/conversion/wrangler.json` and `apps/checkout/wrangler.json`; the theme builder lays the first one over a merchant's source, which cannot carry its own. `theme-kit pack` refuses a build with another date |
 | `runtime.main`, `runtime.modules[]` | explicit ES module list; the edge loads exactly these (no auto-discovery) |
 | `assets` | URL path → `{sha256, size}` for `client/**`, minus `_headers`, `_redirects`, `_routes.json`, `.assetsignore` |
 | `tokens` | validated `theme.tokens.json` (A6) or null |
+| `sections`, `components` | the section files of a theme, and its own components with their settings (`src/sections/custom/*.json`, checked and with defaults); absent without any |
 | `csp.script_hashes` / `style_hashes` | hashes of the only allowed inline code (§5) |
 
 Findings that shaped it:
@@ -111,6 +112,9 @@ A theme worker gets exactly:
   `x-storefront-token`, `x-cart-token`, …) with 400, and rejects encoded separators (`%2f`, `%2e`, `\`, `//`).
 - `ASSETS`: **deviation from A7**, which says one binding. It is read-only and serves only files
   listed in the same artifact's manifest. Required by the Astro Cloudflare adapter (see §2).
+
+Every `STOREFRONT` call carries `x-theme-artifact`, the artifact that renders: the API resolves the settings of
+components by the schema of that version, also in a preview and in the theme arm of an A/B test.
 
 How the tenant is injected: the edge resolves the site from the Host header, opens a **request
 context** (tenant, market, locale, storefront token, artifact id) and passes only an opaque 144-bit

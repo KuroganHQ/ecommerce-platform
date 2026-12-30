@@ -1,0 +1,26 @@
+---
+import type { ShopModel } from "@platform/storefront-sdk/types";
+import type { SectionProps } from "../lib/sections";
+import { variants } from "../lib/theme";
+
+interface ComponentFile {
+  default: (props: { id: string; settings: object; shop: ShopModel }) => unknown;
+}
+const files = import.meta.glob<ComponentFile>("./custom/*.astro", { eager: true });
+const { section, shop } = Astro.props as SectionProps<"component">;
+const Component = files[`./custom/${section.component}.astro`]?.default;
+const gap = {
+  panels: "mt-12 md:mt-20",
+  editorial: "mt-[var(--section-gap,3.5rem)] md:mt-24",
+  shelves: "mt-8 md:mt-12",
+  poster: "mt-12 md:mt-24",
+}[variants.home];
+---
+
+{
+  Component && (
+    <section id={section.id} data-component={section.component} class:list={["scroll-mt-32", gap]}>
+      <Component id={section.id} settings={section.settings} shop={shop} />
+    </section>
+  )
+}

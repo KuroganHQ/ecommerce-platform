@@ -28,6 +28,22 @@ export interface HomeText {
   text: string;
 }
 
+export interface ComponentTexts {
+  component: string;
+  texts: Record<string, string>;
+  buttons: Record<string, string>;
+}
+
+export interface ComponentsPage {
+  token: string;
+  texts: ComponentTexts[];
+}
+
+const COMPONENTS = "/#components-";
+export const componentsPath = (page: number) => `${COMPONENTS}${page + 1}`;
+export const componentsPageOf = (path: string) =>
+  path.startsWith(COMPONENTS) ? Number(path.slice(COMPONENTS.length)) - 1 : undefined;
+
 export interface PageResult {
   path: string;
   kind: "home" | "category" | "product" | "other";

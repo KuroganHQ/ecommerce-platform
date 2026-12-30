@@ -26,6 +26,7 @@ use serde_json::{Value, json};
 use sha2::Sha256;
 use sqlx::PgPool;
 use utoipa::ToSchema;
+use utoipa::openapi::schema::{Array, ArrayBuilder, ObjectBuilder, Type};
 use uuid::Uuid;
 
 use crate::audit;
@@ -43,6 +44,12 @@ pub const EVENTS: [&str; 10] = [
     "inventory.changed",
     "customer.created",
 ];
+/// Event, field of its message, and why that is personal data.
+pub const PERSONAL_DATA: [(&str, &str, &str); 1] = [(
+    "order.shipped",
+    "tracking_number",
+    "the carrier shows with it where the parcel of a customer goes",
+)];
 /// One outbox event → deliveries for the matching subscriptions.
 pub const FANOUT_JOB: &str = "webhooks.fanout";
 /// One delivery attempt.
@@ -66,6 +73,20 @@ pub struct Webhooks {
     pub require_https: bool,
 }
 
+pub(crate) fn events_schema() -> Array {
+    let mut personal = serde_json::Map::new();
+    for (event, field, why) in PERSONAL_DATA {
+        let fields = personal.entry(event).or_insert_with(|| json!({}));
+        fields[field] = json!(why);
+    }
+    let extensions = [("x-personal-data", Value::Object(personal))];
+    let names = ObjectBuilder::new()
+        .schema_type(Type::String)
+        .enum_values(Some(EVENTS))
+        .extensions(Some(extensions.into_iter().collect()));
+    ArrayBuilder::new().items(names).build()
+}
+
 pub fn is_event(t: &str) -> bool {
     EVENTS.contains(&t)
 }
@@ -77,8 +98,10 @@ pub struct Subscription {
     pub events: Vec<String>,
     pub description: String,
     pub active: bool,
-    /// The secret's last characters, to tell secrets apart.
+    /// The secret's last characters, to tell secrets apart; empty for an app.
     pub secret_hint: String,
+    /// The installed app it belongs to. Only the app's page can end it, and nobody can edit it.
+    pub app: Option<String>,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
 }
@@ -153,7 +176,7 @@ fn invalid(code: &'static str, detail: impl Into<String>) -> Error {
     }
 }
 
-fn check_url(url: &str, require_https: bool) -> Result<String, Error> {
+pub(crate) fn check_url(url: &str, require_https: bool) -> Result<String, Error> {
     let url = url.trim();
     if !(10..=2048).contains(&url.len()) {
         return Err(invalid("invalid_url", "the URL must be 10-2048 characters"));
@@ -192,7 +215,7 @@ fn check_url(url: &str, require_https: bool) -> Result<String, Error> {
     Ok(url.to_owned())
 }
 
-fn check_events(events: &[String]) -> Result<Vec<String>, Error> {
+pub(crate) fn check_events(events: &[String]) -> Result<Vec<String>, Error> {
     let mut out: Vec<String> = Vec::new();
     for e in events {
         if !is_event(e) {
@@ -234,8 +257,12 @@ fn hint(secret: &str) -> String {
 async fn get(tx: &mut TenantTx, id: Uuid) -> Result<Subscription, Error> {
     sqlx::query_as!(
         Subscription,
-        "SELECT id, url, events, description, active, secret_hint, created_at, updated_at
-         FROM webhook_subscriptions WHERE id = $1",
+        r#"SELECT s.id, s.url, s.events, s.description, s.active, s.secret_hint, r.name AS "app?",
+                  s.created_at, s.updated_at
+           FROM webhook_subscriptions s
+           LEFT JOIN app_installations i ON i.id = s.installation_id
+           LEFT JOIN platform.app_revisions r ON r.id = i.revision_id
+           WHERE s.id = $1"#,
         id
     )
     .fetch_optional(&mut **tx)
@@ -243,11 +270,26 @@ async fn get(tx: &mut TenantTx, id: Uuid) -> Result<Subscription, Error> {
     .ok_or(Error::NotFound)
 }
 
+async fn editable(tx: &mut TenantTx, id: Uuid) -> Result<Subscription, Error> {
+    let found = get(tx, id).await?;
+    if found.app.is_some() {
+        return Err(Error::Conflict {
+            code: "webhook_of_app",
+            detail: "it belongs to an installed app".into(),
+        });
+    }
+    Ok(found)
+}
+
 pub async fn list(tx: &mut TenantTx) -> Result<SubscriptionList, Error> {
     let items = sqlx::query_as!(
         Subscription,
-        "SELECT id, url, events, description, active, secret_hint, created_at, updated_at
-         FROM webhook_subscriptions ORDER BY created_at, id"
+        r#"SELECT s.id, s.url, s.events, s.description, s.active, s.secret_hint, r.name AS "app?",
+                  s.created_at, s.updated_at
+           FROM webhook_subscriptions s
+           LEFT JOIN app_installations i ON i.id = s.installation_id
+           LEFT JOIN platform.app_revisions r ON r.id = i.revision_id
+           ORDER BY s.created_at, s.id"#
     )
     .fetch_all(&mut **tx)
     .await?;
@@ -266,9 +308,11 @@ pub async fn create(
     let url = check_url(&input.url, hooks.require_https)?;
     let events = check_events(&input.events)?;
     let description = check_description(&input.description)?;
-    let count = sqlx::query_scalar!(r#"SELECT count(*) AS "n!" FROM webhook_subscriptions"#)
-        .fetch_one(&mut **tx)
-        .await?;
+    let count = sqlx::query_scalar!(
+        r#"SELECT count(*) AS "n!" FROM webhook_subscriptions WHERE installation_id IS NULL"#
+    )
+    .fetch_one(&mut **tx)
+    .await?;
     if count >= MAX_SUBSCRIPTIONS {
         return Err(Error::Conflict {
             code: "too_many_subscriptions",
@@ -315,7 +359,7 @@ pub async fn update(
     id: Uuid,
     input: &SubscriptionUpdate,
 ) -> Result<Subscription, Error> {
-    let before = get(tx, id).await?;
+    let before = editable(tx, id).await?;
     let url = match &input.url {
         Some(u) => check_url(u, hooks.require_https)?,
         None => before.url.clone(),
@@ -354,7 +398,7 @@ pub async fn update(
 }
 
 pub async fn delete(tx: &mut TenantTx, actor: &str, id: Uuid) -> Result<(), Error> {
-    let before = get(tx, id).await?;
+    let before = editable(tx, id).await?;
     sqlx::query!("DELETE FROM webhook_subscriptions WHERE id = $1", id)
         .execute(&mut **tx)
         .await?;
@@ -377,7 +421,7 @@ pub async fn rotate_secret(
     actor: &str,
     id: Uuid,
 ) -> Result<SubscriptionWithSecret, Error> {
-    get(tx, id).await?;
+    editable(tx, id).await?;
     let secret = new_secret();
     sqlx::query!(
         "UPDATE webhook_subscriptions
@@ -402,6 +446,50 @@ pub async fn rotate_secret(
         subscription,
         secret,
     })
+}
+
+pub(crate) async fn subscribe_app(
+    tx: &mut TenantTx,
+    installation: Uuid,
+    url: &str,
+    events: &[String],
+) -> Result<(), Error> {
+    sqlx::query!(
+        "DELETE FROM webhook_subscriptions
+         WHERE installation_id = $1 AND (url <> $2 OR events <> $3)",
+        installation,
+        url,
+        events
+    )
+    .execute(&mut **tx)
+    .await?;
+    if events.is_empty() {
+        return Ok(());
+    }
+    sqlx::query!(
+        "INSERT INTO webhook_subscriptions
+             (id, tenant_id, url, events, secret_hint, installation_id)
+         VALUES ($1, $2, $3, $4, '', $5)
+         ON CONFLICT (tenant_id, installation_id) DO NOTHING",
+        crate::id::new_id(),
+        tx.tenant_id(),
+        url,
+        events,
+        installation
+    )
+    .execute(&mut **tx)
+    .await?;
+    Ok(())
+}
+
+pub(crate) async fn unsubscribe_app(tx: &mut TenantTx, installation: Uuid) -> Result<(), Error> {
+    sqlx::query!(
+        "DELETE FROM webhook_subscriptions WHERE installation_id = $1",
+        installation
+    )
+    .execute(&mut **tx)
+    .await?;
+    Ok(())
 }
 
 const DELIVERY_STATUSES: [&str; 4] = ["pending", "retrying", "succeeded", "dead"];
@@ -541,13 +629,20 @@ pub async fn fanout(
         "id": format!("evt_{event_id}"),
         "type": event_type,
         "created_at": Utc::now(),
+        "shop_id": tenant,
         "data": data,
     });
     let created = sqlx::query!(
         "INSERT INTO webhook_deliveries (tenant_id, subscription_id, event_id, event_type, payload,
                                          next_at)
-         SELECT tenant_id, id, $1, $2, $3, now() FROM webhook_subscriptions
-         WHERE active AND $2 = ANY (events)
+         SELECT s.tenant_id, s.id, $1, $2,
+                CASE WHEN s.installation_id IS NULL THEN $3::jsonb
+                ELSE $3::jsonb || jsonb_build_object('installation_id', s.installation_id) END,
+                now()
+         FROM webhook_subscriptions s
+         WHERE s.active AND $2 = ANY (s.events) AND NOT EXISTS (
+             SELECT FROM app_installations i JOIN platform.apps a ON a.id = i.app_id
+             WHERE i.id = s.installation_id AND a.suspended_at IS NOT NULL)
          ON CONFLICT (tenant_id, subscription_id, event_id) DO NOTHING
          RETURNING id, window_started_at",
         event_id,
@@ -611,6 +706,40 @@ pub fn after_failure(
     Some((now + delay).min(end))
 }
 
+pub(crate) async fn send(
+    hooks: &Webhooks,
+    url: &str,
+    secret: &str,
+    id: Uuid,
+    event_type: &str,
+    payload: &Value,
+) -> Result<i32, (Option<i32>, String)> {
+    let failed = |why: String| (None, why);
+    let body = serde_json::to_vec(payload).map_err(|e| failed(e.to_string()))?;
+    let mut headers = HeaderMap::new();
+    headers.insert(CONTENT_TYPE, HeaderValue::from_static("application/json"));
+    headers.insert(
+        USER_AGENT,
+        HeaderValue::from_static("commerce-platform-webhooks/1"),
+    );
+    for (k, v) in [
+        (
+            "x-signature",
+            signature(secret, Utc::now().timestamp(), &body),
+        ),
+        ("x-webhook-id", id.to_string()),
+        ("x-webhook-event", event_type.to_owned()),
+    ] {
+        let value = HeaderValue::from_str(&v).map_err(|e| failed(e.to_string()))?;
+        headers.insert(k, value);
+    }
+    match hooks.http.post(url, headers, body, RESPONSE_LIMITS).await {
+        Ok(code) if (200..300).contains(&code) => Ok(i32::from(code)),
+        Ok(code) => Err((Some(i32::from(code)), format!("HTTP {code}"))),
+        Err(e) => Err(failed(e.to_string())),
+    }
+}
+
 /// Worker step for [`DELIVER_JOB`]: one HTTP attempt of one retry window, recorded with a
 /// compare-and-set on `attempts` and the window, so neither a duplicate job nor a job of an
 /// earlier window (after a redelivery) can record anything. A crash between sending and
@@ -625,11 +754,15 @@ pub async fn deliver(
 ) -> Result<Attempt, Error> {
     let mut tx = tenant_tx(db, tenant).await?;
     let row = sqlx::query!(
-        "SELECT d.status, d.attempts, d.payload, d.event_type, d.window_started_at,
-                s.id AS subscription_id, s.url, s.secret_ciphertext, s.active
-         FROM webhook_deliveries d
-         JOIN webhook_subscriptions s ON s.tenant_id = d.tenant_id AND s.id = d.subscription_id
-         WHERE d.id = $1",
+        r#"SELECT d.status, d.attempts, d.payload, d.event_type, d.window_started_at,
+                  s.id AS subscription_id, s.url, s.secret_ciphertext,
+                  s.active AND a.suspended_at IS NULL AS "active!",
+                  a.id AS "app_id?", a.signing_secret AS "signing_secret?"
+           FROM webhook_deliveries d
+           JOIN webhook_subscriptions s ON s.tenant_id = d.tenant_id AND s.id = d.subscription_id
+           LEFT JOIN app_installations i ON i.id = s.installation_id
+           LEFT JOIN platform.apps a ON a.id = i.app_id
+           WHERE d.id = $1"#,
         id
     )
     .fetch_optional(&mut *tx)
@@ -656,38 +789,20 @@ pub async fn deliver(
     } else if hooks.require_https && !row.url.starts_with("https://") {
         Err((None, "webhook URLs must use https".to_owned()))
     } else if row.active {
-        let secret = hooks
-            .secrets
-            .open(&row.secret_ciphertext, &aad(row.subscription_id))
-            .map_err(|e| Error::Internal(e.to_string()))?;
-        let secret = String::from_utf8(secret).map_err(|e| Error::Internal(e.to_string()))?;
-        let body = serde_json::to_vec(&row.payload).map_err(|e| Error::Internal(e.to_string()))?;
-        let mut headers = HeaderMap::new();
-        headers.insert(CONTENT_TYPE, HeaderValue::from_static("application/json"));
-        headers.insert(
-            USER_AGENT,
-            HeaderValue::from_static("commerce-platform-webhooks/1"),
-        );
-        let sig = signature(&secret, Utc::now().timestamp(), &body);
-        for (k, v) in [
-            ("x-signature", sig),
-            ("x-webhook-id", id.to_string()),
-            ("x-webhook-event", row.event_type.clone()),
-        ] {
-            headers.insert(
-                k,
-                HeaderValue::from_str(&v).map_err(|e| Error::Internal(e.to_string()))?,
-            );
-        }
-        match hooks
-            .http
-            .post(&row.url, headers, body, RESPONSE_LIMITS)
-            .await
-        {
-            Ok(code) if (200..300).contains(&code) => Ok(i32::from(code)),
-            Ok(code) => Err((Some(i32::from(code)), format!("HTTP {code}"))),
-            Err(e) => Err((None, e.to_string())),
-        }
+        let secret = match (row.secret_ciphertext, row.app_id, row.signing_secret) {
+            (Some(own), _, _) => {
+                let secret = hooks
+                    .secrets
+                    .open(&own, &aad(row.subscription_id))
+                    .map_err(|e| Error::Internal(e.to_string()))?;
+                String::from_utf8(secret).map_err(|e| Error::Internal(e.to_string()))?
+            }
+            (None, Some(app), Some(sealed)) => {
+                crate::apps::open_signing_secret(&hooks.secrets, app, &sealed)?
+            }
+            _ => return Err(Error::Internal(format!("delivery {id} has no secret"))),
+        };
+        send(hooks, &row.url, &secret, id, &row.event_type, &row.payload).await
     } else {
         Err((None, "subscription is disabled".to_owned()))
     };

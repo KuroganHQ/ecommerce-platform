@@ -159,6 +159,7 @@ const bindingPair = (seen: Request[]) => {
 test.each([
   ["STOREFRONT", "x-shop-origin", "https://evil.example"],
   ["STOREFRONT", "x-preview-token", "stolen-draft-token"],
+  ["STOREFRONT", "x-theme-artifact", "another-theme"],
   ["STOREFRONT", "x-cart-token", "checkouttoken_000000000001"],
   ["CHECKOUT", "x-shop-origin", "https://evil.example"],
   ["CHECKOUT", "x-cart-token", "checkouttoken_000000000001"],
@@ -172,6 +173,16 @@ test.each([
   expect(res.status).toBe(400);
   expect(await res.json()).toMatchObject({ code: "credentials_not_allowed" });
   expect(seen).toHaveLength(0);
+});
+
+test("the API learns which version of the theme renders", async () => {
+  const seen: Request[] = [];
+  const bindings = bindingPair(seen);
+  const ctx = bindings.registry.open(shopSite, "theme");
+  await bindings.STOREFRONT(
+    new Request("https://binding/pages/home", { headers: { [CTX_HEADER]: ctx } }),
+  );
+  expect(seen[0]?.headers.get("x-theme-artifact")).toBe("theme");
 });
 
 test.each(["/checkout", "/cart"])("the theme binding does not expose %s", async (path) => {

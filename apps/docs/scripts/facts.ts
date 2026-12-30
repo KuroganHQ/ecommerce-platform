@@ -18,6 +18,8 @@ const FILES = {
   points: "crates/commerce/src/pickup_points.rs",
   collections: "crates/commerce/src/recommendations/collections.rs",
   versions: "crates/commerce/src/themes/revisions.rs",
+  apps: "crates/commerce/src/apps/mod.rs",
+  installs: "crates/commerce/src/apps/installs.rs",
 } as const;
 
 function find(file: string, pattern: RegExp): string[] {
@@ -70,6 +72,10 @@ export function largerBodies(): Map<string, string> {
   );
 }
 
+const [codeMinutes] = find(
+  FILES.installs,
+  /CODE_TTL: Duration = Duration::from_secs\((\d+) \* 60\)/,
+);
 const [collections] = find(FILES.collections, /FROM collections ORDER BY id DESC LIMIT (\d+)/);
 const [versions] = find(FILES.versions, /ORDER BY r\.number DESC LIMIT (\d+)/);
 
@@ -83,6 +89,8 @@ export const limits: Record<string, string> = {
   "lists.collections": String(collections),
   "lists.versions": String(versions),
   "requests.repeatHours": String(repeatHours),
+  "apps.codeMinutes": String(codeMinutes),
+  "apps.most": String(whole(FILES.apps, "MAX_APPS")),
   "webhooks.subscriptions": String(whole(FILES.webhooks, "MAX_SUBSCRIPTIONS")),
   "webhooks.windowHours": String(windowHours),
   "webhooks.firstRetry": String(firstRetry),
@@ -96,6 +104,13 @@ export const events = (): string[] =>
       /"([^"]+)"/g,
     ),
   ].map(([, name]) => name ?? "");
+
+export function personalData(): { event: string; field: string }[] {
+  const [listed = ""] = find(FILES.webhooks, /PERSONAL_DATA: \[[^=]*= \[(.*?)\];/s);
+  return [...listed.matchAll(/"([a-z.]+)",\s*"([a-z_]+)",\s*"/g)].map(
+    ([, event = "", field = ""]) => ({ event, field }),
+  );
+}
 
 const STATUS: Record<string, number> = {
   BadRequest: 400,

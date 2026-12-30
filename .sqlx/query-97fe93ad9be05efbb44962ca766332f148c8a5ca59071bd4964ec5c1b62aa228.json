@@ -1,0 +1,18 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO webhook_subscriptions\n             (id, tenant_id, url, events, secret_hint, installation_id)\n         VALUES ($1, $2, $3, $4, '', $5)\n         ON CONFLICT (tenant_id, installation_id) DO NOTHING",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Text",
+        "TextArray",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "97fe93ad9be05efbb44962ca766332f148c8a5ca59071bd4964ec5c1b62aa228"
+}

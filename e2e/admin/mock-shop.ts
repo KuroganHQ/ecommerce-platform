@@ -68,6 +68,7 @@ export const emptyHome = {
   sections: [],
   draft: null,
   supported_sections: ["hero"],
+  components: [],
   missing_translations: [],
   empty_sections: [],
   standard: { title: { cs: "Nová kolekce" }, subtitle: {}, cta: { cs: "Nakupovat" } },

@@ -6,43 +6,25 @@ import {
   ConfirmDialog,
   Dialog,
   EmptyState,
-  FieldGroup,
   linkClass,
   PermissionDenied,
-  SelectField,
   showToast,
   TextField,
 } from "@platform/ui";
 import { A } from "@solidjs/router";
 import { createMutation, createQuery, useQueryClient } from "@tanstack/solid-query";
 import { createSignal, For, Show } from "solid-js";
+import { MyApps } from "../components/MyApps.tsx";
 import { PageHeader, QueryState } from "../components/Page.tsx";
+import { ScopeFields } from "../components/ScopeFields.tsx";
+import { copyText } from "../components/Secret.tsx";
 import { errorMessage, formatDate, formatDateTime, t } from "../i18n/index.ts";
 import { api, type Schemas, tenantHeader, unwrap } from "../lib/api.ts";
-import {
-  type Access,
-  accessOf,
-  firstRequest,
-  SCOPE_AREAS,
-  type ScopeArea,
-  scopesOf,
-} from "../lib/api-keys.ts";
+import { type Access, accessOf, firstRequest, SCOPE_AREAS, scopesOf } from "../lib/api-keys.ts";
 import { API_ORIGIN, DEVELOPER_DOCS_URL } from "../lib/config.ts";
 import { tenantKey, useMembership } from "../lib/me.ts";
 
 type ApiKey = Schemas["ApiKey"];
-
-async function copy(text: string) {
-  const copied = await navigator.clipboard.writeText(text).then(
-    () => true,
-    () => false,
-  );
-  showToast({
-    title: t(copied ? "developers.copied" : "developers.copyFailed"),
-    tone: copied ? undefined : "error",
-    closeLabel: t("common.close"),
-  });
-}
 
 function Allowed(props: { scopes: readonly string[] }) {
   const access = () => accessOf(props.scopes);
@@ -73,10 +55,6 @@ function NewKey(props: { onClose: () => void; onCreated: (key: string) => void }
       ),
     onSuccess: (created) => props.onCreated(created.key),
   }));
-  const choose = (area: ScopeArea, level: string) =>
-    setAccess(({ [area]: _, ...others }) =>
-      level === "read" || level === "write" ? { ...others, [area]: level } : others,
-    );
 
   return (
     <form
@@ -94,36 +72,7 @@ function NewKey(props: { onClose: () => void; onCreated: (key: string) => void }
         maxLength={80}
         required
       />
-      <FieldGroup legend={t("developers.access")} description={t("developers.accessHint")}>
-        <ul class="divide-y divide-border">
-          <For each={SCOPE_AREAS}>
-            {({ area, levels, personal }) => (
-              <li class="flex flex-col gap-2 py-3 first:pt-0 last:pb-0 sm:flex-row sm:items-center sm:justify-between sm:gap-6">
-                <div class="min-w-0">
-                  <p class="flex flex-wrap items-center gap-2 text-sm font-semibold text-heading">
-                    {t(`developers.areas.${area}.name`)}
-                    <Show when={personal}>
-                      <Badge tone="warning">{t("developers.personal")}</Badge>
-                    </Show>
-                  </p>
-                  <p class="text-xs text-muted-foreground">{t(`developers.areas.${area}.desc`)}</p>
-                </div>
-                <SelectField
-                  class="shrink-0 sm:w-52"
-                  hideLabel
-                  label={t(`developers.areas.${area}.name`)}
-                  value={access()[area] ?? "none"}
-                  options={(["none", ...levels] as const).map((level) => ({
-                    value: level,
-                    label: t(`developers.levels.${level}`),
-                  }))}
-                  onChange={(level) => choose(area, level)}
-                />
-              </li>
-            )}
-          </For>
-        </ul>
-      </FieldGroup>
+      <ScopeFields access={access()} onChange={setAccess} />
       <Show when={create.error}>
         <Alert tone="error">{errorMessage(create.error)}</Alert>
       </Show>
@@ -207,7 +156,7 @@ const FirstRequest = () => (
         />
         <Button
           aria-label={`${t("developers.copy")}: ${t("developers.address")}`}
-          onClick={() => void copy(`${API_ORIGIN}/admin/v1`)}
+          onClick={() => void copyText(`${API_ORIGIN}/admin/v1`)}
         >
           {t("developers.copy")}
         </Button>
@@ -215,7 +164,7 @@ const FirstRequest = () => (
       <pre class="rounded-md border border-border bg-subtle p-3 font-mono text-xs wrap-anywhere whitespace-pre-wrap">
         {firstRequest(API_ORIGIN)}
       </pre>
-      <Button class="self-start" onClick={() => void copy(firstRequest(API_ORIGIN))}>
+      <Button class="self-start" onClick={() => void copyText(firstRequest(API_ORIGIN))}>
         {t("developers.copyExample")}
       </Button>
     </div>
@@ -301,6 +250,7 @@ export default function Developers() {
             <Keys items={data.items} onNew={() => setAdding(true)} onRevoke={setRevoking} />
           )}
         </QueryState>
+        <MyApps />
         <FirstRequest />
         <More />
       </div>
@@ -332,7 +282,7 @@ export default function Developers() {
               onChange={() => undefined}
               readOnly
             />
-            <Button onClick={() => void copy(created() ?? "")}>{t("developers.copy")}</Button>
+            <Button onClick={() => void copyText(created() ?? "")}>{t("developers.copy")}</Button>
           </div>
           <Alert tone="warning">{t("developers.keepSecret")}</Alert>
           <div class="flex justify-end">
