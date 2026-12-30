@@ -1,10 +1,18 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
+import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
+import path from "node:path";
 
 const { API_URL, CLIENT_ID, CLIENT_SECRET, SIGNING_SECRET, PORT = "8070" } = process.env;
+const { SHOPS_FILE = path.join(import.meta.dirname, "shops.json") } = process.env;
 
-export const shops = new Map();
+const shops = new Map(existsSync(SHOPS_FILE) ? JSON.parse(readFileSync(SHOPS_FILE, "utf8")) : []);
 const handled = new Set();
+
+function save() {
+  writeFileSync(`${SHOPS_FILE}.new`, JSON.stringify([...shops]), { mode: 0o600 });
+  renameSync(`${SHOPS_FILE}.new`, SHOPS_FILE);
+}
 
 /** `X-Signature: t=<unix seconds>,v1=<hex HMAC-SHA256(secret, "<t>.<raw body>")>` */
 export function isSigned(header, body, secret, now = Date.now() / 1000) {
@@ -24,23 +32,30 @@ async function install(code) {
       code,
     }),
   });
-  if (!answer.ok) return undefined;
   const token = await answer.json();
+  if (!answer.ok) {
+    console.error(`the platform refused the exchange of a code: ${token.code}`);
+    return { refused: token.code };
+  }
   const { shop_name: name, access_token: key, installation_id: installation } = token;
   shops.set(token.shop_id, { name, key, installation });
+  save();
   console.log(`installed in ${name}`);
-  return name;
+  return { name };
 }
 
-export async function onEvent({ type, shop_id: id, installation_id: installation, data }) {
+async function onEvent({ type, shop_id: id, installation_id: installation, data }) {
   const shop = shops.get(id);
-  if (!shop || shop.installation !== installation) return;
+  const connected = shop?.installation === installation;
   if (type === "app.uninstalled") {
+    if (!connected) return true;
     shops.delete(id);
+    save();
     console.log(`uninstalled from ${shop.name}`);
-    return;
+    return true;
   }
-  if (type !== "order.created") return;
+  if (!connected) return false;
+  if (type !== "order.created") return true;
   const answer = await fetch(`${API_URL}/admin/v1/orders/${data.order_id}`, {
     headers: { authorization: `Bearer ${shop.key}` },
   });
@@ -48,6 +63,7 @@ export async function onEvent({ type, shop_id: id, installation_id: installation
   const { order } = await answer.json();
   const total = `${order.total.amount_minor / 100} ${order.total.currency}`;
   console.log(`${shop.name}: order ${order.number} for ${total}`);
+  return true;
 }
 
 async function read(request) {
@@ -67,32 +83,38 @@ const page = (title, text) =>
 <title>${asText(title)}</title><style>body{font:17px/1.5 system-ui;max-width:34rem;margin:15vh auto;padding:0 1rem}</style>
 <h1>${asText(title)}</h1><p>${asText(text)}</p>`;
 
+const REFUSED = {
+  invalid_grant: [
+    400,
+    "The link has expired or was used already. Go back to your shop and connect the app again.",
+  ],
+  invalid_client: [
+    500,
+    "The problem is not in your shop: the app is not set up correctly. Its maker has to repair it.",
+  ],
+};
+
 async function answer(request) {
   const url = new URL(request.url, "http://app");
   if (request.method === "GET" && url.pathname === "/install") {
-    const shop = await install(url.searchParams.get("code") ?? "");
-    return shop
-      ? [
-          200,
-          page(
-            "Order notes is connected",
-            `It now writes down every new order of ${shop}. You can close this page.`,
-          ),
-        ]
-      : [
-          400,
-          page(
-            "Order notes is not connected",
-            "The link has expired or was used already. Go back to your shop and connect the app again.",
-          ),
-        ];
+    const { name, refused } = await install(url.searchParams.get("code") ?? "");
+    if (name)
+      return [
+        200,
+        page(
+          "Order notes is connected",
+          `It now writes down every new order of ${name}. You can close this page.`,
+        ),
+      ];
+    const [status, why] = REFUSED[refused] ?? [502, "Something went wrong. Try again later."];
+    return [status, page("Order notes is not connected", why)];
   }
   if (request.method === "POST" && url.pathname === "/webhooks") {
     const body = await read(request);
     if (!isSigned(request.headers["x-signature"], body, SIGNING_SECRET)) return [401, ""];
     const id = request.headers["x-webhook-id"];
     if (!handled.has(id)) {
-      await onEvent(JSON.parse(body));
+      if (!(await onEvent(JSON.parse(body)))) return [503, ""];
       handled.add(id);
     }
     return [204, ""];

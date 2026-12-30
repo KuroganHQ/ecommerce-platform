@@ -33,3 +33,7 @@ playwright-report/
 
 # Local backups (make backup)
 /backups/
+
+/apps/docs/src/content/docs/
+/apps/docs/public/llms.txt
+/examples/app-order-notes/shops.json*

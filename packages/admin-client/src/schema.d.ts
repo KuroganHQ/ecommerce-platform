@@ -5039,6 +5039,64 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/v1/themes/revisions/{id}/code": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The files of a revision with their text, for the code editor (Admin). */
+        get: operations["theme_code"];
+        put?: never;
+        /**
+         * A new revision from changes of this revision's files, and its build (Admin). The shop stays
+         *     as it is until a revision is published.
+         */
+        post: operations["save_theme_code"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/themes/revisions/{id}/code/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Checks changes of a revision's files without saving them: the contract lint and the types,
+         *     with the file and line of each problem (Admin, one check of a shop at a time).
+         */
+        post: operations["check_theme_code"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/themes/revisions/{id}/code/file": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One file of a revision as base64, for those the list has no text of (Admin). */
+        get: operations["theme_code_file"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/admin/v1/themes/revisions/{id}/diff": {
         parameters: {
             query?: never;
@@ -7779,7 +7837,7 @@ export interface components {
             score: number;
         };
         /** @enum {string} */
-        AiAdminPage: "Home" | "Dashboard" | "Insights" | "SearchConsole" | "Orders" | "Withdrawals" | "PaymentExceptions" | "BankTransactions" | "ArchivedOrders" | "Products" | "Categories" | "Collections" | "Inventory" | "Parameters" | "Customers" | "Segments" | "Subscribers" | "Campaigns" | "Flows" | "Reviews" | "Sales" | "Coupons" | "PriceLists" | "Theme" | "Look" | "HomePage" | "ContentPages" | "Blog" | "Menus" | "Redirects" | "SearchSynonyms" | "Recommendations" | "CustomerSignIn" | "ShoppingAssistants" | "Experiments" | "Brand" | "Markets" | "Domains" | "CheckoutOrigins" | "Legal" | "PaymentMethods" | "Tax" | "ShippingMethods" | "Carriers" | "Emails" | "EmailBranding" | "StaffEmails" | "Staff" | "Billing" | "AuditLog" | "Privacy" | "Feeds" | "AdTracking" | "Ecomail" | "Heureka" | "Webhooks" | "Apps" | "Developers" | "ShopImport" | "DataImport" | "AiSettings";
+        AiAdminPage: "Home" | "Dashboard" | "Insights" | "SearchConsole" | "Orders" | "Withdrawals" | "PaymentExceptions" | "BankTransactions" | "ArchivedOrders" | "Products" | "Categories" | "Collections" | "Inventory" | "Parameters" | "Customers" | "Segments" | "Subscribers" | "Campaigns" | "Flows" | "Reviews" | "Sales" | "Coupons" | "PriceLists" | "Theme" | "Look" | "ThemeCode" | "HomePage" | "ContentPages" | "Blog" | "Menus" | "Redirects" | "SearchSynonyms" | "Recommendations" | "CustomerSignIn" | "ShoppingAssistants" | "Experiments" | "Brand" | "Markets" | "Domains" | "CheckoutOrigins" | "Legal" | "PaymentMethods" | "Tax" | "ShippingMethods" | "Carriers" | "Emails" | "EmailBranding" | "StaffEmails" | "Staff" | "Billing" | "AuditLog" | "Privacy" | "Feeds" | "AdTracking" | "Ecomail" | "Heureka" | "Webhooks" | "Apps" | "Developers" | "ShopImport" | "DataImport" | "AiSettings";
         AiChatContext: {
             page: components["schemas"]["AiAdminPage"];
             record?: components["schemas"]["AiChatRecord"] | null;
@@ -9247,6 +9305,9 @@ export interface components {
         };
         /** @enum {string} */
         CheckStatus: "ok" | "degraded" | "fail";
+        CheckThemeCode: {
+            files: components["schemas"]["FileChange"][];
+        };
         CheckoutAddress: {
             city: string;
             company?: string | null;
@@ -9396,6 +9457,34 @@ export interface components {
         };
         /** @enum {string} */
         CodStatus: "pending" | "delivered" | "collected" | "remitted";
+        CodeCheck: {
+            /** @description Empty: no problem found. */
+            problems: components["schemas"]["CodeProblem"][];
+        };
+        CodeFile: {
+            /** @description SHA-256 of a file without `text`. */
+            digest?: string | null;
+            /** @description Belongs to the platform: it can be read, not changed. */
+            locked: boolean;
+            path: string;
+            size: number;
+            /** @description `null`: a picture, a font or another file that is not edited as text. */
+            text?: string | null;
+            /** @description The chosen preset does not show this file. */
+            unused: boolean;
+        };
+        CodeFileContent: {
+            base64: string;
+        };
+        CodeProblem: {
+            /** Format: int32 */
+            column?: number | null;
+            /** @description `null`: the problem is not in one file. */
+            file?: string | null;
+            /** Format: int32 */
+            line?: number | null;
+            message: string;
+        };
         CollectInput: {
             collector: components["schemas"]["Collector"];
             /** @description `cash` (rounded, A16) or `card`. */
@@ -10850,6 +10939,15 @@ export interface components {
         FieldRef: {
             field: string;
             locale: string;
+        };
+        /**
+         * @description The new content of one file: `text`, or `base64` for a picture or a font in `public/`.
+         *     With neither, the file is deleted.
+         */
+        FileChange: {
+            base64?: string | null;
+            path: string;
+            text?: string | null;
         };
         FillInput: {
             /** @description `seen` of the outcome the shopper has read. */
@@ -12572,6 +12670,13 @@ export interface components {
             /** Format: uuid */
             run_id: string;
         };
+        NewCodeVersion: {
+            files: components["schemas"]["FileChange"][];
+            /** @description What changed, in at most 200 characters. */
+            note?: string | null;
+            /** @description `state` of the files the changes were made in. */
+            state: string;
+        };
         NewDataImport: {
             kind: components["schemas"]["DataImportKind"];
             mapping?: components["schemas"]["BTreeMap"];
@@ -13821,7 +13926,8 @@ export interface components {
             /**
              * @description The refused section or field, where the route names it, e.g. `s-story.text.sk`; for
              *     `label_lost_at_carrier` and `parcel_left_at_carrier` the carrier's id of the parcel; for
-             *     `payu_open_payments` the time until which a payment may still arrive.
+             *     `payu_open_payments` the time until which a payment may still arrive; for `theme_too_large`
+             *     the size in bytes.
              */
             field?: string | null;
             /** Format: int32 */
@@ -14757,7 +14863,7 @@ export interface components {
             /** @description The revision the shop currently serves. */
             active: boolean;
             artifact_id?: string | null;
-            /** @description `default`, `fork`, `tokens`, `upload`, `reset`, `ai`, `preset` or `github`. */
+            /** @description `default`, `fork`, `tokens`, `upload`, `reset`, `ai`, `preset`, `code` or `github`. */
             change: string;
             /** Format: date-time */
             created_at: string;
@@ -14769,6 +14875,8 @@ export interface components {
             has_source: boolean;
             /** Format: uuid */
             id: string;
+            /** @description What the author of a `code` revision wrote about it. */
+            note?: string | null;
             /** Format: int32 */
             number: number;
             /** @description `default` (follows the shared default theme) or `custom` (tenant-owned source). */
@@ -15981,6 +16089,12 @@ export interface components {
             look?: Record<string, never> | null;
             /** @description `artifact` is the live one and only `look` differs; the checkout shows it too. */
             look_test: boolean;
+        };
+        ThemeCode: {
+            items: components["schemas"]["CodeFile"][];
+            revision: components["schemas"]["RevisionSummary"];
+            /** @description What the files and the live version were when they were read. A save sends it back. */
+            state: string;
         };
         ThemeGithubAddress: {
             /** @description At GitHub; good once, for 30 minutes and for this person only. */
@@ -30942,6 +31056,248 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RevisionDetail"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    theme_code: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop. */
+                "X-Tenant-Id"?: string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ThemeCode"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description ai_run_not_accepted */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    save_theme_code: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop. */
+                "X-Tenant-Id"?: string;
+                /** @description 1-255 visible ASCII characters; kept for 24 hours. */
+                "Idempotency-Key"?: string | null;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewCodeVersion"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RevisionSummary"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description theme_changed | builds_in_progress | ai_run_not_accepted | idempotency_conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description invalid_files (detail: one reason per line) | nothing_changed | theme_too_large (field: the size in bytes) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    check_theme_code: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop. */
+                "X-Tenant-Id"?: string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CheckThemeCode"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CodeCheck"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description check_in_progress | ai_run_not_accepted */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description invalid_files (detail: one reason per line) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    theme_code_file: {
+        parameters: {
+            query: {
+                /** @description Path of a file from the list, e.g. `public/favicon.svg`. */
+                path: string;
+            };
+            header?: {
+                /** @description The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop. */
+                "X-Tenant-Id"?: string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CodeFileContent"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
                 };
             };
             404: {

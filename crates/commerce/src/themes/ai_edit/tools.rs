@@ -3,17 +3,13 @@
 //! theme-owned parts of the contract, contents must be UTF-8 text within size limits. The
 //! workspace is a path → bytes map written out as regular files only, so links cannot exist.
 
-use std::collections::BTreeMap;
-
 use serde::Deserialize;
 use serde_json::{Value, json};
 
 use super::page_data;
-use crate::themes::archive::{self, MAX_ENTRIES, MAX_EXPANDED_BYTES, TOKENS_FILE};
+use crate::themes::files::{self, Files, MAX_TEXT_BYTES, check_path};
 use crate::themes::presets;
 
-/// One file the agent may read or write.
-pub const MAX_FILE_BYTES: usize = 256 * 1024;
 /// Entries one `list_files` answer carries.
 const MAX_LISTED: usize = 1_000;
 
@@ -165,27 +161,6 @@ impl Outcome {
     }
 }
 
-/// Whether the agent may touch `path`: a valid archive path under `src/` or `public/`, the
-/// tokens file, or a functional check `checks/<name>.spec.ts`.
-pub fn check_path(path: &str) -> Result<(), String> {
-    if let Some(problem) = archive::path_problem(path) {
-        return Err(problem);
-    }
-    let allowed = path == TOKENS_FILE
-        || (path.starts_with("src/") && !presets::is_platform_file(path))
-        || path.starts_with("public/")
-        || path.strip_prefix("checks/").is_some_and(|name| {
-            !name.contains('/') && name.len() > 8 && name.ends_with(".spec.ts")
-        });
-    if allowed {
-        Ok(())
-    } else {
-        Err(format!(
-            "{path:?}: only src/**, public/**, theme.tokens.json and checks/<name>.spec.ts can be used"
-        ))
-    }
-}
-
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct ListInput {
@@ -264,7 +239,7 @@ pub(super) fn page_data(input: &Value) -> Result<Outcome, Outcome> {
 }
 
 /// Runs a file tool on `files`. The checks are not file tools (the loop runs them).
-pub fn run(files: &mut BTreeMap<String, Vec<u8>>, name: &str, input: &Value) -> Outcome {
+pub fn run(files: &mut Files, name: &str, input: &Value) -> Outcome {
     let result = match name {
         "list_files" => parse::<ListInput>(input).map(|i| list(files, &i.prefix)),
         "read_file" => parse::<PathInput>(input).map(|i| read(files, &i.path)),
@@ -276,7 +251,7 @@ pub fn run(files: &mut BTreeMap<String, Vec<u8>>, name: &str, input: &Value) -> 
     result.unwrap_or_else(|e| e)
 }
 
-pub(super) fn list(files: &BTreeMap<String, Vec<u8>>, prefix: &str) -> Outcome {
+pub(super) fn list(files: &Files, prefix: &str) -> Outcome {
     let hidden = presets::hidden_files(files);
     let entries: Vec<String> = files
         .iter()
@@ -301,22 +276,23 @@ pub(super) fn list(files: &BTreeMap<String, Vec<u8>>, prefix: &str) -> Outcome {
 /// Binary or oversized files are opaque to the agent: it can neither read, replace nor delete
 /// them (it could not inspect what it destroys).
 fn opaque(path: &str, bytes: &[u8]) -> Option<Outcome> {
-    if bytes.len() > MAX_FILE_BYTES {
-        return Some(Outcome::err(format!(
+    if files::text(bytes).is_some() {
+        return None;
+    }
+    Some(Outcome::err(if bytes.len() > MAX_TEXT_BYTES {
+        format!(
             "{path}: {} bytes, larger than the 256 kB limit",
             bytes.len()
-        )));
-    }
-    match std::str::from_utf8(bytes) {
-        Ok(text) if !text.contains('\0') => None,
-        _ => Some(Outcome::err(format!(
+        )
+    } else {
+        format!(
             "{path}: binary file ({} bytes), cannot be read or changed",
             bytes.len()
-        ))),
-    }
+        )
+    }))
 }
 
-fn read(files: &BTreeMap<String, Vec<u8>>, path: &str) -> Outcome {
+fn read(files: &Files, path: &str) -> Outcome {
     if let Err(e) = check_path(path) {
         return Outcome::err(e);
     }
@@ -326,58 +302,21 @@ fn read(files: &BTreeMap<String, Vec<u8>>, path: &str) -> Outcome {
     opaque(path, bytes).unwrap_or_else(|| Outcome::ok(String::from_utf8_lossy(bytes)))
 }
 
-fn write(files: &mut BTreeMap<String, Vec<u8>>, path: &str, content: String) -> Outcome {
-    if let Err(e) = check_path(path) {
-        return Outcome::err(e);
-    }
-    if content.len() > MAX_FILE_BYTES {
-        return Outcome::err(format!(
-            "{path}: {} bytes, larger than the 256 kB limit",
-            content.len()
-        ));
-    }
-    if content.contains('\0') {
-        return Outcome::err(format!("{path}: binary content is not allowed"));
-    }
+fn write(files: &mut Files, path: &str, content: String) -> Outcome {
     if let Some(refused) = files.get(path).and_then(|b| opaque(path, b)) {
         return refused;
     }
-    if path == TOKENS_FILE
-        && let Err(e) = archive::parse_tokens(content.as_bytes())
-    {
-        return Outcome::err(format!("{TOKENS_FILE}: {e}"));
+    let (created, n) = (!files.contains_key(path), content.len());
+    match files::put_text(files, path, content) {
+        Ok(()) => Outcome::ok(format!(
+            "{} {path} ({n} bytes)",
+            if created { "created" } else { "wrote" }
+        )),
+        Err(e) => Outcome::err(e),
     }
-    // A path cannot be both a file and a directory.
-    let dir = format!("{path}/");
-    if files.keys().any(|p| p.starts_with(&dir)) {
-        return Outcome::err(format!("{path}: is a directory"));
-    }
-    if let Some(parent) = path
-        .match_indices('/')
-        .map(|(i, _)| &path[..i])
-        .find(|p| files.contains_key(*p))
-    {
-        return Outcome::err(format!("{path}: {parent} is a file"));
-    }
-    let old = files.get(path).map_or(0, Vec::len) as u64;
-    let total: u64 =
-        files.values().map(|b| b.len() as u64).sum::<u64>() - old + content.len() as u64;
-    if total > MAX_EXPANDED_BYTES {
-        return Outcome::err("the theme would exceed 50 MB");
-    }
-    if !files.contains_key(path) && files.len() >= MAX_ENTRIES {
-        return Outcome::err(format!("the theme would exceed {MAX_ENTRIES} files"));
-    }
-    let bytes = content.into_bytes();
-    let n = bytes.len();
-    let created = files.insert(path.to_owned(), bytes).is_none();
-    Outcome::ok(format!(
-        "{} {path} ({n} bytes)",
-        if created { "created" } else { "wrote" }
-    ))
 }
 
-fn replace(files: &mut BTreeMap<String, Vec<u8>>, input: &ReplaceInput) -> Outcome {
+fn replace(files: &mut Files, input: &ReplaceInput) -> Outcome {
     let ReplaceInput {
         path,
         old_text,
@@ -408,27 +347,20 @@ fn replace(files: &mut BTreeMap<String, Vec<u8>>, input: &ReplaceInput) -> Outco
 
 pub(super) const COMPONENTS_DIR: &str = "src/sections/custom/";
 
-fn delete(files: &mut BTreeMap<String, Vec<u8>>, path: &str) -> Outcome {
-    if let Err(e) = check_path(path) {
-        return Outcome::err(e);
-    }
-    let Some(bytes) = files.get(path) else {
-        return Outcome::err(format!("{path}: no such file"));
-    };
-    if let Some(refused) = opaque(path, bytes) {
+fn delete(files: &mut Files, path: &str) -> Outcome {
+    if let Some(refused) = files.get(path).and_then(|b| opaque(path, b)) {
         return refused;
     }
-    if path.starts_with("src/sections/") && !path.starts_with(COMPONENTS_DIR) {
-        return Outcome::err(format!(
-            "{path}: the shop's home page can use every section type, so its file stays; staff hide or remove a section in the admin"
-        ));
+    match files::remove(files, path) {
+        Ok(()) => Outcome::ok(format!("deleted {path}")),
+        Err(e) => Outcome::err(e),
     }
-    files.remove(path);
-    Outcome::ok(format!("deleted {path}"))
 }
 
 #[cfg(test)]
 mod tests {
+    use std::collections::BTreeMap;
+
     use super::*;
 
     fn ws() -> BTreeMap<String, Vec<u8>> {
@@ -446,7 +378,7 @@ mod tests {
         ])
     }
 
-    fn call(files: &mut BTreeMap<String, Vec<u8>>, name: &str, input: Value) -> Outcome {
+    fn call(files: &mut Files, name: &str, input: Value) -> Outcome {
         run(files, name, &input)
     }
 
@@ -506,7 +438,7 @@ mod tests {
             .is_error
         );
         assert!(call(&mut f, "read_file", json!({})).is_error);
-        f.insert("src/big.txt".into(), vec![b'a'; MAX_FILE_BYTES + 1]);
+        f.insert("src/big.txt".into(), vec![b'a'; MAX_TEXT_BYTES + 1]);
         assert!(call(&mut f, "read_file", json!({"path": "src/big.txt"})).is_error);
     }
 
@@ -602,7 +534,7 @@ mod tests {
             );
             assert!(r.is_error, "{path}: {r:?}");
         }
-        let big = "a".repeat(MAX_FILE_BYTES + 1);
+        let big = "a".repeat(MAX_TEXT_BYTES + 1);
         assert!(
             call(
                 &mut f,
@@ -646,7 +578,7 @@ mod tests {
         }
         assert_eq!(f, before);
         f.insert("src/full.txt".into(), {
-            let mut full = vec![b'a'; MAX_FILE_BYTES - 1];
+            let mut full = vec![b'a'; MAX_TEXT_BYTES - 1];
             full.push(b'b');
             full
         });
@@ -675,11 +607,11 @@ mod tests {
         assert!(refused.is_error && refused.content.contains("in the admin"));
         assert!(f.contains_key(path));
 
-        let own = "src/sections/custom/logo-strip.astro";
-        f.insert(own.to_owned(), b"<ul></ul>".to_vec());
-        let deleted = call(&mut f, "delete_file", json!({ "path": own }));
-        assert!(!deleted.is_error, "{deleted:?}");
-        assert!(!f.contains_key(own));
+        for own in ["src/sections/own.astro", "src/sections/custom/own.astro"] {
+            f.insert(own.to_owned(), b"<p>x</p>".to_vec());
+            let deleted = call(&mut f, "delete_file", json!({ "path": own }));
+            assert!(!deleted.is_error, "{deleted:?}");
+        }
     }
 
     #[test]
@@ -704,7 +636,7 @@ mod tests {
             json!({"path": "src/fonts/a.woff2", "content": "x"}),
         );
         assert!(r.is_error && r.content.contains("binary"), "{r:?}");
-        f.insert("src/big.txt".into(), vec![b'a'; MAX_FILE_BYTES + 1]);
+        f.insert("src/big.txt".into(), vec![b'a'; MAX_TEXT_BYTES + 1]);
         assert!(call(&mut f, "delete_file", json!({"path": "src/big.txt"})).is_error);
         assert!(
             call(

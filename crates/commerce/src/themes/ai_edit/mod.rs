@@ -51,6 +51,7 @@ use crate::markets::invalid;
 use crate::media::encode;
 
 /// Worker job: run the agent loop of `{run_id}` (tenant job).
+const QUICK_CHECK_TIMEOUT: Duration = Duration::from_secs(500);
 pub const JOB: &str = "themes.ai_edit";
 /// The queue AI runs are claimed from (the worker runs [`WORKER_LOOPS`] loops for it).
 pub const QUEUE: &str = "themes-ai";
@@ -1321,12 +1322,13 @@ impl Agent<'_> {
             files: self.files.clone(),
         });
         let answer = tokio::select! {
-            r = builder.quick_check(source) => r,
+            r = builder.quick_check(source, QUICK_CHECK_TIMEOUT) => r,
             end = self.watch() => return Ok(Err(end?)),
         };
         Ok(Ok(match answer {
-            Ok(failures) => Some(
-                failures
+            Ok(answer) => Some(
+                answer
+                    .failures
                     .iter()
                     .take(MAX_FAILURES)
                     .map(|f| cap(f, MAX_FAILURE_CHARS))

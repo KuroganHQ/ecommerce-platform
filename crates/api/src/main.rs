@@ -403,6 +403,14 @@ async fn serve() -> anyhow::Result<()> {
             .builder_token
             .as_deref()
             .map(api::auth::ServiceToken::new),
+        theme_builder: match (theme_cfg.builder_url, theme_cfg.builder_token) {
+            (Some(url), Some(token)) => Some(commerce::themes::ThemeBuilder {
+                url,
+                token,
+                http: reqwest::Client::new(),
+            }),
+            _ => None,
+        },
     };
     let mut limiters = vec![
         state.rate_limit.clone(),

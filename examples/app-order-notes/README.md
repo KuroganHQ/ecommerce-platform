@@ -12,7 +12,10 @@ One file, `server.mjs`, with nothing but Node's standard library (24.2 or later)
 
 Every webhook carries `shop_id` and `installation_id`, the ids that the code exchange answered, so one address serves every shop.
 Compare both: when a shop uninstalls the app and installs it again, a late `app.uninstalled` still names the installation that
-ended, and must not cost the shop its new key. A webhook that got no 2xx answer comes again with the same `X-Webhook-Id`.
+ended, and must not cost the shop its new key.
+
+A webhook that got no 2xx answer comes again with the same `X-Webhook-Id`. The sample uses that: while it does not have the key of a
+shop, because the code is not exchanged yet, it answers 503.
 
 ## In the local stack
 
@@ -32,5 +35,5 @@ shop and look at `make logs s=app-order-notes`.
 
 4. Install the app in your own shop, try it, and send it for approval.
 
-The sample keeps shops and keys in memory, so after a restart each shop has to connect again. Keep them in a database and
-encrypt the keys: whoever has a key can do everything the shop allowed.
+The sample keeps the shops and their keys in `shops.json` beside it, or in the file that `SHOPS_FILE` names, readable by its owner
+only. A real app uses a database and encrypts the keys: whoever has a key can do everything the shop allowed.

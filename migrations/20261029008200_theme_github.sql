@@ -80,4 +80,5 @@ GRANT EXECUTE ON FUNCTION platform.theme_github_shops(bigint, bigint, text) TO a
 ALTER TABLE theme_revisions
     DROP CONSTRAINT theme_revisions_change_check,
     ADD CONSTRAINT theme_revisions_change_check
-        CHECK (change IN ('default', 'fork', 'tokens', 'upload', 'reset', 'ai', 'preset', 'github'));
+        CHECK (change IN ('default', 'fork', 'tokens', 'upload', 'reset', 'ai', 'preset',
+                          'code', 'github'));

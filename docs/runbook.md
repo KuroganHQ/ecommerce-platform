@@ -186,8 +186,12 @@ answers `503` and `/readyz` reports `degraded`; everything else works.
 | Stored | `api_keys` keeps the SHA-256 and the last four characters. A lost key cannot be shown again. Revoked rows stay, because the activity log and the history of orders name the key. |
 | A leaked key | Admin → Settings → Developers → Revoke; its next request gets `401 invalid_api_key`. Then look in two places, both name the key: the activity log, filtered by the key, and the history of the orders it could have worked on. Some work on an order (a note, a cancelled label) is only in the history of that order. Reading is not in that log: with `orders` or `customers` treat it as a leak of personal data. |
 
-`DEVELOPER_DOCS_URL` (build argument `VITE_DEVELOPER_DOCS_URL` of the admin image) is the address of the
-site for developers. Empty hides the link.
+The site for developers (`apps/docs`, SHOP-301) is static: build `apps/docs/Dockerfile` with the build argument
+`DOCS_ORIGIN=https://developers.<domain>` and serve it there. It needs no settings, database or secrets and calls nothing.
+`DEVELOPER_DOCS_URL` (build argument `VITE_DEVELOPER_DOCS_URL` of the admin image) is its address for the links in the
+admin; empty hides them. `developers` is a reserved slug, so no shop can take the address. The tables of scopes, events, errors
+and limits are read from the code while the site is built; the build stops when a name has no words in
+`apps/docs/scripts/tables.ts`.
 
 ## 5c. Apps (SHOP-300)
 

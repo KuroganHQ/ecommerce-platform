@@ -203,6 +203,7 @@ services:
       CLIENT_ID: ${SAMPLE_APP_CLIENT_ID:-01900000-0000-7000-8000-0000000a4405}
       CLIENT_SECRET: ${SAMPLE_APP_CLIENT_SECRET:-ecs_local_order_notes_0123456789abcdef}
       SIGNING_SECRET: ${SAMPLE_APP_SIGNING_SECRET:-whsec_local_order_notes_0123456789abcdef}
+      SHOPS_FILE: /home/node/shops.json
     volumes:
       - ./examples/app-order-notes:/app:ro
 
@@ -280,7 +281,7 @@ services:
       context: .
       dockerfile: apps/admin/Dockerfile
       args:
-        VITE_DEVELOPER_DOCS_URL: ${DEVELOPER_DOCS_URL:-}
+        VITE_DEVELOPER_DOCS_URL: ${DEVELOPER_DOCS_URL-http://developers.localhost:${HTTP_PORT:-8080}}
     image: ${COMPOSE_PROJECT_NAME:-ecommerce}-admin:local
     restart: unless-stopped
     environment:
@@ -289,6 +290,21 @@ services:
       # WP23: the theme preview iframe (`preview-<n>--<shop>` hosts, A21).
       PREVIEW_FRAME_SRC: http://*.localhost:${HTTP_PORT:-8080}
       PACKETA_FRAME_SRC: ${PACKETA_FRAME_SRC:-http://mocks.localhost:${HTTP_PORT:-8080}}
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1/"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  docs:
+    profiles: [full]
+    build:
+      context: .
+      dockerfile: apps/docs/Dockerfile
+      args:
+        DOCS_ORIGIN: ${DEVELOPER_DOCS_URL:-http://developers.localhost:${HTTP_PORT:-8080}}
+    image: ${COMPOSE_PROJECT_NAME:-ecommerce}-docs:local
+    restart: unless-stopped
     healthcheck:
       test: ["CMD", "wget", "-qO-", "http://127.0.0.1/"]
       interval: 2s
@@ -364,6 +380,7 @@ services:
       # WP23: preview tokens + per-tenant ASTRO_KEY (API only); the builder's service token.
       THEME_SECRET: ${THEME_SECRET:-local-theme-secret-0123456789abcdef0123}
       THEME_BUILDER_TOKEN: ${THEME_BUILDER_TOKEN:-local-theme-builder-token-0123456789abcdef}
+      THEME_BUILDER_URL: http://theme-builder:4020/
       EXPERIMENTS_SECRET: ${EXPERIMENTS_SECRET:-local-experiments-secret-0123456789abcdef}
       # Superadmin CLI (`make admin args=...`) only.
       AUTH_INTERNAL_URL: http://auth:3000/

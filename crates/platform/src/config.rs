@@ -417,7 +417,7 @@ pub struct ThemeConfig {
     /// `THEME_BUILDER_TOKEN` (≥ 32 characters): the builder's service token for builder ↔ api
     /// and worker → builder calls (distinct from the edge's tokens, A7).
     pub builder_token: Option<String>,
-    /// `THEME_BUILDER_URL` (worker), e.g. `http://theme-builder:4020`.
+    /// `THEME_BUILDER_URL` (API and worker), e.g. `http://theme-builder:4020`.
     pub builder_url: Option<Url>,
 }
 

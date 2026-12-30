@@ -1390,22 +1390,19 @@ async fn an_edit_of_a_pushed_version_follows_it_on_the_branch(db: PgPool) {
     let pushed = c.push("Not published", theirs.clone());
     c.connect().await;
     c.sync().await;
-    let from_branch: Uuid = c.view().await["version"]["id"]
-        .as_str()
-        .unwrap()
-        .parse()
-        .unwrap();
+    let from_branch = c.view().await["version"].clone();
+    let base = c.finish(&from_branch, "ready", json!([])).await;
+    let path = format!("/admin/v1/themes/revisions/{base}/code");
+    let (status, code) = c.call(Call::get(&path)).await;
+    assert_eq!(status, StatusCode::OK, "{code}");
+    let change = json!({ "state": code["state"],
+                         "files": [{ "path": "src/b.ts", "text": "edit" }] });
+    let (status, saved) = c.call(Call::post(&path, change)).await;
+    assert_eq!(status, StatusCode::CREATED, "{saved}");
+    assert_eq!(saved["parent_id"], base.to_string());
+    let edit = c.finish(&saved, "ready", json!([])).await;
     let mut edited = theirs;
     edited.insert("src/b.ts".into(), b"edit".to_vec());
-    let edit = c.ready(&edited).await;
-    let mut tx = tenant_tx(&c.s.db, c.shop.tenant).await.unwrap();
-    sqlx::query("UPDATE theme_revisions SET parent_id = $2 WHERE id = $1")
-        .bind(edit)
-        .bind(from_branch)
-        .execute(&mut *tx)
-        .await
-        .unwrap();
-    tx.commit().await.unwrap();
     c.publish(edit).await;
     c.work().await;
     let (_, head) = c.head();
