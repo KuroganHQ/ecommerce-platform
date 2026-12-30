@@ -1,5 +1,5 @@
 use std::collections::BTreeMap;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
 
 use axum::Router;
@@ -50,6 +50,7 @@ struct Hub {
     refuse: Option<(u16, &'static str)>,
     protected: bool,
     no_pulls: bool,
+    another_worker: bool,
     branches: BTreeMap<String, String>,
     commits: BTreeMap<String, Commit>,
     trees: BTreeMap<String, Files>,
@@ -84,6 +85,7 @@ impl Hub {
 #[derive(Clone)]
 struct StandIn {
     base: String,
+    platform: Arc<OnceLock<(api::AppState, Uuid)>>,
     hub: Arc<Mutex<Hub>>,
 }
 
@@ -103,11 +105,49 @@ fn tarball(files: &Files) -> Vec<u8> {
     })
 }
 
+fn signed(secret: &str, body: &str) -> String {
+    let mac = Hmac::<Sha256>::new_from_slice(secret.as_bytes()).unwrap();
+    let tag = mac.chain_update(body).finalize().into_bytes();
+    format!("sha256={}", hex::encode(tag))
+}
+
+fn push_event(installation: i64, repository: i64, name: &str) -> String {
+    json!({ "ref": name, "repository": { "id": repository },
+            "installation": { "id": installation } })
+    .to_string()
+}
+
+async fn webhook(s: &api::AppState, event: &str, body: String, signature: String) -> StatusCode {
+    let call = Call::post_raw("/webhooks/github", body, "application/json")
+        .header("x-github-event", event)
+        .header("x-hub-signature-256", signature);
+    call.send_text(s).await.0
+}
+
 async fn repos(
     State(s): State<StandIn>,
     Path(path): Path<String>,
     request: axum::extract::Request,
 ) -> Response {
+    let main = |s: &StandIn| s.hub.lock().unwrap().branches.get("main").cloned();
+    let (platform, tenant) = s.platform.get().unwrap().clone();
+    let moves = request.method() == "PATCH";
+    if moves && std::mem::take(&mut s.hub.lock().unwrap().another_worker) {
+        let github = platform.github.as_ref().unwrap();
+        let _ = theme_github::sync(&platform.db, github, &platform.storage, tenant).await;
+    }
+    let before = main(&s);
+    let answer = answer(&s, path, request).await;
+    if main(&s) != before {
+        let push = push_event(INSTALLATION, REPOSITORY, "refs/heads/main");
+        let signature = signed(HOOK_SECRET, &push);
+        let status = webhook(&platform, "push", push, signature).await;
+        assert_eq!(status, StatusCode::NO_CONTENT);
+    }
+    answer
+}
+
+async fn answer(s: &StandIn, path: String, request: axum::extract::Request) -> Response {
     let method = request.method().to_string();
     let asked = request.uri().query().unwrap_or("").to_owned();
     assert_eq!(request.headers()["authorization"], "Bearer installation");
@@ -254,6 +294,7 @@ async fn stand_in() -> StandIn {
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let s = StandIn {
         base: format!("http://{}", listener.local_addr().unwrap()),
+        platform: Arc::default(),
         hub: Arc::new(Mutex::new(Hub {
             name: NAME.into(),
             installed: true,
@@ -378,6 +419,7 @@ async fn setup(db: PgPool) -> Ctx {
     let fetch = SafeClient::new(["127.0.0.1".to_owned()]).unwrap();
     let github = Github::new(&config.unwrap(), fetch, ADMIN_ORIGIN).unwrap();
     s.github = Some(github.clone());
+    let _ = hub.platform.set((s.clone(), shop.tenant));
     Ctx {
         s,
         github,
@@ -660,11 +702,11 @@ async fn an_empty_repository_gets_the_live_theme_and_no_version(db: PgPool) {
         ["README.md", "src/pages/index.astro", TOKENS_FILE]
     );
     assert_eq!(c.versions().await.len(), before);
+    c.sync().await;
     let view = c.view().await;
     assert_eq!(view["syncing"], false);
     assert_eq!(view["version"]["active"], true, "{view}");
     assert_eq!(view["commit"]["sha"], sha);
-    c.sync().await;
     assert_eq!(c.versions().await.len(), before, "our own commit came back");
 }
 
@@ -693,7 +735,10 @@ async fn a_push_makes_one_checked_version_and_publishes_nothing(db: PgPool) {
     ]);
     let sha = c.push("Bigger title\n\nDetails", theme.clone());
     c.connect().await;
-    tokio::join!(c.sync(), c.sync());
+    let (db, storage) = (&c.s.db, &c.s.storage);
+    let read = || theme_github::sync(db, &c.github, storage, c.shop.tenant);
+    let (one, other) = tokio::join!(read(), read());
+    assert!(one.is_ok() || other.is_ok());
     c.sync().await;
     let versions = c.versions().await;
     let live = versions.iter().find(|v| v["active"] == true).unwrap();
@@ -862,18 +907,29 @@ async fn a_published_version_goes_to_the_branch_or_to_a_pull_request(db: PgPool)
     );
     assert_eq!(head.files["public/font.woff2"], font);
     let count = c.versions().await.len();
-    let mut tx = tenant_tx(&c.s.db, c.shop.tenant).await.unwrap();
-    sqlx::query("UPDATE theme_github_connections SET synced_commit = $1")
-        .bind(&head.parents[0])
-        .execute(&mut *tx)
-        .await
-        .unwrap();
-    tx.commit().await.unwrap();
+    c.hub
+        .hub
+        .lock()
+        .unwrap()
+        .branches
+        .insert("main".into(), head.parents[0].clone());
+    c.sync().await;
+    assert_eq!(
+        c.view().await["version"]["id"],
+        from_branch["id"],
+        "somebody took our commit off the branch"
+    );
+    c.hub
+        .hub
+        .lock()
+        .unwrap()
+        .branches
+        .insert("main".into(), sha.clone());
     c.sync().await;
     assert_eq!(
         c.versions().await.len(),
         count,
-        "our own commit came back before we noted that the branch moved"
+        "a known commit makes no version"
     );
     let view = c.view().await;
     assert_eq!(view["commit"]["sha"], sha);
@@ -943,21 +999,9 @@ async fn only_githubs_own_push_to_the_connected_branch_asks_for_a_reading(db: Pg
     c.push("Start", files(&[(TOKENS_FILE, &tokens("#112233"))]));
     c.connect().await;
     c.take_jobs(theme_github::SYNC_JOB).await;
-    let push = |installation: i64, repository: i64, name: &str| {
-        json!({ "ref": name, "repository": { "id": repository },
-                "installation": { "id": installation } })
-        .to_string()
-    };
-    let signed = |secret: &str, body: &str| {
-        let mac = Hmac::<Sha256>::new_from_slice(secret.as_bytes()).unwrap();
-        let tag = mac.chain_update(body).finalize().into_bytes();
-        format!("sha256={}", hex::encode(tag))
-    };
+    let push = push_event;
     let send = async |event: &str, body: String, signature: String| {
-        let call = Call::post_raw("/webhooks/github", body, "application/json")
-            .header("x-github-event", event)
-            .header("x-hub-signature-256", signature);
-        let (status, _, _) = call.send_text(&c.s).await;
+        let status = webhook(&c.s, event, body, signature).await;
         (status, c.take_jobs(theme_github::SYNC_JOB).await.len())
     };
     let good = push(INSTALLATION, REPOSITORY, "refs/heads/main");
@@ -995,6 +1039,21 @@ async fn only_githubs_own_push_to_the_connected_branch_asks_for_a_reading(db: Pg
         (StatusCode::NO_CONTENT, 0)
     );
     assert_eq!(send("push", good, own).await, (StatusCode::NO_CONTENT, 1));
+    let long = json!({
+        "ref": "refs/heads/main", "repository": { "id": REPOSITORY },
+        "installation": { "id": INSTALLATION }, "commits": ["x".repeat(3 * 1024 * 1024)],
+    })
+    .to_string();
+    let own = signed(HOOK_SECRET, &long);
+    assert_eq!(
+        send("push", long.clone(), signed("another", &long)).await,
+        (StatusCode::UNAUTHORIZED, 0)
+    );
+    assert_eq!(
+        send("push", long, own).await,
+        (StatusCode::NO_CONTENT, 1),
+        "a push of many commits is read too"
+    );
     assert_eq!(c.view().await["syncing"], true);
 }
 
@@ -1151,6 +1210,11 @@ async fn a_refusal_of_github_is_explained(db: PgPool) {
     assert_eq!(view["problem"], "protected_branch");
     assert_eq!(view["problem_details"], json!([words]));
     assert_eq!(c.head().1.files.len(), 1);
+    assert_eq!(
+        c.versions().await[0]["github"],
+        Value::Null,
+        "a commit GitHub refused belongs to no version"
+    );
     c.hub.hub.lock().unwrap().protected = false;
     c.sync().await;
     assert_eq!(c.view().await["problem"], Value::Null, "read now helps");
@@ -1195,4 +1259,31 @@ async fn a_proposal_on_top_of_a_broken_push_leaves_none_of_it(db: PgPool) {
     assert_eq!(c.head().0, head);
     own.insert("LICENSE".into(), b"MIT".to_vec());
     assert_eq!(c.proposed(), own);
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn our_first_push_comes_back_while_the_first_reading_goes_on(db: PgPool) {
+    let c = setup(db).await;
+    c.connect().await;
+    c.take_jobs(theme_github::SYNC_JOB).await;
+    c.hub.hub.lock().unwrap().another_worker = true;
+    c.sync().await;
+    let first = |c: &Ctx| {
+        let hub = c.hub.hub.lock().unwrap();
+        let ours = hub.commits.values();
+        ours.filter(|commit| commit.message == "Add the shop's theme")
+            .count()
+    };
+    assert_eq!(first(&c), 1, "one reading at a time");
+    let asked = c.take_jobs(theme_github::SYNC_JOB).await;
+    assert!(!asked.is_empty(), "GitHub told us of our own pushes");
+    c.sync().await;
+    assert_eq!(first(&c), 1);
+    let view = c.view().await;
+    assert_eq!(view["commit"]["sha"], c.head().0);
+    assert_eq!(
+        (&view["syncing"], &view["problem"]),
+        (&json!(false), &Value::Null)
+    );
+    assert_eq!(c.versions().await.len(), 1);
 }

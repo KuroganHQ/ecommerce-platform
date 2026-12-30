@@ -4,7 +4,7 @@ use platform::db::{TenantTx, tenant_tx};
 use platform::queue;
 use platform::storage::Storage;
 use serde_json::json;
-use sqlx::PgPool;
+use sqlx::{PgConnection, PgPool};
 use uuid::Uuid;
 
 use super::client::{Commit, Files, Github, Head, Refusal, Session};
@@ -45,12 +45,30 @@ impl From<sqlx::Error> for Stop {
     }
 }
 
+async fn turn(db: &PgPool, tenant: Uuid) -> Result<PgConnection, Error> {
+    let mut held = db.acquire().await?.detach();
+    let free = sqlx::query_scalar!(
+        r#"SELECT pg_try_advisory_lock(hashtextextended('theme_github:' || $1::text, 0)) AS "ok!""#,
+        tenant.to_string()
+    )
+    .fetch_one(&mut held)
+    .await?;
+    if free {
+        Ok(held)
+    } else {
+        Err(Error::Unavailable(
+            "another job works with this repository".into(),
+        ))
+    }
+}
+
 pub async fn sync(
     db: &PgPool,
     github: &Github,
     storage: &Storage,
     tenant: Uuid,
 ) -> Result<(), Error> {
+    let _turn = turn(db, tenant).await?;
     for _ in 0..TURNS {
         let mut tx = tenant_tx(db, tenant).await?;
         let Some(c) = connection(&mut tx).await? else {
@@ -281,6 +299,12 @@ impl Reader<'_> {
         let sha = session
             .commit(&head.sha, &theme.files, &Files::new(), message)
             .await?;
+        if let Err(refusal) = session.advance(&self.c.branch, &sha).await? {
+            return match session.head(&self.c.branch).await? {
+                Head::Commit(now) if now.sha == head.sha => Err(refusal.into()),
+                _ => Ok(false),
+            };
+        }
         let sent = Made {
             revision: live,
             sha: &sha,
@@ -288,18 +312,7 @@ impl Reader<'_> {
             message,
         };
         let mut tx = tenant_tx(self.db, self.tenant).await?;
-        let connected = sent.remember(&mut tx, self.c.id, session).await?;
-        tx.commit().await?;
-        if !connected {
-            return Ok(true);
-        }
-        if let Err(refusal) = session.advance(&self.c.branch, &sha).await? {
-            return match session.head(&self.c.branch).await? {
-                Head::Commit(now) if now.sha == head.sha => Err(refusal.into()),
-                _ => Ok(false),
-            };
-        }
-        let mut tx = tenant_tx(self.db, self.tenant).await?;
+        sent.remember(&mut tx, self.c.id, session).await?;
         note(&mut tx, self.c, Some(&sha), 0, None, &[]).await?;
         tx.commit().await?;
         Ok(true)
@@ -379,8 +392,8 @@ impl Made<'_> {
         tx: &mut TenantTx,
         connected: Uuid,
         session: &Session<'_>,
-    ) -> Result<bool, Error> {
-        let done = sqlx::query!(
+    ) -> Result<(), Error> {
+        sqlx::query!(
             "INSERT INTO theme_github_commits
                  (tenant_id, connection_id, sha, revision_id, url, author, message)
              SELECT tenant_id, id, $2, $3, $4, $5, $6 FROM theme_github_connections WHERE id = $1",
@@ -393,7 +406,7 @@ impl Made<'_> {
         )
         .execute(&mut **tx)
         .await?;
-        Ok(done.rows_affected() == 1)
+        Ok(())
     }
 }
 
@@ -548,6 +561,7 @@ pub async fn send(
     revision: Uuid,
     replaced: Option<Uuid>,
 ) -> Result<(), Error> {
+    let _turn = turn(db, tenant).await?;
     let mut tx = tenant_tx(db, tenant).await?;
     let Some(out) = outgoing(&mut tx, storage, revision, replaced).await? else {
         return Ok(());
@@ -594,27 +608,28 @@ async fn deliver(
             let message = format!("Shop theme: version {}", out.number);
             let (theme, before) = (&out.theme.files, &out.before.files);
             let sha = session.commit(&out.parent, theme, before, &message).await?;
-            let mut tx = tenant_tx(db, tenant).await?;
+            let arrived = out.base.is_some() && session.advance(&c.branch, &sha).await?.is_ok();
+            if !arrived {
+                session.set_aside(&sha, out.number).await?;
+            }
             let sent = Made {
                 revision,
                 sha: &sha,
                 author: None,
                 message: &message,
             };
-            let connected = sent.remember(&mut tx, c.id, &session).await?;
+            let mut tx = tenant_tx(db, tenant).await?;
+            sent.remember(&mut tx, c.id, &session).await?;
+            if arrived {
+                note_sent(&mut tx, c, &sha).await?;
+            }
             tx.commit().await?;
-            if !connected {
+            if arrived {
                 return Ok(());
             }
             sha
         }
     };
-    if out.base.is_some() && session.advance(&c.branch, &sha).await?.is_ok() {
-        let mut tx = tenant_tx(db, tenant).await?;
-        note_sent(&mut tx, c, &out.parent, &sha).await?;
-        tx.commit().await?;
-        return Ok(());
-    }
     let why = if out.base.is_some() {
         "The branch has other commits than the version it follows, or is protected."
     } else {
@@ -643,15 +658,14 @@ async fn deliver(
     Ok(())
 }
 
-async fn note_sent(tx: &mut TenantTx, c: &Row, parent: &str, sha: &str) -> Result<(), Error> {
+async fn note_sent(tx: &mut TenantTx, c: &Row, sha: &str) -> Result<(), Error> {
     let at: DateTime<Utc> = c.now;
     sqlx::query!(
         "UPDATE theme_github_connections
-         SET synced_commit = $3, checked_at = greatest(checked_at, $4), problem = NULL,
+         SET synced_commit = $2, checked_at = greatest(checked_at, $3), problem = NULL,
              problem_details = '[]', proposed = NULL
-         WHERE id = $1 AND synced_commit = $2",
+         WHERE id = $1",
         c.id,
-        parent,
         sha,
         at
     )

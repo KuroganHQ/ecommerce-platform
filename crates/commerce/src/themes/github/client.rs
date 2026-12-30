@@ -425,6 +425,10 @@ fn slow_down(status: u16, headers: &HeaderMap) -> Option<Duration> {
     Some(Duration::from_secs(secs).clamp(SHORTEST_WAIT, LONGEST_WAIT))
 }
 
+fn own_branch(sha: &str, number: i32) -> String {
+    format!("shop-version-{number}-{}", &sha[..7])
+}
+
 impl Session<'_> {
     pub fn commit_url(&self, sha: &str) -> String {
         self.github
@@ -577,6 +581,13 @@ impl Session<'_> {
         }
     }
 
+    pub async fn set_aside(&self, sha: &str, number: i32) -> Result<(), Refusal> {
+        let own = own_branch(sha, number);
+        let body = json!({ "ref": format!("refs/heads/{own}"), "sha": sha });
+        let made = self.write(Method::POST, "git/refs", body).await?;
+        made.expect(201).map(drop)
+    }
+
     pub async fn propose(
         &self,
         branch: &str,
@@ -584,13 +595,7 @@ impl Session<'_> {
         number: i32,
         text: &str,
     ) -> Result<String, Refusal> {
-        let own = format!("shop-version-{number}-{}", &sha[..7]);
-        let body = json!({ "ref": format!("refs/heads/{own}"), "sha": sha });
-        let made = self.write(Method::POST, "git/refs", body).await?;
-        let exists = made.status == 422;
-        if !exists {
-            made.expect(201)?;
-        }
+        let own = own_branch(sha, number);
         let body = json!({
             "title": format!("Shop theme: version {number}"),
             "head": own,

@@ -134,9 +134,9 @@ async fn stripe_billing_webhook(
     }))
 }
 
-const GITHUB: &str = "/webhooks/github";
+pub(crate) const GITHUB: &str = "/webhooks/github";
 /// GitHub sends no larger event: <https://docs.github.com/en/webhooks/webhook-events-and-payloads>
-const GITHUB_BYTES: usize = 25 * 1024 * 1024;
+pub(crate) const GITHUB_BYTES: usize = 25 * 1024 * 1024;
 
 async fn github_webhook(
     State(s): State<AppState>,

@@ -243,6 +243,7 @@ export function githubRoutes(app: Hono) {
     const files = new Map([[c.req.param("path"), Buffer.from(content, "base64")]]);
     const sha = addCommit(known(c), { files, parents: [], message, author: SLUG });
     known(c).branches.set("main", sha);
+    void announce(known(c), "main", sha);
     return c.json({ commit: { sha } }, 201);
   });
   app.get(`${api}/git/commits/:sha`, (c) => {
@@ -300,6 +301,7 @@ export function githubRoutes(app: Hono) {
     const branch = String(ref).replace("refs/heads/", "");
     if (known(c).branches.has(branch)) return no(c, 422, "Reference already exists");
     known(c).branches.set(branch, sha);
+    void announce(known(c), branch, sha);
     return c.json({ ref, object: { sha } }, 201);
   });
   app.post(`${api}/pulls`, async (c) => {
