@@ -1,0 +1,142 @@
+import { readdirSync, readFileSync } from "node:fs";
+import path from "node:path";
+
+const ROOT = path.join(import.meta.dirname, "../../..");
+
+export const source = (file: string) => readFileSync(path.join(ROOT, file), "utf8");
+
+const FILES = {
+  keys: "crates/commerce/src/api_keys.rs",
+  webhooks: "crates/commerce/src/webhooks.rs",
+  auth: "crates/api/src/auth.rs",
+  errors: "crates/platform/src/error.rs",
+  requests: "crates/api/src/admin.rs",
+  repeats: "crates/commerce/src/idempotency.rs",
+  rates: "crates/api/src/rate_limit.rs",
+  server: "crates/api/src/lib.rs",
+  pictures: "crates/commerce/src/media/encode.rs",
+  points: "crates/commerce/src/pickup_points.rs",
+  collections: "crates/commerce/src/recommendations/collections.rs",
+  versions: "crates/commerce/src/themes/revisions.rs",
+  apps: "crates/commerce/src/apps/mod.rs",
+  installs: "crates/commerce/src/apps/installs.rs",
+} as const;
+
+function find(file: string, pattern: RegExp): string[] {
+  const found = pattern.exec(source(file));
+  if (!found) throw new Error(`${file} no longer matches ${pattern}: update apps/docs/scripts`);
+  return found.slice(1);
+}
+
+function whole(file: string, name: string): number {
+  const [value = ""] = find(file, new RegExp(`const ${name}: \\w+ = ([\\d_ *]+);`));
+  return value
+    .replaceAll("_", "")
+    .split("*")
+    .reduce((all, n) => all * Number(n), 1);
+}
+
+const megabytes = (bytes: number) => `${bytes / 1024 / 1024} MB`;
+
+const [perSecond, burst] = find(
+  FILES.rates,
+  /fn api_keys\(\) -> Self \{\s*Self::new\((\d+), (\d+)\)/,
+);
+const [windowHours] = find(
+  FILES.webhooks,
+  /RETRY_WINDOW: Duration = Duration::from_secs\((\d+) \* 3600\)/,
+);
+const [firstRetry, longestRetry] = find(
+  FILES.webhooks,
+  /fn retry_delay[^}]*?from_secs\((\d+)\)[^}]*?from_secs\((\d+) \* 3600\)/,
+);
+const [webhookTimeout] = find(
+  FILES.webhooks,
+  /RESPONSE_LIMITS[^;]*?timeout: Duration::from_secs\((\d+)\)/,
+);
+const PURGE = /FUNCTION platform\.purge_idempotency_keys\(\) RETURNS[^;]*?interval '(\d+) hours'/;
+const purges = readdirSync(path.join(ROOT, "migrations"))
+  .sort()
+  .map((name) => `migrations/${name}`)
+  .filter((file) => /FUNCTION platform\.purge_idempotency_keys\(\) RETURNS/.test(source(file)));
+const [repeatHours] = find(purges.at(-1) ?? "migrations", PURGE);
+
+export function largerBodies(): Map<string, string> {
+  const [body = ""] = find(FILES.server, /pub fn body_limit\(path: &str\) -> usize \{(.*?)\n\}/s);
+  const branches = body.matchAll(/path == "([^"]+)" \{\s*commerce::([\w:]+)::(\w+)/g);
+  return new Map(
+    [...branches].map(([, route = "", module = "", name = ""]) => [
+      route,
+      megabytes(whole(`crates/commerce/src/${module.replaceAll("::", "/")}.rs`, name)),
+    ]),
+  );
+}
+
+const [codeMinutes] = find(
+  FILES.installs,
+  /CODE_TTL: Duration = Duration::from_secs\((\d+) \* 60\)/,
+);
+const [collections] = find(FILES.collections, /FROM collections ORDER BY id DESC LIMIT (\d+)/);
+const [versions] = find(FILES.versions, /ORDER BY r\.number DESC LIMIT (\d+)/);
+
+export const limits: Record<string, string> = {
+  "keys.active": String(whole(FILES.keys, "MAX_ACTIVE")),
+  "keys.perSecond": String(perSecond),
+  "keys.burst": String(burst),
+  "requests.body": megabytes(whole(FILES.server, "BODY_LIMIT_BYTES")),
+  "requests.picture": megabytes(whole(FILES.pictures, "MAX_BYTES")),
+  "lists.points": String(whole(FILES.points, "SHOWN")),
+  "lists.collections": String(collections),
+  "lists.versions": String(versions),
+  "requests.repeatHours": String(repeatHours),
+  "apps.codeMinutes": String(codeMinutes),
+  "apps.most": String(whole(FILES.apps, "MAX_APPS")),
+  "webhooks.subscriptions": String(whole(FILES.webhooks, "MAX_SUBSCRIPTIONS")),
+  "webhooks.windowHours": String(windowHours),
+  "webhooks.firstRetry": String(firstRetry),
+  "webhooks.longestRetryHours": String(longestRetry),
+  "webhooks.timeout": String(webhookTimeout),
+};
+
+export const events = (): string[] =>
+  [
+    ...(find(FILES.webhooks, /pub const EVENTS: \[&str; \d+\] = \[([^\]]+)\]/)[0] ?? "").matchAll(
+      /"([^"]+)"/g,
+    ),
+  ].map(([, name]) => name ?? "");
+
+export function personalData(): { event: string; field: string }[] {
+  const [listed = ""] = find(FILES.webhooks, /PERSONAL_DATA: \[[^=]*= \[(.*?)\];/s);
+  return [...listed.matchAll(/"([a-z.]+)",\s*"([a-z_]+)",\s*"/g)].map(
+    ([, event = "", field = ""]) => ({ event, field }),
+  );
+}
+
+const STATUS: Record<string, number> = {
+  BadRequest: 400,
+  Unauthorized: 401,
+  PaymentRequired: 402,
+  Forbidden: 403,
+  Conflict: 409,
+  Validation: 422,
+  TooManyRequests: 429,
+  NotConfigured: 503,
+};
+
+export function sharedErrors(): Map<string, number[]> {
+  const all = new Map([
+    ["not_found", [404]],
+    ["method_not_allowed", [405]],
+    ["payload_too_large", [413]],
+    ["internal_error", [500]],
+    ["service_unavailable", [503]],
+  ]);
+  for (const code of all.keys()) find(FILES.errors, new RegExp(`=> "(${code})"`));
+  const shared = [FILES.auth, FILES.requests, FILES.repeats, FILES.rates].map(source).join("\n");
+  for (const [, kind = "", code = ""] of shared.matchAll(/Error::(\w+) \{\s*code: "(\w+)"/g)) {
+    const status = STATUS[kind];
+    if (!status) throw new Error(`scripts/facts.ts does not know the status of Error::${kind}`);
+    all.set(code, [...new Set([...(all.get(code) ?? []), status])].sort());
+  }
+  return all;
+}

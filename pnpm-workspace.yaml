@@ -48,6 +48,8 @@ overrides:
   # release of babel-plugin-jsx-dom-expressions takes parse5 8.
   css-select@6>domutils: 4.1.0
   babel-plugin-jsx-dom-expressions>parse5: 8.1.1
+  # The last release for Astro 7.3; later ones need 7.5. Starlight (apps/docs) brings it in.
+  "@astrojs/mdx": 8.1.6
 
 minimumReleaseAgeExclude:
   - astro@7.3.5

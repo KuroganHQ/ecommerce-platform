@@ -19,6 +19,7 @@ import {
   type Api,
   type BuildSpec,
   type CheckSpec,
+  type QuickCheck,
   quickCheck,
   type Report,
   runPipeline,
@@ -121,7 +122,7 @@ export function createServer(opts: {
   token: string;
   queue: ReturnType<typeof createQueue>;
   ready: () => Promise<boolean>;
-  quickCheck: (source: Buffer) => Promise<string[]>;
+  quickCheck: (source: Buffer) => Promise<QuickCheck>;
 }) {
   let lane: Promise<unknown> = Promise.resolve();
   return async (req: Request): Promise<Response> => {
@@ -142,10 +143,12 @@ export function createServer(opts: {
     if (url.pathname === "/quick-checks") {
       const { signal } = req;
       const source = Buffer.from(await req.arrayBuffer());
-      const turn = lane.then(() => (signal.aborted ? [] : opts.quickCheck(source)));
+      const turn = lane.then(() =>
+        signal.aborted ? { failures: [], problems: [] } : opts.quickCheck(source),
+      );
       lane = turn.catch(() => {});
       try {
-        return Response.json({ failures: await turn });
+        return Response.json(await turn);
       } catch (err) {
         console.log(
           JSON.stringify({ level: "error", msg: "quick check failed", err: String(err) }),

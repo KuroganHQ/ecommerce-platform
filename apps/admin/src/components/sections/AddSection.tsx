@@ -7,6 +7,7 @@ import {
   EmptyState,
   Icon,
   type IconName,
+  linkClass,
   SearchBox,
   Tabs,
   TextField,
@@ -339,6 +340,11 @@ function MakeOwn(props: { onBack: () => void }) {
         <li>{t("addSection.step2")}</li>
         <li>{t("addSection.step3")}</li>
       </ol>
+      <p class="text-sm">
+        <A href="/themes/code" class={linkClass}>
+          {t("addSection.byHand")}
+        </A>
+      </p>
       <div class="flex flex-wrap justify-end gap-2">
         <Button onClick={props.onBack}>{t("common.back")}</Button>
         <Button type="submit" variant="confirm" icon="flow-ai" disabled={Boolean(off() || spent())}>

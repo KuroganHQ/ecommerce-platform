@@ -149,6 +149,10 @@ test("a section of one's own starts as a wish for the AI", async ({ page }) => {
   const wish = dialog(page).getByRole("textbox", { name: "Co má sekce ukazovat?" });
   await expect(wish).toBeVisible();
   await expectAccessible(page, "make your own section");
+  await expect(dialog(page).getByRole("link", { name: /v kódu vzhledu$/ })).toHaveAttribute(
+    "href",
+    "/themes/code",
+  );
   await wish.fill("Náš tým s kulatými fotkami");
   await dialog(page).getByRole("button", { name: "Pokračovat s AI" }).click();
   await expect(page).toHaveURL(/\/themes\/edit$/);

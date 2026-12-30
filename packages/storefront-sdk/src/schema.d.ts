@@ -3057,7 +3057,8 @@ export interface components {
             /**
              * @description The refused section or field, where the route names it, e.g. `s-story.text.sk`; for
              *     `label_lost_at_carrier` and `parcel_left_at_carrier` the carrier's id of the parcel; for
-             *     `payu_open_payments` the time until which a payment may still arrive.
+             *     `payu_open_payments` the time until which a payment may still arrive; for `theme_too_large`
+             *     the size in bytes.
              */
             field?: string | null;
             /** Format: int32 */

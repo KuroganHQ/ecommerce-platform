@@ -38,8 +38,18 @@ impl Role {
 /// Subdomains the platform itself uses under `*.localhost` (spec §3.2); a tenant slug must not
 /// shadow them.
 const RESERVED_SLUGS: &[&str] = &[
-    "admin", "api", "auth", "mail", "s3", "checkout", "www", "edge", "internal", "static",
+    "admin",
+    "api",
+    "auth",
+    "mail",
+    "s3",
+    "checkout",
+    "www",
+    "edge",
+    "internal",
+    "static",
     "accounts",
+    "developers",
 ];
 
 pub fn validate_slug(slug: &str) -> Result<(), Error> {

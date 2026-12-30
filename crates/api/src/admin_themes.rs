@@ -9,9 +9,9 @@
 
 use axum::Json;
 use axum::body::{Body, Bytes};
-use axum::extract::rejection::PathRejection;
-use axum::extract::{Path, State};
-use axum::http::StatusCode;
+use axum::extract::rejection::{PathRejection, QueryRejection};
+use axum::extract::{Path, Query, State};
+use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
 use chrono::Utc;
 use commerce::media::encode;
@@ -22,18 +22,21 @@ use commerce::themes::ai_edit::{
 use commerce::themes::direct::{self, DirectChange, PublishedChange};
 use commerce::themes::wish::{self, NewWish, WishAnswer};
 use commerce::themes::{
-    self, ComponentLibrary, Download, PresetGallery, PreviewLink, RevisionDetail, RevisionSummary,
-    ThemeKeys,
+    self, CodeCheck, CodeFileContent, ComponentLibrary, Download, FileChange, NewCodeVersion,
+    PresetGallery, PreviewLink, RevisionDetail, RevisionSummary, ThemeCode, ThemeKeys,
 };
 use platform::Error;
 use serde::{Deserialize, Serialize};
-use utoipa::ToSchema;
+use utoipa::{IntoParams, ToSchema};
 use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
 use uuid::Uuid;
 
 use crate::AppState;
-use crate::admin::{IdParam, TenantHeader, in_tx, parse_json, path_id};
+use crate::admin::{
+    IdParam, IdempotencyHeader, TenantHeader, create_idempotent, in_tx, parse_json, path_id,
+    query_params,
+};
 use crate::auth::{Caller, TenantStaff};
 
 pub fn routes() -> OpenApiRouter<AppState> {
@@ -48,6 +51,9 @@ pub fn routes() -> OpenApiRouter<AppState> {
         .routes(routes!(add_components))
         .routes(routes!(upload))
         .routes(routes!(source))
+        .routes(routes!(theme_code, save_theme_code))
+        .routes(routes!(theme_code_file))
+        .routes(routes!(check_theme_code))
         .routes(routes!(preview))
         .routes(routes!(publish))
         .routes(routes!(revision_diff))
@@ -221,6 +227,12 @@ async fn switch_preset(
     Ok((StatusCode::CREATED, Json(rev)).into_response())
 }
 
+async fn large(body: Body) -> Result<Bytes, Error> {
+    axum::body::to_bytes(body, themes::archive::MAX_UPLOAD_BYTES)
+        .await
+        .map_err(|_| Error::PayloadTooLarge)
+}
+
 /// Which components of the live theme are ready-made ones, and which ready-made ones it lacks.
 #[utoipa::path(
     get,
@@ -283,9 +295,7 @@ async fn add_components(caller: Caller, State(s): State<AppState>) -> Result<Res
 )]
 async fn upload(caller: Caller, State(s): State<AppState>, body: Body) -> Result<Response, Error> {
     caller.require(Role::Admin)?;
-    let gz = axum::body::to_bytes(body, themes::archive::MAX_UPLOAD_BYTES)
-        .await
-        .map_err(|_| Error::PayloadTooLarge)?;
+    let gz = large(body).await?;
     let (storage, actor) = (s.storage.clone(), caller.actor().to_owned());
     let rev = in_tx(&s, caller.tenant_id, async |tx| {
         themes::upload(tx, &storage, &actor, &gz).await
@@ -320,6 +330,164 @@ async fn source(
         })
         .await?,
     ))
+}
+
+/// The files of a revision with their text, for the code editor (Admin).
+#[utoipa::path(
+    get,
+    path = "/admin/v1/themes/revisions/{id}/code",
+    tag = "themes",
+    security(("staff_jwt" = []), ("api_key" = ["themes:read"])),
+    params(TenantHeader, IdParam),
+    responses(
+        (status = 200, body = ThemeCode),
+        (status = 403, body = platform::Problem, content_type = "application/problem+json"),
+        (status = 404, body = platform::Problem, content_type = "application/problem+json"),
+        (status = 409, description = "ai_run_not_accepted", body = platform::Problem, content_type = "application/problem+json"),
+    )
+)]
+async fn theme_code(
+    caller: Caller,
+    State(s): State<AppState>,
+    id: Result<Path<Uuid>, PathRejection>,
+) -> Result<Json<ThemeCode>, Error> {
+    caller.require(Role::Admin)?;
+    let id = path_id(id)?;
+    let storage = s.storage.clone();
+    Ok(Json(
+        in_tx(&s, caller.tenant_id, async |tx| {
+            themes::theme_code(tx, &storage, id).await
+        })
+        .await?,
+    ))
+}
+
+#[derive(Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
+#[serde(deny_unknown_fields)]
+struct FileQuery {
+    /// Path of a file from the list, e.g. `public/favicon.svg`.
+    path: String,
+}
+
+/// One file of a revision as base64, for those the list has no text of (Admin).
+#[utoipa::path(
+    get,
+    path = "/admin/v1/themes/revisions/{id}/code/file",
+    tag = "themes",
+    security(("staff_jwt" = []), ("api_key" = ["themes:read"])),
+    params(TenantHeader, IdParam, FileQuery),
+    responses(
+        (status = 200, body = CodeFileContent),
+        (status = 403, body = platform::Problem, content_type = "application/problem+json"),
+        (status = 404, body = platform::Problem, content_type = "application/problem+json"),
+    )
+)]
+async fn theme_code_file(
+    caller: Caller,
+    State(s): State<AppState>,
+    id: Result<Path<Uuid>, PathRejection>,
+    q: Result<Query<FileQuery>, QueryRejection>,
+) -> Result<Json<CodeFileContent>, Error> {
+    caller.require(Role::Admin)?;
+    let id = path_id(id)?;
+    let q = query_params(q)?;
+    let storage = s.storage.clone();
+    Ok(Json(
+        in_tx(&s, caller.tenant_id, async |tx| {
+            themes::code_file(tx, &storage, id, &q.path).await
+        })
+        .await?,
+    ))
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct CheckThemeCode {
+    pub files: Vec<FileChange>,
+}
+
+/// Checks changes of a revision's files without saving them: the contract lint and the types,
+/// with the file and line of each problem (Admin, one check of a shop at a time).
+#[utoipa::path(
+    post,
+    path = "/admin/v1/themes/revisions/{id}/code/check",
+    tag = "themes",
+    security(("staff_jwt" = []), ("api_key" = ["themes:write"])),
+    params(TenantHeader, IdParam),
+    request_body = CheckThemeCode,
+    responses(
+        (status = 200, body = CodeCheck),
+        (status = 403, body = platform::Problem, content_type = "application/problem+json"),
+        (status = 404, body = platform::Problem, content_type = "application/problem+json"),
+        (status = 409, description = "check_in_progress | ai_run_not_accepted", body = platform::Problem, content_type = "application/problem+json"),
+        (status = 413, body = platform::Problem, content_type = "application/problem+json"),
+        (status = 422, description = "invalid_files (detail: one reason per line)", body = platform::Problem, content_type = "application/problem+json"),
+        (status = 503, body = platform::Problem, content_type = "application/problem+json"),
+    )
+)]
+async fn check_theme_code(
+    caller: Caller,
+    State(s): State<AppState>,
+    id: Result<Path<Uuid>, PathRejection>,
+    body: Body,
+) -> Result<Json<CodeCheck>, Error> {
+    caller.require(Role::Admin)?;
+    let id = path_id(id)?;
+    let input: CheckThemeCode = parse_json(&large(body).await?)?;
+    let builder = s
+        .theme_builder
+        .as_ref()
+        .ok_or_else(|| Error::Unavailable("THEME_BUILDER_URL is not configured".into()))?;
+    let storage = s.storage.clone();
+    let source = in_tx(&s, caller.tenant_id, async |tx| {
+        themes::changed_source(tx, &storage, id, input.files).await
+    })
+    .await?;
+    Ok(Json(
+        themes::check_code(builder, caller.tenant_id, source).await?,
+    ))
+}
+
+/// A new revision from changes of this revision's files, and its build (Admin). The shop stays
+/// as it is until a revision is published.
+#[utoipa::path(
+    post,
+    path = "/admin/v1/themes/revisions/{id}/code",
+    tag = "themes",
+    security(("staff_jwt" = []), ("api_key" = ["themes:write"])),
+    params(TenantHeader, IdParam, IdempotencyHeader),
+    request_body = NewCodeVersion,
+    responses(
+        (status = 201, body = RevisionSummary),
+        (status = 403, body = platform::Problem, content_type = "application/problem+json"),
+        (status = 404, body = platform::Problem, content_type = "application/problem+json"),
+        (status = 409, description = "theme_changed | builds_in_progress | ai_run_not_accepted | idempotency_conflict", body = platform::Problem, content_type = "application/problem+json"),
+        (status = 413, body = platform::Problem, content_type = "application/problem+json"),
+        (status = 422, description = "invalid_files (detail: one reason per line) | nothing_changed | theme_too_large (field: the size in bytes)", body = platform::Problem, content_type = "application/problem+json"),
+    )
+)]
+async fn save_theme_code(
+    caller: Caller,
+    State(s): State<AppState>,
+    id: Result<Path<Uuid>, PathRejection>,
+    headers: HeaderMap,
+    body: Body,
+) -> Result<Response, Error> {
+    caller.require(Role::Admin)?;
+    let id = path_id(id)?;
+    let input: NewCodeVersion = parse_json(&large(body).await?)?;
+    let (storage, actor) = (s.storage.clone(), caller.actor().to_owned());
+    let operation = format!("themes.save_code:{id}");
+    create_idempotent(
+        &s,
+        caller.tenant_id,
+        &headers,
+        &operation,
+        &input,
+        async |tx| themes::save_code(tx, &storage, &actor, id, input.clone()).await,
+    )
+    .await
 }
 
 /// A preview link for a built revision: `preview-<n>--<shop>` with an HMAC token bound to the

@@ -142,6 +142,7 @@ export const sections: readonly NavSection[] = [
     pages: [
       { href: "/themes", chatPage: "theme", label: "nav.themes", min: "staff" },
       { href: "/themes/look", chatPage: "look", label: "themes.tokens", min: "staff" },
+      { href: "/themes/code", chatPage: "theme_code", label: "themes.code.title", min: "admin" },
       { href: "/home-page", chatPage: "home_page", label: "nav.homePage", min: "staff" },
       { href: "/content/pages", chatPage: "content_pages", label: "content.pages", min: "staff" },
       { href: "/content/blog", chatPage: "blog", label: "content.blog", min: "staff" },

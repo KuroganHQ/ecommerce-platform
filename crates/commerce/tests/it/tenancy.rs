@@ -78,13 +78,10 @@ async fn create_tenant_sets_up_market_domain_owner_audit_and_event(db: PgPool) {
         .await
         .unwrap_err();
     assert_eq!(dup.code(), "already_exists");
-    assert_eq!(
-        tenancy::create_tenant(&runtime, &owner("api"))
-            .await
-            .unwrap_err()
-            .code(),
-        "reserved_slug"
-    );
+    for slug in ["api", "developers"] {
+        let refused = tenancy::create_tenant(&runtime, &owner(slug)).await;
+        assert_eq!(refused.unwrap_err().code(), "reserved_slug");
+    }
 }
 
 #[sqlx::test(migrations = "../../migrations")]
