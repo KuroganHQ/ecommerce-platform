@@ -4,6 +4,7 @@ use platform::db::TenantTx;
 use uuid::Uuid;
 
 use super::{HomeRevision, HomeSection};
+use crate::content::PageStatus;
 
 pub(super) struct Row {
     pub id: Uuid,
@@ -13,7 +14,23 @@ pub(super) struct Row {
     pub created_by: String,
     pub author_email: Option<String>,
     pub updated_at: DateTime<Utc>,
-    pub live_changed: bool,
+}
+
+#[derive(Clone, Copy)]
+pub(super) enum Stored {
+    Version(i32),
+    DraftOf(HomeRevision),
+}
+
+pub(super) struct Revisions {
+    pub current: HomeRevision,
+    pub to_edit: HomeRevision,
+}
+
+impl Revisions {
+    pub fn live_changed(&self) -> bool {
+        self.to_edit != self.current
+    }
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -36,11 +53,7 @@ pub(super) async fn rows(
     };
     sqlx::query!(
         r#"SELECT v.id, v.number, v.sections, v.own_sections, v.created_by, v.updated_at,
-                  s.email AS "email?",
-                  v.number IS NULL AND EXISTS (
-                      SELECT 1 FROM home_versions live
-                      WHERE live.page_id IS NOT DISTINCT FROM $1 AND live.number IS NOT NULL
-                        AND live.updated_at > v.updated_at) AS "live_changed!"
+                  s.email AS "email?"
            FROM home_versions v LEFT JOIN staff_members s ON s.user_id = v.created_by
            WHERE v.page_id IS NOT DISTINCT FROM $1
              AND CASE WHEN v.number IS NULL THEN $2::boolean ELSE $3::boolean END
@@ -65,7 +78,6 @@ pub(super) async fn rows(
             created_by: r.created_by,
             author_email: r.email,
             updated_at: r.updated_at,
-            live_changed: r.live_changed,
         })
     })
     .collect()
@@ -95,20 +107,37 @@ pub(super) async fn insert(
     tx: &mut TenantTx,
     of: Option<Uuid>,
     author: &str,
-    number: Option<i32>,
+    stored: Stored,
     sections: &[HomeSection],
     own_sections: bool,
 ) -> Result<Uuid, Error> {
-    let sections = serde_json::to_value(sections).map_err(|e| Error::Internal(e.to_string()))?;
+    let (number, made_from) = match stored {
+        Stored::Version(number) => (Some(number), None),
+        Stored::DraftOf(live) => (
+            None,
+            Some(HomeRevision {
+                draft: None,
+                ..live
+            }),
+        ),
+    };
+    let json = |e: serde_json::Error| Error::Internal(e.to_string());
+    let sections = serde_json::to_value(sections).map_err(json)?;
+    let made_from = made_from
+        .map(serde_json::to_value)
+        .transpose()
+        .map_err(json)?;
     Ok(sqlx::query_scalar!(
-        "INSERT INTO home_versions (tenant_id, page_id, number, sections, own_sections, created_by)
-         VALUES ($1, $2, $3, $4, $5, $6) RETURNING id",
+        "INSERT INTO home_versions (tenant_id, page_id, number, sections, own_sections, created_by,
+                                    made_from)
+         VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id",
         tx.tenant_id(),
         of,
         number,
         sections,
         own_sections,
-        author
+        author,
+        made_from
     )
     .fetch_one(&mut **tx)
     .await?)
@@ -150,18 +179,40 @@ pub(super) async fn discard_draft(
     Ok(discarded.rows_affected() == 1)
 }
 
-pub(super) async fn revision(tx: &mut TenantTx, of: Option<Uuid>) -> Result<HomeRevision, Error> {
-    Ok(sqlx::query_as!(
-        HomeRevision,
+pub(super) async fn revisions(tx: &mut TenantTx, of: Option<Uuid>) -> Result<Revisions, Error> {
+    let row = sqlx::query!(
         r#"SELECT (SELECT id FROM home_versions
                    WHERE number IS NOT NULL AND page_id IS NOT DISTINCT FROM $1
                    ORDER BY number DESC LIMIT 1) AS live,
-                  (SELECT id FROM home_versions
-                   WHERE number IS NULL AND page_id IS NOT DISTINCT FROM $1) AS draft"#,
+                  draft.id AS "draft?", draft.made_from,
+                  p.status AS "status?", p.published_at
+           FROM (SELECT $1::uuid AS id) page
+           LEFT JOIN home_versions draft
+                  ON draft.number IS NULL AND draft.page_id IS NOT DISTINCT FROM page.id
+           LEFT JOIN pages p ON p.id = page.id"#,
         of
     )
     .fetch_one(&mut **tx)
-    .await?)
+    .await?;
+    let current = HomeRevision {
+        live: row.live,
+        draft: row.draft,
+        status: row.status.as_deref().map(PageStatus::parse),
+        published_at: row.published_at,
+    };
+    let made_from = row
+        .made_from
+        .map(serde_json::from_value::<HomeRevision>)
+        .transpose()
+        .map_err(|e| Error::Internal(format!("home_versions.made_from: {e}")))?;
+    let to_edit = match row.draft {
+        None => current,
+        draft => HomeRevision {
+            draft,
+            ..made_from.unwrap_or_default()
+        },
+    };
+    Ok(Revisions { current, to_edit })
 }
 
 pub(super) async fn changed_by(

@@ -122,9 +122,16 @@ impl PageStatus {
             Self::Published => "published",
         }
     }
+
+    pub(crate) fn parse(s: &str) -> Self {
+        match s {
+            "published" => Self::Published,
+            _ => Self::Draft,
+        }
+    }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct PageTranslation {
     #[schema(example = "cs")]
@@ -161,6 +168,60 @@ pub struct PageInput {
     /// variants, so a blocks change keeps `legal_template_version`.
     #[serde(default)]
     pub still_covers_experiments: bool,
+}
+
+/// New titles, addresses and search texts of a page.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct PageTitles {
+    /// A language left out stays as it is. One without a title, address, search text and page
+    /// text left is removed.
+    pub translations: Vec<PageTitle>,
+}
+
+/// A field left out stays as it is.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct PageTitle {
+    #[schema(example = "cs")]
+    pub locale: String,
+    pub title: Option<String>,
+    pub slug: Option<String>,
+    pub excerpt: Option<String>,
+    /// Empty removes it.
+    pub seo_title: Option<String>,
+    /// Empty removes it.
+    pub seo_description: Option<String>,
+}
+
+impl PageTranslation {
+    fn take(&mut self, new: &PageTitle) {
+        for (field, text) in [
+            (&mut self.title, &new.title),
+            (&mut self.slug, &new.slug),
+            (&mut self.excerpt, &new.excerpt),
+        ] {
+            if let Some(text) = text {
+                field.clone_from(text);
+            }
+        }
+        for (field, text) in [
+            (&mut self.seo_title, &new.seo_title),
+            (&mut self.seo_description, &new.seo_description),
+        ] {
+            if let Some(text) = text {
+                *field = (!text.trim().is_empty()).then(|| text.clone());
+            }
+        }
+    }
+
+    fn is_empty(&self) -> bool {
+        *self
+            == Self {
+                locale: self.locale.clone(),
+                ..Self::default()
+            }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
@@ -399,6 +460,47 @@ pub async fn create(tx: &mut TenantTx, actor: &str, input: &PageInput) -> Result
     Ok(page)
 }
 
+async fn lock(tx: &mut TenantTx, id: Uuid) -> Result<(), Error> {
+    sqlx::query_scalar!("SELECT id FROM pages WHERE id = $1 FOR UPDATE", id)
+        .fetch_optional(&mut **tx)
+        .await?
+        .ok_or(Error::NotFound)?;
+    Ok(())
+}
+
+pub async fn rename(
+    tx: &mut TenantTx,
+    actor: &str,
+    id: Uuid,
+    new: &PageTitles,
+) -> Result<Page, Error> {
+    lock(tx, id).await?;
+    let page = get(tx, id).await?;
+    let mut translations = page.translations;
+    for title in &new.translations {
+        let at = translations.iter().position(|t| t.locale == title.locale);
+        let at = at.unwrap_or_else(|| {
+            translations.push(PageTranslation {
+                locale: title.locale.clone(),
+                ..PageTranslation::default()
+            });
+            translations.len() - 1
+        });
+        translations[at].take(title);
+    }
+    translations.retain(|t| !t.is_empty());
+    let renamed = PageInput {
+        kind: page.kind,
+        legal_type: page.legal_type,
+        status: page.status,
+        published_at: page.published_at,
+        image_asset_id: page.image_asset_id,
+        translations,
+        still_covers_experiments: true,
+    };
+    update(tx, actor, id, &renamed).await
+}
+
 pub async fn update(
     tx: &mut TenantTx,
     actor: &str,
@@ -406,10 +508,7 @@ pub async fn update(
     input: &PageInput,
 ) -> Result<Page, Error> {
     input.validate()?;
-    sqlx::query_scalar!("SELECT id FROM pages WHERE id = $1 FOR UPDATE", id)
-        .fetch_optional(&mut **tx)
-        .await?
-        .ok_or(Error::NotFound)?;
+    lock(tx, id).await?;
     let before = get(tx, id).await?;
     let text = blocks_by_locale(&input.translations)?;
     let new_text = blocks_by_locale(&before.translations)? != text;
@@ -491,11 +590,7 @@ pub async fn get(tx: &mut TenantTx, id: Uuid) -> Result<Page, Error> {
         id: row.id,
         kind: PageKind::parse(&row.kind),
         legal_type: row.legal_type.as_deref().and_then(LegalType::parse),
-        status: if row.status == "published" {
-            PageStatus::Published
-        } else {
-            PageStatus::Draft
-        },
+        status: PageStatus::parse(&row.status),
         published_at: row.published_at,
         image_asset_id: row.image_asset_id,
         translations,

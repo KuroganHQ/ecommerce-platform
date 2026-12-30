@@ -55,8 +55,9 @@ pub struct HomeDraft {
     pub sections: Option<Vec<HomeSection>>,
     /// The `winner_since` the editor has read; a draft older than the live winner is refused.
     pub winner_since: Option<DateTime<Utc>>,
-    /// The page the editor has read or saved last; if the shop has another one by now, nothing is
-    /// saved. Left out = no check.
+    /// The `revision` the editor has read or saved last; if there is another draft by now, or a
+    /// newer live version where there was no draft, nothing is saved. The draft keeps what it says
+    /// about the live page. Left out = no check.
     pub revision: Option<HomeRevision>,
 }
 
@@ -71,8 +72,8 @@ pub struct SavedDraft {
 pub struct PublishDraft {
     /// The `id` of the saved draft.
     pub draft: Uuid,
-    /// The page the editor has seen; if the live one is another by now, nothing is published. Left
-    /// out = no check.
+    /// The `revision` of the editor; if the live page is not the one the draft was made from,
+    /// nothing is published. Left out = no check.
     pub revision: Option<HomeRevision>,
 }
 

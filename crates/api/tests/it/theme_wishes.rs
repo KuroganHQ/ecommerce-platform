@@ -349,7 +349,7 @@ async fn change(c: &Ctx, tokens: Value, texts: Value) -> Value {
     let (_, look) = as_user(c, "boss", Call::get(LOOK)).await;
     let (_, home) = as_user(c, "boss", Call::get("/admin/v1/home")).await;
     let now = json!({ "theme": look["revision_id"], "look": look["version"],
-                      "home": home["revision"]["live"] });
+                      "home": home["current"]["live"] });
     json!({ "made_for": now, "tokens": tokens, "texts": texts })
 }
 

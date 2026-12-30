@@ -13,7 +13,7 @@ use commerce::content::legal::{
     self, GoLiveReport, InstallInput, InstallResult, LegalEntity, PublishedLegalPages,
 };
 use commerce::content::menus::{self, Menu, MenuInput, MenuList};
-use commerce::content::{self, Page, PageFilter, PageInput, PageList};
+use commerce::content::{self, Page, PageFilter, PageInput, PageList, PageTitles};
 use commerce::tenancy::Role;
 use platform::Error;
 use utoipa_axum::router::OpenApiRouter;
@@ -30,7 +30,7 @@ use crate::auth::{Caller, TenantStaff};
 pub fn routes() -> OpenApiRouter<AppState> {
     OpenApiRouter::new()
         .routes(routes!(list_pages, create_page))
-        .routes(routes!(get_page, update_page, delete_page))
+        .routes(routes!(get_page, update_page, rename_page, delete_page))
         .routes(routes!(list_menus))
         .routes(routes!(put_menu, delete_menu))
         .routes(routes!(get_legal_entity, put_legal_entity))
@@ -147,6 +147,39 @@ async fn update_page(
     Ok(Json(
         in_tx(&s, caller.tenant_id, async |tx| {
             content::update(tx, actor, id, &input).await
+        })
+        .await?,
+    ))
+}
+
+/// Changes titles, addresses and search texts. The text of the page stays, and so does whether and
+/// since when it is in the shop.
+#[utoipa::path(
+    patch,
+    path = "/admin/v1/pages/{id}",
+    tag = "content",
+    security(("staff_jwt" = []), ("api_key" = ["content:write"])),
+    params(TenantHeader, IdParam),
+    request_body = PageTitles,
+    responses(
+        (status = 200, body = Page),
+        (status = 404, body = platform::Problem, content_type = "application/problem+json"),
+        (status = 409, body = platform::Problem, content_type = "application/problem+json"),
+        (status = 422, body = platform::Problem, content_type = "application/problem+json"),
+    )
+)]
+async fn rename_page(
+    caller: Caller,
+    State(s): State<AppState>,
+    id: Result<Path<Uuid>, PathRejection>,
+    body: Bytes,
+) -> Result<Json<Page>, Error> {
+    let id = path_id(id)?;
+    let titles: PageTitles = parse_json(&body)?;
+    let actor = caller.actor();
+    Ok(Json(
+        in_tx(&s, caller.tenant_id, async |tx| {
+            content::rename(tx, actor, id, &titles).await
         })
         .await?,
     ))

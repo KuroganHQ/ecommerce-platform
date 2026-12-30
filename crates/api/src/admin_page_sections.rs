@@ -34,6 +34,7 @@ pub fn routes() -> OpenApiRouter<AppState> {
         .routes(routes!(save_page_draft, discard_page_draft))
         .routes(routes!(preview_page))
         .routes(routes!(publish_page))
+        .routes(routes!(take_page_down))
         .routes(routes!(list_page_versions))
         .routes(routes!(restore_page_version))
 }
@@ -101,8 +102,9 @@ async fn get_page_sections(
 pub struct PageSections {
     /// In their order, at most 12. A hero can only be the first one.
     pub sections: Vec<HomeSection>,
-    /// The page the editor has read or saved last; if the shop has another one by now, nothing is
-    /// saved. Left out = no check.
+    /// The `revision` the editor has read or saved last; if there is another draft by now, or a
+    /// newer live version where there was no draft, nothing is saved. The draft keeps what it says
+    /// about the live page. Left out = no check.
     pub revision: Option<HomeRevision>,
 }
 
@@ -221,8 +223,8 @@ async fn preview_page(
 #[derive(Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct PublishPage {
-    /// The page as the editor has seen it, with its saved draft if it has one. If the page has
-    /// another draft or other live sections by now, nothing is published.
+    /// The `revision` of the editor. If the page has another draft, or if the live page is not the
+    /// one the draft was made from, nothing is published.
     pub revision: HomeRevision,
     /// Left out = now, or the date the page already has.
     pub when: Option<PublishWhen>,
@@ -237,7 +239,7 @@ pub struct PublishPage {
     params(TenantHeader, IdParam),
     request_body = PublishPage,
     responses(
-        (status = 204),
+        (status = 200, description = "The page as it is now", body = HomeRevision),
         (status = 404, body = platform::Problem, content_type = "application/problem+json"),
         (status = 409, description = "home_draft_changed, home_live_changed", body = platform::Problem, content_type = "application/problem+json"),
         (status = 422, description = "home_picture_undescribed, invalid_home", body = platform::Problem, content_type = "application/problem+json"),
@@ -248,15 +250,41 @@ async fn publish_page(
     State(s): State<AppState>,
     id: Result<Path<Uuid>, PathRejection>,
     body: Bytes,
-) -> Result<StatusCode, Error> {
+) -> Result<Json<HomeRevision>, Error> {
     let id = path_id(id)?;
     let input: PublishPage = parse_json(&body)?;
     let actor = &staff.user.user_id;
-    in_tx(&s, staff.tenant_id, async |tx| {
+    let now = in_tx(&s, staff.tenant_id, async |tx| {
         pages::publish(tx, actor, id, input.revision, input.when).await
     })
     .await?;
-    Ok(StatusCode::NO_CONTENT)
+    Ok(Json(now))
+}
+
+/// Takes the page out of the shop. Its sections, draft and date stay.
+#[utoipa::path(
+    post,
+    path = "/admin/v1/pages/{id}/sections/take-down",
+    tag = "content",
+    security(("staff_jwt" = [])),
+    params(TenantHeader, IdParam),
+    responses(
+        (status = 200, description = "The page as it is now", body = HomeRevision),
+        (status = 404, body = platform::Problem, content_type = "application/problem+json"),
+    )
+)]
+async fn take_page_down(
+    staff: TenantStaff,
+    State(s): State<AppState>,
+    id: Result<Path<Uuid>, PathRejection>,
+) -> Result<Json<HomeRevision>, Error> {
+    let id = path_id(id)?;
+    let actor = &staff.user.user_id;
+    let now = in_tx(&s, staff.tenant_id, async |tx| {
+        pages::take_down(tx, actor, id).await
+    })
+    .await?;
+    Ok(Json(now))
 }
 
 #[derive(Serialize, ToSchema)]

@@ -9,10 +9,10 @@ use utoipa::ToSchema;
 use uuid::Uuid;
 
 use super::sections::{self, HomeSectionKind, PageBlocks, Place};
-use super::store::{self, Pick};
+use super::store::{self, Pick, Stored};
 use super::{
     EmptySection, HomeRevision, HomeSection, MissingTranslation, SYSTEM, Shown, draft_changed,
-    missing_translations, refuse_unseen, shown_markets,
+    made_from, missing_translations, refuse_unseen, shown_markets,
 };
 use crate::catalog::I18n;
 use crate::components::Component;
@@ -27,7 +27,8 @@ use crate::{audit, themes};
 pub struct PageDraft {
     /// Names this save when it is published.
     pub id: Uuid,
-    /// The live sections were changed after this save; publishing the draft takes that change back.
+    /// The live page is not the one this draft was made from: it has newer sections, or it went
+    /// into the shop, out of it or to another date.
     pub live_changed: bool,
     pub sections: Vec<HomeSection>,
 }
@@ -35,8 +36,12 @@ pub struct PageDraft {
 /// What the editor of a content page starts from.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
 pub struct PageEditor {
-    /// Send it with a save; after the save, `draft` is the id it returned.
+    /// The draft with the live page it was made from, else the page as it is now. Send it with
+    /// a save and with publishing; after a save, `draft` is the id it returned.
     pub revision: HomeRevision,
+    /// The page as it is now. Where it differs from `revision`, the live page changed after the
+    /// draft was made: send this one instead once the person has agreed to replace that change.
+    pub current: HomeRevision,
     /// The e-mail of who changed the sections last; null before the first change and for people
     /// who left the team.
     pub changed_by: Option<String>,
@@ -115,7 +120,8 @@ async fn begin_version(tx: &mut TenantTx, page: &Page) -> Result<i32, Error> {
     if let Some(latest) = store::latest_number(tx, Some(page.id)).await? {
         return Ok(latest + 1);
     }
-    store::insert(tx, Some(page.id), SYSTEM, Some(1), &only_text(page), true).await?;
+    let first = Stored::Version(1);
+    store::insert(tx, Some(page.id), SYSTEM, first, &only_text(page), true).await?;
     Ok(2)
 }
 
@@ -153,10 +159,11 @@ pub async fn editor(
 ) -> Result<PageEditor, Error> {
     let page = content_page(tx, id).await?;
     let sections = live(tx, &page).await?;
+    let revisions = store::revisions(tx, Some(id)).await?;
     let draft = store::row(tx, Some(id), Pick::Draft).await?;
     let draft = draft.map(|row| PageDraft {
         id: row.id,
-        live_changed: row.live_changed,
+        live_changed: revisions.live_changed(),
         sections: row.sections,
     });
     let edited = draft.as_ref().map_or(&sections, |d| &d.sections);
@@ -187,7 +194,8 @@ pub async fn editor(
         })
         .collect();
     Ok(PageEditor {
-        revision: store::revision(tx, Some(id)).await?,
+        revision: revisions.to_edit,
+        current: revisions.current,
         changed_by: store::changed_by(tx, Some(id)).await?,
         missing_translations,
         empty_sections,
@@ -210,14 +218,7 @@ pub async fn save_draft(
     read: Option<HomeRevision>,
 ) -> Result<Uuid, Error> {
     lock(tx, page).await?;
-    if let Some(read) = read
-        && read != store::revision(tx, Some(page)).await?
-    {
-        return Err(Error::Conflict {
-            code: "home_draft_changed",
-            detail: "somebody else changed the page after the editor read it".into(),
-        });
-    }
+    let made_from = made_from(tx, Some(page), read).await?;
     sections::validate(tx, Place::ContentPage, &sections).await?;
     for section in &mut sections {
         if let HomeSectionKind::PageText { blocks } = &mut section.kind {
@@ -225,7 +226,8 @@ pub async fn save_draft(
         }
     }
     store::discard_draft(tx, Some(page), None).await?;
-    store::insert(tx, Some(page), actor, None, &sections, true).await
+    let draft = Stored::DraftOf(made_from);
+    store::insert(tx, Some(page), actor, draft, &sections, true).await
 }
 
 pub async fn discard(tx: &mut TenantTx, page: Uuid, draft: Uuid) -> Result<(), Error> {
@@ -251,7 +253,7 @@ pub async fn publish(
     id: Uuid,
     seen: HomeRevision,
     when: Option<PublishWhen>,
-) -> Result<(), Error> {
+) -> Result<HomeRevision, Error> {
     lock(tx, id).await?;
     refuse_unseen(tx, Some(id), seen).await?;
     let page = content_page(tx, id).await?;
@@ -290,7 +292,29 @@ pub async fn publish(
         &diff,
     )
     .await?;
-    content::changed(tx, id).await
+    content::changed(tx, id).await?;
+    Ok(store::revisions(tx, Some(id)).await?.current)
+}
+
+pub async fn take_down(tx: &mut TenantTx, actor: &str, id: Uuid) -> Result<HomeRevision, Error> {
+    lock(tx, id).await?;
+    sqlx::query!(
+        "UPDATE pages SET status = 'draft', updated_at = now() WHERE id = $1",
+        id
+    )
+    .execute(&mut **tx)
+    .await?;
+    audit::record(
+        tx,
+        actor,
+        "page.taken_down",
+        "page",
+        Some(&id.to_string()),
+        &json!({}),
+    )
+    .await?;
+    content::changed(tx, id).await?;
+    Ok(store::revisions(tx, Some(id)).await?.current)
 }
 
 pub async fn versions(tx: &mut TenantTx, page: Uuid) -> Result<Vec<PageVersion>, Error> {
@@ -319,7 +343,8 @@ pub async fn restore(
     let from = from.ok_or(Error::NotFound)?;
     let latest = store::latest_number(tx, Some(page)).await?;
     let number = latest.unwrap_or(0) + 1;
-    store::insert(tx, Some(page), actor, Some(number), &from.sections, true).await?;
+    let restored = Stored::Version(number);
+    store::insert(tx, Some(page), actor, restored, &from.sections, true).await?;
     put_live_text(tx, page, &from.sections).await?;
     let diff = json!({ "number": number, "restored": from.number });
     audit::record(
@@ -361,7 +386,8 @@ pub(crate) async fn write_text(
         }
         None => sections.push(HomeSection::page_text(text.clone())),
     }
-    store::insert(tx, Some(page.id), actor, Some(number), &sections, true).await?;
+    let version = Stored::Version(number);
+    store::insert(tx, Some(page.id), actor, version, &sections, true).await?;
     Ok(())
 }
 

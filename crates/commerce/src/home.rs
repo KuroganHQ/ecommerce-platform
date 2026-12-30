@@ -12,6 +12,7 @@ use uuid::Uuid;
 use crate::audit;
 use crate::catalog::{I18n, check_i18n};
 use crate::components::Component;
+use crate::content::PageStatus;
 use crate::experiments;
 use crate::markets::invalid;
 use crate::storefront::home_sections::EmptyReason;
@@ -26,7 +27,7 @@ mod texts;
 
 pub use sections::HomeSection;
 use sections::{HomeSectionKind, Place};
-use store::Pick;
+use store::{Pick, Stored};
 pub use texts::{HomeText, TextPart};
 
 pub const CHANGED_EVENT: &str = "home.changed";
@@ -228,18 +229,18 @@ async fn begin_version(tx: &mut TenantTx) -> Result<i32, Error> {
     if let Some(latest) = store::latest_number(tx, None).await? {
         return Ok(latest + 1);
     }
-    insert(tx, SYSTEM, Some(1), &Content::default()).await?;
+    insert(tx, SYSTEM, Stored::Version(1), &Content::default()).await?;
     Ok(2)
 }
 
 async fn insert(
     tx: &mut TenantTx,
     author: &str,
-    number: Option<i32>,
+    stored: Stored,
     content: &Content,
 ) -> Result<Uuid, Error> {
     let own = content.own_sections.is_some();
-    store::insert(tx, None, author, number, &content.sections(), own).await
+    store::insert(tx, None, author, stored, &content.sections(), own).await
 }
 
 /// The running A/B test that changes the hero or the whole home page.
@@ -249,14 +250,20 @@ pub struct HeroTest {
     pub name: String,
 }
 
-/// The page an editor has read or saved last.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+/// A draft and the live page it was made from.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct HomeRevision {
     /// The live version; null before the first change of the page.
     pub live: Option<Uuid>,
     /// The `id` of the saved draft; null without one.
     pub draft: Option<Uuid>,
+    /// Whether the page is in the shop. Only content pages have it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub status: Option<PageStatus>,
+    /// When shoppers see the page from. Only content pages have it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub published_at: Option<DateTime<Utc>>,
 }
 
 /// The unpublished home page.
@@ -264,7 +271,8 @@ pub struct HomeRevision {
 pub struct StoredDraft {
     /// Names this save when it is published.
     pub id: Uuid,
-    /// The live page was changed after this save; publishing the draft takes that change back.
+    /// The live page is not the one this draft was made from; publishing the draft takes that
+    /// change back.
     pub live_changed: bool,
     pub hero: HomeHero,
     /// The sections under the hero.
@@ -291,8 +299,12 @@ pub struct EmptySection {
 /// What the home page editor starts from.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
 pub struct HomeEditor {
-    /// Send it with a save; after the save, `draft` is the id it returned.
+    /// The draft with the live page it was made from, else the page as it is now. Send it with
+    /// a save and with publishing; after a save, `draft` is the id it returned.
     pub revision: HomeRevision,
+    /// The page as it is now. Where it differs from `revision`, the live page changed after the
+    /// draft was made: send this one instead once the person has agreed to replace that change.
+    pub current: HomeRevision,
     /// The e-mail of who saved the draft or published the live page last; null before the first
     /// change and for people who left the team. A discarded draft leaves no name.
     pub changed_by: Option<String>,
@@ -321,14 +333,18 @@ pub struct HomeEditor {
 }
 
 pub(crate) async fn live_version(tx: &mut TenantTx) -> Result<Option<Uuid>, Error> {
-    Ok(store::revision(tx, None).await?.live)
+    Ok(current(tx).await?.live)
 }
 
-async fn draft(tx: &mut TenantTx) -> Result<Option<StoredDraft>, Error> {
+async fn current(tx: &mut TenantTx) -> Result<HomeRevision, Error> {
+    Ok(store::revisions(tx, None).await?.current)
+}
+
+async fn draft(tx: &mut TenantTx, live_changed: bool) -> Result<Option<StoredDraft>, Error> {
     let Some(row) = store::row(tx, None, Pick::Draft).await? else {
         return Ok(None);
     };
-    let (id, live_changed) = (row.id, row.live_changed);
+    let id = row.id;
     let (hero, sections) = Content::from(row).shown();
     Ok(Some(StoredDraft {
         id,
@@ -492,11 +508,11 @@ pub async fn editor(
     urls: &PublicUrls,
     now: DateTime<Utc>,
 ) -> Result<HomeEditor, Error> {
-    let revision = store::revision(tx, None).await?;
+    let revisions = store::revisions(tx, None).await?;
     let locales: BTreeSet<String> = crate::ai::market_locales(tx).await?.into_iter().collect();
     let winner_since = experiments::hero_promoted_at(tx).await?;
     let (hero, sections) = page(tx, Shown::Live).await?;
-    let draft = draft(tx).await?;
+    let draft = draft(tx, revisions.live_changed()).await?;
     let (edited_hero, edited) = draft
         .as_ref()
         .map_or((&hero, &sections), |d| (&d.hero, &d.sections));
@@ -504,7 +520,8 @@ pub async fn editor(
     whole.extend(edited.iter().cloned());
     let theme = themes::shows(tx, themes::Version::Live).await?;
     Ok(HomeEditor {
-        revision,
+        revision: revisions.to_edit,
+        current: revisions.current,
         changed_by: store::changed_by(tx, None).await?,
         missing_translations: missing_translations(tx, &whole, &theme.components).await?,
         empty_sections: empty_sections(tx, urls, now).await?,
@@ -586,7 +603,7 @@ pub async fn restore(tx: &mut TenantTx, actor: &str, id: Uuid) -> Result<(), Err
     let live = stored(tx, Shown::Live).await?;
     refuse_tested(tx, &live.hero, &restored.hero).await?;
     let number = begin_version(tx).await?;
-    insert(tx, actor, Some(number), &restored).await?;
+    insert(tx, actor, Stored::Version(number), &restored).await?;
     queue::publish(&mut **tx, CHANGED_EVENT, &json!({})).await?;
     let diff = json!({ "number": number, "restored": from_number });
     audit::record(tx, actor, "home.restored", "home_page", None, &diff).await?;
@@ -615,7 +632,7 @@ pub(crate) async fn publish_texts(
         .ok_or_else(|| invalid(CODE, "the home page does not take one of the texts"))?;
     refuse_tested(tx, &hero, &page.hero).await?;
     let number = begin_version(tx).await?;
-    let id = insert(tx, actor, Some(number), &page).await?;
+    let id = insert(tx, actor, Stored::Version(number), &page).await?;
     queue::publish(&mut **tx, CHANGED_EVENT, &json!({})).await?;
     let diff = json!({ "number": number });
     audit::record(tx, actor, "home.published", "home_page", None, &diff).await?;
@@ -639,14 +656,7 @@ pub async fn save_draft(
             detail: "the winner of an A/B test became the hero after the editor read it".into(),
         });
     }
-    if let Some(read) = read
-        && read != store::revision(tx, None).await?
-    {
-        return Err(Error::Conflict {
-            code: "home_draft_changed",
-            detail: "somebody else changed the home page after the editor read it".into(),
-        });
-    }
+    let made_from = made_from(tx, None, read).await?;
     let draft = if new_sections.is_some() {
         let draft = Content {
             hero,
@@ -659,7 +669,26 @@ pub async fn save_draft(
         Content { hero, ..live }
     };
     store::discard_draft(tx, None, None).await?;
-    insert(tx, actor, None, &draft).await
+    insert(tx, actor, Stored::DraftOf(made_from), &draft).await
+}
+
+async fn made_from(
+    tx: &mut TenantTx,
+    of: Option<Uuid>,
+    read: Option<HomeRevision>,
+) -> Result<HomeRevision, Error> {
+    let revisions = store::revisions(tx, of).await?;
+    let Some(read) = read else {
+        return Ok(revisions.to_edit);
+    };
+    let now = revisions.current;
+    if read.draft != now.draft || (read.draft.is_none() && read.live != now.live) {
+        return Err(Error::Conflict {
+            code: "home_draft_changed",
+            detail: "somebody else changed the page after the editor read it".into(),
+        });
+    }
+    Ok(read)
 }
 
 fn draft_changed() -> Error {
@@ -674,17 +703,17 @@ async fn refuse_unseen(
     of: Option<Uuid>,
     seen: HomeRevision,
 ) -> Result<(), Error> {
-    let now = store::revision(tx, of).await?;
+    let now = store::revisions(tx, of).await?.current;
     if now == seen {
         return Ok(());
     }
-    if now.draft != seen.draft || seen.draft.is_none() {
+    if now.draft != seen.draft || (seen.draft.is_none() && now.live != seen.live) {
         return Err(draft_changed());
     }
     Err(Error::Conflict {
         code: "home_live_changed",
-        detail: "the live page changed after it was read; publishing the draft takes that change \
-                 back, so read the page again and publish with its new revision"
+        detail: "the live page is not the one the draft was made from; read the page again, and \
+                 publish with its `current` once the person has agreed to replace that change"
             .into(),
     })
 }
@@ -715,11 +744,7 @@ pub async fn publish(
 }
 
 pub(crate) async fn has_own_page(tx: &mut TenantTx) -> Result<bool, Error> {
-    Ok(store::revision(tx, None).await?
-        != HomeRevision {
-            live: None,
-            draft: None,
-        })
+    Ok(current(tx).await? != HomeRevision::default())
 }
 
 pub(crate) async fn publish_first(
@@ -736,8 +761,8 @@ pub(crate) async fn publish_first(
 
 pub(crate) async fn page_to_test(tx: &mut TenantTx, draft: Uuid) -> Result<TestedPage, Error> {
     lock(tx).await?;
-    let revision = store::revision(tx, None).await?;
-    if revision.draft != Some(draft) {
+    let now = current(tx).await?;
+    if now.draft != Some(draft) {
         return Err(draft_changed());
     }
     let page = stored(tx, Shown::DraftOrLive).await?;
@@ -749,7 +774,7 @@ pub(crate) async fn page_to_test(tx: &mut TenantTx, draft: Uuid) -> Result<Teste
         });
     }
     Ok(TestedPage {
-        live: revision.live,
+        live: now.live,
         page,
     })
 }
@@ -758,7 +783,7 @@ pub(crate) async fn live_changed_since(
     tx: &mut TenantTx,
     tested: &TestedPage,
 ) -> Result<bool, Error> {
-    Ok(store::revision(tx, None).await?.live != tested.live)
+    Ok(live_version(tx).await? != tested.live)
 }
 
 pub(crate) async fn check_start(tx: &mut TenantTx, tested: &TestedPage) -> Result<(), Error> {
@@ -784,7 +809,7 @@ pub(crate) async fn publish_tested(
         store::discard_draft(tx, None, None).await?;
     }
     let number = begin_version(tx).await?;
-    insert(tx, actor, Some(number), &tested.page).await?;
+    insert(tx, actor, Stored::Version(number), &tested.page).await?;
     let diff = json!({ "number": number });
     audit::record(tx, actor, "home.published", "home_page", None, &diff).await?;
     Ok(())
@@ -810,27 +835,23 @@ pub(crate) async fn merge_hero(
     copy: &HeroCopy,
 ) -> Result<(), Error> {
     refuse_page_tested(tx).await?;
+    let before = store::revisions(tx, None).await?;
     let draft = store::row(tx, None, Pick::Draft).await?;
     store::discard_draft(tx, None, None).await?;
     let number = begin_version(tx).await?;
     let mut live = stored(tx, Shown::Live).await?;
     live.hero.take(copy);
-    insert(tx, actor, Some(number), &live).await?;
+    insert(tx, actor, Stored::Version(number), &live).await?;
     if let Some(draft) = draft {
-        let (author, saved_at) = (draft.created_by.clone(), draft.updated_at);
-        let live_changed = draft.live_changed;
+        let made_from = if before.live_changed() {
+            before.to_edit
+        } else {
+            current(tx).await?
+        };
+        let author = draft.created_by.clone();
         let mut content = Content::from(draft);
         content.hero.take(copy);
-        let id = insert(tx, &author, None, &content).await?;
-        if live_changed {
-            sqlx::query!(
-                "UPDATE home_versions SET updated_at = $1 WHERE id = $2",
-                saved_at,
-                id
-            )
-            .execute(&mut **tx)
-            .await?;
-        }
+        insert(tx, &author, Stored::DraftOf(made_from), &content).await?;
     }
     Ok(())
 }
