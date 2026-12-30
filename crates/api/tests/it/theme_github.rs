@@ -1441,11 +1441,12 @@ async fn a_proposal_somebody_worked_on_is_theirs(db: PgPool) {
     c.publish(a).await;
     c.work().await;
     assert_eq!(c.proposed(), first, "what customers see, without the fix");
-    let hub = c.hub.hub.lock().unwrap();
-    assert_eq!(hub.branches[&branch], fixed, "their work stays");
-    assert_ne!(hub.pulls.last().unwrap()["head"], json!(branch));
-    assert_eq!(hub.pulls.len(), 3);
-    drop(hub);
+    {
+        let hub = c.hub.hub.lock().unwrap();
+        assert_eq!(hub.branches[&branch], fixed, "their work stays");
+        assert_ne!(hub.pulls.last().unwrap()["head"], json!(branch));
+        assert_eq!(hub.pulls.len(), 3);
+    }
     let view = c.view().await;
     assert_eq!(view["proposed"]["revision_id"], a.to_string());
 
