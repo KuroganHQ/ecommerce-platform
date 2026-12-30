@@ -1948,6 +1948,8 @@ export const en = {
       },
       new: "New",
       newComponent: "New component",
+      noComponents:
+        "This version of the theme cannot show your own sections yet: first add the platform's sections to it, they bring what is missing.",
       newFile: "New file",
       upload: "Upload a picture or font",
       fileActions: "File actions",

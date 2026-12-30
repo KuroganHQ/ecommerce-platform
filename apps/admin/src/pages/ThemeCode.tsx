@@ -65,6 +65,7 @@ import {
   redraft,
   requestFiles,
   searchFiles,
+  showsComponents,
   slug,
   withChange,
   withoutChange,
@@ -531,9 +532,11 @@ function Editor(props: { draftKey: string }) {
                     <Icon name="chevron-down" />
                   </>
                 }
+                header={showsComponents(files()) ? undefined : t("themes.code.noComponents")}
                 items={[
                   {
                     label: t("themes.code.newComponent"),
+                    disabled: !showsComponents(files()),
                     onSelect: () => setDialog("component"),
                   },
                   { label: t("themes.code.newFile"), onSelect: () => setDialog("file") },

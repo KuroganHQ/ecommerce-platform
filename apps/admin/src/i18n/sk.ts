@@ -1939,6 +1939,8 @@ export const sk: Dictionary = {
       },
       new: "Nový",
       newComponent: "Nový komponent",
+      noComponents:
+        "Táto verzia vzhľadu zatiaľ nevie zobraziť vlastné sekcie: najprv do nej pridajte sekcie od platformy, tie doplnia, čo jej chýba.",
       newFile: "Nový súbor",
       upload: "Nahrať obrázok alebo písmo",
       fileActions: "Akcie so súborom",

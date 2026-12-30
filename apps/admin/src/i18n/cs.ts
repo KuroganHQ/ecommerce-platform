@@ -1926,6 +1926,8 @@ export const cs: Dictionary = {
       },
       new: "Nový",
       newComponent: "Nová komponenta",
+      noComponents:
+        "Tato verze vzhledu zatím neumí zobrazit vlastní sekce: nejdřív do ní přidejte sekce od platformy, ty doplní, co jí chybí.",
       newFile: "Nový soubor",
       upload: "Nahrát obrázek nebo písmo",
       fileActions: "Akce se souborem",

@@ -210,7 +210,8 @@ export function componentKey(name: string): string | undefined {
   return key.length > 1 ? key : undefined;
 }
 
-export const showsComponents = (_: readonly EditorFile[]): boolean => true;
+export const showsComponents = (files: readonly EditorFile[]): boolean =>
+  files.some((f) => f.path === "src/sections/component.astro");
 
 export function newComponent(name: string, key: string): Changes {
   const schema = {
