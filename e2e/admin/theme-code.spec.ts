@@ -289,6 +289,9 @@ test("two tabs with different versions never mix their files", async () => {
 });
 
 test("a refused check does not speak about another version", async () => {
+  await page
+    .getByLabel("Version", { exact: true })
+    .selectOption({ label: "Version 1 · Standard theme" });
   await button("New").click();
   await page.getByRole("menuitem", { name: "New file" }).click();
   await page.getByLabel("Path of the file").fill("src/a name.ts");
